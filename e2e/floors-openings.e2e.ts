@@ -13,6 +13,7 @@ import { ConsoleWatch, dragCells, expandBar, OpSocket, openSideTab, pagePoint, p
 import { foldLine } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressScene } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Openings between floors, falls and their cards, Fly up and Fly down, a
@@ -174,21 +175,11 @@ const run = {
 const HP = 30;
 
 function actor(hp: number, fly = 0) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 13, speeds: { walk: 30, ...(fly > 0 ? { fly } : {}) }, initBonus: 1, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 13, speeds: { walk: 30, ...(fly > 0 ? { fly } : {}) }, initBonus: 1 });
 }
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
-}
-
-function cookieOf(context: BrowserContext): Promise<string> {
-  return context.cookies(server.origin).then((list) => list.map((c) => `${c.name}=${c.value}`).join("; "));
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 async function openRoom(page: Page, watch: ConsoleWatch, socket: SocketWatch): Promise<void> {
@@ -351,38 +342,22 @@ describe("openings between floors, falls, Fly up and Fly down, a trapdoor and hi
     }
     ops?.close();
     breeOps?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("fl4o-0. a room with Tower's two floors and Cave, Thorn, Bree and a rat on Upper floor, a goblin on Ground floor and a bat flying on Upper floor", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=(.+)$/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.ground = dmSocket.state!.meta.playerSceneId!;
-    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext) });
+    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext, server.origin) });
     run.anaId = await join(anaContext, "Ana", "#30a46c");
     run.breeId = await join(breeContext, "Bree", "#e5484d");
-    breeOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(breeContext) });
+    breeOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(breeContext, server.origin) });
 
     // Fog off on both floors, so the window and the drag read what stands there without the party having explored it first.
     await ops.send({ t: "scene.update", sceneId: run.ground, patch: { name: "Tower", bounds: BOUNDS, fogEnabled: false } });
@@ -428,7 +403,7 @@ describe("openings between floors, falls, Fly up and Fly down, a trapdoor and hi
     assert.equal(await pane.getByRole("radiogroup", { name: "Kind" }).count(), 0, "an opening's pane has no Kind");
     assert.equal(await pane.getByRole("switch", { name: "Locked" }).count(), 0, "nor Locked");
     assert.equal(await pane.getByRole("switch", { name: "Hidden from players" }).count(), 0, "nor Hidden");
-    await waitFor("focus on Go to", async () => ((await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { textContent: string | null } | null } }).document.activeElement?.textContent ?? "")) === "Go to Ground floor" ? true : null), 5_000);
+    await waitFor("focus on Go to", async () => ((await dm.evaluate(() => document.activeElement?.textContent ?? "")) === "Go to Ground floor" ? true : null), 5_000);
     await shots.take(dm, "fl4o-1-pane-opening");
 
     const lines: string[] = [];

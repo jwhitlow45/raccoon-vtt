@@ -8,6 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, openSideTab, sideTabName, Shots, SocketWatch, sleep, startServer, waitFor, type Server } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Areas through an opening (docs/design/design-v1-floors.md phase 4, 9.2),
@@ -74,21 +75,11 @@ const run = {
 };
 
 function actor(hp: number) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 13, speeds: { walk: 30 }, initBonus: 1, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 13, initBonus: 1 });
 }
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
-}
-
-function cookieOf(context: BrowserContext): Promise<string> {
-  return context.cookies(server.origin).then((list) => list.map((c) => `${c.name}=${c.value}`).join("; "));
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 async function openRoom(page: Page, watch: ConsoleWatch, socket: SocketWatch): Promise<void> {
@@ -138,35 +129,19 @@ describe("areas through an opening", { concurrency: false, timeout: 600_000 }, (
     }
     ops?.close();
     anaOps?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("fl4a-0. a room with Tower's two floors and an opening, Thorn and a kobold on Upper floor, a goblin under the hole on Ground floor, and the DM's fireball over the hole", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=(.+)$/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.ground = dmSocket.state!.meta.playerSceneId!;
-    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext) });
+    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext, server.origin) });
     run.anaId = await join(anaContext, "Ana", "#30a46c");
 
     // Fog off on both floors, so every list reads the room whole, and party vision off, since areas reach through an opening without it.
@@ -228,7 +203,7 @@ describe("areas through an opening", { concurrency: false, timeout: 600_000 }, (
 
   test("fl4a-3. Ana's own Fireball over the hole: her block names the goblin below and not the hidden lurker, and the DM's card counts all three", async () => {
     await ops.send({ t: "token.create", token: { id: run.lurker, sceneId: run.ground, kind: "monster", name: "Lurker", disposition: "hostile", actor: { inline: actor(20) }, x: HOLE.x + 1, y: HOLE.y + 1, size: "medium", visibility: "dm" } });
-    anaOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(anaContext) });
+    anaOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(anaContext, server.origin) });
     const anaId = run.anaId;
     await anaOps.send({ t: "template.create", template: { id: run.anaFireball, sceneId: run.upper, shape: "sphere", size: 20, origin: { x: HOLE.x + 1, y: HOLE.y + 1, z: 0 }, yaw: 0, includeOrigin: true, color: "#30a46c", ownerId: anaId, visibility: "all", casterId: run.tThorn, spell: "Fireball" } });
     await waitFor("Ana's Fireball in her copy", () => (anaSocket.state as RoomState | null)?.templates[run.anaFireball] ?? null);

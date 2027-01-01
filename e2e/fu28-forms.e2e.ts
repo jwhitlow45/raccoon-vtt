@@ -9,6 +9,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, foldValue } from "./helpers/groups.ts";
 import { textLines } from "./helpers/wraps.ts";
 import { ConsoleWatch, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Take a shape on a Druid's Stat block (D-261024-26 and D-261024-27): the
@@ -49,7 +50,7 @@ const SIZES = [
 ];
 
 function actor() {
-  return { hp: { cur: 30, max: 30, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 0, passivePerception: 13, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(30, { ac: 15, passivePerception: 13 });
 }
 
 async function closeSheets(page: Page): Promise<void> {
@@ -132,39 +133,20 @@ describe("raccoon-vtt: a Druid's Take a shape", { timeout: 300_000 }, () => {
 
   after(async () => {
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("fu28-forms-0. a room with Ana playing Bree, a level 5 Druid with a block and four known forms", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await anaContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await anaContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Ana", color: "#30a46c" } });
-    run.anaId = ((await done.json()) as { member: { id: string } }).member.id;
+    run.anaId = await joinRoom(anaContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Ana", color: "#30a46c" });
     await ops.send({ t: "character.create", character: { id: run.bree, name: "Bree", size: "medium", ownerIds: [run.anaId], actor: actor() } });
     await ops.send({
       t: "character.update",

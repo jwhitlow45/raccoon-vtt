@@ -19,6 +19,7 @@ import { placedOnHex } from "../shared/rules/footprint.ts";
 import { standsInScene } from "../shared/rules/sceneEdge.ts";
 import { cornerAt, hexCenter, hexCorners, hexInScene, hexNeighbors, type Hex, type HexGrid } from "../shared/rules/hex.ts";
 import { TRAP_ICON_PATH } from "../client/features/traps/icon.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The isometric view's choice (docs/design/design-v1-isometric-view.md 7 and
@@ -73,13 +74,7 @@ const run = {
 };
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 const viewButton = (page: Page) => page.getByRole("button", { name: /^View: / });
@@ -129,7 +124,7 @@ async function checkBlackoutBar(bar: Locator, scale: number, at: string): Promis
 
 /** What this browser keeps for the room under `key`, parsed. */
 async function stored(page: Page, key: string): Promise<unknown> {
-  const raw = await page.evaluate((k) => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem(k), key);
+  const raw = await page.evaluate((k) => localStorage.getItem(k), key);
   return raw === null ? null : JSON.parse(raw);
 }
 
@@ -813,35 +808,19 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("ISO-1. the DM's room with a second scene, Pat on a phone, and a page without the test flag that offers the choice all the same", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "scene.create", scene: { id: run.secondId, name: "The crypt", bounds: { w: 20, h: 14 }, fogEnabled: false } });
     await join(patContext, "Pat", "#30a46c");
@@ -877,7 +856,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
         for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
           for (const scale of [1, 1.3]) {
             await plain.setViewportSize(size);
-            await plain.evaluate((n) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(n)), scale);
+            await plain.evaluate((n) => localStorage.setItem("rvtt.uiScale", String(n)), scale);
             await reopenRoom(plain);
             const bar = plain.locator("[data-rvtt-topbar]");
             const full = bar.locator('[data-chip="blackout"]');
@@ -1092,13 +1071,13 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       assert.ok((await description(menu.getByRole("button", { name, exact: true }))).includes(says), `${name}'s description`);
     }
     await dm.keyboard.press("Tab");
-    await waitFor("focus on Turn left", () => menu.getByRole("button", { name: "Turn left", exact: true }).evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement || null));
+    await waitFor("focus on Turn left", () => menu.getByRole("button", { name: "Turn left", exact: true }).evaluate((el) => el === document.activeElement || null));
     await dm.keyboard.press("Enter");
     await untilShown(dm, "isometric 3");
     await shots.take(dm, "iso-dm-menu-isometric");
     await dm.keyboard.press("Escape");
     await menu.waitFor({ state: "detached" });
-    await waitFor("focus back on the View button", () => viewButton(dm).evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement || null));
+    await waitFor("focus back on the View button", () => viewButton(dm).evaluate((el) => el === document.activeElement || null));
 
     // Opened in Isometric, a pick of Top-down shows the reason whole in the same panel, with nothing to scroll.
     const again = await openMenu(dm, false);
@@ -1157,7 +1136,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     consoles.tv.attach(tv);
     // A member's pick in this browser, which the display must not read.
     await tv.goto(`${server.origin}/`);
-    await tv.evaluate((k) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem(k, '{"v":1,"pick":"isometric","turns":{}}'), `rvtt.view.${run.roomId}`);
+    await tv.evaluate((k) => localStorage.setItem(k, '{"v":1,"pick":"isometric","turns":{}}'), `rvtt.view.${run.roomId}`);
     await pairDisplay(tv);
 
     const openTvMenu = async () => {
@@ -1194,7 +1173,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     ]) {
       for (const scale of [1, 1.3]) {
         await tv.setViewportSize(size);
-        await tv.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.displayUiScale", String(s)), scale);
+        await tv.evaluate((s) => localStorage.setItem("rvtt.displayUiScale", String(s)), scale);
         await tv.reload();
         await tv.locator(".konvajs-content").filter({ visible: true }).first().waitFor();
         menu = await openTvMenu();
@@ -1234,7 +1213,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       const phone = await phoneContext.newPage();
       consoles.phone.attach(phone);
       await phone.goto(`${server.origin}/r/${run.roomId}`);
-      await phone.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", "1.3"));
+      await phone.evaluate(() => localStorage.setItem("rvtt.uiScale", "1.3"));
       await reopenRoom(phone);
       await phone.getByRole("button", { name: "Fit the map to the screen" }).waitFor();
       const folded = async () => ((await viewButton(phone).count()) === 0 ? true : null);
@@ -1257,7 +1236,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       await sheet.waitFor({ state: "detached" });
       // Focus, which was in the sheet, goes to the menu's title, never to the page under the menu (ISO5-FOCUS-UNFOLD).
       const menuTitle = roomMenu.getByRole("heading", { name: "Menu", exact: true });
-      await waitFor("focus on the menu's title", () => menuTitle.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement || null));
+      await waitFor("focus on the menu's title", () => menuTitle.evaluate((el) => el === document.activeElement || null));
       await phone.setViewportSize({ width: 320, height: 568 });
       await waitFor("the View button folded again", folded);
       await row.waitFor();
@@ -1928,19 +1907,10 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
         await page.setViewportSize({ width: 1440, height: 900 });
         // The last room's snapshot goes, so the next one read is this room's.
         watch.state = null;
-        await page.goto(`${server.origin}/`);
-        await page.getByLabel("Room name").fill(room.name);
-        await page.getByLabel("Your name").fill("Dana the DM");
-        await page.getByRole("button", { name: "Create room" }).click();
-        await page.getByRole("heading", { name: "Save your DM link" }).waitFor();
-        const link = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec((await page.locator("code").first().textContent()) ?? "");
-        assert.ok(link, "the DM link shows");
-        room.id = link[1]!.replace("-", "");
+        room.id = (await createRoom(page, { origin: server.origin, roomName: room.name, yourName: "Dana the DM" })).roomId;
         rooms.push(room);
-        await page.getByLabel("I saved my DM link").check();
-        await page.getByRole("button", { name: "Continue to the room" }).click();
         await page.locator(".konvajs-content").first().waitFor();
-        const cookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+        const cookie = await cookieOf(context, server.origin);
         crowdOps?.close();
         crowdOps = await OpSocket.open({ origin: server.origin, roomId: room.id, cookie });
         const nave = (await waitFor("the room's snapshot", () => watch.state)).meta.playerSceneId!;
@@ -2082,7 +2052,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       consoles.keys.attach(page);
       await page.goto(`${server.origin}/r/${run.roomId}`);
       // As a device that moved Fit the map to Q before Q was a default.
-      await page.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.keys", JSON.stringify({ v: 1, keys: { fit: "q" } })));
+      await page.evaluate(() => localStorage.setItem("rvtt.keys", JSON.stringify({ v: 1, keys: { fit: "q" } })));
       const sheet = page.getByRole("dialog", { name: /shortcuts/i });
       const keyOf = (does: string) => sheet.getByRole("row").filter({ has: page.getByText(does, { exact: true }) }).locator("th");
       const openSheet = async () => {
@@ -2103,7 +2073,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       ]) {
         const name = `${at.width}x${at.height}${at.scale === 1 ? "" : "-130"}`;
         await page.setViewportSize({ width: at.width, height: at.height });
-        await page.evaluate((scale) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(scale)), at.scale);
+        await page.evaluate((scale) => localStorage.setItem("rvtt.uiScale", String(scale)), at.scale);
         await reopenRoom(page);
         await openSheet();
         const row = keyOf("Turn the isometric view left").locator("xpath=..");
@@ -2117,14 +2087,14 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       }
       assert.deepEqual(lines, [], "the row with no key");
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", "1"));
+      await page.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
       await reopenRoom(page);
       await openSheet();
       await sheet.getByRole("button", { name: "Reset the key for Turn left", exact: true }).click();
       await sheet.getByRole("status").filter({ hasText: "Turn left is back to Q, and Fit the map is now 0." }).waitFor({ state: "attached" });
       assert.equal((await keyOf("Turn the isometric view left").textContent())?.trim(), "Q");
       assert.equal((await keyOf("Fit the map").textContent())?.trim(), "0");
-      const kept = await page.evaluate(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.keys"));
+      const kept = await page.evaluate(() => localStorage.getItem("rvtt.keys"));
       assert.deepEqual(kept === null ? {} : (JSON.parse(kept) as { keys: unknown }).keys, {}, "nothing left changed");
       await page.keyboard.press("Escape");
       await sheet.waitFor({ state: "detached" });
@@ -2527,7 +2497,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       page.evaluate(
         (k) =>
           new Promise<void>((r) => {
-            const raf = (globalThis as unknown as { requestAnimationFrame(f: () => void): number }).requestAnimationFrame;
+            const raf = requestAnimationFrame;
             let i = 0;
             const f = () => (++i >= k ? r() : void raf(f));
             raf(f);
@@ -2895,7 +2865,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
           const read = () =>
             dm.evaluate(() => {
               const hook = (globalThis as unknown as { __rvttIsoHook: { drawn(): { x: number; y: number } | null } }).__rvttIsoHook;
-              const doc = (globalThis as unknown as { document: { querySelector(s: string): { getBoundingClientRect(): { x: number; y: number } } | null } }).document;
+              const doc = document;
               const r = doc.querySelector("[data-rvtt-height-pill]")?.getBoundingClientRect();
               return { drawn: hook.drawn(), pill: r ? { x: r.x, y: r.y } : null };
             });
@@ -2987,7 +2957,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       page.evaluate(
         (k) =>
           new Promise<void>((r) => {
-            const raf = (globalThis as unknown as { requestAnimationFrame(f: () => void): number }).requestAnimationFrame;
+            const raf = requestAnimationFrame;
             let i = 0;
             const f = () => (++i >= k ? r() : void raf(f));
             raf(f);
@@ -3116,7 +3086,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       const read = () =>
         page.evaluate(() => {
           const h = (globalThis as unknown as { __rvttIsoHook: { drawn(): { x: number; y: number; scale: number } | null } }).__rvttIsoHook;
-          const doc = (globalThis as unknown as { document: { querySelector(s: string): { getBoundingClientRect(): { x: number; y: number; width: number; height: number } } | null } }).document;
+          const doc = document;
           const r = doc.querySelector("[data-rvtt-height-pill]")?.getBoundingClientRect();
           return { drawn: h.drawn(), pill: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null };
         });
@@ -3643,7 +3613,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       await shots.take(pat, "dropmap-1-hex-mouse");
 
       // A changed page: Pat's own socket sends the move the board never would, and the server refuses it.
-      const cookie = (await patContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+      const cookie = await cookieOf(patContext, server.origin);
       patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
       await assert.rejects(patOps.send({ t: "token.move", tokenId: hexes.grum, x: grumAt.x, y: -10 }), /a move ends inside the map/);
       await goTo(squares.id);
@@ -3673,7 +3643,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     type Cam = { x: number; y: number; scale: number };
     const open = async (page: Page, scale: number) => {
       await page.goto(pat.url());
-      await page.evaluate((z) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(z)), scale);
+      await page.evaluate((z) => localStorage.setItem("rvtt.uiScale", String(z)), scale);
       await reopenRoom(page);
       await page.getByRole("button", { name: "Fit the map to the screen" }).waitFor();
       await waitFor("the test hook", () => page.evaluate(() => ("__rvttIsoHook" in globalThis ? true : null)));
@@ -3704,7 +3674,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
         // The fit clears the top bar and the toolbar, so the corners belong in the rect between them, not only in the canvas.
         // A selector that stops matching must fail here, not loosen the check to the canvas.
         const bars = await page.evaluate(() => {
-          const doc = (globalThis as unknown as { document: { querySelector(s: string): { getBoundingClientRect(): { top: number; bottom: number } } | null } }).document;
+          const doc = document;
           const top = doc.querySelector("[data-rvtt-topbar]");
           const tools = doc.querySelector('nav[aria-label="Tools"]');
           if (!top || !tools) throw new Error(`the bar rect check found ${top ? "" : "no [data-rvtt-topbar]"}${top || tools ? "" : " and "}${tools ? "" : 'no nav[aria-label="Tools"]'}`);

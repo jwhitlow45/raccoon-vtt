@@ -9,6 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { ConsoleWatch, OpSocket, ROOT, Shots, SocketWatch, sleep, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Which floor each device shows (docs/design/design-v1-floors.md 7.2, 7.3), on
@@ -95,21 +96,11 @@ const run = {
 type DomNode = { getAttribute(name: string): string | null };
 
 function actor(hp: number) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 2, passivePerception: 13, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 15, initBonus: 2, passivePerception: 13 });
 }
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
-}
-
-function cookieOf(context: BrowserContext): Promise<string> {
-  return context.cookies(server.origin).then((list) => list.map((c) => `${c.name}=${c.value}`).join("; "));
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 /** A plain map image of the room's, `w` by `h` px in one color, through the asset route. */
@@ -154,7 +145,7 @@ async function keyOn(page: Page, key: string): Promise<void> {
 /** Whether focus stands on the top bar's Floor button. */
 function focusOnFloor(page: Page): Promise<boolean> {
   return page.evaluate(() => {
-    const doc = (globalThis as unknown as { document: { activeElement: (DomNode & { closest(s: string): unknown }) | null } }).document;
+    const doc = document;
     return doc.activeElement?.getAttribute("data-floors") === "button" && doc.activeElement.closest("header[data-rvtt-topbar]") !== null;
   });
 }
@@ -162,7 +153,7 @@ function focusOnFloor(page: Page): Promise<boolean> {
 /** Whether focus is on the map's focus target (pages/mapFocus.ts), where it goes when the control that had it leaves with nothing near. */
 function focusOnMap(page: Page): Promise<boolean> {
   return page.evaluate(() => {
-    const doc = (globalThis as unknown as { document: { activeElement: DomNode | null } }).document;
+    const doc = document;
     return doc.activeElement?.getAttribute("role") === "img" && doc.activeElement.getAttribute("aria-label") === "Map";
   });
 }
@@ -170,7 +161,7 @@ function focusOnMap(page: Page): Promise<boolean> {
 /** What has focus, for a failure line. */
 function focusedName(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const el = (globalThis as unknown as { document: { activeElement: (DomNode & { tagName: string; textContent: string | null }) | null } }).document.activeElement;
+    const el = document.activeElement;
     return el ? `${el.tagName.toLowerCase()} "${el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 40) ?? ""}"` : "nothing";
   });
 }
@@ -245,35 +236,19 @@ describe("Which floor each device shows on a scene of several floors", { concurr
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("flrv-0. a room with Ana's Thorn and Bree on Tower, and the top bars before Tower has floors", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=(.+)$/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.ground = dmSocket.state!.meta.playerSceneId!;
-    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext) });
+    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext, server.origin) });
 
     run.anaId = await join(anaContext, "Ana", "#30a46c");
     run.breeId = await join(breeContext, "Bree", "#e5484d");
@@ -340,7 +315,7 @@ describe("Which floor each device shows on a scene of several floors", { concurr
     assert.match((await rowName(menu, run.ground)) ?? "", /^Ground floor, Players here, /);
     assert.equal(await rowName(menu, run.upper), "Upper floor, Not reached yet");
     assert.equal(await rowName(menu, run.attic), "Attic, Not reached yet");
-    await waitFor("focus on the floor shown", async () => ((await menu.locator("input:checked").evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement)) ? true : null));
+    await waitFor("focus on the floor shown", async () => ((await menu.locator("input:checked").evaluate((el) => el === document.activeElement)) ? true : null));
     await shots.take(dm, "flrv-3-dm-floors-menu");
     // Up picks the row above, and a switch of floors closes the open pop-up as a switch of scenes does.
     await dm.keyboard.press("ArrowUp");
@@ -391,7 +366,7 @@ describe("Which floor each device shows on a scene of several floors", { concurr
         for (const scale of [1, 1.3]) {
           const at = `${size.width}x${size.height}${scale === 1 ? "" : "-130"}`;
           await ana.setViewportSize(size);
-          await ana.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), scale);
+          await ana.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
           await ana.reload();
           await ana.getByRole("status", { name: "Connected" }).first().waitFor();
           // The bar settles its give-way after the first frames, Floor in it or folded into the Menu panel.
@@ -415,7 +390,7 @@ describe("Which floor each device shows on a scene of several floors", { concurr
         }
       }
     } finally {
-      await ana.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", "1"));
+      await ana.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
       await ana.setViewportSize(PHONE);
       await ana.reload();
       await ana.getByRole("status", { name: "Connected" }).first().waitFor();

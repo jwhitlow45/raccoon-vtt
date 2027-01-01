@@ -9,6 +9,7 @@ import { ConsoleWatch, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sl
 import { foldLine, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { bonusPopover } from "./helpers/typedBonus.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * From a sheet to its rolls, and rolls of a creature without numbers
@@ -81,13 +82,7 @@ const THORN_STATS = {
 };
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 type DiceData = { rolls: { formula: string; label?: string; mode?: string; faces: number[] }[] };
@@ -188,35 +183,19 @@ describe("raccoon-vtt: a sheet's rolls and rolls without numbers", { timeout: 30
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("sd-0. the room: Thorn with a stat block and Morgan without, both Pat's", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.patId = await join(patContext, "Pat", "#30a46c");
     await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { bounds: BOUNDS, fogEnabled: false } });
@@ -268,7 +247,7 @@ describe("raccoon-vtt: a sheet's rolls and rolls without numbers", { timeout: 30
     assertLanded(await landing(dicePanel, "Spells"), "Spells");
     // Tab goes on into the group's rolls.
     await dm.keyboard.press("Tab");
-    assert.ok(await dicePanel.locator('[data-option-fold="spells"]').evaluate((el) => (el as unknown as { contains(o: unknown): boolean }).contains((globalThis as unknown as Globals).document.activeElement)), "Tab left the group");
+    assert.ok(await dicePanel.locator('[data-option-fold="spells"]').evaluate((el) => (el as unknown as { contains(o: unknown): boolean }).contains(document.activeElement)), "Tab left the group");
     // The panel left since, its Actions are folded again, as Dana had them.
     assert.equal(await actions.getAttribute("aria-expanded"), "false", "a sheet's press stored the group open");
   });
@@ -309,7 +288,7 @@ describe("raccoon-vtt: a sheet's rolls and rolls without numbers", { timeout: 30
     await field.waitFor();
     assert.equal(await send.getAttribute("aria-disabled"), "true");
     assert.equal(await field.getAttribute("inputmode"), null, "a number pad has no minus on a phone");
-    assert.equal(await field.evaluate((el) => el === (globalThis as unknown as Globals).document.activeElement), true, "the field has the focus as it opens");
+    assert.equal(await field.evaluate((el) => el === document.activeElement), true, "the field has the focus as it opens");
     await shots.take(pat, "sd-3-asks-390");
     await field.press("Enter");
     await sleep(300);

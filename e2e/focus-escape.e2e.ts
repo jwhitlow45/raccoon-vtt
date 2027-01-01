@@ -8,6 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { barControl, ConsoleWatch, OpSocket, openSideTab, pickTool, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { foldLine, openGroup } from "./helpers/groups.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
+import { cookieOf, createRoom, creature, deleteRoom } from "./helpers/room.ts";
 
 /**
  * Escape leaves things (docs/design focus contract 1.4 to 1.6), pressed with
@@ -59,16 +60,14 @@ const run = {
 };
 
 function actor(hp: number) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 15, initBonus: 1, passivePerception: 11 });
 }
 
-/** The page-side shapes the steps read, as e2e code has no DOM types. */
-type Doc = { activeElement: { tagName: string; getAttribute(n: string): string | null; closest(s: string): unknown } | null; body: unknown };
 
 /** What has focus, as "tag:name": the name is its label, else its role. "body" when nothing has it. */
 async function focused(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const d = (globalThis as unknown as { document: Doc }).document;
+    const d = document;
     const a = d.activeElement;
     if (!a || a === d.body) return "body";
     return `${a.tagName.toLowerCase()}:${a.getAttribute("aria-label") ?? a.getAttribute("role") ?? ""}`;
@@ -78,7 +77,7 @@ async function focused(page: Page): Promise<string> {
 /** Whether focus is inside `scope`, the selector of a box. */
 async function focusIn(page: Page, scope: string): Promise<boolean> {
   return page.evaluate((s) => {
-    const d = (globalThis as unknown as { document: Doc }).document;
+    const d = document;
     return d.activeElement?.closest(s) != null;
   }, scope);
 }
@@ -95,8 +94,8 @@ async function focusIs(page: Page, want: string | RegExp, what: string): Promise
 /** A keydown of Escape that an input method sends as it ends its text, sent to the focused element as the browser would. */
 async function composingEscape(page: Page): Promise<boolean> {
   return page.evaluate(() => {
-    const d = (globalThis as unknown as { document: { activeElement: { dispatchEvent(e: unknown): boolean } | null }; KeyboardEvent: new (t: string, i: unknown) => unknown }).document;
-    const KeyboardEventCtor = (globalThis as unknown as { KeyboardEvent: new (t: string, i: unknown) => unknown }).KeyboardEvent;
+    const d = document;
+    const KeyboardEventCtor = KeyboardEvent;
     return d.activeElement!.dispatchEvent(new KeyboardEventCtor("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true }));
   });
 }
@@ -138,36 +137,20 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("fe2e-1. a DM's room with Thorn and a goblin in a fight", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "character.create", character: { id: run.thorn, name: "Thorn", size: "medium", ownerIds: [], actor: actor(45), level: 5 } });
     await ops.send({ t: "character.update", characterId: run.thorn, patch: { resources: [{ id: "loh", name: "Lay on Hands", max: 25, reset: "long", pool: true }] } });

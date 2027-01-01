@@ -8,6 +8,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import { ConsoleWatch, openSideTab, OpSocket, pickOption, pickTool, readCamera, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { cookieOf, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Where focus goes as layers open and close, pressed with real keys
@@ -121,7 +122,7 @@ const onMap = (f: Focus) => f.map;
 /** A click that does not move focus, as Safari's and VoiceOver's on a button. */
 async function pressWithoutFocus(control: Locator): Promise<void> {
   await control.evaluate((el) => {
-    const C = (globalThis as unknown as { MouseEvent: new (type: string, init: { bubbles: boolean; cancelable: boolean; detail: number }) => unknown }).MouseEvent;
+    const C = MouseEvent;
     (el as unknown as DomEl).dispatchEvent(new C("click", { bubbles: true, cancelable: true, detail: 1 }));
   });
 }
@@ -159,7 +160,7 @@ async function clickOpenMap(page: Page): Promise<{ x: number; y: number }> {
   const { width, height } = page.viewportSize()!;
   const at = await page.evaluate(
     ({ width, height }) => {
-      const doc = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): DomEl | null } }).document;
+      const doc = document;
       for (let x = 20; x < width / 3; x += 20) for (let y = Math.round(height / 2); y < height - 20; y += 20) if (doc.elementFromPoint(x, y)?.closest(".konvajs-content")) return { x, y };
       return null;
     },
@@ -195,13 +196,7 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
 
   after(async () => {
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -229,19 +224,15 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
 
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.goblin = { ...run.goblin, x: Math.floor(run.bounds.w / 2), y: Math.floor(run.bounds.h / 2) };
     const actor = { hp: { cur: 7, max: 7, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 2, passivePerception: 9, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
     await ops.send({ t: "token.create", token: { id: run.goblin.id, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "monster", name: "Goblin", x: run.goblin.x, y: run.goblin.y, disposition: "hostile", actor: { inline: actor } } });
     await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId: run.sceneId, size: "medium", visibility: "all", kind: "monster", name: "Orc", x: run.goblin.x + 2, y: run.goblin.y, disposition: "hostile", actor: { inline: actor } } });
     await ops.send({ t: "build.label", sceneId: run.sceneId, labelId: uuidv7(), label: { x: run.goblin.x - 2.5, y: run.goblin.y + 0.5, text: "Gate", size: 1 } });
-    const headers = { Origin: server.origin, "content-type": "application/json" };
     phoneContext = await browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
-    const joined = await phoneContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await phoneContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    assert.ok(done.ok(), `Pat's join answered ${done.status()}`);
+    await joinRoom(phoneContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
     // The phone below signs in as the DM, so Pat's session goes with this context.
     await phoneContext.close();
   });
@@ -382,7 +373,7 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
         await dm.keyboard.press("ArrowLeft");
         await waitFor("the goblin back", () => (col() === run.goblin.x ? true : null));
       };
-      const mapRing = () => dm.locator("[data-rvtt-on-board][data-rvtt-ring]").evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { outlineStyle: string } }).getComputedStyle(el).outlineStyle);
+      const mapRing = () => dm.locator("[data-rvtt-on-board][data-rvtt-ring]").evaluate((el) => getComputedStyle(el).outlineStyle);
       const letGo = async (when: string) => {
         await dm.keyboard.press("Escape");
         await win.waitFor({ state: "detached" });

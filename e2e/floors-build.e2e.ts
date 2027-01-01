@@ -12,6 +12,7 @@ import { ConsoleWatch, expandBar, goToFloor, OpSocket, openSceneGroup, openSideT
 import { pressFast } from "./helpers/pace.ts";
 import { PRESS_SETTLED_MS } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
+import { cookieOf, createRoom, creature as bareCreature, deleteRoom } from "./helpers/room.ts";
 
 /**
  * Several floors, the DM's building side (docs/design/design-v1-floors.md
@@ -105,7 +106,7 @@ function floorRow(group: Locator, name: string): Locator {
 }
 
 function actor() {
-  return { hp: { cur: 10, max: 10, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 0, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return bareCreature(10, { ac: 12 });
 }
 
 function creature(id: string, sceneId: string, name: string, over: Record<string, unknown>) {
@@ -145,33 +146,17 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error(server?.output().split("\n").slice(-40).join("\n"));
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("FLRB-1. a scene with one floor lists none, Add a floor above names both, shows the new floor and opens its page on the name, and the page changes the stack", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
     await waitFor("the DM's snapshot", () => dmSocket.state);
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.matId = dmSocket.state!.meta.playerSceneId!;
 
@@ -295,7 +280,7 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
       for (const view of [{ width: 390, height: 844, scale: 1 }, { width: 320, height: 568, scale: 1.3 }]) {
         const at = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
         await dm.setViewportSize({ width: view.width, height: view.height });
-        await dm.evaluate((scale) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(scale)), view.scale);
+        await dm.evaluate((scale) => localStorage.setItem("rvtt.uiScale", String(scale)), view.scale);
         await reopenRoom(dm);
         await dm.getByRole("status", { name: "Connected" }).first().waitFor();
         await dm.locator(".konvajs-content").first().waitFor();
@@ -315,7 +300,7 @@ describe("raccoon-vtt several floors: the DM's building side", { timeout: 900_00
       }
     } finally {
       await dm.setViewportSize(WIDE);
-      await dm.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", "1"));
+      await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
       await reopenRoom(dm);
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await dm.locator(".konvajs-content").first().waitFor();

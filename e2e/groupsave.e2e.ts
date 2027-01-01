@@ -12,6 +12,7 @@ import { alignmentLines, disabledLookLines, measureAlignment } from "./helpers/a
 import { OUTCOME_RESTORED, OUTCOME_UNDONE, OUTCOME_UNAVAILABLE, assertPrivateOutcome, openSaveDice, saveOutcomes } from "./helpers/saveOutcomes.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { barControl, ConsoleWatch, diceFoldsOpen, multiSelect, OpSocket, openSideTab, pressFit, reopenRoom, resultLine, Shots, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { cookieOf, createRoom, creature, deleteRoom } from "./helpers/room.ts";
 
 /**
  * Roll options and the group save (docs/design/design-v1-roll-options.md 11), on
@@ -99,7 +100,7 @@ function hpLines(log: readonly LogEntry[] | undefined): HpLine[] {
 }
 
 function actor(hp: number, extra: Record<string, unknown> = {}) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 2, passivePerception: 9, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...extra };
+  return creature(hp, { ac: 15, initBonus: 2, passivePerception: 9, ...extra });
 }
 
 function goblinHp(id: string): number | undefined {
@@ -211,8 +212,7 @@ async function pickOnMap(which: readonly number[]): Promise<void> {
 /** How many tokens the DM's page has selected: the group window's "N selected", else 1 for one token's window, else 0. */
 function dmSelection(): Promise<number> {
   return dm.evaluate(() => {
-    type El = { getAttribute(n: string): string | null; textContent: string | null };
-    const d = (globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<El> } }).document;
+    const d = document;
     const bars = Array.from(d.querySelectorAll('[role="dialog"][data-bar-mode]'));
     for (const bar of bars) {
       const count = /(\d+) selected/.exec(bar.textContent ?? "");
@@ -260,32 +260,16 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("1. the DM makes a room on a phone at 130%, a player joins on a phone, and three goblins and Bree stand on the map", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).tap();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).tap();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM", tap: true });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
@@ -302,7 +286,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await player.getByRole("status", { name: "Connected" }).first().waitFor();
     run.patId = playerSocket.you!.memberId;
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     // Hardy goblins linked to the SRD's Goblin Warrior, for its Dexterity save +2: the damage never takes one to 0.
     await ops.send({ t: "character.create", character: { id: run.bree.characterId, name: "Bree", size: "medium", ownerIds: [run.patId], actor: actor(HP) } });
@@ -1023,7 +1007,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
   });
 
   test("fu43a-gs-cast. a player's ask for saves, opened on the DM's desk while the save is open, asks the same question in view and focuses it (FU42-OPUS-3)", async () => {
-    const cookie = (await playerContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(playerContext, server.origin);
     const asking = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const castId = uuidv7();
     await dm.setViewportSize({ width: 1440, height: 900 });
@@ -1083,7 +1067,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     assert.ok((await rows.count()) >= 1, "the menu has its choices");
     const off = hexToRgb(PALETTES.dark.textDisabled);
     /** What the rows show: each one's aria-disabled and the color of its words. */
-    const rowLook = () => rows.evaluateAll((els) => els.map((el) => ({ ariaDisabled: el.getAttribute("aria-disabled"), color: (globalThis as unknown as { getComputedStyle(e: unknown): { color: string } }).getComputedStyle(el).color })));
+    const rowLook = () => rows.evaluateAll((els) => els.map((el) => ({ ariaDisabled: el.getAttribute("aria-disabled"), color: getComputedStyle(el).color })));
     assert.ok((await rowLook()).some((row) => row.ariaDisabled !== "true"), "while online, the menu's choices are live");
 
     const logged = diceLines(dmSocket.state?.log).length;

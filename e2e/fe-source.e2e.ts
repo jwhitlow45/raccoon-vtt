@@ -10,6 +10,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { chipsReady } from "./helpers/pressAgain.ts";
 import { applyHp, ConsoleWatch, expandBar, openSideTab, OpSocket, reopenRoom, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, creature, deleteRoom } from "./helpers/room.ts";
 
 /**
  * Where an HP change came from (docs/design/design-v1-damage-source.md, steps
@@ -83,7 +84,7 @@ function hpEntries(log: readonly LogEntry[] | undefined): (LogEntry & { data: Hp
 }
 
 function actor(hp: number, extra: Record<string, unknown> = {}) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 13, speeds: { walk: 30 }, initBonus: 2, passivePerception: 9, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...extra };
+  return creature(hp, { ac: 13, initBonus: 2, passivePerception: 9, ...extra });
 }
 
 function morganHp(): number {
@@ -161,32 +162,16 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
     }
     ops?.close();
     rileyOps?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("src-1. the DM makes a room at a computer, Riley joins on a phone as Morgan's player, a TV pairs, and the skeletons, a hidden Shadow, Thistle and a dragon stand near Morgan", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
@@ -202,9 +187,9 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
     await riley.getByRole("status", { name: "Connected" }).first().waitFor();
     run.rileyId = rileySocket.you!.memberId;
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
-    const rileyCookie = (await rileyContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const rileyCookie = await cookieOf(rileyContext, server.origin);
     rileyOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: rileyCookie });
 
     await ops.send({ t: "character.create", character: { id: run.morgan.characterId, name: "Morgan", size: "medium", ownerIds: [run.rileyId], actor: actor(HP) } });
@@ -393,7 +378,7 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
     const label = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
     test(`src-10. Riley's Log rows wrap whole and stay aligned: ${label}`, async () => {
       await riley.setViewportSize({ width: view.width, height: view.height });
-      await riley.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
+      await riley.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
       await reopenRoom(riley);
       await riley.getByRole("status", { name: "Connected" }).first().waitFor();
       const log = await rileyLog();

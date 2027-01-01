@@ -12,6 +12,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, foldPart, openGroup as openFold } from "./helpers/groups.ts";
 import { pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
+import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * Parts of the app hidden on this device (docs/design/design-v1-features.md):
@@ -84,7 +85,7 @@ async function setChoices(page: Page, choices: Choices): Promise<void> {
 }
 
 function storedChoices(page: Page): Promise<string | null> {
-  return page.evaluate(() => (globalThis as unknown as Win).localStorage.getItem("rvtt.features"));
+  return page.evaluate(() => localStorage.getItem("rvtt.features"));
 }
 
 /** The ops a page sent since `from`. */
@@ -159,7 +160,7 @@ async function closeSheets(page: Page): Promise<void> {
 /** What has focus: its words and its part mark, the nearest one around it. */
 function focusOf(page: Page): Promise<{ text: string; part: string | null } | null> {
   return page.evaluate(() => {
-    const el = (globalThis as unknown as Win).document.activeElement as unknown as { textContent: string | null; closest(s: string): { getAttribute(n: string): string | null } | null } | null;
+    const el = document.activeElement as unknown as { textContent: string | null; closest(s: string): { getAttribute(n: string): string | null } | null } | null;
     if (!el) return null;
     return { text: (el.textContent ?? "").trim(), part: el.closest("[data-part]")?.getAttribute("data-part") ?? null };
   });
@@ -527,14 +528,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
       for (const c of [dmConsole, playerConsole]) console.error(`[${c.label}] errors`, c.errors, "warnings", c.warnings);
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     ops?.close();
     await browser?.close();
     await server?.stop();
@@ -542,18 +536,9 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
   });
 
   test("ft-0. the DM creates a room on a computer and a player joins from a phone", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     // A new device is answered 403 by GET /me before it joins, which Chrome logs.
@@ -814,7 +799,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
   });
 
   test("ft-4f. the player's Short Rest rolls one d10 and finishes, sending the same ops with Hit Point Dice hidden, whose card keeps its dice rows (D-261127-300)", async () => {
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const patId = playerSocket.you!.memberId;
     await ops.send({ t: "character.create", character: { id: run.thorn, name: "Thorn", size: "medium", ownerIds: [patId], level: 3, actor: { hp: { cur: 30, max: 30, temp: 0 }, life: "alive", ac: 16, speeds: { walk: 30 }, initBonus: 0, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" } } });
@@ -1408,7 +1393,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
     assert.equal(await dm.locator("[data-search-row]").first().getAttribute("data-search-row"), "action:menu.this-device.features.outliner");
     await dm.keyboard.press("Shift+Enter");
     const sw = dm.locator('[data-search="menu.this-device.features.outliner"]');
-    await waitFor("focus on Outliner's switch", async () => ((await sw.evaluate((el) => (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement === el)) ? true : null));
+    await waitFor("focus on Outliner's switch", async () => ((await sw.evaluate((el) => document.activeElement === el)) ? true : null));
     assert.equal(await sw.getAttribute("aria-checked"), "false", "Shift+Enter only goes there");
     await dm.keyboard.press("Control+k");
     await dm.locator("[data-search-field]").fill("outliner");

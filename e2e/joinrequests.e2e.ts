@@ -9,6 +9,7 @@ import { ConsoleWatch, openSideTab, sideTabName, Shots, SocketWatch, startServer
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, foldPart, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { createRoom as makeRoom } from "./helpers/room.ts";
 
 /**
  * Join requests the DM approves (docs/design/design-v1-join-requests.md 10,
@@ -112,19 +113,9 @@ async function device(label: string, options: Parameters<Browser["newContext"]>[
 
 /** The DM creates a room from the Home page in `page`, saves the DM link and goes in. */
 async function createRoom(page: Page, origin: string, name: string): Promise<{ roomId: string; dmLink: string; password: string }> {
-  await page.goto(`${origin}/`);
-  await page.getByLabel("Room name").fill(name);
-  await page.getByLabel("Your name").fill("Dana the DM");
-  const password = await page.getByLabel("Player password").inputValue();
-  await page.getByRole("button", { name: "Create room" }).click();
-  await page.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const dmLink = (await page.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(dmLink);
-  assert.ok(match, `DM link looks wrong: ${dmLink}`);
-  await page.getByLabel("I saved my DM link").check();
-  await page.getByRole("button", { name: "Continue to the room" }).click();
+  const made = await makeRoom(page, { origin, roomName: name, yourName: "Dana the DM" });
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
-  return { roomId: match[1]!.replace("-", ""), dmLink, password };
+  return { roomId: made.roomId, dmLink: made.link, password: made.password };
 }
 
 /** The join page's ask, from the No password? card in With the password, or by asking, or the ask card itself in Only by asking. */
@@ -313,7 +304,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     assert.equal(dmSocket.state?.members[run.quinnId]?.color, picked, "the member has the color Quinn picked");
     // The row stays and says so, its words hold the focus its button had, and the count clears.
     await answeredWith(row, "Quinn is in.");
-    assert.equal(await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { textContent: string | null } | null } }).document.activeElement?.textContent), "Quinn is in.");
+    assert.equal(await dm.evaluate(() => document.activeElement?.textContent), "Quinn is in.");
     await waitFor("the DM tab's count to clear", async () => (/join request/.test(await dmCount(dm)) ? null : true));
     // The section goes once the panel is left.
     await openSideTab(dm, "Dice");
@@ -949,7 +940,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     await pickMode(dm, "Only by asking");
     await olive.page.waitForTimeout(500);
     assert.equal(await askAgain.count(), 0);
-    await olive.page.evaluate(() => (globalThis as unknown as EventTarget).dispatchEvent(new Event("focus")));
+    await olive.page.evaluate(() => dispatchEvent(new Event("focus")));
     await askAgain.waitFor({ timeout: 5_000 });
     assert.equal(await olive.page.getByRole("heading", { name: "Join the game" }).count(), 0, "no password card in Only by asking");
     await askAgain.click();
@@ -1024,7 +1015,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     const session = (await dmContext.cookies(server.origin)).find((c) => c.name === "rvtt");
     assert.ok(session, "the DM's cookie");
     await dmContext.addCookies([{ ...session, value: "A".repeat(43) }]);
-    await second.evaluate(() => (globalThis as unknown as EventTarget).dispatchEvent(new Event("focus")));
+    await second.evaluate(() => dispatchEvent(new Event("focus")));
     const unconfirmed = second.getByText("The server can't confirm this link right now. It may have been replaced.", { exact: true });
     await unconfirmed.waitFor();
     for (const size of [DESKTOP.viewport, PHONE.viewport, { width: 320, height: 568 }]) {

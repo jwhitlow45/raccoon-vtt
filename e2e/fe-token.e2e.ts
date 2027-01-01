@@ -10,6 +10,7 @@ import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { barControl, ConsoleWatch, expandBar, hpApply, hpWay, hpWayBox, multiSelect, openPage, openSideTab, OpSocket, pagePoint, pressFit, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * One creature's screens, its token's card, the Token panel and a
@@ -100,7 +101,7 @@ const actorOf = (tokenId: string): Partial<Actor> => {
 };
 
 function actor(over: object): object {
-  return { hp: { cur: 20, max: 20, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 0, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...over };
+  return creature(20, { ac: 12, ...over });
 }
 
 let loaded = 0;
@@ -111,7 +112,6 @@ async function reopenAt(size: { width: number; height: number }, scale = 1): Pro
   loaded = Date.now();
   await dm.setViewportSize(size);
   await dm.evaluate((s) => {
-    const { localStorage } = globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } };
     localStorage.setItem("rvtt.uiScale", String(s));
     localStorage.removeItem("rvtt.tokenPanelFolds");
   }, scale);
@@ -247,7 +247,7 @@ async function twoConditions(): Promise<void> {
 /** The page of the DM, or of whoever `from` signed in, on a phone. */
 async function onPhone(size: { width: number; height: number }, scale: number, from: BrowserContext = context): Promise<Page> {
   const phone = await browser.newContext({ viewport: size, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce", storageState: await from.storageState() });
-  await phone.addInitScript((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), scale);
+  await phone.addInitScript((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
   const page = await phone.newPage();
   await openPage(page, `${server.origin}/r/${run.roomId.slice(0, 4)}-${run.roomId.slice(4)}`);
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
@@ -258,10 +258,7 @@ async function onPhone(size: { width: number; height: number }, scale: number, f
 /** A player signed in to the room, whose pages open from `context`. */
 async function joinAs(name: string, color: string): Promise<{ context: BrowserContext; id: string }> {
   const player = await browser.newContext({ viewport: WIDE, reducedMotion: "reduce" });
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await player.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  const { ticket } = (await joined.json()) as { ticket: string };
-  assert.ok((await player.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } })).ok());
+  await joinRoom(player, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
   const id = await waitFor(name, () => Object.entries(dmSocket.state!.members).find(([, m]) => m?.name === name)?.[0]);
   return { context: player, id };
 }
@@ -367,35 +364,19 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error(`[${dmConsole.label}] errors`, dmConsole.errors, "warnings", dmConsole.warnings);
     ops?.close();
-    if (run.roomId && context) {
-      try {
-        const res = await context.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && context) await deleteRoom(context, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("fe10token-0. a room with a character who has a stat block and class resources, and a monster", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, "the DM link names the room");
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(context, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { bounds: BOUNDS, fogEnabled: false } });
     const axe = { id: "greataxe", name: "Greataxe", kind: "weapon", attack: { prof: true, bonus: 0 }, dice: [{ formula: "1d12", mod: true, type: "slashing" }] };
@@ -541,7 +522,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
     assert.deepEqual([await pencil.boundingBox(), await hpApply(panel).boundingBox()], rows, "the pencil's fields");
     await dm.waitForTimeout(PAST);
     await pencil.click();
-    const lineColor = () => panel.locator("[data-quick-band]").evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { borderBottomColor: string } }).getComputedStyle(el).borderBottomColor);
+    const lineColor = () => panel.locator("[data-quick-band]").evaluate((el) => getComputedStyle(el).borderBottomColor);
     // Shut, the panel is hardly taller than its room.
     await openGroup(panel, "Stat block");
     assert.match(await lineColor(), /, 0\)$/, "at rest");

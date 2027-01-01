@@ -10,6 +10,7 @@ import { STARTS, type DocEntry } from "../client/features/guide/docs.ts";
 import { assertCanvasAt, ConsoleWatch, openPage, OpSocket, pagePoint, restingCamera, ROOT, Shots, showCells, sleep, SocketWatch, startServer, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { Reader } from "./helpers/startWalk.ts";
+import { cookieOf } from "./helpers/room.ts";
 
 /**
  * The DM quick start and the player guide, followed step by step
@@ -61,7 +62,7 @@ async function seat(label: string, layout: Layout): Promise<Seat> {
 /** A join page asks who this device is before it has joined, and the browser logs the answer. */
 const unexpected = (watch: ConsoleWatch) => watch.errors.filter((e) => !/ 403 .*\/me\)$/.test(e));
 
-const copied = (page: Page) => page.evaluate(() => (globalThis as unknown as { navigator: { clipboard: { readText(): Promise<string> } } }).navigator.clipboard.readText());
+const copied = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 
 /** A room made as the page's first step says. Gives what joining it takes. */
 async function makeRoom(dm: Reader, name: string): Promise<{ roomId: string; password: string }> {
@@ -215,7 +216,7 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
         await player.press("Create");
         await player.page.getByText("First steps", { exact: true }).filter({ visible: true }).waitFor();
         await shot(player.page, "first-steps");
-        const cookie = (await dana.context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+        const cookie = await cookieOf(dana.context, server.origin);
         ops = await OpSocket.open({ origin: server.origin, roomId, cookie });
         // What First steps fills in, which fe-charstart and dm-characters press through.
         await ops.send({ t: "character.update", characterId: bree(dana).id, patch: { level: 3, classes: [{ id: "cleric", level: 3 }], stats: STATS } } as never);
@@ -526,7 +527,7 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
           const tap = (target: Locator) => (layout.touch ? target.tap() : target.click());
           const link = (words: string) => page.getByRole("link", { name: `${words} (opens in a new tab)` });
           try {
-            await page.addInitScript((size) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", size), size);
+            await page.addInitScript((size) => localStorage.setItem("rvtt.uiScale", size), size);
             await openPage(page, `${server.origin}/`);
             await page.getByLabel("Room name").fill("Half a room");
             const start = link("DM quick start");
@@ -657,7 +658,7 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
           await shots.take(page, `fe-start-4-search-${typed.replaceAll(" ", "-")}`);
           assert.deepEqual(await newTab(page, () => page.keyboard.press(key)), to, `${typed}, ${key}`);
           await box.waitFor({ state: "detached" });
-          assert.ok(await opener.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), `${typed}, ${key}: the focus is back on Search`);
+          assert.ok(await opener.evaluate((el) => el === document.activeElement), `${typed}, ${key}: the focus is back on Search`);
         }
       }
 
@@ -678,7 +679,7 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
           const look = await seat("dana again", layout);
           try {
             await look.context.addCookies(await dana.context.cookies(server.origin));
-            await look.page.addInitScript((size) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", size), size);
+            await look.page.addInitScript((size) => localStorage.setItem("rvtt.uiScale", size), size);
             await openPage(look.page, `${server.origin}/r/${roomId}`);
             await look.page.locator(".konvajs-content").first().waitFor();
             await new Reader(look.page, "dm", layout.touch).open("Menu");

@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, pagePoint, reopenRoom, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * What floats over a phone's map under a sheet (docs/design/design-v1-visual.md
@@ -78,19 +79,7 @@ type El = {
 type Doc = { activeElement: El | null; querySelector(selector: string): El | null; querySelectorAll(selector: string): ArrayLike<El> };
 
 function actor(hp = 20) {
-  return {
-    hp: { cur: hp, max: hp, temp: 0 },
-    life: "alive",
-    ac: 14,
-    speeds: { walk: 30 },
-    initBonus: 0,
-    passivePerception: 12,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return creature(hp, { ac: 14, passivePerception: 12 });
 }
 
 /** Sets the window, the interface size and the safe areas, then loads the room again. */
@@ -119,7 +108,7 @@ function barFrame(page: Page, name = "Thorn actions") {
 /** What has focus: its name, role and tag, and whether it sits in the token bar or the alerts column. */
 function focused(page: Page) {
   return page.evaluate(() => {
-    const a = (globalThis as unknown as { document: Doc }).document.activeElement;
+    const a = document.activeElement;
     return {
       name: a?.getAttribute("aria-label") ?? a?.textContent?.trim() ?? "",
       role: a?.getAttribute("role") ?? "",
@@ -208,7 +197,6 @@ async function turnBar(page: Page): Promise<{ strip: Box; name: Box; nameCut: nu
 
 async function boxes(page: Page) {
   return page.evaluate(() => {
-    const document = (globalThis as unknown as { document: Doc }).document;
     const box = (el: El | null | undefined): Box | null => {
       if (!el) return null;
       const r = el.getBoundingClientRect();
@@ -331,46 +319,24 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("1. a DM's room with Pat's Thorn and three goblins", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    const password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     // Pat joins from the phone, whose cookies the request shares.
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-    const patId = ((await done.json()) as { member: { id: string } }).member.id;
+    const patId = await joinRoom(playerContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const cx = Math.floor(run.bounds.w / 2);
     const cy = Math.floor(run.bounds.h / 3);
@@ -953,7 +919,7 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
     await bar.getByRole("button", { name: "Move window", exact: true }).focus();
     await dm.keyboard.press("Shift+ArrowUp");
     // How far down that is depends on the cards that stand over the window, so the step reads it.
-    const stored = () => dm.evaluate(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.tokenBarSpot"));
+    const stored = () => dm.evaluate(() => localStorage.getItem("rvtt.tokenBarSpot"));
     const spot = await waitFor("the moved window's spot stored", stored);
     assert.match(spot, /^\{"corner":"tr","x":0,"y":[1-9]\d*\}$/, "the grip's keys left the window at its default spot");
     const docked = await bar.boundingBox();

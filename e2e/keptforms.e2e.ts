@@ -10,6 +10,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { ConsoleWatch, mapCanvasBox, openNewScene, openPage, openSceneGroup, openSideTab, OpSocket, pickOption, pickTool, pressOption, reopenRoom, sceneGroupFold, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Forms that keep what was typed, on the real server serving the production
@@ -107,35 +108,20 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
   after(async () => {
     if (process.env.E2E_DEBUG === "1") for (const c of [dmConsole, patConsole]) console.error(`[${c.label}] errors`, c.errors, "warnings", c.warnings);
     ops?.close();
-    if (run.roomId && dmContext) {
-      const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: dmSocket.state?.meta.name ?? run.roomName } }).catch(() => null);
-      if (!res?.ok()) console.error(`Deleting room ${run.roomId} answered ${res?.status()}`);
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, { roomId: run.roomId, roomName: dmSocket.state?.meta.name ?? run.roomName });
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("kf-1. a room with Pat's Thorn, a Fighter with Hit Point Dice to spend", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec((await dm.locator("code").first().textContent()) ?? "");
-    assert.ok(match);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    run.patId = ((await done.json()) as { member: { id: string } }).member.id;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "character.create", character: { id: run.thorn, name: "Thorn", size: "medium", ownerIds: [run.patId], actor, level: 5 } });
     await ops.send({ t: "character.update", characterId: run.thorn, patch: { classes: [{ id: "fighter", level: 5 }] } });
@@ -295,7 +281,7 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
       const rounds = sheet.getByRole("textbox", { name: "Rounds", exact: true });
       const ways: [string, () => Promise<unknown>][] = [
         // The number still stands in its field here, as it does over a phone's keyboard.
-        ["browser-back", () => pat.evaluate(() => (globalThis as unknown as { history: { back(): void } }).history.back())],
+        ["browser-back", () => pat.evaluate(() => history.back())],
         ["close", () => sheet.getByRole("button", { name: "Close Characters" }).tap()],
         ["escape", () => pat.keyboard.press("Escape")],
         ["header-back", () => sheet.getByRole("button", { name: "Back to Characters" }).tap()],
@@ -546,8 +532,7 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
       await cancel.scrollIntoViewIfNeeded();
       // A spinner's box is wider as it turns.
       await dm.evaluate(() => {
-        type Motion = { pause(): void; currentTime: number };
-        for (const a of (globalThis as unknown as { document: { getAnimations(): Motion[] } }).document.getAnimations()) {
+        for (const a of document.getAnimations()) {
           a.pause();
           a.currentTime = 0;
         }

@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import { barControl, ConsoleWatch, expandBar, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * What a word on the token window or the sheet means, on the real server
@@ -88,7 +89,7 @@ async function clearOfWords(term: Locator, box: Box, what: string): Promise<void
 /** Pat's phone at a size and an interface size, loaded anew. */
 async function phoneAt(size: { width: number; height: number }, scale: number): Promise<void> {
   await pat.setViewportSize(size);
-  await pat.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), scale);
+  await pat.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
   await pat.reload();
   await pat.getByRole("status", { name: "Connected" }).first().waitFor();
   await pat.locator(".konvajs-content").first().waitFor();
@@ -121,30 +122,15 @@ async function gone(pop: Locator, how: string): Promise<void> {
 }
 
 async function join(): Promise<void> {
-  await dm.goto(`${server.origin}/`);
-  await dm.getByLabel("Room name").fill(run.roomName);
-  await dm.getByLabel("Your name").fill("Dana the DM");
-  const password = await dm.getByLabel("Player password").inputValue();
-  await dm.getByRole("button", { name: "Create room" }).click();
-  await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const link = (await dm.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-  assert.ok(match, "the DM link has a room code");
-  run.roomId = match[1]!.replace("-", "");
-  await dm.getByLabel("I saved my DM link").check();
-  await dm.getByRole("button", { name: "Continue to the room" }).click();
+  const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+  run.roomId = made.roomId;
+  const password = made.password;
   await waitFor("the DM's snapshot", () => dmSocket.state);
   run.sceneId = dmSocket.state!.meta.playerSceneId!;
 
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+  run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
 
-  const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(dmContext, server.origin);
   ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
   const actor = { hp: { cur: 10, max: 10, temp: 0 }, life: "alive", ac: 13, speeds: { walk: 30 }, initBonus: 2, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
   await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { name: "Cave", bounds: BOUNDS, fogEnabled: false } });
@@ -178,14 +164,7 @@ describe("fe-sheet-terms: what the words mean", { concurrency: false }, () => {
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error("errors", dmConsole.errors, patConsole.errors);
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -212,7 +191,7 @@ describe("fe-sheet-terms: what the words mean", { concurrency: false }, () => {
     await dm.keyboard.press("Escape");
     await gone(pop, "Escape");
     assert.ok(await bar.isVisible(), "Escape closed the window with the popover");
-    assert.ok(await pp.evaluate((el) => (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement === el), "Escape left focus off PP");
+    assert.ok(await pp.evaluate((el) => document.activeElement === el), "Escape left focus off PP");
   });
 
   test("st-2. on the phone PP opens the same, and its press is as tall as a fingertip on a line no taller for it", async () => {
@@ -308,7 +287,7 @@ describe("fe-sheet-terms: what the words mean", { concurrency: false }, () => {
     await pop.waitFor();
     assert.ok((await pop.innerText()).includes("Outlines around the token that show how far a distance reaches, such as a spell's range."));
     // The heading's capitals are the heading's alone.
-    assert.equal(await pop.locator("strong").evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { textTransform: string } }).getComputedStyle(el).textTransform), "none");
+    assert.equal(await pop.locator("strong").evaluate((el) => getComputedStyle(el).textTransform), "none");
     await clearOfWords(rings, await onScreen(dm, pop, "Range rings' popover"), "Range rings");
     await shots.take(dm, "st-4-range-rings");
     await dm.keyboard.press("Escape");

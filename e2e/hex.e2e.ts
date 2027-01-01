@@ -25,6 +25,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressScene } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 import { wallsRound } from "../shared/rules/hexWalls.testkit.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The board on a hex scene (docs/design/design-v1-hex-grids.md 10):
@@ -141,13 +142,7 @@ const run = {
 const ACTOR = { hp: { cur: 7, max: 7, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 0, passivePerception: 9, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 function goblin(): Token {
@@ -577,7 +572,7 @@ async function hexSizeControls(page: Page, tokenId: string, at: string, shot: st
     assert.ok(Math.abs(before.smaller.x - after.smaller.x) <= 1 && Math.abs(before.larger.x - after.larger.x) <= 1, `FU39-B Size buttons moved at ${at}`);
   }
   assert.equal(await larger.getAttribute("aria-disabled"), "true");
-  assert.equal(await larger.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), true, "at its limit the plus button is off and keeps the focus");
+  assert.equal(await larger.evaluate((el) => el === document.activeElement), true, "at its limit the plus button is off and keeps the focus");
   off.push(...alignmentLines(await measureAlignment(group), `FU39-B Gargantuan Size stepper at ${at}`));
   off.push(...(await sideways(group, `FU39-B Gargantuan Size stepper at ${at}`)));
   await shots.take(page, `fu39b-size-gargantuan-${shot}`);
@@ -624,36 +619,20 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("HX-1. a battle mat on hex rows draws the lines of its 22 rows, for the DM and for Pat on a phone", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    run.dmKey = link.slice(link.indexOf("#dm=") + "#dm=".length);
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
+    run.dmKey = made.dmKey;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { gridShape: "hexRows" } });
     await waitFor("the hex rows in the DM's state", () => dmSocket.state?.scenes[run.sceneId]?.gridShape === "hexRows" || null);
@@ -757,7 +736,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     // The click opens the goblin's window, whose first control takes the focus and with it the arrow keys, so the focus leaves it once it has opened.
     const window = dm.getByRole("dialog", { name: /^Goblin/ });
     await window.first().waitFor();
-    await waitFor("the window's focus", async () => ((await window.first().evaluate((w) => (w as unknown as { contains(n: unknown): boolean }).contains((globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement))) ? true : null), 3_000).catch(() => {});
+    await waitFor("the window's focus", async () => ((await window.first().evaluate((w) => (w as unknown as { contains(n: unknown): boolean }).contains(document.activeElement))) ? true : null), 3_000).catch(() => {});
     await blur(dm);
     await dm.keyboard.press("ArrowUp");
     await goblinAt(placedOnHex(G, goblin(), { col: start.col, row: start.row - 1 }), "the goblin a hex up");
@@ -2224,7 +2203,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await openAt(dm, SIZES[0], 1);
     // The sizes and reloads before leave the op socket from the first test without answers, so a new one sends from here.
     ops.close();
-    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ") });
+    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext, server.origin) });
     await ops.send({ t: "room.update", settings: { newScenes: "squares" } });
     await waitFor("a square room", () => (dmSocket.state && dmSocket.state.meta.settings.newScenes === undefined) || null);
     const file = await hx9cMap("Hex fen", "rows", 64, 31);
@@ -2477,7 +2456,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await waitFor("the DM on the named map", () => dmSocket.you?.sceneId === scene.id || null);
     const firstMap = scene.map!;
     assert.equal(firstMap.cellPx, 35);
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     const other = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     // The upload is held while another device lines the grid up at 90 px, the grid a same-shaped replacement keeps.
     let release: () => void = () => {};
