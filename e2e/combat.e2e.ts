@@ -2592,19 +2592,21 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     }
   });
 
-  test("qe-3. Undo takes the chip's damage back as one step, and the card's row keeps Applied to Bree. with her chip checked (QOL audit Q2)", async () => {
+  test("qe-3. Undo takes the chip's damage back as one step, and Bree's chip is free again in its place, with nothing left that says the roll is on her (QOL audit Q2)", async () => {
     const { page } = qeDesk();
     const card = page.getByRole("group", { name: "Goblin Warrior's attacks" }).locator("[data-apply-to]");
+    // The step before leaves as the window gets its size back, with the card drawn a moment later.
+    await appliedChip(card, "Bree").waitFor();
+    const names = await chipNames(card);
     const hurt = breeHp();
     const max = dmSocket.state!.characters[run.bree.characterId]!.actor.hp.max;
     await page.getByRole("button", { name: "Undo", exact: true }).first().click();
     await waitFor("Bree's HP back", () => (breeHp() > hurt || hurt === max ? true : null));
-    await page.waitForTimeout(300);
-    await card.locator("p").filter({ hasText: /^Applied to Bree\.$/ }).waitFor();
-    assert.equal(await appliedChip(card, "Bree").getAttribute("aria-disabled"), "true", "Undo freed Bree's chip");
+    await card.getByRole("button", { name: /^Apply \d+ Slashing damage to Bree$/ }).waitFor();
+    assert.deepEqual([await chipNames(card), await card.locator("p").count()], [names, 0], "Undo moved a chip, or left words that the roll is on Bree");
   });
 
-  test("once-1. one roll lands on Bree once, whichever control sends it: two HP entries filled from it, with the first answer held and then in, and a chip with an entry already filled. The later one sends nothing and says so, a double tap and a held Enter count as one press, and Apply again sends it, named in the log (docs/design/design-v1-roll-clarity.md C8)", async () => {
+  test("once-1. one roll lands on Bree once, whichever control sends it: two HP entries filled from it, with the first answer held and then in, and a chip with an entry already filled. The first keeps its number, busy, until the answer. The later one sends nothing and says so, a double tap and a held Enter count as one press, and once the words told of the hit Apply again sends it, named in the log (docs/design/design-v1-one-roll-once.md 1.5)", async () => {
     const { page, wire } = qeDesk();
     const attacks = page.getByRole("group", { name: "Goblin Warrior's attacks" });
     // The Dice panel's newest roll: the warrior's card folds to its row while Bree's window is open.
@@ -2644,14 +2646,20 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await hpApply(win).click();
       await waitFor("the first Apply on the wire", () => (wire.held.length === 1 ? true : null));
       await hpApply(panel).dblclick();
-      await panel.getByText("Already applying to Bree. Press Apply again to send it anyway.").first().waitFor();
+      await panel.getByText("Already applying to Bree.", { exact: true }).first().waitFor();
+      assert.deepEqual([await hpApply(win).getAttribute("aria-busy"), await value(win)], ["true", String(first)], "the first entry is not busy with its number");
       assert.equal(sentOps(wire, "actor.hp"), sent + 1, "a second entry sent the roll while the first waits");
       await shots.take(page, "once-1-already-applying");
     } finally {
       release(wire);
     }
     await down(first);
+    await waitFor("the first entry clear", async () => ((await value(win)) === "" ? true : null));
     assert.equal(await value(panel), String(first), "the second entry lost its amount");
+    await pressSettled();
+    await hpApply(panel).click();
+    await panel.getByText("Already applied to Bree. Press Apply again to send it anyway.").first().waitFor();
+    assert.equal(sentOps(wire, "actor.hp"), sent + 1, "an entry sent past a hit its words had not told of");
     // The go-ahead: the same amount once more, still named by its roll in the DM's log.
     await pressSettled();
     await hpApply(panel).click();
@@ -4027,5 +4035,342 @@ describe("raccoon-vtt: one Initiative row a creature", { timeout: 300_000 }, () 
 
   test("dedge-b-3. no page logged an error", () => {
     assert.deepEqual(watch.errors, [], "the DM's page logged errors");
+  });
+});
+
+/*
+ * One roll lands once on a creature, whichever device made the first hit
+ * (docs/design/design-v1-one-roll-once.md 8), in a room of its own after the
+ * flows above: two of the DM's computers and Pat's page, each on a socket
+ * the run can hold, and a Goblin Warrior whose turn it is beside Ash and
+ * Birch, two allies, and Pat's Bree. The run reads the room on a socket of
+ * its own, apart from what any of the pages shows.
+ */
+describe("raccoon-vtt: one roll lands once, on any device", { timeout: 600_000 }, () => {
+  const orl = {
+    roomId: "",
+    roomName: `E2E combat once ${new Date().toISOString().slice(0, 19)}`,
+    sceneId: "",
+    warrior: uuidv7(),
+    ash: uuidv7(),
+    birch: uuidv7(),
+    bree: uuidv7(),
+    breeCharacter: uuidv7(),
+    area: uuidv7(),
+  };
+  const HP = 200;
+  let orlServer: Server;
+  let orlBrowser: Browser;
+  let orlOps: OpSocket;
+  const orlWork = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-combat-once-"));
+  const orlSocket = new SocketWatch("dm-once");
+
+  /** A page whose room socket the run holds: `hold` keeps its own frames back, and while it is `deaf` nothing the server sends comes through. */
+  type Seat = { context: BrowserContext; page: Page; watch: ConsoleWatch; wire: Wire & { deaf: boolean; down: WebSocketRoute | null } };
+  const seats: Seat[] = [];
+  async function seat(name: string, viewport: { width: number; height: number }): Promise<Seat> {
+    const context = await orlBrowser.newContext({ viewport });
+    const page = await context.newPage();
+    const watch = new ConsoleWatch(name);
+    watch.attach(page);
+    const wire: Seat["wire"] = { hold: null, held: [], sent: [], up: null, deaf: false, down: null };
+    await page.routeWebSocket(/\/ws\?room=/, (ws) => {
+      const upstream = ws.connectToServer();
+      wire.up = upstream;
+      wire.down = ws;
+      ws.onMessage((m) => {
+        const text = typeof m === "string" ? m : m.toString("utf8");
+        wire.sent.push(text);
+        if (wire.hold?.test(text)) wire.held.push(text);
+        else upstream.send(m);
+      });
+      upstream.onMessage((m) => {
+        if (!wire.deaf) ws.send(m);
+      });
+    });
+    const made = { context, page, watch, wire };
+    seats.push(made);
+    return made;
+  }
+  let a: Seat;
+  let b: Seat;
+  let pat: Seat;
+
+  const hpOf = (id: string): number => {
+    const { actor: on } = orlSocket.state!.tokens[id]!;
+    return "inline" in on ? on.inline.hp.cur : orlSocket.state!.characters[on.ref]!.actor.hp.cur;
+  };
+  const at = (id: string, hp: number) => waitFor(`${id} at ${hp}`, () => (hpOf(id) === hp ? true : null));
+  const attacksOn = ({ page }: Seat) => page.getByRole("group", { name: "Goblin Warrior's attacks" });
+  const row = (on: Seat) => attacksOn(on).locator("[data-apply-to]");
+  const free = (on: Seat, amount: number, name: string) => row(on).getByRole("button", { name: `Apply ${amount} Slashing damage to ${name}`, exact: true });
+  const checked = (on: Seat, name: string) => appliedChip(row(on), name);
+  /** A new damage roll on the first computer, in secret as a monster's is, offered on both. Or an open one from a third device of the DM's, offered on the second computer, whose card shows the newest roll since it made none itself. Its total. */
+  async function damage(mode?: "open"): Promise<number> {
+    const last = () => (orlSocket.state?.log ?? []).findLast((l) => l.data?.type === "dice");
+    const was = last()?.id;
+    if (mode === "open") await orlOps.send({ t: "dice.roll", tag: uuidv7(), to: "all", rolls: [{ formula: "1d6+2", label: "Scimitar damage, Slashing", type: "slashing", creature: { tokenId: orl.warrior } }] });
+    else {
+      // An alert that just came or went moves the card, which takes no press for a moment then.
+      await pressSettled();
+      await attacksOn(a).getByRole("button", { name: /^Damage, Scimitar/ }).click();
+    }
+    const line = await waitFor("the damage in the log", () => (last() && last()!.id !== was ? last()! : null));
+    const amount = line.data?.type === "dice" ? line.data.rolls.reduce((n, roll) => n + roll.total, 0) : 0;
+    for (const on of mode === "open" ? [b] : [a, b]) {
+      await free(on, amount, "Ash").waitFor();
+      await chipsReady(row(on));
+    }
+    return amount;
+  }
+
+  before(async () => {
+    orlServer = await startServer({ port: PORT, assetDir: path.join(orlWork, "assets"), databaseUrl: DATABASE_URL });
+    orlBrowser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    a = await seat("dm-once-1", { width: 1440, height: 900 });
+    await orlSocket.attach(a.context, a.page);
+  });
+
+  after(async () => {
+    orlOps?.close();
+    if (orl.roomId && a) {
+      const res = await a.context.request.delete(`${orlServer.origin}/api/rooms/${orl.roomId}`, { headers: { Origin: orlServer.origin }, data: { name: orl.roomName } }).catch((err: unknown) => (console.error(`Deleting room ${orl.roomId} failed`, err), null));
+      if (res && !res.ok()) console.error(`Deleting room ${orl.roomId} answered ${res.status()}`);
+    }
+    await orlBrowser?.close();
+    await orlServer?.stop();
+    rmSync(orlWork, { recursive: true, force: true });
+  });
+
+  test("orl-1. the DM's two computers show the warrior's damage with the same chips, and both press Ash: her HP falls once, both chips are checked, and the second computer says why its press did nothing, without moving a chip", async () => {
+    const { page } = a;
+    await page.goto(`${orlServer.origin}/`);
+    await page.getByLabel("Room name").fill(orl.roomName);
+    await page.getByLabel("Your name").fill("Dana the DM");
+    const password = await page.getByLabel("Player password").inputValue();
+    await page.getByRole("button", { name: "Create room" }).click();
+    await page.getByRole("heading", { name: "Save your DM link" }).waitFor();
+    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec((await page.locator("code").first().textContent()) ?? "");
+    assert.ok(match, "the DM link looks wrong");
+    orl.roomId = match[1]!.replace("-", "");
+    await page.getByLabel("I saved my DM link").check();
+    await page.getByRole("button", { name: "Continue to the room" }).click();
+    await waitFor("the DM's snapshot", () => orlSocket.state);
+    orl.sceneId = orlSocket.state!.meta.playerSceneId!;
+    orlOps = await OpSocket.open({ origin: orlServer.origin, roomId: orl.roomId, cookie: (await a.context.cookies(orlServer.origin)).map((c) => `${c.name}=${c.value}`).join("; ") });
+
+    pat = await seat("pat-once", { width: 1440, height: 900 });
+    const headers = { Origin: orlServer.origin, "content-type": "application/json" };
+    const joined = await pat.context.request.post(`${orlServer.origin}/api/rooms/${orl.roomId}/join`, { headers, data: { password } });
+    const { ticket } = (await joined.json()) as { ticket: string };
+    const done = await pat.context.request.post(`${orlServer.origin}/api/rooms/${orl.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
+    const patId = ((await done.json()) as { member: { id: string } }).member.id;
+
+    await orlOps.send({ t: "room.update", settings: { playersApplyDamage: true } });
+    await orlOps.send({ t: "character.create", character: { id: orl.breeCharacter, name: "Bree", size: "medium", ownerIds: [patId], actor: actor(HP) } });
+    const put = (id: string, extra: Record<string, unknown>) => orlOps.send({ t: "token.create", token: { id, sceneId: orl.sceneId, size: "medium", visibility: "all", ...extra } });
+    const block = monsterActor((await loadMonsters()).find((m) => m.srdId === "goblin-warrior")!);
+    await put(orl.warrior, { kind: "monster", name: "Goblin Warrior", size: "small", x: 6, y: 5, disposition: "hostile", actor: { inline: block } });
+    await put(orl.ash, { kind: "npc", name: "Ash", x: 8, y: 5, disposition: "ally", actor: { inline: actor(HP) } });
+    await put(orl.birch, { kind: "npc", name: "Birch", x: 9, y: 5, disposition: "ally", actor: { inline: actor(HP) } });
+    await put(orl.bree, { kind: "pc", name: "Bree", x: 7, y: 5, disposition: "ally", actor: { ref: orl.breeCharacter } });
+    await orlOps.send({ t: "encounter.start", entries: [{ id: namedId("orl-warrior"), tokenId: orl.warrior, value: 15 }, { id: namedId("orl-bree"), tokenId: orl.bree, value: 10 }] });
+    await orlOps.send({ t: "encounter.next" });
+
+    b = await seat("dm-once-2", { width: 1440, height: 900 });
+    await b.context.addCookies(await a.context.cookies(orlServer.origin));
+    for (const on of [b, pat]) {
+      await on.page.goto(`${orlServer.origin}/r/${orl.roomId}`);
+      await on.page.getByRole("status", { name: "Connected" }).first().waitFor();
+    }
+
+    // The second computer rolled nothing. It reads the damage of this turn from the log, as a reloaded one does.
+    const amount = await damage();
+    const names = await chipNames(row(b));
+    const boxes = await chipBoxes(row(b));
+    b.wire.hold = /"t":"actor\.hp"/;
+    await free(b, amount, "Ash").click();
+    await waitFor("the second computer's press on the wire", () => (b.wire.held.length === 1 ? true : null));
+    await free(a, amount, "Ash").click();
+    await at(orl.ash, HP - amount);
+    await checked(a, "Ash").waitFor();
+    release(b.wire);
+    await row(b).getByText("Already applied to Ash. Type the amount in its HP entry to apply it again.").first().waitFor();
+    assert.equal(await checked(b, "Ash").getAttribute("aria-disabled"), "true", "the second computer's chip is free after the first one's hit");
+    assert.equal(await checked(b, "Ash").getAttribute("aria-busy"), null, "its chip still waits");
+    assert.deepEqual([hpOf(orl.ash), await chipNames(row(b)), await chipBoxes(row(b))], [HP - amount, names, boxes], "the roll landed twice, or a chip moved");
+    assert.equal(await b.page.locator("[data-toast]").filter({ hasText: /Not saved/ }).count(), 0, "a toast said it again");
+    await shots.take(b.page, "orl-1-hit-on-another-device");
+    assert.deepEqual(alignmentLines(await measureAlignment(attacksOn(b)), "the turn card with a hit from another device"), []);
+  });
+
+  test("orl-2. Undo on the first computer frees the chip on both, the second one lands it, and a reload still offers the others with that one checked", async () => {
+    const amount = HP - hpOf(orl.ash);
+    await a.page.getByRole("button", { name: "Undo", exact: true }).first().click();
+    await at(orl.ash, HP);
+    for (const on of [a, b]) await free(on, amount, "Ash").waitFor();
+    assert.equal(await row(b).getByText(/^Applied to/).count(), 0, "a row still says the roll is on Ash");
+    await chipsReady(row(b));
+    await free(b, amount, "Ash").click();
+    await at(orl.ash, HP - amount);
+    await checked(a, "Ash").waitFor();
+
+    await openPage(a.page, `${orlServer.origin}/r/${orl.roomId}`);
+    await a.page.getByRole("status", { name: "Connected" }).first().waitFor();
+    await checked(a, "Ash").waitFor();
+    await chipsReady(row(a));
+    await free(a, amount, "Birch").click();
+    await at(orl.birch, HP - amount);
+    await row(a).getByText("Applied to Ash and Birch.").first().waitFor();
+    assert.equal(hpOf(orl.ash), HP - amount);
+    await shots.take(a.page, "orl-2-after-reload");
+  });
+
+  test("orl-3. an HP entry waits with its number while the other computer's chip lands: it keeps the number, says so and offers Apply again, which sends it once more", async () => {
+    const before = hpOf(orl.ash);
+    const amount = await damage();
+    await tapCell(a.page, { w: 30, h: 20 }, { x: 8, y: 5 });
+    const win = a.page.getByRole("dialog", { name: "Ash actions" });
+    await win.waitFor();
+    await (await barControl(win, new RegExp(`^Use ${amount} \\(`))).click();
+    const field = win.getByRole("textbox", { name: "HP change" }).first();
+    a.wire.hold = /"t":"actor\.hp"/;
+    await hpApply(win).click();
+    await waitFor("the entry's press on the wire", () => (a.wire.held.length === 1 ? true : null));
+    assert.deepEqual([await hpApply(win).getAttribute("aria-busy"), await field.inputValue()], ["true", String(amount)], "the entry is not busy with its number");
+    await shots.take(a.page, "orl-3-entry-waits");
+    assert.deepEqual(alignmentLines(await measureAlignment(win), "an entry that waits"), []);
+    await free(b, amount, "Ash").click();
+    await at(orl.ash, before - amount);
+    release(a.wire);
+    await win.getByText("Already applied to Ash. Press Apply again to send it anyway.").first().waitFor();
+    assert.deepEqual([await field.inputValue(), hpOf(orl.ash)], [String(amount), before - amount]);
+    await shots.take(a.page, "orl-3-entry-refused");
+    assert.deepEqual(alignmentLines(await measureAlignment(win), "an entry that was refused"), []);
+    await pressSettled();
+    await hpApply(win).click();
+    await at(orl.ash, before - amount * 2);
+    await waitFor("the entry clear", async () => ((await field.inputValue()) === "" ? true : null));
+    assert.equal(await win.getByRole("button", { name: new RegExp(`^Use ${amount} `) }).count(), 0, "Use is offered for a roll that is on Ash");
+    await win.getByRole("button", { name: /^Close/ }).first().click();
+  });
+
+  test("orl-4. the connection drops after the room took a press and before its answer: once it is back the chip is checked by the log, with no warning and no second hit", async () => {
+    const before = hpOf(orl.birch);
+    const amount = await damage();
+    a.wire.deaf = true;
+    await free(a, amount, "Birch").click();
+    await checked(b, "Birch").waitFor();
+    await a.wire.down!.close();
+    a.wire.deaf = false;
+    await checked(a, "Birch").waitFor();
+    await row(a).getByText("Applied to Birch.", { exact: true }).first().waitFor();
+    await a.page.getByRole("status", { name: "Connected" }).first().waitFor();
+    assert.equal(hpOf(orl.birch), before - amount, "the press went out again");
+  });
+
+  test("orl-5. the warrior's damage in the open, applied by the DM's chip and by Pat's entry for Bree: once, and Pat's entry holds its number with the words that say so, and lands it on Apply again", async () => {
+    const before = hpOf(orl.bree);
+    const amount = await damage("open");
+    await tapCell(pat.page, { w: 30, h: 20 }, { x: 7, y: 5 });
+    const win = pat.page.getByRole("dialog", { name: "Bree actions" });
+    await win.waitFor();
+    await (await barControl(win, new RegExp(`^Use ${amount} \\(`))).click();
+    pat.wire.hold = /"t":"actor\.hp"/;
+    await hpApply(win).click();
+    await waitFor("Pat's press on the wire", () => (pat.wire.held.length === 1 ? true : null));
+    await free(b, amount, "Bree").click();
+    await at(orl.bree, before - amount);
+    release(pat.wire);
+    await win.getByText("Already applied to Bree. Press Apply again to send it anyway.").first().waitFor();
+    assert.deepEqual([await win.getByRole("textbox", { name: "HP change" }).first().inputValue(), hpOf(orl.bree)], [String(amount), before - amount]);
+    await shots.take(pat.page, "orl-5-player-refused");
+    await pressSettled();
+    await hpApply(win).click();
+    await at(orl.bree, before - amount * 2);
+    await checked(b, "Bree").waitFor();
+  });
+
+  test("orl-6. a group save on Ash, Birch and Bree whose damage the other computer put on Birch while its outcome was on the wire: refused whole, Bree's request stays open and the foot names Birch. Apply again lands it, and the same op closes the request", async () => {
+    await orlOps.send({ t: "template.create", template: { id: orl.area, sceneId: orl.sceneId, shape: "sphere", size: 10, origin: { x: 8.5, y: 5.5, z: 0 }, yaw: 0, includeOrigin: true, color: "#e5484d", label: "Embers", ownerId: orlSocket.you!.memberId, visibility: "all" } });
+    await openSideTab(a.page, "Areas");
+    const panel = a.page.getByRole("tabpanel", { name: /^Areas/ });
+    await panel.locator("li").filter({ hasText: "Embers" }).getByRole("button", { name: /^Save and damage/ }).click();
+    const dc = panel.getByLabel("DC", { exact: true });
+    await dc.fill("12");
+    await dc.press("Enter");
+    const was = (orlSocket.state?.log ?? []).length;
+    await panel.getByLabel("Damage", { exact: true }).fill("4d6 fire");
+    await pressSettled();
+    await panel.locator("[data-foot]").getByRole("button").last().click();
+    const line = await waitFor("the save's damage in the log", () => (orlSocket.state?.log ?? []).slice(was).find((l) => l.data?.type === "dice" && l.data.rolls.some((roll) => roll.formula === "4d6")) ?? null);
+    const amount = line.data?.type === "dice" ? line.data.rolls[0]!.total : 0;
+    await waitFor("Bree's request", () => (Object.keys(orlSocket.state?.rolls ?? {}).length === 1 ? true : null));
+    for (const name of ["Ash", "Birch", "Bree", "Goblin Warrior"]) {
+      const marks = panel.getByRole("radiogroup", { name: `${name}: fail, pass or skip` });
+      if ((await marks.count()) > 0) await marks.getByRole("radio", { name: name === "Goblin Warrior" ? "Skip" : "Fail", exact: true }).click();
+    }
+    const [ash, birch] = [hpOf(orl.ash), hpOf(orl.birch)];
+    a.wire.hold = /"t":"actor\.outcome"/;
+    const apply = panel.getByRole("button", { name: /^Apply: / });
+    await apply.click();
+    await waitFor("the outcome on the wire", () => (a.wire.held.length === 1 ? true : null));
+    const press = JSON.parse(a.wire.held[0]!) as { ops?: unknown };
+    assert.ok(JSON.stringify(press).includes('"closes":["'), "the outcome does not close the request itself");
+    // The same roll from the newest amount that an HP entry offers on the other computer.
+    await tapCell(b.page, { w: 30, h: 20 }, { x: 9, y: 5 });
+    const win = b.page.getByRole("dialog", { name: "Birch actions" });
+    await win.waitFor();
+    await (await barControl(win, new RegExp(`^Use ${amount} \\(`))).click();
+    await hpApply(win).click();
+    await at(orl.birch, birch - amount);
+    release(a.wire);
+    const words = "Already applied to Birch. Press Apply again to send it anyway, or Skip Birch.";
+    await panel.getByRole("alert").filter({ hasText: words }).waitFor();
+    assert.deepEqual([hpOf(orl.ash), hpOf(orl.birch), Object.keys(orlSocket.state!.rolls).length], [ash, birch - amount, 1], "a refused outcome changed something");
+    await shots.take(a.page, "orl-6-save-refused");
+    assert.deepEqual(alignmentLines(await measureAlignment(panel), "a save refused over a hit"), []);
+    await pressSettled();
+    await apply.click();
+    await at(orl.ash, ash - amount);
+    await at(orl.birch, birch - amount * 2);
+    await waitFor("the request closed", () => (Object.keys(orlSocket.state?.rolls ?? {}).length === 0 ? true : null));
+    await panel.getByText(/^Applied to 3\./).first().waitFor();
+    // An open window folds the turn card to its row.
+    await win.getByRole("button", { name: /^Close/ }).first().click();
+    await win.waitFor({ state: "detached" });
+  });
+
+  test("orl-7. the entry with its number and its words on a phone and at 320 px, at 100% and 130%, in line and with Apply in reach", async () => {
+    const phone = await seat("dm-once-phone", { width: 390, height: 844 });
+    await phone.context.addCookies(await a.context.cookies(orlServer.origin));
+    const url = `${orlServer.origin}/r/${orl.roomId}`;
+    for (const [width, height, scale] of [[390, 844, 1], [390, 844, 1.3], [320, 568, 1], [320, 568, 1.3]] as const) {
+      const where = `${width} x ${height} at ${scale * 100}%`;
+      const amount = await damage();
+      await phone.page.setViewportSize({ width, height });
+      await openPage(phone.page, url);
+      await phone.page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+      await openPage(phone.page, url);
+      await phone.page.getByRole("status", { name: "Connected" }).first().waitFor();
+      await tapCell(phone.page, { w: 30, h: 20 }, { x: 8, y: 5 });
+      const win = phone.page.getByRole("dialog", { name: "Ash actions" });
+      await win.waitFor();
+      await (await barControl(win, new RegExp(`^Use ${amount} \\(`))).click();
+      const was = hpOf(orl.ash);
+      await free(b, amount, "Ash").click();
+      await at(orl.ash, was - amount);
+      await pressSettled();
+      await hpApply(win).click();
+      await win.getByText("Already applied to Ash. Press Apply again to send it anyway.").first().waitFor();
+      assert.ok(await wholeInReach(hpApply(win)), `Apply is out of reach at ${where}`);
+      await shots.take(phone.page, `orl-7-entry-${width}-${scale * 100}`);
+      assert.deepEqual(alignmentLines(await measureAlignment(win), `a refused entry ${where}`), []);
+      await win.getByRole("textbox", { name: "HP change" }).first().fill("");
+    }
+  });
+
+  test("orl-8. no page logged an error", () => {
+    for (const { watch } of seats) assert.deepEqual(watch.errors, []);
   });
 });

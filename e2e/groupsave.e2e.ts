@@ -1654,6 +1654,66 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     }
   });
 
+  test("orl-1. the save's damage is on a goblin already, from another device: on a phone and at 320 px, at 100% and 130%, Apply says so in view over itself, in line, and Apply again lands the whole outcome once (docs/design/design-v1-one-roll-once.md 1.6)", async () => {
+    const area = uuidv7();
+    await ops.send({ t: "template.create", template: { id: area, sceneId: run.sceneId, shape: "sphere", size: 15, origin: { x: 8.5, y: 3.5, z: 0 }, yaw: 0, includeOrigin: true, color: "#e5484d", label: "Scorch", ownerId: dmSocket.you!.memberId, visibility: "all" } });
+    const [first, ...others] = run.goblins;
+    const words = `Already applied to ${first!.name}. Press Apply again to send it anyway, or Skip ${first!.name}.`;
+    const watch = new ConsoleWatch("dm-phone-2");
+    try {
+      for (const [width, height, scale] of [[390, 844, 1], [390, 844, 1.3], [320, 568, 1], [320, 568, 1.3]] as const) {
+        const at = `${width} x ${height} at ${scale * 100}%`;
+        for (const goblin of run.goblins) await ops.send({ t: "actor.hp", target: { tokenId: goblin.id }, change: { kind: "set", cur: HP } });
+        const context = await browser.newContext({ viewport: { width, height }, storageState: await dmContext.storageState(), isMobile: true, hasTouch: true });
+        try {
+          const phone = await context.newPage();
+          watch.attach(phone);
+          await phone.addInitScript((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+          await phone.goto(`${server.origin}/r/${run.roomId}`);
+          await phone.getByRole("status", { name: "Connected" }).first().waitFor();
+          await phone.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).tap();
+          await phone.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Areas/ }).tap();
+          const sheet = phone.locator('dialog[data-rvtt-sheet][aria-label="Areas"]');
+          await sheet.waitFor();
+          await sheet.locator("li").filter({ hasText: "Scorch" }).getByRole("button", { name: /^Save and damage/ }).tap();
+          await sheet.getByRole("radio", { name: "No save" }).tap();
+          const before = diceLines(dmSocket.state?.log).length;
+          const damage = sheet.getByLabel("Damage", { exact: true });
+          // Two of the goblins resist fire since undo-scope-zero.
+          await damage.fill("2d6 force");
+          await damage.press("Enter");
+          await waitFor("the damage line", () => (diceLines(dmSocket.state?.log).length > before ? true : null));
+          const line = dmSocket.state!.log.findLast((l) => l.data?.type === "dice")!;
+          const total = line.data?.type === "dice" ? line.data.rolls.reduce((n, roll) => n + roll.total, 0) : 0;
+          await ops.send({ t: "actor.hp", target: { tokenId: first!.id }, change: { kind: "damage", amount: 1 }, roll: line.id, landed: [] });
+          await waitFor("the other device's hit", () => (goblinHp(first!.id) === HP - 1 ? true : null));
+          await damage.blur();
+          const apply = sheet.getByRole("button", { name: /^Apply: / });
+          await apply.scrollIntoViewIfNeeded();
+          await pressSettled();
+          await apply.tap();
+          const why = sheet.getByRole("alert").filter({ hasText: words });
+          await why.waitFor();
+          const [said, button] = [await why.boundingBox(), await apply.boundingBox()];
+          assert.ok(said && button && said.y >= 0 && said.y + said.height <= button.y && button.y + button.height <= height, `${at}: the words at ${said?.y} and Apply at ${button?.y} are not in view together`);
+          assert.equal(goblinHp(others[0]!.id), HP, `${at}: an Apply that asked sent something`);
+          await shots.take(phone, `orl-1-foot-${width}-${scale * 100}`);
+          assert.deepEqual(alignmentLines(await measureAlignment(sheet), `the save's question ${at}`), []);
+          await pressSettled();
+          await apply.tap();
+          await sheet.getByText("Applied to 3. Undo takes it all back.").waitFor();
+          assert.deepEqual(run.goblins.map((g) => goblinHp(g.id)), [HP - 1 - total, HP - total, HP - total], at);
+        } finally {
+          await context.close();
+        }
+      }
+      assert.deepEqual(watch.errors, []);
+    } finally {
+      await ops.send({ t: "template.delete", templateId: area });
+      for (const goblin of run.goblins) await ops.send({ t: "actor.hp", target: { tokenId: goblin.id }, change: { kind: "set", cur: HP } });
+    }
+  });
+
   test("8. nothing went wrong in the browsers", () => {
     assert.deepEqual(dmConsole.errors, []);
     assert.deepEqual(playerConsole.errors, []);
