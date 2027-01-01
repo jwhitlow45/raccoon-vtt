@@ -614,12 +614,12 @@ function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; ro
   const [error, setError] = useState<string | null>(null);
   // A value refused as the box is left stays in it.
   useTypedText(text, valueText(entry.value));
-  // Escape's step (contract 1.4 row 3): the box closes and drops what was typed, and focus returns to the button.
+  // A key that closes the box hands the focus to the button that stands for it: Enter, which saves, and Escape, which drops what was typed (contract 1.4 row 3). A press elsewhere takes the focus itself.
   const button = useRef<HTMLButtonElement>(null);
-  const dropped = useRef(false);
+  const closedByKey = useRef(false);
   useLayoutEffect(() => {
-    if (text === null && dropped.current) button.current?.focus({ preventScroll: true });
-    dropped.current = false;
+    if (text === null && closedByKey.current) button.current?.focus({ preventScroll: true });
+    closedByKey.current = false;
   }, [text]);
   // Before the frame that shows the box, which is wider with its sign's button.
   const typing = text !== null;
@@ -652,8 +652,11 @@ function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; ro
       <button
         ref={button}
         type="button"
-        disabled={!props.editable || waiting}
+        disabled={!props.editable}
+        // Not off while its value is saved, or it would lose the focus.
+        aria-busy={waiting || undefined}
         onClick={() => {
+          if (waiting) return;
           setText(valueText(entry.value));
           setError(null);
         }}
@@ -700,12 +703,17 @@ function ValueBox(props: { entry: InitEntry; name: string; editable: boolean; ro
         }}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === "Enter") commit();
+          if (e.key === "Enter" && !isComposing(e.nativeEvent)) {
+            // Or the browser would press the button that the focus goes to.
+            e.preventDefault();
+            closedByKey.current = true;
+            commit();
+          }
           if (e.key === "Escape" && !isComposing(e.nativeEvent)) {
             // Used, so the sheet or the token window around it stays.
             e.preventDefault();
             e.stopPropagation();
-            dropped.current = true;
+            closedByKey.current = true;
             setText(null);
             setError(null);
           }
