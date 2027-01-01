@@ -207,8 +207,11 @@ export type FirstView = FirstFocus & {
    * opensOn). It shows whole until something comes, since the map's middle
    * at a readable zoom can be wholly black, and then opens on that, once.
    */
-  opened: { target: Rect | null; focus: FirstFocus; waits: boolean };
+  opened: { target: Framed | null; focus: FirstFocus; waits: boolean };
 };
+
+/** A part of a scene that a fit frames. `floor` marks the rectangle of another floor that was fitted whole (keepFitOnFloor), and not a part that happens to be as large as this floor. */
+export type Framed = Rect & { floor?: true };
 
 /**
  * A fitted camera, the canvas and scene sizes it was fitted to, and what it
@@ -225,7 +228,7 @@ export type FirstView = FirstFocus & {
  * be closer than its target. Its boxes are those it opened with, so a token
  * that moves later never moves the map.
  */
-export type Fit = Worked & { size: Size; bounds: Scene["bounds"]; target: Rect | null; covers: readonly Cover[]; zoom: number; first?: FirstView };
+export type Fit = Worked & { size: Size; bounds: Scene["bounds"]; target: Framed | null; covers: readonly Cover[]; zoom: number; first?: FirstView };
 
 /** What a fit frames in: the clear map (canvas/clearMap.ts), or the bars alone under a sheet that fills the screen, where nobody sees the map until it closes. */
 export function fitClear(size: Size, bars: Insets, covers: readonly Cover[], ui: number): Insets {
@@ -241,15 +244,15 @@ const wholeOf = ({ bounds }: Pick<Board, "bounds">): Rect => ({ x: 0, y: 0, widt
  * (openSceneCamera). A fit of the whole floor becomes one of that floor's
  * rectangle on a floor of another size, or the next change of the bars would
  * fit all of the new floor and the map would jump. Back on a floor of its own
- * size it is the whole floor again. A map lent from the fit (Lent) stands on
- * the kept one.
+ * size it is the whole floor again, which a fit of a part never becomes. A map
+ * lent from the fit (Lent) stands on the kept one.
  */
 export function keepFitOnFloor(fitted: Ref<Fit | null>, lent: Ref<Lent<Fit> | null>, bounds: Scene["bounds"]): void {
   const fit = fitted.current;
   if (!fit || (fit.bounds.w === bounds.w && fit.bounds.h === bounds.h)) return;
-  const same = (target: Rect | null): Rect | null => {
-    const was = target ?? wholeOf(fit);
-    return was.x === 0 && was.y === 0 && was.width === bounds.w && was.height === bounds.h ? null : was;
+  const same = (target: Framed | null): Framed | null => {
+    const was = target ?? { ...wholeOf(fit), floor: true };
+    return was.floor && was.width === bounds.w && was.height === bounds.h ? null : was;
   };
   const { first } = fit;
   const next: Fit = { ...fit, bounds, target: same(fit.target), ...(first ? { first: { ...first, opened: { ...first.opened, target: same(first.opened.target) } } } : {}) };
@@ -279,7 +282,7 @@ const boxOn = (board: Board) => (rect: Rect, scale: number) => viewBox(board.vie
  * (canvas/ownView.ts), so one framed around such ground would move them by
  * its height with the first pan.
  */
-export function fitScene(board: Board, target: Rect | null = null, covers: readonly Cover[] = []): Fit {
+export function fitScene(board: Board, target: Framed | null = null, covers: readonly Cover[] = []): Fit {
   const clear = fitClear(board.size, board.bars, covers, board.ui);
   const on = (box: (rect: Rect, scale: number) => ViewBox) => fitCamera(board.size, clear, (scale) => box(target ?? wholeOf(board), scale));
   const own = boxOn(asFitted(board));
@@ -297,7 +300,7 @@ function evenAround(box: ViewBox, y: number): ViewBox {
   return { ...box, y: y - half, height: 2 * half };
 }
 
-type Asked = { target: Rect | null; first: First & Partial<Pick<FirstView, "outZoomed">>; opened: FirstView["opened"]; held: Held };
+type Asked = { target: Framed | null; first: First & Partial<Pick<FirstView, "outZoomed">>; opened: FirstView["opened"]; held: Held };
 
 function fitFirst(board: Board, { target, first: asked, opened, held }: Asked, covers: readonly Cover[]): Fit {
   const whole = wholeOf(board);
@@ -316,7 +319,7 @@ function fitFirst(board: Board, { target, first: asked, opened, held }: Asked, c
 }
 
 /** The view a scene opens on, `target` null for the whole scene. */
-export function openFirst(board: Board, target: Rect | null, focus: FirstFocus, covers: readonly Cover[], waits = false): Fit {
+export function openFirst(board: Board, target: Framed | null, focus: FirstFocus, covers: readonly Cover[], waits = false): Fit {
   return fitFirst(board, { target, first: focus, opened: { target, focus, waits }, held: board.held }, covers);
 }
 

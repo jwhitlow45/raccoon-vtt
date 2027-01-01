@@ -308,9 +308,25 @@ test("a map lent from its fit is still lent on a floor of another size, and a fl
   assert.equal(fitted.current, fit);
   assert.equal(lent.current, was);
   keepFitOnFloor(fitted, lent, { w: 12, h: 10 });
-  assert.deepEqual(fitted.current!.target, { x: 0, y: 0, width: 30, height: 20 });
+  assert.deepEqual(fitted.current!.target, { x: 0, y: 0, width: 30, height: 20, floor: true });
   assert.equal(fitUnder(was!.cam, fitted.current, lent.current), fitted.current, "where it was lent to");
   assert.equal(fitUnder(fit.cam, fitted.current, lent.current), fitted.current, "and given back");
+});
+
+test("a fit of a part stays one on a floor just as large, and on that floor made larger", () => {
+  const size = { width: 920, height: 800 };
+  const on = (w: number, h: number): Board => ({ size, bounds: { w, h }, bars: NO_INSETS, view: TOP_DOWN, ui: 1, held: null, lift: () => 0, known: () => 0 });
+  const part = { x: 0, y: 0, width: 8, height: 8 };
+  for (const opens of [() => fitScene(on(30, 20), part), () => openFirst(on(30, 20), part, middleOf(part), [])]) {
+    const fitted = { current: opens() as Fit | null };
+    const targets = () => [fitted.current!.target, ...(fitted.current!.first ? [fitted.current!.first.opened.target] : [])];
+    keepFitOnFloor(fitted, { current: null }, { w: 8, h: 8 });
+    for (const target of targets()) assert.deepEqual(target, part);
+    const before = fitted.current!.cam;
+    assert.deepEqual((refitted(fitted.current!, on(12, 12), null, 0, () => []) ?? fitted.current!).cam, before, "the DM makes the floor larger");
+    keepFitOnFloor(fitted, { current: null }, { w: 30, h: 20 });
+    for (const target of targets()) assert.deepEqual(target, part, "and back");
+  }
 });
 
 /*
