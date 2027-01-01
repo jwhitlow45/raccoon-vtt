@@ -54,16 +54,7 @@ const ROLLING = "Rolling…";
 /** What the newest roll's line says before the panel's first roll, which then moves nothing under it. */
 const NO_ROLL = "Your rolls show here.";
 
-/**
- * The line under the field is always this tall, empty or not, so a reading,
- * a refusal or the blocked note coming and going while someone types never
- * moves the quick dice. The blocked note shares the line and wins: a blocked
- * panel cannot roll, so its reading and refusals add nothing. A question
- * about a slip, "Did you mean fire?", stands before the reading. Under an
- * empty field it says how to type a mode (SIGNS_HINT). Long text cuts
- * with an ellipsis, a reading's before its range, and the full words stay in
- * the field's description.
- */
+/** The note's line height (NoteLine). */
 const NOTE_LINE = 1.3;
 /**
  * What the line says under an empty field, in as few words as a phone has
@@ -510,9 +501,7 @@ export function Roller() {
   const busy = receipt !== null && (receipt.state === "sending" || receipt.state === "checking");
   const typed = useMemo(() => typedRolls(text), [text]);
   const reading = useMemo(() => readingOf(text, [...(panel.adv ? [{ kind: "adv", from: "pressed" } as const] : []), ...(panel.dis ? [{ kind: "dis", from: "pressed" } as const] : [])]), [text, panel.adv, panel.dis]);
-  const readingId = useId();
-  const hintId = useId();
-  const blockedId = useId();
+  const noteId = useId();
   const field = useRef<HTMLInputElement>(null);
   const [hint, setHint] = useState<string>(HINTS[0]);
   useLayoutEffect(() => {
@@ -592,7 +581,7 @@ export function Roller() {
             search="dice.formula"
             value={text}
             aria-label="Dice formula"
-            aria-describedby={blocked !== null ? blockedId : reading || error ? readingId : hintId}
+            aria-describedby={noteId}
             aria-invalid={error ? true : undefined}
             placeholder={hint}
             autoComplete="off"
@@ -618,33 +607,16 @@ export function Roller() {
         </Main>
       </div>
       {menu.menu}
-      <div data-dice-note style={{ height: `${NOTE_LINE}em`, lineHeight: `${NOTE_LINE}em`, fontSize: theme.font.small, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-        {blocked !== null ? (
-          <span id={blockedId} style={{ color: theme.color.textMuted }}>
-            {blocked}
-          </span>
-        ) : error ? (
-          <span id={readingId} role="alert" style={{ color: theme.color.dangerText }}>
-            {error}
-          </span>
-        ) : reading?.asks ? (
-          <span id={readingId} style={{ display: "flex", gap: theme.space(1), minWidth: 0, color: theme.color.textMuted }}>
-            <span style={{ flex: "none", color: theme.color.text }}>{reading.asks}</span>
-            {reading.ok ? <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{reading.text}</span> : null}
-          </span>
-        ) : reading?.ok ? (
-          // A long formula or label cuts before the range, which is what the reading is for.
-          <span id={readingId} style={{ display: "flex", minWidth: 0, color: theme.color.textMuted }}>
-            <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{reading.text.slice(0, -reading.range.length)}</span>
-            <span style={{ flex: "none" }}>{reading.range}</span>
-          </span>
-        ) : (
-          <span id={hintId} style={{ color: theme.color.textMuted }}>
-            <span aria-hidden="true">{SIGNS_HINT.seen}</span>
-            <span style={VISUALLY_HIDDEN}>{SIGNS_HINT.heard}</span>
-          </span>
-        )}
-      </div>
+      {/* The blocked note wins: a blocked panel cannot roll, so its reading and refusals add nothing. */}
+      {blocked !== null ? (
+        <NoteLine id={noteId} text={blocked} />
+      ) : error ? (
+        <NoteLine id={noteId} text={error} refusal />
+      ) : reading?.asks || reading?.ok ? (
+        <NoteLine id={noteId} asks={reading.asks} text={reading.ok ? reading.text.slice(0, -reading.range.length) : ""} range={reading.ok ? reading.range : undefined} />
+      ) : (
+        <NoteLine id={noteId} text={SIGNS_HINT.seen} heard={SIGNS_HINT.heard} />
+      )}
       <ScrollStrip aria-label="Quick dice" gap={theme.space(1)} edge={QUICK_EDGE} style={{ marginInline: -QUICK_EDGE }}>
         {QUICK_DICE.map((sides) => (
           // As wide as its words, or the strip would press "d20" onto two lines before it scrolls.
@@ -659,6 +631,82 @@ export function Roller() {
     </div>
   );
 }
+
+/**
+ * The line under the field: why nothing rolls (the blocked note or a
+ * `refusal`), a question about a slip, "Did you mean fire?", and the
+ * reading with its `range`, or under an empty field how to type a mode
+ * (SIGNS_HINT). It takes a second line where its words need one and keeps
+ * that height while the panel shows, so the quick dice under it move once
+ * at most while someone types. Words past two lines end in "…", a
+ * reading's before its range, which is what a reading is for. The field's
+ * description holds all of them.
+ */
+function NoteLine(props: { id: string; text: string; refusal?: boolean; asks?: string | undefined; range?: string | undefined; /** What a screen reader hears in place of `text`. */ heard?: string }) {
+  const line = useRef<HTMLDivElement>(null);
+  const shown = usePanelShown();
+  const words = `${props.asks ?? ""} ${props.text}${props.range ?? ""}`;
+  const [two, setTwo] = useState(false);
+  // The words found longer than two lines.
+  const [cut, setCut] = useState<string | null>(null);
+  const long = props.range !== undefined && cut === words;
+  useLayoutEffect(() => {
+    const el = line.current;
+    if (!el) return;
+    if (!two && el.clientHeight > 1.5 * NOTE_LINE * theme.font.small) setTwo(true);
+    if (!long && el.scrollHeight > el.clientHeight + 1) setCut(words);
+  });
+  useLayoutEffect(() => {
+    const el = line.current;
+    if (!shown || !el || typeof ResizeObserver === "undefined") return;
+    const anew = () => {
+      setTwo(false);
+      setCut(null);
+    };
+    // Another width breaks the words elsewhere.
+    let width = el.offsetWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.offsetWidth === width) return;
+      width = el.offsetWidth;
+      anew();
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      anew();
+    };
+  }, [shown]);
+  const text = (
+    <>
+      {props.asks ? <span style={{ color: theme.color.text }}>{props.asks}</span> : null}
+      {props.asks && props.text ? " " : null}
+      {props.heard === undefined ? (
+        <span>{props.text}</span>
+      ) : (
+        <>
+          <span aria-hidden="true">{props.text}</span>
+          <span style={VISUALLY_HIDDEN}>{props.heard}</span>
+        </>
+      )}
+    </>
+  );
+  return (
+    <div
+      ref={line}
+      data-dice-note=""
+      style={{ minHeight: `${(two ? 2 : 1) * NOTE_LINE}em`, lineHeight: `${NOTE_LINE}em`, fontSize: theme.font.small, overflowWrap: "anywhere", ...(long ? null : TWO_LINES) }}
+    >
+      {/* A new node for a refusal, so its alert is heard. */}
+      <span key={props.refusal ? "refusal" : "note"} id={props.id} {...(props.refusal ? { role: "alert" } : {})} style={{ color: props.refusal ? theme.color.dangerText : theme.color.textMuted, ...(long ? { display: "flex", alignItems: "flex-end" } : null) }}>
+        {long ? <span style={{ ...TWO_LINES, flex: "1 1 0", minWidth: 0 }}>{text}</span> : text}
+        {props.range ? <span style={{ flex: "none", whiteSpace: "nowrap" }}>{props.range}</span> : null}
+      </span>
+    </div>
+  );
+}
+
+/** At most two lines, the second one ending in "…" where there is more. */
+const TWO_LINES: CSSProperties = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden" };
 
 /**
  * Advantage and Disadvantage as one shape without a frame, since neither is

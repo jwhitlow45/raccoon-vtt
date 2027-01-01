@@ -146,6 +146,14 @@ describe("the roller's frame (7.4, 7.7, 7.9)", () => {
     for (const props of [{ empty: false }, {}]) assert.equal(last(props), "");
   });
 
+  test("the line under the field takes two lines at most, and a screen reader hears all of it", () => {
+    const markup = inRoom(P1, [createElement(Roller, { key: "roller" })]);
+    const [, note] = markup.match(/<div data-dice-note="" style="([^"]*)"/)!;
+    assert.match(note!, /min-height:1\.3em;line-height:1\.3em/, "one line until the words need more");
+    assert.match(note!, /-webkit-line-clamp:2/);
+    assert.doesNotMatch(note!, /nowrap/);
+  });
+
   test("the hint is the longest that fits the field whole, else the shortest", () => {
     // Measured in the app's own font: 215.2, 112.5 and 55.9 px, in fields from 437 px wide to 125.
     const widths = new Map<string, number>([[HINTS[0], 215.2], [HINTS[1], 112.5], [HINTS[2], 55.9]]);

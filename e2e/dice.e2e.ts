@@ -520,6 +520,41 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     }
   });
 
+  test("ds-2. a reading too long for the line under the field takes a second one, which stays while the sheet is open, so the quick dice move once; one too long for two lines ends in … before its range", async () => {
+    await openDicePhone(player);
+    const sheet = player.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
+    const note = sheet.locator("[data-dice-note]");
+    const d20 = async () => (await sheet.getByRole("button", { name: "Add a d20", exact: true }).boundingBox())!.y;
+    const shows = (words: Locator) => words.evaluate((el) => {
+      type El = { getBoundingClientRect(): { top: number; bottom: number; right: number }; closest(s: string): El | null };
+      const [r, line] = [(el as unknown as El).getBoundingClientRect(), (el as unknown as El).closest("[data-dice-note]")!.getBoundingClientRect()];
+      return r.top >= line.top - 0.5 && r.bottom <= line.bottom + 0.5 && r.right <= line.right + 0.5;
+    });
+    const one = (await note.boundingBox())!.height;
+    const empty = await d20();
+    await field(sheet).fill("1d20+5 Stealth behind the old mill with the whole party in tow");
+    await sheet.getByText("1d20+5, Stealth behind the old mill with the whole party in tow", { exact: true }).waitFor();
+    assert.ok(await shows(sheet.getByText(/^: 6 to 25$/)), "the range is out of sight");
+    const moved = (await d20()) - empty;
+    assert.ok(Math.abs(moved - one) <= 1, `the second line moved the quick dice by ${moved} px, not by a line's ${one}`);
+    await shots.take(player, "ds-2-two-lines");
+    await field(sheet).fill("1d20+5 Stealth");
+    await sheet.getByText("1d20+5, Stealth", { exact: true }).waitFor();
+    const held = async (when: string) => assert.ok(Math.abs((await d20()) - empty - moved) <= 0.5, `${when} moved the quick dice again: ${await d20()}, not ${empty + moved}`);
+    await held("a shorter reading");
+    const types = ["fire", "cold", "radiant", "poison", "thunder", "necrotic", "psychic", "force", "lightning", "acid"];
+    await field(sheet).fill(types.map((type) => `1d8 ${type}`).join(" + "));
+    await waitFor("the range after the cut words", async () => ((await shows(sheet.getByText(/^: 10 to 80$/))) ? true : null), 3_000);
+    await held("a reading past two lines");
+    for (const type of types) assert.match((await note.textContent()) ?? "", new RegExp(type, "i"), "the field's description holds all of it");
+    await shots.take(player, "ds-2-past-two-lines");
+    await field(sheet).fill("");
+    await held("an empty field");
+    await closeAll(player);
+    await openDicePhone(player);
+    assert.equal(await d20(), empty, "opened again, the line is one line");
+  });
+
   test("7. with two panels, Dice rolls in the bottom pane, and Pat's roll makes no toast while Dice shows there", async () => {
     // The bottom pane counts as on screen (docs/design/design-v1-split-panel.md 3, docs/design/design-v1-dice.md 8.5).
     await openSideTab(dm, "Initiative");
@@ -808,7 +843,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     assert.deepEqual(playerConsole.errors, []);
   });
 
-  test("18-readline. the line under the field is always held, so the quick dice never move as a reading, a refusal or nothing shows there, and no refusal is cut", async () => {
+  test("18-readline. the line under the field takes a second line once at most and keeps it, so the quick dice hold still as a reading, a question, a refusal or nothing shows there, and no refusal is cut", async () => {
     const refusals: Record<string, string> = {
       dice: "101d6",
       sides: "1d1001",
@@ -844,37 +879,44 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       const [signsBox, signsLine] = [(await signs.boundingBox())!, (await player.locator("[data-dice-note]").boundingBox())!];
       assert.ok(signsBox.x + signsBox.width <= signsLine.x + signsLine.width + 1 && signsBox.y + signsBox.height <= signsLine.y + signsLine.height + 1, `${label}: the empty field's line names both signs whole`);
       await shots.take(player, `dice-readline-empty-${width}-${Math.round(scale * 100)}`);
+      // Words that need a second line take it, and it stays, so the quick dice move by that line once at most.
+      let held = empty;
+      const still = async (what: string) => {
+        const now = await top();
+        if (held === empty && Math.abs(now - empty - signsLine.height) <= 0.5) held = now;
+        assert.ok(Math.abs(now - held) <= 0.5, `${label}: ${what} moved the quick dice by ${now - held} px`);
+      };
       await field(player).fill("1d20+5 Stealth >");
       await player.getByText("1d20+5 with Advantage, Stealth", { exact: true }).waitFor();
-      assert.equal(await top(), empty, `${label}: a sign's reading holds the quick dice`);
+      await still("a sign's reading");
       await field(player).fill("4d20+2d4");
       await player.getByText(/^4d20\+2d4: [\d,]+ to [\d,]+$/).waitFor();
-      assert.equal(await top(), empty, `${label}: a reading holds the quick dice`);
+      await still("a reading");
       if (width === 390 && scale === 1) await shots.take(player, "dice-readline-reading");
       await field(player).fill("2d6+3 bludgening");
       const asked = player.locator("[data-dice-note]").getByText("Did you mean bludgeoning?", { exact: true });
       await asked.waitFor();
       const [question, line] = [(await asked.boundingBox())!, (await player.locator("[data-dice-note]").boundingBox())!];
       assert.ok(question.x + question.width <= line.x + line.width + 1 && question.y + question.height <= line.y + line.height + 1, `${label}: the question about a slip is whole`);
-      assert.equal(await top(), empty, `${label}: a question holds the quick dice`);
+      await still("a question");
       await shots.take(player, `dice-readline-asks-${width}-${Math.round(scale * 100)}`);
       await field(player).fill("1d20+");
       await field(player).press("Enter");
       await player.locator("[data-dice-note] [role=alert]").waitFor();
-      assert.equal(await top(), empty, `${label}: a refusal holds the quick dice`);
+      await still("a refusal");
       await field(player).fill("");
-      assert.equal(await top(), empty, `${label}: an empty field holds the quick dice`);
-      // Each refusal and each blocked note must fit its one line whole.
+      await still("an empty field");
+      // Each refusal must fit the two lines whole, and each blocked note one.
       const cut: string[] = [];
       for (const [name, text] of Object.entries(refusals)) {
         await field(player).fill(text);
         await field(player).press("Enter");
         const alert = player.locator("[data-dice-note] [role=alert]");
         await alert.waitFor();
-        const sizes = await player.locator("[data-dice-note]").evaluate((el) => ({ need: (el as unknown as { scrollWidth: number }).scrollWidth, have: (el as unknown as { clientWidth: number }).clientWidth, words: el.textContent ?? "" }));
+        const sizes = await player.locator("[data-dice-note]").evaluate((el) => ({ need: (el as unknown as { scrollHeight: number }).scrollHeight, have: (el as unknown as { clientHeight: number }).clientHeight, words: el.textContent ?? "" }));
         if (name === "apart") await shots.take(player, `dice-readline-two-rolls-${width}-${Math.round(scale * 100)}`);
         if (sizes.need > sizes.have + 1) cut.push(`${name}: "${sizes.words}" needs ${sizes.need}, line is ${sizes.have}`);
-        assert.equal(await top(), empty, `${label}: the ${name} refusal holds the quick dice`);
+        await still(`the ${name} refusal`);
       }
       const noteWidths = await player.locator("[data-dice-note]").evaluate((el, words) => {
         type Box = { clientWidth: number; style: { fontSize: string; cssText: string }; textContent: string | null; getBoundingClientRect(): { width: number }; remove(): void };
