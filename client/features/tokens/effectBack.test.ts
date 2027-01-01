@@ -11,11 +11,14 @@ const { createRoot } = await import("react-dom/client");
 const { EffectsSection } = await import("./EffectsSection.tsx");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+const { leaveFieldFirst } = await import("../../lib/fieldFirst.ts");
 
 /* A condition's page sends nothing before its Add or Save, so its Back asks once something in it was chosen. */
 
 // The test page has no layout, so nothing scrolls.
 Object.assign(globalThis, { getComputedStyle: () => ({ overflowY: "visible" }), CSS: { escape: (id: string) => id } });
+// As the page itself does as it starts (main.tsx).
+leaveFieldFirst(window);
 
 const ASKS = "Throw away your changes?";
 

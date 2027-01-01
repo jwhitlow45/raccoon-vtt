@@ -14,7 +14,6 @@ import { useSwapGuard } from "../../components/swapGuard.ts";
 import { dispatchGesture } from "../../state/actions.ts";
 import { fireOps, MAX_TRIGGER, reactionTarget } from "../encounter/ready.ts";
 import { ColorInput } from "../scenes/controls.tsx";
-import { useFieldFirst } from "../../lib/fieldFirst.ts";
 import { pressedControl } from "../../lib/handFocus.ts";
 import { effectChip, effectCount } from "../../lib/tokenView.ts";
 import { useSelectAgain } from "../../lib/selectAgain.ts";
@@ -412,16 +411,16 @@ function EffectDetail(props: {
   // Back leaves the form with what was chosen in it, and nothing is sent until Add or Save, so it asks.
   const [asking, setAsking] = useState(false);
   const under = useQuestionUnder(asking ? "asks" : null);
-  const back = useFieldFirst(() => {
+  const back = () => {
     if (!dirty) props.onBack();
     // Pressed again it means no, as every way out does while the question stands.
     else setAsking(!asking);
-  });
+  };
 
   const shownLevel = key === "exhaustion" ? level : (counter ?? undefined);
   const chip = effectChip({ key, label: label || undefined, glyph: glyph || undefined, color, level: shownLevel, spell: spell || undefined });
 
-  const submit = useFieldFirst(() => {
+  const submit = () => {
     setAsking(false);
     if (key === "custom" && !label.trim() && !glyph.trim()) {
       setError("Give the status a label or a glyph.");
@@ -478,7 +477,7 @@ function EffectDetail(props: {
       }
     }
     props.onDone();
-  });
+  };
 
   /** What a player's Remove asks about, null where it acts at once. */
   const loss = !dm && existing ? conditionLoss([existing]) : null;
