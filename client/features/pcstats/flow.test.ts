@@ -5,10 +5,10 @@ import type { PcStatsPatch } from "#shared/protocol.ts";
 import type { PcFill } from "#shared/rules/pcFill.ts";
 import { afterSync, defaultTicks, planSync, sameRecord, syncPatch, syncResult, type SyncCharacter, type SyncPlan } from "#shared/rules/pcSync.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
-import { actor } from "#shared/testutil.ts";
+import { actor, character } from "#shared/testutil.ts";
 import { newRoll, openDraft, savePatch } from "./draft.ts";
 import { alsoPatch } from "./fill.ts";
-import { changedMeanwhile, editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesSave, resourcesUnsaved, saveExpect, sheetRecord, stepFlow, type FlowEvent, type FlowState, type Review } from "./flow.ts";
+import { changedMeanwhile, editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesSave, resourcesUnsaved, saveExpect, sheetRecord, sheetSave, stepFlow, type FlowEvent, type FlowState, type Review } from "./flow.ts";
 import { levelUps, resourcesAfter } from "#shared/rules/classResources.ts";
 import { expectHash, expectOf } from "#shared/permissions.ts";
 import { hash12 } from "#shared/rules/pcSync.ts";
@@ -467,6 +467,27 @@ describe("what a Save expects, and what its refusal as changed means", () => {
   });
 });
 
+describe("a Save's one op", () => {
+  const bree = character("bree", { stats: BLOCK, level: 5, actor: actor({ ac: 12, hp: { cur: 20, max: 30, temp: 0 } }) });
+  const opened = openDraft(bree);
+  const fresh = openFlow(opened.draft);
+
+  test("none with nothing to send, and the block with what a fill set beside it otherwise, with what both expect", () => {
+    assert.equal(sheetSave(fresh, opened, bree, bree), null);
+    const state = { ...fresh, draft: { ...opened.draft, stats: { ...BLOCK, alert: true as const } }, also: { ac: 16 } };
+    const save = sheetSave(state, opened, bree, bree)!;
+    assert.deepEqual([save.patch, save.expect], [{ stats: { alert: true }, actor: { ac: 16 } }, expectOf(bree, ["stats.alert"])]);
+  });
+
+  test("a new maximum HP is worked out from the HP the page shows, also over the room's copy, and is left out once the character left the view", () => {
+    const state = { ...fresh, also: { hpMax: 38 } };
+    const full = { ...bree, actor: actor({ hp: { cur: 30, max: 30, temp: 0 } }) };
+    assert.deepEqual(sheetSave(state, opened, bree, full)?.patch, { actor: { hp: { max: 38, cur: 38 } } });
+    assert.deepEqual(sheetSave(state, opened, full, bree)?.patch, { actor: { hp: { max: 38 } } });
+    assert.equal(sheetSave(state, opened, bree, undefined), null);
+  });
+});
+
 /** The editor's D&D Beyond step with class resources (docs/design/design-v1-ddb-resources.md 6.2), one row per letter. */
 describe("the editor's class resources", () => {
   const AT = "2026-10-24T10:00:00.000Z";
@@ -620,6 +641,14 @@ describe("the editor's class resources", () => {
       const sent = state.resources!.list!;
       assert.deepEqual([...sheetRecord(state, openDraft(saved), { resources: [] }).resources.keys()], sent.map((r) => r.id), "each one the character lacks");
       assert.equal(sheetRecord({ ...state, resources: { ...state.resources!, list: sent.slice(1) } }, openDraft(saved), now).resources.get(sent[0]!.id), null, "one taken away");
+    });
+
+    test("the class resources a read set go in the same op, which expects the list they were planned from", () => {
+      const saved = savedBree();
+      const state = used(saved, saved, read([rageRead(1, 4)]));
+      const save = sheetSave(state, openDraft(saved), saved, saved)!;
+      assert.deepEqual(save.patch.resources?.map((r) => [r.name, r.max]), [["Rage", 4]]);
+      assert.equal(save.expect?.resources, expectHash(saved as never, "resources"));
     });
 
     test("another's re-sync since Use it that brought a class resource keeps its entry, though this Save's record knows only its own", () => {

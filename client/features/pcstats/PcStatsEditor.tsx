@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type R
 import { useStore } from "zustand";
 import { ABILITY_KEYS, SKILL_KEYS, type AbilityKey, type Character, type PcDice, type PcRoll, type PcStats, type SkillKey } from "#shared/model.ts";
 import { CHARACTER_CHANGED } from "#shared/limits.ts";
-import { MAX_PC_DICE_PARTS, MAX_PC_ROLLS, type CharacterPatch } from "#shared/protocol.ts";
+import { MAX_PC_DICE_PARTS, MAX_PC_ROLLS } from "#shared/protocol.ts";
 import { fillSummary, type PcFill } from "#shared/rules/pcFill.ts";
 import { defaultTicks, leavesAsIs, recordFits, syncResult, type SyncPlan } from "#shared/rules/pcSync.ts";
 import { DAMAGE_TYPES, type DamageType } from "#shared/rules/damage.ts";
@@ -37,7 +37,6 @@ import {
   openDraft,
   rollsOver,
   saveOutcome,
-  savePatch,
   sizeOf,
   sizeText,
   tidyPart,
@@ -46,8 +45,8 @@ import {
   type PcDraft,
   type TotalKey,
 } from "./draft.ts";
-import { alsoAny, alsoLines, alsoPatch, readLine, type AlsoKey, type AlsoSet } from "./fill.ts";
-import { changedMeanwhile, editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesSave, resourcesUnsaved, saveExpect, sheetRecord, stepFlow, type FlowEvent, type FlowState, type Review } from "./flow.ts";
+import { alsoAny, alsoLines, readLine, type AlsoKey, type AlsoSet } from "./fill.ts";
+import { changedMeanwhile, editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesUnsaved, sheetSave, stepFlow, type FlowEvent, type FlowState, type Review } from "./flow.ts";
 import { DDB_LINK_ERROR, ddbCharacterId, ddbCharacterUrl } from "#core/rules/dnd5e/ddbLink.ts";
 import { getDdbFill, importErrorText, readPastedJson } from "./ddb.ts";
 import { pcPasteWarnings, statsFromBlock } from "./fromBlock.ts";
@@ -239,26 +238,17 @@ function BlockEditor(props: { characterId: string; start?: PcStatsStart; on: Non
 
   /** The character as the room last sent it, whole for anyone who may edit it. The view may add Saves of this page still on their way. */
   const roomsCopy = () => store.getState().confirmed?.characters[props.characterId] as Character | undefined;
-  /** The Save's one op: the parts that differ from the block as it opened, over what is there now, and what a fill set beside it, against the character as it is now. */
+  /** Sends the Save's one op (flow.ts sheetSave), against the character as it is now. */
   const sendSave = (state: FlowState, again?: true) => {
     // One refused goes over the room's copy: the view may still hold another Save of the block that was made over the same old block.
     const seen = store.getState().view?.characters[props.characterId];
     const live = again ? roomsCopy() : seen;
-    const held = state.resources;
-    const brought = sheetRecord(state, opened, live);
-    // A D&D Beyond fill's record goes with the block it describes (docs/design/design-v1-resync.md 1.1), and its class resources with both, expecting the list they were planned from (docs/design/design-v1-ddb-resources.md 6.2 d).
-    const rest: CharacterPatch = {
-      ...(savePatch(opened.draft, opened.had, state.draft, live, brought) ?? {}),
-      // The new HP is worked out from the HP seen, with a change of this page still on its way.
-      ...(seen ? alsoPatch(state.also, seen) : {}),
-    };
-    const { expect: planned, ...resources } = resourcesSave(held, rest);
-    const patch: CharacterPatch = { ...rest, ...resources };
-    if (Object.keys(patch).length === 0) {
+    const save = sheetSave(state, opened, live, seen);
+    if (!save) {
       send({ t: "saved", answer: "taken" });
       return;
     }
-    const expect = saveExpect(patch, live, planned, brought.mine !== null);
+    const { patch, expect } = save;
     const who = name.current;
     const onAnswer = (answer: OpAnswer, refused?: OpRefusal) => {
       // The store tells an answer once its copy of the room holds what changed.

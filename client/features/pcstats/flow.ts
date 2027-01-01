@@ -8,8 +8,8 @@ import { mergeFill } from "#shared/rules/pcFill.ts";
 import { BESIDE, planSync, rekeySync, sameRecord, writtenParts, type RecordsBefore, type SyncPlan, type SyncResult } from "#shared/rules/pcSync.ts";
 import { renamed } from "../../state/ids.ts";
 import { resourceHash, resourcePart, sameButLevels } from "#shared/rules/resourceSync.ts";
-import { draftDirty, type PcDraft, type SheetRecord } from "./draft.ts";
-import { alsoSet, pendingCharacter, type AlsoKey, type AlsoLine, type AlsoSet } from "./fill.ts";
+import { draftDirty, savePatch, type PcDraft, type SheetRecord } from "./draft.ts";
+import { alsoPatch, alsoSet, pendingCharacter, type AlsoKey, type AlsoLine, type AlsoSet } from "./fill.ts";
 
 /**
  * The stat block editor's steps and its Save as one state machine
@@ -274,6 +274,31 @@ function resourcesSet(list: readonly ResourceSent[] | undefined, live: readonly 
 export function saveExpect(patch: CharacterPatch, live: ExpectSubject | undefined, resources: { resources: string } | undefined, record = false): CharacterExpect | undefined {
   const parts: ExpectPart[] = live ? [...writtenParts({ stats: patch.stats }), ...(record || patch.ddbSync ? (["ddbSync"] as const) : [])] : [];
   return resources || parts.length > 0 ? { ...resources, ...(live ? expectOf(live, parts) : {}) } : undefined;
+}
+
+/**
+ * A Save's one op: the parts that differ from the block as it `opened`, over
+ * what is there now (`live`), what a fill set beside it, and what all of it
+ * expects. Null when there is nothing to send. A D&D Beyond fill's record
+ * goes with the block it describes (docs/design/design-v1-resync.md 1.1), and
+ * its class resources with both, expecting the list they were planned from
+ * (docs/design/design-v1-ddb-resources.md 6.2 d).
+ *
+ * `seen` is the character as the page shows it, none once it left the view.
+ * The new HP is worked out from the HP seen, with a change of this page still
+ * on its way, also where a Save sent again goes over the room's copy.
+ */
+export function sheetSave(
+  state: Pick<FlowState, "draft" | "record" | "made" | "also" | "resources">,
+  opened: { draft: PcDraft; had: boolean; ddbSync?: DdbSync },
+  live: ExpectSubject | undefined,
+  seen: Pick<Character, "actor"> | undefined,
+): { brought: SheetRecord; patch: CharacterPatch; expect: CharacterExpect | undefined } | null {
+  const brought = sheetRecord(state, opened, live);
+  const rest: CharacterPatch = { ...savePatch(opened.draft, opened.had, state.draft, live, brought), ...(seen ? alsoPatch(state.also, seen) : {}) };
+  const { expect: planned, ...resources } = resourcesSave(state.resources, rest);
+  const patch: CharacterPatch = { ...rest, ...resources };
+  return Object.keys(patch).length === 0 ? null : { brought, patch, expect: saveExpect(patch, live, planned, brought.mine !== null) };
 }
 
 /**

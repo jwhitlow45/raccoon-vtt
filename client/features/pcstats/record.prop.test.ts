@@ -13,9 +13,8 @@ import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { resourceHash } from "#shared/rules/resourceSync.ts";
 import { DM, P1, character, room } from "#shared/testutil.ts";
 import { UndoTable } from "#server/rooms/undoTesting.ts";
-import { mergeRolls, newRoll, openDraft, savePatch, type PcDraft } from "./draft.ts";
-import { alsoPatch } from "./fill.ts";
-import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, resourcesSave, saveExpect, sheetRecord, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
+import { mergeRolls, newRoll, openDraft, type PcDraft, type SheetRecord } from "./draft.ts";
+import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, sheetSave, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
 
 /*
  * The D&D Beyond record a sheet's Save leaves (docs/design/design-v1-one-roll-once.md
@@ -149,7 +148,7 @@ function sheetOf({ stats, level }: PcDraft, names: ReadonlyMap<string, ReadonlyS
   return out;
 }
 
-type Brought = ReturnType<typeof sheetRecord>;
+type Brought = SheetRecord;
 /** The entries the Save's record should leave, or null where the room's stays or its own goes whole, which `whole` then names. */
 function expected(opened: PcDraft, draft: PcDraft, brought: Brought & { mine: DdbSyncPatch }, theirs: DdbSyncPatch, reached: Record<string, number>): { whole: DdbSyncPatch } | { entries: Flat; of: (r: DdbSyncPatch) => Flat } {
   const { mine, made } = brought;
@@ -251,16 +250,12 @@ function live(steps: readonly Step[], start: { block: boolean; synced: boolean }
       else if (effect.kind === "close") sheet = null;
     }
   };
-  /** PcStatsEditor.tsx sendSave, on a page with nothing else on its way. */
+  /** A Save on a page with nothing else on its way. */
   const send = () => {
     const { opened, flow } = sheet!;
-    const now = bree();
-    const brought = sheetRecord(flow, opened, now);
-    const rest: CharacterPatch = { ...(savePatch(opened.draft, opened.had, flow.draft, now, brought) ?? {}), ...alsoPatch(flow.also, now) };
-    const { expect: planned, ...resources } = resourcesSave(flow.resources, rest);
-    const patch = { ...rest, ...resources };
-    if (Object.keys(patch).length === 0) return tell({ t: "saved", answer: "taken" });
-    const expect = saveExpect(patch, now, planned, brought.mine !== null);
+    const save = sheetSave(flow, opened, bree(), bree());
+    if (!save) return tell({ t: "saved", answer: "taken" });
+    const { brought, patch, expect } = save;
     sent = { brought, op: { t: "character.update", characterId: "bree", patch, ...(expect ? { expect } : {}) } };
   };
   const review = (f: PcFill, bits: number | undefined, only: boolean) => {

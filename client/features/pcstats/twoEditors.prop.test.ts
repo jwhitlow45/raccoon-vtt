@@ -17,8 +17,7 @@ import { replayPending } from "../../state/store.ts";
 import type { RoomView } from "../../state/types.ts";
 import { ddbSheet } from "./ddbTesting.ts";
 import { newRoll, openDraft, savePatch, type PcDraft, type SheetRecord } from "./draft.ts";
-import { alsoPatch } from "./fill.ts";
-import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, saveExpect, sheetRecord, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
+import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, saveExpect, sheetRecord, sheetSave, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
 import { openingOn } from "./open.ts";
 
 /*
@@ -102,16 +101,14 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
     }
     if (e.closed && d.editor === e) d.editor = null;
   };
-  /** PcStatsEditor.tsx sendSave, for a Save of the block alone. */
   const send = (d: Device, e: Editor, again?: true) => {
-    const live = (again ? d.room : seen(d).view!).characters.bree;
-    const mine = recordOf(e);
-    const patch = savePatch(e.opened.draft, e.opened.had, e.flow.draft, live, { ...sheetRecord(e.flow, e.opened, live), mine }) ?? {};
-    if (Object.keys(patch).length === 0) {
+    const shown = seen(d).view!.characters.bree as Character;
+    const save = sheetSave({ ...e.flow, record: recordOf(e) }, e.opened, again ? d.room.characters.bree : shown, shown);
+    if (!save) {
       assert.deepEqual(e.flow.draft.stats.rolls, e.opened.draft.stats.rolls, "only a Save with no roll touched sends nothing");
       return tell(d, e, { t: "saved", answer: "taken" });
     }
-    const expect = saveExpect(patch, live, undefined, mine !== null);
+    const { patch, expect } = save;
     const out: Out = { from: e, op: { t: "character.update", characterId: "bree", patch, ...(expect ? { expect } : {}) } };
     d.outbox.push(out);
     d.pending.push(out);
@@ -534,14 +531,11 @@ function inOrder(orders: readonly Order[], start: Start, reached: Record<string,
     for (const effect of effects) if (effect.kind === "send") send(p, e, effect.again);
     if (e.flow.closed && p.editor === e) p.editor = null;
   };
-  /** PcStatsEditor.tsx sendSave, for a block without class resources. */
   const send = (p: Person, e: Sitting, again?: true) => {
     const shown = seen(p).view!.characters.bree as Character;
-    const live = again ? p.room.characters.bree! : shown;
-    const brought = sheetRecord(e.flow, e.opened, live);
-    const patch = { ...savePatch(e.opened.draft, e.opened.had, e.flow.draft, live, brought), ...alsoPatch(e.flow.also, shown) };
-    if (Object.keys(patch).length === 0) return tell(p, e, { t: "saved", answer: "taken" });
-    const expect = saveExpect(patch, live, undefined, brought.mine !== null);
+    const save = sheetSave(e.flow, e.opened, again ? p.room.characters.bree : shown, shown);
+    if (!save) return tell(p, e, { t: "saved", answer: "taken" });
+    const { patch, expect } = save;
     crosses(e, readsSeen(p));
     p.pending.push({ from: e, op: { t: "character.update", characterId: "bree", patch, ...(expect ? { expect } : {}) } });
   };
