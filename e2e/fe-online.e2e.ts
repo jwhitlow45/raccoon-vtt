@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { ConsoleWatch, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Who is online, on the join page's "Who are you?" (fresh-eyes FE-57), on
@@ -83,12 +84,7 @@ const pick = (page: Page, name: string, tag?: "Online" | "Offline"): Locator => 
 
 /** A player's device joins over the API, as the page would. */
 async function joinByApi(context: BrowserContext, name: string, color: string): Promise<string> {
-  const step1 = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers: headers(), data: { password: run.password } });
-  assert.ok(step1.ok(), `joining answered ${step1.status()}`);
-  const { ticket } = (await step1.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers: headers(), data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 /** Kim's phone in the room, on a page of its own. */
@@ -142,7 +138,7 @@ async function theme(page: Page, choice: "dark" | "light"): Promise<void> {
     localStorage.setItem("rvtt.theme", value);
     win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
   }, choice);
-  await waitFor(`the ${choice} theme`, () => page.evaluate((value) => ((globalThis as unknown as Win).document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
+  await waitFor(`the ${choice} theme`, () => page.evaluate((value) => (document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
 }
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -167,14 +163,7 @@ describe("fe-online: who is online, on the join page", { concurrency: false }, (
 
   after(async () => {
     if (process.env.E2E_DEBUG === "1") for (const w of watches) console.error(`[${w.label}]`, w.errors, w.warnings);
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: headers(), data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -216,7 +205,7 @@ describe("fe-online: who is online, on the join page", { concurrency: false }, (
         await drawAt(page, scale);
         const at = `${width} x ${height} at ${scale * 100}%`;
         problems.push(...alignmentLines(await measureAlignment(card), `Who are you? at ${at}`));
-        if (await page.evaluate(() => (globalThis as unknown as Win).document.documentElement.scrollWidth > (globalThis as unknown as Win).innerWidth)) problems.push(`the page scrolls sideways at ${at}`);
+        if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) problems.push(`the page scrolls sideways at ${at}`);
         for (const [name, tag] of [["Kim", "Online"], ["Lee", "Offline"], [LONG, "Offline"]] as const) {
           const button = pick(page, name, tag);
           const [outer, words, pill] = [await button.boundingBox(), await button.getByText(name, { exact: true }).boundingBox(), await button.getByText(tag, { exact: true }).boundingBox()];
@@ -283,7 +272,7 @@ describe("fe-online: who is online, on the join page", { concurrency: false }, (
         // A laptop that slept with the page in view may wake with no event, and the page's next look at the clock is its own.
         if (how === "in view") await page.clock.fastForward(16_000);
         else await page.evaluate(() => {
-          const page = (globalThis as unknown as { document: { dispatchEvent(e: unknown): boolean } }).document;
+          const page = document;
           page.dispatchEvent(new Event("visibilitychange"));
         });
       }

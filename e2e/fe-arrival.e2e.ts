@@ -11,6 +11,7 @@ import { isCellFullyFogged } from "#shared/rules/fog.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, tapCell, movePlayersLine, waitFor, openNewScene, openSceneMenu, type Server, newSceneFromVtt } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * From a scene just made to the party standing on it (D-261222-380 to 388),
@@ -91,15 +92,13 @@ const run = {
   bree: uuidv7(),
 };
 
-type El = { getAttribute(n: string): string | null; textContent: string | null; querySelector(s: string): El | null };
-type Doc = { activeElement: El | null; body: unknown };
 
 function state(): RoomState {
   return deskSocket.state as RoomState;
 }
 
 function actor(hp: number) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 15, initBonus: 1, passivePerception: 11 });
 }
 
 const notice = (page: Page) => page.locator("[data-rvtt-arrival]").filter({ visible: true });
@@ -148,7 +147,7 @@ async function focusIs(page: Page, want: string, what: string): Promise<void> {
   let last = "";
   await waitFor(what, async () => {
     last = await page.evaluate(() => {
-      const d = (globalThis as unknown as { document: Doc }).document;
+      const d = document;
       const a = d.activeElement;
       return !a || a === d.body ? "page" : (a.getAttribute("aria-label") ?? (a.querySelector("[data-words]") ?? a).textContent?.trim() ?? "");
     });
@@ -255,12 +254,7 @@ const standing = (socket: SocketWatch, sceneId: string): Token[] => Object.value
 const moves = (socket: SocketWatch) => socket.sent.filter((text) => text.includes('"t":"room.setPlayerScene"')).length;
 
 async function join(context: BrowserContext, name: string): Promise<void> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color: "#30a46c" } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+  await joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color: "#30a46c" });
 }
 
 /** Lets what the server said meanwhile through to the phone, in order. */
@@ -309,14 +303,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && deskContext) {
-      try {
-        const res = await deskContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && deskContext) await deleteRoom(deskContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -325,21 +312,12 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
   beforeEach(() => roomFor(5));
 
   test("fe10arrival-0. a DM on a computer and a phone, and Ana, whose Thistle and Bree stand on the Battle mat with Thistle's Wolf", async () => {
-    await desk.goto(`${server.origin}/`);
-    await desk.getByLabel("Room name").fill(run.roomName);
-    await desk.getByLabel("Your name").fill("Dana the DM");
-    run.password = await desk.getByLabel("Player password").inputValue();
-    await desk.getByRole("button", { name: "Create room" }).click();
-    await desk.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await desk.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, "the DM link names the room");
-    run.roomId = match[1]!.replace("-", "");
-    await desk.getByLabel("I saved my DM link").check();
-    await desk.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(desk, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => deskSocket.state);
     run.mat = state().meta.playerSceneId!;
-    const cookie = (await deskContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(deskContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "scene.update", sceneId: run.mat, patch: { name: MAT, bounds: BOUNDS, fogEnabled: true } });
 
@@ -575,7 +553,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     const marker = desk.getByRole("application", { name: /^Placement marker for (Thistle and Bree|Bree and Thistle)$/ });
     await marker.waitFor();
     assert.equal(await desk.locator("[data-place-ghost]").count(), 2, "a ghost for each");
-    await waitFor("focus on the marker", () => marker.evaluate((el) => ((globalThis as unknown as { document: Doc }).document.activeElement as unknown) === (el as unknown)));
+    await waitFor("focus on the marker", () => marker.evaluate((el) => (document.activeElement as unknown) === (el as unknown)));
     await shots.take(desk, "fe-arrival-marker");
     await desk.keyboard.press("Enter");
     await waitFor("both on the map", () => (standing(deskSocket, copy).length === 2 ? true : null));

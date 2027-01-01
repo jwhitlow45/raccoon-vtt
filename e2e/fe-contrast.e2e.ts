@@ -8,6 +8,7 @@ import { PALETTES, boardTheme, theme, type Scheme } from "../client/lib/theme.ts
 import { hex, parseColor, ratio } from "./helpers/contrast.ts";
 import { foldLine, openGroup, previewAs } from "./helpers/groups.ts";
 import { ConsoleWatch, openSideTab, OpSocket, Shots, SocketWatch, sideTabName, startServer, sleep, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The focus ring on an accent fill or an accent edge, and the chosen
@@ -42,9 +43,6 @@ const dmSocket = new SocketWatch("dm");
 const consoles = { dm: new ConsoleWatch("dm") };
 const run = { roomId: "", roomName: `E2E fe contrast ${new Date().toISOString().slice(0, 19)}`, password: "" };
 
-type Doc = { activeElement: unknown };
-/** The page's computed style of a node, as the browser reads it (the e2e files have no DOM types). */
-type Computed = { outlineColor: string; outlineStyle: string; outlineWidth: string; outlineOffset: string; boxShadow: string; borderTopWidth: string; borderTopColor: string; backgroundColor: string };
 
 /**
  * Focuses `target` after a Tab press, so the page counts it as keyboard
@@ -54,7 +52,7 @@ type Computed = { outlineColor: string; outlineStyle: string; outlineWidth: stri
 async function focusByKey(page: Page, target: Locator): Promise<void> {
   await page.keyboard.press("Tab");
   await target.focus();
-  assert.equal(await target.evaluate((el) => el === (globalThis as unknown as { document: Doc }).document.activeElement), true, "the control has focus");
+  assert.equal(await target.evaluate((el) => el === document.activeElement), true, "the control has focus");
 }
 
 /** What the browser paints on a control: its ring, edge and shadow, as computed. */
@@ -63,7 +61,7 @@ async function paint(el: Locator): Promise<{ outline: string; outlineStyle: stri
   assert.ok(box, "the control is drawn");
   return el.evaluate(
     (node, b) => {
-      const s = (globalThis as unknown as { getComputedStyle(n: unknown): Computed }).getComputedStyle(node);
+      const s = getComputedStyle(node);
       return { outline: s.outlineColor, outlineStyle: s.outlineStyle, outlineWidth: s.outlineWidth, outlineOffset: s.outlineOffset, shadow: s.boxShadow, border: s.borderTopWidth, borderColor: s.borderTopColor, box: b };
     },
     { width: box.width, height: box.height },
@@ -95,39 +93,21 @@ describe("raccoon-vtt: the focus ring on accent fills and edges", { timeout: 300
 
   after(async () => {
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("fc-0. a room", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
-    const headers = { Origin: server.origin, "content-type": "application/json" };
     const patContext = await browser.newContext();
-    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    const { ticket } = (await joined.json()) as { ticket: string };
-    await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
+    await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
     await patContext.close();
   });
 
@@ -146,7 +126,7 @@ describe("raccoon-vtt: the focus ring on accent fills and edges", { timeout: 300
       assert.equal(hex(ring), PALETTES[scheme].text, `${scheme}: the ring is the text color`);
       assert.equal(p.outlineWidth, "2px");
       assert.equal(p.outlineOffset, "2px");
-      const fill = await create.evaluate((el) => (globalThis as unknown as { getComputedStyle(n: unknown): Computed }).getComputedStyle(el).backgroundColor);
+      const fill = await create.evaluate((el) => getComputedStyle(el).backgroundColor);
       assert.notEqual(hex(ring), hex(parseColor(fill)), "the ring is not the button's own fill");
       for (const ground of [PALETTES[scheme].bg, PALETTES[scheme].surface]) assert.ok(ratio(ring, parseColor(ground)) >= 3, `${scheme}: the ring reads on ${ground}`);
       await shots.take(dm, `fc-1-create-room-focus-${scheme}`);

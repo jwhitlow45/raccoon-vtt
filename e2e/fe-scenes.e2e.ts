@@ -12,6 +12,7 @@ import { HeldOps } from "./helpers/heldOps.ts";
 import { focusedName, outOfSight, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
 import { removeTwice } from "./helpers/pressAgain.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
+import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * The Scenes panel's list and the pages under it (steps `fe10scenes-`), on
@@ -121,33 +122,17 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error(`[${dmConsole.label}] errors`, dmConsole.errors, "warnings", dmConsole.warnings);
     ops?.close();
-    if (run.roomId && context) {
-      try {
-        const res = await context.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && context) await deleteRoom(context, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("fe10scenes-0. a room with five scenes, two of them in a folder, the players on the Keep", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, "the DM link names the room");
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
     await waitFor("the DM's snapshot", () => dmSocket.state);
-    const cookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(context, server.origin);
     const socket = () => OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     ops = await socket();
     // Without fog each asks before the players go there.
@@ -411,7 +396,7 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
       const see = async (what: string, box: Locator) => {
         await box.evaluate((el) => (el as unknown as { scrollIntoView(o: object): void }).scrollIntoView({ block: "start" }));
         // Nobody can scroll the page itself, only the panel in it.
-        await dm.evaluate(() => (globalThis as unknown as { scrollTo(x: number, y: number): void }).scrollTo(0, 0));
+        await dm.evaluate(() => scrollTo(0, 0));
         lines.push(...(await sweep(box, scale, `${at} ${what}`)));
         await shots.take(dm, `fe10scenes-${what}-${at}`);
       };

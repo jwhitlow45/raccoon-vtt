@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import { barControl, ConsoleWatch, OpSocket, openSideTab, pagePoint, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { bonusPopover, keepBonus } from "./helpers/typedBonus.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Entering a number box selects its number, so typing replaces it
@@ -107,30 +108,15 @@ async function closePatSheet(name: string): Promise<void> {
 }
 
 async function join(): Promise<void> {
-  await dm.goto(`${server.origin}/`);
-  await dm.getByLabel("Room name").fill(run.roomName);
-  await dm.getByLabel("Your name").fill("Dana the DM");
-  const password = await dm.getByLabel("Player password").inputValue();
-  await dm.getByRole("button", { name: "Create room" }).click();
-  await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const link = (await dm.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-  assert.ok(match, "the DM link has a room code");
-  run.roomId = match[1]!.replace("-", "");
-  await dm.getByLabel("I saved my DM link").check();
-  await dm.getByRole("button", { name: "Continue to the room" }).click();
+  const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+  run.roomId = made.roomId;
+  const password = made.password;
   await waitFor("the DM's snapshot", () => dmSocket.state);
   run.sceneId = dmSocket.state!.meta.playerSceneId!;
 
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+  run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
 
-  const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(dmContext, server.origin);
   ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
   const actor = { hp: { cur: 10, max: 10, temp: 5 }, life: "alive", ac: 13, speeds: { walk: 30 }, initBonus: 2, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
   await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { name: "Cave", bounds: { w: 12, h: 10 }, fogEnabled: false } });
@@ -162,14 +148,7 @@ describe("fe-charstart-numbers: entering a number box selects its number", { con
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error("errors", dmConsole.errors, patConsole.errors);
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -232,7 +211,7 @@ describe("fe-charstart-numbers: entering a number box selects its number", { con
     const at = await temp.boundingBox();
     assert.ok(at, "Temporary HP has no box");
     const digits = await temp.evaluate((el) => {
-      const style = (globalThis as unknown as { getComputedStyle(el: unknown): { fontSize: string; paddingRight: string } }).getComputedStyle(el);
+      const style = getComputedStyle(el);
       return { size: Number.parseFloat(style.fontSize), pad: Number.parseFloat(style.paddingRight) };
     });
     await dm.mouse.move(at.x + at.width - 3, at.y + at.height / 2);
@@ -259,7 +238,7 @@ describe("fe-charstart-numbers: entering a number box selects its number", { con
       await pat.setViewportSize(view);
       // The card stands across the screen's foot when upright, portaled to the body, and in the alerts column on its side.
       await waitFor(`the card in its place at ${view.width} px`, async () => {
-        const inBody = await pat.locator(`[role="dialog"][aria-label="${ROLL_CARD}"]`).evaluate((el) => (el as unknown as { parentElement: unknown }).parentElement === (globalThis as unknown as { document: { body: unknown } }).document.body);
+        const inBody = await pat.locator(`[role="dialog"][aria-label="${ROLL_CARD}"]`).evaluate((el) => (el as unknown as { parentElement: unknown }).parentElement === document.body);
         return inBody === (view === PHONE) ? true : null;
       });
       if (view === PHONE_ON_ITS_SIDE && !(await card.isVisible())) {
@@ -269,7 +248,7 @@ describe("fe-charstart-numbers: entering a number box selects its number", { con
         await total.focus();
       }
     }
-    await waitFor("focus in the total", () => total.evaluate((el) => (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement === el));
+    await waitFor("focus in the total", () => total.evaluate((el) => document.activeElement === el));
     assert.equal(await marked(total), "1[]", "the caret is not after the digit typed before the turn");
     await pat.keyboard.type("6");
     await reads(total, "16", "the digit typed after the turn");
@@ -338,7 +317,7 @@ describe("fe-charstart-numbers: entering a number box selects its number", { con
       const look = await box.evaluate((el) => {
         const field = el as unknown as { getBoundingClientRect(): { width: number; left: number; right: number } };
         const { width, left, right } = field.getBoundingClientRect();
-        return { width, left, right, align: (globalThis as unknown as { getComputedStyle(el: unknown): { textAlign: string } }).getComputedStyle(el).textAlign };
+        return { width, left, right, align: getComputedStyle(el).textAlign };
       });
       assert.ok(Math.abs(look.width - 88) <= 0.5, `${name} is ${look.width} px wide, not 88`);
       assert.equal(look.align, "right", `${name} is not right aligned`);

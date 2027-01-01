@@ -11,6 +11,7 @@ import { pressKeyFast } from "./helpers/pace.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { brokenWords } from "./helpers/words.ts";
 import { ConsoleWatch, OpSocket, openPage, openSideTab, sideTabName, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * The Encounters panel's saved encounter editor at every size: a room
@@ -222,8 +223,7 @@ async function onPhone(step: (page: Page) => Promise<void>): Promise<void> {
 /** What has focus: its words, its tag, and whether it shows whole inside the pane that scrolls it. */
 function focusNow(page: Page): Promise<{ words: string; tag: string; inPane: boolean }> {
   return page.evaluate(() => {
-    type El = { tagName: string; textContent: string | null; closest(s: string): El | null; getBoundingClientRect(): { top: number; bottom: number } };
-    const at = (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement;
+    const at = document.activeElement;
     const pane = at?.closest("[data-pane-body]")?.getBoundingClientRect();
     const box = at?.getBoundingClientRect();
     return { words: at?.textContent?.trim() ?? "", tag: at?.tagName ?? "", inPane: pane !== undefined && box !== undefined && box.top >= pane.top - 1 && box.bottom <= pane.bottom + 1 };
@@ -243,33 +243,17 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error(`[${dmConsole.label}] errors`, dmConsole.errors, "warnings", dmConsole.warnings);
     ops?.close();
-    if (run.roomId && context) {
-      try {
-        const res = await context.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && context) await deleteRoom(context, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("enc46-1. a DM's room with two monsters of its own, the Crypt Keeper and one with a long name, saved in the encounter Crypt", async () => {
-    await openPage(dm, `${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
     await waitFor("the DM's snapshot", () => dmSocket.state);
-    const cookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(context, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "monster.create", monster: { id: run.keeper, ...blockOf(customMonster(run.keeper, { name: "Crypt Keeper" })) } });
     await ops.send({ t: "monster.create", monster: { id: run.warden, ...blockOf(customMonster(run.warden, { name: "Warden of the Drowned Ossuary Gate" })) } });
@@ -350,8 +334,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     const panel = await openCrypt(dm);
     const focused = () => dm.evaluate(() => {
-      type El = { getAttribute(name: string): string | null; textContent: string | null };
-      const at = (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement;
+      const at = document.activeElement;
       return at?.getAttribute("aria-label") ?? at?.textContent?.trim() ?? "";
     });
     await unfold(panel, "Party");
@@ -699,12 +682,12 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
           await save.scrollIntoViewIfNeeded();
           const [p, s] = [await place.boundingBox(), await save.boundingBox()];
           assert.ok(p && s, `${screen}: both are drawn`);
-          const solid = await Promise.all([place, save].map((b) => b.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { backgroundColor: string } }).getComputedStyle(el).backgroundColor)));
+          const solid = await Promise.all([place, save].map((b) => b.evaluate((el) => getComputedStyle(el).backgroundColor)));
           return { across: [p.x, p.width, s.x, s.width], down: s.y - p.y, height: [p.height, s.height], solid: solid.map((c) => c !== off).join() };
         };
         let off = "";
         const empty = await foot();
-        off = await save.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { backgroundColor: string } }).getComputedStyle(el).backgroundColor);
+        off = await save.evaluate((el) => getComputedStyle(el).backgroundColor);
         assert.equal((await foot()).solid, "false,false", `${screen}: nothing to do yet`);
         const same = async (what: string, solid: string) => {
           const now = await foot();
@@ -795,7 +778,7 @@ describe("raccoon-vtt: the Encounters panel's lines at every size", { timeout: 6
       const after = await field.boundingBox();
       assert.deepEqual([after?.x, after?.width], [before?.x, before?.width], "the scrollbar took its room from the page");
       // Where a scrollbar lies over the page, as on a Mac, the widths prove nothing, so the rule itself is read too.
-      const gutter = await page.locator("[data-pane-body]").first().evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { scrollbarGutter: string } }).getComputedStyle(el).scrollbarGutter);
+      const gutter = await page.locator("[data-pane-body]").first().evaluate((el) => getComputedStyle(el).scrollbarGutter);
       assert.equal(gutter, "stable", "the page keeps room for its scrollbar");
       await heads.nth(1).click();
       await openPage(page, `${server.origin}/r/${run.roomId}`);

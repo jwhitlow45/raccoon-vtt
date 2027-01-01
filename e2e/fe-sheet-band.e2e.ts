@@ -9,6 +9,7 @@ import { applyHp, barControl, ConsoleWatch, hpApply, namedId, openPage, OpSocket
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, openGroup, openStatBlock } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The quick band: a creature's HP and spell slots at the top of the Token
@@ -121,7 +122,7 @@ type El = {
 const ABILITIES = { str: 8, dex: 14, con: 12, int: 17, wis: 13, cha: 10 };
 const STATS = { abilities: ABILITIES, saves: ["int", "wis"], skills: {}, adjust: {}, defenses: {}, rolls: [] };
 function actor(cur: number, max: number, over: Record<string, unknown> = {}) {
-  return { hp: { cur, max, temp: 0 }, life: "alive", ac: 13, speeds: { walk: 30 }, initBonus: 2, passivePerception: 13, senses: "Darkvision 60 ft.", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...over };
+  return creature(max, { hp: { cur, max, temp: 0 }, ac: 13, initBonus: 2, passivePerception: 13, senses: "Darkvision 60 ft.", ...over });
 }
 
 const bandOf = (panel: Locator) => panel.locator("[data-quick-band]");
@@ -222,7 +223,7 @@ async function at(page: Page, view: View): Promise<void> {
   lastLoad.set(page, Date.now());
   await page.setViewportSize({ width: view.width, height: view.height });
   await page.evaluate((scale) => {
-    const store = (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } }).localStorage;
+    const store = localStorage;
     store.setItem("rvtt.uiScale", String(scale));
     store.setItem("rvtt.rollAnimation", "off");
     for (const key of ["rvtt.tokenPanelFolds", "rvtt.sidePanel", "rvtt.sidePanelSplit"]) store.removeItem(key);
@@ -251,7 +252,7 @@ async function setTheme(page: Page, choice: "light" | "dark"): Promise<void> {
     win.localStorage.setItem("rvtt.theme", value);
     win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
   }, choice);
-  await waitFor(`the ${choice} theme`, () => page.evaluate((value) => ((globalThis as unknown as Win).document.documentElement.style.colorScheme === value ? true : null), choice));
+  await waitFor(`the ${choice} theme`, () => page.evaluate((value) => (document.documentElement.style.colorScheme === value ? true : null), choice));
 }
 
 /** Taps a token, and waits for its window. */
@@ -324,7 +325,7 @@ function isFocused(target: Locator): Promise<boolean> {
 
 function focusWords(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const a = (globalThis as unknown as { document: { activeElement: { tagName: string; outerHTML: string } | null } }).document.activeElement;
+    const a = document.activeElement;
     return a ? a.outerHTML.slice(0, 160) : "nothing";
   });
 }
@@ -351,39 +352,20 @@ async function search(page: Page, text: string, id: string): Promise<void> {
 const opsSent = (watch: SocketWatch, from: number, t: string) => watch.sent.slice(from).filter((m) => m.includes(`"t":"${t}"`));
 
 async function joinAs(context: BrowserContext, name: string, color: string): Promise<{ id: string; cookie: string }> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  const { member } = (await done.json()) as { member: { id: string } };
-  return { id: member.id, cookie: await cookieOf(context) };
-}
-
-async function cookieOf(context: BrowserContext): Promise<string> {
-  return (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const id = await joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
+  return { id, cookie: await cookieOf(context, server.origin) };
 }
 
 async function setTheRoom(): Promise<void> {
-  await dm.goto(`${server.origin}/`);
-  await dm.getByLabel("Room name").fill(run.roomName);
-  await dm.getByLabel("Your name").fill("Dana the DM");
-  run.password = await dm.getByLabel("Player password").inputValue();
-  await dm.getByRole("button", { name: "Create room" }).click();
-  await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const link = (await dm.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-  assert.ok(match, "the DM link has a room code");
-  run.roomId = match[1]!.replace("-", "");
-  await dm.getByLabel("I saved my DM link").check();
-  await dm.getByRole("button", { name: "Continue to the room" }).click();
+  const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+  run.roomId = made.roomId;
+  run.password = made.password;
   await waitFor("the DM's snapshot", () => dmSocket.state);
   run.sceneId = dmSocket.state!.meta.playerSceneId!;
 
   run.patId = (await joinAs(patContext, "Pat", "#30a46c")).id;
   const jake = await joinAs(jakeContext, "Jake", "#e5484d");
-  ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext) });
+  ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext, server.origin) });
   jakeOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: jake.cookie });
 
   await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { name: "Cave", bounds: BOUNDS, fogEnabled: false } });
@@ -421,14 +403,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     if (process.env.E2E_DEBUG === "1") console.error("errors", dmConsole.errors, patConsole.errors);
     ops?.close();
     jakeOps?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -1006,7 +981,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     const off: string[] = [];
     const measure = async (panel: Locator, where: string) => {
       // Two frames: the entry measures its new width in the first and draws its hint in the second.
-      await dm.evaluate(() => new Promise((done) => (globalThis as unknown as { requestAnimationFrame(f: () => void): void }).requestAnimationFrame(() => (globalThis as unknown as { requestAnimationFrame(f: () => void): void }).requestAnimationFrame(() => done(null)))));
+      await dm.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
       const { scrolled } = await measured(panel);
       if (scrolled !== 0) off.push(`${where}: the panel opened ${scrolled} px down`);
       const verbs = await verbWords(panel);

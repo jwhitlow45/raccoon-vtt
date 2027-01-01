@@ -15,6 +15,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressScene, pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 import { mapCanvasBox, ConsoleWatch, leaveNewScene, openSideTab, OpSocket, pagePoint, pickTool, readCamera, Shots, sideTabName, SocketWatch, startServer, waitFor, wholeInReach, openNewScene, type Server } from "./harness.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The dungeon generator end to end (docs/design/design-v1-dungeon-generator.md
@@ -139,13 +140,7 @@ function state(socket: SocketWatch): RoomState | null {
 }
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 async function scenesPanel(page: Page): Promise<Locator> {
@@ -356,35 +351,19 @@ describe("dungeon generator", { concurrency: false }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("DG-0. the DM's room on a desktop, and Pat with Thorn on a phone", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => state(dmSocket));
     run.firstSceneId = state(dmSocket)!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.patId = await join(patContext, "Pat", "#30a46c");
     await ops.send({ t: "character.create", character: { id: run.thornChar, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: { hp: { cur: 20, max: 20, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 0, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" } } });
@@ -460,7 +439,7 @@ describe("dungeon generator", { concurrency: false }, () => {
     await seed.fill(SEED_TYPED);
     await waitFor("the typed seed's status", async () => ((await statusText(dialog)) === first ? true : null));
     await dialog.getByRole("button", { name: "Copy seed", exact: true }).click();
-    const copied = await waitFor("the copied seed", () => dm.evaluate(() => (globalThis as unknown as { navigator: { clipboard: { readText(): Promise<string> } } }).navigator.clipboard.readText()).then((t) => (t ? t : null)));
+    const copied = await waitFor("the copied seed", () => dm.evaluate(() => navigator.clipboard.readText()).then((t) => (t ? t : null)));
     assert.equal(copied, SEED);
     await seed.fill(SEED);
     await statusText(dialog);
@@ -566,7 +545,7 @@ describe("dungeon generator", { concurrency: false }, () => {
     assert.equal(await dialog.getByRole("radio", { name: "Crypt", exact: true }).isChecked(), true, "remembered theme");
     assert.equal(await dialog.getByRole("radio", { name: "Small", exact: true }).isChecked(), true, "remembered size");
     assert.notEqual((await (await seedField(dialog)).inputValue()).replace(/-/g, ""), SEED.replace(/-/g, ""), "never a remembered seed");
-    const stored = await dm.evaluate((id) => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem(`rvtt.dungeon.${id}`), run.roomId);
+    const stored = await dm.evaluate((id) => localStorage.getItem(`rvtt.dungeon.${id}`), run.roomId);
     assert.ok(stored && !/seed/i.test(stored), `stored choices: ${stored}`);
     assert.equal(await dialog.getByRole("slider", { name: "Heights", exact: true }).inputValue(), "50", "remembered Heights");
     assert.equal(await dialog.getByRole("slider", { name: "Traps", exact: true }).inputValue(), "6", "remembered Traps");
@@ -1127,7 +1106,7 @@ describe("dungeon generator", { concurrency: false }, () => {
           const strip = await (await previewImg(dialog)).evaluate(async (img) => {
             type Box = { parentElement: Box | null; firstElementChild: Box | null; scrollTop: number; clientTop: number; clientLeft: number; clientWidth: number; querySelector(s: string): Box | null; getBoundingClientRect(): { top: number; left: number } };
             const style = (el: Box) => (globalThis as unknown as { getComputedStyle(e: Box): { position: string; overflowY: string } }).getComputedStyle(el);
-            const frame = () => new Promise((resolve) => (globalThis as unknown as { requestAnimationFrame(f: () => void): void }).requestAnimationFrame(() => resolve(null)));
+            const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
             let pin: Box | null = img as unknown as Box;
             while (pin && style(pin).position !== "sticky") pin = pin.parentElement;
             let body = pin?.parentElement ?? null;
@@ -1254,7 +1233,7 @@ describe("dungeon generator", { concurrency: false }, () => {
     const room1 = dialog.getByRole("region", { name: "Room 1", exact: true });
     await room1.waitFor();
     assert.equal(await dialog.getByRole("radiogroup", { name: "Theme", exact: true }).count(), 0, "the panel takes the choices' place");
-    assert.equal(await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { textContent: string | null } | null } }).document.activeElement?.textContent ?? null), "Room 1", "focus on the panel's heading");
+    assert.equal(await dm.evaluate(() => document.activeElement?.textContent ?? null), "Room 1", "focus on the panel's heading");
     await dialog.getByRole("img", { name: / Room 1 selected\.$/ }).waitFor();
     assert.equal(await room1.getByRole("radio", { name: "Raised 5 ft", exact: true }).isDisabled(), true, "the entrance stays flat");
     // A click on room 2's number opens its panel.

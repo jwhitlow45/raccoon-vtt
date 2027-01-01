@@ -8,6 +8,7 @@ import sharp from "sharp";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { ConsoleWatch, pickTool, reopenRoom, Shots, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
+import { createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * Line up grid's Done (steps `fe10grid-`), on the real server serving the
@@ -81,7 +82,7 @@ function focused(): Promise<string> {
 /** The words that describe a control. */
 function description(control: Locator): Promise<string> {
   return control.evaluate((el) => {
-    const doc = (globalThis as unknown as { document: { getElementById(id: string): { textContent: string } | null } }).document;
+    const doc = document;
     const id = (el as unknown as { getAttribute(n: string): string | null }).getAttribute("aria-describedby") ?? "";
     return doc.getElementById(id)?.textContent ?? "";
   });
@@ -117,29 +118,15 @@ describe("Line up grid's Done", { timeout: 240_000 }, () => {
       console.error(`[${dmConsole.label}] errors`, dmConsole.errors, "warnings", dmConsole.warnings);
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("fe10grid-1. an uploaded map's found grid says it is lined up, with Done where Apply would be", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    await dm.getByRole("button", { name: "Create room" }).tap();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    run.roomId = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link)![1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).tap();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM", tap: true });
+    run.roomId = made.roomId;
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
 
     const file = path.join(work, "keep.png");

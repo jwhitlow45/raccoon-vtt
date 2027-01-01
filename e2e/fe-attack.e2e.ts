@@ -10,6 +10,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { ConsoleWatch, diceFoldsOpen, openSideTab, OpSocket, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { nextRoll, nextRollOf } from "./helpers/nextRoll.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, creature, deleteRoom } from "./helpers/room.ts";
 
 /**
  * What an attack roll means (docs/design/design-v1-roll-clarity.md, steps `fa-`),
@@ -89,7 +90,7 @@ function diceLines(watch: SocketWatch): { id: string; data: DiceLine }[] {
 }
 
 function actor(ac: number, extra: Record<string, unknown> = {}) {
-  return { hp: { cur: 40, max: 40, temp: 0 }, life: "alive", ac, speeds: { walk: 30 }, initBonus: 2, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...extra };
+  return creature(40, { ac, initBonus: 2, ...extra });
 }
 
 /** Text as a reader sees it, its unbroken spaces read as spaces. */
@@ -155,11 +156,11 @@ async function closeSheet(page: Page, name: string): Promise<void> {
 /** The page at a size, loaded again at it. */
 async function openAt(page: Page, at: { width: number; height: number; scale: number }): Promise<void> {
   await page.setViewportSize({ width: at.width, height: at.height });
-  await page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), at.scale);
+  await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), at.scale);
   await reopenRoom(page);
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.evaluate(async () => {
-    const { fonts } = (globalThis as unknown as { document: { fonts: { load(font: string): Promise<unknown>; ready: Promise<unknown> } } }).document;
+    const { fonts } = document;
     await fonts.load("16px Inter");
     await fonts.ready;
   });
@@ -205,32 +206,16 @@ describe("raccoon-vtt what an attack roll means", { timeout: 420_000, concurrenc
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("fa-1. the DM makes a room, Riley joins on a phone as Morgan's player, and Skeleton 1's turn begins beside Morgan, Thistle and Bree", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
 
@@ -245,7 +230,7 @@ describe("raccoon-vtt what an attack roll means", { timeout: 420_000, concurrenc
     await riley.getByRole("status", { name: "Connected" }).first().waitFor();
     run.rileyId = rileySocket.you!.memberId;
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "character.create", character: { id: run.morgan.characterId, name: "Morgan", size: "medium", ownerIds: [run.rileyId], level: 5, actor: actor(15) } });
     await ops.send({

@@ -8,6 +8,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { ConsoleWatch, forgetChecks, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The room's spoken updates (fresh-eyes announce, FE-21 and FE-10), on the
@@ -82,7 +83,7 @@ const run = {
 };
 
 function actor(hp: number, cur = hp) {
-  return { hp: { cur, max: hp, temp: 0 }, life: "alive", ac: 13, speeds: { walk: 30 }, initBonus: 2, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { hp: { cur, max: hp, temp: 0 }, ac: 13, initBonus: 2 });
 }
 
 type Heard = { region: "room" | "alert"; text: string; inModal: boolean };
@@ -148,13 +149,7 @@ function spoken(list: readonly Heard[], region: Heard["region"] = "room"): strin
 
 /** Joins the room as a new player over HTTP, whose cookies the context's pages share. */
 async function enter(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 /** Thistle whole again, with no notice left on Pat's page. */
@@ -239,24 +234,15 @@ async function sheetCovered(page: Page): Promise<{ covered: string[]; checked: n
 }
 
 async function join(): Promise<void> {
-  await dm.goto(`${server.origin}/`);
-  await dm.getByLabel("Room name").fill(run.roomName);
-  await dm.getByLabel("Your name").fill("Dana the DM");
-  run.password = await dm.getByLabel("Player password").inputValue();
-  await dm.getByRole("button", { name: "Create room" }).click();
-  await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const link = (await dm.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-  assert.ok(match, `DM link looks wrong: ${link}`);
-  run.roomId = match[1]!.replace("-", "");
-  await dm.getByLabel("I saved my DM link").check();
-  await dm.getByRole("button", { name: "Continue to the room" }).click();
+  const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+  run.roomId = made.roomId;
+  run.password = made.password;
   await waitFor("the DM's snapshot", () => dmSocket.state);
   run.sceneId = dmSocket.state!.meta.playerSceneId!;
 
   run.patId = await enter(patContext, "Pat", "#30a46c");
 
-  const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(dmContext, server.origin);
   ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
   await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { name: "Cave", bounds: run.bounds, fogEnabled: false } });
   await ops.send({ t: "character.create", character: { id: run.thistle, name: "Thistle", size: "medium", ownerIds: [run.patId], actor: actor(12) } });
@@ -296,14 +282,7 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error("errors", dmConsole.errors, patConsole.errors);
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });

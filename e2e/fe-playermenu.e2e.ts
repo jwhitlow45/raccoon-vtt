@@ -8,6 +8,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { ConsoleWatch, mapCanvasBox, openPage, OpSocket, readCamera, restingCamera, Shots, sleep, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { panelIn } from "./helpers/panelSweep.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * A player finds their token and the X-card (fresh-eyes FE-50), on the real
@@ -72,7 +73,7 @@ const run = {
 };
 
 function actor(max: number) {
-  return { hp: { cur: max, max, temp: 0 }, life: "alive", ac: 13, speeds: { walk: 30 }, initBonus: 2, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(max, { ac: 13, initBonus: 2 });
 }
 
 // ---------------------------------------------------------------- Pat's pages
@@ -134,8 +135,7 @@ async function found(page: Page, name: string, cell: { x: number; y: number }): 
 async function inSight(page: Page, name: string, cell: { x: number; y: number }): Promise<void> {
   const at = await spot(page, cell);
   const over = await page.evaluate(([x, y]) => {
-    type El = { closest(s: string): unknown; outerHTML: string };
-    const el = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): El | null } }).document.elementFromPoint(x!, y!);
+    const el = document.elementFromPoint(x!, y!);
     return el === null ? "nothing" : el.closest(".konvajs-content") ? null : el.outerHTML.slice(0, 160);
   }, [at.x, at.y]);
   assert.equal(over, null, `${name} draws at ${Math.round(at.x)}, ${Math.round(at.y)} under ${over}`);
@@ -184,31 +184,16 @@ const gone = async (id: string) => {
 };
 
 async function enter(): Promise<void> {
-  await dm.goto(`${server.origin}/`);
-  await dm.getByLabel("Room name").fill(run.roomName);
-  await dm.getByLabel("Your name").fill("Dana the DM");
-  const password = await dm.getByLabel("Player password").inputValue();
-  await dm.getByRole("button", { name: "Create room" }).click();
-  await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const link = (await dm.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-  assert.ok(match, "the DM link has a room code");
-  run.roomId = match[1]!.replace("-", "");
-  await dm.getByLabel("I saved my DM link").check();
-  await dm.getByRole("button", { name: "Continue to the room" }).click();
+  const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+  run.roomId = made.roomId;
+  const password = made.password;
   await waitFor("the DM's snapshot", () => dmSocket.state);
   run.keep = dmSocket.state!.meta.playerSceneId!;
 
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await phoneContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await phoneContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+  run.patId = await joinRoom(phoneContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
   await deskContext.addCookies(await phoneContext.cookies(server.origin));
 
-  const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(dmContext, server.origin);
   ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
   await ops.send({ t: "scene.update", sceneId: run.keep, patch: { name: "The keep", bounds: { w: 48, h: 36 }, fogEnabled: false } });
   await ops.send({ t: "character.create", character: { id: run.character, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor(24) } });
@@ -239,10 +224,7 @@ describe("raccoon-vtt: a player's name menu finds their token and the X-card", {
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error("errors", Object.values(consoles).map((c) => c.errors));
     ops?.close();
-    if (run.roomId && dmContext) {
-      const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } }).catch((err: unknown) => console.error(`Deleting room ${run.roomId} failed`, err));
-      if (res && !res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -402,7 +384,7 @@ describe("raccoon-vtt: a player's name menu finds their token and the X-card", {
       });
 
   test("fe-playermenu-6. on a computer what is typed right after Chat's button is a message, and on a phone the button raises no keyboard", async () => {
-    const tool = () => dm.evaluate(() => (globalThis as unknown as { document: { querySelector(s: string): { textContent: string | null } | null } }).document.querySelector('nav[aria-label="Tools"] [aria-pressed="true"]')?.textContent?.trim());
+    const tool = () => dm.evaluate(() => document.querySelector('nav[aria-label="Tools"] [aria-pressed="true"]')?.textContent?.trim());
     const message = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
     const button = (page: Page) => topBar(page).getByRole("button", { name: /^Chat/ });
     const hasFocus = async (field: Locator) => (await field.count()) > 0 && (await field.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement));
@@ -543,7 +525,7 @@ describe("raccoon-vtt: a player's name menu finds their token and the X-card", {
     for (const { id, ...at } of goblins) await put(id, { kind: "monster", ...at, disposition: "hostile", actor: { inline: actor(40) } });
     await ops.send({ t: "encounter.start", entries: [goblins[1]!.id, run.thorn].map((tokenId, i) => ({ id: uuidv7(), tokenId, value: 20 - i })) });
     await ops.send({ t: "encounter.next" });
-    const cookie = (await phoneContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(phoneContext, server.origin);
     const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const dana = dmSocket.you!.memberId;
     /** Each button of the toast but its words, as drawn: the words of it that break over two lines, and whether any is cut. */

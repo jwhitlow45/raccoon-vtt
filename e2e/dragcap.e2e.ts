@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, Token } from "../shared/model.ts";
 import { ConsoleWatch, dragWorld, OpSocket, openSideTab, pagePoint, pressFit, Shots, sideTabName, sleep, SocketWatch, startServer, Touches, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * How many tokens one drag moves, end to end, on the real server serving
@@ -70,7 +71,7 @@ for (let y = 2; y < 12; y++) for (let x = 16; x < 26; x++) if (run.c.length < 99
 for (let y = 2; y < 12; y++) for (let x = 31; x < 46; x++) run.d.push({ id: uuidv7(), x, y });
 
 function actor() {
-  return { hp: { cur: 7, max: 7, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 0, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(7, { ac: 12 });
 }
 
 function tokenOp(id: string, extra: Record<string, unknown>) {
@@ -198,35 +199,19 @@ describe("raccoon-vtt drag cap", { timeout: 900_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("cad-0. the DM's room with 352 tokens in three blocks, Thorn riding a warhorse, Sam watching on a desktop, and the DM's tablet", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    const password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { bounds: BOUNDS, fogEnabled: false } });
     await ops.send({ t: "scene.create", scene: { id: run.otherScene, name: "Elsewhere", bounds: { w: 12, h: 8 }, fogEnabled: false } });
@@ -237,12 +222,7 @@ describe("raccoon-vtt drag cap", { timeout: 900_000 }, () => {
     await ops.send({ t: "token.attach", tokenId: run.thorn.id, to: run.horse.id, kind: "ride", steer: true, x: run.thorn.x, y: run.thorn.y, elevation: 0 });
     await waitFor("every token in the DM's copy", () => (all.every((t) => tokenOf(dmSocket, t.id)) && tokenOf(dmSocket, run.thorn.id)?.attached?.to === run.horse.id) || null, 60_000);
 
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await samContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await samContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Sam", color: "#e5484d" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+    await joinRoom(samContext, { origin: server.origin, roomId: run.roomId, password, name: "Sam", color: "#e5484d" });
     await sam.goto(`${server.origin}/r/${run.roomId}`);
     await waitFor("Sam's copy of every token", () => all.every((t) => tokenOf(samSocket, t.id)) || null, 30_000);
 

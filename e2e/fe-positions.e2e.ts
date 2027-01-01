@@ -8,6 +8,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, Shots, SocketWatch, openSideTab, sleep, startServer, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Where things are, in words (the fresh-eyes positions lane), on the real
@@ -75,16 +76,16 @@ const run = {
 };
 
 function actor(hp: number) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 2, passivePerception: 13, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 15, initBonus: 2, passivePerception: 13 });
 }
 
 const panelOf = (page: Page) => page.getByRole("tabpanel", { name: "Outliner" }).or(page.locator('section[aria-label="Outliner"]')).first();
 const tree = (page: Page) => panelOf(page).getByRole("tree");
 const items = (page: Page) => tree(page).getByRole("treeitem");
-const focused = (page: Page): Promise<Locator | null> => page.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null } | null } }).document.activeElement?.getAttribute("data-tree-key") ?? null).then((key) => (key === null ? null : tree(page).locator(`[data-tree-key="${key}"]`)));
+const focused = (page: Page): Promise<Locator | null> => page.evaluate(() => document.activeElement?.getAttribute("data-tree-key") ?? null).then((key) => (key === null ? null : tree(page).locator(`[data-tree-key="${key}"]`)));
 
 async function focusedKey(page: Page): Promise<string | null> {
-  return page.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null } | null } }).document.activeElement?.getAttribute("data-tree-key") ?? null);
+  return page.evaluate(() => document.activeElement?.getAttribute("data-tree-key") ?? null);
 }
 
 async function pressInTree(page: Page, key: string, times = 1): Promise<void> {
@@ -108,44 +109,22 @@ describe("Where things are, in words", { concurrency: false }, () => {
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error("errors", consoleWatch.errors, patConsole.errors);
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("fp-1. a player's search key opens the Outliner on the creatures they see, each with kind and cell", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    const password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.scene = dmSocket.state!.meta.playerSceneId!;
 
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-    run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+    run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "scene.update", sceneId: run.scene, patch: { name: "Cave", bounds: BOUNDS } });
     await ops.send({ t: "character.create", character: { id: run.thorn, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor(24) } });
@@ -162,7 +141,7 @@ describe("Where things are, in words", { concurrency: false }, () => {
 
     await pat.keyboard.press("/");
     await panelOf(pat).waitFor();
-    await waitFor("focus in the search", async () => (await pat.getByLabel("Search the scene").evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement)) || null);
+    await waitFor("focus in the search", async () => (await pat.getByLabel("Search the scene").evaluate((el) => el === document.activeElement)) || null);
     assert.equal(await tree(pat).getAttribute("aria-label"), "Creatures and objects on the scene");
     const described = await tree(pat).getAttribute("aria-describedby");
     assert.ok(described, "the tree is described");
@@ -258,7 +237,7 @@ describe("Where things are, in words", { concurrency: false }, () => {
     await waitFor("the search's one row", async () => ((await items(dm).count()) === 2 ? true : null));
     await only.focus();
     await ops.send({ t: "token.delete", tokenId: rat.replace("r:token:", "") });
-    await waitFor("focus in the search", async () => (await dm.getByLabel("Search the scene").evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement)) || null);
+    await waitFor("focus in the search", async () => (await dm.getByLabel("Search the scene").evaluate((el) => el === document.activeElement)) || null);
     await pressInTree(dm, "ArrowDown");
     await sleep(600);
     assert.deepEqual({ x: dmSocket.state!.tokens[run.tThorn]!.x, y: dmSocket.state!.tokens[run.tThorn]!.y }, before, "an arrow after its row went moved the token");

@@ -11,6 +11,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * A new character's First steps (client/features/tokens/SetupGroup.tsx), the
@@ -145,7 +146,7 @@ async function themeOf(page: Page, look: "dark" | "light"): Promise<void> {
     localStorage.setItem("rvtt.theme", value);
     win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
   }, look);
-  await waitFor(`the ${look} theme`, () => page.evaluate((value) => ((globalThis as unknown as Win).document.documentElement.style.colorScheme === value ? true : null), look), 5_000);
+  await waitFor(`the ${look} theme`, () => page.evaluate((value) => (document.documentElement.style.colorScheme === value ? true : null), look), 5_000);
 }
 
 /** What reaches past its own box sideways in a dialog, or past the dialog's. */
@@ -166,7 +167,7 @@ const cutIn = (root: Locator): Promise<string[]> =>
     });
   });
 
-const hasFocus = (l: Locator): Promise<boolean> => l.evaluate((el) => (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement === el);
+const hasFocus = (l: Locator): Promise<boolean> => l.evaluate((el) => document.activeElement === el);
 const focused = (l: Locator, what: string): Promise<unknown> => waitFor(`focus on ${what}`, async () => ((await l.count()) === 1 && (await hasFocus(l)) ? true : null), 5_000);
 const gone = (l: Locator, what: string): Promise<unknown> => waitFor(`${what} gone`, async () => ((await l.count()) === 0 ? true : null), 5_000);
 
@@ -200,30 +201,15 @@ async function hidden(page: Page, dmParts: Record<string, boolean>): Promise<voi
 }
 
 async function join(): Promise<void> {
-  await dm.goto(`${server.origin}/`);
-  await dm.getByLabel("Room name").fill(run.roomName);
-  await dm.getByLabel("Your name").fill("Dana the DM");
-  const password = await dm.getByLabel("Player password").inputValue();
-  await dm.getByRole("button", { name: "Create room" }).click();
-  await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const link = (await dm.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-  assert.ok(match, "the DM link has a room code");
-  run.roomId = match[1]!.replace("-", "");
-  await dm.getByLabel("I saved my DM link").check();
-  await dm.getByRole("button", { name: "Continue to the room" }).click();
+  const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+  run.roomId = made.roomId;
+  const password = made.password;
   await waitFor("the DM's snapshot", () => dmSocket.state);
   run.sceneId = dmSocket.state!.meta.playerSceneId!;
 
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+  run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
 
-  const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(dmContext, server.origin);
   ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
   await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { name: "Cave", bounds: { w: 12, h: 10 }, fogEnabled: false } });
   await ops.send({ t: "character.create", character: { id: run.oswin, name: "Oswin", size: "medium", ownerIds: [], actor: actor() } } as never);
@@ -259,14 +245,7 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error("errors", dmConsole.errors, patConsole.errors);
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -521,7 +500,7 @@ describe("fe-charstart-setup: a new character's first steps, and its name rename
       await strength.waitFor();
       assert.equal(await strength.inputValue(), first);
       assert.deepEqual([await cancel.boundingBox(), await close.boundingBox()], before, "Cancel and Close stay where they were");
-      const under = await page.evaluate(([x, y]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { closest(s: string): { textContent: string } | null } | null } }).document.elementFromPoint(x, y)?.closest("button")?.textContent, [finger.x + finger.width / 2, finger.y + finger.height / 2] as const);
+      const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.textContent, [finger.x + finger.width / 2, finger.y + finger.height / 2] as const);
       assert.equal(under, "Cancel", "the button under a finger on Cancel");
       await focused(editor, "the editor, as it opens at any other time");
       await measured("fields");

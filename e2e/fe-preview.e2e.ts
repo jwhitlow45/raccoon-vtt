@@ -14,6 +14,7 @@ import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, slee
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldPart, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The DM's View as the party and View as the TV
@@ -152,7 +153,7 @@ const tap = new PreviewTap();
 const sightTiles = (state: RoomState | null) => Object.keys((state as unknown as { sight?: Record<string, unknown> } | null)?.sight ?? {}).length;
 
 function actor(hp: number) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 15, initBonus: 1, passivePerception: 11 });
 }
 
 const previewOf = (kind: Kind) => dm.locator(`dialog[aria-label="Viewing as the ${kind === "tv" ? "TV" : "party"}"]`);
@@ -167,7 +168,7 @@ const viewButton = (kind: Kind) => dm.locator(`[data-search="dm.preview.${kind}"
 async function focusIs(want: Locator, what: string): Promise<void> {
   await waitFor(what, async () => (await want.count()) === 1 && (await want.evaluate((el) => (el as unknown as { ownerDocument: Doc }).ownerDocument.activeElement === (el as unknown))) ? true : null, 5_000).catch(async () => {
     const at = await dm.evaluate(() => {
-      const a = (globalThis as unknown as { document: Doc }).document.activeElement;
+      const a = document.activeElement;
       return a?.getAttribute("aria-label") ?? a?.textContent?.trim().slice(0, 60) ?? "nothing";
     });
     assert.fail(`${what}: focus is on ${JSON.stringify(at)}`);
@@ -312,12 +313,7 @@ type Box = { x: number; y: number; width: number; height: number };
 const boxOf = async (l: Locator, what: string): Promise<Box> => (await l.boundingBox()) ?? assert.fail(`${what} has no box`);
 
 async function join(context: BrowserContext, name: string): Promise<void> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color: "#30a46c" } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+  await joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color: "#30a46c" });
 }
 
 /** Signs a page in as a table display, by a code from the DM panel. */
@@ -357,14 +353,7 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -378,21 +367,12 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
   });
 
   test("fe-preview-0. a DM alone in Crypt of Bones, dark and in fog, with a hidden Lurker, and a table display on the players' scene", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, "the DM link names the room");
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.crypt = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     asked.push(Date.now(), Date.now());
     await ops.send({ t: "scene.update", sceneId: run.crypt, patch: { name: "Crypt of Bones", bounds: BOUNDS, fogEnabled: true, vision: { on: true, light: "dark" } } });
@@ -837,7 +817,7 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       let level: number | null = null;
       for (const notch of [0, 47]) {
         await dm.evaluate((px) => {
-          const { style } = (globalThis as unknown as { document: { documentElement: { style: { setProperty(n: string, v: string): void; removeProperty(n: string): void } } } }).document.documentElement;
+          const { style } = document.documentElement;
           if (px > 0) style.setProperty("--rvtt-safe-top", `${px}px`);
           else style.removeProperty("--rvtt-safe-top");
         }, notch);
@@ -1024,7 +1004,7 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       await question.waitFor();
       if (from === "banner") await exit(preview).focus();
       else await sheet.getByRole("heading").first().click();
-      assert.equal(await question.evaluate((el) => (el as unknown as { contains(n: unknown): boolean }).contains((globalThis as unknown as { document: Doc }).document.activeElement)), false, `the focus is outside it, on the ${from}`);
+      assert.equal(await question.evaluate((el) => (el as unknown as { contains(n: unknown): boolean }).contains(document.activeElement)), false, `the focus is outside it, on the ${from}`);
       await dm.keyboard.press("Escape");
       await question.waitFor({ state: "detached", timeout: 3_000 });
       assert.ok(await preview.isVisible(), `Escape from the ${from} answered the question alone`);
@@ -1044,7 +1024,7 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
     const turn = tvPage(preview).getByRole("status").filter({ hasText: /^Round 1, Thorn's turn$/ });
     await turn.waitFor();
     await sleep(400);
-    const size = await turn.evaluate((el) => (globalThis as unknown as { getComputedStyle(el: unknown): { fontSize: string } }).getComputedStyle(el).fontSize);
+    const size = await turn.evaluate((el) => getComputedStyle(el).fontSize);
     assert.equal(size, "33px", "150% of 22 px, a TV's own, beside a room at 200%");
     assert.equal(await turn.getAttribute("aria-live"), "off");
     const [page, pill] = [await boxOf(tvPage(preview), "the page"), await boxOf(turn, "the turn")];

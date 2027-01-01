@@ -11,6 +11,7 @@ import type { RoomState } from "../shared/model.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressFit, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
 import { pressScene } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Add a wing in the Map builder (docs/design: dungeon generator phase 3,
@@ -215,7 +216,7 @@ async function dungeonDrawn(page: Page = dm): Promise<void> {
 /** The name of what has focus. */
 function focusedName(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const at = (globalThis as unknown as { document: { activeElement: { getAttribute(name: string): string | null; textContent: string | null } | null } }).document.activeElement;
+    const at = document.activeElement;
     return at?.getAttribute("aria-label") ?? at?.textContent?.trim() ?? "";
   });
 }
@@ -280,7 +281,7 @@ async function answerAfter(asks: () => Promise<WingAsks>, before: number, what: 
 /** Whether a control is in sight as it stands: inside the screen, and the topmost thing at its middle. */
 async function inSight(target: Locator): Promise<string | null> {
   return target.evaluate((el) => {
-    const doc = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown }; innerHeight: number; innerWidth: number }).document;
+    const doc = document;
     const view = globalThis as unknown as { innerHeight: number; innerWidth: number };
     const r = (el as { getBoundingClientRect(): { left: number; top: number; right: number; bottom: number; width: number; height: number } }).getBoundingClientRect();
     if (r.width === 0 || r.top < 0 || r.left < 0 || r.bottom > view.innerHeight || r.right > view.innerWidth) return `off the screen: ${JSON.stringify(r)}`;
@@ -304,34 +305,18 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error(server?.output().split("\n").slice(-40).join("\n"));
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("DGW-1. on squares the line moves from the drag to the tap to the area and join, a refused wall says why, and the mode stays with its line where automatic walls are off", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 
     run.keepId = uuidv7();
@@ -429,12 +414,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
   test("DSTOCK-W. a player on the scene gets no monster token and draws no ghost while the DM plans a stocked wing", async () => {
     const patContext = await browser.newContext({ viewport: PHONE, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     try {
-      const headers = { Origin: server.origin, "content-type": "application/json" };
-      const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-      assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-      const { ticket } = (await joined.json()) as { ticket: string };
-      const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-      assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+      await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
       const pat = await patContext.newPage();
       const watch = new ConsoleWatch("pat");
       watch.attach(pat);
@@ -504,7 +484,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     await shots.take(dm, "lp37fix-room-panel-w-title");
     await panel.getByRole("button", { name: "Done", exact: true }).click();
     await panel.waitFor({ state: "detached" });
-    assert.equal(await pane().getByRole("switch", { name: "Edit rooms" }).evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), true, "Done gave focus back to Edit rooms");
+    assert.equal(await pane().getByRole("switch", { name: "Edit rooms" }).evaluate((el) => el === document.activeElement), true, "Done gave focus back to Edit rooms");
     await dm.keyboard.press("Escape");
     await pane().waitFor({ state: "detached" });
   });

@@ -9,6 +9,7 @@ import type { JournalPage } from "#shared/model.ts";
 import { ConsoleWatch, openPage, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { asksClear, focusedName, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
 import { addSound, soundView } from "./soundRoom.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The panels a DM prepares from, Journal, Sound and Monsters, and a player's
@@ -87,34 +88,18 @@ describe("fe-prep: the panels a DM prepares from", { timeout: 900_000 }, () => {
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error(`[${dmConsole.label}] errors`, dmConsole.errors, "warnings", dmConsole.warnings);
     ops?.close();
-    if (run.roomId && context) {
-      try {
-        const res = await context.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && context) await deleteRoom(context, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("fe11prep-0. a room with three journal pages, two of them in a folder", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, "the DM link names the room");
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
-    const cookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(context, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "journal.create", page: { id: run.rumors, title: "Rumors", access: "all", blocks: [{ id: "bridgeblock1", text: "The bridge is out." }, { id: "ferrymanblok", text: "The ferryman took the planks.", secret: true }] } });
     await ops.send({ t: "journal.create", page: { id: run.map, title: "Old map", folder: "Lore", access: "dm", blocks: [{ id: "fadedmapblok", text: "A faded map of the crypt." }] } });
@@ -511,10 +496,7 @@ describe("fe-prep: the panels a DM prepares from", { timeout: 900_000 }, () => {
     const assetId = ((await put.json()) as { id: string }).id;
     const playerContext = await browser.newContext({ viewport: WIDE, reducedMotion: "reduce" });
     try {
-      const headers = { Origin: server.origin, "content-type": "application/json" };
-      const joined = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-      const { ticket } = (await joined.json()) as { ticket: string };
-      await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
+      await joinRoom(playerContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
       const player = await playerContext.newPage();
       await player.goto(`${server.origin}/r/${run.roomId}`);
       await player.getByRole("status", { name: "Connected" }).first().waitFor();

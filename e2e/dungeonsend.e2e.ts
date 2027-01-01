@@ -10,6 +10,7 @@ import type { Member, RoomState } from "../shared/model.ts";
 import { clientOpSchema, type Op } from "../shared/protocol.ts";
 import { applyOp } from "../shared/reducer.ts";
 import { ConsoleWatch, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
+import { createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * Make's send past the server's burst (dungeon generator phase 2, section
@@ -87,7 +88,7 @@ async function reference(page: Page): Promise<Reference> {
   const runs: number[] = [];
   for (let k = 0; k < REFERENCE_RUNS; k++) {
     runs.push(await page.evaluate(() => {
-      const perf = (globalThis as unknown as { performance: { now(): number } }).performance;
+      const perf = performance;
       const start = perf.now();
       const cells: { id: string; x: number; y: number; terrain: Record<string, number> }[] = [];
       for (let i = 0; i < 20_000; i++) cells.push({ id: `c${i}`, x: i % 97, y: (i * 7) % 89, terrain: { [`t${i % 13}`]: i } });
@@ -264,31 +265,15 @@ describe("dungeon send past the burst", { concurrency: false }, () => {
   after(async () => {
     if (run.measured.length > 0) console.log(`DG2B measured:\n${run.measured.join("\n")}`);
     if (process.env.E2E_DEBUG === "1") console.error(server?.output().split("\n").slice(-40).join("\n"));
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("DG2B-0. the DM's room on a desktop", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     await dm.locator(".konvajs-content").first().waitFor();
   });
@@ -367,7 +352,7 @@ describe("dungeon send past the burst", { concurrency: false }, () => {
         const id = Object.values(dmSocket.state?.scenes ?? {}).find((s) => s?.name === "Hundred hidden")?.id;
         return id && dmSocket.you?.sceneId === id ? id : null;
       }, 60_000);
-      shownAt = await dm.evaluate(() => (globalThis as unknown as { performance: { now(): number } }).performance.now());
+      shownAt = await dm.evaluate(() => performance.now());
       await waitFor("every op stored", () => {
         const s = stored(sceneId);
         return s.stamps === 160 && s.lights === 40 && s.tokens === 42 && s.traps === 20 && s.pins === 40 ? true : null;

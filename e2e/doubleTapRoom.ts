@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState } from "#shared/model.ts";
 import { ConsoleWatch, openPage, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The room of the steps that tap twice, a DM and Ana on phones, and the taps
@@ -331,44 +332,22 @@ export function doubleTapFile(title: string, steps: () => void): void {
         console.error(server?.output().split("\n").slice(-40).join("\n"));
       }
       ops?.close();
-      if (run.roomId && dmContext) {
-        try {
-          const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-          if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-        } catch (err) {
-          console.error(`Deleting room ${run.roomId} failed`, err);
-        }
-      }
+      if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
       await browser?.close();
       await server?.stop();
       rmSync(work, { recursive: true, force: true });
     });
 
     test("do-0. a room with Ana on her phone, her Thorn and a goblin", async () => {
-      await dm.goto(`${server.origin}/`);
-      await dm.getByLabel("Room name").fill(run.roomName);
-      await dm.getByLabel("Your name").fill("Dana the DM");
-      run.password = await dm.getByLabel("Player password").inputValue();
-      await dm.getByRole("button", { name: "Create room" }).tap();
-      await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-      const link = (await dm.locator("code").first().textContent()) ?? "";
-      const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-      assert.ok(match, "the DM link names the room");
-      run.roomId = match[1]!.replace("-", "");
-      await dm.getByLabel("I saved my DM link").check();
-      await dm.getByRole("button", { name: "Continue to the room" }).tap();
+      const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM", tap: true });
+      run.roomId = made.roomId;
+      run.password = made.password;
       await waitFor("the DM's snapshot", () => dmSocket.state);
       run.scene = state().meta.playerSceneId!;
-      const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+      const cookie = await cookieOf(dmContext, server.origin);
       ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 
-      const headers = { Origin: server.origin, "content-type": "application/json" };
-      const joined = await anaContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-      assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-      const { ticket } = (await joined.json()) as { ticket: string };
-      const done = await anaContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Ana", color: "#30a46c" } });
-      assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-      run.ana = ((await done.json()) as { member: { id: string } }).member.id;
+      run.ana = await joinRoom(anaContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Ana", color: "#30a46c" });
 
       await ops.send({ t: "character.create", character: { id: run.thorn, name: "Thorn", size: "medium", ownerIds: [run.ana], party: true, actor: { ...actor(30), effects: [] } } });
       const shown = { sceneId: run.scene, size: "medium", visibility: "all" } as const;
