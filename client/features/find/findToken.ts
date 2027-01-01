@@ -10,11 +10,12 @@ import type { RoomView } from "../../state/types.ts";
 import { ownsToken } from "../tokens/access.ts";
 
 /**
- * "Find my token" (features section 5): a player's top bar button that
- * brings their own token into view, for a phone zoomed into the far corner
- * of a big map or a player who lost track of which token is theirs. Each
- * press goes on to the next token they own on the scene, so a player with a
- * familiar or a summoned creature reaches each in turn.
+ * "Find my token" (features section 5), for a player in the top bar, the name
+ * menu and the search: it brings their own token into view, for a phone
+ * zoomed into the far corner of a big map or a player who lost track of which
+ * token is theirs. Each press goes on to the next token they own on the
+ * scene, so a player with a familiar or a summoned creature reaches each in
+ * turn.
  */
 
 /** Cells of room around a found token on each side: enough to see what stands next to it. */

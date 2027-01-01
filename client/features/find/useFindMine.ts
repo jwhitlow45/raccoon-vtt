@@ -1,12 +1,19 @@
 import { useCallback } from "react";
 import { openlySeen } from "../../canvas/firstSight.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
-import { useRoomScope } from "../../state/scope.ts";
+import { scopeSlot, useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi } from "../../state/view.ts";
 import { usePreview } from "../dm/previewContext.ts";
 import { sayFindNone } from "../nextStep/take.ts";
-import { findSlot } from "./findSlot.ts";
 import { findTokenCamera, nextOwnToken } from "./findToken.ts";
+
+/**
+ * The token Find my token found last, one for the Room: the top bar's
+ * button, the name menu's item and the search's row go through one cycle of
+ * the player's tokens. Held by each, a menu that closes with its pick would
+ * find the first token every time.
+ */
+const findSlot = scopeSlot(() => ({ lastId: null as string | null }));
 
 /**
  * What a press of Find my token does, the same from the top bar, the name
