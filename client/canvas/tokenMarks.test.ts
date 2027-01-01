@@ -5,7 +5,8 @@ import { projectState } from "#shared/project.ts";
 import { P1, actor, room, token } from "#shared/testutil.ts";
 import { boardSizes } from "../lib/boardScale.ts";
 import { DECOR_MIN_PX, healthState } from "../lib/tokenView.ts";
-import { bloodiedNotch, NOTCH_MIN_TOKEN_PX, numberBadgeWidth, shieldAc, tokenMarks } from "./tokenMarks.ts";
+import { toView, isometric, type Turn } from "../lib/view.ts";
+import { bloodiedNotch, groundRing, hostileInnerRing, NOTCH_MIN_TOKEN_PX, numberBadgeWidth, shieldAc, tokenMarks } from "./tokenMarks.ts";
 
 const measure = (text: string, px: number) => [...text].length * px * 0.6;
 const effect = (key: string, extra: Partial<Effect> = {}) => ({ id: key, key, ...extra }) as Effect;
@@ -147,5 +148,84 @@ describe("the AC shield and the padlock", () => {
     assert.equal(shieldAc(creature, actor({ ac: 15, hp: { cur: 0, max: 0, temp: 0 } })), null, "max HP 0");
     assert.equal(shieldAc({ kind: "object", companion: { of: "c1", turn: "none" } }, actor({ ac: 13 })), null, "an effect companion");
     assert.equal(shieldAc(creature, { ac: 15, life: "alive" }), 15, "HP this viewer may not see is not 0");
+  });
+});
+
+describe("a hostile creature's second ring", () => {
+  /** The second ring of a token `w` by `h` cells at a zoom, or null for one ring. */
+  const at = (cellPx: number, w = 1, h = w, disposition: "ally" | "neutral" | "hostile" = "hostile") => hostileInnerRing(disposition, w * cellPx, h * cellPx, boardSizes(cellPx).ringPx);
+
+  test("a Medium enemy wears two from 36 px up, at every zoom, and one below", () => {
+    assert.equal(at(35), null);
+    assert.equal(at(35.9), null);
+    for (let px = 36; px <= 400; px += 0.1) assert.ok(at(px), `one ring at ${px.toFixed(1)} px a cell`);
+  });
+
+  test("a Tiny enemy keeps one where two would leave a dot of its picture, and wears two once a cell is 120 px", () => {
+    assert.equal(at(72, 0.5), null, "36 px across, and only 7 ring widths");
+    for (const px of [80, 100, 119]) assert.equal(at(px, 0.5), null, `${px} px a cell`);
+    assert.ok(at(120, 0.5));
+  });
+
+  test("a thin enemy is read on its short side, whichever way it lies", () => {
+    assert.equal(at(80, 0.5, 3), null);
+    assert.equal(at(80, 3, 0.5), null);
+    assert.ok(at(80, 1, 3));
+  });
+
+  test("allies and neutral creatures keep one ring at every size", () => {
+    for (const side of ["ally", "neutral"] as const) for (const px of [36, 74, 200, 400]) assert.equal(at(px, 1, 1, side), null, `${side} at ${px} px`);
+  });
+
+  test("the black band shows on both sides of the second ring, clear of the first, and the picture shows inside", () => {
+    for (const px of [36, 40, 67, 100, 400]) {
+      const ring = at(px)!;
+      const first = boardSizes(px).ringPx / 2;
+      const outer = ring.insetPx - ring.widthPx / 2;
+      const bandOuter = ring.insetPx - ring.bandPx / 2;
+      assert.ok(bandOuter >= first, `the band runs over the first ring at ${px} px`);
+      assert.ok(outer - bandOuter >= 0.7, `${outer - bandOuter} px of black between the rings at ${px} px a cell`);
+      assert.ok(px / 2 - (ring.insetPx + ring.bandPx / 2) >= 0.28 * px, `little of the picture is left at ${px} px`);
+    }
+  });
+
+  test("it follows the side a viewer's copy of the token shows", () => {
+    const state = room();
+    state.tokens.g = token("g", { disposition: "hostile" });
+    const shown = projectState(state, P1, { sceneId: null }).tokens.g!;
+    assert.ok(hostileInnerRing(shown.disposition, 60, 60, 3));
+    state.tokens.g = token("g", { disposition: "neutral", name: "Spy", nameHidden: true, publicName: "Merchant" });
+    const disguised = projectState(state, P1, { sceneId: null }).tokens.g!;
+    assert.equal(hostileInnerRing(disguised.disposition, 60, 60, 3), null);
+  });
+});
+
+describe("the ring a footprint lies on in Isometric", () => {
+  test("is the ellipse its circle on the ground draws, at every turn, square or not", () => {
+    for (const turn of [0, 1, 2, 3] as Turn[]) {
+      for (const [w, h] of [[1, 1], [2, 2], [0.5, 3], [3, 1]] as const) {
+        const ring = groundRing(turn, w, h);
+        assert.ok(ring.radiusX >= ring.radiusY && ring.radiusY > 0);
+        for (let i = 0; i < 24; i++) {
+          const t = (i * Math.PI) / 12;
+          const p = toView(isometric(turn), { x: (w / 2) * Math.cos(t), y: (h / 2) * Math.sin(t) });
+          const along = p.x * Math.cos(ring.rotation) + p.y * Math.sin(ring.rotation);
+          const across = p.y * Math.cos(ring.rotation) - p.x * Math.sin(ring.rotation);
+          assert.ok(Math.abs((along / ring.radiusX) ** 2 + (across / ring.radiusY) ** 2 - 1) < 1e-9, `turn ${turn}, ${w} by ${h}, point ${i}`);
+        }
+      }
+    }
+  });
+
+  test("leaves room for the second ring on every footprint large enough for one", () => {
+    for (const turn of [0, 1, 2, 3] as Turn[]) {
+      for (const px of [36, 40, 80, 200]) {
+        for (const [w, h] of [[1, 1], [0.5, 3], [1, 4], [4, 4]] as const) {
+          const second = hostileInnerRing("hostile", w * px, h * px, boardSizes(px).ringPx);
+          if (!second) continue;
+          assert.ok(groundRing(turn, w, h).radiusY * px - second.insetPx > second.bandPx / 2, `turn ${turn}, ${w} by ${h} at ${px} px`);
+        }
+      }
+    }
   });
 });

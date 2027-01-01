@@ -1,8 +1,9 @@
-import type { Actor, Effect, TokenKind } from "#shared/model.ts";
+import type { Actor, Effect, Token, TokenKind } from "#shared/model.ts";
 import { hpLess } from "#shared/rules/hp.ts";
 import { chipFit, type BoardSizes } from "../lib/boardScale.ts";
 import type { Box } from "../lib/boardText.ts";
 import { badgeLeft, chipRow, effectChip, effectCount, elevationBadge, type HpLabel } from "../lib/tokenView.ts";
+import { turnAxes, type Turn } from "../lib/view.ts";
 
 /**
  * Where a token's marks go, in screen pixels from its top-left corner, at
@@ -194,4 +195,45 @@ export function bloodiedNotch(state: HpLabel | null, widthPx: number, heightPx: 
   const edge = widthPx + ringPx / 2;
   const cy = heightPx / 2;
   return { points: [edge, cy - base / 2, edge, cy + base / 2, edge - depth, cy], strokeWidth: d < 20 ? 1 : 1.5 };
+}
+
+/** Below this many screen pixels on its short side, a hostile token keeps one ring. */
+export const INNER_RING_MIN_TOKEN_PX = 36;
+/** And below this many ring widths: a ring's width follows the cell, so on a Tiny token two would leave a dot of its picture. */
+export const INNER_RING_MIN_WIDTHS = 12;
+
+/** How far in from the token's edge the second ring's middle sits, how wide it is, and how wide the black band under it is, in screen pixels. */
+export type InnerRing = { insetPx: number; widthPx: number; bandPx: number };
+
+/**
+ * The second ring inside a hostile creature's ring, so the sides read
+ * without color (D-261222-528), or null where the token is no enemy or is
+ * too small for two rings. The black band keeps the two apart on any
+ * picture. `disposition` is the side this viewer's copy of the token shows,
+ * the same one the first ring's color comes from.
+ */
+export function hostileInnerRing(disposition: Token["disposition"], widthPx: number, heightPx: number, ringPx: number): InnerRing | null {
+  if (disposition !== "hostile") return null;
+  if (Math.min(widthPx, heightPx) < Math.max(INNER_RING_MIN_TOKEN_PX, INNER_RING_MIN_WIDTHS * ringPx)) return null;
+  return { insetPx: 1.75 * ringPx, widthPx: 0.75 * ringPx, bandPx: 1.75 * ringPx };
+}
+
+/**
+ * The ring a footprint of w by h cells lies on in Isometric, as an ellipse
+ * in view units with its turn in radians. A second ring drawn in from this
+ * one keeps its distance on screen all the way round. Drawn in on the
+ * ground instead, the squash would halve the gap at the front and back,
+ * where the two rings would touch.
+ */
+export function groundRing(turn: Turn, w: number, h: number): { radiusX: number; radiusY: number; rotation: number } {
+  const { c, s } = turnAxes(turn);
+  const a = (w / 2) ** 2;
+  const b = (h / 2) ** 2;
+  // The ellipse's matrix in view space (view.ts toView), and its axes.
+  const xx = c * c * a + s * s * b;
+  const yy = (s * s * a + c * c * b) / 4;
+  const xy = (c * s * (a - b)) / 2;
+  const middle = (xx + yy) / 2;
+  const spread = Math.hypot((xx - yy) / 2, xy);
+  return { radiusX: Math.sqrt(middle + spread), radiusY: Math.sqrt(middle - spread), rotation: Math.atan2(2 * xy, xx - yy) / 2 };
 }

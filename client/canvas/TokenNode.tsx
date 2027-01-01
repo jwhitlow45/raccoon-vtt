@@ -22,7 +22,7 @@ import { useChipIcon } from "./chipIcons.ts";
 import { LABEL_FAMILY } from "./measureText.ts";
 import { PLATE_STROKE, plateRect } from "./textBoxes.ts";
 import { TokenShadow } from "./TokenShadow.tsx";
-import { numberBadgeWidth, type Notch, type TokenMarks } from "./tokenMarks.ts";
+import { groundRing, hostileInnerRing, numberBadgeWidth, type InnerRing, type Notch, type TokenMarks } from "./tokenMarks.ts";
 import { SHIELD_BOUNDS, SHIELD_PATH } from "../components/acBadge.ts";
 import type { PlacedLines, TokenText } from "./useBoardText.ts";
 import { useTokenImage } from "./useImage.ts";
@@ -364,6 +364,8 @@ function Standee(props: { token: ViewToken; actor: Partial<Actor> | undefined; w
   const upright = groundGroups(iso.turn).upright;
   const ringPx = boardSizes(scale).ringPx;
   const ring = BOARD_DISPOSITION_RING[token.disposition] ?? boardTheme.color.neutral;
+  // A picture's disc carries its own second ring (TokenBody). A model has no disc, so its base does.
+  const inner = model ? hostileInnerRing(token.disposition, w * scale, h * scale, ringPx) : null;
   const turnedBy = Number.isFinite(token.rotation) ? token.rotation : 0;
   const facing = (turnedBy * Math.PI) / 180;
   return (
@@ -385,6 +387,7 @@ function Standee(props: { token: ViewToken; actor: Partial<Actor> | undefined; w
         {props.active ? <Outline w={w} h={h} scale={scale} gapPx={7} color={boardTheme.color.accentSoft} widthPx={3} /> : null}
         {props.selected ? <SelectedOutline w={w} h={h} scale={scale} hexes={props.hexes} /> : null}
         <Group x={w / 2} y={h / 2} rotation={upright.rotation} scaleY={upright.scaleY}>
+          {inner ? <EnemyRings ring={inner} color={ring} scale={scale} {...groundRing(iso.turn, w, h)} /> : null}
           {parts.stem > 0 ? <Line points={[0, 0, 0, parts.stem]} stroke={theme.relief.stem} strokeWidth={1} strokeScaleEnabled={false} dash={iso.capped ? [6 / scale, 4 / scale] : undefined} listening={false} /> : null}
           <Group x={parts.art.x} y={parts.art.y} scaleX={parts.art.scale} scaleY={parts.art.scale}>
             {model && parts.model ? <ModelArt model={model} parts={parts.model} /> : <TokenBody token={token} actor={props.actor} w={w} h={h} scale={scale * parts.art.scale} face={props.face} upright />}
@@ -703,6 +706,7 @@ function TokenBody(props: {
   const life = token.kind === "object" ? undefined : shownLife(actor, token);
   const ring = BOARD_DISPOSITION_RING[token.disposition] ?? boardTheme.color.neutral;
   const ringPx = boardSizes(scale).ringPx;
+  const inner = hostileInnerRing(token.disposition, w * scale, h * scale, ringPx);
   return (
     <Group x={w / 2} y={h / 2} rotation={props.upright || !Number.isFinite(token.rotation) ? 0 : token.rotation}>
       <Group
@@ -729,6 +733,7 @@ function TokenBody(props: {
           />
         ) : null}
       </Group>
+      {inner ? <EnemyRings ring={inner} color={ring} scale={scale} radiusX={w / 2} radiusY={h / 2} square={square} firstPx={ringPx} /> : null}
       {!drawn && w * scale >= DECOR_MIN_PX ? (
         <Group scaleX={1 / scale} scaleY={1 / scale} listening={false}>
           {/* A DM's preview is drawn hollow in the same box, so "G3" never reads as a number the table gave (D-261110-303). */}
@@ -759,12 +764,59 @@ function TokenBody(props: {
           listening={false}
         />
       ) : null}
-      {square ? (
+      {inner ? null : square ? (
         <Rect x={-w / 2} y={-h / 2} width={w} height={h} stroke={ring} strokeWidth={ringPx} strokeScaleEnabled={false} />
       ) : (
         <Ellipse radiusX={w / 2} radiusY={h / 2} stroke={ring} strokeWidth={ringPx} strokeScaleEnabled={false} />
       )}
     </Group>
+  );
+}
+
+/**
+ * A hostile creature's second ring over its black band (tokenMarks.ts
+ * hostileInnerRing), about the middle of the ring it sits inside. With
+ * `firstPx`, that ring's width, the shape draws the first ring too and takes
+ * its press, so 200 enemies cost the nodes they did with one ring and no
+ * more time to draw than noise. Named for the e2e.
+ */
+function EnemyRings(props: { ring: InnerRing; color: string; scale: number; radiusX: number; radiusY: number; rotation?: number; square?: boolean; firstPx?: number }) {
+  const { ring, color, scale, radiusX, radiusY, square, firstPx } = props;
+  const rotation = props.rotation ?? 0;
+  /** The ring's path `by` cells in from the first ring's, or out from it where negative. */
+  const path = (ctx: Konva.Context, by: number) => {
+    const x = radiusX - by;
+    const y = radiusY - by;
+    ctx.beginPath();
+    if (square) ctx.rect(-x, -y, 2 * x, 2 * y);
+    else ctx.ellipse(0, 0, x, y, rotation, 0, Math.PI * 2);
+  };
+  // As far as the first ring's stroke reaches past its middle.
+  const reach = (firstPx ?? 0) / 2 / scale;
+  return (
+    <Shape
+      name="hostileRing"
+      listening={firstPx !== undefined}
+      perfectDrawEnabled={false}
+      selfRectFunc={() => ({ x: -radiusX - reach, y: -radiusY - reach, width: 2 * (radiusX + reach), height: 2 * (radiusY + reach) })}
+      hitFunc={(ctx, shape) => {
+        path(ctx, -reach);
+        ctx.fillStrokeShape(shape);
+      }}
+      sceneFunc={(ctx) => {
+        path(ctx, ring.insetPx / scale);
+        ctx.setAttr("strokeStyle", boardTheme.color.textHalo);
+        ctx.setAttr("lineWidth", ring.bandPx / scale);
+        ctx.stroke();
+        ctx.setAttr("strokeStyle", color);
+        ctx.setAttr("lineWidth", ring.widthPx / scale);
+        ctx.stroke();
+        if (firstPx === undefined) return;
+        path(ctx, 0);
+        ctx.setAttr("lineWidth", firstPx / scale);
+        ctx.stroke();
+      }}
+    />
   );
 }
 
