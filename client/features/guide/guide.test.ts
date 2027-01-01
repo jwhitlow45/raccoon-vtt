@@ -7,10 +7,10 @@ import { member, room } from "#shared/testutil.ts";
 import type { Block, Inline } from "../../components/markdown.ts";
 import { parseRoute } from "../../lib/router.ts";
 import { PANELS } from "../panels.ts";
+import { sniffImage } from "../uvtt/image.ts";
 import { STARTS } from "./docs.ts";
 import { GUIDE_PATH, guideHref, guideImageName, guideImageSize, startImageName } from "./guide.ts";
 import { parseDoc } from "./parseDoc.ts";
-import { webpSize } from "./webpSize.testutil.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
@@ -116,7 +116,7 @@ describe("the DM guide's page", () => {
     assert.ok(named.every((n) => n !== null), `outside dm-guide/: ${IMAGES.filter((src) => !guideImageName(src)).join(", ")}`);
     assert.deepEqual([...new Set(named)].sort(), [...files].sort());
     for (const file of files) {
-      assert.deepEqual(webpSize(readFileSync(new URL(`dm-guide/${file}`, DOCS))), guideImageSize(file), file);
+      assert.deepEqual(sniffImage(readFileSync(new URL(`dm-guide/${file}`, DOCS))), { type: "image/webp", ...guideImageSize(file) }, file);
     }
   });
 
