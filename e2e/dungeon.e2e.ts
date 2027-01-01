@@ -1290,6 +1290,16 @@ describe("dungeon generator", { concurrency: false }, () => {
     await dialog.getByRole("button", { name: "Bring them back", exact: true }).click();
     await edited.waitFor();
     assert.equal(await dialog.getByRole("radiogroup", { name: "Density", exact: true }).getByRole("radio", { name: "Normal", exact: true }).isChecked(), true, "the choices before the change");
+    // Cancel over an edited room asks, and Keep editing has it all as it was.
+    await pressSettled();
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await dialog.getByText("Throw away your changes?", { exact: true }).waitFor();
+    lines.push(...alignmentLines(await measureAlignment(dialog.locator("footer")), "DG3-3 the question in the foot"));
+    await shots.take(dm, "DG3-3-cancel-asks-desktop");
+    await pressSettled();
+    await dialog.getByRole("button", { name: "Keep editing", exact: true }).click();
+    await edited.waitFor();
+    await pressSettled();
     await removeTwice(dialog, "Drop edits");
     await edited.waitFor({ state: "detached" });
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();

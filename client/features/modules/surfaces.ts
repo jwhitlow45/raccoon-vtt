@@ -254,7 +254,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/builder/WingPane.tsx", sites: 12, ...WING },
   // ft-2: the generated dungeon dialog, its choices and the room pane
   { file: "client/features/dungeon/Choices.tsx", sites: 21, ...DUNGEON },
-  { file: "client/features/dungeon/GenerateDialog.tsx", sites: 18, ...DUNGEON },
+  { file: "client/features/dungeon/GenerateDialog.tsx", sites: 19, ...DUNGEON },
   { file: "client/features/dungeon/LookCloser.tsx", sites: 2, ...DUNGEON },
   { file: "client/features/dungeon/PresetSlider.tsx", sites: 2, ...DUNGEON },
   { file: "client/features/dungeon/RoomPanel.tsx", sites: 18, ...DUNGEON },

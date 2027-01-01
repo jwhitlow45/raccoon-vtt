@@ -5,7 +5,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { partyFromCharacters } from "../encounters/budget.ts";
 import { PartyEditor } from "../encounters/PartyEditor.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
-import { BODY_PAD, Dialog, PINNED_FOOT } from "../../components/Dialog.tsx";
+import { BODY_PAD, Dialog, DiscardQuestion, PINNED_FOOT } from "../../components/Dialog.tsx";
 import { ErrorText } from "../../components/Field.tsx";
 import { aboutOf, Act, ActionRow, Leave, Line, Main, Remove, Step, TurnOnInBar } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
@@ -16,6 +16,8 @@ import { ON_BOARD, theme } from "../../lib/theme.ts";
 import { useRoomScope, useScoped, type RoomScope } from "../../state/scope.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
+import { DiscardFoot } from "../clock/DiscardFoot.tsx";
+import { useDiscard } from "../clock/useDiscard.ts";
 import { companionsNow, sceneMade, type Left } from "../scenes/arrival.ts";
 import { builderScene, cleanName, pickNow, type NewSceneIntent, type SceneInput } from "../scenes/create.ts";
 import { floorAddRefusal, floorCreateOf, type FloorTarget } from "../scenes/floorSource.ts";
@@ -340,6 +342,9 @@ export function GenerateDialog(props: {
     if (holding) return;
     props.onClose(sceneMayExist.current);
   };
+  // The choices are here again on the next open and the seed is a new one anyway, but nothing brings back a room that was edited. Once it is being made there is nothing left to lose.
+  const unmade = !busy && !(failed && !failed.retry) && edits.edits !== null;
+  const { armed, leave, onClose, stay } = useDiscard(unmade, close, edits.edits);
   // A changed choice, a Reroll or a new seed drops the edits, keeping what stood before for Bring them back (4.4).
   const dropEdits = () => editStep({ k: "change", before: { choices, seedText, party: editedParty } });
   const set = (patch: Partial<Choices>) => {
@@ -394,6 +399,7 @@ export function GenerateDialog(props: {
   };
 
   const make = async () => {
+    stay();
     if (!canMake || !current) return;
     // The group's tokens are read again, as a sibling floor's may have changed since the render: past the limit nothing is sent, and the line says so.
     const live = tokensLeftNow(store, groupScene);
@@ -466,7 +472,9 @@ export function GenerateDialog(props: {
   // Gone meanwhile, they let Cancel and Make share a row, and the shorter foot grew a phone's preview, sized from
   // the body's height, by about 24 px until the picture landed: Reroll jumped under the finger on every seed.
   const counts = counted(flow)?.result.summary;
-  const line = failed && !failed.retry ? null : busy ? (
+  const line = armed ? (
+    <DiscardQuestion />
+  ) : failed && !failed.retry ? null : busy ? (
     <Loading delay={0} text={offline ? WAITING : makingLine(sending.answered, sending.total)} />
   ) : share > 0 && source.list === null && !source.failed ? (
     <Loading text={MONSTERS_LOADING} />
@@ -655,7 +663,7 @@ export function GenerateDialog(props: {
   return (
     <Dialog
       title={props.floor ? floorTitle(props.floor.side, besideName) : "Generate a dungeon"}
-      onClose={close}
+      onClose={onClose}
       width="xl"
       phone="fill"
       backClose
@@ -665,27 +673,29 @@ export function GenerateDialog(props: {
       statusGrow
       footer={
         <div style={BESIDE_STATUS}>
-          <ActionRow
-            // A Leave is never busy, and a floor's waits for the server.
-            leave={
-              props.floor ? (
-                <Act ref={hideRef} busy={holding} busyWords={MAKING_FLOOR} onClick={close}>
-                  {wayOut}
-                </Act>
-              ) : (
-                <Leave onClick={close}>{wayOut}</Leave>
-              )
-            }
-            {...(failed && !failed.retry
-              ? null
-              : {
-                  main: (
-                    <Main busy={busy} busyWords="Making" disabled={!canMake && !busy} onClick={() => void make()}>
-                      {props.floor ? MAKE_FLOOR : MAKE_SCENE}
-                    </Main>
-                  ),
-                })}
-          />
+          <DiscardFoot asking={armed} about={aboutOf(edits.edits)} onStay={stay} onDiscard={close}>
+            <ActionRow
+              // A Leave is never busy, and a floor's waits for the server.
+              leave={
+                props.floor ? (
+                  <Act ref={hideRef} busy={holding} busyWords={MAKING_FLOOR} onClick={leave}>
+                    {wayOut}
+                  </Act>
+                ) : (
+                  <Leave onClick={leave}>{wayOut}</Leave>
+                )
+              }
+              {...(failed && !failed.retry
+                ? null
+                : {
+                    main: (
+                      <Main busy={busy} busyWords="Making" disabled={!canMake && !busy} onClick={() => void make()}>
+                        {props.floor ? MAKE_FLOOR : MAKE_SCENE}
+                      </Main>
+                    ),
+                  })}
+            />
+          </DiscardFoot>
         </div>
       }
     >
