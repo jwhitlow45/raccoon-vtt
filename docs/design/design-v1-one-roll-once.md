@@ -68,9 +68,9 @@ One selector over `landings` decides for the chips, the toasts, the HP entries, 
 
 - **A chip** is checked while its creature has a landing, or while the page remembers that a press was taken and left no line of that roll on it, undone ones included: a dead creature, or the second of two tokens that are one. After a DM's Undo it is free on every DM device. That reverses D-261106-228.
 - **An entry** sends nothing to a creature with a landing and names it. The next Apply is the go-ahead and sends exactly the ids those words spoke of. While a press to a creature is on its way, no second one goes to it. Today a go-ahead can, and its page could not name the first.
-- **The number stays** in the entry until the answers are in. Where any creature took it the entry clears and names who was left out. Where none did it stays.
+- **The field empties** at the press, so the next amount is never typed onto the last one, and Apply is busy until the answers are in. Where any creature took the amount the words name who was left out. Where none did, the number is back.
 - **A lost answer** is settled by the log after the reconnect, where it shows the landing. Where it shows none, the next press warns first, as today ("This may have happened to Goblin 2. Check Chat, then press again."), since a hit can land without a link.
-- **Too old** breaks the tie between the number and its roll. The next Apply sends it as a typed amount, which the room never checks.
+- **Too old** breaks the tie between the number and its roll. The next Apply sends it as a typed amount, which the room never checks. From an entry that goes only to the creatures the first press was for: one that the roll is known to be on is named and left out.
 - **A reloaded turn card** offers its chips again (`cardOffersApplyTo` goes), since the log tells what landed. No surface offers chips or Use for a roll whose first line says it is a later part.
 
 ### 1.6 The group save
@@ -137,7 +137,7 @@ Setting a creature's maximum to 0 counts as reaching 0 HP today: it falls Uncons
 
 ### 5.2 Hidden by hand stays hidden
 
-The setting says "They stop being hidden at their first turn", and the code shows a hidden row at every turn. The row knows that its first turn began (`hadTurn`), and Previous takes that back. From 79 a row is revealed when its first turn begins, and only then. That holds for **every way a turn begins**. Today a turn passed on by a removal sets `hadTurn` and shows nobody, so that row would stay hidden for the whole fight. The reveal moves out of `encounterNext` into one function that `removeEntries` calls too, and the removal's Undo takes it back. No words change.
+The setting says "They stop being hidden at their first turn", and the code shows a hidden row at every turn. The row knows that its first turn began (`hadTurn`), and Previous takes that back. From 79 a row is revealed when its first turn begins, and only then. That holds for **every way a turn begins**. Today a turn passed on by a removal sets `hadTurn` and shows nobody, so that row would stay hidden for the whole fight. The reveal moves out of `encounterNext` into one function that `removeEntries` calls too, and the removal's Undo takes it back. A turn sets `hadTurn` while the setting is off too, so a creature that had one then stays hidden once it is on (D-270101-027). No words change.
 
 ## 6. UI and UX: the words
 
@@ -151,6 +151,8 @@ No new control, panel or setting. The words show where that control's refusals s
 | Group save | Already applied to Goblin 1. Press Apply again to send it anyway, or Skip Goblin 1. (as today) |
 | A roll too old, from the room and on a chip | That roll is too old to check, so nothing changed. Type the amount to apply it. |
 | The same in an entry and a group save | That roll is too old to check, so nothing changed. Press Apply again to send it anyway. |
+| The same in an entry, where the roll is on some of its creatures | Already applied to Goblin 1. That roll is too old to check, so nothing changed for Goblin 2. Press Apply again to send it anyway. |
+| An entry whose first hit pushed the roll out of the log | That roll is too old to check, so nothing changed for Goblin 2. Type the amount to apply it. |
 | Move players, Show players | The players or that map changed as you pressed. Nobody was moved. |
 | End the fight | That fight is over and another one has started. Nothing was ended. |
 | Stop the clock | That clock was stopped and another one is running. Nothing was stopped. |
@@ -413,9 +415,9 @@ Tests: each rule in shared/rules/pcSync.record.test.ts. Random sheets in client/
 - **One selector,** client/features/dice/roomLandings.ts, over `landings`: `rollHits` (whom a roll is on, by `holder`, each with its landings), `linesOn` (every line of the roll on a creature, one taken back too) and `rollLine` (the line a press names, or none where the room could not check it). Chips, toasts, HP entries, their Use and the group save ask it of the confirmed room.
 - **What the page keeps** (`RollApplied` in apply.ts) is the press on its way, whom its presses were taken for, whose answer was lost with the lines that were there then, and the row's words.
 - **A go-ahead** (`Told`) is the ids its words spoke of, and the creatures named with no hit to show. The ids go out as `landed`. While a press is on its way to a creature no second one goes there, from any control.
-- **An entry hears its press once** (`EntryHeard`), when every answer is in: whom it was taken for, whom it left out, and that it changed nobody. Its `waits` is that press until something is typed, picked or sent, so an older answer never speaks in a newer press's place. Only a number that a roll filled in `holds` until then, with Apply busy. It clears where any creature took it.
-- **"Nothing changed"** is the room's own word. `ackDetails` says of each op whether it changed anything its sender may read, and an HP change's own line in the Log no longer counts as one (`changedFor`, shared/changedFor.ts, for both servers). The entry says it once every op it sent changed nothing, and reads why from the confirmed room (D-261231-968).
-- **Too old** breaks the tie: the next Apply sends the amount as typed, with its damage types.
+- **An entry hears its press once** (`EntryHeard`), when every answer is in: whom it was taken for, whom it left out, and that it changed nobody. Its `waits` is that press until something is typed, picked or sent, so an older answer never speaks in a newer press's place. For a number that a roll filled in, Apply is busy until then and the press keeps the entry as it was (`held`), which comes back where nobody took it.
+- **"Nothing changed"** is the room's own word. `ackDetails` says of each op whether it changed anything its sender may read, and an HP change's own line in the Log no longer counts as one (`changedFor`, shared/changedFor.ts, for both servers). For an HP change it asks that of the creature as its sender sees it: a hidden character whose HP stands behind a token the sender reads as a creature of its own makes no difference to the answer. The entry says it once every op it sent changed nothing, and reads why from the confirmed room (D-261231-968).
+- **Too old** breaks the tie: the next Apply sends the amount as typed, with its damage types, to the creatures the words called left out (`Told.old`).
 - **The group save** runs its outcome through the room's reducer on the confirmed room to see whom it hits (D-261231-960). A refusal over a hit brings the page back with its question at the foot, by the refusal's `ids`, or by every creature of the outcome that the roll is on where it was read from a receipt. Apply no longer closes the requests, and the room says which are open, also for an old draft.
 - **What an applied row took** is read at the answer from the HP lines of its op and kept in the page and its checkpoint, so it holds after the lines left the log, and through Undo and Redo. A row shows its breakdown only where that adds up to it.
 - **A chip that another device checks is not spoken.** The row's line then stands in the page for a screen reader to find.
@@ -437,7 +439,7 @@ Checked before the draw, where ops arrive, never on replay. An op without `spend
 
 | Case of the review | Now |
 |---|---|
-| A-CRIT-01: damage that is a d20 and whose cut name is the attack's reads as an attack, and its 20 as one more critical hit | It names its attack, so that one is over. A line with a damage type or a critical rule is no attack |
+| A-CRIT-01: damage that is a d20 and whose cut name is the attack's reads as an attack, and its 20 as one more critical hit | It names its attack, so that one is over. A line that spent an attack, or that has a damage type or a critical rule, is no attack, and neither is a damage as its page sends it. **Still so** for a weapon whose name is longer than a label, where its damage is one d20 with no type and was rolled with no critical hit waiting: nothing on that line tells it from the attack |
 | A-CRIT-03: Again on an older critical damage uses up a newer 20 on the other page | Again names no attack, so the newer 20 waits everywhere |
 | Two pages press Damage at once | One rolls, the other is refused |
 | A-CRIT-02, A-OPUSA-5: an attack in a hidden creature's turn ends a 20 on the page that made it, and lights again on the other, whose log shows no such turn | **Still so.** The log says nothing of a hidden turn, and ending a 20 at every later attack would lose the usual one, where a creature rolls all its attacks before their damage. The chip is lit before the press, one tap puts it out, and the 20 doubles one damage roll at most |
@@ -465,7 +467,7 @@ Decided:
 - **D-261231-986** A 20 let go by a tap is named by that page's next plain damage, so it is over on every page. Rejected: naming none, where a reload lights a 20 the person had turned down.
 - **D-261231-987** A 20 that has left the log stays lit on the page that rolled it, and its damage goes as one pressed by hand. That page keeps that another page's damage spent it, once it has drawn the row with that damage in the log. Rejected: ending every 20 there, where the log says nothing of its damage.
 - **D-261231-988** A damage refused for another reason, such as too many rolls at once, gives the 20 or the press by hand back. Rejected: today's loss of both.
-- **D-261231-989** A refused damage that named an attack has no Again on the newest line. Rejected: keeping it, since Again names no attack and would roll the critical damage that the room had just refused.
+- **D-261231-989** A refused damage that named an attack has no Again on the newest line, whether the refusal came live or from the lookup after a lost answer, and neither has one whose answer stays unknown. Rejected: keeping it, since Again names no attack and would roll the critical damage that the room had just refused.
 
 **Tests.** On the page, rowCritical.test.ts has several pages on one log, criticalTap.test.ts the row's own buttons, and the browser step crit-2 in e2e/dice.e2e.ts two pages of one player. shared/criticals.test.ts has each case above. criticals.random.test.ts plays 2,400 random rooms in pairs: where a player reads and sends the same in both, they are told the same after every step, and a damage roll naming any line of the room hears the same. The room's actor, a restart, an export and an import are in oneRoll.twin.test.ts and oneRoll.itest.ts.
 ## Appendix A. Every op a page sends
