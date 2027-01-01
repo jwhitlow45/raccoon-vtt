@@ -11,6 +11,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { ConsoleWatch, openSceneGroup, openSideTab, OpSocket, pagePoint, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server, newSceneFromVtt, leaveNewScene, barControl } from "./harness.ts";
 import { assetRow, chooseStarterWork, starterWork } from "./starterPick.ts";
 import { uvttFile } from "../client/features/uvtt/synthetic.ts";
+import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * A DM at a computer with a keyboard, after the design pass's live play:
@@ -71,7 +72,7 @@ const run = {
 /** What has focus: its tag, role and name. */
 function focused(page: Page): Promise<{ tag: string; role: string | null; name: string }> {
   return page.evaluate(() => {
-    const doc = (globalThis as unknown as { document: { activeElement: unknown } }).document;
+    const doc = document;
     const el = doc.activeElement as {
       tagName: string;
       innerText: string | null;
@@ -218,36 +219,20 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("1. a DM's room with a goblin", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.goblin = { ...run.goblin, x: Math.floor(run.bounds.w / 2), y: Math.floor(run.bounds.h / 2) };
     const actor = { hp: { cur: 7, max: 7, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 2, passivePerception: 9, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
@@ -337,7 +322,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     // A device that leaves the Journal out of its Tab row, so it stands in More.
     const tabRow = async (row: string | null) => {
       await dm.evaluate((v) => {
-        const { localStorage: s } = globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } };
+        const s = localStorage;
         if (v === null) s.removeItem("rvtt.tabRow");
         else s.setItem("rvtt.tabRow", v);
       }, row);
@@ -466,7 +451,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await openSideTab(dm, "DM");
     await panel.getByRole("button", { name: "Show a handout" }).click();
     const form = dm.getByRole("dialog", { name: "Show a handout", exact: true });
-    await waitFor("focus in the dialog", () => form.evaluate((el) => (el as unknown as { contains(n: unknown): boolean }).contains((globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement)));
+    await waitFor("focus in the dialog", () => form.evaluate((el) => (el as unknown as { contains(n: unknown): boolean }).contains(document.activeElement)));
     const image = path.join(work, "letter.png");
     await sharp({ create: { width: 300, height: 200, channels: 3, background: { r: 230, g: 220, b: 190 } } }).png().toFile(image);
     await form.getByLabel("Upload a file").setInputFiles(image);
@@ -484,7 +469,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
       return f.tag === "input" && f.name === "Choose the image";
     });
     const described = await dm.evaluate(() => {
-      const doc = (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null } | null; getElementById(id: string): { textContent: string | null } | null } }).document;
+      const doc = document;
       const id = doc.activeElement?.getAttribute("aria-describedby") ?? "";
       return doc.getElementById(id)?.textContent ?? "";
     });
@@ -578,7 +563,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await create(qe.snik, "all");
     await waitFor("the warriors and Snik in the DM's view", () => [...qe.warriors, qe.snik].every((t) => dmSocket.state?.tokens[t.id]) || null);
     // The device's recent conditions are read once a page loads (tokens/recentConditions.ts), so a reload starts them empty.
-    await dm.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.recentConditions"));
+    await dm.evaluate(() => localStorage.removeItem("rvtt.recentConditions"));
     await reopenRoom(dm);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     await dm.locator(".konvajs-content").first().waitFor();
@@ -671,7 +656,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
   });
 
   test("qe-3. a device that moved Ruler to 1 keeps it: 1 picks the Ruler, 2 starts the HP change, and the sheet reads 2 to 9 with 1 is Ruler on this device.", async () => {
-    await dm.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.keys", JSON.stringify({ v: 1, keys: { "tool:ruler": "1" } })));
+    await dm.evaluate(() => localStorage.setItem("rvtt.keys", JSON.stringify({ v: 1, keys: { "tool:ruler": "1" } })));
     await reopenRoom(dm);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     await dm.locator(".konvajs-content").first().waitFor();
@@ -706,7 +691,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
       await dm.keyboard.press("Escape");
       await sheet.waitFor({ state: "detached" });
     } finally {
-      await dm.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.keys"));
+      await dm.evaluate(() => localStorage.removeItem("rvtt.keys"));
       await reopenRoom(dm);
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await dm.locator(".konvajs-content").first().waitFor();
@@ -751,7 +736,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     assert.deepEqual(await tileNames(bar.getByRole("group", { name: "Recent", exact: true })), ["Restrained", "Poisoned", "Prone"]);
     await shots.take(dm, "qe-4-recent-conditions");
     await dm.keyboard.press("Escape");
-    assert.deepEqual(await dm.evaluate(() => JSON.parse((globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.recentConditions") ?? "null")), ["restrained", "poisoned", "prone"]);
+    assert.deepEqual(await dm.evaluate(() => JSON.parse(localStorage.getItem("rvtt.recentConditions") ?? "null")), ["restrained", "poisoned", "prone"]);
 
     // The same three first in the Token panel's picker: the list is this device's, not the bar's.
     await (await barControl(bar, "Details")).click();
@@ -791,7 +776,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     const group = dm.locator('[role="dialog"][data-bar-mode]');
     await group.getByText("4 selected").waitFor();
     await waitFor("focus on the group's frame", () =>
-      dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null } | null } }).document.activeElement?.getAttribute("data-bar-mode") ?? null),
+      dm.evaluate(() => document.activeElement?.getAttribute("data-bar-mode") ?? null),
     );
     const names = (await group.textContent()) ?? "";
     const at = qe.warriors.map((_w, i) => names.indexOf(`Goblin Warrior ${i + 1}`));

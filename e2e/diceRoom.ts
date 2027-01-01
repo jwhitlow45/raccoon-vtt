@@ -7,6 +7,7 @@ import type { TestContext } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import type { LogEvent } from "#shared/model.ts";
 import { ConsoleWatch, diceFoldsOpen, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * The room, the browsers and the readings that dice.e2e.ts and
@@ -295,14 +296,7 @@ export async function closeDiceRoom(): Promise<void> {
     console.error(server?.output().split("\n").slice(-40).join("\n"));
   }
   ops?.close();
-  if (run.roomId && dmContext) {
-    try {
-      const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-      if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-    } catch (err) {
-      console.error(`Deleting room ${run.roomId} failed`, err);
-    }
-  }
+  if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
   await browser?.close();
   await server?.stop();
   rmSync(work, { recursive: true, force: true });
@@ -310,18 +304,9 @@ export async function closeDiceRoom(): Promise<void> {
 
 /** The DM makes the room on the computer and Pat joins it on the phone. */
 export async function createDiceRoom(): Promise<void> {
-  await dm.goto(`${server.origin}/`);
-  await dm.getByLabel("Room name").fill(run.roomName);
-  await dm.getByLabel("Your name").fill("Dana the DM");
-  run.password = await dm.getByLabel("Player password").inputValue();
-  await dm.getByRole("button", { name: "Create room" }).click();
-  await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const link = (await dm.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-  assert.ok(match, `DM link looks wrong: ${link}`);
-  run.roomId = match[1]!.replace("-", "");
-  await dm.getByLabel("I saved my DM link").check();
-  await dm.getByRole("button", { name: "Continue to the room" }).click();
+  const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+  run.roomId = made.roomId;
+  run.password = made.password;
   await waitFor("the DM's snapshot", () => dmSocket.state);
   run.dmId = dmSocket.you!.memberId;
 
@@ -339,7 +324,7 @@ export async function createDiceRoom(): Promise<void> {
 
 /** Pat's Thorn, level 5 with a stat block, by the DM's op socket. */
 export async function makeThorn(): Promise<void> {
-  const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(dmContext, server.origin);
   ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
   await ops.send({ t: "character.create", character: { id: run.thornId, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: THORN_ACTOR, level: 5, stats: THORN_STATS } });
   await waitFor("Thorn on Pat's phone", () => playerSocket.state?.characters[run.thornId]?.stats ?? null);

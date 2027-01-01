@@ -9,6 +9,7 @@ import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pauseCl
 import { previewAs, foldLine, openGroup, openStatBlock } from "./helpers/groups.ts";
 import { nextRollOf, pressNextRoll } from "./helpers/nextRoll.ts";
 import { containmentLines } from "./helpers/alignment.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Rolling from a stat block's ability boxes (docs/design/design-v1-stat-block-rolls.md
@@ -85,7 +86,7 @@ const run = {
 };
 
 function actor(over: Record<string, unknown> = {}) {
-  return { hp: { cur: 30, max: 30, temp: 0 }, life: "alive", ac: 14, speeds: { walk: 30 }, initBonus: 1, passivePerception: 12, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...over };
+  return creature(30, { ac: 14, initBonus: 1, passivePerception: 12, ...over });
 }
 
 /** Thorn: Dex 12 with Stealth proficient, Wis 16 with a proficient save, Str 16 with Athletics. */
@@ -100,13 +101,7 @@ const THORN_STATS = {
 };
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 function tokenOp(id: string, extra: Record<string, unknown>) {
@@ -570,35 +565,19 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("sbr-0. the DM's room at 1440 x 900, Pat on a phone with Thorn, a goblin and Thorn's wolf", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.patId = await join(patContext, "Pat", "#30a46c");
     await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { bounds: BOUNDS, fogEnabled: false } });
@@ -807,11 +786,11 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
     await sheet.waitFor({ state: "hidden" });
     assert.ok(pat.url().startsWith(room), `the room stays: ${pat.url()}`);
     // The depth that is left is what it was before the list: one more Back leaves the room as it always did.
-    const depth = await pat.evaluate(() => (globalThis as unknown as { history: { length: number } }).history.length);
+    const depth = await pat.evaluate(() => history.length);
     const again = await patSheet();
     await again.getByRole("button", { name: "Close", exact: true }).first().tap().catch(() => undefined);
     await closeSheets(pat);
-    assert.equal(await pat.evaluate(() => (globalThis as unknown as { history: { length: number } }).history.length), depth, "opening and closing the sheet leaves the history as it was");
+    assert.equal(await pat.evaluate(() => history.length), depth, "opening and closing the sheet leaves the history as it was");
     // No sheet under it: a box on the board's own token bar is not a block, so open the DM's panel, which docks beside the map.
     await dm.keyboard.press("Escape");
     const panel = await dmPanel("Goblin", run.goblin);
@@ -1474,7 +1453,7 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
           return { name: item.innerText.trim().split("\n")[0], lines: most, width: item.getBoundingClientRect().width };
         });
         const zoom = Number(doc.defaultView.getComputedStyle(doc.documentElement).zoom) || 1;
-        return { label: menu.getAttribute("aria-label"), zoom, box: { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }, content: { width: c.width, height: c.height }, scroll: { top: box.scrollTop, height: box.scrollHeight, client: box.clientHeight }, lines, view: { w: (globalThis as unknown as { innerWidth: number }).innerWidth, h: (globalThis as unknown as { innerHeight: number }).innerHeight } };
+        return { label: menu.getAttribute("aria-label"), zoom, box: { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }, content: { width: c.width, height: c.height }, scroll: { top: box.scrollTop, height: box.scrollHeight, client: box.clientHeight }, lines, view: { w: innerWidth, h: innerHeight } };
       });
     const sizes: [{ width: number; height: number }, string][] = [
       [PHONE, "1"],
@@ -1540,7 +1519,7 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
       await page.locator(".konvajs-content").first().waitFor();
       return { page, box: boxOf(await dmPanel("Goblin", run.goblin, page), "Dexterity") };
     };
-    const popoverFocused = (page: Page) => page.evaluate(() => (globalThis as unknown as { document: { activeElement: { matches(s: string): boolean } | null } }).document.activeElement?.matches("[data-rvtt-popover]") === true);
+    const popoverFocused = (page: Page) => page.evaluate(() => document.activeElement?.matches("[data-rvtt-popover]") === true);
     const loadingLine = (page: Page) => page.locator("[data-rvtt-popover]").getByText("Loading the rolls…");
     const focusOn = (what: string, control: Locator) => waitFor(what, async () => ((await isFocused(control)) ? true : null), 5_000);
 

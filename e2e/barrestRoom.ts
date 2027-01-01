@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { mapCanvasBox, ConsoleWatch, forgetChecks, hpWay, OpSocket, readCamera, reopenRoom, Shots, sleep, SocketWatch, startServer, Touches, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The resting token bar's room (docs/design/design-v1-bar-compact.md section 1)
@@ -93,19 +94,7 @@ export const run = {
 export const EDGE_TOKENS = [run.darkmantle, run.allosaurus, run.dragon, run.ancient, run.goblinTop, run.goblinBottom, run.goblinLeft, run.goblinRight];
 
 export function actor(hp: number, ac = 14) {
-  return {
-    hp: { cur: hp, max: hp, temp: 0 },
-    life: "alive",
-    ac,
-    speeds: { walk: 30 },
-    initBonus: 0,
-    passivePerception: 12,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return creature(hp, { ac, passivePerception: 12 });
 }
 
 /** Sets a phone's window and interface size, then loads the room again. */
@@ -156,45 +145,23 @@ export function restFile(part: string | null, steps: () => void): void {
         console.error(server?.output().split("\n").slice(-40).join("\n"));
       }
       ops?.close();
-      if (run.roomId && dmContext) {
-        try {
-          const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-          if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-        } catch (err) {
-          console.error(`Deleting room ${run.roomId} failed`, err);
-        }
-      }
+      if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
       await browser?.close();
       await server?.stop();
       rmSync(work, { recursive: true, force: true });
     });
 
     test("br-0. the DM's room on a 30 x 20 map, Pat's Thorn in its middle, goblins by him and a token of each size at the edges, the DM and Pat on phones", async () => {
-      await dm.goto(`${server.origin}/`);
-      await dm.getByLabel("Room name").fill(run.roomName);
-      await dm.getByLabel("Your name").fill("Dana the DM");
-      run.password = await dm.getByLabel("Player password").inputValue();
-      await dm.getByRole("button", { name: "Create room" }).click();
-      await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-      const link = (await dm.locator("code").first().textContent()) ?? "";
-      const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-      assert.ok(match, `DM link looks wrong: ${link}`);
-      run.roomId = match[1]!.replace("-", "");
-      await dm.getByLabel("I saved my DM link").check();
-      await dm.getByRole("button", { name: "Continue to the room" }).click();
+      const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+      run.roomId = made.roomId;
+      run.password = made.password;
       await waitFor("the DM's snapshot", () => dmSocket.state);
       run.sceneId = dmSocket.state!.meta.playerSceneId!;
 
       // Pat joins from his phone, whose cookies the request shares.
-      const headers = { Origin: server.origin, "content-type": "application/json" };
-      const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-      assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-      const { ticket } = (await joined.json()) as { ticket: string };
-      const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-      assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-      run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+      run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
 
-      const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+      const cookie = await cookieOf(dmContext, server.origin);
       ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
       await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { bounds: BOUNDS, fogEnabled: false } });
       await ops.send({ t: "character.create", character: { id: run.thorn.characterId, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor(24) } });
@@ -307,7 +274,7 @@ export async function tokenRect(page: Page, t: Placed): Promise<Rect> {
 }
 /** What takes a tap at a point: the map's canvas, or the tag of whatever covers it. */
 export function hitAt(page: Page, p: { x: number; y: number }): Promise<string | null> {
-  return page.evaluate(([x, y]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(x, y)?.tagName ?? null, [p.x, p.y] as const);
+  return page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName ?? null, [p.x, p.y] as const);
 }
 /** The first of these screen points that falls on an empty cell of the map, clear of every token by a fifth of a cell, or null. */
 export async function firstEmpty(page: Page, v: Awaited<ReturnType<typeof view>>, points: readonly { x: number; y: number }[], apart = 0): Promise<{ x: number; y: number } | null> {
@@ -318,7 +285,7 @@ export async function firstEmpty(page: Page, v: Awaited<ReturnType<typeof view>>
   });
   const hits = await page.evaluate(
     ({ ps, apart }) => {
-      const at = (x: number, y: number) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(x, y)?.tagName ?? null;
+      const at = (x: number, y: number) => document.elementFromPoint(x, y)?.tagName ?? null;
       return ps.map((p) => [at(p.x, p.y - apart), at(p.x, p.y + apart), at(p.x - apart, p.y), at(p.x + apart, p.y)].find((tag) => tag !== "CANVAS") ?? at(p.x, p.y));
     },
     { ps: clear, apart },
@@ -473,7 +440,7 @@ export function oneMoveUp(cams: Cam[]): boolean {
 export function coveredIn(page: Page, box: Rect, step = 6): Promise<{ x: number; y: number; tag: string }[]> {
   return page.evaluate(
     ([b, s]) => {
-      const d = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document;
+      const d = document;
       const out: { x: number; y: number; tag: string }[] = [];
       for (let y = b.top + 1; y <= b.bottom - 1; y += s)
         for (let x = b.left + 1; x <= b.right - 1; x += s) {
@@ -493,7 +460,7 @@ export function coveredIn(page: Page, box: Rect, step = 6): Promise<{ x: number;
 export function columnOver(page: Page, box: Rect): Promise<{ what: string; top: number; bottom: number }[]> {
   return page.evaluate((b) => {
     type El = { tagName: string; textContent: string | null; parentElement: El | null; getBoundingClientRect(): { left: number; top: number; right: number; bottom: number; width: number; height: number }; getAttribute(n: string): string | null };
-    const d = (globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<El> } }).document;
+    const d = document;
     const out: { what: string; top: number; bottom: number }[] = [];
     const clipOf = (el: El) => {
       let col: El = el;
@@ -517,7 +484,7 @@ export function columnOver(page: Page, box: Rect): Promise<{ what: string; top: 
 }
 /** A second socket, Pat's, for what Pat sends while the DM's page is watched. */
 export async function patOps(): Promise<OpSocket> {
-  const cookie = (await patContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(patContext, server.origin);
   return OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 }
 /** Brings up a concentration check for each of these goblins, which concentrate on Hex from the first call. */

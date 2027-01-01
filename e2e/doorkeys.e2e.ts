@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, openSideTab, pagePoint, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Doors by keys, and Escape while something is placed (fresh-eyes batch 3):
@@ -55,13 +56,11 @@ const run = {
 /** The door on the line between squares (5, 5) and (6, 5), beside Thorn. */
 const DOOR = "6,5,w";
 
-/** The page-side shapes the steps read, as e2e code has no DOM types. */
-type Doc = { activeElement: { textContent: string | null; getAttribute(n: string): string | null } | null; body: unknown };
 
 /** What has focus, by its title or its words, or "body" when nothing has it. */
 async function focused(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const d = (globalThis as unknown as { document: Doc }).document;
+    const d = document;
     const a = d.activeElement;
     if (!a || a === d.body) return "body";
     return a.getAttribute("title") ?? a.getAttribute("aria-label") ?? a.textContent ?? "";
@@ -152,37 +151,21 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("fe3d-1. a DM's room with Thorn beside a closed door, and Pat in it", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const actor = { hp: { cur: 20, max: 20, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
     await ops.send({ t: "token.create", token: { id: run.thorn, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "npc", name: "Thorn", x: 5, y: 5, disposition: "ally", actor: { inline: actor } } });
@@ -190,12 +173,7 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
     await waitFor("the door and Thorn", () => (doorState() === "closed" && dmSocket.state?.tokens[run.thorn] ? true : null));
     await dm.locator(".konvajs-content").first().waitFor();
 
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+    await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
     await pat.goto(`${server.origin}/r/${run.roomId}`);
     await waitFor("the door on Pat's page", () => (doorState(patSocket) === "closed" ? true : null));
     await pat.locator(".konvajs-content").first().waitFor();

@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { barControl, ConsoleWatch, OpSocket, openSideTab, reopenRoom, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { foldLine } from "./helpers/groups.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The Dice panel's folds (docs/design/design-v1-dice-pass.md 6), on the real
@@ -69,7 +70,7 @@ const run = {
 };
 
 function actor(over: Record<string, unknown> = {}) {
-  return { hp: { cur: 30, max: 30, temp: 0 }, life: "alive", ac: 14, speeds: { walk: 30 }, initBonus: 1, passivePerception: 12, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...over };
+  return creature(30, { ac: 14, initBonus: 1, passivePerception: 12, ...over });
 }
 
 /** Thorn's block: a weapon, a cantrip and a first-level spell, for Actions and Spells by level. */
@@ -88,13 +89,7 @@ const THORN_STATS = {
 };
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 function tokenOp(id: string, extra: Record<string, unknown>) {
@@ -276,7 +271,7 @@ function patDiceCount(): number {
 /** What has focus, by its role and name, or "body". */
 function focusedOn(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const el = (globalThis as unknown as { document: { activeElement: { tagName: string; getAttribute(n: string): string | null; closest(s: string): unknown } | null; body: unknown } }).document;
+    const el = document;
     const at = el.activeElement;
     if (!at || at === el.body) return "body";
     return `${at.getAttribute("role") ?? at.tagName.toLowerCase()} ${at.getAttribute("aria-label") ?? ""}${at.closest('dialog[data-rvtt-sheet][aria-label="Dice"]') ? " (in Dice)" : ""}`;
@@ -306,35 +301,19 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("df-0. the DM's room at 1440 x 900, Pat on a phone with Thorn, his wolf and the NPC lent to him, and a goblin", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.patId = await join(patContext, "Pat", "#30a46c");
     await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { bounds: BOUNDS, fogEnabled: false } });
@@ -400,7 +379,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     assert.equal(await tab(options, "Wolf").getAttribute("aria-selected"), "true");
     assert.equal(await tab(options, "Thorn").getAttribute("tabindex"), "-1", "one Tab stop, on the tab picked");
     await shots.take(pat, "df-3-pat-390-wolf-tab");
-    const focused = (name: string) => tab(options, name).evaluate((el) => el === (globalThis as unknown as Doc).document.activeElement);
+    const focused = (name: string) => tab(options, name).evaluate((el) => el === document.activeElement);
     await tab(options, "Wolf").focus();
     for (const [key, name] of [["ArrowRight", "Sildar"], ["ArrowRight", "Thorn"], ["ArrowLeft", "Sildar"], ["Home", "Thorn"], ["End", "Sildar"], ["ArrowLeft", "Wolf"]] as const) {
       await pat.keyboard.press(key);

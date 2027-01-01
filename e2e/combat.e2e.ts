@@ -14,6 +14,7 @@ import { outlinerRow } from "./helpers/outliner.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
 import { openTracker } from "./helpers/tracker.ts";
 import { release, routedSocket, sentOps, type Wire } from "./helpers/wire.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The combat flow (docs/design/design-v1-combat-flow.md section 8) on the real
@@ -73,19 +74,7 @@ const run = {
 type Rect = { left: number; top: number; right: number; bottom: number; width: number; height: number };
 
 function actor(hp: number, ac = 15) {
-  return {
-    hp: { cur: hp, max: hp, temp: 0 },
-    life: "alive",
-    ac,
-    speeds: { walk: 30 },
-    initBonus: 1,
-    passivePerception: 10,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return creature(hp, { ac, initBonus: 1 });
 }
 
 const goblinName = (i: number) => `Goblin ${i + 1}`;
@@ -548,49 +537,27 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       console.error(server?.output().split("\n").filter((l) => !/"request completed"|"incoming request"/.test(l)).slice(-80).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("1. a DM's room with Ana's Bree, Cy's own character, twelve goblins and a chest, in a fight of fourteen", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    const password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     const join = async (context: BrowserContext, name: string, color: string) => {
-      const headers = { Origin: server.origin, "content-type": "application/json" };
-      const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-      assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-      const { ticket } = (await joined.json()) as { ticket: string };
-      const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-      assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-      return ((await done.json()) as { member: { id: string } }).member.id;
+      return joinRoom(context, { origin: server.origin, roomId: run.roomId, password, name, color });
     };
     run.anaId = await join(anaContext, "Ana", "#30a46c");
     run.cyId = await join(cyContext, "Cy", "#e5484d");
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "scene.create", scene: { id: run.otherSceneId, name: "The road", bounds: { w: 30, h: 20 } } });
     // New rooms let players create characters. Test 9 checks companions work without that.
@@ -856,7 +823,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await modal(dm).waitFor();
       await scrollPane(dm, 220);
       const dmRest = await settled(dm, "the DM, before the toast", false);
-      const anaCookie = (await anaContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+      const anaCookie = await cookieOf(anaContext, server.origin);
       const anaOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: anaCookie });
       try {
         const dmId = Object.values(dmSocket.state!.members).find((m) => m?.kind === "dm")!.id;
@@ -1121,8 +1088,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       const clear = async (label: string) => {
         await dm.waitForTimeout(60);
         const where = await dm.evaluate(() => {
-          type El = { getBoundingClientRect(): Rect; closest(s: string): El | null };
-          const doc = (globalThis as unknown as { document: { activeElement: El | null; querySelector(s: string): El | null } }).document;
+          const doc = document;
           const a = doc.activeElement;
           if (!a || !a.closest("[data-round-section] ol")) return null;
           const { top, bottom } = a.getBoundingClientRect();
@@ -1730,7 +1696,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
   test("13g. by keyboard, focus moves on when a control takes itself away: the companion forms, New character, and Revive in the bar, a row, a sub-row and the panel (SFB-P-3)", async () => {
     const focused = (page: Page) =>
       page.evaluate(() => {
-        const a = (globalThis as unknown as { document: { activeElement: { tagName: string; hasAttribute(n: string): boolean; getAttribute(n: string): string | null; textContent: string | null } | null } }).document.activeElement;
+        const a = document.activeElement;
         if (!a) return "none";
         return `${a.tagName.toLowerCase()} ${a.hasAttribute("data-hp-vitals") ? "HP line" : (a.getAttribute("aria-label") ?? (a.textContent ?? "").trim())}`;
       });
@@ -1823,7 +1789,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
   test("13g-2. by keyboard, a bar's Uses drawer keeps focus on Restore as the last restore turns it off, so Escape then closes the drawer alone (LP21-COMBAT-2, docs/design/design-v1-monster-uses.md 5)", async () => {
     const focused = () =>
       dm.evaluate(() => {
-        const a = (globalThis as unknown as { document: { activeElement: { tagName: string; getAttribute(n: string): string | null; textContent: string | null } | null } }).document.activeElement;
+        const a = document.activeElement;
         if (!a || a.tagName === "BODY") return "the page";
         return `${a.tagName.toLowerCase()} ${a.getAttribute("aria-label") ?? (a.textContent ?? "").trim().slice(0, 60)}`;
       });
@@ -2076,7 +2042,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await press(limbTurn.getByRole("button", { name: "Reopen: Regeneration skipped" }));
       await regeneration.waitFor();
       await lands(/^button Apply$/, "Reopen handed focus to the card it reopened");
-      assert.equal(await regeneration.getByRole("button", { name: "Apply", exact: true }).evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), true, "focus is on another card's Apply");
+      assert.equal(await regeneration.getByRole("button", { name: "Apply", exact: true }).evaluate((el) => el === document.activeElement), true, "focus is on another card's Apply");
       await shots.take(dm, "13j-reopened");
     } finally {
       await dm.keyboard.press("Escape");
@@ -2306,8 +2272,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       }
       // Three drawn rows of three parts, 158 px across as the row's line is at 390 x 844: the last part alone where the part before it fits beside it, alone by need, and alone where the part before it grows to fill its line, though at its content's 38 px it fits beside the last (review FU33-O3).
       const drawn = await dm.evaluate(() => {
-        type El = { id: string; style: { cssText: string }; append(child: El): void };
-        const doc = (globalThis as unknown as { document: { createElement(tag: string): El; body: El } }).document;
+        const doc = document;
         const part = (width: number) => {
           const el = doc.createElement("span");
           el.style.cssText = `display: inline-block; width: ${width}px; height: 18px; background: #888`;
@@ -2336,7 +2301,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       const grows = await measureAlignment(dm.locator("#fu33-grows"));
       assert.ok(grows.some((f) => f.check === "wrap-orphan"), `a last part that could share its line beside a part that grows is not flagged: ${JSON.stringify(grows)}`);
     } finally {
-      await dm.evaluate(() => (globalThis as unknown as { document: { querySelectorAll(s: string): { forEach(fn: (el: { remove(): void }) => void): void } } }).document.querySelectorAll("#fu33-could-share, #fu33-by-need, #fu33-grows").forEach((el) => el.remove())).catch(() => {});
+      await dm.evaluate(() => document.querySelectorAll("#fu33-could-share, #fu33-by-need, #fu33-grows").forEach((el) => el.remove())).catch(() => {});
       await ops.send({ t: "encounter.end" }).catch(() => {});
       await ops.send({ t: "token.delete", tokenId: boss.id });
       await ops.send({ t: "room.update", settings: { playersSeeOrder: order } });
@@ -2499,7 +2464,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
         const chip = row.getByRole("group", { name: "Apply to" }).getByRole("button").first();
         const more = row.getByRole("button", { name: "More creatures for this roll" });
         const field = sheet.getByLabel("Dice formula", { exact: true });
-        assert.equal(await last.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { position: string } }).getComputedStyle(el).position), pinned ? "sticky" : "relative", `the case under test at ${at}`);
+        assert.equal(await last.evaluate((el) => getComputedStyle(el).position), pinned ? "sticky" : "relative", `the case under test at ${at}`);
         // The field at the sheet's foot, with a pinned result over what was scrolled past. Only the sheet's own scroller moves.
         await field.evaluate((el) => {
           const box = el.closest("[data-pane-body]") as unknown as { scrollTop: number; getBoundingClientRect(): { bottom: number } };
@@ -2552,7 +2517,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
           const key = i % 2 === 0 ? "Enter" : "Space";
           await page.keyboard.press(key);
           await waitFor(`the next four by ${key}`, async () => ((await chipNames(row))[0] !== was[0] ? true : null));
-          assert.ok(await more.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), `${key} took the focus off More creatures at ${at}`);
+          assert.ok(await more.evaluate((el) => el === document.activeElement), `${key} took the focus off More creatures at ${at}`);
           await still(`after ${key}`);
           if (i === 0) assert.deepEqual(await chipNames(row), second, "a double tap skipped four");
         }
@@ -2784,10 +2749,10 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       }, y);
       const applies = sentOps(wire.sent, "actor.hp");
       const was = newestRoll(/Scimitar damage/)?.id;
-      const there = () => page.evaluate(([px, py]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { closest(q: string): { ariaLabel: string | null } | null } | null } }).document.elementFromPoint(px!, py!)?.closest("button")?.ariaLabel ?? "", [x, y]);
+      const there = () => page.evaluate(([px, py]) => document.elementFromPoint(px!, py!)?.closest("button")?.ariaLabel ?? "", [x, y]);
       assert.match(await there(), /^Damage, Scimitar/, "the first tap's place");
       await page.mouse.click(x, y);
-      await page.waitForFunction(([px, py]) => /^Apply \d+ /.test((globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { closest(q: string): { ariaLabel: string | null } | null } | null } }).document.elementFromPoint(px!, py!)?.closest("button")?.ariaLabel ?? ""), [x, y]);
+      await page.waitForFunction(([px, py]) => /^Apply \d+ /.test(document.elementFromPoint(px!, py!)?.closest("button")?.ariaLabel ?? ""), [x, y]);
       await page.mouse.click(x, y);
       await pressSettled();
       assert.equal(sentOps(wire.sent, "actor.hp"), applies, "the second tap applied the damage");
@@ -3156,9 +3121,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       const landed = (how: string) =>
         waitFor(`focus in the first value field after ${how}`, () =>
           dm.evaluate(() => {
-            type Rect = { top: number; bottom: number };
-            type Node = { tagName: string; getAttribute(n: string): string | null; closest(s: string): (Node & { querySelector(s: string): Node | null }) | null; getBoundingClientRect(): Rect };
-            const doc = (globalThis as unknown as { document: { activeElement: Node | null } }).document;
+            const doc = document;
             const el = doc.activeElement;
             const form = el?.closest("form");
             const scroller = el?.closest("[data-pane-body]");
@@ -3270,7 +3233,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       release(wire);
       await waitFor("Cyra's Reaction used in the DM's copy", () => (dmSocket.state?.encounter?.entries.find((e) => e.id === namedId("oa-cy"))?.reactionUsed === true ? true : null));
       await cyra.waitFor({ state: "detached" });
-      await waitFor("focus on Bree's Reaction used", () => page.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null } | null } }).document.activeElement?.getAttribute("aria-label") === "Reaction used: Bree" || null));
+      await waitFor("focus on Bree's Reaction used", () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Reaction used: Bree" || null));
       await dm.getByRole("group", { name: "Snag's turn" }).getByRole("button", { name: "Reaction used: Cyra", exact: true }).waitFor({ state: "detached" });
     } finally {
       await context.close();
@@ -3308,7 +3271,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       // The walk's job and its card's wait both run on load, so the card would be back by now.
       await page.waitForTimeout(1_500);
-      const stored = await page.evaluate(() => ["rvtt.dismissedCards", "rvtt.opportunityShown"].map((k) => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem(k)));
+      const stored = await page.evaluate(() => ["rvtt.dismissedCards", "rvtt.opportunityShown"].map((k) => localStorage.getItem(k)));
       assert.equal(await page.getByRole("group", { name: "Snag's turn" }).count(), 0, `${where} brought the dismissed card back, with ${JSON.stringify(stored)} stored`);
       assert.deepEqual(await page.evaluate(() => (globalThis as unknown as { __said: string[] }).__said), [], `${where} announced an old row`);
     };
@@ -3431,7 +3394,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
   test("fe-52. a troll's Regeneration dismissed frees its death save's Roll in the card, HP and the Dice panel, before and after a reload; Dismiss and Done hand focus to the next card, then the map; a death save's result after Dismiss shows with Done, and Done keeps it away through a reload, never mounting it (FE-52)", async () => {
     const focused = () =>
       dm.evaluate(() => {
-        const a = (globalThis as unknown as { document: { activeElement: { tagName: string; getAttribute(n: string): string | null; textContent: string | null } | null } }).document.activeElement;
+        const a = document.activeElement;
         if (!a || a.tagName === "BODY") return "the page";
         return `${a.tagName.toLowerCase()} ${a.getAttribute("aria-label") ?? (a.textContent ?? "").trim().slice(0, 60)}`;
       });
@@ -3829,7 +3792,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
         await sheet.waitFor({ state: "detached" });
         await card.getByRole("group", { name: "Chip Goblin's attacks" }).waitFor({ timeout: 3_000 });
         assert.equal(await card.getAttribute("data-turn-folded"), null, `${label}: the card came back folded`);
-        await waitFor(`${label}: focus on the card`, async () => ((await card.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement)) ? true : null), 3_000);
+        await waitFor(`${label}: focus on the card`, async () => ((await card.evaluate((el) => el === document.activeElement)) ? true : null), 3_000);
         await shots.take(dm, `cut-4-${filled ? "filled" : "sheet"}`);
         await card.getByRole("button", { name: "Collapse Chip Goblin's turn" }).click();
       }
@@ -3980,34 +3943,18 @@ describe("raccoon-vtt: one Initiative row a creature", { timeout: 300_000 }, () 
 
   after(async () => {
     rowsOps?.close();
-    if (rows.roomId && rowsContext) {
-      try {
-        const res = await rowsContext.request.delete(`${rowsServer.origin}/api/rooms/${rows.roomId}`, { headers: { Origin: rowsServer.origin }, data: { name: rows.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${rows.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${rows.roomId} failed`, err);
-      }
-    }
+    if (rows.roomId && rowsContext) await deleteRoom(rowsContext, rowsServer.origin, rows);
     await rowsBrowser?.close();
     await rowsServer?.stop();
     rmSync(rowsWork, { recursive: true, force: true });
   });
 
   test("dedge-b-1. Everyone here counts Shade's two tokens as one creature, and the fight takes the one players see", async () => {
-    await page.goto(`${rowsServer.origin}/`);
-    await page.getByLabel("Room name").fill(rows.roomName);
-    await page.getByLabel("Your name").fill("Dana the DM");
-    await page.getByRole("button", { name: "Create room" }).click();
-    await page.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await page.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    rows.roomId = match[1]!.replace("-", "");
-    await page.getByLabel("I saved my DM link").check();
-    await page.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(page, { origin: rowsServer.origin, roomName: rows.roomName, yourName: "Dana the DM" });
+    rows.roomId = made.roomId;
     await waitFor("the DM's snapshot", () => socket.state);
     rows.sceneId = socket.state!.meta.playerSceneId!;
-    const cookie = (await rowsContext.cookies(rowsServer.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(rowsContext, rowsServer.origin);
     rowsOps = await OpSocket.open({ origin: rowsServer.origin, roomId: rows.roomId, cookie });
     await rowsOps.send({ t: "scene.create", scene: { id: rows.roadId, name: "The road", bounds: { w: 30, h: 20 } } });
     await rowsOps.send({ t: "character.create", character: { id: rows.shade, name: "Shade", size: "medium", ownerIds: [], actor: actor(18, 14) } });
@@ -4147,10 +4094,7 @@ describe("raccoon-vtt: one roll lands once, on any device", { timeout: 600_000 }
 
   after(async () => {
     orlOps?.close();
-    if (orl.roomId && a) {
-      const res = await a.context.request.delete(`${orlServer.origin}/api/rooms/${orl.roomId}`, { headers: { Origin: orlServer.origin }, data: { name: orl.roomName } }).catch((err: unknown) => (console.error(`Deleting room ${orl.roomId} failed`, err), null));
-      if (res && !res.ok()) console.error(`Deleting room ${orl.roomId} answered ${res.status()}`);
-    }
+    if (orl.roomId && a) await deleteRoom(a.context, orlServer.origin, orl);
     await orlBrowser?.close();
     await orlServer?.stop();
     rmSync(orlWork, { recursive: true, force: true });
@@ -4158,27 +4102,15 @@ describe("raccoon-vtt: one roll lands once, on any device", { timeout: 600_000 }
 
   test("orl-1. the DM's two computers show the warrior's damage with the same chips, and both press Ash: her HP falls once, both chips are checked, and the second computer says why its press did nothing, without moving a chip", async () => {
     const { page } = a;
-    await page.goto(`${orlServer.origin}/`);
-    await page.getByLabel("Room name").fill(orl.roomName);
-    await page.getByLabel("Your name").fill("Dana the DM");
-    const password = await page.getByLabel("Player password").inputValue();
-    await page.getByRole("button", { name: "Create room" }).click();
-    await page.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec((await page.locator("code").first().textContent()) ?? "");
-    assert.ok(match, "the DM link looks wrong");
-    orl.roomId = match[1]!.replace("-", "");
-    await page.getByLabel("I saved my DM link").check();
-    await page.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(page, { origin: orlServer.origin, roomName: orl.roomName, yourName: "Dana the DM" });
+    orl.roomId = made.roomId;
+    const password = made.password;
     await waitFor("the DM's snapshot", () => orlSocket.state);
     orl.sceneId = orlSocket.state!.meta.playerSceneId!;
-    orlOps = await OpSocket.open({ origin: orlServer.origin, roomId: orl.roomId, cookie: (await a.context.cookies(orlServer.origin)).map((c) => `${c.name}=${c.value}`).join("; ") });
+    orlOps = await OpSocket.open({ origin: orlServer.origin, roomId: orl.roomId, cookie: await cookieOf(a.context, orlServer.origin) });
 
     pat = await seat("pat-once", { width: 1440, height: 900 });
-    const headers = { Origin: orlServer.origin, "content-type": "application/json" };
-    const joined = await pat.context.request.post(`${orlServer.origin}/api/rooms/${orl.roomId}/join`, { headers, data: { password } });
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await pat.context.request.post(`${orlServer.origin}/api/rooms/${orl.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    const patId = ((await done.json()) as { member: { id: string } }).member.id;
+    const patId = await joinRoom(pat.context, { origin: orlServer.origin, roomId: orl.roomId, password, name: "Pat", color: "#30a46c" });
 
     await orlOps.send({ t: "room.update", settings: { playersApplyDamage: true } });
     await orlOps.send({ t: "character.create", character: { id: orl.breeCharacter, name: "Bree", size: "medium", ownerIds: [patId], actor: actor(HP) } });

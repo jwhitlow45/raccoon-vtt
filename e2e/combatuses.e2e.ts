@@ -17,6 +17,7 @@ import { openTracker } from "./helpers/tracker.ts";
 import { wrappedButtons } from "./helpers/wraps.ts";
 import { alignmentLines, measureAlignment, toastsUnderCards } from "./helpers/alignment.ts";
 import { namedId, barControl, ConsoleWatch, expandBar, OpSocket, openPage, openSideTab, pressFit, Shots, sideTabName, SocketWatch, startServer, tapCell, untilReady, waitFor, TURN_BOX, trackerFold, type Server } from "./harness.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Combat uses (docs/design/design-v1-combat-controls.md 4 to 6 and 11), on the
@@ -126,7 +127,7 @@ const SIDEWAYS: View = { width: 844, height: 390, scale: 1 };
 const SIDEWAYS_HOME_BAR: View = { ...SIDEWAYS, bottom: 21 };
 
 function plainActor(hp: number, max = hp): Actor {
-  return { hp: { cur: hp, max, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(max, { hp: { cur: hp, max, temp: 0 }, ac: 15, initBonus: 1, passivePerception: 11 });
 }
 
 function srdActor(id: string, hp?: number): Actor {
@@ -373,44 +374,23 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && deskContext) {
-      try {
-        const res = await deskContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && deskContext) await deleteRoom(deskContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("cu-b-1. a DM on a desk and a phone, Pat's Thorn, an adult red dragon, a troll that took Fire and a goblin, in a fight", async () => {
-    await desk.goto(`${server.origin}/`);
-    await desk.getByLabel("Room name").fill(run.roomName);
-    await desk.getByLabel("Your name").fill("Dana the DM");
-    const password = await desk.getByLabel("Player password").inputValue();
-    await desk.getByRole("button", { name: "Create room" }).click();
-    await desk.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await desk.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    run.dmLink = link;
-    await desk.getByLabel("I saved my DM link").check();
-    await desk.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(desk, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    const link = made.link;
+    const password = made.password;
+    run.dmLink = made.link;
     await waitFor("the desk's snapshot", () => deskSocket.state);
     run.sceneId = deskSocket.state!.meta.playerSceneId!;
     run.bounds = deskSocket.state!.scenes[run.sceneId]!.bounds;
 
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-    run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+    run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
 
     // The DM's phone is a second device of the same DM, signed in by the DM link as a real one is (smoke.e2e.ts 1b). A copy of
     // the desk's cookie would make it the same session, whose reloads here and on the desk would together outrun the server's
@@ -421,7 +401,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     await waitFor("the phone's snapshot", () => phoneSocket.state);
     assert.equal(phoneSocket.you?.memberId, deskSocket.you?.memberId, "the phone is the same DM");
     phoneConsole.allow = [];
-    const cookie = (await deskContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(deskContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "character.create", character: { id: run.thorn, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: plainActor(30), level: 5 } });
     await ops.send({
@@ -840,7 +820,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     assert.equal(await phone.locator("[data-alert]").filter({ visible: true }).count(), 1, "the turn card stands alone");
     // It moved up as the recharge card left, and takes no press for half a second.
     await pressSettled();
-    const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: (await patContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ") });
+    const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(patContext, server.origin) });
     try {
       for (const form of ["folded", "open"] as const) {
         if (form === "open") await alerts(phone, "turn").getByRole("button", { name: `Show ${DRAGON}'s turn` }).click();
@@ -1349,7 +1329,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
       assert.equal(await save.count(), 0, "no card here: the desk dismissed it");
       const fold = foldLine(panel, "Uses and rest");
       await waitFor("focus on the line of Uses and rest", async () => ((await fold.evaluate((el) => el === el.ownerDocument.activeElement)) ? true : null), 3_000).catch(async () =>
-        assert.fail(`focus is on ${await desk.evaluate(() => (globalThis as unknown as { document: { activeElement: { tagName: string } | null } }).document.activeElement?.tagName ?? "nothing")}, not the line of Uses and rest`),
+        assert.fail(`focus is on ${await desk.evaluate(() => document.activeElement?.tagName ?? "nothing")}, not the line of Uses and rest`),
       );
       assert.equal(await fold.getAttribute("aria-expanded"), "true", "it stays open");
 

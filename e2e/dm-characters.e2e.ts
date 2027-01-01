@@ -10,6 +10,7 @@ import { barControl, ConsoleWatch, openPage, openSceneGroup, openSideTab, OpSock
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup, sectionIn } from "./helpers/groups.ts";
 import { rowPast } from "./helpers/rowPast.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * A character the DM keeps out of the party
@@ -94,7 +95,6 @@ const FACE = "Harbor master";
 const SAILOR = "Sailor";
 
 type El = { textContent: string | null; scrollWidth: number; clientWidth: number; getAttribute(n: string): string | null };
-type Doc = { activeElement: El | null; body: unknown; getElementById(id: string): El | null };
 
 const state = (): RoomState => seats.dm.socket.state as RoomState;
 const copyOf = (seat: Seat): RoomState => seat.socket.state as RoomState;
@@ -102,13 +102,13 @@ const copyOf = (seat: Seat): RoomState => seat.socket.state as RoomState;
 const said = (seat: Seat): string => JSON.stringify(seat.socket.state);
 
 function actor(hp: number) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 15, initBonus: 1, passivePerception: 11 });
 }
 
 /** What describes a control, as a screen reader reads it after its name. */
 function descriptionOf(control: Locator): Promise<string> {
   return control.evaluate((el) => {
-    const d = (globalThis as unknown as { document: Doc }).document;
+    const d = document;
     const ids = (el as unknown as El).getAttribute("aria-describedby")?.split(" ") ?? [];
     return ids.map((id) => d.getElementById(id)?.textContent?.trim() ?? "").join(" ").replace(/\s+/g, " ");
   });
@@ -248,12 +248,7 @@ async function readsAsTheSailor(seat: Seat, face: string, hits: number): Promise
 }
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+  await joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
   return waitFor(`${name} in the room`, () => Object.values(state().members).find((m) => m?.name === name)?.id);
 }
 
@@ -277,14 +272,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && seats.dm) {
-      try {
-        const res = await seats.dm.context.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && seats.dm) await deleteRoom(seats.dm.context, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -292,21 +280,13 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
 
   test("dm-characters-0. a harbor split by a wall with a closed door, Thorn on this side, and Sam, a DM who played Ilse", async () => {
     const { page: dm, context, socket } = seats.dm;
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=(\S+)/.exec((await dm.locator("code").first().textContent()) ?? "");
-    assert.ok(match, "the DM link names the room");
-    run.roomId = match[1]!.replace("-", "");
-    run.dmKey = match[2]!;
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana" });
+    run.roomId = made.roomId;
+    run.password = made.password;
+    run.dmKey = made.dmKey;
     await waitFor("the DM's snapshot", () => socket.state);
     run.scene = state().meta.playerSceneId!;
-    const cookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(context, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 
     run.patId = await join(seats.pat.context, "Pat", "#30a46c");
@@ -625,7 +605,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     await dm.keyboard.press("Space");
     await waitFor("Ilse gone from Pat's copy", () => copyOf(seats.pat).characters[run.ilse] === undefined || null);
     assert.equal(await sam.isChecked(), false);
-    assert.equal(await sam.evaluate((el) => (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement === (el as unknown)), true, "focus stays on the box");
+    assert.equal(await sam.evaluate((el) => document.activeElement === (el as unknown)), true, "focus stays on the box");
     assert.match(await descriptionOf(control), /^On, players know Ilse by name,/);
     await dm.keyboard.press("Space");
     await waitFor("Ilse back for Pat", () => copyOf(seats.pat).characters[run.ilse]?.name === "Ilse" || null);

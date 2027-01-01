@@ -10,6 +10,7 @@ import { theme } from "../client/lib/theme.ts";
 import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { foldLine, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The room's own screens under a finger: Home, Join, the DM panel, the Menu,
@@ -157,12 +158,7 @@ async function join(name: string): Promise<BrowserContext> {
 }
 
 async function joinAs(context: BrowserContext, name: string): Promise<void> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color: "#30a46c" } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+  await joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color: "#30a46c" });
 }
 
 type Targets = { small: string[]; close: string[]; cut: string[]; seen: number };
@@ -256,30 +252,19 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
     }
     ops?.close();
     for (const c of others) await c.close();
-    if (run.roomId && dmContext) {
-      const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } }).catch(() => null);
-      if (!res?.ok()) console.error(`Deleting room ${run.roomId} answered ${res?.status()}`);
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("cr-0. a DM on a 320 x 568 phone, two players, a handout showing and one shown before", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).tap();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec((await dm.locator("code").first().textContent()) ?? "");
-    assert.ok(match, "the DM link names the room");
-    run.shownId = match[1]!;
-    run.roomId = run.shownId.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).tap();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM", tap: true });
+    run.shownId = made.shownId;
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await join("Ana");
     await join("Pat");

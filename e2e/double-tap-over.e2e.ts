@@ -6,6 +6,7 @@ import { askSceneDelete, barControl, expandBar, hpApply, multiSelect, openPage, 
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { pressFast } from "./helpers/pace.ts";
 import { foldLine, openGroup } from "./helpers/groups.ts";
+import { cookieOf } from "./helpers/room.ts";
 
 /**
  * The second half of a double tap presses nothing in what its first half
@@ -354,7 +355,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     const ogre = uuidv7();
     await ops.send({ t: "token.create", token: { id: ogre, sceneId: run.scene, kind: "monster", name: "Ogre", size: "medium", visibility: "all", disposition: "hostile", actor: { inline: { ...actor(40), effects: [] } }, x: 12, y: 3 } });
     await ops.send({ t: "room.update", settings: { playersApplyDamage: true } });
-    const cookie = (await anaContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(anaContext, server.origin);
     const hers = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await hers.send({ t: "dice.roll", tag: uuidv7(), to: "all", rolls: [{ formula: "1d4+4", label: "Longsword damage, Slashing", creature: { tokenId: run.thornToken } }] });
     hers.close();

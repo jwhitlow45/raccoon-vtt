@@ -38,6 +38,7 @@ import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 import { openTracker } from "./helpers/tracker.ts";
 import { floorRoot, LINK_PANE_ATTR } from "../client/features/floors/ids.ts";
 import { framesFor, silentFrames } from "../shared/audio/mp3Testutil.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The alignment sweep (docs/design/design-v1-polish.md 4): the screens the
@@ -339,21 +340,11 @@ const run = {
 };
 
 function actor(over: Record<string, unknown> = {}) {
-  return { hp: { cur: 30, max: 30, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 0, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...over };
+  return creature(30, { ac: 12, ...over });
 }
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
-}
-
-function cookieOf(context: BrowserContext): Promise<string> {
-  return context.cookies(server.origin).then((cs) => cs.map((c) => `${c.name}=${c.value}`).join("; "));
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 /** How many size steps measured each screen, over the file's run, for pl3-c. */
@@ -645,7 +636,7 @@ async function newDmSession(): Promise<void> {
   assert.deepEqual(watch.errors, [], "the DM's sign-in logged errors");
   await page.close();
   ops.close();
-  ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(context) });
+  ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(context, server.origin) });
   await dmContext.close();
   dmContext = context;
 }
@@ -939,7 +930,7 @@ async function canvasAt(page: Page, cell: { x: number; y: number }): Promise<boo
 /** Whether a tap at a world point (in cells) would land on the map. */
 async function canvasAtWorld(page: Page, world: { x: number; y: number }): Promise<boolean> {
   const p = await pagePoint(page, BOUNDS, world);
-  return page.evaluate(([x, y]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(x, y)?.tagName === "CANVAS", [p.x, p.y] as const);
+  return page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === "CANVAS", [p.x, p.y] as const);
 }
 
 /**
@@ -2446,7 +2437,7 @@ async function rollMenuScreen(sweep: Sweep, page: Page, screen: string, button: 
     return out.join(" ");
   });
   const frames = () => page.evaluate(() => {
-    const raf = (globalThis as unknown as { requestAnimationFrame(f: () => void): number }).requestAnimationFrame;
+    const raf = requestAnimationFrame;
     return new Promise<void>((done) => raf(() => raf(() => done())));
   });
   const menu = page.getByRole("menu", { name });
@@ -4848,14 +4839,7 @@ export function alignmentFile(title: string, steps: () => void): void {
       }
       ops?.close();
       patOps?.close();
-      if (run.roomId && dmContext) {
-        try {
-          const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-          if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-        } catch (err) {
-          console.error(`Deleting room ${run.roomId} failed`, err);
-        }
-      }
+      if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
       await browser?.close();
       await server?.stop();
       rmSync(work, { recursive: true, force: true });
@@ -5698,24 +5682,15 @@ export function helperTest(): void {
 /** pl3-a: the room, which each file builds first. */
 export function roomTest(): void {
   test("pl3-a. a room built by ops: Pat playing Thorn in a fight on his turn, four traps that fill every pane section, the attach set, and walls with a door", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    run.dmLink = link;
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
+    run.dmLink = made.link;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext) });
+    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext, server.origin) });
     run.patId = await join(patContext, "Pat", "#30a46c");
-    patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(patContext) });
+    patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(patContext, server.origin) });
 
     const { ids } = run;
     const tok = (id: string, extra: Record<string, unknown>) => ({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", ...extra } });
@@ -6297,7 +6272,7 @@ export function proficiencyTests(): void {
         <p id="lines">${markedUnit("expert", "Perception")} and
           ${markedUnit("prof", "Stealth")}</p>
       </div>`);
-      await page.evaluate(() => (globalThis as unknown as { document: { fonts: { ready: Promise<unknown> } } }).document.fonts.ready);
+      await page.evaluate(() => document.fonts.ready);
       const lines = async (id: string) => (await proficiencyLines(page.locator(`#${id}`), "fl12-helper")).join("\n");
       assert.equal(await lines("good"), "", "proficient and expertise units, a comma inside one");
       assert.equal(await lines("frame"), "", "a frame from inside, as the sticky result draws one");
@@ -7072,7 +7047,7 @@ async function shapeScrollbarScreen(sweep: Sweep, page: Page, size: Size, scale:
     assert.ok(Math.abs((await metrics()).width - short.width) <= LIMIT_PX, "clearing the long list keeps the same width too");
   } finally {
     await classic.evaluate((sheet) => {
-      const doc = (globalThis as unknown as { document: { adoptedStyleSheets: unknown[] } }).document;
+      const doc = document;
       doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((entry) => entry !== sheet);
     });
     await classic.dispose();
@@ -7195,7 +7170,7 @@ function moreMenuTest(size: Size, scale: number, at: string): void {
       await opener.press("ArrowDown");
       await page.keyboard.press("End");
       await waitFor(`${at}: End scrolls to the last item`, async () => (await scrollTop()) > 0 || null);
-      assert.equal(await menu.locator('[role^="menuitem"]').last().evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), true);
+      assert.equal(await menu.locator('[role^="menuitem"]').last().evaluate((el) => el === document.activeElement), true);
       assert.deepEqual(await popoverScrollbarLines(box, `${at} at the bottom`), []);
       if (size.touch) {
         // Start touch in a fresh scroller, after it paints, so the wheel and focus scrolls above cannot still be settling on the compositor.
@@ -7448,7 +7423,7 @@ export function fu30Tests(): void {
         // Found by its actions, not its title: the fixture below renames the title, and a locator found by the old one would match nothing, so the measurement must keep the same required root.
         const header = page.locator("header").filter({ has: page.getByRole("button", { name: "Refresh", exact: true }) });
         await header.getByRole("heading", { name: "Server admin", exact: true }).waitFor();
-        await page.evaluate(async () => { await (globalThis as unknown as { document: { fonts: { ready: Promise<unknown> } } }).document.fonts.ready; });
+        await page.evaluate(async () => { await document.fonts.ready; });
         await header.evaluate((el, z) => { (el as unknown as { style: { zoom: string } }).style.zoom = String(z); }, zoom);
         const at = `fu40-c Admin ${size.width}px ${zoom * 100}%`;
         assert.deepEqual(alignmentLines(await measureAlignment(header), at), [], `${at}: current shared header`);
@@ -8647,7 +8622,7 @@ export function panelGroupTests(): void {
       localStorage.setItem("rvtt.theme", value);
       win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
     }, choice);
-    await waitFor(`the ${choice} theme`, () => page.evaluate((value) => ((globalThis as unknown as Win).document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
+    await waitFor(`the ${choice} theme`, () => page.evaluate((value) => (document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
   }
 
   /** Measures a root in both themes and holds its groups to one edge, and where `whole`, what each shut one says whole within its line. */
@@ -9034,7 +9009,7 @@ export function grabberTests(): void {
           const page = await dmPageFor(at.size);
           page.setDefaultTimeout(10_000);
           await openAt(page, at.size, at.scale, { "rvtt.theme": scheme });
-          const drawn = await page.evaluate(() => (globalThis as unknown as { document: { documentElement: { getAttribute(n: string): string | null } } }).document.documentElement.getAttribute("data-rvtt-scheme"));
+          const drawn = await page.evaluate(() => document.documentElement.getAttribute("data-rvtt-scheme"));
           if (drawn !== scheme) sweep.lines.push(`${sweep.at}: the page is ${drawn}`);
           const menu = await openMenu(page);
           const choice = menu.getByRole("combobox", { name: "Shape" });
@@ -10703,7 +10678,7 @@ export function undoScopeAlignmentTests(names: readonly string[]): void {
           });
         });
         await openAt(page, size, scale);
-        const wire = await UndoWire.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext) });
+        const wire = await UndoWire.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext, server.origin) });
         const characterId = uuidv7();
         try {
           await wire.apply({ t: "character.create", character: { id: characterId, name: "Bree, keeper of the western beacon and the lanterns along the harbor", size: "medium", ownerIds: [], actor: actor() } });
@@ -11451,7 +11426,7 @@ export function logHistoryTests(): void {
       assert.equal(page.viewportSize()?.width, 390, "the context starts at the wider phone size");
       await page.route(`${server.origin}/admin`, (route) => route.fulfill({ contentType: "text/html", body: '<meta name="viewport" content="width=device-width, initial-scale=1"><p>Admin viewport fixture</p>' }));
       await openAdminAt(page, { width: 320, height: 568 });
-      assert.equal(await page.evaluate(() => (globalThis as unknown as { innerWidth: number }).innerWidth), 320);
+      assert.equal(await page.evaluate(() => innerWidth), 320);
     } finally {
       await context.close();
     }
@@ -11665,7 +11640,7 @@ export function panelSizeAlignmentTests(): void {
   }
   async function scheme(page: Page, choice: "dark" | "light"): Promise<void> {
     await storeLive(page, "rvtt.theme", choice);
-    await waitFor(`the ${choice} theme`, () => page.evaluate((value) => ((globalThis as unknown as Win).document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
+    await waitFor(`the ${choice} theme`, () => page.evaluate((value) => (document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
   }
   /** The disabled look check holds words to dark's textDisabled (helpers/alignment.ts), so in light its lines are left out: light's differs by design. */
   function dropLightDisabled(sweep: Sweep, from: number): void {
@@ -11826,7 +11801,7 @@ export function musicPlayerAlignmentTests(): void {
       localStorage.setItem("rvtt.theme", value);
       win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
     }, choice);
-    await waitFor(`the ${choice} theme`, () => page.evaluate((value) => ((globalThis as unknown as Win).document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
+    await waitFor(`the ${choice} theme`, () => page.evaluate((value) => (document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
   }
 
   /**
@@ -13414,7 +13389,7 @@ function creatureNumberTests(): void {
           if (name !== c.reads) lines.push(`${sweep.at} numc1-header-${i}: the name reads "${name}", not "${c.reads}"`);
           if ((await header.locator("[data-name-help]").count()) !== 1) lines.push(`${sweep.at} numc1-header-${i}: no help line under the name`);
           // The picture's initials outlined, in the box filled ones take.
-          const stroke = await header.locator("[data-initials]").first().evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { webkitTextStrokeWidth: string } }).getComputedStyle(el).webkitTextStrokeWidth);
+          const stroke = await header.locator("[data-initials]").first().evaluate((el) => getComputedStyle(el).webkitTextStrokeWidth);
           if (stroke !== "1px") lines.push(`${sweep.at} numc1-header-${i}: the initials are not outlined (${stroke})`);
           await sweep.measure(page, `numc1-header-${i}`, header);
         }
@@ -13717,7 +13692,7 @@ export function monsterPageTests(): void {
       localStorage.setItem("rvtt.theme", value);
       win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
     }, choice);
-    await waitFor(`the ${choice} theme`, () => page.evaluate((value) => ((globalThis as unknown as Win).document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
+    await waitFor(`the ${choice} theme`, () => page.evaluate((value) => (document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
   }
   /** The disabled look check holds words to dark's textDisabled (helpers/alignment.ts), so in light it is left out: light's differs by design. */
   function dropLightDisabled(sweep: Sweep, from: number): void {

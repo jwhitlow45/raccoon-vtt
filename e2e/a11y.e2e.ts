@@ -11,6 +11,7 @@ import { controls, nameClashes } from "./helpers/names.ts";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { openView } from "./helpers/viewMenu.ts";
+import { cookieOf, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /*
  * The accessibility sweep: axe-core over the app's main surfaces, as the DM
@@ -146,19 +147,7 @@ const unreached: string[] = [];
 const walked: { surface: string; stops: string[] }[] = [];
 
 function actor(hp: number) {
-  return {
-    hp: { cur: hp, max: hp, temp: 0 },
-    life: "alive",
-    ac: 15,
-    speeds: { walk: 30 },
-    initBonus: 2,
-    passivePerception: 11,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return creature(hp, { ac: 15, initBonus: 2, passivePerception: 11 });
 }
 
 /** What each page has asked for and not been answered, which atRest waits on. */
@@ -225,9 +214,8 @@ async function scan(page: Page, surface: string): Promise<void> {
   const found = await page.evaluate(async (tags) => {
     type Result = { id: string; impact: string | null; help: string; nodes: { target: unknown[]; html: string }[] };
     const axe = (globalThis as unknown as { axe: { run(ctx: unknown, opts: unknown): Promise<{ violations: Result[] }> } }).axe;
-    const r = await axe.run((globalThis as unknown as { document: unknown }).document, { runOnly: { type: "tag", values: tags }, resultTypes: ["violations"] });
-    type El = { tagName: string; textContent: string | null; getAttribute(n: string): string | null; querySelector(s: string): El | null };
-    const doc = (globalThis as unknown as { document: { querySelector(s: string): El | null } }).document;
+    const r = await axe.run(document, { runOnly: { type: "tag", values: tags }, resultTypes: ["violations"] });
+    const doc = document;
     // What each node says and shows, which its HTML, cut short, often leaves out.
     const words = (target: unknown[]) => {
       const el = target.length === 1 ? doc.querySelector(String(target[0])) : null;
@@ -285,8 +273,7 @@ async function focusNow(page: Page, cdp: CDPSession): Promise<{ id: number; key:
   await cdp.send("Runtime.releaseObject", { objectId: result.objectId });
   const a = ax.nodes[0];
   const where = await page.evaluate(() => {
-    type El = { tagName: string; outerHTML: string; closest(s: string): El | null; contains(e: El): boolean; getBoundingClientRect(): { width: number; height: number }; checkVisibility(o: object): boolean };
-    const d = (globalThis as unknown as { document: { activeElement: El | null; body: El; querySelector(s: string): El | null } }).document;
+    const d = document;
     const el = d.activeElement;
     if (!el || el === d.body) return { body: true, html: "", hidden: false, shown: true, inModal: null };
     const r = el.getBoundingClientRect();
@@ -318,14 +305,14 @@ async function tabWalk(page: Page, surface: string, kind: "page" | "dialog" | "c
     // A blur leaves Tab's starting point where focus was, so the walk starts from the body, focused for a moment.
     if (kind === "page")
       await page.evaluate(() => {
-        const body = (globalThis as unknown as { document: { body: { tabIndex: number; focus(): void; removeAttribute(n: string): void } } }).document.body;
+        const body = document.body;
         body.tabIndex = -1;
         body.focus();
         body.removeAttribute("tabindex");
       });
     const keys: string[] = [];
     // A "dialog" walk is of a modal one, which holds Tab, and files a fault where none is open, so a sheet that loses its aria-modal fails here and is not walked past. A "card" is a dialog beside the page (the DM's roll request has no aria-modal), so Tab goes on past it to the page, and past the page's last stop to the browser: Chrome on Linux then leaves focus on the body where Chrome on a Mac wraps to the first stop.
-    const modal = await page.evaluate(() => (globalThis as unknown as { document: { querySelector(s: string): unknown } }).document.querySelector('[aria-modal="true"], dialog:modal') !== null);
+    const modal = await page.evaluate(() => document.querySelector('[aria-modal="true"], dialog:modal') !== null);
     // The walk's first stop, by the node itself: two controls can share a role and a name, as a dialog's Next and one behind it do.
     if (kind === "dialog" && !modal) record("tab-leaves-dialog", TAB_RULES["tab-leaves-dialog"].impact, TAB_RULES["tab-leaves-dialog"].help, { target: "no modal dialog", html: "a dialog walk found no aria-modal and no modal dialog" }, surface);
     let first: number | null = null;
@@ -894,13 +881,7 @@ describe("the accessibility sweep", { timeout: 1_400_000 }, () => {
 
   after(async () => {
     ops?.close();
-    if (run.roomId && dmHome) {
-      try {
-        await dmHome.context.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmHome) await deleteRoom(dmHome.context, server.origin, run);
     await browser?.close();
     await server?.stop();
     if (work) rmSync(work, { recursive: true, force: true });
@@ -1058,17 +1039,11 @@ describe("the accessibility sweep", { timeout: 1_400_000 }, () => {
     }
 
     const pat = await browser.newContext();
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await pat.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await pat.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-    run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+    run.patId = await joinRoom(pat, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
     run.patState = await pat.storageState();
     await pat.close();
 
-    const cookie = (await dmHome.context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmHome.context, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const cx = Math.floor(run.bounds.w / 2);
     const cy = Math.floor(run.bounds.h / 2);

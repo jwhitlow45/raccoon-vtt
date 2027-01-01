@@ -11,6 +11,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { mapCanvasBox, ConsoleWatch, openSideTab, OpSocket, Shots, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * The table display (docs/design/design-v1-dm-tools.md 3.1) where the live play
@@ -137,7 +138,7 @@ const turnRoom = () =>
 /** The words of what has the focus on the TV, or "" with nothing focused. */
 const focusedWords = () =>
   tv.evaluate(() => {
-    const { activeElement: at, body } = (globalThis as unknown as { document: { body: unknown; activeElement: { textContent: string | null; getAttribute(name: string): string | null } | null } }).document;
+    const { activeElement: at, body } = document;
     return at === null || at === body ? "" : (at.getAttribute("aria-label") ?? at.textContent ?? "");
   });
 
@@ -345,12 +346,7 @@ describe("raccoon-vtt table display run", { timeout: 300_000 }, () => {
     ops?.close();
     for (const [roomId, name] of [[run.roomId, run.roomName], [run.otherRoomId, run.otherRoomName]] as const) {
       if (!roomId || !dmContext) continue;
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${roomId}`, { headers: { Origin: server.origin }, data: { name } });
-        if (!res.ok()) console.error(`Deleting room ${roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${roomId} failed`, err);
-      }
+      await deleteRoom(dmContext, server.origin, { roomId, roomName: name });
     }
     await browser?.close();
     await server?.stop();
@@ -358,21 +354,12 @@ describe("raccoon-vtt table display run", { timeout: 300_000 }, () => {
   });
 
   test("1. the DM creates a room, and a TV with no room cookie pairs with a code", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 
     await openSideTab(dm, "DM");
@@ -402,7 +389,7 @@ describe("raccoon-vtt table display run", { timeout: 300_000 }, () => {
     await waitFor("the handout's picture", () =>
       img.evaluate((el) => {
         const picture = el as unknown as { complete: boolean; naturalWidth: number };
-        const style = (globalThis as unknown as { getComputedStyle(el: unknown): { opacity: string } }).getComputedStyle(el);
+        const style = getComputedStyle(el);
         return picture.complete && picture.naturalWidth > 0 && style.opacity === "1";
       }),
     );
@@ -465,7 +452,7 @@ describe("raccoon-vtt table display run", { timeout: 300_000 }, () => {
         for (const pill of [turnBanner(), datePill()]) {
           const box = (await pill.boundingBox())!;
           assert.ok(box.x >= 0 && box.x + box.width <= size.width && box.width <= size.width * 0.8 + 1, `a pill runs off, ${at}: ${JSON.stringify(box)}`);
-          assert.equal(await pill.evaluate((el) => Number.parseFloat((globalThis as unknown as { getComputedStyle(el: unknown): { fontSize: string } }).getComputedStyle(el).fontSize)), px, at);
+          assert.equal(await pill.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)), px, at);
         }
         lines.push(...alignmentLines(await measureAlignment(datePill()), `the date, ${at}`));
         // The sweep's rule takes the round for the turn's one line, and it has two on an upright phone.
@@ -979,7 +966,7 @@ describe("raccoon-vtt table display run", { timeout: 300_000 }, () => {
 
   test("7. a handout of pages steps a page at a time on the TV, its bar always under the page (docs/design/design-v1-pdf-handouts.md 7)", async () => {
     // The last test stopped the server, which closed the op socket with it.
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 
     // Three pages in three colors, so each is its own image, uploaded as a PDF's pages are.
@@ -1012,7 +999,7 @@ describe("raccoon-vtt table display run", { timeout: 300_000 }, () => {
       await waitFor(`page ${n} on the TV`, () =>
         img.evaluate((el) => {
           const picture = el as unknown as { complete: boolean; naturalWidth: number };
-          const style = (globalThis as unknown as { getComputedStyle(el: unknown): { opacity: string } }).getComputedStyle(el);
+          const style = getComputedStyle(el);
           return picture.complete && picture.naturalWidth > 0 && style.opacity === "1";
         }),
       );
@@ -1315,7 +1302,7 @@ describe("raccoon-vtt table display run", { timeout: 300_000 }, () => {
     await menu.waitFor();
     assert.equal(await focused(), "Follow the DM", "a key opens the menu on its first item");
     const ring = await focus.evaluate((el) => {
-      const { outlineStyle, outlineWidth } = (globalThis as unknown as { getComputedStyle(el: unknown): { outlineStyle: string; outlineWidth: string } }).getComputedStyle(el);
+      const { outlineStyle, outlineWidth } = getComputedStyle(el);
       return `${outlineStyle} ${outlineWidth}`;
     });
     assert.equal(ring, "solid 4px", "a ring that shows from the couch");
@@ -1523,7 +1510,7 @@ describe("raccoon-vtt table display run", { timeout: 300_000 }, () => {
     await pair(tvTab, run.otherRoomId);
     await tv.getByRole("heading", { name: "This display now shows another room" }).waitFor();
     await shots.take(tv, "display-moved-to-another-room");
-    const remembered = await tv.evaluate(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.display.room"));
+    const remembered = await tv.evaluate(() => localStorage.getItem("rvtt.display.room"));
     assert.equal(remembered, run.otherRoomId, "the first tab forgot the room the second one paired with");
     await tvTab.close();
   });

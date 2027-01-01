@@ -5,6 +5,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { RISEN_MS } from "../client/lib/pressAgain.ts";
 import { ana, anaContext, at, browser, dm, dmContext, doubleTapFile, enter, middleOf, openSheet, ops, run, server, sessionOf, SETTLED_MS, state, TALL, tap, thorn, touch, type Spot } from "./doubleTapRoom.ts";
 import { OpSocket, waitFor } from "./harness.ts";
+import { cookieOf } from "./helpers/room.ts";
 
 /**
  * A card that comes up by itself takes no press for its first half second,
@@ -359,7 +360,7 @@ doubleTapFile("a card that comes up by itself takes no press unread", () => {
   });
 
   test("un-8. a tap on a card of the DM's allows no change that was asked for that moment", async () => {
-    const cookie = (await anaContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(anaContext, server.origin);
     const anaOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const target = { characterId: run.thorn };
     const [rollId, on] = [await ask(), uuidv7()];

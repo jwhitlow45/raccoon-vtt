@@ -11,6 +11,7 @@ import { pressSettled } from "./helpers/pressAgain.ts";
 import { mapCanvasBox, restingCamera, applyHp, barControl, ConsoleWatch, forgetChecks, hpApply, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, reopenRoom, Shots, showCells, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { boardLabel, numberScope, ownLabel, previewNumbers } from "../shared/numbering.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * A DM running a session from a phone, after the whole-app design pass
@@ -156,7 +157,7 @@ async function scrollAndTap(page: Page, row: Locator): Promise<void> {
 /** What has focus, and where it lies on screen. */
 function focused(page: Page): Promise<{ name: string; top: number; bottom: number }> {
   return page.evaluate(() => {
-    const a = (globalThis as unknown as Win).document.activeElement;
+    const a = document.activeElement;
     const r = a?.getBoundingClientRect();
     return { name: (a?.getAttribute("aria-label") ?? a?.textContent ?? "").trim(), top: r?.top ?? 0, bottom: r?.bottom ?? 0 };
   });
@@ -252,8 +253,7 @@ function column(page: Page, within = "body"): Promise<{ cards: Rect[]; box: Rect
 /** What takes a tap at a point: "bar" when the token bar does, else the tag. */
 function hit(page: Page, p: { x: number; y: number }): Promise<string | null> {
   return page.evaluate(([x, y]) => {
-    type Node = { tagName: string; closest(s: string): Node | null };
-    const el = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): Node | null } }).document.elementFromPoint(x, y);
+    const el = document.elementFromPoint(x, y);
     return el ? (el.closest('[role="dialog"][data-bar-mode]') ? "bar" : el.tagName) : null;
   }, [p.x, p.y] as const);
 }
@@ -275,36 +275,20 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("1. the DM makes a room on a phone, with a journal of many pages", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const text = Array.from({ length: 20 }, (_, i) => `Paragraph ${i + 1} of the citadel's long history.`).join("\n\n");
     for (let i = 1; i <= 16; i++) {
@@ -354,13 +338,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     const pat = await browser.newContext();
     let patId = "";
     try {
-      const headers = { Origin: server.origin, "content-type": "application/json" };
-      const joined = await pat.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-      assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-      const { ticket } = (await joined.json()) as { ticket: string };
-      const done = await pat.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-      assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-      patId = ((await done.json()) as { member: { id: string } }).member.id;
+      patId = await joinRoom(pat, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
     } finally {
       await pat.close();
     }
@@ -655,7 +633,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     // Modal: the page behind takes no focus, and Tab and Shift+Tab wrap inside.
     const inAlerts = () =>
       dm.evaluate(() => {
-        const a = (globalThis as unknown as { document: { activeElement: { closest(s: string): unknown } | null } }).document.activeElement;
+        const a = document.activeElement;
         return a?.closest('[aria-modal="true"]') != null;
       });
     await alerts.getByRole("button", { name: "Close", exact: true }).focus();
@@ -1026,8 +1004,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await cards.first().waitFor();
     await waitFor("focus in the trap's card", () =>
       dm.evaluate(() => {
-        type Node = { closest(s: string): Node | null };
-        const a = (globalThis as unknown as { document: { activeElement: Node | null } }).document.activeElement;
+        const a = document.activeElement;
         return a?.closest('[data-alert="rolls"]') != null || null;
       }),
     );
@@ -1279,7 +1256,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       await dm.waitForTimeout(200);
       const save = toast.getByRole("button", { name: "Save and damage", exact: true });
       const b = await rectOf(save);
-      const screen = await dm.evaluate(() => (globalThis as unknown as { innerHeight: number }).innerHeight);
+      const screen = await dm.evaluate(() => innerHeight);
       assert.ok(b.top >= 0 && b.bottom <= screen + 0.5, `the trap's Save and damage runs off the screen: ${JSON.stringify(b)} on a ${screen} px screen`);
       assert.ok(await wholeInReach(save), "the trap's Save and damage is covered");
       assert.equal(await whisper.count(), 0, "the whisper, logged and with no button, stayed while the trap's toast ran past its room");
@@ -1943,7 +1920,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       await on.waitFor();
       assert.equal(await bar.getByRole("button", { name: "More options" }).count(), 0);
       await shots.take(dm, `mt-6-fog-off-${view.width}`);
-      assert.ok(await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: unknown; body: unknown } }).document.activeElement !== (globalThis as unknown as { document: { body: unknown } }).document.body), "no focus on the page");
+      assert.ok(await dm.evaluate(() => document.activeElement !== document.body), "no focus on the page");
     }
   });
 });
@@ -1983,13 +1960,8 @@ async function whisperFromPat(text: string): Promise<void> {
   if (!patCookie) {
     const context = await browser.newContext();
     try {
-      const headers = { Origin: server.origin, "content-type": "application/json" };
-      const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-      assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-      const { ticket } = (await joined.json()) as { ticket: string };
-      const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-      assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-      patCookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+      await joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
+      patCookie = await cookieOf(context, server.origin);
     } finally {
       await context.close();
     }
@@ -2003,17 +1975,5 @@ async function whisperFromPat(text: string): Promise<void> {
 }
 
 function goblin() {
-  return {
-    hp: { cur: 7, max: 7, temp: 0 },
-    life: "alive",
-    ac: 15,
-    speeds: { walk: 30 },
-    initBonus: 2,
-    passivePerception: 9,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return creature(7, { ac: 15, initBonus: 2, passivePerception: 9 });
 }

@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, hpApply, OpSocket, forgetChecks, pagePoint, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
+import { cookieOf, createRoom as makeRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The room, the browsers and the computer's reach sweep of the docked
@@ -74,19 +75,7 @@ export type El = {
 export type Doc = { activeElement: El | null; querySelector(s: string): El | null; querySelectorAll(s: string): ArrayLike<El> };
 
 export function actor(hp = 20) {
-  return {
-    hp: { cur: hp, max: hp, temp: 0 },
-    life: "alive",
-    ac: 14,
-    speeds: { walk: 30 },
-    initBonus: 0,
-    passivePerception: 12,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return creature(hp, { ac: 14, passivePerception: 12 });
 }
 
 /** When each room socket of the DM's session opened, `ops` too: each takes a snapshot from the session's budget (server/rooms/budgets.ts). */
@@ -237,14 +226,7 @@ export async function closeAll(): Promise<void> {
     console.error(server?.output().split("\n").slice(-40).join("\n"));
   }
   ops?.close();
-  if (run.roomId && dmContext) {
-    try {
-      const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-      if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-    } catch (err) {
-      console.error(`Deleting room ${run.roomId} failed`, err);
-    }
-  }
+  if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
   await browser?.close();
   await server?.stop();
   rmSync(work, { recursive: true, force: true });
@@ -252,31 +234,16 @@ export async function closeAll(): Promise<void> {
 
 /** Case 1: a DM's room with Pat's Thorn, three goblins and one far in the corner, and Pat in it. */
 export async function createRoom(): Promise<void> {
-  await dm.goto(`${server.origin}/`);
-  await dm.getByLabel("Room name").fill(run.roomName);
-  await dm.getByLabel("Your name").fill("Dana the DM");
-  const password = await dm.getByLabel("Player password").inputValue();
-  await dm.getByRole("button", { name: "Create room" }).click();
-  await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const link = (await dm.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-  assert.ok(match, `DM link looks wrong: ${link}`);
-  run.roomId = match[1]!.replace("-", "");
-  await dm.getByLabel("I saved my DM link").check();
-  await dm.getByRole("button", { name: "Continue to the room" }).click();
+  const made = await makeRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+  run.roomId = made.roomId;
+  const password = made.password;
   await waitFor("the DM's snapshot", () => dmSocket.state);
   run.sceneId = dmSocket.state!.meta.playerSceneId!;
   run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  const patId = ((await done.json()) as { member: { id: string } }).member.id;
+  const patId = await joinRoom(playerContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
 
-  const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(dmContext, server.origin);
   dmSnapshots.push(Date.now());
   ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
   await ops.send({ t: "character.create", character: { id: run.thorn.characterId, name: "Thorn", size: "medium", ownerIds: [patId], actor: actor(24) } });
@@ -362,7 +329,7 @@ export function computerSweepTest(SWEEP: readonly { width: number; height: numbe
       if ((await fit.count()) > 0 && (await wholeInReach(fit))) await fit.click();
       await page.waitForTimeout(250);
       const p = await pagePoint(page, run.bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
-      const tag = await page.evaluate(([x, y]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(x, y)?.tagName ?? null, [p.x, p.y] as const);
+      const tag = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName ?? null, [p.x, p.y] as const);
       if (tag !== "CANVAS") {
         skipped.push(`${label}: ${name} is under ${tag}`);
         return false;

@@ -11,6 +11,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { busyButton, namedId, barControl, ConsoleWatch, openSideTab, OpSocket, pickTool, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { noSideScroll } from "./helpers/sideScroll.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Companion stat blocks end to end (docs/design/design-v1-companion-stat-blocks.md
@@ -88,30 +89,11 @@ const MOTH = [
 ].join("\n");
 
 function actor(over: Record<string, unknown> = {}) {
-  return {
-    hp: { cur: 20, max: 20, temp: 0 },
-    life: "alive",
-    ac: 12,
-    speeds: { walk: 30 },
-    initBonus: 0,
-    passivePerception: 10,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-    ...over,
-  };
+  return creature(20, { ac: 12, ...over });
 }
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 function bar(page: Page, name: string): Locator {
@@ -149,7 +131,7 @@ type View = { width: number; height: number; scale: number };
 async function setUp(page: Page, cdp: CDPSession, view: View): Promise<void> {
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, left: 0, right: 0 } });
   await page.setViewportSize({ width: view.width, height: view.height });
-  await page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
+  await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
   // A fresh load of the room's address, once more when it meets a navigation the page started itself.
   const address = `${server.origin}/r/${run.roomId.slice(0, 4)}-${run.roomId.slice(4)}`;
   await page.goto(address).catch(() => page.goto(address));
@@ -321,35 +303,19 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("0. a DM's room, Ana playing Bree with her token on the players' scene, and Cy", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.anaId = await join(anaContext, "Ana", "#30a46c");
     run.cyId = await join(cyContext, "Cy", "#3e63dd");
@@ -744,7 +710,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
   test("lp1-comp-a. Hoot's header names Bree in its kind line, a link to Bree's page; the add form's Back asks before it throws typing away, Cancel with nothing typed leaves at once, and each hands focus back to its opener", async () => {
     const focused = () =>
       ana.evaluate(() => {
-        const a = (globalThis as unknown as { document: { activeElement: { tagName: string; getAttribute(n: string): string | null; textContent: string | null } | null } }).document.activeElement;
+        const a = document.activeElement;
         return a ? `${a.tagName.toLowerCase()} ${(a.getAttribute("aria-label") ?? a.textContent ?? "").trim()}` : "none";
       });
     const lands = (on: string, what: string) => waitFor(what, async () => ((await focused()) === on ? true : null), 5_000).catch(async () => assert.fail(`${what}: focus is on "${await focused()}"`));
@@ -1242,7 +1208,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     // Deletes from another device of Ana's use her budget up, until one is refused for it: a delete counts, refused or not.
     // A token comes back every 6 s, so the budget is spent again the moment before Save, never trusted from before the page's own steps (COMP-FLAKE).
     // The first refusal can come just before a token does, so the deletes go on until one takes that token: the next is then a whole 6 s away.
-    const cookie = (await anaContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(anaContext, server.origin);
     const anaOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const deleteRefusedForBudget = () =>
       anaOps.send({ t: "companionBlock.delete", blockId: uuidv7() }).then(
@@ -1465,7 +1431,7 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     });
     const focused = () =>
       ana.evaluate(() => {
-        const a = (globalThis as unknown as { document: { activeElement: { tagName: string; getAttribute(n: string): string | null; textContent: string | null } | null } }).document.activeElement;
+        const a = document.activeElement;
         return a ? `${a.tagName.toLowerCase()} ${(a.getAttribute("aria-label") ?? a.textContent ?? "").trim()}` : "none";
       });
     const lands = (on: string, what: string) => waitFor(what, async () => ((await focused()) === on ? true : null), 5_000).catch(async () => assert.fail(`${what}: focus is on "${await focused()}"`));

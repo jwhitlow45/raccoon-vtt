@@ -10,6 +10,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { barControl, namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Deleting characters (features section 15), on the real server serving
@@ -107,19 +108,7 @@ const VERY_SHORT = { width: 480, height: 320, scale: 1.3, side: 47, bottom: 21 }
 const HANGS_PX = 12;
 
 function actor(hp: number) {
-  return {
-    hp: { cur: hp, max: hp, temp: 0 },
-    life: "alive",
-    ac: 14,
-    speeds: { walk: 30 },
-    initBonus: 1,
-    passivePerception: 10,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return creature(hp, { ac: 14, initBonus: 1 });
 }
 
 /** Sets the window, the safe areas and the interface size, then loads the room again. */
@@ -170,7 +159,7 @@ async function backToList(panel: Locator): Promise<void> {
 /** What has focus: its tag, the `data-opener` id it carries, and its name or text. */
 function focusedOn(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const a = (globalThis as unknown as { document: { activeElement: { tagName: string; getAttribute(n: string): string | null; textContent: string | null } | null } }).document.activeElement;
+    const a = document.activeElement;
     if (!a) return "none";
     return `${a.tagName.toLowerCase()} [${a.getAttribute("data-opener") ?? ""}] ${(a.getAttribute("aria-label") ?? a.textContent ?? "").trim()}`;
   });
@@ -308,13 +297,8 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     }
     ops?.close();
     if (run.roomId && dmContext) {
-      try {
-        await dmContext.setOffline(false);
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
+      await dmContext.setOffline(false).catch(() => {});
+      await deleteRoom(dmContext, server.origin, run);
     }
     await browser?.close();
     await server?.stop();
@@ -322,36 +306,21 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
   });
 
   test("1. a DM's room with Pat's Bree on two scenes with a companion and in the fight, Cyra whom Pat shares with Quin, Quin's Dax, and four more of Pat's", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    const password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     const join = async (context: BrowserContext, name: string, color: string) => {
-      const headers = { Origin: server.origin, "content-type": "application/json" };
-      const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-      assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-      const { ticket } = (await joined.json()) as { ticket: string };
-      const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-      assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-      return ((await done.json()) as { member: { id: string } }).member.id;
+      return joinRoom(context, { origin: server.origin, roomId: run.roomId, password, name, color });
     };
     run.patId = await join(patContext, "Pat", "#30a46c");
     run.quinId = await join(quinContext, "Quin", "#e5484d");
     run.rueId = await join(rueContext, "Rue", "#8e4ec6");
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "scene.create", scene: { id: run.roadId, name: "The road", bounds: { w: 30, h: 20 } } });
     const character = (id: string, name: string, ownerIds: string[]) => ops.send({ t: "character.create", character: { id, name, size: "medium", ownerIds, actor: actor(24) } });

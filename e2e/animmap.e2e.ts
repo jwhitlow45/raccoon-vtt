@@ -11,6 +11,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pagePoint, pickTool, pressFit, ROOT, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
 import { openGroup, previewAs } from "./helpers/groups.ts";
 import { dismissNextStep } from "./helpers/nextStep.ts";
+import { cookieOf, createRoom as makeRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Animated maps (docs/design/design-v1-animated-maps.md): a WebM or MP4 on
@@ -179,30 +180,16 @@ async function viewAs(page: Page, view: "topDown" | "isometric"): Promise<void> 
 }
 
 async function join(context: BrowserContext, name: string, color: string, origin = server.origin, roomId = run.roomId, password = run.password): Promise<string> {
-  const headers = { Origin: origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${origin}/api/rooms/${roomId}/join`, { headers, data: { password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${origin}/api/rooms/${roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: origin, roomId: roomId, password, name, color });
 }
 
 /** Makes a room through the home page, as a DM does, and returns its id, its player password and the DM's ops socket. */
 async function createRoom(page: Page, context: BrowserContext, origin: string, name: string): Promise<{ roomId: string; password: string; ops: OpSocket; link: string }> {
-  await page.goto(`${origin}/`);
-  await page.getByLabel("Room name").fill(name);
-  await page.getByLabel("Your name").fill("Dana the DM");
-  const password = await page.getByLabel("Player password").inputValue();
-  await page.getByRole("button", { name: "Create room" }).click();
-  await page.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const link = (await page.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-  assert.ok(match, `DM link looks wrong: ${link}`);
-  const roomId = match[1]!.replace("-", "");
-  await page.getByLabel("I saved my DM link").check();
-  await page.getByRole("button", { name: "Continue to the room" }).click();
-  const cookie = (await context.cookies(origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const made = await makeRoom(page, { origin: origin, roomName: name, yourName: "Dana the DM" });
+  const roomId = made.roomId;
+  const password = made.password;
+  const link = made.link;
+  const cookie = await cookieOf(context, origin);
   return { roomId, password, ops: await OpSocket.open({ origin, roomId, cookie }), link };
 }
 
@@ -211,10 +198,10 @@ const GROUND = { r: 0x16, g: 0x16, b: 0x1a };
 
 /** Pat's page in `scheme`, as This device's Theme keeps it, after a reload that also fits the scene again. */
 async function setScheme(page: Page, scheme: "dark" | "light"): Promise<void> {
-  await page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.theme", s), scheme);
+  await page.evaluate((s) => localStorage.setItem("rvtt.theme", s), scheme);
   await page.reload();
   await page.locator(".konvajs-content").first().waitFor();
-  await waitFor(`the page turns ${scheme}`, async () => ((await page.evaluate(() => (globalThis as unknown as { document: { documentElement: { getAttribute(n: string): string | null } } }).document.documentElement.getAttribute("data-rvtt-scheme"))) === scheme ? true : null), 5_000);
+  await waitFor(`the page turns ${scheme}`, async () => ((await page.evaluate(() => document.documentElement.getAttribute("data-rvtt-scheme"))) === scheme ? true : null), 5_000);
 }
 
 /** The DM sets a scene's map to a still with its video, through the socket. */
@@ -368,7 +355,7 @@ async function middleOfMap(page: Page): Promise<{ x: number; y: number; width: n
 /** Says the page is hidden or shown, as a locked phone or a tab in the background does. */
 function setVisibility(page: Page, state: "hidden" | "visible"): Promise<void> {
   return page.evaluate((to) => {
-    const doc = (globalThis as unknown as { document: { dispatchEvent(e: unknown): void } }).document;
+    const doc = document;
     Object.defineProperty(doc, "visibilityState", { configurable: true, get: () => to });
     doc.dispatchEvent(new Event("visibilitychange"));
   }, state);
@@ -392,7 +379,7 @@ async function movingBand(page: Page): Promise<{ x: number; y: number; width: nu
 
 /** The board's element's source, or null. */
 function sourceOf(page: Page): Promise<string | null> {
-  return page.evaluate(() => (globalThis as unknown as { document: { querySelector(s: string): { getAttribute(n: string): string | null } | null } }).document.querySelector("video[data-animmap-video]")?.getAttribute("src") ?? null);
+  return page.evaluate(() => document.querySelector("video[data-animmap-video]")?.getAttribute("src") ?? null);
 }
 
 /** Whether the board's element is paused and whether it holds a source. */
@@ -463,14 +450,7 @@ describe("animated maps", { concurrency: false }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -1678,7 +1658,7 @@ describe("animated maps", { concurrency: false }, () => {
     ];
     await setVideoMap(run.sceneId, run.webmStill!, run.webm!);
     await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { phases } });
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
 
     // The same database and files, served with the switch off. Every later step and the cleanup use this server.
     ops.close();

@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { cookieOf, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Messages one tap away, on the real server serving the production build.
@@ -66,7 +67,6 @@ let pat: Seat;
 let leeId = "";
 
 const headers = () => ({ Origin: server.origin, "content-type": "application/json" });
-const cookieOf = async (context: BrowserContext) => (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
 
 async function newContext(options: Parameters<Browser["newContext"]>[0]): Promise<BrowserContext> {
   const context = await browser.newContext(options);
@@ -97,15 +97,10 @@ async function reload(seat: Pick<Seat, "page">): Promise<void> {
 
 /** The interface size the page has from its next load. */
 const scale = (page: Page, to: number): Promise<void> =>
-  page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), to);
+  page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), to);
 
 async function joinPlayer(context: BrowserContext, name: string, color: string): Promise<string> {
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers: headers(), data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers: headers(), data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 const toolbar = (page: Page): Locator => page.getByRole("navigation", { name: "Tools", exact: true });
@@ -208,7 +203,7 @@ async function scrollUp(page: Page): Promise<void> {
 }
 
 /** The style of its focus ring, "none" where it draws none. */
-const ring = (locator: Locator): Promise<string> => locator.evaluate((el) => (globalThis as unknown as { getComputedStyle(of: unknown): { outlineStyle: string } }).getComputedStyle(el).outlineStyle);
+const ring = (locator: Locator): Promise<string> => locator.evaluate((el) => getComputedStyle(el).outlineStyle);
 const focused = (locator: Locator): Promise<boolean> => locator.evaluate((el) => (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement === el);
 const holds = (seat: Seat, words: string): boolean => seat.socket.state!.log.some((e) => e.text === words) || seat.socket.received.some((frame) => frame.includes(words));
 
@@ -232,8 +227,8 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     dana = await sit("Dana", danaContext);
     jake = await sit("Jake", jakeContext);
     pat = await sit("Pat", patContext);
-    ops = await OpSocket.open({ origin: server.origin, roomId, cookie: await cookieOf(danaContext) });
-    leeOps = await OpSocket.open({ origin: server.origin, roomId, cookie: await cookieOf(leeContext) });
+    ops = await OpSocket.open({ origin: server.origin, roomId, cookie: await cookieOf(danaContext, server.origin) });
+    leeOps = await OpSocket.open({ origin: server.origin, roomId, cookie: await cookieOf(leeContext, server.origin) });
   });
 
   after(async () => {
@@ -243,14 +238,7 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     }
     ops?.close();
     leeOps?.close();
-    if (run.roomId && dana) {
-      try {
-        const res = await dana.context.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: headers(), data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dana) await deleteRoom(dana.context, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -363,8 +351,8 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await panel("Journal").waitFor();
     // Two panels keep both, Chat below among them, and so does what this device stores of them.
     type Storage = { localStorage: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } };
-    const split = () => desk.evaluate(() => JSON.parse((globalThis as unknown as Storage).localStorage.getItem("rvtt.sidePanelSplit") ?? "{}").dm as unknown);
-    await desk.evaluate(() => (globalThis as unknown as Storage).localStorage.setItem("rvtt.sidePanelSplit", JSON.stringify({ dm: { top: "journal", below: "log" } })));
+    const split = () => desk.evaluate(() => JSON.parse(localStorage.getItem("rvtt.sidePanelSplit") ?? "{}").dm as unknown);
+    await desk.evaluate(() => localStorage.setItem("rvtt.sidePanelSplit", JSON.stringify({ dm: { top: "journal", below: "log" } })));
     await reload(dana);
     const both = async () => {
       await panel("Journal").waitFor();
@@ -593,7 +581,7 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     // Saved in the very moment the connection goes, so no answer can come first. The room may have it or not by then.
     await editForm(page)
       .getByRole("button", { name: "Save edit", exact: true })
-      .evaluate((save) => (globalThis as unknown as { addEventListener(type: string, run: () => void, options: object): void }).addEventListener("offline", () => (save as unknown as { click(): void }).click(), { capture: true, once: true }));
+      .evaluate((save) => addEventListener("offline", () => (save as unknown as { click(): void }).click(), { capture: true, once: true }));
     await pat.context.setOffline(true);
     try {
       await editForm(page).getByText("Your edit is saved once the connection is back.", { exact: true }).waitFor();
@@ -644,7 +632,7 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await editOf(page, "One moment").tap();
     await editField(page).fill("One moment, please");
     const id = (await rowOf(page, "One moment").getAttribute("data-log-id"))!;
-    const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(pat.context) });
+    const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(pat.context, server.origin) });
     for (let n = 1; n <= 5; n++) await patOps.send({ t: "log.revise", id, kind: "chat", text: `Moment ${n}` });
     patOps.close();
     await rowOf(page, "Moment 5").waitFor();
@@ -1368,7 +1356,7 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     // The tests' browser calls every page visible, so the page is told what a tab in front of it tells.
     const tab = (state: "hidden" | "visible") =>
       page.evaluate((now) => {
-        const d = (globalThis as unknown as { document: { dispatchEvent(e: Event): void } }).document;
+        const d = document;
         Object.defineProperty(d, "visibilityState", { configurable: true, get: () => now });
         d.dispatchEvent(new Event("visibilitychange"));
       }, state);

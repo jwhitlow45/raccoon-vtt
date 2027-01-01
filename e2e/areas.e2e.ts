@@ -13,6 +13,7 @@ import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 import { SQUARES } from "../shared/rules/grid.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The area tool's From control end to end
@@ -72,30 +73,11 @@ const AT = { thorn: { x: 3, y: 5 }, goblins: [{ x: 6, y: 5 }, { x: 6, y: 9 }, { 
 const BOUNDS = { w: 16, h: 12 };
 
 function actor(over: Record<string, unknown> = {}) {
-  return {
-    hp: { cur: 20, max: 20, temp: 0 },
-    life: "alive",
-    ac: 12,
-    speeds: { walk: 30 },
-    initBonus: 0,
-    passivePerception: 10,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-    ...over,
-  };
+  return creature(20, { ac: 12, ...over });
 }
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 function tokenOp(id: string, sceneId: string, extra: Record<string, unknown>) {
@@ -242,7 +224,7 @@ function onEdgeOf(id: string, p: { x: number; y: number }): boolean {
 async function setUp(page: Page, cdp: CDPSession, view: { width: number; height: number; scale: number }): Promise<void> {
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, left: 0, right: 0 } });
   await page.setViewportSize({ width: view.width, height: view.height });
-  await page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
+  await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
   await reopenRoom(page);
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.locator(".konvajs-content").first().waitFor();
@@ -274,35 +256,19 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("0. a DM's room, Pat playing Thorn on a phone, Kim on another, three goblins and a second scene", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.patId = await join(patContext, "Pat", "#30a46c");
     run.kimId = await join(kimContext, "Kim", "#3e63dd");
@@ -687,14 +653,14 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
       await fromIs(pat, "From Thorn", "off");
       assert.equal(await square.getAttribute("data-rvtt-from"), "off");
       assert.equal(await square.locator("svg").count(), 1, "the slash over the portrait");
-      assert.equal(await square.locator(":scope > span").first().evaluate((e) => (globalThis as unknown as { getComputedStyle(e: unknown): { opacity: string } }).getComputedStyle(e).opacity), "0.5");
+      assert.equal(await square.locator(":scope > span").first().evaluate((e) => getComputedStyle(e).opacity), "0.5");
       await shots.take(pat, "areas-320-130-square-off");
       await from(pat).click();
       await fromIs(pat, "From Thorn", "on");
       await ops.send({ t: "token.update", tokenId: run.thorn, patch: { sceneId: run.secondId } });
       await fromIs(pat, "From Thorn", "disabled");
       assert.equal(await square.getAttribute("data-rvtt-from"), "disabled");
-      const look = await square.locator(":scope > span").first().evaluate((e) => (globalThis as unknown as { getComputedStyle(e: unknown): { filter: string } }).getComputedStyle(e).filter);
+      const look = await square.locator(":scope > span").first().evaluate((e) => getComputedStyle(e).filter);
       assert.match(look, /grayscale/);
       await shots.take(pat, "areas-320-130-square-disabled");
       await ops.send({ t: "token.update", tokenId: run.thorn, patch: { sceneId: run.sceneId } });

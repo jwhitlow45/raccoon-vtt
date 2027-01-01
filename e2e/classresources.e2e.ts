@@ -13,6 +13,7 @@ import type { ClassResource } from "#shared/model.ts";
 import { wrappedButtons } from "./helpers/wraps.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Class resources (docs/design/design-v1-combat-controls.md 7 and 11), on the
@@ -85,13 +86,12 @@ type View = { width: number; height: number; scale: number };
 
 /** The few DOM shapes the page-side checks read, as e2e code has no DOM types. */
 type DomNode = { textContent: string | null; getAttribute(name: string): string | null; querySelectorAll(selector: string): ArrayLike<DomNode> };
-type Doc = { document: { activeElement: DomNode | null }; getComputedStyle(el: unknown): { fontSize: string } };
 const DESK: View = { width: 1440, height: 900, scale: 1 };
 const PHONE: View = { width: 390, height: 844, scale: 1 };
 const SMALL: View = { width: 320, height: 568, scale: 1 };
 
 function actor(hp: number) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 15, initBonus: 1, passivePerception: 11 });
 }
 
 /** Sets the window and the interface size, then opens the room again. */
@@ -279,13 +279,8 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     }
     ops?.close();
     if (run.roomId && dmContext) {
-      try {
-        await dmContext.setOffline(false);
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
+      await dmContext.setOffline(false).catch(() => {});
+      await deleteRoom(dmContext, server.origin, run);
     }
     await browser?.close();
     await server?.stop();
@@ -293,35 +288,20 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
   });
 
   test("cr-c-1. a DM's room with Pat's Thorn at level 5 on the map, Quin's Vex, and a goblin", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    const password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     const join = async (context: BrowserContext, name: string, color: string) => {
-      const headers = { Origin: server.origin, "content-type": "application/json" };
-      const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-      assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-      const { ticket } = (await joined.json()) as { ticket: string };
-      const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-      assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-      return ((await done.json()) as { member: { id: string } }).member.id;
+      return joinRoom(context, { origin: server.origin, roomId: run.roomId, password, name, color });
     };
     run.patId = await join(patContext, "Pat", "#30a46c");
     run.quinId = await join(quinContext, "Quin", "#e5484d");
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "character.create", character: { id: run.thorn, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor(45), level: 5 } });
     await ops.send({ t: "character.create", character: { id: run.vex, name: "Vex", size: "medium", ownerIds: [run.quinId], actor: actor(30), level: 5 } });
@@ -447,8 +427,8 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     const field = hands.getByRole("textbox", { name: "Lay on Hands to spend, up to 15" });
     await field.waitFor();
     assert.equal(await field.getAttribute("inputmode"), "numeric");
-    assert.equal(await field.evaluate((el) => (globalThis as unknown as Doc).getComputedStyle(el).fontSize), "16px", "16 px, so iOS does not zoom");
-    assert.equal(await field.evaluate((el) => el === (globalThis as unknown as Doc).document.activeElement), true, "the field takes focus");
+    assert.equal(await field.evaluate((el) => getComputedStyle(el).fontSize), "16px", "16 px, so iOS does not zoom");
+    assert.equal(await field.evaluate((el) => el === document.activeElement), true, "the field takes focus");
     await field.fill("20");
     await hands.getByRole("button", { name: "Spend", exact: true }).tap();
     await hands.getByText("Spend 1 to 15.", { exact: true }).waitFor();
@@ -459,7 +439,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await countReads(panel, "Lay on Hands", "10 of 15", true);
     await field.waitFor({ state: "detached" });
     await usedIs("Lay on Hands", 5);
-    await waitFor("focus back on Use…", () => pat.evaluate(() => (globalThis as unknown as Doc).document.activeElement?.getAttribute("aria-label") ?? "").then((n) => (n === "Use Lay on Hands, 10 of 15 left" ? true : null)), 5_000);
+    await waitFor("focus back on Use…", () => pat.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "").then((n) => (n === "Use Lay on Hands, 10 of 15 left" ? true : null)), 5_000);
     await hands.getByRole("button", { name: "Restore Lay on Hands" }).tap();
     await hands.getByRole("textbox", { name: "Lay on Hands to restore, up to 5" }).fill("2");
     await hands.getByRole("button", { name: "Restore", exact: true }).tap();
@@ -709,14 +689,14 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await hands.getByRole("button", { name: "Use Lay on Hands, 15 of 15 left" }).tap();
     const field = hands.getByRole("textbox", { name: "Lay on Hands to spend, up to 15" });
     await field.waitFor();
-    assert.equal(await field.evaluate((el) => el === (globalThis as unknown as Doc).document.activeElement), true, "the field has focus");
+    assert.equal(await field.evaluate((el) => el === document.activeElement), true, "the field has focus");
     const id = stored().find((x) => x.name === "Lay on Hands")!.id;
     await ops.send({ t: "actor.use", target: { characterId: run.thorn }, use: { kind: "resource", id, amount: 15 } });
     await field.waitFor({ state: "detached" });
     const status = section(page).locator('p[role="status"]');
     assert.equal((await status.textContent())?.trim(), "No Lay on Hands is left.");
     assert.equal(await hands.getByText(/to 0/).count(), 0, "nothing reads 1 to 0");
-    await waitFor("focus back on Use…", () => pat.evaluate(() => (globalThis as unknown as Doc).document.activeElement?.getAttribute("aria-label") ?? "").then((n) => (n === "Use Lay on Hands, 0 of 15 left" ? true : null)), 5_000);
+    await waitFor("focus back on Use…", () => pat.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "").then((n) => (n === "Use Lay on Hands, 0 of 15 left" ? true : null)), 5_000);
     await shots.take(pat, "cr-c-pool-emptied-elsewhere");
     await ops.send({ t: "actor.use", target: { characterId: run.thorn }, use: { kind: "resource", id, amount: 15 }, back: true });
     await countReads(page, "Lay on Hands", "15 of 15", true);
@@ -738,7 +718,7 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await hands.getByRole("textbox").waitFor({ state: "detached" });
     await pat.waitForTimeout(500);
     assert.equal(await status.count(), 0, "no status line while the use waits for its answer");
-    await waitFor("focus on Use…", () => pat.evaluate(() => (globalThis as unknown as Doc).document.activeElement?.getAttribute("aria-label") ?? "").then((n) => (n === "Use Lay on Hands, 0 of 15 left" ? true : null)), 5_000);
+    await waitFor("focus on Use…", () => pat.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "").then((n) => (n === "Use Lay on Hands, 0 of 15 left" ? true : null)), 5_000);
     await patContext.setOffline(false);
     await usedIs("Lay on Hands", 15);
     patConsole.expectSocketFailures = false;
@@ -818,8 +798,8 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await opened.waitFor();
     await opened.getByRole("button", { name: "Cancel", exact: true }).click();
     await opened.waitFor({ state: "detached" });
-    await waitFor("focus back on Add", () => pat.evaluate(() => ((globalThis as unknown as Doc).document.activeElement?.textContent ?? "").trim()).then((t) => (t === "Add a class resource" ? true : null)), 5_000).catch(async () =>
-      assert.fail(`focus is on "${await pat.evaluate(() => ((globalThis as unknown as Doc).document.activeElement?.textContent ?? "").trim())}"`),
+    await waitFor("focus back on Add", () => pat.evaluate(() => (document.activeElement?.textContent ?? "").trim()).then((t) => (t === "Add a class resource" ? true : null)), 5_000).catch(async () =>
+      assert.fail(`focus is on "${await pat.evaluate(() => (document.activeElement?.textContent ?? "").trim())}"`),
     );
     await closeSheets(pat);
   });
@@ -831,7 +811,6 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     const panel = await thornsPanel(pat);
     const focused = () =>
       pat.evaluate(() => {
-        const { document } = globalThis as unknown as { document: { activeElement: (DomNode & { tagName: string }) | null } };
         const el = document.activeElement;
         return !el || el.tagName === "BODY" ? "the page" : (el.textContent ?? "").trim();
       });
@@ -894,13 +873,12 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
       // With no Add left, the section's first button takes focus (UsesSection.tsx).
       const onFirst = () =>
         uses.evaluate((el) => {
-          const { document } = globalThis as unknown as { document: { activeElement: unknown } };
           return (el as unknown as { querySelector(s: string): unknown }).querySelector("button") === document.activeElement;
         });
       await waitFor("focus on the section's first button", () => onFirst().then((on) => (on ? true : null)), 5_000).catch(async () =>
         assert.fail(
           `focus is on "${await pat.evaluate(() => {
-            const el = (globalThis as unknown as { document: { activeElement: (DomNode & { tagName: string }) | null } }).document.activeElement;
+            const el = document.activeElement;
             return !el || el.tagName === "BODY" ? "the page" : (el.textContent ?? "").trim();
           })}"`,
         ),
