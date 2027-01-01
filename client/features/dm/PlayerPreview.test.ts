@@ -57,12 +57,12 @@ class Socket {
 (globalThis as Record<string, unknown>)["WebSocket"] = Socket;
 
 /** What the page inside a preview was given, and the board's size as it drew. */
-type Drawn = { page: "room" | "tv"; props: Record<string, unknown>; kind: string | undefined; tokens: string[]; sceneId: string | null; xcard: unknown; actions: { dispatch(op: unknown): void }; board: number };
+type Drawn = { page: "room" | "tv"; props: Record<string, unknown>; kind: string | undefined; under: ReadonlySet<unknown> | undefined; tokens: string[]; sceneId: string | null; xcard: unknown; actions: { dispatch(op: unknown): void }; board: number };
 const drawn: Drawn[] = [];
 (globalThis as Record<string, unknown>)["previewDrawn"] = drawn;
 const stand = (name: string, which: string, from: string) =>
   `import { createElement } from "react"; import { useRoomActions, useRoomView } from "${from}state/view.ts"; import { usePreview } from "${from}features/dm/previewContext.ts"; import { boardScale } from "${from}lib/boardScale.ts";
-export function ${name}(props) { const tokens = Object.keys(useRoomView((s) => s.view)?.tokens ?? {}); const sceneId = useRoomView((s) => s.sceneId); const xcard = useRoomView((s) => s.xcard); globalThis.previewDrawn.push({ page: "${which}", props, kind: usePreview()?.kind, tokens, sceneId, xcard, actions: useRoomActions(), board: boardScale() }); return createElement("main", null, "${which}"); }`;
+export function ${name}(props) { const tokens = Object.keys(useRoomView((s) => s.view)?.tokens ?? {}); const sceneId = useRoomView((s) => s.sceneId); const xcard = useRoomView((s) => s.xcard); globalThis.previewDrawn.push({ page: "${which}", props, kind: usePreview()?.kind, under: usePreview()?.under, tokens, sceneId, xcard, actions: useRoomActions(), board: boardScale() }); return createElement("main", null, "${which}"); }`;
 registerHooks({
   load(url, context, next) {
     if (url.endsWith("/pages/Room.tsx")) return { format: "module", shortCircuit: true, source: stand("Room", "room", "../") };
@@ -202,8 +202,8 @@ describe("each preview over its own socket", () => {
   test("the TV's page gets the preview's rules, a new TV's size and the TV's own floor following", async () => {
     const p = await open(TV);
     await p.answer();
-    const { props } = drawn.at(-1)!;
-    assert.deepEqual([props["preview"], props["size"], props["roomId"], typeof props["followDm"]], [true, 1, "ROOM", "function"]);
+    const { kind, under, props } = drawn.at(-1)!;
+    assert.deepEqual([kind, under, props["size"], props["roomId"], typeof props["followDm"]], ["tv", new Set(), 1, "ROOM", "function"]);
     assert.ok(p.text().includes("Viewing as the TV on Crypt of Bones. Framed for this screen, not the TV's. Nothing here is saved."), p.text());
   });
 });

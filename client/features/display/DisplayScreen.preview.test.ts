@@ -13,10 +13,10 @@ import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 /*
  * The TV's page inside the DM's own ("View as the TV",
  * docs/design/design-v1-audience-previews.md 6 to 8). The DM's browser may
- * hold a real TV's session and choices, so with `preview` nothing on the
- * page may act on them: every control is pressed here with the network,
+ * hold a real TV's session and choices, so under a PreviewContext nothing on
+ * the page may act on them: every control is pressed here with the network,
  * the address, the storage and the device's settings watched. The same
- * page without `preview` is drawn too, so each watch is seen to work.
+ * page on its own is drawn too, so each watch is seen to work.
  */
 
 type Did = { fetch: string[]; address: string[]; wrote: string[]; read: string[]; applied: string[]; wakeLock: number; sound: number; voices: string[]; loads?: boolean | undefined };
@@ -100,12 +100,12 @@ async function tv(options: { preview?: false; handout?: Handout; fight?: true } 
     ui: from.ui,
     assets: { url: (asset: string) => `/asset/${asset}` },
     display: true,
-    children: createElement(DisplayScreen, { roomId: "ROOM", followDm: source.followDm, ...(preview ? { preview: true as const, size: 1 as const, under: new Set<Element>() } : {}) }),
+    children: createElement(DisplayScreen, { roomId: "ROOM", followDm: source.followDm, ...(preview ? { size: 1 as const } : {}) }),
   });
   const at = place();
   const root = createRoot(at.root as never);
   root.render(
-    createElement("dialog", { "aria-modal": "true", open: true, tabIndex: -1 }, createElement("button", { "data-exit": "" }, "Exit"), createElement(PreviewContext.Provider, { value: preview ? { kind: "tv", memberId: id, name: "the TV" } : null, children: screen })),
+    createElement("dialog", { "aria-modal": "true", open: true, tabIndex: -1 }, createElement("button", { "data-exit": "" }, "Exit"), createElement(PreviewContext.Provider, { value: preview ? { kind: "tv", memberId: id, name: "the TV", under: new Set<Element>() } : null, children: screen })),
   );
   await settled();
   const end = async () => {

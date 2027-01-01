@@ -185,7 +185,7 @@ const TV_SCOPE: CSSProperties = {
  * "View as the TV": the table display's own page over the DM's room, drawn
  * from what the server sends a TV (docs/design/design-v1-audience-previews.md
  * 3 and 6), with every control that would act on this device or on a real
- * TV left out (DisplayRoom.tsx `preview`). The banner is a strip above the
+ * TV left out (display/DisplayRoom.tsx). The banner is a strip above the
  * page, not over it, so the TV's turn and date stand whole at its top.
  *
  * The page takes the size a new TV would pick, and the DM's interface size
@@ -198,7 +198,9 @@ export function TvPreview(props: PreviewProps) {
   const { of, words, onExit } = props;
   const { kind, memberId, name } = of;
   const dmRoom = useRoomStore();
-  const context = useMemo(() => ({ kind, memberId, name, dmRoom }), [kind, memberId, name, dmRoom]);
+  // Read before the preview's own dialog opens.
+  const [under] = useState(openDialogs);
+  const context = useMemo(() => ({ kind, memberId, name, dmRoom, under }), [kind, memberId, name, dmRoom, under]);
   const { live, load, flash, retry } = usePreviewRoom(of);
   const assets = useAssets();
   const zoom = useUiScale();
@@ -211,8 +213,6 @@ export function TvPreview(props: PreviewProps) {
     return () => held.release();
   }, []);
   useLayoutEffect(() => hold.current?.set(size), [size]);
-  // Read before the preview's own dialog opens: a modal that comes later is over the preview, and takes the keys (display/previewKeys.ts).
-  const [under] = useState(openDialogs);
   const wait = (failed: boolean, onRetry: () => void) => <PreviewWait words={words} failed={failed} zoom={zoom} onRetry={onRetry} />;
 
   return (
@@ -231,7 +231,7 @@ export function TvPreview(props: PreviewProps) {
                 <Suspense fallback={wait(false, retry)}>
                   <RoomProvider store={live.preview.store} actions={live.preview.actions} ui={live.preview.ui} assets={assets} display>
                     <div style={{ ...TV_SCOPE, position: "absolute", inset: 0 }}>
-                      <DisplayScreen roomId={live.preview.store.getState().roomId} followDm={live.room.followDm} preview size={size} under={under} />
+                      <DisplayScreen roomId={live.preview.store.getState().roomId} followDm={live.room.followDm} size={size} />
                     </div>
                   </RoomProvider>
                 </Suspense>

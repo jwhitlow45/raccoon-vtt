@@ -31,6 +31,7 @@ import { createRoomStore, type RoomStore } from "../../state/store.ts";
 import type { Ended, RoomActions, You } from "../../state/types.ts";
 import { RoomProvider, useAssets, useRoomView, type AssetSource } from "../../state/view.ts";
 import { chipName } from "../clock/words.ts";
+import { usePreview } from "../dm/previewContext.ts";
 import { closedSlot, closedStorageKey, closeHandout, loadClosed } from "../handouts/closed.ts";
 import { nextPopup, pageName, showingKey } from "../handouts/handouts.ts";
 import { useXCard, XCardHost } from "../xcard/XCardHost.tsx";
@@ -45,7 +46,6 @@ import { useFloorVoice } from "../floors/useFloors.ts";
 import { SoundHost } from "../sound/engine/SoundHost.tsx";
 import { somethingToHear, useSoundHere } from "../sound/engine/store.ts";
 import { NewDmLinkHold } from "../dm/newDmLink.ts";
-import { usePreview } from "../dm/previewContext.ts";
 import {
   BAR_BUTTONS,
   barFirstFocus,
@@ -106,6 +106,14 @@ import { labelsOf } from "../../state/labels.ts";
  * the room's own canvas, and reads everything through the display's session
  * alone: its socket asks for `as=display`, and its images come through the
  * display route, so what it draws is exactly what players get.
+ *
+ * The DM's "View as the TV" (features/dm/PlayerPreview.tsx TvPreview,
+ * docs/design/design-v1-audience-previews.md 6) draws the same page inside
+ * the DM's own, over a store of its own, in the browser that may hold a
+ * real TV's session. Under its PreviewContext the page starts at a new TV's
+ * choices and keeps them in memory, and draws and runs nothing that acts on
+ * this device, on that session or on another TV: no stored choice, sound,
+ * wake lock, voice, Full screen or Leave.
  */
 
 /** Who this display is, asked again after a 4001 close. A display grant still on file means the socket reconnects. */
@@ -151,32 +159,22 @@ export default function DisplayRoom(props: { roomId: string; memberId: string })
 export type DisplayScreenProps = {
   roomId: string;
   followDm(on: boolean): void;
-  /**
-   * The DM's "View as the TV" (features/dm/PlayerPreview.tsx,
-   * docs/design/design-v1-audience-previews.md 6): this page inside the
-   * DM's own, in the browser that may hold a real TV's session. It starts
-   * at a new TV's choices and keeps them in memory, and draws and runs
-   * nothing that acts on this device, on that session or on another TV: no
-   * stored choice, sound, wake lock, voice, Full screen or Leave.
-   */
-  preview?: true;
   /** The size the preview draws at, a new TV's for its window. Nothing on the page reads one yet: its type has fixed sizes (tvType.ts), and the map's text follows lib/boardScale.ts. */
   size?: UiScale;
-  /** The dialogs that were open before the preview, which are under it (previewKeys.ts). */
-  under?: ReadonlySet<Element>;
 };
 
 export function DisplayScreen(props: DisplayScreenProps) {
   const [scope] = useState(() => new RoomScope());
   useEffect(() => () => scope.dispose(), [scope]);
   const ended = useRoomView((s) => s.ended);
+  const preview = usePreview() !== null;
   useNoGestureZoom();
   // An ended preview is its own dialog's to tell, never a TV signed out.
-  if (ended && !props.preview) return <DisplayEnded ended={ended} roomId={props.roomId} />;
+  if (ended && !preview) return <DisplayEnded ended={ended} roomId={props.roomId} />;
   return (
     <RoomScopeProvider scope={scope}>
       <DisplayTable {...props} />
-      {props.preview ? null : <OnTheTv />}
+      {preview ? null : <OnTheTv />}
     </RoomScopeProvider>
   );
 }
@@ -196,7 +194,9 @@ function OnTheTv() {
 const NOTHING_UNDER: ReadonlySet<Element> = new Set();
 
 function DisplayTable(props: DisplayScreenProps) {
-  const preview = props.preview === true;
+  const previewing = usePreview();
+  const preview = previewing !== null;
+  const under = previewing?.under ?? NOTHING_UNDER;
   const view = useRoomView((s) => s.view);
   const sceneId = useRoomView((s) => s.sceneId);
   const connection = useRoomView((s) => s.connection);
@@ -276,7 +276,6 @@ function DisplayTable(props: DisplayScreenProps) {
   // Any key shows the menu, as a TV remote's OK button would. Inside the menu the keys move between its buttons.
   // A handout of pages takes the keys for its pages and its bar instead (displayPress).
   const root = useRef<HTMLDivElement>(null);
-  const under = props.under ?? NOTHING_UNDER;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -378,7 +377,6 @@ function DisplayTable(props: DisplayScreenProps) {
         {isoOffered && !preview ? <ViewVoice /> : null}
         {menu.open ? (
           <DisplayMenu
-            preview={preview}
             roomId={props.roomId}
             menuRef={menu.ref}
             asks={menu.asks}
@@ -1036,7 +1034,6 @@ const LEAVE_LOST = "Leave signs this display out for good. To show the room here
  * TV's Leave pressed there would sign that TV out of every room it shows.
  */
 function DisplayMenu(props: {
-  preview: boolean;
   roomId: string;
   menuRef: RefObject<HTMLDivElement | null>;
   asks: boolean;
@@ -1051,6 +1048,7 @@ function DisplayMenu(props: {
   onTouch(): void;
 }) {
   const { menuRef, asks, onAsk, onTouch } = props;
+  const preview = usePreview() !== null;
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fullscreen = useFullscreen();
@@ -1112,7 +1110,7 @@ function DisplayMenu(props: {
           boxShadow: theme.shadow.dialog,
         }}
       >
-        {props.preview ? null : (
+        {preview ? null : (
           <TvRow name="Map" unnamed>
             <TvChoose<DisplayMode> value={props.mode} choices={MODES} onChange={props.onMode} />
           </TvRow>
@@ -1126,7 +1124,7 @@ function DisplayMenu(props: {
           <TvTurnOn on={props.showDate} onChange={props.onDate}>
             Show the date and time
           </TvTurnOn>
-          {!props.preview && fullscreenSupported() ? (
+          {!preview && fullscreenSupported() ? (
             <TvTurnOn
               on={fullscreen}
               onChange={(on) => {
@@ -1138,7 +1136,7 @@ function DisplayMenu(props: {
             </TvTurnOn>
           ) : null}
         </div>
-        {props.preview ? null : (
+        {preview ? null : (
           <>
             <TextSize onTouch={onTouch} />
             <WeatherRow onTouch={onTouch} />

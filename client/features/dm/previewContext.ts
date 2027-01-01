@@ -45,6 +45,8 @@ export type PreviewValue = PreviewOf & {
   notice?: PreviewNotice;
   /** The DM's own room, behind the preview, for what concerns the whole page rather than the player's view of it, such as a reload (state/roomReload.ts). */
   dmRoom?: RoomViewStore;
+  /** Under View as the TV, the dialogs that were open before it: every later one is over it and takes the keys (features/display/previewKeys.ts). */
+  under?: ReadonlySet<Element>;
 };
 
 export function usePreview(): PreviewValue | null {
