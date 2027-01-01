@@ -65,8 +65,8 @@ export type SearchAct =
   | { t: "condition"; condition: string; remove: boolean }
   /** Moves the selected creature to a floor of its scene at once. Shift+Enter selects and frames it instead, its action bar holding Move to floor. */
   | { t: "moveToFloor"; tokenId: string; floorId: string }
-  /** `twin` is the panel control that does the same, which Shift+Enter goes to without pressing (design-v1-qol.md 5, Acting). */
-  | { t: "item"; itemId: string; twin: SearchRoute }
+  /** `twin` is the panel control that does the same, which Shift+Enter goes to without pressing (design-v1-qol.md 5, Acting). Null for an item that no panel holds and that only goes somewhere itself, as Find my token does: Shift+Enter runs it too. */
+  | { t: "item"; itemId: string; twin: SearchRoute | null }
   /** The formula with the words typed after it, as the Dice field takes and reads it (dice/logic.ts typedRolls). */
   | { t: "roll"; text: string };
 

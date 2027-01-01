@@ -280,6 +280,10 @@ describe("what a pick does (design-v1-qol.md 5, Acting, D-261106-144)", () => {
     assert.deepEqual(pickStep({ t: "item", itemId: "blackout", twin }, true), { t: "route", route: { panel: "dm", anchor: "dm.screens.blackout" } });
   });
 
+  test("a menu item with no twin in a panel runs on Shift+Enter too", () => {
+    for (const only of [false, true]) assert.deepEqual(pickStep({ t: "item", itemId: "findMine", twin: null }, only), { t: "item", itemId: "findMine" });
+  });
+
   test("a floor row shows its floor, on Enter and on Shift+Enter alike", () => {
     for (const only of [false, true]) assert.deepEqual(pickStep({ t: "floor", sceneId: "upper" }, only), { t: "floor", sceneId: "upper" });
   });

@@ -172,7 +172,7 @@ function routes(catalogs: readonly Catalog[], ctx: SearchContext): SearchRoute[]
   for (const c of catalogs) {
     for (const e of [...c.entries.filter((e) => !e.when || e.when(ctx)), ...(c.items?.(ctx) ?? [])]) {
       if (e.act.t === "open") out.push(e.act.route);
-      if (e.act.t === "item") out.push(e.act.twin);
+      if (e.act.t === "item" && e.act.twin) out.push(e.act.twin);
     }
   }
   return out;

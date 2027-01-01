@@ -157,7 +157,7 @@ type Mounted = Awaited<ReturnType<typeof mount>>;
 
 /** Every route into the page that names a control, from what the DM's catalogs offer now. */
 function routes(of: Page, ctx: SearchContext): SearchRoute[] {
-  const all = DM_CATALOGS.flatMap((c) => [...c.entries.filter((e) => !e.when || e.when(ctx)), ...(c.items?.(ctx) ?? [])]).flatMap((e) => (e.act.t === "open" ? [e.act.route] : e.act.t === "item" ? [e.act.twin] : []));
+  const all = DM_CATALOGS.flatMap((c) => [...c.entries.filter((e) => !e.when || e.when(ctx)), ...(c.items?.(ctx) ?? [])]).flatMap((e) => (e.act.t === "open" ? [e.act.route] : e.act.t === "item" && e.act.twin ? [e.act.twin] : []));
   const here = all.filter((r) => r.panel === of.panel && r.page === of.page && r.anchor !== undefined);
   return [...new Map(here.map((r) => [r.anchor!, r])).values()];
 }

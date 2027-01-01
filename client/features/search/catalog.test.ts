@@ -44,7 +44,7 @@ function entriesOf(catalog: Catalog, ctx: SearchContext): CatalogEntry[] {
 /** Where an entry goes: its route, or a DM menu item's twin. */
 function routesOf(e: SearchEntry): SearchRoute[] {
   if (e.act.t === "open") return [e.act.route];
-  if (e.act.t === "item") return [e.act.twin];
+  if (e.act.t === "item") return e.act.twin ? [e.act.twin] : [];
   if (e.act.t === "character" && e.act.route) return [e.act.route];
   return [];
 }
@@ -270,8 +270,24 @@ describe("the DM menu's items (design-v1-qol.md 5, Acting and 6)", () => {
     const pat = buildIndex({ state: PAT_VIEW(), wide: true, keys: keysOf(PAT_VIEW()), catalogs: [EVERYONE, DM_CATALOG], monsters: null, soundFiles: true });
     assert.deepEqual(
       pat.items.filter((i) => i.entry.act.t === "item").map((i) => i.entry.id),
-      ["item:xcard"],
+      ["item:findMine", "item:xcard"],
     );
+  });
+
+  test("Find my token is a player's row only while there is one to find, by its name and by what a lost player types", () => {
+    const rowsOf = (state: RoomView) => buildIndex({ state, wide: true, keys: keysOf(state), catalogs: [EVERYONE, DM_CATALOG], monsters: null, soundFiles: true });
+    const listed = (state: RoomView) => rowsOf(state).byId.has("item:findMine");
+    const { items, byId } = rowsOf(PAT_VIEW());
+    for (const text of ["find my token", "my token", "where am i"]) assert.equal(rank(items, parseQuery(text))[0]?.id, "item:findMine", text);
+    assert.deepEqual(byId.get("item:findMine")?.entry.act, { t: "item", itemId: "findMine", twin: null });
+    assert.ok(!listed(DM_VIEW()), "a DM has no name menu, and every token is theirs");
+
+    const without = seededRoom();
+    delete without.tokens.tbree;
+    assert.ok(!listed(viewOf(without, P1)), "none of Pat's on the scene");
+    const dark = seededRoom();
+    dark.meta.view!.blackout = true;
+    assert.ok(!listed(viewOf(dark, P1)), "the DM paused the game");
   });
 
   test("the room's own view: blackout, follow, the players' scene and the members from the projection", () => {

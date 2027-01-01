@@ -33,6 +33,7 @@ import type { Labels } from "../../lib/labels.ts";
 import { useLayoutSize } from "../device/layout.ts";
 import { useUiScale } from "../device/settings.ts";
 import { fillDiceField } from "../dice/fill.ts";
+import { findable } from "../find/findToken.ts";
 import { typedRolls } from "../dice/logic.ts";
 import { useDicePanel } from "../dice/useDicePanel.ts";
 import { useSrdBlocks } from "../monsters/srdBlocks.ts";
@@ -244,7 +245,7 @@ const DICE_FIELD: SearchRoute = Object.freeze({ panel: "dice", anchor: "dice.for
  * A pick's step (design-v1-qol.md 5, Acting): a verb does it, a noun goes to it, and
  * Shift+Enter only goes. An action's route keeps its press only on Enter.
  * A menu item runs the item's own function, and goes to its twin in a
- * panel on Shift+Enter. A token is selected and framed, or its panel
+ * panel on Shift+Enter, where it has one. A token is selected and framed, or its panel
  * opens. A condition goes on or off the selection, or its panel opens at
  * Conditions. A dice formula rolls, or goes into the Dice panel's field
  * unrolled.
@@ -285,7 +286,7 @@ export function pickStep(act: SearchAct, only: boolean): PickStep {
     case "moveToFloor":
       return only ? { t: "token", tokenId: act.tokenId } : { t: "moveToFloor", tokenId: act.tokenId, floorId: act.floorId };
     case "item":
-      return only ? { t: "route", route: onlyGoes(act.twin) } : { t: "item", itemId: act.itemId };
+      return only && act.twin ? { t: "route", route: onlyGoes(act.twin) } : { t: "item", itemId: act.itemId };
     case "roll":
       return only
         ? { t: "fill", formula: act.text }
@@ -389,7 +390,7 @@ export function itemLook(item: Pick<ChipItem, "id" | "about" | "busy" | "under" 
   if (asked && asksFor(asked, item) && !item.busy) return { title: asked.anyway, under: { text: asked.warning, tone: "warning" }, inert: false };
   const refused = said.get(item.id);
   if (refused !== undefined && !item.busy) return { under: { text: refused, tone: "danger" }, inert: item.disabled === true };
-  // A note says why an item is off, which the row's detail line already says from the item's description.
+  // A note says what an item is for, or why it is off. The row's detail line says the second from the item's description.
   return { ...(item.under && item.under.tone !== "note" ? { under: item.under } : {}), inert: item.busy === true || item.disabled === true };
 }
 
@@ -509,8 +510,10 @@ function PlayerSearch(props: BodyProps) {
   const memberId = useRoomView((s) => s.you?.memberId ?? "");
   const member = useRoomView((s) => (s.you ? s.view?.members[s.you.memberId] : undefined));
   const characters = useRoomView((s) => s.view?.characters);
+  // By the rule its row is listed by (catalog/everyone.ts), so the row and the item it runs come and go together.
+  const finds = useRoomView(findable);
   const env = useChipEnv(() => props.opener.current);
-  return <SearchDialog {...props} items={itemsOf(youMenuSections({ memberId, member, characters: characters ?? {}, preview: false }))} env={env} />;
+  return <SearchDialog {...props} items={itemsOf(youMenuSections({ memberId, member, characters: characters ?? {}, findable: finds, preview: false }))} env={env} />;
 }
 
 // ---------------------------------------------------------------- the dialog

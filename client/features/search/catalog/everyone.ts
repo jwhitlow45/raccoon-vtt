@@ -1,11 +1,13 @@
-import { youMenuSections } from "../../../pages/chipMenus.ts";
+import { itemsOf, youMenuSections, type ChipItem } from "../../../pages/chipMenus.ts";
 import { CHIP_WORDS } from "../../../pages/chipWords.ts";
 import { DEVICE_ENTRIES } from "../../device/search.ts";
 import { DICE_ENTRIES } from "../../dice/search.ts";
 import { LOG_ENTRIES } from "../../log/search.ts";
+import { findable } from "../../find/findToken.ts";
 import { FEATURES_ENTRIES, showEntries } from "../../modules/search.ts";
 import { CREATURE_FIELDS } from "../../tokens/search.ts";
 import { SUGGEST } from "../index.ts";
+import type { SearchRoute } from "../entry.ts";
 import type { Catalog, CatalogEntry, SearchContext } from "./types.ts";
 import { action, page, type Place } from "./write.ts";
 
@@ -24,31 +26,31 @@ const MENU = (pageId: string, icon: Place["icon"]): Place => ({ panel: "menu", p
 const MEMBERS: Place = { panel: "menu", page: "members", where: "Menu · Members", icon: "group" };
 
 /**
- * A player's You menu as rows (design-v1-qol.md 4, C7 and 6): the X-card, whose
- * twin is the Menu panel's own. Their characters' sheets are the index's
- * character rows already, one row each. Never a DM's: a DM has no You menu,
- * and the DM menu's items come from the DM's catalog alone (QD-OPUS-18).
+ * What an item of the You menu is found by, and the panel control that does
+ * the same: no panel finds a token. Null for one the search leaves out.
+ */
+function youRow(kind: ChipItem["kind"]): (Pick<CatalogEntry, "names" | "icon" | "suggest"> & { twin: SearchRoute | null }) | null {
+  if (kind === "findMine") return { names: ["my token", "where am i"], icon: "findMine", twin: null };
+  if (kind === "xcard") return { names: ["safety tool"], icon: "about", suggest: SUGGEST.xCard, twin: { panel: "menu", anchor: "menu.xcard" } };
+  return null;
+}
+
+/**
+ * A player's You menu as rows (design-v1-qol.md 4, C7 and 6): Find my token
+ * while there is one to find, and the X-card. Their characters' sheets are the
+ * index's character rows already, one row each. Never a DM's: a DM has no You
+ * menu, and the DM menu's items come from the DM's catalog alone (QD-OPUS-18).
  */
 function youItems(ctx: SearchContext): CatalogEntry[] {
   const view = ctx.state.view;
   if (ctx.role !== "player" || !view || ctx.memberId === null) return [];
-  const sections = youMenuSections({ memberId: ctx.memberId, member: view.members[ctx.memberId], characters: view.characters, preview: false });
-  return sections.flatMap((s) =>
-    s.items
-      .filter((item) => item.kind === "xcard")
-      .map(
-        (item): CatalogEntry => ({
-          id: `item:${item.id}`,
-          kind: "action",
-          title: item.title,
-          names: ["safety tool"],
-          where: `${CHIP_WORDS.youMenuName} menu`,
-          icon: "about",
-          suggest: SUGGEST.xCard,
-          act: { t: "item", itemId: item.id, twin: { panel: "menu", anchor: "menu.xcard" } },
-        }),
-      ),
-  );
+  const sections = youMenuSections({ memberId: ctx.memberId, member: view.members[ctx.memberId], characters: view.characters, findable: findable(ctx.state), preview: false });
+  return itemsOf(sections).flatMap((item): CatalogEntry[] => {
+    const row = youRow(item.kind);
+    if (!row) return [];
+    const { twin, ...found } = row;
+    return [{ id: `item:${item.id}`, kind: "action", title: item.title, where: `${CHIP_WORDS.youMenuName} menu`, ...found, act: { t: "item", itemId: item.id, twin } }];
+  });
 }
 
 export const EVERYONE: Catalog = {
