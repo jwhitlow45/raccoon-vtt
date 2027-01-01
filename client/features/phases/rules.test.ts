@@ -249,6 +249,12 @@ test("work that took a while lands only on the phase it began with, and on none 
   const same = (before: Scene, now: Scene) => samePhaseShows(before, now);
   assert.deepEqual([same(none, none), same(day, day), same(night, night)], [true, true, true]);
   assert.deepEqual([same(day, night), same(night, day)], [false, false]);
-  assert.deepEqual([same(none, day), same(none, night)], [true, false], "the one image is the first phase of the list it gets");
+  const moved = { ...list, phases: [NIGHT, DAY] };
+  for (const now of [list, moved]) {
+    assert.deepEqual([DAY, NIGHT].map((p) => same(none, scene({ ...now, phaseId: p.id }))), [true, false], "the one image is the phase that has it, wherever that stands");
+  }
+  const twice = [DAY, { ...NIGHT, assetId: DAY.assetId }];
+  assert.deepEqual(twice.map((p) => same(none, scene({ ...list, phases: twice, phaseId: p.id }))), [false, false], "either may be the one");
+  assert.equal(same(none, scene({ ...list, phases: [NIGHT], phaseId: NIGHT.id })), false, "it was taken out of the list");
   assert.deepEqual([same(day, none), same(night, none)], [false, false]);
 });

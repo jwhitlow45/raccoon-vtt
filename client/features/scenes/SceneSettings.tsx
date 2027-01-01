@@ -535,7 +535,7 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     // The op replaces the phase that shows, and another one may show by now.
     if (!samePhaseShows(meantFor, held)) {
       wait.later?.cancel();
-      return { kept: true, problem: "The phase it was picked for does not show any more, so no image was replaced. The new one is in the Library." };
+      return { kept: true, problem: "The phase it was picked for may not show any more, so no image was replaced. The new one is in the Library." };
     }
     setArmed(false);
     const oldMap = held.map;

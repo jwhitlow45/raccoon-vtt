@@ -142,7 +142,7 @@ describe("a new map image", () => {
       await r.uploaded();
       await r.other({ t: "scene.setPhase", sceneId: "s1", phaseId: "night" });
       await r.found({ t: "error" });
-      const words = "The phase it was picked for does not show any more, so no image was replaced. The new one is in the Library.";
+      const words = "The phase it was picked for may not show any more, so no image was replaced. The new one is in the Library.";
       assert.deepEqual([r.map().assetId, r.sent, r.said], ["n", [], hidden ? [`Crypt: ${words}`] : []]);
       assert.ok(r.line().includes(words));
       leave();
@@ -188,6 +188,25 @@ describe("a new map image", () => {
       await r.other({ t: "scene.update", sceneId: "s1", patch: { phases: [...phases] } });
       await r.found({ t: "error" });
       assert.equal(r.map().assetId, "b");
+      leave();
+    }
+  });
+
+  test("for a map without phases is for that image's phase in the list it gets, wherever that stands", async () => {
+    const [day, night] = PHASES.phases!;
+    const show = (phaseId: string): ClientOp => ({ t: "scene.setPhase", sceneId: "s1", phaseId });
+    const list = (phases: Scene["phases"]): ClientOp => ({ t: "scene.update", sceneId: "s1", patch: { phases: phases! } });
+    for (const [what, ops, lands] of [
+      ["Night moved above it", [list([day!, night!]), list([night!, day!])], true],
+      ["Night moved above it and shown", [list([day!, night!]), list([night!, day!]), show("night")], false],
+      ["its own image again as Night", [list([day!, { ...night!, assetId: "a" }])], false],
+    ] as const) {
+      const r = await picked({ map: MAP });
+      await r.uploaded();
+      for (const op of ops) await r.other(op);
+      const was = r.map().assetId;
+      await r.found({ t: "error" });
+      assert.deepEqual([r.map().assetId, r.sent.length], lands ? ["b", 1] : [was, 0], what);
       leave();
     }
   });
