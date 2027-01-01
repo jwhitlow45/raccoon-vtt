@@ -356,10 +356,10 @@ function RoundSection(props: { foot: boolean; editing: boolean; end: ReactNode; 
         data-round-header=""
         data-form={form}
         style={{
-          // The pane's padding taken back by the margin and given back as padding, so at rest the header sits where it
-          // always did, and stuck its opaque fill meets the scroller's top and sides with no row showing past it.
+          // The pane's padding taken back by the margin, so stuck its opaque fill meets the scroller's top and sides with no
+          // row showing past it. In the side panel it has as much room over its words as under them.
           margin: `calc(-1 * ${PAD_TOP}) calc(-1 * ${PAD_X}) ${theme.space(2)}px`,
-          padding: `${PAD_TOP} ${PAD_X} ${form === "compact" ? 0 : theme.space(2) - theme.line.border}px`,
+          padding: form === "compact" ? `${PAD_TOP} ${PAD_X} 0` : `${HEAD_TOP} ${PAD_X} ${theme.space(2) - theme.line.border}px`,
           background: theme.color.surface,
           borderBottom: `${theme.line.border}px solid ${theme.color.border}`,
           ...(sticks ? { position: "sticky", top: `calc(-1 * ${PAD_TOP})`, zIndex: theme.z.stickyHeader } : null),
@@ -403,6 +403,8 @@ function standardRowPx(list: HTMLElement): number {
 /** The scrolling pane's padding, which its body publishes (components/Sheet.tsx paneBodyPadding). 0 outside a pane. */
 const PAD_TOP = "var(--pane-pad-top, 0px)";
 const PAD_X = "var(--pane-pad-x, 0px)";
+/** Over the round header's words: 8 px, as under them with its edge, and in a sheet, whose own header stands right over it, its 4. */
+const HEAD_TOP = `min(${PAD_TOP}, ${theme.space(2)}px)`;
 
 /** Both words of the DM's turn button, so it is as wide before the first turn as after it. */
 const TURN_FACES = [{ words: "Start" }, { words: "Next" }] as const;
