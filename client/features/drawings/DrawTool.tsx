@@ -1,4 +1,3 @@
-import { usePreview } from "../dm/previewContext.ts";
 import { useEffect } from "react";
 import { useStore } from "zustand";
 import type { DrawingKind } from "#shared/model.ts";
@@ -17,6 +16,7 @@ import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { ChoiceTiles, Labelled, OptInput, OptionsStrip, PickCloses, PopoverSwatches, ValueChip, type Slot } from "../measure/controls.tsx";
 import { FILLS, HIDES, OptAct, OptLeave, OptMain, OptRemove, OptTurnOn } from "../measure/optionKinds.tsx";
 import { CANCEL, FINISH } from "../../pages/optionsLayout.ts";
+import { usePlayHistory } from "../../pages/playHistory.ts";
 import { DRAWING_TURNED_OFF } from "./gate.ts";
 import { eraseTarget, estimateEm, fillable, fillFor, simplifyStroke } from "./geometry.ts";
 import { accessOf, DRAW_MODES, drawingLeft, drawSlot, hasText, pickDrawMode, textSpot, type DrawMode, type DrawToolState } from "./store.ts";
@@ -321,10 +321,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
   const withTool = (fn: (ctx: ToolContext) => void) => tool.activeCtx && fn(tool.activeCtx);
   const memberColor = useRoomView((s) => (s.you ? s.floorView?.members[s.you.memberId]?.color : undefined)) ?? theme.color.crest;
   const actions = useRoomActions();
-  const historyUnavailable = useRoomView((s) => s.connection !== "open" || !!s.history?.pending);
-  const preview = usePreview() !== null;
-  const historyBlocked = historyUnavailable || preview;
-  const held = useRoomView((s) => s.buildHeldSince !== undefined);
+  const history = usePlayHistory();
   const sceneId = useRoomView((s) => s.sceneId);
   const color = st.color ?? memberColor;
 
@@ -344,7 +341,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
             id: "undo",
             priority: 1,
             control: (
-              <OptAct icon="undo" alone="always" title="Undo your last play or board change" shortcut="undo" disabled={preview || (!held && historyBlocked)} onClick={(e) => actions.undo({ control: "draw-undo", detail: e.detail })}>Undo</OptAct>
+              <OptAct icon="undo" alone="always" title="Undo your last play or board change" shortcut="undo" disabled={history.undo.off} onClick={(e) => actions.undo({ control: "draw-undo", detail: e.detail })}>Undo</OptAct>
             ),
           },
           { id: "clearMine", priority: 1, compact: true, control: clearMine },
@@ -492,8 +489,8 @@ function DrawOptions(props: { role: "dm" | "player" }) {
             </OptTurnOn>
           ),
         },
-        { id: "undo", priority: 2 + drop, control: <OptAct icon="undo" alone="always" title="Undo your last play or board change" shortcut="undo" disabled={preview || (!held && historyBlocked)} onClick={(e) => actions.undo({ control: "draw-undo", detail: e.detail })}>Undo</OptAct> },
-        { id: "redo", priority: 3 + drop, control: <OptAct icon="redo" alone="always" title="Redo" data-rvtt-action="redo" shortcut="redo" disabled={held || historyBlocked} onClick={(e) => actions.redo({ control: "draw-redo", detail: e.detail })}>Redo</OptAct> },
+        { id: "undo", priority: 2 + drop, control: <OptAct icon="undo" alone="always" title="Undo your last play or board change" shortcut="undo" disabled={history.undo.off} onClick={(e) => actions.undo({ control: "draw-undo", detail: e.detail })}>Undo</OptAct> },
+        { id: "redo", priority: 3 + drop, control: <OptAct icon="redo" alone="always" title="Redo" data-rvtt-action="redo" shortcut="redo" disabled={history.redo.off} onClick={(e) => actions.redo({ control: "draw-redo", detail: e.detail })}>Redo</OptAct> },
         props.role === "dm" && {
           id: "dmOnly",
           priority: 5 + drop,
