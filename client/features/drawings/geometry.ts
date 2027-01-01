@@ -1,6 +1,7 @@
 import type { Drawing, DrawingKind } from "#shared/model.ts";
 import { MAX_DRAWING_POINTS } from "#shared/protocol.ts";
 import { distToSegment } from "#shared/rules/geom.ts";
+import { compareText } from "#shared/order.ts";
 
 /**
  * Drawing geometry (design section 6, `Drawing`): simplifying freehand
@@ -285,10 +286,6 @@ export function drawingOrder(a: Pick<Drawing, "id" | "kind" | "style" | "points"
     compareText(a.text ?? "", b.text ?? "") ||
     compareText(a.id, b.id)
   );
-}
-
-function compareText(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /**

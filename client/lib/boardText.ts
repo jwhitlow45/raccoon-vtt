@@ -1,5 +1,6 @@
 import type { BoardSizes } from "./boardScale.ts";
 import { countText, labelSuffix, type NameTag } from "./labels.ts";
+import { compareById } from "#shared/order.ts";
 
 /**
  * Where each token's name and HP go on the board, and what gives way when
@@ -609,7 +610,7 @@ export function placeLabels(
       Number(b.alert) - Number(a.alert) ||
       Math.round(area(b.box) - area(a.box)) ||
       natural.get(a.id)! - natural.get(b.id)! ||
-      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+      compareById(a, b),
   );
   const placed: Box[] = [];
   const out = new Map<string, PlacedLabel>();

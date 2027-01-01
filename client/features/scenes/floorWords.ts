@@ -4,6 +4,7 @@ import { LIMITS } from "#shared/limits.ts";
 import { FLOOR_WORDS, floorsOf, onPlayersScene, startFloor, unhiddenPartyMember } from "#shared/rules/floors.ts";
 import { ownEntry } from "#shared/records.ts";
 import { LINK_WORDS } from "#shared/rules/floorLinks.ts";
+import { compareById } from "#shared/order.ts";
 
 /*
  * The words and rules of the Floors group and a floor's page
@@ -140,7 +141,7 @@ export function addRefusal(count: number, sceneName: string): string | null {
  */
 export function stairsBetweenRefusal(view: Pick<RoomState, "scenes" | "floorLinks">, order: readonly string[]): string | null {
   const at = new Map(order.map((id, i) => [id, i]));
-  const links = Object.values(view.floorLinks ?? {}).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const links = Object.values(view.floorLinks ?? {}).sort(compareById);
   for (const link of links) {
     // One end speaks for the pair.
     if (link.id > link.pair) continue;

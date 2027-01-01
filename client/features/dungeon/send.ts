@@ -3,6 +3,7 @@ import { CHUNK_CELLS, type BuildChunk, type JournalPage, type Light, type Pin, t
 import { stableStringify } from "#shared/project.ts";
 import { ASK_LOST, clientOpSchema, type ClientOp, type OpOf } from "#shared/protocol.ts";
 import { JOIN_CHANGED, joinChanged, WING_MOVED, wingClash, type WingClear } from "#shared/rules/wingClear.ts";
+import { compareText } from "#shared/order.ts";
 import type { OnAnswer, OpAnswer, OpRefusal, RoomActions, UnknownCause } from "../../state/types.ts";
 import type { RoomViewStore } from "../../state/view.ts";
 import { askOps, WING_ASKS } from "../builder/ask.ts";
@@ -150,7 +151,7 @@ function contentsOf(state: Contents, sceneId: string, idOf: IdOf, only: { chunks
     const at = `${c.cx},${c.cy}`;
     if (!only || only.chunks.has(at)) chunks.push([at, chunkContents(c)]);
   }
-  chunks.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  chunks.sort(([a], [b]) => compareText(a, b));
   const on = <T extends { sceneId: string }>(r: Of<T> | undefined): T[] =>
     Object.entries(r ?? {}).flatMap(([id, x]) => (x?.sceneId === sceneId && (!only || only.made(id)) ? [x] : []));
   const named = (rig: TrapRig | undefined): TrapRig | undefined =>

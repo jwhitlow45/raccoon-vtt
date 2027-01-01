@@ -3,6 +3,7 @@ import { LIMITS } from "#shared/limits.ts";
 import { CHUNK_CELLS, FREE_WALL_ID_LENGTH, FREE_WALL_LATTICE, type AutoWalls, type BuildChunk, type WallFeature } from "#shared/model.ts";
 import { MAX_SCENE_CELLS, type FreeWallInput } from "#shared/protocol.ts";
 import { countChunksSplit } from "#shared/rules/walls.ts";
+import { compareText } from "#shared/order.ts";
 import { count, GRID_SNAP_SQUARES, MERGE_SQUARES, SIMPLIFY_STEPS, WELD_SQUARES } from "./limits.ts";
 import { placeLights, type LightPlan, type SightSegment } from "./lights.ts";
 import { doorsOf } from "./outlines.ts";
@@ -254,7 +255,7 @@ export function convertUvtt(map: UvttMap, options: ImportOptions, deps: { newWal
     used.add(id);
     return { id, a: w.a, b: w.b, f: w.f };
   });
-  const edges: EdgePut[] = [...walls.edges].map(([key, feature]) => ({ key, feature })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const edges: EdgePut[] = [...walls.edges].map(([key, feature]) => ({ key, feature })).sort((a, b) => compareText(a.key, b.key));
 
   // The limits step counts every grid edge the import stores, a portal along a grid line making one per cell. Checked before sending, as the caps below are.
   if (edges.length > LIMITS.drawnEdgesPerScene) {

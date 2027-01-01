@@ -10,6 +10,7 @@ import { cornerAt, hexAt, hexCenter, hexCorners, hexInScene, hexKey, hexNeighbor
 import { seenFogBits } from "#shared/rules/vision.ts";
 import { deriveWalls, floodHexRoom, indexBuild, sceneChunks } from "#shared/rules/walls.ts";
 import { eachTokenCell, wingBoard, type JoinExpect } from "#shared/rules/wingClear.ts";
+import { compareText } from "#shared/order.ts";
 import type { WingBase } from "../dungeon/plan.ts";
 import { distance, TAP_SLOP_PX } from "../../lib/gestures.ts";
 import type { ToolContext, ToolPointer, ToolPointerHandlers } from "../tools.ts";
@@ -803,7 +804,7 @@ export function fnv(text: string): string {
 function own<T extends { sceneId?: string }>(all: Readonly<Record<string, T | undefined>> | undefined, sceneId: string): [string, T][] {
   return Object.entries(all ?? {})
     .filter((e): e is [string, T] => e[1] !== undefined && e[1].sceneId === sceneId)
-    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    .sort((a, b) => compareText(a[0], b[0]));
 }
 
 /**

@@ -14,6 +14,7 @@ import type { DiceView } from "../creature.ts";
 import { askOp, targetKey } from "../../rolls/logic.ts";
 import { renamed } from "../../../state/ids.ts";
 import type { SaveOutcomeFields, SavePageAskFields, SavePageCloseFields } from "#shared/saveOutcomeContract.ts";
+import { compareText } from "#shared/order.ts";
 import { settleAskAgain } from "./reroll.ts";
 import { asSave, cutLabel, testLabel, withExtra } from "../options.ts";
 import type { PanelRoll } from "../useDicePanel.ts";
@@ -67,7 +68,7 @@ export type Source =
 export function byCreature<T>(of: (item: T) => { tokenId?: string; characterId?: string }): (a: T, b: T) => number {
   return (a, b) => {
     const [x, y] = [targetKey(of(a)), targetKey(of(b))];
-    return x < y ? -1 : x > y ? 1 : 0;
+    return compareText(x, y);
   };
 }
 

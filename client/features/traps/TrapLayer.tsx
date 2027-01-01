@@ -6,6 +6,7 @@ import type { AreaTemplateInput } from "#shared/rules/aoe.ts";
 import { isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import type { HexGrid } from "#shared/rules/hex.ts";
 import { rectHexes } from "#shared/rules/traps.ts";
+import { compareById } from "#shared/order.ts";
 import { cutName, MIN_CUT_LETTERS, type Box } from "../../lib/boardText.ts";
 import { measurePill } from "../../canvas/measureText.ts";
 import { drawnAt, footprint, hexOutline } from "../../lib/scene.ts";
@@ -76,7 +77,7 @@ export const TrapLayer = memo(function TrapLayer(props: LayerProps) {
     () =>
       Object.values(traps)
         .filter((t) => t.sceneId === props.scene.id)
-        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+        .sort(compareById),
     [traps, props.scene.id],
   );
   const open = dm && tool === "trap" && paneId ? traps[paneId] : undefined;
@@ -268,7 +269,7 @@ export function trapNameMarkers(g: Grid, sceneId: string, traps: Readonly<Record
   const badges = trapBadgeBoxes(g, sceneId, traps, chunks, scale, dm);
   return Object.values(traps)
     .filter((t) => t.sceneId === sceneId)
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .sort(compareById)
     .flatMap((t) => trapNamePill(g, t, chunks, scale, boardPx, dm, ends, view, badges, bodies) ?? []);
 }
 
@@ -286,7 +287,7 @@ export function isoTrapNameMarkers(g: Grid, sceneId: string, traps: Readonly<Rec
 export function linkFrames(g: Grid, sceneId: string, links: Readonly<Record<string, Pick<FloorLink, "id" | "sceneId" | "rect">>>): Outline[] {
   return Object.values(links)
     .filter((l) => l.sceneId === sceneId)
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .sort(compareById)
     .map((l) => outlineOf(g, l.rect));
 }
 
@@ -294,7 +295,7 @@ export function linkFrames(g: Grid, sceneId: string, links: Readonly<Record<stri
 export function trapSquares(g: Grid, sceneId: string, traps: Readonly<Record<string, Trap>>): Outline[] {
   return Object.values(traps)
     .filter((t) => t.sceneId === sceneId)
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .sort(compareById)
     .flatMap((t) => ("cells" in t.zone ? t.zone.cells.map((r) => outlineOf(g, r)) : []));
 }
 
@@ -449,7 +450,7 @@ export function isoTrapNames(g: Grid, sceneId: string, traps: Readonly<Record<st
   const allowed = (p: PillSpec) => pillStands(iso.fog, { ...p, scale, boardPx: iso.boardPx });
   const list = Object.values(traps)
     .filter((t) => t.sceneId === sceneId)
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort(compareById);
   const shape = (o: Outline) => {
     const corners = cornersOf(o);
     return { corners, box: outlineBox(corners, iso) };
@@ -505,7 +506,7 @@ function standingBadge(g: Grid, trap: Trap, chunks: Readonly<Record<string, Buil
 export function isoTrapBadges(g: Grid, sceneId: string, traps: Readonly<Record<string, Trap>>, chunks: Readonly<Record<string, BuildChunk>>, scale: number, dm: boolean, iso: IsoGround): Box[] {
   return Object.values(traps)
     .filter((t) => t.sceneId === sceneId)
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .sort(compareById)
     .flatMap((t) => standingBadge(g, t, chunks, scale, dm, iso) ?? []);
 }
 

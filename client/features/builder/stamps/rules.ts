@@ -3,6 +3,7 @@ import type { StampInput } from "#shared/protocol.ts";
 import type { StarterStamp, StarterWork } from "#shared/starter.ts";
 import { STARTER_STAMPS } from "#shared/starterStamps.ts";
 import { STAMP_ART, type ShippedStamp } from "#shared/stamps.ts";
+import { compareById } from "#shared/order.ts";
 
 /**
  * The rules of the builder's Stamp mode (docs/design/design-v1-maps-vision.md
@@ -92,7 +93,7 @@ export function toWorld(pose: StampPose, l: Point): Point {
 
 /** Which of two stamps draws on top: the higher z, and between equal z the later id, as the board draws them. */
 export function drawOrder(a: Pick<Stamp, "z" | "id">, b: Pick<Stamp, "z" | "id">): number {
-  return a.z - b.z || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return a.z - b.z || compareById(a, b);
 }
 
 /** A scene's stamps, bottom first, as the board draws them. */

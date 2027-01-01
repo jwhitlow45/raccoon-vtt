@@ -3,6 +3,7 @@ import type { Token } from "#shared/model.ts";
 import { carriedGroup, carriedIndex, fullRect, holderOf, publicMembers, type SeenByAll } from "#shared/rules/attach.ts";
 import { footprintSize, type PlacedToken } from "#shared/rules/footprint.ts";
 import type { Grid } from "#shared/rules/grid.ts";
+import { compareById } from "#shared/order.ts";
 import { displayName, drawnAt } from "../../lib/scene.ts";
 import { linkTag } from "./tags.ts";
 import type { Labels } from "../../lib/labels.ts";
@@ -172,7 +173,7 @@ export function tokenDrawOrder(a: Pick<Token, "id" | "layer" | "size" | "w" | "h
     const { w, h } = footprintSize(t as PlacedToken);
     return w * h;
   };
-  return area(b) - area(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return area(b) - area(a) || compareById(a, b);
 }
 
 /**

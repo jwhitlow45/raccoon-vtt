@@ -1,5 +1,6 @@
 import type { SearchEntry, SearchKind } from "./entry.ts";
 import { SMALL_WORDS, SYNONYMS } from "./words.ts";
+import { compareById } from "#shared/order.ts";
 
 /**
  * The room search's matcher and ranking (docs/design/design-v1-qol.md 5,
@@ -312,7 +313,7 @@ function byRank(a: Hit, b: Hit): number {
     x.title.length - y.title.length ||
     titles.compare(x.title, y.title) ||
     titles.compare(x.where, y.where) ||
-    (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)
+    compareById(x, y)
   );
 }
 

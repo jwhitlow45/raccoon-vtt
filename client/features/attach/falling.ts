@@ -1,6 +1,7 @@
 import type { Effect, RoomState, Token } from "#shared/model.ts";
 import { holderOf } from "#shared/rules/attach.ts";
 import { actorOfToken } from "#shared/players.ts";
+import { compareText } from "#shared/order.ts";
 import { displayName } from "../../lib/scene.ts";
 import { askTarget, type AskFrom } from "../rolls/logic.ts";
 import { labelsFor, type Labels } from "../../lib/labels.ts";
@@ -51,7 +52,7 @@ export function fallRisks(before: View, after: View): FallRisk[] {
     if (!mount || before.tokens[rider.id]?.attached?.to !== mount.id) continue;
     if (landedOn(before, after, rider.id) || landedOn(before, after, mount.id)) out.push({ riderId: rider.id, mountId: mount.id });
   }
-  return out.sort((a, b) => (a.riderId < b.riderId ? -1 : a.riderId > b.riderId ? 1 : 0));
+  return out.sort((a, b) => compareText(a.riderId, b.riderId));
 }
 
 export function fallText(rider: Token, mount: Token, labels: Labels): string {

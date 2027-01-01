@@ -23,6 +23,7 @@ import { THEME_SPECS } from "./themes.ts";
 import { propsFor, stampSize } from "./props.ts";
 import { FIRE_STATUE, HIDDEN_PIT, hexTrapSpots, pickTraps, POISONED_NEEDLE, SPIKED_PIT, presetKind, spotsApart, STATUE_STAMP, statueReaches, statueStamp, trapAt, trapSpots, type PickedTraps, type Spot } from "./trapSpots.ts";
 import { wallChunk } from "#shared/keys.ts";
+import { compareText } from "#shared/order.ts";
 import { wingSetup, type WingProblem, type WingSetup } from "./wing.ts";
 
 /*
@@ -1076,7 +1077,7 @@ export function planDungeon(input: DungeonSettings, seed: Seed, context: PlanCon
     return [...by.entries()].sort((a, b) => order(a[0], b[0])).map(([v, cells]) => ({ v, cells: cells.sort((a, b) => a - b).map(key) }));
   };
   const paint: Partial<Record<TerrainId, string[]>> = {};
-  for (const { v, cells } of grouped(terrain, (a, b) => (a < b ? -1 : a > b ? 1 : 0))) paint[v] = cells;
+  for (const { v, cells } of grouped(terrain, compareText)) paint[v] = cells;
   const DIR_ORDER = "nesw012345";
   const xy = (k: number): [number, number] => [k % W, Math.floor(k / W)];
   const plan: DungeonPlan = {

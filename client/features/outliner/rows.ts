@@ -8,6 +8,7 @@ import type { Grid } from "#shared/rules/grid.ts";
 import { groundSeen, wallSpans } from "#shared/rules/held.ts";
 import { labelBox } from "#shared/rules/labels.ts";
 import { capitalized } from "#shared/text.ts";
+import { compareText } from "#shared/order.ts";
 import { openlySeen } from "../../canvas/firstSight.ts";
 import type { Rect } from "../../lib/camera.ts";
 import { edgeWords, positionWords } from "../../lib/cellWords.ts";
@@ -172,7 +173,7 @@ export function playerRows(view: RoomState, sceneId: string, labels: Labels): Ou
     const detail = tokenDetail(known !== undefined ? `Companion of ${known}` : (KIND_WORD[t.kind] ?? ""), view, sceneId, t);
     rows.push({ key: `token:${t.id}`, group: "tokens", kind: "token", id: t.id, name, label: labelOf(labels, t), detail, mark: null, rect: rectOf(t.x, t.y, t.x + fp.w, t.y + fp.h), search: `${name} ${detail}`.toLowerCase() });
   }
-  return rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  return rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }) || compareText(a.key, b.key));
 }
 
 /** The box a row stands for, in cells, or null where the room has the thing no longer. */
@@ -343,7 +344,7 @@ export function outlineRows(view: RoomState, sceneId: string, labels: Labels, wh
       // Other floors read floor by floor, lowest first.
       (a.floorRank ?? 0) - (b.floorRank ?? 0) ||
       a.name.localeCompare(b.name, undefined, { numeric: true }) ||
-      (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+      compareText(a.key, b.key),
   );
 }
 

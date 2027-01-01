@@ -27,6 +27,7 @@ import { cutText } from "#shared/storable.ts";
 import { lineNumber } from "#shared/logRings.ts";
 import { signed } from "#shared/statBlock.ts";
 import { capitalized } from "#shared/text.ts";
+import { compareText } from "#shared/order.ts";
 
 /**
  * The rules of the Dice panel's roll options (docs/design/design-v1-roll-options.md
@@ -230,7 +231,7 @@ export function routeOf(input: { state: Pick<RoomState, "tokens" | "rolls">; cre
   const { state, test } = input;
   if (test.kind === "save" || test.kind === "check") {
     const me = creatureKey(state, input.creature);
-    const requests = Object.values(state.rolls).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+    const requests = Object.values(state.rolls).sort((a, b) => compareText(b.at, a.at));
     for (const request of requests) {
       const target = request.targets.find((t) => creatureKey(state, t) === me);
       if (!target || target.total !== undefined || target.result !== undefined) continue;

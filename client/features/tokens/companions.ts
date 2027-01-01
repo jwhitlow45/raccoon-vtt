@@ -6,6 +6,7 @@ import { sceneGrid } from "#shared/rules/grid.ts";
 import { rowCharacter } from "#shared/rules/initiative.ts";
 import { fitLine, type StatBlockMonster } from "#shared/srd/monsters.ts";
 import { capitalized } from "#shared/text.ts";
+import { compareById } from "#shared/order.ts";
 import type { BlockLink } from "../monsters/statBlockLink.ts";
 import { footprint } from "../../lib/scene.ts";
 import type { FightRows } from "../../state/store.ts";
@@ -265,7 +266,7 @@ export function characterTokensOn(view: Pick<RoomState, "tokens">, characterId: 
   const chosen = new Set(selected);
   return Object.values(view.tokens)
     .filter((t): t is Token => !!t && t.sceneId === sceneId && "ref" in t.actor && t.actor.ref === characterId)
-    .sort((a, b) => Number(chosen.has(b.id)) - Number(chosen.has(a.id)) || a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort((a, b) => Number(chosen.has(b.id)) - Number(chosen.has(a.id)) || a.y - b.y || a.x - b.x || compareById(a, b));
 }
 
 export type Placement = { ok: true; sceneId: string; x: number; y: number; elevation: number } | { ok: false; reason: string };

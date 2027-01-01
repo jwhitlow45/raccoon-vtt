@@ -10,6 +10,7 @@ import { hexOutline, mapWorldRect } from "../../lib/scene.ts";
 import { scopeSlot } from "../../state/scope.ts";
 import type { AssetSource } from "../../state/view.ts";
 import { isAssetImage } from "#shared/imageRef.ts";
+import { compareById } from "#shared/order.ts";
 import type { HoleSpec } from "./holes.ts";
 
 /*
@@ -48,7 +49,7 @@ export function farTokensIn(view: Pick<RoomState, "scenes" | "tokens">, farId: S
   const meets = (t: Token) => (isHex(g) ? occupiedHexes(g, t).some((h) => held.has(hexKey(h))) : rectsOverlap(footprintRect(g, t), rect));
   return Object.values(view.tokens)
     .filter((t): t is Token => t !== undefined && t.sceneId === farId && meets(t))
-    .sort((a, b) => a.elevation - b.elevation || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort((a, b) => a.elevation - b.elevation || compareById(a, b));
 }
 
 /**

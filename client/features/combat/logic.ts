@@ -7,6 +7,7 @@ import { actsOnCharacterTurn } from "#shared/reducer/companions.ts";
 import { damageTypeName, type DamageType } from "#shared/rules/damage.ts";
 import { lineNumber } from "#shared/logRings.ts";
 import { counted, listWords } from "#shared/text.ts";
+import { compareText } from "#shared/order.ts";
 import { marksTime } from "../attach/tags.ts";
 import { turnMoverId } from "../attach/turns.ts";
 import { entryName, ownsEntry, playerOwnedEntry, type AnswerView } from "../encounter/logic.ts";
@@ -201,7 +202,7 @@ export function turnParticipants(view: View & AnswerView, labels: Labels): Parti
     const holder = `t:${token.id}`;
     if (record && !seen.has(holder)) others.push({ target: { tokenId: token.id }, holder, name: entryName(view, { tokenId: token.id }, labels), record, landing: false });
   }
-  others.sort((a, b) => (a.holder < b.holder ? -1 : a.holder > b.holder ? 1 : 0));
+  others.sort((a, b) => compareText(a.holder, b.holder));
   return [...out, ...others];
 }
 

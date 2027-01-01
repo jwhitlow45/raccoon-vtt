@@ -3,6 +3,7 @@ import { linkDir, linksOn, spaceOn } from "#shared/rules/floorLinks.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { footprintGround } from "#shared/rules/heights.ts";
 import { ownEntry } from "#shared/records.ts";
+import { compareById } from "#shared/order.ts";
 import type { FloorFollow } from "../../state/types.ts";
 import { ownsEntry } from "../encounter/logic.ts";
 import { characterOf, ownsToken } from "../tokens/access.ts";
@@ -47,7 +48,7 @@ function creature(token: Token): boolean {
 function byPlace(held: readonly Scene[], shown: SceneId | null): (a: Token, b: Token) => number {
   const level = new Map(held.map((s, i) => [s.id, s.id === shown ? -1 : i]));
   const kind = (t: Token) => (t.kind === "pc" ? 0 : 1);
-  return (a, b) => (level.get(a.sceneId) ?? 99) - (level.get(b.sceneId) ?? 99) || kind(a) - kind(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return (a, b) => (level.get(a.sceneId) ?? 99) - (level.get(b.sceneId) ?? 99) || kind(a) - kind(b) || compareById(a, b);
 }
 
 /**

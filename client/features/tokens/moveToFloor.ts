@@ -10,6 +10,7 @@ import { linkDir, linksOn, spaceOn } from "#shared/rules/floorLinks.ts";
 import { planMove, type Pose } from "#shared/rules/moveLeg.ts";
 import { ownEntry } from "#shared/records.ts";
 import { listWords } from "#shared/text.ts";
+import { compareById } from "#shared/order.ts";
 import { displayName } from "../../lib/scene.ts";
 import type { RoomActions } from "../../state/types.ts";
 import type { Labels } from "../../lib/labels.ts";
@@ -42,7 +43,7 @@ export function movedTokens(view: Pick<RoomState, "tokens">, named: readonly Tok
       }
     }
   }
-  return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return out.sort(compareById);
 }
 
 /**

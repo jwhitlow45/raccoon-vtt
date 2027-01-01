@@ -1,5 +1,6 @@
 import type { Token } from "#shared/model.ts";
 import type { Grid } from "#shared/rules/grid.ts";
+import { compareText } from "#shared/order.ts";
 import { atDragSpot, footprint, frameAim, snapPosition } from "../../lib/scene.ts";
 
 /**
@@ -69,7 +70,7 @@ export function frameSpots<T extends Placed & Pick<Token, "nudge">>(
 
 export function spotsKey(spots: ReadonlyMap<string, Spot>): string {
   return [...spots]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .sort(([a], [b]) => compareText(a, b))
     .map(([id, s]) => `${id}:${s.x},${s.y}${s.squeeze === undefined ? "" : s.squeeze ? ",s" : ",u"}`)
     .join(";");
 }

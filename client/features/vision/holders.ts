@@ -5,6 +5,7 @@ import { partyMarked, playersToken } from "#shared/players.ts";
 import { holderOf } from "#shared/rules/attach.ts";
 import { HOLDERS_FULL } from "#shared/reducer/map.ts";
 import { listWords } from "#shared/text.ts";
+import { compareText } from "#shared/order.ts";
 import { displayName } from "../../lib/scene.ts";
 import type { Labels } from "../../lib/labels.ts";
 import { SHARED_EYES } from "./settings.ts";
@@ -29,7 +30,7 @@ export function holderRows(view: Pick<RoomState, "members" | "holders">, sceneId
     const entry = entries.find((e) => e.memberId === m.id);
     rows.push({ memberId: m.id, name: m.name, on: entry?.on === true, listed: entry !== undefined });
   }
-  return rows.sort((a, b) => a.name.localeCompare(b.name) || (a.memberId < b.memberId ? -1 : a.memberId > b.memberId ? 1 : 0));
+  return rows.sort((a, b) => a.name.localeCompare(b.name) || compareText(a.memberId, b.memberId));
 }
 
 /**

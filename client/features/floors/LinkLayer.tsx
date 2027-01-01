@@ -4,6 +4,7 @@ import { Circle, Group, Path, Shape } from "react-konva";
 import type { BuildChunk, FloorLink, Scene, Trap } from "#shared/model.ts";
 import { linkDir } from "#shared/rules/floorLinks.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
+import { compareById } from "#shared/order.ts";
 import { useStore } from "zustand";
 import { boardPillsSlot, useBoardPx, usePublishPills, useRestView, type PillSpec } from "../../canvas/boardView.ts";
 import { useScoped } from "../../state/scope.ts";
@@ -75,7 +76,7 @@ export const LinkLayer = memo(function LinkLayer(props: LayerProps) {
     () =>
       Object.values(links)
         .filter((l) => l.sceneId === props.scene.id)
-        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+        .sort(compareById),
     [links, props.scene.id],
   );
   const far = useMemo(() => new Set(notReached.split(" ")), [notReached]);

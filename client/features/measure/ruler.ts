@@ -5,6 +5,7 @@ import { footprintRect, hexAnchor, occupiedHexes, type FootprintToken } from "#s
 import type { Rect } from "#shared/rules/geom.ts";
 import { isHex, type Grid } from "#shared/rules/grid.ts";
 import { HEX_R, hexAt, hexCenter, type Hex, type HexGrid } from "#shared/rules/hex.ts";
+import { compareById } from "#shared/order.ts";
 
 /**
  * Ruler math and the ruler's gesture rules (design section 9.2), kept free of
@@ -368,7 +369,7 @@ export function keepPlan(
 
 /** Kept rulers by their first stop, top to bottom, then left to right, then by id. */
 export function keptRulerOrder(a: Pick<Drawing, "id" | "points">, b: Pick<Drawing, "id" | "points">): number {
-  return (a.points[1] ?? 0) - (b.points[1] ?? 0) || (a.points[0] ?? 0) - (b.points[0] ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return (a.points[1] ?? 0) - (b.points[1] ?? 0) || (a.points[0] ?? 0) - (b.points[0] ?? 0) || compareById(a, b);
 }
 
 /** A kept ruler's stops, measured and drawn the same way as a live ruler's. One kept before stops stood on the ground has no `z`, and reads at 0 as it did. */

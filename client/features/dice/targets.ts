@@ -7,6 +7,7 @@ import { sceneGrid } from "#shared/rules/grid.ts";
 import { hpLess } from "#shared/rules/hp.ts";
 import { listWords } from "#shared/text.ts";
 import { actorOfToken } from "#shared/players.ts";
+import { compareById, compareText } from "#shared/order.ts";
 import { displayName } from "../../lib/scene.ts";
 import { tokenAccess } from "../tokens/access.ts";
 import { damageSummary } from "./damageSummaryLines.ts";
@@ -48,11 +49,6 @@ function enemiesOf(disposition: Token["disposition"]): Token["disposition"] | nu
   return disposition === "hostile" ? "ally" : disposition === "ally" ? "hostile" : null;
 }
 
-/** By code point, so every device sorts the same names alike whatever its language. */
-function byText(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
 /** What the chips of a roll are read from: the room as this viewer holds it, the scene this device shows, the roll's creature and the selection. */
 export type ApplyInput = { labels: Labels; view: ApplyView; you: ApplyYou; sceneId: string | null; origin: RollOrigin; selected: readonly string[] };
 
@@ -65,7 +61,7 @@ function rollOnScene(input: ApplyInput) {
   const rollToken = input.origin.tokenId !== undefined ? view.tokens[input.origin.tokenId] : undefined;
   const characterId = input.origin.characterId ?? (rollToken && "ref" in rollToken.actor ? rollToken.actor.ref : undefined);
   const roller = rollToken ? hpHolder(rollToken) : characterId !== undefined ? keys.character(characterId) : null;
-  const origins = (rollToken?.sceneId === scene.id ? [rollToken] : characterId !== undefined ? here.filter((t) => "ref" in t.actor && t.actor.ref === characterId) : []).sort((a, b) => byText(a.id, b.id));
+  const origins = (rollToken?.sceneId === scene.id ? [rollToken] : characterId !== undefined ? here.filter((t) => "ref" in t.actor && t.actor.ref === characterId) : []).sort(compareById);
   return { scene, here, roller, origins };
 }
 
@@ -112,11 +108,11 @@ export function applyTargets(input: ApplyInput & { leave?: ReadonlySet<string>; 
     const ft = Math.min(...origins.map((o) => distanceFt(grid, o, t, settings)));
     const holder = hpHolder(t);
     const was = nearest.get(holder);
-    if (!was || ft < was.ft || (ft === was.ft && byText(t.id, was.token.id) < 0)) nearest.set(holder, { token: t, ft });
+    if (!was || ft < was.ft || (ft === was.ft && compareText(t.id, was.token.id) < 0)) nearest.set(holder, { token: t, ft });
   }
   const group = (t: Token) => (enemy !== null && t.disposition === enemy ? 0 : 1);
   return [...nearest.values()]
-    .sort((a, b) => group(a.token) - group(b.token) || a.ft - b.ft || byText(displayName(a.token, input.labels), displayName(b.token, input.labels)) || byText(a.token.id, b.token.id))
+    .sort((a, b) => group(a.token) - group(b.token) || a.ft - b.ft || compareText(displayName(a.token, input.labels), displayName(b.token, input.labels)) || compareById(a.token, b.token))
     .slice(0, cap)
     .map((c) => targetAt(c.token, input.labels));
 }
@@ -131,7 +127,7 @@ export type KeptChips = ReadonlySet<string>;
 function keptToken(input: ApplyInput, holder: string): Token | null {
   const on = rollOnScene(input);
   if (!on) return null;
-  return on.here.filter((t) => hpHolder(t) === holder && (on.origins.length > 0 || input.selected.includes(t.id))).sort((a, b) => byText(a.id, b.id))[0] ?? null;
+  return on.here.filter((t) => hpHolder(t) === holder && (on.origins.length > 0 || input.selected.includes(t.id))).sort(compareById)[0] ?? null;
 }
 
 /**

@@ -5,6 +5,7 @@ import { usePressGuard } from "../../../components/rowsInPlace.ts";
 import { theme } from "../../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../../state/view.ts";
 import type { Playing } from "#shared/sound.ts";
+import { compareText } from "#shared/order.ts";
 import { comingNext } from "../music/dragOrder.ts";
 import { NowFull, type FadeControl } from "../music/NowFull.tsx";
 import { useSoundToStop, useWakeAt } from "../panel/controls.tsx";
@@ -78,7 +79,7 @@ function NextLine() {
 export function backgroundRows(playing: Pick<Playing, "loops"> | null, sounds: Sounds): { id: string; name: string }[] {
   if (!playing) return [];
   return Object.entries(playing.loops)
-    .sort(([a, x], [b, y]) => x.at - y.at || (a < b ? -1 : a > b ? 1 : 0))
+    .sort(([a, x], [b, y]) => x.at - y.at || compareText(a, b))
     .map(([id, loop]) => ({ id, name: nameOf(sounds[loop.soundId]) }));
 }
 

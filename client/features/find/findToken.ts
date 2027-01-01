@@ -6,6 +6,7 @@ import { clearMiddle, readableCell, ruleZ, type Target } from "../../canvas/clea
 import { liftIn, tokenBase, type BoardPick } from "../../canvas/boardPick.ts";
 import type { FootprintToken } from "#shared/rules/footprint.ts";
 import { sameScene } from "#shared/rules/floors.ts";
+import { compareById } from "#shared/order.ts";
 import type { RoomView } from "../../state/types.ts";
 import { ownsToken } from "../tokens/access.ts";
 
@@ -25,7 +26,7 @@ const KIND_ORDER: Record<Token["kind"], number> = { pc: 0, npc: 1, monster: 1, o
 
 /** Player characters first, then other creatures, then objects, each by id. */
 export function byFindOrder(a: Pick<Token, "id" | "kind">, b: Pick<Token, "id" | "kind">): number {
-  return KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || compareById(a, b);
 }
 
 /**
