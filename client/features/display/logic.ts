@@ -1,6 +1,7 @@
 import type { RoomState, Scene, Token } from "#shared/model.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
-import { fitRect, wholeView, type Camera, type Rect, type Size } from "../../lib/camera.ts";
+import { clearMap } from "../../canvas/clearMap.ts";
+import { fitRect, NO_INSETS, wholeView, type Camera, type Insets, type Rect, type Size } from "../../lib/camera.ts";
 import { drawnHeights, isometric, K, TOP_DOWN, toView, toWorld, viewBox, type DrawnHeights, type Turn, type View, type ViewBox, type ViewPoint } from "../../lib/view.ts";
 import { fitTarget } from "../../lib/fitTarget.ts";
 import type { FogMask } from "../../lib/fogTiles.ts";
@@ -84,16 +85,27 @@ export function showsWhole(view: ViewRect, bounds: { w: number; h: number }): bo
  * top raised by the highest ground it has seen inside (`seen`, 4.2). That
  * box holds far more than the DM sees, since a screen in one view is a
  * diamond in another, so it is held on the scene (`bounds`): the DM's whole
- * map is then the whole map here.
+ * map is then the whole map here. `clear` is the part of the screen that
+ * nothing covers (clearUnder).
  */
-export function followCamera(viewport: Size, view: ViewRect, shown: View = TOP_DOWN, seen: DrawnHeights | null = null, bounds: { w: number; h: number } | null = null): Camera {
+export function followCamera(viewport: Size, view: ViewRect, shown: View = TOP_DOWN, seen: DrawnHeights | null = null, bounds: { w: number; h: number } | null = null, clear: Insets = NO_INSETS): Camera {
   if (view.iso && shown.kind === "isometric" && shown.turn === view.iso.turn) {
     const mid = toView(shown, { x: view.x, y: view.y });
-    return fitRect(viewport, { x: mid.x - view.iso.vw / 2, y: mid.y - view.iso.vh / 2, width: view.iso.vw, height: view.iso.vh } as ViewBox, 0);
+    return fitRect(viewport, { x: mid.x - view.iso.vw / 2, y: mid.y - view.iso.vh / 2, width: view.iso.vw, height: view.iso.vh } as ViewBox, 0, clear);
   }
   const box = followGround(view, seen);
   const ground = bounds && (view.iso || shown.kind === "isometric") ? heldOn(box, bounds) : box;
-  return fitRect(viewport, viewBox(shown, ground, shown.kind === "isometric" && seen ? highestIn(seen, ground) : 0), 0);
+  return fitRect(viewport, viewBox(shown, ground, shown.kind === "isometric" && seen ? highestIn(seen, ground) : 0), 0, clear);
+}
+
+/**
+ * The map under the turn and the date, which end `head` px from its top, at
+ * the display's text size. A screen too low to show a few squares under
+ * them gives the map its whole height (canvas/clearMap.ts).
+ */
+export function clearUnder(viewport: Size, head: number, size: number): Insets {
+  const clear = clearMap(viewport, NO_INSETS, [{ box: { left: 0, top: 0, width: viewport.width, height: head }, edge: "top" }], size);
+  return clear === "wait" ? NO_INSETS : clear;
 }
 
 /**

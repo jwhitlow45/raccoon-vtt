@@ -314,6 +314,13 @@ describe("the round and whose turn it is, over the map", () => {
     }
   });
 
+  test("go out of sight under a handout and keep their place", async () => {
+    const at = await tv({ acting: "e1", handout: handoutOf("h1", "The old map") });
+    assert.equal(status(at)!.parentElement!.style["visibility"], "hidden");
+    await at.end();
+    assert.equal(status(await tv({ acting: "e1" }))!.parentElement!.style["visibility"] ?? "", "");
+  });
+
   test("say another creature's turn for one the table can't see, and nothing with no fight", async () => {
     assert.equal(status(await tv({ acting: "hidden" }))?.textContent, "Round 2, Another creature's turn");
     assert.equal(status(await tv()), undefined);

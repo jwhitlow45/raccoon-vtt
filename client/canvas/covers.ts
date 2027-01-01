@@ -22,14 +22,16 @@ export type Drawn = Pick<DOMRect, "left" | "top" | "width" | "height">;
  * - `cards`: the boxes of the alerts column's cards (columnCards), or none
  *   while it is folded or hidden.
  * - `footCard`: a player's roll card standing at a narrow screen's foot.
+ * - `head`: a table display's round, turn and date, over the map's top.
  */
 export const coversSlot = scopeSlot(() => ({
   cards: null as (() => readonly Drawn[]) | null,
   footCard: null as (() => Drawn | null) | null,
+  head: null as (() => Drawn) | null,
 }));
 
 /** Leaves a reader in the slot, and takes it out again only while it is still the one there. */
-export function leaveReader<K extends "cards" | "footCard">(slot: ReturnType<typeof coversSlot.create>, key: K, read: NonNullable<ReturnType<typeof coversSlot.create>[K]>): () => void {
+export function leaveReader<K extends "cards" | "footCard" | "head">(slot: ReturnType<typeof coversSlot.create>, key: K, read: NonNullable<ReturnType<typeof coversSlot.create>[K]>): () => void {
   slot[key] = read as (typeof slot)[K];
   return () => {
     if (slot[key] === read) slot[key] = null;
@@ -55,7 +57,7 @@ function openSheet(map: HTMLElement): { sheet: Drawn; row: Drawn[] } | null {
 
 /**
  * The covers over a map, in the canvas's px and in the order clearMap
- * counts them: a panel's open sheet, the token's name and the alerts'
+ * counts them: a table display's turn and date, a panel's open sheet, the token's name and the alerts'
  * button in the row that rides on it, a player's roll card at the foot, the
  * token window or strip, then the alerts column's cards.
  */
@@ -65,7 +67,9 @@ export function coversOver(map: HTMLElement | null, readers: ReturnType<typeof c
   const at = (d: Drawn): Box => ({ left: d.left - canvas.left, top: d.top - canvas.top, width: d.width, height: d.height });
   const open = openSheet(map);
   const card = readers.footCard?.() ?? null;
+  const head = readers.head?.() ?? null;
   return [
+    ...(head && head.height > 0 ? [{ box: at(head), edge: "top" as const }] : []),
     ...(open ? [sheetCover(canvas.width, at(open.sheet)), ...open.row.filter((r) => r.width > 0 && r.height > 0).map((r) => ({ box: at(r), edge: null }))] : []),
     ...(card && card.height > 0 ? [{ box: at(card), edge: "bottom" as const }] : []),
     ...(bar ? [bar] : []),

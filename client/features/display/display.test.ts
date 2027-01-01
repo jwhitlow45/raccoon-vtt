@@ -17,6 +17,7 @@ import {
   barFirstFocus,
   barFocusAfter,
   barMove,
+  clearUnder,
   codeFromHash,
   containRect,
   displayPress,
@@ -125,6 +126,29 @@ describe("the display's camera", () => {
     assert.equal(refitAt({ target: b, applied: a, appliedAt: 0, now: 5_000 }), 5_000, "long enough ago: at once");
     assert.equal(refitAt({ target: b, applied: a, appliedAt: 4_000, now: 4_500 }), 4_000 + REFIT_MS, "else when 2 s have passed");
     assert.equal(refitAt({ target: a, applied: null, appliedAt: 0, now: 10 }), 10, "the first fit is at once");
+  });
+});
+
+describe("the map under the turn and the date", () => {
+  const TV = { width: 1920, height: 1080 };
+
+  test("Follow the DM fits the DM's area under them, in either view", () => {
+    const clear = clearUnder(TV, 83, 1.5);
+    assert.deepEqual(clear, { top: 83, right: 0, bottom: 0, left: 0 });
+    const topOf = (cam: { y: number; scale: number }, y: number) => cam.y + y * cam.scale;
+    const area = { x: 20, y: 15, w: 9, h: 19.5 };
+    const flat = followCamera(TV, area, TOP_DOWN, null, null, clear);
+    assert.ok(Math.abs(topOf(flat, 15 - 19.5 / 2) - 83) < 1e-6 && Math.abs(topOf(flat, 15 + 19.5 / 2) - 1080) < 1e-6);
+    const iso = viewEvent({ camera: { x: 220, y: -40, scale: 40 }, viewport: { width: 400, height: 800 }, view: isometric(1) });
+    const same = followCamera(TV, iso, isometric(1), null, null, clear);
+    const middle = toView(isometric(1), { x: iso.x, y: iso.y });
+    assert.ok(Math.abs(topOf(same, middle.y - 10) - 83) < 1e-6 && Math.abs(topOf(same, middle.y + 10) - 1080) < 1e-6);
+  });
+
+  test("a screen too low for a few squares under them keeps its whole map", () => {
+    assert.equal(clearUnder({ width: 844, height: 390 }, 47, 1).top, 47);
+    assert.equal(clearUnder({ width: 568, height: 180 }, 90, 1).top, 0);
+    assert.equal(clearUnder(TV, 0, 1).top, 0, "nothing over the map");
   });
 });
 

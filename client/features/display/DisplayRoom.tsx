@@ -20,6 +20,7 @@ import { BANNER_DELAY_MS, type ConnectionState } from "../../lib/connection.ts";
 import { revealedMask } from "../../lib/fogTiles.ts";
 import { browserBuildReload } from "../../lib/buildReload.ts";
 import { liftIn } from "../../canvas/boardPick.ts";
+import { coversSlot, leaveReader } from "../../canvas/covers.ts";
 import { useBoardScale } from "../../canvas/useBoardText.ts";
 import { enterFullscreen, exitFullscreen, fullscreenSupported, useFullscreen } from "../../lib/fullscreen.ts";
 import { navigate } from "../../lib/navigation.ts";
@@ -55,6 +56,7 @@ import {
   barFirstFocus,
   barFocusAfter,
   barMove,
+  clearUnder,
   containRect,
   displayPress,
   endedText,
@@ -312,11 +314,12 @@ function DisplayTable(props: DisplayScreenProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [menu, overlay, press, paging, preview, under]);
 
-  const { camera, ownFit } = useDisplayCamera(gate, mode, viewChoice.shown);
   // The preview's own, and not the DM's interface size, which useUiScale gives there (PlayerPreview.tsx TvPreview).
   const size = useBoardScale();
   const page = useBoxSize(root);
   const stacked = page !== null && bannerStacks(page.width, TV_TEXT.turn * size);
+  const [head, setHead] = useState(0);
+  const { camera, ownFit } = useDisplayCamera(gate, mode, viewChoice.shown, head, size);
 
   return (
     <div ref={root} style={{ ...(preview ? { position: "absolute", inset: 0 } : { position: "fixed", inset: 0, height: "100dvh" }), overflow: "hidden", background: theme.color.stage, color: theme.color.text, fontFamily: theme.font.body }}>
@@ -358,7 +361,7 @@ function DisplayTable(props: DisplayScreenProps) {
           style={{ position: "absolute", inset: 0, zIndex: 10, touchAction: "none", cursor: cursorHidden ? "none" : "default" }}
         />
         {gate.kind === "ready" ? (
-          <TopPills>
+          <TopPills hidden={showing !== null} onFoot={setHead}>
             {showTurn ? <TurnBanner size={size} stacked={stacked} /> : null}
             {showDate ? <DatePill size={size} /> : null}
           </TopPills>
@@ -453,11 +456,15 @@ function Centered(props: { children: ReactNode }) {
  * `ownFit` is Fit the map whatever the mode, for Follow me and Bring
  * everyone here from a DM who shows all of the scene.
  *
+ * Each fits under the turn and the date, which end `head` px down the page
+ * at the display's text size `size`, and moves at once as they come, go or
+ * grow.
+ *
  * Each fits in the display's own view (`shown`), raised by the heights the
  * display has seen, through its shared fog (docs/design/design-v1-isometric-view.md
  * 4.2): never a height hidden from the players.
  */
-function useDisplayCamera(gate: ReturnType<typeof sceneGate>, mode: DisplayMode, shown: View): Record<"camera" | "ownFit", ((viewport: Size) => Camera) | null> {
+function useDisplayCamera(gate: ReturnType<typeof sceneGate>, mode: DisplayMode, shown: View, head: number, size: number): Record<"camera" | "ownFit", ((viewport: Size) => Camera) | null> {
   const scene = gate.kind === "ready" ? gate.scene : null;
   const fog = gate.kind === "ready" && gate.fog;
   const tokens = useRoomView((s) => s.view?.tokens);
@@ -498,14 +505,14 @@ function useDisplayCamera(gate: ReturnType<typeof sceneGate>, mode: DisplayMode,
   const feet = room?.meta.settings.feetPerCell;
   const seen = useMemo(() => (isoInPlay && scene && room ? displaySeen({ room, scene, fog }) : null), [isoInPlay, scene, chunks, fogTiles, feet, fog]);
   const ownFit = useMemo(
-    () => (fitRectNow ? (viewport: Size) => fitRect(viewport, viewBox(shown, fitRectNow, seen ? liftIn(seen, fitRectNow) : 0), 24) : null),
-    [fitRectNow, shown, seen],
+    () => (fitRectNow ? (viewport: Size) => fitRect(viewport, viewBox(shown, fitRectNow, seen ? liftIn(seen, fitRectNow) : 0), 24, clearUnder(viewport, head, size)) : null),
+    [fitRectNow, shown, seen, head, size],
   );
   const follow = useMemo(() => {
     if (mode !== "follow" || !dmView) return null;
     const v = { x: dmView.x, y: dmView.y, w: dmView.w, h: dmView.h, ...(dmView.iso ? { iso: dmView.iso } : {}) };
-    return bounds && showsWhole(v, bounds) ? null : (viewport: Size) => followCamera(viewport, v, shown, seen, bounds);
-  }, [mode, dmView, shown, seen, bounds]);
+    return bounds && showsWhole(v, bounds) ? null : (viewport: Size) => followCamera(viewport, v, shown, seen, bounds, clearUnder(viewport, head, size));
+  }, [mode, dmView, shown, seen, bounds, head, size]);
   return { camera: follow ?? ownFit, ownFit };
 }
 
@@ -928,10 +935,38 @@ function HandoutBar(props: {
   );
 }
 
-/** The corner of the map the turn and the date and time share, one under the other where both are on. */
-function TopPills(props: { children: ReactNode }) {
+/**
+ * The top of the map, which the turn and the date and time share, one under
+ * the other where both are on. The map is framed under them: `onFoot` hears
+ * how far down the page they end, 0 with neither, and a move of the map's
+ * own reads the box as it is drawn (canvas/covers.ts). `hidden`, under a
+ * handout, they keep their box, so the map behind it stays framed and
+ * nothing moves as the handout closes.
+ */
+function TopPills(props: { hidden: boolean; onFoot(px: number): void; children: ReactNode }) {
+  const { onFoot } = props;
+  const ref = useRef<HTMLDivElement>(null);
+  const covers = useRoomScope().get(coversSlot);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    // From the page's top and not the window's, where View as the TV has its banner.
+    const read = () => onFoot(el.offsetHeight > 0 ? el.offsetTop + el.offsetHeight : 0);
+    read();
+    const takeOut = leaveReader(covers, "head", () => el.getBoundingClientRect());
+    const observer = new ResizeObserver(read);
+    observer.observe(el);
+    // A phone that turns can move them without a change of their size, as its notch leaves the top.
+    window.addEventListener("resize", read);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", read);
+      takeOut();
+      onFoot(0);
+    };
+  }, [onFoot, covers]);
   return (
     <div
+      ref={ref}
       style={{
         position: "absolute",
         top: `calc(${theme.safe.top} + ${theme.space(3)}px)`,
@@ -945,6 +980,7 @@ function TopPills(props: { children: ReactNode }) {
         alignItems: "center",
         gap: theme.space(2),
         pointerEvents: "none",
+        visibility: props.hidden ? "hidden" : undefined,
       }}
     >
       {props.children}

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { NO_INSETS } from "../lib/camera.ts";
 import { isometric, TOP_DOWN, viewBox } from "../lib/view.ts";
 import { clearMap, readableCell, type Cover } from "./clearMap.ts";
-import { coversSlot, leaveReader, middleInView, sheetCover, shownPart } from "./covers.ts";
+import { coversOver, coversSlot, leaveReader, middleInView, sheetCover, shownPart } from "./covers.ts";
 
 const PHONE = { width: 390, height: 844 };
 const BARS = { top: 52, right: 0, bottom: 110, left: 0 };
@@ -37,6 +37,21 @@ test("a card counts for the part of the column that shows it", () => {
   assert.deepEqual(shownPart({ left: 8, top: 20, width: 304, height: 200 }, column), { left: 8, top: 100, width: 304, height: 120 });
   assert.equal(shownPart({ left: 8, top: 400, width: 304, height: 200 }, column), null, "scrolled out of it");
   assert.equal(shownPart({ left: 8, top: 120, width: 0, height: 0 }, column), null, "not drawn");
+});
+
+test("a table display's turn and date cover the map's top, counted from the map's own, and nothing does with neither on", (t) => {
+  Object.assign(globalThis, { document: { querySelectorAll: () => [] } });
+  t.after(() => void delete (globalThis as { document?: unknown }).document);
+  const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });
+  // View as the TV has its banner over the page, 70 px of it.
+  const map = { getBoundingClientRect: () => rect(0, 70, 1440, 830) } as unknown as HTMLElement;
+  const slot = coversSlot.create();
+  leaveReader(slot, "head", () => rect(520, 82, 400, 50));
+  const covers = coversOver(map, slot, null);
+  assert.deepEqual(covers, [{ box: rect(520, 12, 400, 50), edge: "top" }]);
+  assert.deepEqual(clearMap({ width: 1440, height: 830 }, NO_INSETS, covers, 1), { ...NO_INSETS, top: 62 });
+  leaveReader(slot, "head", () => rect(720, 82, 0, 0));
+  assert.deepEqual(coversOver(map, slot, null), []);
 });
 
 test("a component takes its own reader out, and never the one that came after it", () => {
