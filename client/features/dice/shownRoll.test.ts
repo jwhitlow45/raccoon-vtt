@@ -4,7 +4,7 @@ import { after, afterEach, before, describe, mock, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { LogEntry, RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { diceLine, room, token } from "#shared/testutil.ts";
+import { actor, diceLine, room, token } from "#shared/testutil.ts";
 import { FakeClock } from "../../state/testing.ts";
 import type { Live } from "../../components/testing/live.ts";
 import { applySlot } from "./apply.ts";
@@ -67,7 +67,7 @@ function Card(props: { tag: string }) {
 
 /** The DM's Dice panel, scrolled as the test sets it, with a goblin's turn card beside it or not. */
 function table(opts: { card: boolean; crew?: number }) {
-  const tokens = Object.fromEntries([token("goblin", { x: 0, y: 0 }), ...Array.from({ length: opts.crew ?? 6 }, (_, i) => token(`hero${i}`, { name: `Hero ${i}`, x: i + 1, y: 0, disposition: "ally" }))].map((t) => [t.id, t]));
+  const tokens = Object.fromEntries([token("goblin", { x: 0, y: 0 }), ...Array.from({ length: opts.crew ?? 6 }, (_, i) => token(`hero${i}`, { name: `Hero ${i}`, x: i + 1, y: 0, disposition: "ally", actor: { inline: actor({ ac: 15 }) } }))].map((t) => [t.id, t]));
   const view = room({ tokens }) as unknown as RoomState;
   const log: LogEntry[] = [];
   const clock = new FakeClock();
@@ -112,21 +112,26 @@ function table(opts: { card: boolean; crew?: number }) {
     page.click(buttons(type)[0]!, clock.now());
   };
   const draw = (tokensNow: RoomState["tokens"] = view.tokens) => page.settled(() => store.setState({ view: { ...view, tokens: tokensNow, log: [...log] } as never }));
-  /** A damage roll from the panel's own button, thrown, answered at once and still in the air. */
-  const roll = (next: string) => {
+  const damage = { formula: "1d6+2", faces: [5], total: 7, label: "Scimitar damage, Slashing", type: "slashing" as const, tokenId: "goblin" };
+  const attack = { formula: "1d20+4", faces: [9], total: 13, label: "Scimitar", tokenId: "goblin" };
+  /** A roll from the panel's own button, its damage or an attack, thrown, answered at once and still in the air. */
+  const roll = (next: string, what: "damage" | "attack" = "damage") => {
+    const made = what === "damage" ? damage : attack;
     tag = next;
     page.settled(() => {
       tracker.sending(tag, 0);
       throws.register(tag, host.origin());
-      scope.get(diceChoicesSlot).setState({ last: { tag, rolls: [{ formula: "1d6+2", label: "Scimitar damage, Slashing" }], to: "dm" } });
+      scope.get(diceChoicesSlot).setState({ last: { tag, rolls: [{ formula: made.formula, label: made.label }], to: "dm", ...(what === "attack" ? { attack: true } : {}) } as never });
     });
     show();
-    log.push(diceLine(`${log.length + 1}:0`, tag, [{ formula: "1d6+2", faces: [5], total: 7, label: "Scimitar damage, Slashing", type: "slashing", tokenId: "goblin" }], { by: "dm1", batch: tag }));
+    log.push(diceLine(`${log.length + 1}:0`, tag, [made], { by: "dm1", batch: tag }));
     page.settled(() => tracker.answer(tag, 0, "taken"));
     draw();
   };
   const land = () => page.settled(() => clock.advance(LAND_MS));
-  return { view, sent, show, pane, chips, tap, draw, roll, land, held: () => throws.held(tag), order: () => scope.get(applySlot).getState().rolls[tagKey("dm1", tag)]?.order };
+  /** An attack's words in the panel, and whether their box let go of the top. */
+  const words = () => page.page.body.children.find((n) => n.type === "section")!.all().filter((n) => n.props["data-attack-line"] !== undefined).map((n) => [n.shown, n.props["data-loose"] !== undefined]);
+  return { view, sent, show, pane, chips, words, tap, draw, roll, land, held: () => throws.held(tag), order: () => scope.get(applySlot).getState().rolls[tagKey("dm1", tag)]?.order };
 }
 
 describe("a very short Dice panel and the roll it shows", () => {
@@ -162,6 +167,24 @@ describe("a very short Dice panel and the roll it shows", () => {
     t.show({ open: false });
     t.show();
     assert.equal(t.pane().scrollTop, undefined, "a panel opened anew is at its top, and nothing sets it");
+  });
+
+  test("an attack compared with as many creatures as fill it lets go of its top too, and a new one brings it back there once", () => {
+    const t = table({ card: true });
+    t.show();
+    for (const tag of ["a", "b"]) {
+      t.pane().scrollTop = 500;
+      t.roll(tag, "attack");
+      t.land();
+      assert.match(String(t.words()[0]?.[0]), /^Against Hero 0.*Hero 3/);
+      assert.deepEqual([t.pane().scrollTop, t.words()[0]?.[1]], [0, true], `attack ${tag} covers the panel`);
+    }
+    t.pane().scrollTop = 500;
+    t.draw({ ...t.view.tokens, late: token("late", { name: "Hero 9", x: 1, y: 0, disposition: "ally", actor: { inline: actor({ ac: 12 }) } }) } as never);
+    assert.equal(t.pane().scrollTop, 500, "other targets for the same attack");
+    t.roll("c");
+    t.land();
+    assert.equal(t.pane().scrollTop, 0, "and its damage");
   });
 
   test("the second tap of a double tap, on a chip the landed dice brought under the finger, sends nothing, while the turn card's chip, there for a second, is live", () => {

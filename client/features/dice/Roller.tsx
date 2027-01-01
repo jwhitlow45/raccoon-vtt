@@ -29,7 +29,7 @@ import { useThrows, useThrowView } from "./throw/useThrows.ts";
 import { againOf, useDicePanel, useLastRoll, useRollPresses } from "./useDicePanel.ts";
 import { useAttackLine } from "./against.ts";
 import { ApplyTo } from "./ApplyTo.tsx";
-import { shownRollSlot } from "./chipsRoom.ts";
+import { shownRollSlot, useChipsRoom, type ShownRoll } from "./chipsRoom.ts";
 import { earlierRolls, ROLL_ABOVE, ROLL_LIST, useRollRoom, type EarlierRoll } from "./resultSpace.ts";
 import { useRollBlocked } from "./useRollOption.ts";
 import { useProficiency } from "./useProficiency.ts";
@@ -278,12 +278,10 @@ export function LastResult(props: { onOpen(lineId: string): void; /** Whether th
           ) : null}
         </div>
         {receipt?.state === "committed" && !holding && first && head ? (
-          <ApplyTo lines={receipt.lines} shown={shownRoll} style={{ paddingBottom: CHIPS_ROOM }} />
+          <ApplyTo lines={receipt.lines} {...(meaning ? {} : { shown: shownRoll })} style={{ paddingBottom: CHIPS_ROOM }} />
         ) : null}
         {meaning ? (
-          <p data-attack-line="" style={{ margin: 0, paddingBottom: CHIPS_ROOM, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "anywhere" }}>
-            {meaning}
-          </p>
+          <AttackWords roll={firstLine} words={meaning} shown={shownRoll} />
         ) : null}
         {repeat.menu}
         <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
@@ -292,6 +290,26 @@ export function LastResult(props: { onOpen(lineId: string): void; /** Whether th
         <Tray />
       </div>
     </>
+  );
+}
+
+/**
+ * What an Attack's roll means, under its result: the comparison with four
+ * targets can run to many lines, so in a short panel it scrolls, or lets
+ * the box go, as Apply to's chips do (chipsRoom.ts).
+ */
+function AttackWords(props: { roll: string | null; words: string; shown: ShownRoll }) {
+  const words = useRef<HTMLParagraphElement>(null);
+  const room = useChipsRoom(words, props.roll, props.words, props.shown);
+  return (
+    <p
+      ref={words}
+      data-attack-line=""
+      data-loose={room === "loose" ? "" : undefined}
+      style={{ margin: 0, paddingBottom: CHIPS_ROOM, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "anywhere", ...(typeof room === "number" ? { maxHeight: room, overflowY: "auto" } : null) }}
+    >
+      {props.words}
+    </p>
   );
 }
 

@@ -2041,6 +2041,73 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       assert.ok(Math.abs(back.field - back.foot - 8) <= 1, `${which}: back at the top an empty room still stood: ${JSON.stringify(back)}`);
     }
     await attack.evaluate((el) => ((el as unknown as { closest(s: string): Scroller }).closest("[data-pane-body]").style.overflowAnchor = ""));
+
+    // A panel made shorter at the same width, as by the bar between two panels, keeps no more room than leaves the quick dice whole.
+    await scroll("top");
+    await newLine(damage, true);
+    await newLine(luck, false);
+    const body = last.locator("xpath=ancestor::*[@data-pane-body]");
+    const tall = (px: string) => body.evaluate((el, height) => ((el as unknown as { style: { maxHeight: string } }).style.maxHeight = height), px);
+    const d20 = pane.getByRole("button", { name: "Add a d20", exact: true });
+    const cut = async () => {
+      const [die, view] = [(await d20.boundingBox())!, (await body.boundingBox())!];
+      return die.y + die.height - view.y - view.height;
+    };
+    // Dice still in the air would end with the panel's new size, and the panel then draws again for them.
+    await settled(page);
+    await tall("230px");
+    await waitFor("the quick dice whole in the shorter panel", async () => ((await cut()) <= 0.5 ? true : null), 3_000);
+    await tall("");
+  });
+
+  test("ds-4. on a small sideways phone an attack's comparison with long names lets its box go of the panel's top, as chips do, so the attacks under it stay in reach, and each new attack brings the panel back to its result", async () => {
+    const { page } = qeDesk();
+    // Creatures of its own beside Thorn, since one renamed and named back would keep a number.
+    const sceneId = dmSocket.state!.meta.playerSceneId!;
+    const guards = ["Halberdier", "Crossbowman", "Standard bearer", "Quartermaster"].map((name, i) => ({ id: uuidv7(), name: `${name} of the Seventh Lantern Company`, x: 7 + (i % 3), y: qe.row - 1 + 2 * Math.floor(i / 3) }));
+    for (const g of guards) await ops!.send({ t: "token.create", token: { id: g.id, sceneId, kind: "monster", name: g.name, size: "medium", x: g.x, y: g.y, visibility: "all", disposition: "hostile", actor: { inline: { ...THORN_ACTOR, ac: 12 } } } });
+    await openSideTab(page, "Dice");
+    const rolls = page.getByRole("region", { name: "Rolls for Thorn" });
+    const attack = rolls.getByRole("button", { name: /^Attack, Longsword$/ });
+    const critical = rolls.getByRole("button", { name: "Critical Hit for Longsword's next damage", exact: true });
+    await attack.waitFor();
+    try {
+      await page.setViewportSize({ width: 480, height: 320 });
+      const sheet = page.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
+      const body = sheet.locator("[data-pane-body]");
+      const last = sheet.locator("[data-dice-last]");
+      const words = last.locator("[data-attack-line]");
+      await attack.scrollIntoViewIfNeeded();
+      // A natural 1 or 20 is compared with nobody.
+      let compared = false;
+      for (let i = 0; i < 20 && !compared; i++) {
+        await pressSettled();
+        const before = diceLines(dmSocket).length;
+        await attack.click();
+        const line = await waitFor("the attack's line", () => diceLines(dmSocket)[before]?.data ?? null);
+        await last.locator("[data-dice-open]").getByText(String(line.rolls[0]!.total), { exact: true }).first().waitFor();
+        compared = /^Against /.test(await words.innerText());
+      }
+      assert.ok(compared, "no attack in 20 was compared");
+      const look = () => body.evaluate((el) => {
+        type El = { scrollTop: number; clientHeight: number; querySelector(s: string): El; offsetHeight: number };
+        const pane = el as unknown as El;
+        const box = pane.querySelector("[data-dice-last]");
+        return { top: pane.scrollTop, room: pane.clientHeight - box.offsetHeight, position: (globalThis as unknown as { getComputedStyle(e: unknown): { position: string } }).getComputedStyle(box).position };
+      });
+      const landed = await look();
+      assert.ok(landed.room < 48, `the case under test: the box leaves ${landed.room} px`);
+      assert.deepEqual([landed.top, landed.position], [0, "relative"], "the result is pinned, or out of sight");
+      await shots.take(page, "ds-4-long-comparison");
+      await attack.scrollIntoViewIfNeeded();
+      const [button, view] = [(await attack.boundingBox())!, (await body.boundingBox())!];
+      assert.ok(button.y >= view.y - 0.5 && button.y + button.height <= view.y + view.height + 0.5, "Attack is out of reach");
+      assert.ok((await last.boundingBox())!.y + landed.room < view.y, "the box still stands over the attacks");
+    } finally {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      if ((await critical.getAttribute("aria-pressed")) === "true") await critical.click();
+      for (const g of guards) await ops!.send({ t: "token.delete", tokenId: g.id });
+    }
   });
 
   test("crit-1. in a fight a critical attack's Critical waits for its damage, through the turn's later Attack, Again and shared attack and through Next, and each of them a round later takes it back", async () => {

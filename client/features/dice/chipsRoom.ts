@@ -14,7 +14,7 @@ const LEAST_CHIPS = ROW + theme.space(4);
 /** Two rows of chips and the edge of the third, which show even where the box then takes more than half of the panel: applying the damage is what comes next. */
 const SOME_CHIPS = 2 * ROW + theme.space(2);
 
-/** How the chips stand in the Dice panel's newest roll: null as everywhere else, a number of px where they scroll in a space of their own that tall, and "loose" where the whole box scrolls with the panel. */
+/** How the chips, or the words of an attack, stand in the Dice panel's newest roll: null as everywhere else, a number of px where they scroll in a space of their own that tall, and "loose" where the whole box scrolls with the panel. */
 export type ChipsRoom = number | "loose" | null;
 
 /**
@@ -26,6 +26,9 @@ export type ChipsRoom = number | "loose" | null;
  * that taps it again and again never meets a chip. Where even then no whole
  * row would show under the box, it lets go of the panel's top, and nothing
  * in it scrolls by itself. What holds still under the box is resultSpace.ts.
+ *
+ * An Attack's comparison with its targets (against.ts) stands where the
+ * chips would and keeps to the same limits, its words for the chips.
  *
  * `chips` is their full height, `more` the button's line, and `rest` what
  * else stands in the box, without the words under the chips: they come and
@@ -59,8 +62,8 @@ export type ShownRoll = { roll: string | null };
 export const shownRollSlot = scopeSlot<ShownRoll>(() => ({ roll: null }));
 
 /**
- * chipsRoom for the chips in `space` where they stand in the Dice panel's
- * newest roll (Roller.tsx LastResult), which gives what it last showed as
+ * chipsRoom for the chips in `space`, or for an attack's words there, where
+ * they stand in the Dice panel's newest roll (Roller.tsx LastResult), which gives what it last showed as
  * `shown`, and null on every other surface. A new `roll` starts at its
  * first chip, and one the panel has not shown yet, in a box let go of the
  * panel's top, brings the panel back there, or its result would go unseen.
@@ -77,7 +80,8 @@ export function useChipsRoom(space: RefObject<HTMLElement | null>, roll: string 
     const fresh = shown !== undefined && shown.roll !== roll;
     if (shown) shown.roll = roll;
     const chips = space.current;
-    const row = chips?.closest<HTMLElement>("[data-apply-to]");
+    // An attack's words are a row of their own.
+    const row = chips?.closest<HTMLElement>("[data-apply-to]") ?? chips;
     // Found from the chips, since a ref on the box is not set yet where both mount in one commit.
     const box = row?.closest<HTMLElement>("[data-dice-last]");
     const scroller = box?.closest<HTMLElement>("[data-pane-body]");
@@ -89,7 +93,7 @@ export function useChipsRoom(space: RefObject<HTMLElement | null>, roll: string 
       const button = row.querySelector<HTMLElement>("[data-more-creatures]");
       return chipsRoom({
         scroller: scroller.clientHeight,
-        rest: box.offsetHeight - row.offsetHeight + (parseFloat(getComputedStyle(row).paddingBottom) || 0),
+        rest: box.offsetHeight - row.offsetHeight + (row === chips ? 0 : parseFloat(getComputedStyle(row).paddingBottom) || 0),
         chips: chips.scrollHeight,
         more: button ? button.offsetHeight + theme.space(1) : 0,
       });

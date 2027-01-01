@@ -158,6 +158,8 @@ export function useRollRoom(box: RefObject<HTMLElement | null>, shown: boolean, 
     settled.current = settle;
     const observer = new ResizeObserver(settle);
     observer.observe(el);
+    // A panel made shorter, as by the on-screen keyboard or the bar between two panels, has less room to keep.
+    observer.observe(scroller);
     // A room that a scroll took out of sight goes as that scroll ends, so it is not there on the way back.
     scroller.addEventListener("scrollend", settle);
     return () => {
