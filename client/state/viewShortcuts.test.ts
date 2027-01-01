@@ -6,7 +6,8 @@ import type { RoomUi } from "./store.ts";
 import type { RoomView } from "./types.ts";
 
 /* I, Q and E (docs/design/design-v1-isometric-view.md 6.5), on every page now that Isometric is offered. */
-const { BEHAVIORS, DEFAULT_KEYS, NO_KEY, sheetSections, SHORTCUTS, shortcutFor, shortcutKeys, VIEW_BEHAVIORS, VIEW_SHORTCUTS } = await import("./shortcuts.ts");
+const { DEFAULT_KEYS, NO_KEY, sheetSections, SHORTCUTS, shortcutFor, shortcutKeys, VIEW_SHORTCUTS } = await import("./shortcuts.ts");
+const { BEHAVIORS, VIEW_BEHAVIORS } = await import("./shortcutRows.ts");
 const { isoOffered, viewVoiceSlot } = await import("../features/view/choice.ts");
 const { pickView, readView, viewKey, withPick } = await import("../features/view/store.ts");
 const { sameKey } = await import("./keyBindings.ts");

@@ -20,42 +20,8 @@ import { viewerKey, viewerStart } from "../features/handouts/zoom.ts";
 import { RoomScope } from "./scope.ts";
 import { toolbarSlot, toolVoiceSlot } from "./toolbar.ts";
 import { keyLabel, sameKey, type KeyMap } from "./keyBindings.ts";
-import {
-  BEHAVIORS,
-  DEFAULT_KEYS,
-  deletedText,
-  hexNudge,
-  isOneLineField,
-  isTextField,
-  keyHint,
-  searchSheetSlot,
-  surfaceKeyHint,
-  keySuffix,
-  keyText,
-  sheetSections,
-  SHORTCUTS,
-  shortcutFor,
-  shortcutKeys,
-  shortcutSheetSlot,
-  shortcutsFor,
-  sidePanelKeysSlot,
-  splitKeysSlot,
-  stageKeysSlot,
-  SURFACES,
-  undoShortcut,
-  VIEW_SHORTCUTS,
-  whoText,
-  withKey,
-  ZOOM_STEP,
-  MOUSE_SECTION,
-  POINTER_SECTION,
-  type Behavior,
-  type KeyPress,
-  type SheetDevice,
-  type ShortcutEnv,
-  barKeysSlot,
-  NO_KEY,
-} from "./shortcuts.ts";
+import { DEFAULT_KEYS, deletedText, hexNudge, isOneLineField, isTextField, keyHint, searchSheetSlot, surfaceKeyHint, keySuffix, keyText, sheetSections, SHORTCUTS, shortcutFor, shortcutKeys, shortcutSheetSlot, shortcutsFor, sidePanelKeysSlot, splitKeysSlot, stageKeysSlot, undoShortcut, VIEW_SHORTCUTS, whoText, withKey, ZOOM_STEP, MOUSE_SECTION, POINTER_SECTION, type KeyPress, type SheetDevice, type ShortcutEnv, barKeysSlot, NO_KEY } from "./shortcuts.ts";
+import { BEHAVIORS, SURFACES, type Behavior } from "./shortcutRows.ts";
 import type { RoomUi } from "./store.ts";
 import type { RoomActions, RoomView } from "./types.ts";
 
