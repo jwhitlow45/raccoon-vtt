@@ -18,7 +18,7 @@ import { hpOps, hpReach, hpTargets, sendHpEntry, unchangedWords, type HpAnswers,
 import type { HpFill } from "../tokens/hpDraft.ts";
 import { parseHpInput } from "../tokens/hpInput.ts";
 import type { HpChip } from "./options.ts";
-import { landingsRoom, linesOn, rollHits, rollLine, type RollHit } from "./roomLandings.ts";
+import { landingsRoom, linesOn, rollHits, rollLine, type RollHits } from "./roomLandings.ts";
 import { appliedAlready, appliedWords, applyTargets, chipKey, chipName, holderOf, nextFrom, onView, rollChip, rollOrigin, type ApplyTarget, type ChipOrder, type KeptChips } from "./targets.ts";
 
 /*
@@ -116,13 +116,13 @@ export function onItsWay(roll: RollApplied, holder: string): boolean {
  * tokens that are one. A line that an Undo took back is a line still, so
  * the creature is free again.
  */
-export function appliedTo(room: LandingsView | null, key: string, roll: RollApplied): RollHit[] {
+export function appliedTo(room: LandingsView | null, key: string, roll: RollApplied): RollHits {
   const bare = (roll.taken ?? []).filter((holder) => linesOn(room, key, holder).length === 0);
-  return [...rollHits(room, key), ...bare.map((holder) => ({ holder, ids: [] }))];
+  return new Map([...rollHits(room, key), ...bare.map((holder) => [holder, []] as const)]);
 }
 
 /** The same, as the page and its room stand now. */
-export function appliedNow(env: Pick<ApplyEnv, "room" | "applies">, key: string): RollHit[] {
+export function appliedNow(env: Pick<ApplyEnv, "room" | "applies">, key: string): RollHits {
   return appliedTo(landingsRoom(env.room()), key, rollApplied(env.applies, key));
 }
 
@@ -133,8 +133,8 @@ function wasLost(room: LandingsView | null, key: string, roll: RollApplied, hold
 }
 
 /** The creatures that keep their chips whatever the roll offers now: those it is applied to, and those it is on its way to. */
-export function keptChips(roll: RollApplied, applied: readonly RollHit[]): KeptChips {
-  return new Set([...(roll.busy !== null ? [roll.busy] : []), ...(roll.waits ?? []), ...applied.map((hit) => hit.holder)]);
+export function keptChips(roll: RollApplied, applied: RollHits): KeptChips {
+  return new Set([...(roll.busy !== null ? [roll.busy] : []), ...(roll.waits ?? []), ...applied.keys()]);
 }
 
 /** Keeps the order the chips were drawn in, for the next draw on any surface (targets.ts stableTargets). Writes only a change. */
@@ -169,11 +169,11 @@ function nameToday(holder: string, view: Pick<RoomState, "tokens">, labels: Labe
 }
 
 /** The row's visible line: what an applied chip's press says, else a refusal or that another chip waits, else whom the roll is applied to, whichever four are on view. Empty for none. Only a refusal is an error. */
-export function rowLine(roll: RollApplied, applied: readonly RollHit[], view: Pick<RoomState, "tokens">, labels: Labels): { text: string; error: boolean } {
-  const name = applied.some((hit) => hit.holder === roll.again) && nameToday(roll.again!, view, labels);
+export function rowLine(roll: RollApplied, applied: RollHits, view: Pick<RoomState, "tokens">, labels: Labels): { text: string; error: boolean } {
+  const name = roll.again !== undefined && applied.has(roll.again) && nameToday(roll.again, view, labels);
   if (name) return { text: appliedAlready(name), error: false };
   if (roll.said !== null) return { text: roll.said, error: roll.said !== APPLY_BUSY };
-  const names = applied.flatMap((hit) => nameToday(hit.holder, view, labels) ?? []);
+  const names = [...applied.keys()].flatMap((holder) => nameToday(holder, view, labels) ?? []);
   return { text: names.length > 0 ? appliedWords(names) : "", error: false };
 }
 
@@ -195,7 +195,7 @@ export const TOLD_OLD: Told = { ...TOLD_NOTHING, old: true };
 export function standing(env: Pick<ApplyEnv, "room" | "applies">, key: string, holders: readonly string[], told: Told = TOLD_NOTHING): Claim {
   const room = landingsRoom(env.room());
   const roll = rollApplied(env.applies, key);
-  const applied = new Map(appliedNow(env, key).map((hit) => [hit.holder, hit.ids]));
+  const applied = appliedNow(env, key);
   const out: Claim = { free: [], landed: [], going: [], lost: [] };
   for (const holder of new Set(holders)) {
     const ids = applied.get(holder);
@@ -215,7 +215,7 @@ function whom(names: readonly string[]): string {
 export type Ask = { words: string; told: Told | null };
 
 /** An Apply's words on these creatures, a sentence for each kind, or null for none. `applied` is whom the roll is applied to now. */
-export function askAbout(applied: readonly RollHit[], left: Omit<Claim, "free">, nameOf: (holder: string) => string): Ask | null {
+export function askAbout(applied: RollHits, left: Omit<Claim, "free">, nameOf: (holder: string) => string): Ask | null {
   const named = (holders: readonly string[]) => whom(holders.map(nameOf));
   const said = [
     ...(left.landed.length > 0 ? [`Already applied to ${named(left.landed)}.`] : []),
@@ -224,7 +224,7 @@ export function askAbout(applied: readonly RollHit[], left: Omit<Claim, "free">,
   ];
   if (said.length === 0) return null;
   const told = [...left.landed, ...left.lost];
-  const idsOn = (holder: string) => applied.find((hit) => hit.holder === holder)?.ids ?? [];
+  const idsOn = (holder: string) => applied.get(holder) ?? [];
   const bare = [...left.lost, ...left.landed.filter((holder) => idsOn(holder).length === 0)];
   return { words: said.join(" "), told: told.length > 0 ? { ids: told.flatMap(idsOn), bare } : null };
 }
@@ -273,7 +273,7 @@ type Heard = { taken: string[]; met: string[]; lost: string[]; refusals: OpRefus
  * store queued none. Quiet, since `done` says why one was refused.
  */
 function sendRoll(env: ApplyEnv, key: string, line: string, targets: readonly HpTarget[], change: HpChange, crit: boolean, as: "chip" | "entry", told: Told, done: (heard: Heard) => void): boolean {
-  const on = new Map(rollHits(landingsRoom(env.room()), key).map((hit) => [hit.holder, hit.ids]));
+  const on = rollHits(landingsRoom(env.room()), key);
   const holders = targets.map((t) => t.holder);
   const settle = onTheWay(env, key, holders, as);
   const queued = sendHpEntry(env.actions, targets, change, crit, {
@@ -407,7 +407,7 @@ export function offeredChips(chips: readonly HpChip[], rolls: Applies["rolls"], 
     const key = chipKey(chip);
     const roll = rolls[key] ?? NOTHING_YET;
     if (roll.busy !== null || roll.waits !== undefined) return false;
-    const applied = new Set(appliedTo(room, key, roll).map((hit) => hit.holder));
+    const applied = appliedTo(room, key, roll);
     return reach.length === 0 || !reach.every((t) => applied.has(t.holder));
   });
 }
@@ -472,7 +472,7 @@ export function toastChips(env: ApplyEnv, lines: readonly LogEntry[], at: { scen
   const { view, you } = env.room();
   const chip = rollChip(lines);
   if (!view || !you || you.role !== "dm" || !chip) return [];
-  const applied = new Set(appliedNow(env, chipKey(chip)).map((hit) => hit.holder));
+  const applied = new Set(appliedNow(env, chipKey(chip)).keys());
   return applyTargets({ labels: labelsOf({ view, you }), view, you, sceneId: at.sceneId, origin: rollOrigin(lines), selected: at.selected, leave: applied }).map((to) => {
     // The second half of a double tap gets the first's answer, so the toast goes on saying it and nothing is sent.
     let last: { at: number; answer: Promise<string | null> } | null = null;

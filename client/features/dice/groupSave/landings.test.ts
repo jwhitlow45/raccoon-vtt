@@ -120,7 +120,7 @@ describe("a group save beside the other controls of its page", () => {
     save();
     save();
     t.device.take();
-    const on = () => appliedNow(t.device.env, chipKey(t.chip())).map((hit) => [hit.holder, hit.ids.length]);
+    const on = () => [...appliedNow(t.device.env, chipKey(t.chip()))].map(([holder, ids]) => [holder, ids.length]);
     assert.deepEqual(on(), [["token:g1", 2], ["token:g2", 1]]);
     t.t.undo(DM);
     assert.deepEqual(on(), [["token:g1", 1]]);
@@ -181,7 +181,7 @@ describe("what an outcome names beside its creatures counts towards its size", (
   test("its roll, every hit of it on a row, and the page's open requests", () => {
     const t = table();
     for (const id of ["g1", "g1", "g2"]) {
-      const landed = rollHits(t.device.held, t.chip().batch).flatMap((hit) => hit.ids);
+      const landed = [...rollHits(t.device.held, t.chip().batch).values()].flat();
       t.other.dispatch({ t: "actor.hp", target: { tokenId: id }, change: { kind: "damage", amount: 1 }, roll: t.chip().lineId, landed: [...landed] });
       assert.equal(t.other.take(), null);
     }
@@ -235,7 +235,7 @@ describe("an outcome that does not go", () => {
     }
     const page = { rows: [], damage: { tag: "damage", state: "committed", amounts: [28] }, plan: sent } as unknown as Page;
     const on = rollHits(t.device.held, t.chip().batch);
-    assert.deepEqual(refusedOutcome(t.t.state, "dm1", page, false, undefined)?.told?.ids, on.find((hit) => hit.holder === "token:g1")!.ids);
+    assert.deepEqual(refusedOutcome(t.t.state, "dm1", page, false, undefined)?.told?.ids, on.get("token:g1"));
   });
 });
 

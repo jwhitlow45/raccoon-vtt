@@ -72,7 +72,7 @@ function surfaces(page: RollPage, lines = () => diceOf(page)) {
     press: (to: ApplyTarget, at: number) => pressChip(page.env, chip(), to, () => fills.push(to.holder), at),
     toast: (to: ApplyTarget) => applyNow(page.env, chip(), to),
     line: () => rowLine(roll(), appliedNow(page.env, chipKey(chip())), view(), labelsOf({ view: view(), you: page.who } as never)).text,
-    checked: () => appliedNow(page.env, chipKey(chip())).map((hit) => hit.holder.replace(/^\w+:/, "")),
+    checked: () => [...appliedNow(page.env, chipKey(chip())).keys()].map((holder) => holder.replace(/^\w+:/, "")),
     offers: (...ids: string[]) => offeredChips([chip()], page.applies.getState().rolls, page.held, targets(...ids)).length > 0,
     entry(...ids: string[]) {
       let state = fillByUse(startEntry(), chip(), targets(...ids));

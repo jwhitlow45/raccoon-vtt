@@ -23,7 +23,7 @@ function table() {
   const [dm, pat] = [t.page(DM), t.page(PAT)];
   const batch = (t.state.log[0]!.data as { batch: string }).batch;
   const hit = (page: RollPage, tokenId: string) => {
-    const landed = rollHits(page.held, batch).flatMap((on) => on.ids);
+    const landed = [...rollHits(page.held, batch).values()].flat();
     page.dispatch({ t: "actor.hp", target: { tokenId }, change: { kind: "damage", amount: 1 }, roll: rollLine(page.held, batch)!, landed: [...landed] });
     assert.equal(page.take(), null);
   };
@@ -37,18 +37,18 @@ test("the room that is asked is the one the server is known to hold, and a DM's 
   assert.equal(landingsRoom({ view: shown, confirmed }), confirmed);
   assert.equal(landingsRoom({ view: shown }), shown);
   assert.equal(landingsRoom({ view: null, confirmed: null }), null);
-  assert.deepEqual([rollHits(null, "b"), rollHits(t.state, undefined), linesOn(null, "b", "x"), rollLine(null, "b")], [[], [], [], undefined]);
+  assert.deepEqual([rollHits(null, "b").size, rollHits(t.state, undefined).size, linesOn(null, "b", "x"), rollLine(null, "b")], [0, 0, [], undefined]);
 });
 
 test("each creature once, in the order the roll first landed there, with every hit, and one that was taken back is a line and no hit", () => {
   const { t, dm, pat, batch, hit } = table();
   for (const id of ["thorn", "g1", "thorn2"]) hit(dm, id);
   const [one, two, three] = t.state.log.filter((l) => l.data?.type === "hp").map((l) => l.id);
-  const both = [{ holder: "character:c-thorn", ids: [one, three] }, { holder: "token:g1", ids: [two] }];
-  for (const page of [dm, pat]) assert.deepEqual(rollHits(page.held, batch), both);
-  assert.deepEqual(both.map((on) => on.holder), [holderOf(t.state.tokens.thorn2!), holderOf(t.state.tokens.g1!)], "a landing's creature is a chip's holder as it is");
+  const both = [["character:c-thorn", [one, three]], ["token:g1", [two]]];
+  for (const page of [dm, pat]) assert.deepEqual([...rollHits(page.held, batch)], both);
+  assert.deepEqual(both.map(([holder]) => holder), [holderOf(t.state.tokens.thorn2!), holderOf(t.state.tokens.g1!)], "a landing's creature is a chip's holder as it is");
   t.undo(DM);
-  assert.deepEqual(rollHits(dm.held, batch)[0], { holder: "character:c-thorn", ids: [one] });
+  assert.deepEqual([...rollHits(dm.held, batch)], [["character:c-thorn", [one]], ["token:g1", [two]]]);
   assert.deepEqual(linesOn(dm.held, batch, "character:c-thorn"), [one, three]);
 });
 

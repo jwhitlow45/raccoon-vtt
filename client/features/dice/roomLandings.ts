@@ -19,15 +19,13 @@ export function landingsRoom(s: Pick<RoomView, "confirmed" | "view">): LandingsV
   return s.confirmed ?? s.view;
 }
 
-/** A creature a roll is on: its HP's holder, which a landing's `creature` names alike (targets.ts holderOf), and the landings there. */
-export type RollHit = { holder: string; ids: readonly string[] };
+/** The creatures a roll is on, each by its HP's holder, which a landing's `creature` names alike (targets.ts holderOf), with the landings there. In the order it first landed on them. */
+export type RollHits = ReadonlyMap<string, readonly string[]>;
 
-/** The creatures a roll is on, in the order it first landed on them. */
-export function rollHits(room: LandingsView | null, batch: string | undefined): RollHit[] {
-  if (!room || batch === undefined) return [];
+export function rollHits(room: LandingsView | null, batch: string | undefined): RollHits {
   const on = new Map<string, string[]>();
-  for (const { id, creature } of landings(room, batch)) on.set(creature, [...(on.get(creature) ?? []), id]);
-  return [...on].map(([holder, ids]) => ({ holder, ids }));
+  if (room && batch !== undefined) for (const { id, creature } of landings(room, batch)) on.set(creature, [...(on.get(creature) ?? []), id]);
+  return on;
 }
 
 /** Every line this roll wrote on a creature, one that was taken back too, so a press can tell whether it left one. */

@@ -7,7 +7,7 @@ import { actor, room, token } from "#shared/testutil.ts";
 import { createStore } from "zustand/vanilla";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { keepOrder, keptChips, NOTHING_YET, rollApplied, turnChips, type Applies } from "./apply.ts";
-import type { RollHit } from "./roomLandings.ts";
+import type { RollHits } from "./roomLandings.ts";
 import { applyTargets, MAX_APPLY_CHIPS, onView, stableTargets, type ApplyInput, type ApplyYou } from "./targets.ts";
 
 /*
@@ -40,7 +40,7 @@ test("random orders of everything that changes a roll's chips keep their places,
       const you: ApplyYou = asPlayer ? { role: "player", memberId: "p1" } : { role: "dm", memberId: "dm1" };
       const applies = createStore<Applies>(() => ({ rolls: {} }));
       /** Whom the roll is on, as the log would say it (roomLandings.ts). */
-      let hits: RollHit[] = [];
+      let hits: RollHits = new Map();
       const input = (): ApplyInput => ({
         labels: new Map(),
         view: asPlayer ? (projectState(state, { role: "player", memberId: "p1" }, { sceneId: "s1" }) as unknown as RoomState) : state,
@@ -86,11 +86,11 @@ test("random orders of everything that changes a roll's chips keep their places,
         let turned = false;
         if (step.do === "press" && roll.busy === null && was.shown.length > 0) {
           const to = was.shown[step.pick % was.shown.length]!;
-          if (!hits.some((a) => a.holder === to)) applies.setState((s) => ({ rolls: { ...s.rolls, [KEY]: { ...(s.rolls[KEY] ?? NOTHING_YET), busy: to } } }));
+          if (!hits.has(to)) applies.setState((s) => ({ rolls: { ...s.rolls, [KEY]: { ...(s.rolls[KEY] ?? NOTHING_YET), busy: to } } }));
         } else if ((step.do === "taken" || step.do === "refused") && roll.busy !== null) {
           const to = roll.busy;
           // One write, as an answer makes, so no draw falls between the wait and the check.
-          if (step.do === "taken") hits = [...hits, { holder: to, ids: ["9:0"] }];
+          if (step.do === "taken") hits = new Map([...hits, [to, ["9:0"]]]);
           applies.setState({ rolls: { [KEY]: { ...roll, busy: null } } });
         } else if (step.do === "kill" && id) state = { ...state, tokens: { ...state.tokens, [id]: { ...state.tokens[id]!, actor: { inline: actor({ life: "dead", hp: { cur: 0, max: 7, temp: 0 } }) } } } };
         else if (step.do === "move" && id) state = { ...state, tokens: { ...state.tokens, [id]: { ...state.tokens[id]!, x: step.pick % 20, y: step.pick % 7 } } };

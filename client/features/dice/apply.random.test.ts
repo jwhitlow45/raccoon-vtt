@@ -164,7 +164,7 @@ class Device {
     for (const batch of batches) {
       const chip = rollChip(diceOf(this.held, batch));
       if (!chip) continue;
-      const applied = new Set(appliedNow(this.page.env, chipKey(chip)).map((hit) => hit.holder));
+      const applied = appliedNow(this.page.env, chipKey(chip));
       const record = rollApplied(this.page.applies, chipKey(chip));
       for (const holder of new Set(TOKENS.filter((id) => this.held.tokens[id]).map((id) => this.holder(id)))) {
         assert.equal(applied.has(holder), hitsOn(this.held, batch, holder).length > 0 || this.bare(batch, holder), `${at}: ${this.who.memberId}'s chip for ${holder} is checked by its log, or by what it was taken for without a line`);

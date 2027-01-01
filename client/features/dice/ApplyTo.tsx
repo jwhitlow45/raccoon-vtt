@@ -12,9 +12,11 @@ import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { useAskHpFill } from "../tokens/hpDraft.ts";
 import { appliedTo, fillEntry, keepOrder, keptChips, NOTHING_YET, onItsWay, pressChip, rollApplied, rowLine, turnChips, useApplyEnv, type RollApplied } from "./apply.ts";
 import { useChipsRoom, type ShownRoll } from "./chipsRoom.ts";
-import { landingsRoom } from "./roomLandings.ts";
+import { landingsRoom, type RollHits } from "./roomLandings.ts";
 import { appliedName, applyTargets, chipKey, chipName, MAX_APPLY_CHIPS, moreWords, offersChips, onView, rollChip, rollOrigin, stableTargets, type ApplyTarget } from "./targets.ts";
 import { useLabels } from "../../state/labels.ts";
+
+const NOBODY: RollHits = new Map();
 
 const ROW: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(1) };
 /** Each chip grows to share the line it stands on, so one that wraps alone fills its line rather than stand by itself. */
@@ -115,7 +117,7 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice p
   const key = chip ? chipKey(chip) : null;
   const state: RollApplied = useStore(env.applies, (s) => (key !== null ? (s.rolls[key] ?? NOTHING_YET) : NOTHING_YET));
   const known = useRoomView(landingsRoom);
-  const applied = useMemo(() => (key !== null ? appliedTo(known, key, state) : []), [known, key, state]);
+  const applied = useMemo(() => (key !== null ? appliedTo(known, key, state) : NOBODY), [known, key, state]);
   const first = props.lines[0]?.data;
   const mine = first?.type === "dice" && you !== null && first.by === you.memberId;
   const offered = you !== null && view !== null && chip !== null && offersChips(you, mine, view.meta.settings.playersApplyDamage);
@@ -181,7 +183,6 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice p
   if (!offered || !chip || !you || !view || key === null) return null;
   if (targets.length === 0 && line.text === "") return null;
   const dm = you.role === "dm";
-  const checked = new Set(applied.map((hit) => hit.holder));
   const turn = (at: number) => {
     if (justCame(at)) return;
     const next = turnChips(env.applies, key, targets, at);
@@ -199,7 +200,7 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice p
               <RowLabel />
               {onView(targets, from).map((to) => {
                 const busy = onItsWay(state, to.holder);
-                const landed = !busy && checked.has(to.holder);
+                const landed = !busy && applied.has(to.holder);
                 return (
                   <span key={to.holder} style={CHIP}>
                     <Chip

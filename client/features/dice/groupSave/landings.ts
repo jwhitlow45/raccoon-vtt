@@ -6,7 +6,7 @@ import type { Op, OpOf } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import type { OnRemint } from "../../../state/types.ts";
 import { APPLY_OLD, appliedNow, askAbout, onTheWay, standing, TOLD_OLD, type ApplyEnv, type Ask, type Claim, type Told } from "../apply.ts";
-import { rollHits, rollLine, type RollHit } from "../roomLandings.ts";
+import { rollHits, rollLine, type RollHits } from "../roomLandings.ts";
 import type { ReceiptTracker } from "../useReceipt.ts";
 import { openRequests, type Page } from "./chain.ts";
 import { prepareSave, type SaveAuthority, type SaveSession } from "./reopen.ts";
@@ -52,7 +52,7 @@ function hitBy(room: RoomState, me: string, { page: _page, ...op }: NonNullable<
 export type SaveAsk = Ask & { page: Page; at: number };
 
 /** The foot's words, whose go-ahead also covers what the last words told of. */
-function worded(applied: readonly RollHit[], rows: Page["rows"], left: Omit<Claim, "free">, last: Told | null): Ask | null {
+function worded(applied: RollHits, rows: Page["rows"], left: Omit<Claim, "free">, last: Told | null): Ask | null {
   const nameOf = (holder: string) => rows.find((row) => row.holder === holder)?.name ?? "a creature";
   const ask = askAbout(applied, left, nameOf);
   if (!ask?.told) return ask;
@@ -80,7 +80,7 @@ function citedOutcome(env: Pick<ApplyEnv, "room" | "applies">, room: RoomState, 
   const cites = { ...op, roll: line };
   const hit = hitBy(room, me, cites);
   const left = standing(env, batch, hit, last ?? undefined);
-  const told = rollHits(room, batch).flatMap((on) => (hit.includes(on.holder) ? on.ids.filter((id) => last?.ids.includes(id)) : []));
+  const told = [...rollHits(room, batch)].flatMap(([holder, ids]) => (hit.includes(holder) ? ids.filter((id) => last?.ids.includes(id)) : []));
   return worded(appliedNow(env, batch), page.rows, left, last) ?? { ...cites, landed: told };
 }
 
@@ -130,7 +130,7 @@ export function refusedOutcome(room: RoomState, me: string, sent: Page, old: boo
   if (roll === null || !sent.plan) return null;
   const names = sent.plan.targets.map(({ target }) => creatureSeen(room.tokens, target));
   const hits = rollHits(room, roll.batch);
-  const landed = hits.filter((on) => names.includes(on.holder) && (!ids || on.ids.some((id) => ids.includes(id)))).map((on) => on.holder);
+  const landed = [...hits].flatMap(([holder, on]) => (names.includes(holder) && (!ids || on.some((id) => ids.includes(id))) ? [holder] : []));
   return worded(hits, sent.rows, { landed, going: [], lost: [] }, { ids: sent.plan.landed ?? [], bare: [] });
 }
 
@@ -139,7 +139,7 @@ export function namedBeside(room: RoomState, me: string, page: Page, rows: Page[
   const batch = damageRoll(page, me, room.log)?.batch;
   const line = rollLine(room, batch);
   const closes = openRequests(page, room.rolls);
-  const landed = rollHits(room, batch).flatMap((on) => (rows.some((row) => row.holder === on.holder) ? on.ids : []));
+  const landed = [...rollHits(room, batch)].flatMap(([holder, ids]) => (rows.some((row) => row.holder === holder) ? ids : []));
   return { ...(line !== undefined ? { roll: line, landed } : {}), ...(closes.length > 0 ? { closes } : {}) };
 }
 
