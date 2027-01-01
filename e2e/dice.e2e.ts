@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { after, before, describe, test } from "node:test";
 import { type BrowserContext, type Locator, type Page, type WebSocketRoute } from "playwright-core";
+import { CRITICAL_SPENT } from "#shared/criticals.ts";
 import { FORMULA_ERRORS } from "#shared/dice/formula.ts";
 import { keptD20 } from "#shared/dice/roll.ts";
 import type { DiceRoll } from "#shared/model.ts";
@@ -2238,6 +2239,88 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await ops!.send({ t: "character.update", characterId: run.thornId, patch: { stats: { ...THORN_STATS, critOn: null } } });
       // Pat's phone tells of each roll, and the next steps read its toasts.
       await waitFor("Pat's toasts gone", async () => ((await player.locator("[data-toast]").count()) === 0 ? true : null), 30_000);
+    }
+  });
+
+  test("crit-2. a critical attack of Pat's lights the Critical on both his pages and after a reload, either one's damage puts it out on both, and of two pressed at once one is rolled and the other refused", async () => {
+    // Pat's tablet, whose roll can wait on the wire while his phone rolls.
+    const context = await browser.newContext({ viewport: PHONE, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+    await ops!.send({ t: "character.update", characterId: run.thornId, patch: { stats: { ...THORN_STATS, critOn: 18 as const } } });
+    try {
+      await context.addCookies(await playerContext.cookies(server.origin));
+      const tablet = await context.newPage();
+      const watch = new ConsoleWatch("pat-tablet");
+      watch.attach(tablet);
+      const wire = await routedSocket(tablet);
+      await tablet.goto(`${server.origin}/r/${run.roomId}`);
+      await tablet.getByRole("status", { name: "Connected" }).first().waitFor();
+      await openDicePhone(player);
+      await openDicePhone(tablet);
+      await waitFor("the wider range on Pat's phone", () => (playerSocket.state?.characters[run.thornId]?.stats?.critOn === 18 ? true : null));
+
+      const chip = (page: Page) => thornRolls(page).getByRole("button", { name: "Critical Hit for Longsword's next damage", exact: true });
+      const damage = (page: Page) => thornRolls(page).getByRole("button", { name: /^Damage, Longsword/ });
+      const lit = async (when: string, on: boolean) => {
+        for (const [who, page] of [["phone", player], ["tablet", tablet]] as const) await waitFor(`the Critical ${on ? "on" : "off"} on the ${who} ${when}`, async () => ((await chip(page).getAttribute("aria-pressed")) === String(on) ? true : null));
+      };
+      let rolled = 0;
+      const newLine = async (what: string, press: Locator): Promise<DiceLine> => {
+        // A player may roll 20 at once, then one a second.
+        if (++rolled > 10) await sleep(1_100);
+        await waitFor(`${what} at rest`, async () => ((await press.getAttribute("aria-busy")) === null ? true : null));
+        await pressSettled();
+        const before = diceLines(dmSocket).length;
+        await press.tap();
+        return waitFor(`the line of ${what}`, () => diceLines(dmSocket).slice(before).at(-1)?.data ?? null);
+      };
+      const criticalAttack = async (page: Page): Promise<DiceLine> => {
+        for (let i = 0; i < 80; i++) {
+          const line = await newLine("the attack", thornRolls(page).getByRole("button", { name: /^Attack, Longsword$/ }));
+          if (line.rolls[0]!.faces[0]! >= 18) return line;
+        }
+        assert.fail("no critical attack in 80");
+      };
+
+      // Whatever the steps before left waiting is rolled.
+      for (const page of [player, tablet]) while ((await chip(page).getAttribute("aria-pressed")) === "true") await newLine("an earlier 20's damage", damage(page));
+      const attack = await criticalAttack(player);
+      await lit("after the phone's attack", true);
+      await tablet.reload();
+      await tablet.getByRole("status", { name: "Connected" }).first().waitFor();
+      await openDicePhone(tablet);
+      await lit("after a reload", true);
+      await chip(tablet).scrollIntoViewIfNeeded();
+      await shots.take(tablet, "crit-2-other-page-after-reload");
+      const doubled = await newLine("the tablet's damage", damage(tablet));
+      assert.deepEqual([doubled.rolls[0]!.formula, doubled.spent], ["2d8+3", attack.batch], "it names the attack it spent");
+      await lit("after the tablet's damage", false);
+      const plain = await newLine("the phone's damage", damage(player));
+      assert.deepEqual([plain.rolls[0]!.formula, plain.spent], ["1d8+3", undefined]);
+
+      await criticalAttack(tablet);
+      await lit("after the tablet's attack", true);
+      wire.hold = /"dice\.roll"/;
+      await pressSettled();
+      await damage(tablet).tap();
+      await waitFor("the tablet's damage on the wire", () => (wire.held.length === 1 ? true : null));
+      const first = await newLine("the phone's critical damage", damage(player));
+      assert.equal(first.rolls[0]!.formula, "2d8+3");
+      const lines = diceLines(dmSocket).length;
+      release(wire);
+      const last = tablet.locator("[data-dice-last]");
+      await last.getByText(CRITICAL_SPENT, { exact: true }).waitFor();
+      assert.equal(await last.getByRole("button", { name: "Again", exact: true }).count(), 0, "Again would roll it with no attack to spend");
+      await lit("once both were pressed", false);
+      await shots.take(tablet, "crit-2-refused");
+      assert.equal(diceLines(dmSocket).length, lines, "the refused damage rolled no die");
+      assert.equal((await newLine("the tablet's next damage", damage(tablet))).rolls[0]!.formula, "1d8+3");
+      assert.deepEqual(watch.errors, [], "the tablet logged errors");
+    } finally {
+      await context.close();
+      await closeAll(player);
+      await ops!.send({ t: "character.update", characterId: run.thornId, patch: { stats: { ...THORN_STATS, critOn: null } } });
+      // The DM's computer tells of Pat's rolls too, and the next steps count the toasts on both.
+      for (const page of [player, qeDesk().page]) await waitFor("the toasts gone", async () => ((await page.locator("[data-toast]").count()) === 0 ? true : null), 30_000);
     }
   });
 
