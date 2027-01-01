@@ -7,6 +7,7 @@ import { navigate } from "../lib/navigation.ts";
 import { parseRoomId, roomPath } from "../lib/roomId.ts";
 import { once } from "../lib/once.ts";
 import { theme } from "../lib/theme.ts";
+import { useHere } from "../lib/useHere.ts";
 
 /** Opens a whole DM link or invite pasted into a field, the same way as opening it, so the claim page asks who it is and takes the secret back out of the address bar. */
 export function openClaim(claim: Exclude<ClaimInput, { kind: "bareInvite" }>): void {
@@ -34,6 +35,8 @@ export function DmLinkEntry(props: { title?: string; hint?: string; foot?: React
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const parsed = parseClaimInput(input);
+  // An invite checked on a slow line must not take the page the person went on to meanwhile to its room.
+  const here = useHere();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -49,8 +52,9 @@ export function DmLinkEntry(props: { title?: string; hint?: string; foot?: React
     setBusy(true);
     try {
       const res = await once(`bare:${parsed.secret}`, () => api.redeemBareInvite({ token: parsed.secret }));
-      navigate(roomPath(res.roomId));
+      if (here.current) navigate(roomPath(res.roomId));
     } catch (err) {
+      if (!here.current) return;
       const named = err instanceof ApiError && err.code === "choose_member" ? err.detail.roomId : null;
       const roomId = typeof named === "string" ? parseRoomId(named) : null;
       if (roomId) {

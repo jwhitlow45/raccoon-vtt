@@ -9,6 +9,7 @@ import { navigate, replaceUrl } from "../lib/navigation.ts";
 import { once } from "../lib/once.ts";
 import { roomPath } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
+import { useHere } from "../lib/useHere.ts";
 import { claimRefusal, tryAgain } from "./claimRefusal.ts";
 import { holdRetry, ROOM_STILL_FULL } from "./joinChallenge.ts";
 import { HomeHeader } from "./Home.tsx";
@@ -43,12 +44,18 @@ export function Claim(props: { roomId: string; fragment: FragmentSecret; onDone(
   // Try again sent the kept choice again. The error card stays up with its button checking, so a room that is still full visibly answered again.
   const [rechecking, setRechecking] = useState(false);
 
+  // Gone once the person went Back or on to another page. What an answer does to the address then would take that page to this room.
+  const here = useHere();
+
   function finish() {
+    if (!here.current) return;
     replaceUrl(roomPath(roomId));
     onDone();
   }
 
   async function claim(choice: DmClaimChoice = {}, notice: string | null = null, again = false) {
+    // The check of who this is came back to nobody, and nothing is signed in behind their back.
+    if (!here.current) return;
     const startedAt = Date.now();
     if (again) setRechecking(true);
     else setPhase({ kind: "claiming" });
@@ -69,6 +76,7 @@ export function Claim(props: { roomId: string; fragment: FragmentSecret; onDone(
       const refusal = claimRefusal(fragment.kind, err, choice.memberId !== undefined, again);
       // A fast answer would redraw the card before anyone saw the button check.
       await holdRetry(startedAt, again && refusal.phase.kind === "error" && refusal.phase.message === ROOM_STILL_FULL);
+      if (!here.current) return;
       if (refusal.dropSecret) replaceUrl(roomPath(roomId));
       if (refusal.phase.kind === "reask") void claim({}, refusal.phase.notice);
       else if (refusal.phase.kind === "choose") setPhase({ ...refusal.phase, notice });
