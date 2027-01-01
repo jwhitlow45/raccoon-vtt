@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { bonusFor, type D20Test } from "#shared/dice/bonus.ts";
 import type { AdvantageSource } from "#shared/dice/formula.ts";
 import { uuidv7 } from "#shared/ids.ts";
@@ -20,6 +20,8 @@ import { useBoardFontEpoch } from "../../../canvas/boardFont.ts";
 import { measureWords } from "../../../canvas/measureText.ts";
 import { theme } from "../../../lib/theme.ts";
 import { SHOWS_ATTR } from "../../../lib/doubleTap.ts";
+import { handFocusNow } from "../../../lib/handFocus.ts";
+import { INPUT_ATTR } from "../../../lib/inputModality.ts";
 import { useScoped } from "../../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../../state/view.ts";
 import { useRollModeMenu } from "../useRollModeMenu.tsx";
@@ -279,6 +281,26 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   useEffect(() => {
     if (confirmStartOver) void startOverStep.current?.scrollIntoView({ block: "nearest" });
   }, [confirmStartOver]);
+  /*
+   * Roll, Apply and Start over go as their step is done, and the keyboard's
+   * focus would fall to the page with them (LP117-8). It goes to what
+   * follows: the creatures, never a button whose Enter would change them,
+   * and Done once the save applied. After a tap the page stays where it is
+   * scrolled.
+   */
+  /** What last had the focus where they stand, a button's menu included. */
+  const stepButton = useRef<Element | null>(null);
+  const keepButton = (e: FocusEvent<HTMLElement>) => void (stepButton.current = e.target);
+  const creaturesBox = useRef<HTMLDivElement>(null);
+  const stepBox = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const pressed = stepButton.current;
+    if (!pressed || pressed.isConnected) return;
+    stepButton.current = null;
+    const next = page.phase === "applied" ? stepBox.current?.querySelector<HTMLElement>('[data-kind="leave"]') : creaturesBox.current;
+    const preventScroll = document.documentElement.getAttribute(INPUT_ATTR) === "pointer";
+    if (next) handFocusNow({ isConnected: true, querySelector: () => null, focus: () => next.focus({ preventScroll }) }, pressed, [":scope"]);
+  }, [page.id, page.phase]);
   const [seenOpen, setSeenOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const [outcomeOpen, setOutcomeOpen] = useState(page.phase === "setup");
@@ -681,7 +703,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const dcRow = (
     <div style={{ display: "grid", gap: theme.space(1) }}>
       <FieldRow label="DC" fixed>
-        <NumberField label="DC" value={page.dc ?? undefined} min={1} max={50} nullable placeholder="None" onCommit={(dc) => edit(setDc(pageRef.current, dc))} width={88} />
+        <NumberField label="DC" enterStays value={page.dc ?? undefined} min={1} max={50} nullable placeholder="None" onCommit={(dc) => edit(setDc(pageRef.current, dc))} width={88} />
       </FieldRow>
       {saveDcs ? (
         <div style={{ display: "flex", justifyContent: "flex-end", minWidth: 0 }}>
@@ -792,7 +814,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const anyDots = rolls && rows.some((r) => r.ways.length > 1);
   const nobody = rows.length === 0 ? nobodyWords(page, dice) : undefined;
   const rowList = (
-    <div role="group" aria-label="Creatures" style={{ display: "grid", gap: theme.space(1) }}>
+    <div ref={creaturesBox} role="group" aria-label="Creatures" tabIndex={-1} style={{ display: "grid", gap: theme.space(1) }}>
       <div style={{ display: "grid", gap: theme.space(2) }}>
         {/* The count takes the line's spare room. Where the two boxes do not fit beside it they go under it as a pair, so neither stands alone under the other. */}
         <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), flexWrap: "wrap" }}>
@@ -868,6 +890,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const lost = page.apply === "unknown";
   const again = mayApplyAgain(page, Date.now());
   /** What the page is for now: roll the saves, apply them, or once the answer to an Apply was lost, send it again. */
+  const sending = page.apply === "sending" && !stranded;
   const goal = () => {
     if (page.phase === "setup" && page.test.kind !== "none")
       return (
@@ -881,7 +904,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     if (settled) return undefined;
     if (!lost)
       return (
-        <Main busy={page.apply === "sending" && !stranded} busyWords="Applying" disabled={frozen || offScene || waits !== null || bound !== null || tooMany || page.cast?.blocked !== undefined} onClick={(e) => doApply(e.timeStamp)}>
+        // Busy, not off, while it sends, so the keyboard's focus stays on it.
+        <Main busy={sending} busyWords="Applying" disabled={!sending && (frozen || offScene || waits !== null || bound !== null || tooMany || page.cast?.blocked !== undefined)} onClick={(e) => doApply(e.timeStamp)}>
           {waits ?? bound ?? (words !== NOTHING_TO_APPLY ? words : page.cast ? "Close the ask" : page.source.kind === "trap" || page.source.kind === "fall" ? SETTLE_WORDS : words)}
         </Main>
       );
@@ -959,7 +983,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
             )}
           />
           {confirmStartOver ? (
-            <div ref={startOverStep}>
+            <div ref={startOverStep} onFocusCapture={keepButton}>
               <RemoveStep about={discardAbout(page)} sign="over" lost="Start over? This replaces these save results." leave="Keep this save" onLeave={() => setConfirmStartOver(false)} onRemove={startOver}>
                 Start over
               </RemoveStep>
@@ -975,7 +999,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
           </RemoveStep>
         ) : (
           // One button is each goal in turn, so the row names the goal it stands for by then: a double tap on Apply is no Apply again (lib/doubleTap.ts).
-          <div {...{ [SHOWS_ATTR]: settled ? "done" : lost ? "unknown" : page.phase }}>
+          <div ref={stepBox} onFocusCapture={keepButton} {...{ [SHOWS_ATTR]: settled ? "done" : lost ? "unknown" : page.phase }}>
             <ActionRow
               main={goal()}
               leave={settled ? <Leave onClick={close}>Done</Leave> : discards ? <Leave onClick={rolledAny ? () => setConfirmDiscard(true) : close}>{rolledAny ? "Discard…" : "Discard"}</Leave> : undefined}
@@ -1196,7 +1220,7 @@ function OutcomePanel(props: {
             ) : null}
             {page.outcome.lasts.mode === "rounds" ? (
               <FieldRow label="Rounds">
-                <NumberField label="Rounds" value={page.outcome.lasts.rounds} min={1} max={1000} onCommit={(n) => n !== null && setOutcome({ lasts: { ...page.outcome.lasts, rounds: n } })} />
+                <NumberField label="Rounds" enterStays value={page.outcome.lasts.rounds} min={1} max={1000} onCommit={(n) => n !== null && setOutcome({ lasts: { ...page.outcome.lasts, rounds: n } })} />
               </FieldRow>
             ) : null}
             <SaveEndsFields form={save} follows={{ dc: page.dc }} onChange={(f) => setOutcome({ saveEnds: f.on ? { ability: f.ability, dc: f.dc } : null })} />
@@ -1409,7 +1433,7 @@ function GroupRow(props: {
             </Act>
           ) : null}
           {s.way === "type" || s.status ? (
-            <NumberField label={`${row.name}'s total`} value={s.typed} min={-50} max={100} nullable placeholder="Total" onCommit={(n) => props.onChange(typeTotal(page, row.holder, n))} width={88} unavailable={waits} />
+            <NumberField label={`${row.name}'s total`} enterStays value={s.typed} min={-50} max={100} nullable placeholder="Total" onCommit={(n) => props.onChange(typeTotal(page, row.holder, n))} width={88} unavailable={waits} />
           ) : null}
           {switches ? (
             // The row's switches grow to fill a line they wrap onto, so one that wraps reads as a line of its own, not as left behind by the buttons above it.

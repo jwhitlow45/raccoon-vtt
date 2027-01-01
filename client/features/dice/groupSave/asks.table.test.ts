@@ -1,4 +1,4 @@
-import { fakeWindow, PageElement, PageInput, place, pointer, settled, type } from "../../../components/testing/dom.ts";
+import { assertFocus, fakeWindow, page as doc, PageElement, PageInput, place, pointer, press, settled, type } from "../../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
@@ -209,6 +209,8 @@ async function opened(kind: Kind, over: Partial<Page> = {}) {
     shows: (words: string) => at.root.textContent.split(words).length - 1,
     button: (words: RegExp, within: PageElement = at.root) => within.querySelectorAll("button").find((el) => words.test(el.textContent)),
     buttons: (words: RegExp) => at.root.querySelectorAll("button").filter((el) => words.test(el.textContent)),
+    creatures: list,
+    field: (label: string) => at.root.querySelectorAll("input").find((el) => el.getAttribute("aria-label") === label)!,
     row: (name: string) => list().children.find((el) => el.textContent.startsWith(name)),
     press: async (el: PageElement) => {
       // No guard takes it for the end of a double tap.
@@ -450,5 +452,52 @@ describe("why a press of one row's own button did nothing stands over that butto
     save.refuse(words);
     await save.press(save.button(/^Roll saves again/)!);
     assert.deepEqual([save.alerts(), save.shows(words)], [[], 1]);
+  });
+});
+
+describe("the keyboard's focus after a press that takes its own button away (LP117-8)", () => {
+  const enterOn = async (el: PageElement) => {
+    el.focus();
+    await press("Enter");
+    await settled();
+  };
+  const totals = { way: "type" as const };
+
+  test("goes from Roll to the creatures, stays in a total that Enter keeps, and goes from Apply to Done", async () => {
+    const save = await opened(KINDS["a monster"]!, { outcome: { damage: "9", onPass: "half", conditions: [], lasts: { mode: "none", rounds: 10, anchor: "own" }, saveEnds: null }, states: { "token:r1": totals, "character:bree": totals } });
+    await enterOn(save.button(FIRST)!);
+    assertFocus(save.creatures(), "after the roll");
+    for (const name of ["Rook", "Bree"]) {
+      save.field(`${name}'s total`).focus();
+      await type("9");
+      await press("Enter");
+      assertFocus(save.field(`${name}'s total`), `${name}'s total`);
+    }
+    assert.deepEqual(Object.values(save.page().states).map((held) => held.typed), [9, 9]);
+    await enterOn(save.button(/^Apply: /)!);
+    const applying = doc.activeElement;
+    assert.deepEqual([save.page().phase, applying.textContent.includes("Apply"), applying.getAttribute("aria-busy"), applying.disabled], ["applying", true, "true", false], "it waits for the answer on the same button");
+    await save.turn({ phase: "applied", apply: "taken" });
+    assertFocus(save.button(/^Done$/)!, "after the apply");
+  });
+
+  test("goes from Start over to the creatures of the new page", async () => {
+    const save = await opened(KINDS["a monster"]!);
+    await firstRoll(save);
+    await save.undone();
+    await save.press(save.button(/^Start over/)!);
+    await enterOn(save.buttons(/^Start over/).at(-1)!);
+    assert.equal(save.page().phase, "setup");
+    assertFocus(save.creatures());
+  });
+
+  test("stays on a button whose press was refused", async () => {
+    const save = await opened(KINDS["a monster"]!);
+    await save.change([{ t: "token.update", tokenId: "r1", patch: { actor: { monsterId: null } } }]);
+    await save.turn({ states: { "token:r1": { way: "server" } } });
+    const roll = save.button(FIRST)!;
+    await enterOn(roll);
+    assert.match(save.alert() ?? "", /^Type Rook's bonus/);
+    assertFocus(roll);
   });
 });
