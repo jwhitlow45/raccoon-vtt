@@ -575,9 +575,10 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
       // applied). Over an old map, a name's scale that restarts the grid
       // refits bounds that were fitted to the old one (refitsToNamedMap).
       const fallback = { cellPx: next.cellPx, originPx: next.originPx };
+      const linesUp = !refitTo && (!oldMap || found !== null || wait.later !== null);
       if (refitTo) {
         if (refit && group) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { bounds: refit } }, { group, groupScope: "setup" });
-      } else if (!oldMap || found || wait.later) {
+      } else if (linesUp) {
         // The shape the room holds now, not as the upload began: Grid shape may have changed meanwhile, here or on another device.
         const gridShape = room.getState().view?.scenes[scene.id]?.gridShape;
         const landing = { id: scene.id, bounds: bounds0, gridShape, map: next };
@@ -590,7 +591,8 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
           ui.setTool("grid");
           mapUpload.place.close({ placing: true });
         } else ui.notify(uploadWords(held.name, "grid"));
-      } else if (mapUpload.place === null) ui.notify(uploadWords(held.name, "done"));
+      }
+      if (!linesUp && mapUpload.place === null) ui.notify(uploadWords(held.name, "done"));
     } catch (err) {
       if (run.signal.aborted) video.stop();
       else {
