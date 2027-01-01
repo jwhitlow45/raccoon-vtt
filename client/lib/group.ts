@@ -1,17 +1,16 @@
-import type { Grid } from "#shared/rules/grid.ts";
-import { drawnAt, footprint, snapPosition } from "./scene.ts";
+import { drawnAt, footprint } from "./scene.ts";
 
 /**
  * Moving several selected tokens as one (features section 5), as plain
  * functions for node --test. The canvas drags the token under the finger,
- * and the rest of the group follow by the same offset. On the drop each one
- * snaps to the grid by its own footprint, so a Tiny token keeps its half
- * cells beside a Medium one, and the whole move goes out as one
- * `token.moveMany`: one op, one undo step (features/movement/drop.ts).
+ * and the rest of the group follow by the same offset. On the drop
+ * (features/movement/drop.ts planGroup) each one snaps to the grid by its
+ * own footprint, so a Tiny token keeps its half cells beside a Medium one,
+ * and the whole move goes out as one `token.moveMany`: one op, one undo
+ * step.
  */
 
 type Placed = { id: string; x: number; y: number; size: Parameters<typeof footprint>[0]["size"]; w?: number; h?: number };
-export type Move = { tokenId: string; x: number; y: number };
 
 /**
  * The other tokens that move with the one being dragged: the rest of the
@@ -50,20 +49,6 @@ export function groupFollowers<T extends { id: string }>(
     return false;
   };
   return out.filter((t) => !ridesOnMoving(t));
-}
-
-/**
- * Where each token lands after the group moved by (dx, dy), snapped by its
- * own footprint, on hexes to its own size's nearest anchor. Tokens that end
- * where they began are left out.
- */
-export function groupDrop(g: Grid, tokens: readonly Placed[], dx: number, dy: number): Move[] {
-  const moves: Move[] = [];
-  for (const t of tokens) {
-    const at = snapPosition(g, t.x + dx, t.y + dy, footprint(t));
-    if (at.x !== t.x || at.y !== t.y) moves.push({ tokenId: t.id, x: at.x, y: at.y });
-  }
-  return moves;
 }
 
 /**
