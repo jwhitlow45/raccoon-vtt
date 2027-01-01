@@ -1,4 +1,4 @@
-import { createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
+import { createElement, Fragment, isValidElement, useState, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createStore } from "zustand/vanilla";
 import type { Character, CharacterId, ClassResource, PcStats, RoomState } from "#shared/model.ts";
@@ -356,12 +356,15 @@ export function pressed<P>(component: (props: P) => ReactNode, props: P, press: 
   return () => {
     let done = false;
     function Pressed() {
+      // A press that changes a store alone draws nothing again in a render to markup.
+      const [, redraw] = useState(false);
       effectsNow.on = opts.effects === true && !done;
       const tree = component(props);
       effectsNow.on = false;
       if (!done) {
         done = true;
         press(tree, currentScope!);
+        redraw(true);
       }
       return tree as ReactElement;
     }
