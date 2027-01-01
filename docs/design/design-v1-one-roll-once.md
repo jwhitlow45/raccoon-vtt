@@ -1,6 +1,6 @@
 # raccoon-vtt: a press that names what it was pressed on (change format 79)
 
-Status: the room's side and the DM's presses with the calendar are built (see As built, lanes A and C), lanes B and D follow (section 10). From draft 6, with the corrections of its last review round in 1.2 and 8. Code is cited from main at `95db7bb7`. Change format 78 becomes 79, room format 55 stays.
+Status: built (see As built, lanes A to D). From draft 6, with the corrections of its last review round in 1.2 and 8. Code is cited from main at `95db7bb7`. Change format 78 becomes 79, room format 55 stays.
 
 ## 0. Today and the answer in short
 
@@ -305,6 +305,16 @@ New in the build, and 950 takes the place of 852 for Stop the clock:
 - **D-261231-900** The move's hash holds the fog and the party vision of every floor of the scene the players go to. Rejected: those of the one floor named, since players see its open floors too.
 - **D-261231-950** Stop the clock names its clock with `expect`, as the other four presses name theirs. Rejected: a field of its own with the clock's id, which is a case of its own for the page and the room.
 
+- **D-261231-960** The page works out whom a group save hits with the room's own reducer, before it sends. Rejected: amounts above 0, which asks nothing about an immune creature and lets the room refuse it a trip later.
+- **D-261231-961** The group save's question is about the page as it stood, and any change of the page ends it. Rejected: comparing everything Apply would send.
+- **D-261231-962** Only an amount a roll filled in waits for its answer in the entry. Rejected: a typed one too, which the room never refuses over a hit and which would slow typing one after another.
+- **D-261231-963** With the press alone still on its way the words are "Already applying to Goblin 2." and no more. Rejected: an offer to send it anyway, which does not hold then.
+- **D-261231-964** A creature that left the map, or that a player lost sight of, drops out of "Applied to ...". Rejected: the name it was applied under, which the log does not hold.
+- **D-261231-965** Where the entry moved on before the answer, a toast says whom the press left out. Rejected: silence.
+- **D-261231-966** The frozen defenses of an applied row stay, against 1.7. The conditions it gave or skipped and its breakdown come from them, and would be wrong once the creature takes another form. Rejected: dropping them.
+- **D-261231-967** After a refused go-ahead the next one covers the hits told before and the new ones. Rejected: the new ones alone, which would ask in turns for ever.
+- **D-261231-968** An entry says "Nothing changed" by the room's answer to its own ops. Rejected: comparing the creature before and after, which cannot tell a player's healing from another device's damage that it made up for, and no words for players.
+
 - **D-261231-970** A move whose answer was lost plays the scene's sound where the players are there by then. Rejected: none, which leaves every move over a dropped connection silent.
 - **D-261231-971** A reveal whose answer was lost, with the players there in the dark, says "The players are on that map and still see black." Rejected: silence, since the menu's item has gone by then.
 - **D-261231-972** A Calendar dialog nobody typed in shows another DM's calendar at once. Rejected: a line that saving adds to it, which is never so for a calendar.
@@ -359,7 +369,7 @@ The room's side (lane A), with the seams the three other lanes build on.
 
 The build at 78 opened a room this one saved after a clean stop, gave its player no roll and went on, and served it read-only with a change at 79 after the snapshot.
 
-**Not built here:** everything on the pages, FEATURES.md and the guide, which come with lanes B to D.
+**Not built here:** everything on the pages, FEATURES.md and the guide, which came with lanes B to D below.
 
 **The sheet's record (lane D)**
 
@@ -394,6 +404,20 @@ Tests: each rule in shared/rules/pcSync.record.test.ts. Random sheets in client/
 - **Two versions of one thing** are each at most a fifth of the screen high, in every editor. At 30% two calendars of 24 months pushed the buttons that choose out of sight at 1440 x 900 (D-261231-974).
 
 **Tests.** state/press.test.ts draws each control over a room that another DM changes, heard and not heard. clock/CalendarDialog.test.ts does it for the calendar. edits/calendar.random.test.ts runs two DMs' calendars and dates through lost answers, reloads, stopped clocks and choices, with five things that always hold. In the browser np-1 to np-4 (clock), np-5 and np-6 (vision), np-7 to np-9 (fe-scenes) and np-10 (losttext) hold a second DM page's op at its socket (e2e/helpers/heldOps.ts). chips qc-3 to qc-3d and floors-menus flrm-4 are about the one op now.
+
+### Lane B, damage on the pages
+
+- **One selector,** client/features/dice/roomLandings.ts, over `landings`: `rollHits` (whom a roll is on, by `holder`), `linesOn` (every line of the roll on a creature, one taken back too) and `rollLine` (the line a press names, or none where the room could not check it). Chips, toasts, HP entries, their Use and the group save ask it of the confirmed room.
+- **What the page keeps** (`RollApplied` in apply.ts) is the press on its way, whom its presses were taken for, whose answer was lost with the lines that were there then, and the row's words.
+- **A go-ahead** (`Told`) is the ids its words spoke of, and the creatures named with no hit to show. The ids go out as `landed`. While a press is on its way to a creature no second one goes there, from any control.
+- **An entry hears its press once** (`EntryHeard`), when every answer is in: whom it was taken for, whom it left out, and that it changed nobody. Its `waits` is that press until something is typed, picked or sent, so an older answer never speaks in a newer press's place. Only a number that a roll filled in `holds` until then, with Apply busy. It clears where any creature took it.
+- **"Nothing changed"** is the room's own word. `ackDetails` says of each op whether it changed anything its sender may read, and an HP change's own line in the Log no longer counts as one (`changedFor`, shared/changedFor.ts, for both servers). The entry says it once every op it sent changed nothing, and reads why from the confirmed room (D-261231-968).
+- **Too old** breaks the tie: the next Apply sends the amount as typed, with its damage types.
+- **The group save** runs its outcome through the room's reducer on the confirmed room to see whom it hits (D-261231-960). A refusal over a hit brings the page back with its question at the foot, by the refusal's `ids`, or by every creature of the outcome that the roll is on where it was read from a receipt. Apply no longer closes the requests, and the room says which are open, also for an old draft.
+- **What an applied row took** is read at the answer from the HP lines of its op and kept in the page and its checkpoint, so it holds after the lines left the log, and through Undo and Redo. A row shows its breakdown only where that adds up to it.
+- **A chip that another device checks is not spoken.** The row's line then stands in the page for a screen reader to find.
+
+Tests: a real room with pages around it (client/features/dice/rollTable.testutil.ts) answers the unit tests, and the random room runs 300 seeds over it (apply.random.test.ts). The browser steps are orl-1 to orl-8 of e2e/combat.e2e.ts and orl-1 of e2e/groupsave.e2e.ts. Measured on a Mac mini and not on a phone: six surfaces read 180 hits of a log of 400 lines in 0.2 ms, 0.44 ms at the 95th percentile. `worstCase` for 100 creatures with one condition each is 41.3 KB, and 44.0 KB with two hits on every one, of 56.
 
 ## 14. One critical hit doubles one damage roll
 
