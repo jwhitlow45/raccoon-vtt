@@ -1,6 +1,6 @@
 # raccoon-vtt: a press that names what it was pressed on (change format 79)
 
-Status: the room's side is built (see As built), the pages' side follows in three lanes (section 10). From draft 6, with the corrections of its last review round in 1.2 and 8. Code is cited from main at `95db7bb7`. Change format 78 becomes 79, room format 55 stays.
+Status: the room's side and the DM's presses with the calendar are built (see As built, lanes A and C), lanes B and D follow (section 10). From draft 6, with the corrections of its last review round in 1.2 and 8. Code is cited from main at `95db7bb7`. Change format 78 becomes 79, room format 55 stays.
 
 ## 0. Today and the answer in short
 
@@ -305,6 +305,15 @@ New in the build, and 950 takes the place of 852 for Stop the clock:
 - **D-261231-900** The move's hash holds the fog and the party vision of every floor of the scene the players go to. Rejected: those of the one floor named, since players see its open floors too.
 - **D-261231-950** Stop the clock names its clock with `expect`, as the other four presses name theirs. Rejected: a field of its own with the clock's id, which is a case of its own for the page and the room.
 
+- **D-261231-970** A move whose answer was lost plays the scene's sound where the players are there by then. Rejected: none, which leaves every move over a dropped connection silent.
+- **D-261231-971** A reveal whose answer was lost, with the players there in the dark, says "The players are on that map and still see black." Rejected: silence, since the menu's item has gone by then.
+- **D-261231-972** A Calendar dialog nobody typed in shows another DM's calendar at once. Rejected: a line that saving adds to it, which is never so for a calendar.
+- **D-261231-973** A dialog with something typed stays when its clock is stopped. Rejected: going with the clock, as the other dialogs of a clock do, which loses it.
+- **D-261231-974** Two versions beside each other are shorter, in every editor. Rejected: the calendar's alone.
+- **D-261231-975** Remove floor names nothing. Rejected: the floor's id as a hash, which the op has already.
+- **D-261231-976** "Nothing to publish." stands without "Not saved." Rejected: the usual words, as for an edit.
+- **D-261231-977** A date typed with a calendar goes with it, and the two versions show it. Rejected: a question of its own, whose answer would depend on the first.
+
 ## 13. As built
 
 The room's side (lane A), with the seams the three other lanes build on.
@@ -370,6 +379,21 @@ The build at 78 opened a room this one saved after a clean stop, gave its player
 A number still reads as the player's in one case: a Save puts back what the record has, while another's sheet holds a newer read that leaves that field as it is. It stays until someone takes D&D Beyond's.
 
 Tests: each rule in shared/rules/pcSync.record.test.ts. Random sheets in client/features/pcstats/record.prop.test.ts, where the record each Save leaves is worked out a second time on flat entries. In twoEditors.prop.test.ts a review calls a number the player's own only when someone typed it, now also where reads cross. The browser steps are srec-1 to srec-3 of e2e/resync.e2e.ts.
+
+### Lane C, the DM's presses and the calendar
+
+- **`state/press.ts`** has two hooks. `usePressExpect(press)` hashes in its selector and gives `{ expect }` or nothing, to be spread into the op. `useMoveExpect()` gives the same by scene, for a list of them, from the players' place and the scenes the control was last drawn with. `MoveRoom.pressedOn` carries it to all four ways of moving the players: the scene's menu, the notice after a new scene, the DM menu and the search.
+- **Show players is one op.** `movePlayers` sends the move with `lift`, and its answer names no step any more. A lost answer that finds the players on the scene and still in the dark is `notShown`, with words of its own (D-261231-971). The words for a lift refused alone went.
+- **The sound** waits for the answer. `OnAnswer` has one more field, `idle`, for an op that was taken and changed nothing, read from `ackDetails`. Where the answer was lost, the sound goes out if the players are there (D-261231-970). A page closed before the answer sends none.
+- **"Not saved." is dropped** for the five sentences, for the two of a roll's second landing, and for "Nothing to publish." (D-261231-976).
+- **Remove floor** sends a `scene.delete` with no `expect`. It takes one floor by its id, and no other change can make that more (D-261231-975).
+- **The calendar's edit has two parts**, `calendar` and `at`. `at` holds the moment, its claim and the calendar it was typed in, for its words alone. Both are made from the room's calendar as the dialog opened on it. `partIn` (edits/parts.ts) is the one place that joins a part with the room: a date stands in the calendar it was made from and in the one that comes with it, and the room has it once the line with its claim is in the log. A date typed again before the answer takes the place of the first.
+- **Use the room's is not offered** for a calendar. It would leave nothing of the edit, as a discard does, and there is a button for that. A date shows under the calendar it was typed with, and goes the way of that one (D-261231-977).
+- **The open dialog** takes another DM's calendar while nothing is typed in it (D-261231-972), which the words of section 6 do not cover.
+- **With its clock stopped** the dialog used to go, with all that was typed. It is the panel's now and no clock's, so it stays, keeps what was typed as an edit the room refused, and shows it to be copied (D-261231-973). Fields that hold no whole calendar stay as they are under "This clock was stopped, so its calendar cannot be saved."
+- **Two versions of one thing** are each at most a fifth of the screen high, in every editor. At 30% two calendars of 24 months pushed the buttons that choose out of sight at 1440 x 900 (D-261231-974).
+
+**Tests.** state/press.test.ts draws each control over a room that another DM changes, heard and not heard. clock/CalendarDialog.test.ts does it for the calendar. edits/calendar.random.test.ts runs two DMs' calendars and dates through lost answers, reloads, stopped clocks and choices, with five things that always hold. In the browser np-1 to np-4 (clock), np-5 and np-6 (vision), np-7 to np-9 (fe-scenes) and np-10 (losttext) hold a second DM page's op at its socket (e2e/helpers/heldOps.ts). chips qc-3 to qc-3d and floors-menus flrm-4 are about the one op now.
 
 ## 14. One critical hit doubles one damage roll
 
