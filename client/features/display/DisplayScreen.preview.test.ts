@@ -7,6 +7,7 @@ import type { Handout } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { PREVIEW_IDS } from "#shared/protocol.ts";
 import { room, token } from "#shared/testutil.ts";
+import { BANNER_DELAY_MS } from "../../lib/connection.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 
 /*
@@ -18,7 +19,7 @@ import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
  * page without `preview` is drawn too, so each watch is seen to work.
  */
 
-type Did = { fetch: string[]; address: string[]; wrote: string[]; read: string[]; applied: string[]; wakeLock: number; sound: number; voices: string[] };
+type Did = { fetch: string[]; address: string[]; wrote: string[]; read: string[]; applied: string[]; wakeLock: number; sound: number; voices: string[]; loads?: boolean | undefined };
 const did = ((globalThis as Record<string, unknown>)["tvDid"] = { fetch: [], address: [], wrote: [], read: [], applied: [], wakeLock: 0, sound: 0, voices: [] } satisfies Did) as Did;
 const kept = new Map<string, string>();
 const storage = {
@@ -47,7 +48,7 @@ registerHooks({
   load(url, context, next) {
     const stub = (source: string) => ({ format: "module" as const, shortCircuit: true, source });
     if (url.endsWith("/canvas/Stage.tsx")) return stub('import { createElement } from "react"; export const MapStage = (p) => createElement("canvas", { "data-view": p.view?.kind, "data-turn": p.view?.turn, "data-role": p.role });');
-    if (url.endsWith("/canvas/SceneLoading.tsx")) return stub("export const SceneLoadingOverlay = () => null;");
+    if (url.endsWith("/canvas/SceneLoading.tsx")) return stub("export const SceneLoadingOverlay = (p) => (globalThis.tvDid.loads = p.live, null);");
     if (url.endsWith("/engine/SoundHost.tsx")) return stub("export function SoundHost() { globalThis.tvDid.sound++; return null; }");
     if (url.endsWith("/floors/useFloors.ts")) return stub('export function useFloorVoice() { globalThis.tvDid.voices.push("floor"); }');
     if (url.endsWith("/weather/WeatherVoice.ts")) return stub('export function useWeatherVoice() { globalThis.tvDid.voices.push("weather"); }');
@@ -70,7 +71,7 @@ const handoutOf = (id: string, title: string, pages = 1): Handout => ({ id, rev:
 /** The words on an element that show: a control holds its widest words beside them, unseen (components/kinds/Press.tsx). */
 const words = (at: PageNode): string => (at instanceof PageElement ? (at.style["visibility"] === "hidden" ? "" : at.childNodes.map(words).join("")) : at.textContent);
 
-type Tv = { root: PageElement; dialog: PageElement; exit: PageElement; end(): Promise<void> };
+type Tv = { root: PageElement; dialog: PageElement; exit: PageElement; drop(): void; end(): Promise<void> };
 
 /** What a failed test left up, whose listeners would take the next one's keys. */
 const ends = new Set<() => Promise<void>>();
@@ -79,10 +80,14 @@ afterEach(async () => {
 });
 
 /** The page as TvPreview stands it: in the preview's dialog, beside a banner with Exit. */
-async function tv(options: { preview?: false; handout?: Handout } = {}): Promise<Tv> {
+async function tv(options: { preview?: false; handout?: Handout; fight?: true } = {}): Promise<Tv> {
   const preview = options.preview !== false;
   const id = PREVIEW_IDS.tv;
   const state = room({ tokens: { g1: token("g1") } });
+  if (options.fight) {
+    state.encounter = { rev: 0, round: 1, activeEntryId: "one", entries: [{ id: "one", tokenId: "g1", initiative: 12, order: 0 }] } as never;
+    state.clock = { id: "c1", rev: 0, t: 3 * 86_400 + 6 * 3_600, shown: true, calendar: { kind: "days" } };
+  }
   const source = createRoomStore({ roomId: "ROOM", you: { memberId: id, role: "player" }, ...(preview ? { display: true as const } : {}) });
   const handouts = options.handout ? { [options.handout.id]: options.handout } : {};
   source.applySnapshot({ t: "snapshot", seq: 1, state: { ...projectState({ ...state, handouts }, { memberId: id, role: "player" }, { sceneId: "s1" }) } as never, you: { memberId: id, role: preview ? "player" : "display", sceneId: "s1" }, watermark: 0 });
@@ -110,7 +115,7 @@ async function tv(options: { preview?: false; handout?: Handout } = {}): Promise
   };
   ends.add(end);
   const dialog = at.root.querySelector("dialog")!;
-  return { root: at.root, dialog, exit: dialog.querySelector("[data-exit]")!, end };
+  return { root: at.root, dialog, exit: dialog.querySelector("[data-exit]")!, drop: () => source.setConnection("reconnecting"), end };
 }
 
 /** Presses a key on an element, or where focus stands, and says whether the page took it from the browser. */
@@ -208,6 +213,34 @@ describe("what the preview does not run", () => {
     await tv({ preview: false });
     assert.equal(did.wakeLock, 1);
     assert.ok(did.sound > 0 && did.voices.includes("floor") && did.voices.includes("weather"));
+  });
+
+  test("nothing is read aloud over the DM's own page: not the turn, the date, a lost connection or what loads, which a real TV reads", async (t) => {
+    /** What a screen reader says by itself: the live regions, which a status is unless it says otherwise. */
+    const aloud = (at: Tv) => at.root.querySelectorAll('[role="status"]').filter((el) => el.getAttribute("aria-live") !== "off" && words(el) !== "").map(words);
+    for (const preview of [undefined, false] as const) {
+      const at = await tv({ fight: true, ...(preview === false ? { preview } : {}) });
+      if (preview === undefined) {
+        await tap(at);
+        await pointer(row(at, TURN));
+        await pointer(row(at, "Show the date and time"));
+      }
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      at.drop();
+      await settled();
+      t.mock.timers.tick(BANNER_DELAY_MS);
+      t.mock.timers.reset();
+      await settled();
+      const shown = ["Day 4", "Reconnecting to the room…"];
+      for (const text of shown) assert.ok(at.root.textContent.includes(text), `${text} shows: ${at.root.textContent}`);
+      const said = aloud(at);
+      if (preview === false) {
+        for (const text of shown) assert.ok(said.some((line) => line.includes(text)), `${text} is said: ${said.join(" | ")}`);
+        assert.equal(said.length >= 3, true, "the turn too");
+      } else assert.deepEqual(said, []);
+      assert.equal(did.loads, preview === false);
+      await at.end();
+    }
   });
 
   test("the page fills the box it is given, and a TV's the window", async () => {

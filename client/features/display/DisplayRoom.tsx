@@ -44,6 +44,7 @@ import { useWeatherVoice } from "../weather/WeatherVoice.ts";
 import { useFloorVoice } from "../floors/useFloors.ts";
 import { SoundHost } from "../sound/engine/SoundHost.tsx";
 import { somethingToHear, useSoundHere } from "../sound/engine/store.ts";
+import { usePreview } from "../dm/previewContext.ts";
 import {
   BAR_BUTTONS,
   barFirstFocus,
@@ -326,7 +327,7 @@ function DisplayTable(props: DisplayScreenProps) {
               ignoreFocus={mode !== "follow"}
               view={viewChoice.shown}
             />
-            <SceneLoadingOverlay insets={NO_INSETS} />
+            <SceneLoadingOverlay insets={NO_INSETS} live={!preview} />
           </>
         ) : (
           <Centered>
@@ -335,7 +336,7 @@ function DisplayTable(props: DisplayScreenProps) {
             ) : gate.kind === "noScene" ? (
               "Waiting for the DM to choose a scene."
             ) : (
-              <Loading text="Loading the scene…" />
+              <Loading text="Loading the scene…" live={!preview} />
             )}
           </Centered>
         )}
@@ -938,10 +939,14 @@ function DatePill() {
   return text ? <Pill text={text} label={`Time: ${text}`} /> : null;
 }
 
+/** A TV reads its turn, its date and a lost connection aloud. In "View as the TV" that would be said over the DM's own page. */
+const useAloud = () => (usePreview() === null ? undefined : "off");
+
 function Pill(props: { text: string; label?: string }) {
   return (
     <div
       role="status"
+      aria-live={useAloud()}
       aria-label={props.label}
       style={{
         maxWidth: "100%",
@@ -966,6 +971,7 @@ function Pill(props: { text: string; label?: string }) {
 /** The connection banner, after 3 s without one, worded for a screen that changes nothing. It shows over a handout, which would hide it. */
 function DisplayBanner(props: { state: ConnectionState }) {
   const connected = props.state === "open";
+  const aloud = useAloud();
   const [due, setDue] = useState(false);
   useEffect(() => {
     setDue(false);
@@ -977,6 +983,7 @@ function DisplayBanner(props: { state: ConnectionState }) {
   return (
     <div
       role="status"
+      aria-live={aloud}
       style={{
         position: "absolute",
         top: `calc(${theme.safe.top} + ${theme.space(3)}px)`,

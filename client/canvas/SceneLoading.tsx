@@ -36,9 +36,10 @@ export function useSceneLoading(): SceneLoadNotice | null {
  * dimmed with the light scrim, under a spinner and "Loading Crypt…" in an
  * info Notice. It takes no input, so the bars, the panels and the map
  * itself keep working, and it appears only after a short delay, so a
- * quick switch does not flash it.
+ * quick switch does not flash it. `live` false keeps it from being read
+ * aloud, in the TV's preview.
  */
-export function SceneLoadingOverlay(props: { insets: Insets }) {
+export function SceneLoadingOverlay(props: { insets: Insets; live?: boolean }) {
   const notice = useSceneLoading();
   const shown = useDelayed(notice !== null);
   if (!notice || !shown) return null;
@@ -57,7 +58,7 @@ export function SceneLoadingOverlay(props: { insets: Insets }) {
         pointerEvents: "none",
       }}
     >
-      <Notice role="status" float leading={<Spinner size={theme.icon.md} />} style={{ maxWidth: "100%" }}>
+      <Notice role={props.live === false ? undefined : "status"} float leading={<Spinner size={theme.icon.md} />} style={{ maxWidth: "100%" }}>
         <span style={{ display: "block", minWidth: 0, overflowWrap: "anywhere" }}>
           <span style={{ display: "block", fontWeight: theme.weight.strong }}>{notice.text}</span>
           {notice.detail ? <span style={{ display: "block", color: theme.color.textMuted, fontSize: theme.font.small }}>{notice.detail}</span> : null}
