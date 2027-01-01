@@ -107,6 +107,13 @@ export function optionLook(chosen: boolean, off: boolean, layout: CSSProperties,
 }
 
 /**
+ * The room over and under the words of a framed choice's row. A row of one
+ * line is 44 px tall around it and so keeps nearly the same, so a row with a
+ * second line stands no closer to the frame, nor to its neighbors.
+ */
+export const ROW_AIR = theme.space(3);
+
+/**
  * A view of a SwitchView that a screen draws itself, since it has a picture.
  * No fill comes up behind it, which would hug the letters.
  */

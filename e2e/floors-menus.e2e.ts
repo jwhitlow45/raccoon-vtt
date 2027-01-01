@@ -27,6 +27,8 @@ import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/
  * - FL3M: with Thorn selected, the search lists a Move to row for each other floor, Attic's
  *   saying it opens Attic to players, none for Ground, and Enter on Upper's row moves Thorn
  *   and shows Upper. Pat's search lists no Move to row.
+ * - flrm-7: in the View and Floors menus the first row's words stand as far from the frame as
+ *   the last row's, and no closer to it than a row of one line has them.
  * - flrm-6: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus sixty, one file after another. The other
@@ -349,6 +351,24 @@ describe("The DM menu and the search on a scene of several floors", { concurrenc
     assert.ok(!patIds.some((id) => id.startsWith("moveToFloor:")), patIds.join(", "));
     await pat.keyboard.press("Escape");
     await sheet(pat).waitFor({ state: "detached" });
+  });
+
+  test("flrm-7. in the View and Floors menus the first row's words stand as far from the frame as the last row's", async () => {
+    for (const mark of ['button[aria-label^="View: "]', '[data-floors="button"]']) {
+      await topBar(dm).locator(mark).first().click();
+      const open = dm.locator("[data-rvtt-popover]").locator("[role=radiogroup]");
+      await open.waitFor();
+      const [first, last] = await open.evaluate((el) => {
+        type Box = { top: number; bottom: number };
+        type El = { getBoundingClientRect(): Box; querySelectorAll(s: string): ArrayLike<El> };
+        const words = Array.from((el as unknown as El).querySelectorAll("label > span"), (span) => span.getBoundingClientRect());
+        const frame = (el as unknown as El).getBoundingClientRect();
+        return [words[0]!.top - frame.top, frame.bottom - words.at(-1)!.bottom];
+      }) as [number, number];
+      assert.ok(Math.abs(first - last) <= 1 && first >= 12, `${mark}: ${first.toFixed(1)} px over the first row's words, ${last.toFixed(1)} under the last row's`);
+      await dm.keyboard.press("Escape");
+      await open.waitFor({ state: "detached" });
+    }
   });
 
   test("flrm-6. no page logged an error", () => {

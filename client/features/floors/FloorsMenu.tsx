@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { useHeld } from "../../components/Held.tsx";
 import { Go, Line } from "../../components/kinds/index.ts";
-import { framed, optionLook, RADIO_COVER } from "../../components/kinds/look.ts";
+import { framed, optionLook, RADIO_COVER, ROW_AIR } from "../../components/kinds/look.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -115,6 +115,7 @@ const ROW: CSSProperties = {
   alignItems: "center",
   gap: theme.space(2),
   boxSizing: "border-box",
+  paddingBlock: ROW_AIR,
   lineHeight: theme.leading.tight,
   whiteSpace: "normal",
   overflowWrap: "break-word",

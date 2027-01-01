@@ -3,7 +3,7 @@ import { useStore } from "zustand";
 import type { Scene } from "#shared/model.ts";
 import { useHeld } from "../../components/Held.tsx";
 import { Act, Acts } from "../../components/kinds/index.ts";
-import { framed, optionLook, RADIO_COVER } from "../../components/kinds/look.ts";
+import { framed, optionLook, RADIO_COVER, ROW_AIR } from "../../components/kinds/look.ts";
 import { Help } from "../../components/Panel.tsx";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
@@ -304,6 +304,7 @@ const ROW: CSSProperties = {
   alignItems: "center",
   gap: theme.space(2),
   boxSizing: "border-box",
+  paddingBlock: ROW_AIR,
   lineHeight: theme.leading.tight,
   whiteSpace: "normal",
   overflowWrap: "break-word",
