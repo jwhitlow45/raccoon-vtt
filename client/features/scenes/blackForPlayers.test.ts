@@ -36,6 +36,7 @@ describe("a map black for every player", () => {
     assert.equal(black(table((s) => (s.fogTiles["s1:0,0"] = revealed("s1")))), null, "a spot the DM revealed");
     assert.equal(black(table((s) => (s.exploredTiles = { "s1:0,0": revealed("s1") }))), null, "ground the party explored");
     assert.equal(black(table((s) => (s.scenes.s1!.fogEnabled = false))), null, "no fog");
+    assert.equal(black(table((s) => void delete s.tokens.thi)), "s1", "nobody of the party has a token");
   });
 
   test("on a scene with sight for each player, one who sees or explored a spot keeps it away", () => {
@@ -61,7 +62,7 @@ describe("a map black for every player", () => {
     assert.equal(black(table(), { confirmed: { meta: { playerSceneId: "s2" } } }), null, "a move the server has not taken yet");
   });
 
-  test("on a scene with floors it is for the floor the party stands on, while every floor the players have is black", () => {
+  test("on a scene with floors each floor players are shown is judged by itself: where the party stands, else where they start", () => {
     const dark = { on: true, light: "dark" } as const;
     const floors = (sceneId: string, change: (s: RoomState) => void = () => undefined) =>
       table((s) => {
@@ -81,17 +82,15 @@ describe("a map black for every player", () => {
       s.tokens.bre = token("bre", { name: "Bree", kind: "pc", x: 12, actor: { ref: "bree" }, ...(light ? { light } : {}) });
     };
     assert.deepEqual(both(floors("up", bree())), ["s1", "up"], "one of the party on each");
-    assert.deepEqual(both(floors("up", bree({ bright: 20, dim: 20 }))), [null, null], "Bree sees downstairs");
-    assert.deepEqual(both(floors("up", (s) => (s.exploredTiles = { "s1:0,0": revealed("s1") }))), [null, null], "ground they explored downstairs is theirs to look at");
-    assert.deepEqual(both(floors("up", (s) => (s.fogTiles["s1:0,0"] = revealed("s1")))), [null, null]);
+    assert.deepEqual(both(floors("up", bree({ bright: 20, dim: 20 }))), [null, "up"], "the party on two floors, and Bree alone has a light");
+    assert.deepEqual(both(floors("up", (s) => (s.exploredTiles = { "s1:0,0": revealed("s1") }))), [null, "up"], "ground they explored downstairs");
+    assert.deepEqual(both(floors("up", (s) => (s.scenes.s1!.fogEnabled = false))), [null, "up"], "no fog downstairs");
+    assert.deepEqual(both(floors("s1", (s) => (s.fogTiles["up:0,0"] = revealed("up")))), ["s1", null], "a spot revealed upstairs");
     const nobody = (s: RoomState) => void delete s.tokens.thi;
     assert.deepEqual(both(floors("up", nobody)), ["s1", null], "nobody of the party on any floor");
-    // A floor the players have not reached is no map of theirs, however much of it is revealed.
-    const closed = (s: RoomState) => ((s.openFloors = {}), (s.fogTiles["up:0,0"] = revealed("up")));
-    assert.deepEqual(both(floors("s1", closed)), ["s1", null]);
-    assert.deepEqual(both(floors("s1", (s) => (s.fogTiles["up:0,0"] = revealed("up")))), [null, null], "and one they have is");
-    const hidden = (s: RoomState) => (closed(s), bree()(s), (s.tokens.thi = { ...s.tokens.thi!, visibility: "dm" }));
-    assert.deepEqual(both(floors("up", hidden)), [null, null], "the floor of one the DM hid is that player's all the same");
+    assert.deepEqual(both(floors("up", (s) => (nobody(s), (s.scenes.up!.fogEnabled = false)))), ["s1", null], "nor with an open floor that has no fog");
+    const hidden = (s: RoomState) => ((s.openFloors = {}), (s.tokens.thi = { ...s.tokens.thi!, visibility: "dm" }));
+    assert.deepEqual(both(floors("up", hidden)), [null, "up"], "the floor of one the DM hid is that player's all the same");
     // Nor does a token there that is not the party's say anything of what a player sees.
     const page = (change: (view: RoomState) => void) => {
       const view = structuredClone(dmView(floors("up")));

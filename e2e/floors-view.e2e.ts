@@ -520,7 +520,7 @@ describe("Which floor each device shows on a scene of several floors", { concurr
     assert.deepEqual(frames, [], "a switch of floors sends nothing");
   });
 
-  test("mt-8. with the whole party on Upper and every floor black, the DM is told on Upper and not on Ground, and no longer once the players see a spot of any", async () => {
+  test("mt-8. with the whole party on Upper and every floor black, the DM is told on Upper and not on Ground, whatever Ground shows, and no longer once Upper shows a spot", async () => {
     const floors = Object.values(dmSocket.state!.scenes).filter((s) => s.floor !== undefined).map((s) => s.id);
     for (const sceneId of floors) await ops.send({ t: "scene.update", sceneId, patch: { fogEnabled: true } });
     const told = dm.locator("[data-rvtt-black-map]");
@@ -535,6 +535,9 @@ describe("Which floor each device shows on a scene of several floors", { concurr
     assert.match(await told.innerText(), /^Players can't see any of Tower/);
     await shots.take(dm, "mt-8-black-upper");
     await ops.send({ t: "scene.update", sceneId: run.ground, patch: { fogEnabled: false } });
+    await dm.waitForTimeout(500);
+    assert.equal(await told.count(), 1, "nobody of the party is on Ground to see it");
+    await ops.send({ t: "scene.update", sceneId: run.upper, patch: { fogEnabled: false } });
     await told.waitFor({ state: "detached" });
     for (const sceneId of floors) await ops.send({ t: "scene.update", sceneId, patch: { fogEnabled: false } });
   });

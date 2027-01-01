@@ -1,7 +1,7 @@
 import { createStore } from "zustand/vanilla";
 import type { MemberId, RoomState, Scene } from "#shared/model.ts";
 import { ownEntry } from "#shared/records.ts";
-import { floorsOf, openFloor, sameScene } from "#shared/rules/floors.ts";
+import { sameScene } from "#shared/rules/floors.ts";
 import { partyMember } from "#shared/rules/vision.ts";
 import { scopeSlot, type RoomScope } from "../../state/scope.ts";
 import { mapIsBlack, needsLight } from "../vision/blackMap.ts";
@@ -14,12 +14,13 @@ import type { SourceRow } from "../vision/sources.ts";
 type DmRoom = { view: RoomState | null; confirmed?: unknown; sceneId: string | null; online: readonly MemberId[] };
 
 /**
- * The scene, or the floor of it, that a DM looks at while every player's map
- * of the scene is black, or null. The DM's copy joins what any player
- * explored and sees, on every floor, so one player who sees a spot on any
- * floor the players have keeps it null. With floors it is a floor one of the
- * party stands on, whose black the DM can mend there, or the floor the
- * players start on while nobody of the party is on any.
+ * The scene, or the floor of it, that a DM looks at while it is black for
+ * every player, or null. The DM's copy joins what any player explored and
+ * sees, so one player who sees a spot of it keeps it null. With floors it is
+ * a floor that players are shown: one the party stands on, or the floor they
+ * start on while nobody of the party is on any. Each is judged by itself,
+ * since a lit floor shows nothing to those who stand on a black one
+ * (D-261231-947).
  */
 export function blackForPlayers(s: DmRoom): string | null {
   const { view, sceneId } = s;
@@ -30,9 +31,7 @@ export function blackForPlayers(s: DmRoom): string | null {
   if (!scene || !mapIsBlack(view, scene)) return null;
   if (!s.online.some((id) => ownEntry(view.members, id)?.kind === "player")) return null;
   const party = partyFloors(view, sceneId);
-  if (party.size === 0 ? sceneId !== start : !party.has(sceneId)) return null;
-  const room = { ...view, meta: taken.meta };
-  return floorsOf(view, sceneId).every((f) => mapIsBlack(view, f) || !(party.has(f.id) || openFloor(room, f.id))) ? sceneId : null;
+  return (party.size === 0 ? sceneId === start : party.has(sceneId)) ? sceneId : null;
 }
 
 /** The floors of the scene that a token of the party stands on. */
