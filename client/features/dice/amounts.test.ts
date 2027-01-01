@@ -255,6 +255,30 @@ describe("brackets with any other word or number in them read as they did, right
   });
 });
 
+describe("dice in brackets beside the roll's own", () => {
+  test("are the bonus of a hit, also where the weapon rolls the same die", () => {
+    keeps([
+      ["1d6+3 [+3 DEX, +1d6 sneak attack]", "1d6+3+1d6"],
+      ["1d8+3 mace [+3 STR, +1d8 divine smite]", "1d8+3+1d8"],
+      ["1d6+3 longbow [+3 DEX, +1d6 hunter's mark]", "1d6+3+1d6"],
+    ]);
+    corrects([["1d6+3+1d6 [+3 DEX, +1d6 sneak attack]", "1d6+3+1d6", "1d6+3+1d6+1d6"]]);
+  });
+
+  test("are more dice where those behind the roll's own are taken off", () => {
+    corrects([["1d20+5-1d4 (adv, +1d4 bless)", "1d20+5-1d4+1d4 adv", "1d20+5-1d4 adv"]]);
+  });
+
+  test("are those behind the roll's own where they come to as many, and read as before where they don't", () => {
+    keeps([
+      ["1d20+5+2d4 (adv, +1d4 bless, +1d4 guidance)", "1d20+5+2d4 adv"],
+      ["1d20+5+1d4 (adv, +1d4 bless, +1d4 guidance)", "1d20+5+1d4 adv"],
+      ["1d6+3+2d6 [+3 DEX, +1d6 sneak attack]", "1d6+3+2d6+1d6"],
+      ["1d8+3+1d6 hex [+3 STR, +2d6 smite]", "1d8+3+1d6+2d6"],
+    ]);
+  });
+});
+
 describe("a minus right at its number", () => {
   test("is a penalty of a d20 before exhaustion, exhausted, penalty and Bane", () => {
     corrects([
@@ -262,7 +286,6 @@ describe("a minus right at its number", () => {
       ["1d20-1 Stealth -2 exhaustion", "1d20-1-2", "1d20-1"],
       ["1d20+5 to hit -2 exhausted", "1d20+5-2", "1d20+5"],
       ["1d20+5 Dex save, -5 penalty", "1d20+5-5", "1d20+5"],
-      ['1d20+5 "Cloak of the Cat" -2 exhaustion', "1d20+5-2", "1d20+5"],
       ["1d20+5 Stealth (adv), -2 exhaustion", "1d20+5-2 adv", "1d20+5 adv"],
       ["1d20+5 dis -2 exhaustion", "1d20+5-2 dis", "refused"],
       ["adv 1d20+5 Con save: \u22122 exhaustion", "1d20+5-2 adv", "1d20+5 adv"],
@@ -303,6 +326,25 @@ describe("a minus right at its number", () => {
       ["1d20 - 2 + 5 Stealth (adv), -2 exhaustion", "1d20-2+5 adv"],
       ["1d20-2 Stealth -2 exhaustion", "1d20-2", "1d20-2-2"],
     ]);
+  });
+
+  test("is part of the name behind quotes, which may say anything of it", () => {
+    keeps([
+      ['1d20+3 "Stealth, exhaustion included" -2 exhaustion', "1d20+3"],
+      ['1d20+5 "Goblin takes" -2 penalty', "1d20+5"],
+      ['1d20+5 "Cloak of the Cat" -2 exhaustion', "1d20+5", "1d20+5-2"],
+    ]);
+  });
+
+  test("is part of the name where a list in brackets comes to more than the number, which may be what is left of it", () => {
+    keeps([
+      ["1d20+3 Stealth [+3 DEX, +2 PB] -2 exhaustion", "1d20+3"],
+      ["1d20+1 Stealth -2 exhaustion [+1 DEX, +2 PB]", "1d20+1"],
+    ]);
+  });
+
+  test("is part of the name beside a die of brackets that is taken off too, which it may be the result of", () => {
+    keeps([["1d20+5 -2 Bane (adv, -1d4 Bane)", "1d20+5-2 adv"]]);
   });
 
   test("is part of the name before any other word, right or wrong", () => {

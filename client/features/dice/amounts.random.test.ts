@@ -191,11 +191,23 @@ test("a word behind a corrected text, or a small one before its penalty, gives t
   assert.ok(changed > 2_000, `${changed} corrected`);
 });
 
+test("a hit with its parts in square brackets deals its own dice, its number once and every bonus die, whatever dice they are", () => {
+  const bonus = fc.tuple(fc.integer({ min: 1, max: 3 }), fc.constantFrom(4, 6, 8), fc.constantFrom("sneak attack", "divine smite", "hex", "hunter's mark", "smite"));
+  fc.assert(
+    fc.property(fc.integer({ min: 1, max: 3 }), fc.constantFrom(4, 6, 8, 10, 12), fc.integer({ min: 1, max: 5 }), fc.constantFrom("STR", "DEX", "CHA"), fc.constantFrom("", " mace", " longbow", " damage", " slashing"), fc.uniqueArray(bonus, { minLength: 1, maxLength: 2, selector: ([, , name]) => name }), (count, sides, n, ability, name, bonuses) => {
+      const text = `${count}d${sides}+${n}${name} [+${n} ${ability}, ${bonuses.map(([count, sides, from]) => `+${count}d${sides} ${from}`).join(", ")}]`;
+      fc.pre(fits(text));
+      assert.deepEqual(termsOf(text), [`+${count}d${sides}`, `+${n}`, ...bonuses.map(([count, sides]) => `+${count}d${sides}`)].sort(), text);
+    }),
+    { numRuns: 4_000 },
+  );
+});
+
 test("a d20 takes off the one penalty at the end, behind names of rolls alone, and two read as before, as does one that the sum has", () => {
   const penalty = fc.tuple(fc.integer({ min: 1, max: 12 }), fc.constantFrom("exhaustion", "exhausted", "penalty", "Bane", "exhaustion penalty"));
   let seen = 0;
   fc.assert(
-    fc.property(fc.constantFrom(["1d20", "+1d20"], ["1d20+5", "+1d20", "+5"], ["1d20 - 1", "+1d20", "-1"], ["1d20+5-2", "+1d20", "+5", "-2"], ["2d20kh1+5", "+2d20kh1", "+5"]), fc.constantFrom("", " Stealth", " to hit", " Con save,", " longsword attack:", " adv", " Stealth (adv)", " Perception, dis", ' "Goblin takes"'), fc.array(penalty, { minLength: 1, maxLength: 2 }), fc.constantFrom(" ", ", "), fc.constantFrom(...ENDS), ([dice, ...own], name, penalties, join, end) => {
+    fc.property(fc.constantFrom(["1d20", "+1d20"], ["1d20+5", "+1d20", "+5"], ["1d20 - 1", "+1d20", "-1"], ["1d20+5-2", "+1d20", "+5", "-2"], ["2d20kh1+5", "+2d20kh1", "+5"]), fc.constantFrom("", " Stealth", " to hit", " Con save,", " longsword attack:", " adv", " Stealth (adv)", " Perception, dis"), fc.array(penalty, { minLength: 1, maxLength: 2 }), fc.constantFrom(" ", ", "), fc.constantFrom(...ENDS), ([dice, ...own], name, penalties, join, end) => {
       fc.pre(oneMode(name, end) && (dice !== "2d20kh1+5" || !/adv|dis/.test(name + end)));
       const text = `${dice}${name} ${penalties.map(([n, word]) => `-${n} ${word}`).join(join)}${end}`;
       fc.pre(fits(text));

@@ -59,6 +59,9 @@ const namesOf = ({ test }: { test: boolean }) => word(test ? NAMES : [NAMES, "da
 const TARGET = all(`${word("DC|AC")}\\s*\\d+|${word("vs|versus|against")}[^,;+\\-\\u2212()[\\]{}]*`);
 const TYPED = has(word(DAMAGE_TYPES.join("|")));
 
+/** A name in quotes, whose letters these stand for (logic.ts). */
+const QUOTED = /[\ua000-\ua0ff]/;
+
 const blank = (words: string) => " ".repeat(words.length);
 const total = (numbers: readonly number[]) => numbers.reduce((sum, n) => sum + n, 0);
 /** A formula's terms, each as "+5" or "-1d4". */
@@ -67,6 +70,8 @@ export const termsOf = (formula: Formula) => formula.map((term) => `${term.sign 
 const without = (some: readonly string[], taken: readonly string[]) => taken.reduce<readonly string[]>((left, term) => (left.includes(term) ? left.toSpliced(left.indexOf(term), 1) : left), some);
 const isSame = (a: readonly string[], b: readonly string[] | undefined) => a.length === b?.length && without(a, b).length === 0;
 const isDie = (term: string) => term.includes("d");
+/** How many dice of the sign and size of `die` there are, as in "+2d4" for "+1d4". */
+const countOf = (terms: readonly string[], die: string) => total(terms.filter((term) => term[0] === die[0] && term.split("d")[1] === die.split("d")[1]).map((term) => Number(term.slice(1).split("d")[0])));
 const numbersOf = (terms: readonly string[]) => terms.filter((term) => !isDie(term)).map(Number);
 const sourcesIn = (words: string, all = SOURCES) => all.filter((source) => has(word(source)).test(words));
 
@@ -124,8 +129,13 @@ function addedBy(parts: readonly Part[], roll: Roll, counted: readonly string[],
   const other = sourcesIn(said).some((source) => !sources.includes(source));
   const unknown = /\p{L}/u.test(said.replace(all(namesOf(roll)), ""));
   const due = parts.filter(({ term, dealt }) => isDie(term) && !(dealt && roll.test));
-  const dice = due.filter(({ term, sources }) => !roll.terms.includes(term) || (diced.length > 0 && !sources.some((source) => diced.includes(source))));
   const add = (some: readonly Part[]) => some.map(({ term }) => term);
+  // The first dice are the roll's own. Those behind them may be the ones in brackets, unless they have the name of others.
+  const behind = roll.terms.filter(isDie).slice(1);
+  const isOther = ({ sources }: Part) => diced.length > 0 && !sources.some((source) => diced.includes(source));
+  const same = add(due.filter((part) => !isOther(part)));
+  if (same.some((term) => countOf(behind, term) > 0 && countOf(behind, term) !== countOf(same, term))) return "as read";
+  const dice = due.filter((part) => isOther(part) || countOf(behind, part.term) === 0);
 
   if (numbers.length === 0) return (roll.test && parts.every(({ dealt }) => dealt)) || (roll.named && dice.length > 0 && parts.every(({ mode }) => mode)) ? add(dice) : "as read";
   // "2d6 necrotic (-2 STR)" may say what the hit does.
@@ -170,8 +180,8 @@ export function corrected(text: string, hide: (words: string) => string, read: (
   const one = rolls?.find(({ terms }, i) => grown?.[i]?.terms.length === terms.length + 1);
   if (!one) return undefined;
   const roll = { ...one, front, named: isNamed(front.slice(0, start), one) && isNamed(front.slice(slot), one) };
-  // Two penalties may be one that is said twice, as in "-2 exhaustion, -2 exhaustion penalty", and so may one that the sum takes off too, as in "1d20+5-2 Stealth -2 exhaustion".
-  if (off.length > 1 || (off.length > 0 && !(roll.test && roll.named)) || off.some(({ term }) => roll.terms.includes(term))) return undefined;
+  // Two penalties may be one that is said twice, as in "-2 exhaustion, -2 exhaustion penalty", and so may one that the sum takes off too, as in "1d20+5-2 Stealth -2 exhaustion". A name in quotes may say anything of one.
+  if (off.length > 0 && (off.length > 1 || !roll.test || !roll.named || QUOTED.test(front) || roll.terms.includes(off[0]!.term))) return undefined;
 
   const hidden = (places: readonly Place[]) => places.reduce((said, { at, end }) => said.slice(0, at) + hide(text.slice(at, end)) + said.slice(end), text);
   const termsIn = (said: string) => read(said)?.flatMap(({ terms }) => terms);
@@ -185,10 +195,12 @@ export function corrected(text: string, hide: (words: string) => string, read: (
   const twice = new Set(pairs.map((pair) => pair.parts.flatMap(({ sources }) => sources).join())).size === 1 && alone.every(Boolean);
   const explained = explain(parts, roll) || twice;
   const added = pairs.length === 0 ? [] : !explained && alone.includes(true) ? "as read" : addedBy(parts, roll, without(asRead ?? [], rest), explained);
-  // Beside other brackets, or with a score among them, a list may speak of something else.
-  if (added === "unclear" && text.match(BRACKETS)!.length === 1 && !parts.some(({ score }) => score)) return { unclear: text.slice(pairs[0]!.at, pairs.at(-1)!.end) };
+  // Beside other brackets, or with a score among them, a list may speak of something else, and beside a penalty the number may be what is left of the list.
+  if (added === "unclear" && off.length === 0 && text.match(BRACKETS)!.length === 1 && !parts.some(({ score }) => score)) return { unclear: text.slice(pairs[0]!.at, pairs.at(-1)!.end) };
   // Where the reader refuses the text, a number that the name would swallow may be why.
   if (typeof added === "string" || (!live && /(?:[+\-\u2212]|plus|minus)\s*\d/i.test(front.replace(SUM, "")))) return undefined;
+  // "-2 Bane" may be what the "-1d4 Bane" in brackets came to.
+  if (off.length > 0 && added.some((term) => term.startsWith("-"))) return undefined;
   const terms = [...added, ...off.map(({ term }) => term)];
   const whole = `${settled.slice(0, slot)}${terms.map((term) => ` ${term[0]} ${term.slice(1)}`).join("")}${settled.slice(slot)}`;
   const now = termsIn(whole);
