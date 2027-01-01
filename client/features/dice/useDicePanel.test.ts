@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { ClientOp } from "#shared/protocol.ts";
-import { createDicePanel, type DiceState } from "./useDicePanel.ts";
+import { againOf, createDicePanel, type DiceState } from "./useDicePanel.ts";
 import type { RollSender } from "./send.ts";
 import { ReceiptTracker } from "./useReceipt.ts";
 
@@ -64,6 +64,28 @@ test("an Attack button's roll is marked on the newest line alone, through Again 
   panel.again([plain], "all", undefined, undefined, undefined);
   assert.equal(attackOf(), undefined, "Again on a line of Recent rolls, which holds no mark");
   assert.doesNotMatch(JSON.stringify(sent), /attack/);
+});
+
+test("a damage names the attack it spends in every part, never in what Again sends, and refused it offers no Again (docs/design/design-v1-one-roll-once.md 14)", () => {
+  const { store, sent, callbacks, panel } = setup();
+  const last = () => store.getState().last;
+  const damage = Array.from({ length: 25 }, () => ({ formula: "1d8+3", label: "Longsword critical damage", critical: true as const }));
+  panel.roll(damage, { spends: "12:0" });
+  assert.deepEqual(sent.map((op) => op.t === "dice.roll" && [op.part, op.spends]), [[0, "12:0"], [1, "12:0"]]);
+  const again = againOf(last())!;
+  assert.ok(!JSON.stringify(again).includes("12:0"));
+  panel.again(again.rolls, again.to, undefined, again.attack, again.tag);
+  assert.ok(sent.slice(2).every((op) => !("spends" in op)));
+  const newest = last();
+  callbacks[0]!();
+  assert.equal(last(), newest, "a newer roll's line stays as it was");
+  const tag = panel.roll(damage.slice(0, 1), { spends: "12:0" });
+  callbacks.at(-1)!();
+  assert.deepEqual(last(), { tag, once: true, label: "Longsword critical damage" }, "Again would roll it with no 20 to spend");
+  panel.roll(damage.slice(0, 1));
+  assert.ok(!("spends" in sent.at(-1)!));
+  callbacks.at(-1)!();
+  assert.ok(againOf(last()), "any other refused roll goes again");
 });
 
 /** A panel whose roll for the goblin starts secret, as a DM's for a monster, and for anyone else in the open. */

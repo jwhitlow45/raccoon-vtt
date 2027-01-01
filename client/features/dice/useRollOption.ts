@@ -198,10 +198,10 @@ export function useRollOption(surface?: "dice") {
       setInitiative(entryId: string, value: number, asDm: boolean): void {
         actions.dispatch(asDm ? { t: "encounter.setValues", values: [{ entryId, value }] } : { t: "encounter.setValue", entryId, value });
       },
-      /** Damage, healing, a plain roll or a recharge, as panel rolls. */
-      rolls(rolls: PanelRoll[], row: string, override?: RollModeOverride): string | null {
+      /** Damage, healing, a plain roll or a recharge, as panel rolls. `spends` is the attack a damage is for, as useRowCritical gives it. */
+      rolls(rolls: PanelRoll[], row: string, override?: RollModeOverride, spends?: string): string | null {
         if (rolls.length === 0) return null;
-        return remember(row, panel.roll(rolls, { origin: origin(), override }));
+        return remember(row, panel.roll(rolls, { origin: origin(), override, spends }));
       },
     };
   }, [panel, sender, scope, store, room, actions, dm, surface, throws, choices]);

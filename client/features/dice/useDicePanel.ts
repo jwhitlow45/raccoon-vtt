@@ -46,9 +46,10 @@ export type LastRoll =
    */
   | { tag: string; rolls: DiceRollInput[]; to: "all" | "dm"; dc?: number; ac?: number; attack?: true }
   /**
-   * A roll the panel cannot send again as it went: a request's answer or a
-   * death save (LP7-DICE-10, docs/design/design-v1-dice-ui.md 4.1). The sticky
-   * line shows it with no Again, named by `label` where its line has none.
+   * A roll the panel cannot send again as it went: a request's answer, a
+   * death save (LP7-DICE-10, docs/design/design-v1-dice-ui.md 4.1), or a refused
+   * damage that named its critical hit. The sticky line shows it with no
+   * Again, named by `label` where its line has none.
    */
   | { tag: string; once: true; label: string }
   /** A roll that never went: its formula did not split, or the socket was not open. */
@@ -129,9 +130,11 @@ export type DicePanelApi = {
    * leaves the sticky line as it was. `onFail` hears the words of a roll
    * that did not go, once. `attack` marks an Attack button's roll on the
    * sticky line (LastRoll), never in the op, and `rows` are its buttons' rows,
-   * one for each creature of a shared attack.
+   * one for each creature of a shared attack. `spends` is the log line of the
+   * attack whose critical hit this damage is for (rowCritical.ts). Each op
+   * names it and Again does not, or the room would refuse it as spent.
    */
-  roll(rolls: PanelRoll[], opts?: { attack?: true; rows?: readonly string[]; override?: RollModeOverride; dc?: number; ac?: number; to?: "all" | "dm"; tag?: string; origin?: ThrowOrigin; parts?(n: number): void; choices?: PanelChoices; onFail?(words: string): void }): string | null;
+  roll(rolls: PanelRoll[], opts?: { spends?: string | undefined; attack?: true; rows?: readonly string[]; override?: RollModeOverride; dc?: number; ac?: number; to?: "all" | "dm"; tag?: string; origin?: ThrowOrigin; parts?(n: number): void; choices?: PanelChoices; onFail?(words: string): void }): string | null;
   /** A chip's tap. Adv and Dis are never pressed together. */
   press(choice: "adv" | "dis" | "secret"): void;
   /** Again: rolls exactly what was rolled, under its own visibility, taking no choice. An attack rolled again is still one, of the same rows as `from`, the tag of the roll repeated. */
@@ -162,7 +165,7 @@ function take(store: StoreApi<DiceState>, start: boolean, key: string): Taken {
  * Sends a group of rolls as one tag, split by the splitter. Every op goes,
  * or none does. `onRefused` hears once if any part is refused.
  */
-function send(sender: RollSender, rolls: DiceRollInput[], envelope: { to: "all" | "dm"; dc?: number; ac?: number }, onRefused: () => void, given?: string): { ok: true; tag: string; parts: number } | { ok: false; error: string } {
+function send(sender: RollSender, rolls: DiceRollInput[], envelope: { to: "all" | "dm"; dc?: number; ac?: number; spends?: string }, onRefused: () => void, given?: string): { ok: true; tag: string; parts: number } | { ok: false; error: string } {
   // A group save names its tag before it sends, so its page can keep the tag with the rows it rolls (docs/design/design-v1-roll-options.md 5.2).
   const tag = given ?? uuidv7();
   const batched = batchRolls(rolls, { tag, ...envelope });
@@ -251,7 +254,13 @@ export function createDicePanel(deps: {
         inputs.push({ ...rest, ...advantageFields(resolved) });
       }
       const envelope = { to, ...(opts.dc !== undefined ? { dc: opts.dc } : {}), ...(opts.ac !== undefined ? { ac: opts.ac } : {}) };
-      const sent = send(sender, inputs, envelope, () => taken?.restore(), opts.tag);
+      const tag = opts.tag ?? uuidv7();
+      const refused = () => {
+        taken?.restore();
+        // Again names no attack, so here it would roll the critical damage that the room refused just now. Only the row's Damage sends it again.
+        if (opts.spends !== undefined) store.setState((s) => (s.last !== null && "rolls" in s.last && s.last.tag === tag ? { last: { tag, once: true as const, label: inputs[0]?.label ?? "" } } : s));
+      };
+      const sent = send(sender, inputs, { ...envelope, ...(opts.spends !== undefined ? { spends: opts.spends } : {}) }, refused, tag);
       if (!sent.ok) return failed(sent.error);
       deps.registerAttack?.({ tag: sent.tag, rolls: inputs, ...(opts.rows ? { rows: opts.rows } : {}) });
       if (panel) store.setState({ last: { tag: sent.tag, rolls: inputs, ...envelope, ...(opts.attack ? { attack: true as const } : {}) } });
