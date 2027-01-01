@@ -7,7 +7,7 @@ import { useRoomView } from "../../state/view.ts";
 import { describeEvent, type LogNames } from "../log/format.ts";
 import { useLogNames } from "../log/names.ts";
 import { useConfirmedSeq, useSend, useYou } from "./hooks.ts";
-import { canTakeBack, fightHpLines, type HpLine } from "./hpLog.ts";
+import { canTakeBack, fightHpLines, isUndone, type HpLine } from "./hpLog.ts";
 
 const EMPTY: LogEntry[] = [];
 /** Lines shown before "Show all", so the last ones are in reach without a long scroll. */
@@ -23,7 +23,8 @@ export function useHpChanges(): string {
 /**
  * The fight's HP changes, newest first (features section 10): "The DM
  * applied 7 damage to Goblin 2, 3/7 left." The DM can take any of them
- * back while the creature is as that change left it. `all` shows every one
+ * back while the creature is as that change left it, and a change that an
+ * Undo took back stays in the list and says so. `all` shows every one
  * of them, and is the page's to keep, since the fold around them closes.
  */
 export function HpLog(props: { all: boolean; onAll(all: boolean): void }) {
@@ -39,7 +40,7 @@ export function HpLog(props: { all: boolean; onAll(all: boolean): void }) {
     <Together>
       <ol aria-label="HP changes this fight" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
         {shown.map((line) => (
-          <HpLogLine key={line.entry.id} line={line} names={names} dm={you.role === "dm"} canUndo={you.role === "dm" && canTakeBack(names, log, line, confirmedSeq)} />
+          <HpLogLine key={line.entry.id} line={line} names={names} undone={isUndone(log, line)} canUndo={you.role === "dm" && canTakeBack(names, log, line, confirmedSeq)} />
         ))}
       </ol>
       {lines.length > FIRST_LINES ? (
@@ -53,12 +54,12 @@ export function HpLog(props: { all: boolean; onAll(all: boolean): void }) {
   );
 }
 
-function HpLogLine(props: { line: HpLine; names: LogNames; dm: boolean; canUndo: boolean }) {
+function HpLogLine(props: { line: HpLine; names: LogNames; undone: boolean; canUndo: boolean }) {
   const { line } = props;
   return (
-    <li style={{ minHeight: theme.touch, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", alignContent: "center", color: line.data.back ? theme.color.textMuted : theme.color.text }}>
+    <li style={{ minHeight: theme.touch, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", alignContent: "center", color: line.data.back || props.undone ? theme.color.textMuted : theme.color.text }}>
       <Line>
-        <span style={{ flex: "1 1 0", minWidth: 0, overflowWrap: "anywhere" }}>{describeEvent(line.data, props.names)}</span>
+        <span style={{ flex: "1 1 0", minWidth: 0, overflowWrap: "anywhere" }}>{describeEvent(line.data, props.names)}{props.undone ? " Undone." : null}</span>
         {props.canUndo ? <TakeBack logId={line.entry.id} /> : null}
       </Line>
     </li>

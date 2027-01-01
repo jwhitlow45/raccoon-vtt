@@ -135,6 +135,28 @@ describe("the combat log of HP changes", () => {
     assert.equal(canTakeBack(elsewhere, state.log, rest[1]!, ALL), true);
   });
 
+  test("a change that an Undo took back stays in the DM's list and says so, whichever Undo it was, and a player's copy holds no mark (LP117-9)", () => {
+    const before = hurtGoblin();
+    const [heal] = fightHpLines(before.log);
+    const built = hpUndoRestore(before, heal!.entry.id);
+    assert.ok(built.ok);
+    const restore = { t: "sys.restore", entries: built.entries, from: "undo", deps: true } as const;
+    const lines = (state: RoomState, you: typeof DM | typeof P1) => {
+      const store = createStore(() => ({ view: projectState(state, you, { sceneId: "s1" }), you }));
+      const markup = renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(HpLog, { all: false, onAll() {} }) }));
+      return [...markup.matchAll(/<li style="[^"]*color:([^"]*)">.*?<span[^>]*>([^<]*)<\/span>/g)].map(([, color, words]) => [color!.includes("muted") ? "muted" : "plain", words]);
+    };
+    const hit = ["plain", "The DM applied 2 damage to Goblin, 4/7 left."];
+    const healed = "The DM healed Goblin for 1 HP, 5/7 now.";
+    assert.deepEqual(lines(before, DM), [["plain", healed], hit]);
+    const whole = apply(before, { ...restore, ops: [4] }, DM, 5);
+    assert.deepEqual(lines(whole, DM), [["muted", `${healed} Undone.`], hit], "the top bar's Undo");
+    assert.deepEqual(lines(apply(whole, { ...restore, entries: [], from: "redo", ops: [4] }, DM, 6), DM), [["plain", healed], hit], "and Redo brings it back");
+    const one = apply(before, { ...restore, undid: heal!.entry.id, ops: [4] }, DM, 5);
+    assert.deepEqual(lines(one, DM), [["muted", "The DM took back 1 HP of healing on Goblin, 4/7 now."], ["muted", `${healed} Undone.`], hit], "the line's own");
+    assert.ok(lines(whole, P1).every(([color, words]) => color === "plain" && !words!.includes("Undone")));
+  });
+
   test("a line this device predicted offers no Undo until its answer, in the tracker's HP log and in the Log panel", () => {
     const state = hurtGoblin();
     const [heal] = fightHpLines(state.log);

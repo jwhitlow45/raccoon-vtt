@@ -43,6 +43,11 @@ function currentActor(view: HolderView, data: HpLine["data"]): Actor | undefined
   return undefined;
 }
 
+/** Whether an Undo took a line's change back. Only the DM's projection says so. */
+export function isUndone(log: readonly LogEntry[], line: HpLine): boolean {
+  return line.data.undone === true || takenBack(log, line.entry.id);
+}
+
 /**
  * Whether the DM may offer to take a line back. Only the DM's projection
  * carries what a change replaced. A line already taken back, or the record
@@ -55,7 +60,7 @@ function currentActor(view: HolderView, data: HpLine["data"]): Actor | undefined
  */
 export function canTakeBack(view: HolderView, log: readonly LogEntry[], line: HpLine, confirmedSeq: number): boolean {
   if (lineSeq(line.entry) > confirmedSeq) return false;
-  if (!line.data.revert || line.data.back || line.data.undone || takenBack(log, line.entry.id)) return false;
+  if (!line.data.revert || line.data.back || isUndone(log, line)) return false;
   const actor = currentActor(view, line.data);
   if (!actor) return true;
   return revertedActor(actor, line.data.revert) !== null;
