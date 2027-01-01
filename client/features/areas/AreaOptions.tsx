@@ -36,6 +36,7 @@ import { caughtTokens, contextFrom, inAreaEntries, inAreaText } from "./coverage
 import { useLiveGround } from "./liveGround.ts";
 import { FromControl, NO_CREATURE } from "./FromControl.tsx";
 import { useAreaAsk } from "../dice/cast/AreaAsk.tsx";
+import { useGroupSaveStore } from "../dice/groupSave/store.ts";
 import { areaTitle, shapeName, SHAPES } from "./labels.ts";
 import {
   aimText,
@@ -691,6 +692,7 @@ function SelectedOptions(props: { env: AreaEnv; st: AreaToolState; template: Are
   const labels = useLabels();
   const { env, st, template } = props;
   const ui = useRoomUi();
+  const saves = useGroupSaveStore();
   const t = st.live ? ({ ...template, ...st.live } as AreaTemplate) : template;
   const editable = canEdit(env, template);
   const update = (patch: Parameters<typeof updateTemplate>[2]) => updateTemplate(env, template.id, patch);
@@ -728,7 +730,7 @@ function SelectedOptions(props: { env: AreaEnv; st: AreaToolState; template: Are
           id: "damage",
           priority: 3,
           control: (
-            <OptAct lineIcon="dice" ends onClick={() => openDamage(env.area, ui, template.id)}>
+            <OptAct lineIcon="dice" ends onClick={() => openDamage(saves, ui, template.id)}>
               Save and damage
             </OptAct>
           ),

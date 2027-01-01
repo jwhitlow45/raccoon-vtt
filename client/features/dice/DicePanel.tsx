@@ -17,7 +17,6 @@ import { useDicePanel } from "./useDicePanel.ts";
 import { GroupSave, OpenGroupSave } from "./groupSave/GroupSave.tsx";
 import { groupSavePanel, useRestoreGroupSave } from "./groupSave/start.ts";
 import { useAreaCatch } from "../areas/caught.ts";
-import { useAreaScope } from "../areas/store.ts";
 import { useFeaturesHere } from "../modules/Gate.tsx";
 import { useGroupSave, useGroupSaveStore } from "./groupSave/store.ts";
 import { recentRolls } from "./logic.ts";
@@ -97,7 +96,6 @@ export default function DicePanel(props: PanelProps) {
   const here = usePanelHere();
   const role = useRoomView((s) => s.you?.role ?? null);
   const groupStore = useGroupSaveStore();
-  const area = useAreaScope();
   const group = useGroupSave((s) => s.page);
   const groupShown = useGroupSave((s) => s.shownIn === "dice");
   const features = useFeaturesHere();
@@ -163,9 +161,7 @@ export default function DicePanel(props: PanelProps) {
             onOpen={() => {
               // An area's page reads its creatures from the area, which the Areas panel holds. With two panels it opens beside this one (docs/design/design-v1-split-panel.md 5.1). While Areas hides here it opens in place.
               const panel = groupSavePanel(group.source, features.role, features.choices);
-              groupStore.setState({ shownIn: panel });
-              // A start left asking in Areas would stand over the page (AreasPanel.tsx).
-              area.store.setState({ damageId: null });
+              groupStore.setState({ shownIn: panel, asking: null });
               if (panel === "areas") ui.openPanel("areas", here ? { from: here } : undefined);
             }}
           />

@@ -35,7 +35,7 @@ const { default: DicePanel } = await import("../dice/DicePanel.tsx");
 const { newPage } = await import("../dice/groupSave/chain.ts");
 const { groupSaveSlot } = await import("../dice/groupSave/store.ts");
 const { useStartGroupSave } = await import("../dice/groupSave/start.ts");
-const { areaSlot, openDamage } = await import("./store.ts");
+const { openDamage } = await import("./store.ts");
 
 let leave = () => {};
 afterEach(() => leave());
@@ -87,7 +87,7 @@ async function opened(over: Partial<Page>, dice = false) {
     shows: (words: string) => at.root.textContent.includes(words),
     /** Save and damage in the area's options on the map, which the open panel stands beside. */
     fromTheMap: async (templateId: string) => {
-      openDamage(scope.get(areaSlot), ui, templateId);
+      openDamage(saves, ui, templateId);
       await settled();
     },
     /** A save started from somewhere else, whose own question was answered with Discard. */

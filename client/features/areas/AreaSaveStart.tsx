@@ -38,8 +38,8 @@ export function areaSaveInput(filled: FillInput | null, template: Pick<AreaTempl
  * anything the DM set is discarded only on the DM's word. Keep it opens the
  * area's own save again, which a reload leaves closed here.
  */
-export function AreaSaveStart(props: { template: AreaTemplate; onDone(): void }) {
-  const { template, onDone } = props;
+export function AreaSaveStart(props: { template: AreaTemplate }) {
+  const { template } = props;
   const start = useStartGroupSave();
   const saves = useGroupSaveStore();
   const creatures = useMemo<ActorTarget[]>(() => (template.casterId ? [{ tokenId: template.casterId }] : []), [template.casterId]);
@@ -51,20 +51,16 @@ export function AreaSaveStart(props: { template: AreaTemplate; onDone(): void })
     return areaSaveInput(areaFill(dice, template), template);
   }, [dice, loading, template]);
   useEffect(() => {
-    if (!input || pending) return;
-    if (start(input)) onDone();
-    else setPending(input);
+    // A start that goes ends the question with it (groupSave/start.ts).
+    if (input && !pending && !start(input)) setPending(input);
   }, [input]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!pending) return <Note>Reading the area…</Note>;
   return (
     <ReplaceConfirm
-      onDiscard={() => {
-        if (start(pending, { replace: true })) onDone();
-      }}
+      onDiscard={() => void start(pending, { replace: true })}
       onKeep={() => {
         const open = saves.getState().page?.source;
-        if (open?.kind === "area" && open.templateId === template.id) saves.setState({ shownIn: "areas" });
-        onDone();
+        saves.setState({ asking: null, ...(open?.kind === "area" && open.templateId === template.id ? { shownIn: "areas" } : null) });
       }}
     />
   );

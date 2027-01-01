@@ -59,21 +59,21 @@ describe("Save and damage after a reload, with a set-up save in the tab's draft 
     const saves = scope.get(groupSaveSlot);
     const table = room({ templates: { a1: template("a1"), a2: template("a2") } });
     const store = createStore(() => ({ view: table, confirmed: table, roomId: "r1", sceneId: "s1", you: DM, connection: "open", log: [] }));
-    let done = 0;
+    saves.setState({ asking: "a1" });
     const drawn = live(
       createElement(RoomProvider, {
         store: store as never,
         actions: { dispatch: () => 1 } as never,
         ui: { openPanel() {} } as never,
         assets: { url: () => "" } as never,
-        children: createElement(RoomScopeProvider, { scope, children: createElement(AreaSaveStart, { template: table.templates.a1!, onDone: () => void done++ }) }),
+        children: createElement(RoomScopeProvider, { scope, children: createElement(AreaSaveStart, { template: table.templates.a1!}) }),
       }),
     );
     delete browser.sessionStorage;
     return {
       page: () => saves.getState().page!,
       shownIn: () => saves.getState().shownIn,
-      done: () => done,
+      asking: () => saves.getState().asking,
       asks: () => drawn.page.body.words,
       press: (words: string) => drawn.click(drawn.page.body.all().find((n) => n.type === "button" && n.words === words)!, 10_000),
     };
@@ -87,24 +87,24 @@ describe("Save and damage after a reload, with a set-up save in the tab's draft 
   test("it asks before it drops what was typed, and Keep it opens the area's own page as it was", () => {
     const area = pressed(setUp("a1", typed));
     assert.match(area.asks(), /^Discard Cinders's save\?/);
-    assert.deepEqual([area.page().id, area.shownIn(), area.done()], ["kept", null, 0]);
+    assert.deepEqual([area.page().id, area.shownIn(), area.asking()], ["kept", null, "a1"]);
     area.press("Keep it");
-    assert.deepEqual([area.page().id, area.page().dc, area.shownIn(), area.done()], ["kept", 17, "areas", 1]);
+    assert.deepEqual([area.page().id, area.page().dc, area.shownIn(), area.asking()], ["kept", 17, "areas", null]);
   });
 
   test("Discard starts the area's save anew, and Keep it for another area's page leaves the DM at the list", () => {
     const area = pressed(setUp("a1", typed));
     area.press("Discard");
     assert.notEqual(area.page().id, "kept");
-    assert.deepEqual([area.page().dc, area.shownIn(), area.done()], [null, "areas", 1]);
+    assert.deepEqual([area.page().dc, area.shownIn(), area.asking()], [null, "areas", null]);
     const other = pressed(setUp("a2", typed));
     other.press("Keep it");
-    assert.deepEqual([other.page().id, other.shownIn(), other.done()], ["kept", null, 1]);
+    assert.deepEqual([other.page().id, other.shownIn(), other.asking()], ["kept", null, null]);
   });
 
   test("a page with nothing typed is replaced at once", () => {
     const area = pressed(setUp("a1"));
     assert.notEqual(area.page().id, "kept");
-    assert.deepEqual([area.shownIn(), area.done()], ["areas", 1]);
+    assert.deepEqual([area.shownIn(), area.asking()], ["areas", null]);
   });
 });

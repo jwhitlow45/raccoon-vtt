@@ -1,5 +1,5 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import type { AreaTemplate, RoomState } from "#shared/model.ts";
 import { Act, ActionRow, Remove } from "../../components/kinds/index.ts";
 import { Empty } from "../../components/Empty.tsx";
@@ -18,7 +18,7 @@ import { caughtTokens, inAreaEntries, inAreaText } from "./coverage.ts";
 import { namesAcross } from "./through.ts";
 import { areaTitle } from "./labels.ts";
 import { triggerSummary } from "./placement.ts";
-import { canEdit, deleteAsks, deleteTemplate, openDamage, useAreaScope, useAreaTool } from "./store.ts";
+import { canEdit, deleteAsks, deleteTemplate, openDamage, useAreaScope } from "./store.ts";
 import { useAreaAsk } from "../dice/cast/AreaAsk.tsx";
 import { useLabels } from "../../state/labels.ts";
 
@@ -48,13 +48,12 @@ export default function AreasPanel(props: PanelProps) {
   const here = usePanelHere();
   // Kept live while tokens are dragged, here or on another device, as this viewer reads the area (caught.ts).
   const caught = useAreaCatch();
-  const damageId = useAreaTool((s) => s.damageId);
   const list = useMemo(() => Object.values(templates).filter((t): t is AreaTemplate => !!t && t.sceneId === sceneId), [templates, sceneId]);
   // Delete brings the next area's Delete up under the finger.
   const guard = usePressGuard(list.map((t) => t.id));
-  const closeDamage = useCallback(() => area.store.setState({ damageId: null }), [area]);
   const groupStore = useGroupSaveStore();
   const group = useGroupSave((s) => (s.shownIn === "areas" ? s.page : null));
+  const asking = useGroupSave((s) => s.asking);
   if (!view || !caught || !you) return null;
   const { scene, ctx } = caught;
   const across = caught.through(scene.id);
@@ -62,8 +61,8 @@ export default function AreasPanel(props: PanelProps) {
   const named = namesAcross(caught.tokens, across);
 
   // Before the open save: the area's options on the map can start another one over it, whose question would wait unseen behind it (LP119-1).
-  const damaged = damageId ? templates[damageId] : undefined;
-  if (you.role === "dm" && damaged && damaged.sceneId === scene.id) return <AreaSaveStart key={damaged.id} template={damaged} onDone={closeDamage} />;
+  const asked = asking ? templates[asking] : undefined;
+  if (you.role === "dm" && asked && asked.sceneId === scene.id) return <AreaSaveStart key={asked.id} template={asked} />;
   // The rows of an area's group save follow its caught creatures as they move, until the roll.
   if (you.role === "dm" && group) return <GroupSave parent="Areas" onBack={() => groupStore.setState({ shownIn: null })} areaIds={caught.caught} />;
   const env = { actions, view, labels, scene, role: you.role, youId: you.memberId, area };
@@ -123,7 +122,7 @@ export default function AreasPanel(props: PanelProps) {
                   </Act>
                   {/* Every area's button is named alike, so Back from its group save finds this one by its area's id (features/panels.ts useSubpageFocus). */}
                   {you.role === "dm" ? (
-                    <Act onClick={() => openDamage(area, ui, t.id, here)} data-opener={`area-${t.id}`}>
+                    <Act onClick={() => openDamage(groupStore, ui, t.id, here)} data-opener={`area-${t.id}`}>
                       Save and damage
                     </Act>
                   ) : t.ownerId === you.memberId ? (

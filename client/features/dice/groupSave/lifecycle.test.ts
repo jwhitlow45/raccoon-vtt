@@ -64,7 +64,7 @@ function fixture(initial: SaveSession | null = session(), ledger: SaveOutcomeLed
   const snapshot = (outcomes: SaveOutcomeLedger, seq = 10) => room.applySnapshot({ t: "snapshot", seq, watermark: 0, state: { ...projectState(game, DM, { sceneId: "s1" }), saveOutcomes: outcomes }, you: { ...DM, sceneId: "s1" } });
   room.setConnection("open");
   snapshot(ledger);
-  const store = createStore<GroupSaveState>(() => ({ page: initial?.page ?? null, reopen: initial?.reopen ?? null, shownIn: null, restored: true }));
+  const store = createStore<GroupSaveState>(() => ({ page: initial?.page ?? null, reopen: initial?.reopen ?? null, shownIn: null, asking: null, restored: true }));
   const receipts = new ReceiptTracker();
   let lookups = 0;
   receipts.env = { lookup: async () => { lookups++; return { parts: [] }; }, log: () => [] };
@@ -313,7 +313,7 @@ function restoredAsk(bobFirst?: number) {
     page: { ...before, phase: "applied", apply: "taken", plan: { t: "actor.outcome", plan: PLAN, targets: [{ target: { tokenId: "a" }, amount: 3 }] } },
     reopen: { tracking: { id: PLAN, plan: PLAN, revision: 1 }, beforeApply: { version: 1, pageId: before.id, plan: PLAN, choices: captureChoices(before) }, check: "applied" },
   };
-  const store = createStore<GroupSaveState>(() => ({ page: applied.page, reopen: applied.reopen, shownIn: null, restored: true }));
+  const store = createStore<GroupSaveState>(() => ({ page: applied.page, reopen: applied.reopen, shownIn: null, asking: null, restored: true }));
   const receipts = new ReceiptTracker();
   receipts.env = { lookup: async () => ({ parts: [] }), log: () => [] };
   const stop = bindSaveLifecycle({ store, room: room.store, memberId: DM.memberId, receipts, persist: () => true });

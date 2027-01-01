@@ -10,6 +10,7 @@ import { theme } from "../../lib/theme.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { RoomActions } from "../../state/types.ts";
 import { useRoomStore } from "../../state/view.ts";
+import type { GroupSaveState } from "../dice/groupSave/store.ts";
 import { areaCreatures, choiceOf, draftCaster, savedChoice, seeSelection, type AreaCreature, type SavedChoice, type SelectionSeen } from "./caster.ts";
 import { areaContext } from "./coverage.ts";
 import { aoeFrame, draftTemplate, newDraft, templateInput, withShape, type AreaDraft, type DraftTemplate, type SnapMode } from "./placement.ts";
@@ -44,12 +45,6 @@ export type AreaToolState = {
    */
   saved: SavedChoice;
   /**
-   * The placed area whose save and damage the DM asked for, which the
-   * Areas panel starts as a group save (AreaSaveStart.tsx). It outlives the
-   * tool, since the panel opens with any tool.
-   */
-  damageId: string | null;
-  /**
    * The trap whose area the draft aims (docs/design/design-v1-traps.md 4.1, "Everyone
    * in an area"): Save puts its shape into the trap rather than placing an
    * area, and the tool goes back to the trap's pane.
@@ -80,7 +75,6 @@ export const areaSlot = scopeSlot<AreaScope>(
       pickCaster: false,
       query: "",
       saved: null,
-      damageId: null,
       forTrap: null,
     })),
     selection: { ids: [], count: 0 },
@@ -319,8 +313,8 @@ export function deleteTemplate(env: AreaEnv, id: string): void {
  * `from` is the panel the press was in, the Areas panel's own list, so
  * with two panels its page opens where the panel is (docs/design/design-v1-split-panel.md 5.1).
  */
-export function openDamage(a: AreaScope, ui: { openPanel(id: string, how?: { from: string }): void }, templateId: string, from?: string | null): void {
-  a.store.setState({ damageId: templateId });
+export function openDamage(saves: StoreApi<GroupSaveState>, ui: { openPanel(id: string, how?: { from: string }): void }, templateId: string, from?: string | null): void {
+  saves.setState({ asking: templateId });
   ui.openPanel("areas", from ? { from } : undefined);
 }
 
