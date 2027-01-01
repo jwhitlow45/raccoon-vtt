@@ -117,7 +117,7 @@ function otherTabs(): BroadcastChannel | null {
 /** The revision a link here goes by: its own, or the newest that the words in its place have taken in. Words that hold whatever comes later have none. */
 const revisionOf = (link: NewDmLink | null): number | undefined => (link?.at === "made" ? link.revision : link?.at === "refused" ? link.before : undefined);
 
-/** The links that may have ended, by room, each hidden until the server has said. Every new doubt is an object of its own, so an answer from before it can't settle it. */
+/** The links that may have ended, by room, each marked so until the server has said. Every new doubt is an object of its own, so an answer from before it can't settle it. */
 const doubts = createStore<Readonly<Record<string, object | null>>>(() => ({}));
 const doubt = (roomId: string, on = true): void => doubts.setState({ [roomId]: on && newDmLinkOf(roomId)?.at === "made" ? {} : null });
 /** Whether this tab's link of a room may have ended, and the server is still to say. */
@@ -210,7 +210,7 @@ function instead(link: NewDmLink | null, revision: number | null | undefined): N
  * A link that works and is lost locks people out, and one shown after its
  * end costs a press. So an answer speaks only about what stood here when it
  * was asked for, and ends that only once a second one, asked for after it,
- * says the same. Until then the link is in doubt and hidden, as it is while
+ * says the same. Until then the link is in doubt and marked so, as it is while
  * this browser is not signed in. Where the list can't be read, all stays.
  */
 export async function readDmDevices(roomId: string): ReturnType<typeof api.listDmDevices> {

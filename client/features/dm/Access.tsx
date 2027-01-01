@@ -444,7 +444,7 @@ export function DmDevices() {
   const replacing = replacement?.at === "asked";
   const shareOrigin = useShareOrigin();
   const inDoubt = useDmLinkInDoubt(roomId);
-  const hidden = useDelayed(inDoubt);
+  const unconfirmed = useDelayed(inDoubt);
   const newLink = replacement?.at === "made" ? absoluteLink(replacement.path, shareOrigin) : null;
 
   // The error stays until a load succeeds, so a reload that fails while offline does not make it flicker.
@@ -596,20 +596,7 @@ export function DmDevices() {
         <ErrorText>{refused?.why ?? error}</ErrorText>
       </KeptFold>
       <KeptFold title="DM link" {...fold("dmLink")} search="menu.members.dm-link" waits={newLink ? "New link not saved yet" : replacing ? "Replacing the DM link" : null}>
-        {newLink && inDoubt ? (
-          hidden ? (
-            <Part>
-              <StandIn {...REPLACE_LINK}>
-                <Notice role="status">The new DM link is hidden until the server says that it still works.</Notice>
-              </StandIn>
-              <Acts>
-                <Act icon="retry" busy={refreshing} busyWords="Checking the new DM link" onClick={() => void refresh()}>
-                  Check again
-                </Act>
-              </Acts>
-            </Part>
-          ) : null
-        ) : newLink ? (
+        {newLink ? (
           <>
             <StandIn {...REPLACE_LINK}>
               <Notice tone="warning" role="status">
@@ -618,6 +605,17 @@ export function DmDevices() {
                 page.
               </Notice>
             </StandIn>
+            {/* The link stays readable and can be saved: it may be the only key left, and the server may never be able to say. */}
+            {unconfirmed ? (
+              <>
+                <Notice role="status">The server can't confirm this link right now. It may have been replaced.</Notice>
+                <Acts>
+                  <Act icon="retry" busy={refreshing} busyWords="Checking the new DM link" onClick={() => void refresh()}>
+                    Check again
+                  </Act>
+                </Acts>
+              </>
+            ) : null}
             <SecretLink value={newLink} label="New DM link" noun="DM" />
             <div style={{ display: "grid", justifyItems: "center" }}>
               <QrCode value={newLink} label="QR code of the new DM link" />

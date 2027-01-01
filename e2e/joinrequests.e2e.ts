@@ -1019,30 +1019,30 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     await b.link.waitFor();
     await a.reason.waitFor();
 
-    // The browser sends a sign-in that has ended, as for a moment while another tab's claim renews it: the link is hidden, not lost.
+    // The browser sends a sign-in that has ended, as for a moment while another tab's claim renews it: the link stays, under a notice.
     const link = await b.link.textContent();
     const session = (await dmContext.cookies(server.origin)).find((c) => c.name === "rvtt");
     assert.ok(session, "the DM's cookie");
     await dmContext.addCookies([{ ...session, value: "A".repeat(43) }]);
     await second.evaluate(() => (globalThis as unknown as EventTarget).dispatchEvent(new Event("focus")));
-    const hidden = second.getByText("The new DM link is hidden until the server says that it still works.", { exact: true });
-    await hidden.waitFor();
-    assert.equal(await b.link.count(), 0);
+    const unconfirmed = second.getByText("The server can't confirm this link right now. It may have been replaced.", { exact: true });
+    await unconfirmed.waitFor();
     for (const size of [DESKTOP.viewport, PHONE.viewport, { width: 320, height: 568 }]) {
       await second.setViewportSize(size);
       const panel = size.width > 1000 ? b.menu : second.locator('dialog[data-rvtt-sheet][aria-label="Menu"]');
       // The panel moves between the side and a sheet, and its page is drawn anew there.
       await panel.waitFor();
       await second.waitForTimeout(500);
-      await hidden.scrollIntoViewIfNeeded();
-      assert.deepEqual(alignmentLines(await measureAlignment(foldPart(panel, "DM link")), `DM link with the link hidden at ${size.width}`), []);
-      await shots.take(second, `held-1-hidden-${size.width}`);
+      assert.equal(await panel.locator("code").filter({ hasText: "#dm=" }).textContent(), link, "the link can be read");
+      await unconfirmed.scrollIntoViewIfNeeded();
+      assert.deepEqual(alignmentLines(await measureAlignment(foldPart(panel, "DM link")), `DM link, unconfirmed, at ${size.width}`), []);
+      await shots.take(second, `held-1-unconfirmed-${size.width}`);
     }
     await second.setViewportSize(DESKTOP.viewport);
     await dmContext.addCookies([session]);
     // By the press where the page has stopped asking by itself, else on its own.
     await second.getByRole("button", { name: "Check again" }).click({ timeout: 3_000 }).catch(() => undefined);
-    await b.link.waitFor();
+    await unconfirmed.waitFor({ state: "detached" });
     assert.equal(await b.link.textContent(), link, "the same link");
     assert.deepEqual(alignmentLines(await measureAlignment(a.menu), "Members with this device kept signed in"), []);
     await shots.take(dm, "held-1-off");

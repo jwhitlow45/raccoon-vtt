@@ -68,6 +68,13 @@ async function toTheFront(): Promise<void> {
   for (const l of [...(fakeWindow.listeners.get("focus") ?? [])]) l.fn(new PageEvent("focus"));
   await settled();
 }
+/** What a tab with a link tells the others, from one that is closed with the test. */
+function tabSays(word: { room: string; revision: number }): void {
+  const tab = new BroadcastChannel("raccoon.dmLink") as BroadcastChannel & { unref(): void };
+  tab.unref();
+  tab.postMessage(word);
+  closing.push(() => tab.close());
+}
 /** Waits for what comes by way of the browser: another tab's message, or a lock. */
 async function until(seen: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 200 && !seen(); i++) await settled();
@@ -535,10 +542,8 @@ describe("a new DM link", () => {
       await r.told();
       shown(r, LOST);
       const said = other.heard.length;
-      const late = new BroadcastChannel("raccoon.dmLink");
-      late.postMessage({ room: "r1", revision: 2 });
+      tabSays({ room: "r1", revision: 2 });
       await until(() => other.heard.length > said, "said");
-      late.close();
       shown(r, LOST);
       other.close();
       leave();
@@ -599,9 +604,9 @@ describe("a new DM link", () => {
     }
   });
 
-  const HIDDEN = "The new DM link is hidden until the server says that it still works.";
+  const UNCONFIRMED = "The server can't confirm this link right now. It may have been replaced.";
 
-  test("is hidden while another tab's claim renews this browser's sign-in, held all the while, and shown again once the list can be read", async (t) => {
+  test("stays readable under a notice while another tab's claim renews this browser's sign-in, and can be saved though the server never answers", async (t) => {
     const r = await linked();
     await r.openPart("DM link");
     const answering = api.listDmDevices;
@@ -616,24 +621,34 @@ describe("a new DM link", () => {
     // The renewal's answer is late: two reads in a row are refused, and more.
     await later(250);
     await later(500);
-    assert.ok(!r.words().includes("dm=new-key") && r.words().includes(HIDDEN), r.words());
+    assert.ok(r.words().includes("dm=new-key") && r.words().includes(UNCONFIRMED), r.words());
     assert.deepEqual([r.holds().length, r.asksToClose()], [1, true]);
     api.listDmDevices = answering;
     await later(1_000);
-    assert.ok(r.words().includes("dm=new-key") && !r.words().includes(HIDDEN), r.words());
+    assert.ok(r.words().includes("dm=new-key") && !r.words().includes(UNCONFIRMED), r.words());
 
     // Not signed in for longer than any renewal takes: that is no end either. It is asked about again as the tab comes to the front, and by a press.
     for (const how of ["front", "press"]) {
       api.listDmDevices = () => Promise.reject(noSession);
       await r.told();
       for (const ms of [250, 500, 1_000, 2_000, 4_000]) await later(ms);
-      assert.ok(r.words().includes(HIDDEN) && r.words().includes(noSession.message), r.words());
+      assert.ok(r.words().includes("dm=new-key") && r.words().includes(UNCONFIRMED) && r.words().includes(noSession.message), r.words());
       api.listDmDevices = answering;
       if (how === "front") await toTheFront();
       else await pointer(r.button("Check again"), { at: performance.now() + 20 * PRESS_AGAIN_MS });
       await settled();
-      assert.ok(r.words().includes("dm=new-key") && !r.words().includes(HIDDEN) && !r.words().includes(noSession.message), `${how}: ${r.words()}`);
+      assert.ok(r.words().includes("dm=new-key") && !r.words().includes(UNCONFIRMED) && !r.words().includes(noSession.message), `${how}: ${r.words()}`);
     }
+
+    // The claim took the sign-in with it and its answer never came. Saved, the link holds nothing any more.
+    api.listDmDevices = () => Promise.reject(noSession);
+    await r.told();
+    for (const ms of [250, 500, 1_000, 2_000, 4_000]) await later(ms);
+    assert.ok(r.words().includes("dm=new-key") && r.words().includes(UNCONFIRMED), r.words());
+    await pointer(r.button("I saved it"), { at: performance.now() + 40 * PRESS_AGAIN_MS });
+    await settled();
+    assert.ok(!r.words().includes(UNCONFIRMED), r.words());
+    assert.deepEqual([r.holds(), r.asksToClose()], [[], false]);
   });
 
   test("stays beside a server older than this page, whose list names no number", async () => {
@@ -667,6 +682,20 @@ describe("a new DM link", () => {
     forgetDmLink("r2");
   });
 
+  test("stays readable through another tab's word of a higher number from before a restore, which the server then does not bear out", async () => {
+    await replaceDmLink("r2", async () => madeFor("r2", PATH), String);
+    let answer = () => {};
+    const answering = api.listDmDevices;
+    api.listDmDevices = (roomId) => new Promise((done) => (answer = () => done(answering(roomId))));
+    tabSays({ room: "r2", revision: 9 });
+    await until(() => isDmLinkInDoubt("r2"), "told of");
+    assert.deepEqual(newDmLinkOf("r2"), { at: "made", path: PATH, revision: 2 });
+    answer();
+    await settled();
+    assert.deepEqual([newDmLinkOf("r2")?.at, isDmLinkInDoubt("r2")], ["made", false]);
+    forgetDmLink("r2");
+  });
+
   test("made after a restore stays where a list from before it comes late, which names a higher number", async () => {
     revisions.set("r2", 8);
     const answering = api.listDmDevices;
@@ -682,7 +711,7 @@ describe("a new DM link", () => {
     forgetDmLink("r2");
   });
 
-  test("that comes after word of another tab's newer one is hidden, though the server can't be asked", async () => {
+  test("that comes after word of another tab's newer one is marked, though the server can't be asked", async () => {
     const other = await otherTab(6);
     let answer = (_made: { path: string; revision: number }) => {};
     const mine = replaceDmLink("r2", () => new Promise((done) => (answer = done)), String);
@@ -721,10 +750,8 @@ describe("a new DM link", () => {
     api.listDmDevices = () => new Promise((done) => (answer = () => done({ devices: [], invites: [], revision: 3 })));
     lookAtDmLinks();
     api.listDmDevices = answering;
-    const late = new BroadcastChannel("raccoon.dmLink");
-    late.postMessage({ room: "r2", revision: 2 });
+    tabSays({ room: "r2", revision: 2 });
     await until(() => JSON.stringify(newDmLinkOf("r2")).includes("in another tab"), "told of");
-    late.close();
     madeFor("r2", "lost on its way");
     answer();
     await settled();

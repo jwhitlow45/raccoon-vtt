@@ -15,6 +15,8 @@ import { rng } from "#shared/testutil.ts";
  * Once all is quiet only the room's own link may be held, by the tab that
  * made it, and it may not be lost while this device is a DM. A tab that got
  * none says so, and never to replace a link that another tab was handed.
+ * At every moment in between, a working link that a tab was handed and nobody
+ * has saved can be read there.
  */
 
 type Module = typeof import("./newDmLink.ts");
@@ -325,6 +327,8 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
       await settled();
       for (const tab of tabs) {
         const link = tab.mod.newDmLinkOf(room);
+        const due = owed as { tab: Tab; revision: number } | null;
+        if (due?.tab === tab) assert.ok(link?.at === "made" && link.revision === due.revision, `seed ${seed}: a working link can't be read`);
         if (link?.at === "made" && !tab.mod.isDmLinkInDoubt(room)) assert.ok(link.revision >= tab.told, `seed ${seed}: a tab shows a link it was told is replaced`);
       }
     }
