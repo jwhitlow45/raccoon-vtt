@@ -3,7 +3,9 @@
  * The typed dice reader of commit ba0726c7 and all it needs, bundled into
  * one file by rolldown, without its comments. It is frozen: the tests hold
  * today's reader to it (frozenReader.test.ts), so a change here would hide
- * what they are for.
+ * what they are for. It is for the update that brought amounts.ts, and goes
+ * once this update is live, with frozenReader.test.ts and the readings
+ * "before" in amounts.test.ts. The rolls that amounts.test.ts expects stay.
  */
 const MODEL_SHAPE = {
   frames: 8,
