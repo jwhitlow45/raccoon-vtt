@@ -9,7 +9,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { ConsoleWatch, mapCanvasBox, openPage, openSceneGroup, openSideTab, OpSocket, pickOption, pickTool, pressOption, reopenRoom, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { ConsoleWatch, mapCanvasBox, openNewScene, openPage, openSceneGroup, openSideTab, OpSocket, pickOption, pickTool, pressOption, reopenRoom, sceneGroupFold, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
  * Forms that keep what was typed, on the real server serving the production
@@ -262,23 +262,34 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
     await pickTool(dm, "Select");
   });
 
+  /** Lets the map image's upload that is held go on, and its later tries too. `drop` ends one the page gave up. */
+  let go: () => void = () => {};
+  let drop: () => void = () => {};
+  let holding = false;
+  const holdUploads = () =>
+    dmContext.route(/\/assets\?kind=map/, async (route) => {
+      if (!holding) return route.continue();
+      const on = await new Promise<boolean>((done) => {
+        go = () => done(true);
+        drop = () => done(false);
+      });
+      holding = false;
+      await (on ? route.continue() : route.abort().catch(() => {}));
+    });
+  const image = (shade: number) => sharp({ create: { width: 1500, height: 1000, channels: 3, background: { r: shade, g: 90, b: 70 } } }).png().toBuffer();
+  const pick = async (scenes: Locator, name: string, shade: number) => {
+    const group = await openSceneGroup(scenes, "Map image");
+    const opens = group.getByRole("button", { name: /^(Add a|Replace) map image…$/ });
+    if ((await opens.count()) > 0) await opens.click();
+    holding = true;
+    await group.locator('input[type="file"]').first().setInputFiles({ name, mimeType: "image/png", buffer: await image(shade) });
+    await group.getByText("Uploading…").first().waitFor();
+    return group;
+  };
+
   test("kf-7. a map image on its way goes on as a tablet is turned, and with the panel closed it says that it is in", async () => {
     await dm.setViewportSize({ width: 1180, height: 820 });
-    /** Held until `go`. */
-    let go: () => void = () => {};
-    await dmContext.route(/\/assets\?kind=map/, async (route) => {
-      await new Promise<void>((done) => (go = done));
-      await route.continue();
-    });
-    const image = (shade: number) => sharp({ create: { width: 1500, height: 1000, channels: 3, background: { r: shade, g: 90, b: 70 } } }).png().toBuffer();
-    const pick = async (scenes: Locator, name: string, shade: number) => {
-      const group = await openSceneGroup(scenes, "Map image");
-      const opens = group.getByRole("button", { name: /^(Add a|Replace) map image…$/ });
-      if ((await opens.count()) > 0) await opens.click();
-      await group.locator('input[type="file"]').first().setInputFiles({ name, mimeType: "image/png", buffer: await image(shade) });
-      await group.getByText("Uploading…").first().waitFor();
-      return group;
-    };
+    await holdUploads();
     await pick(await panel(dm, "Scenes"), "crypt_30x20.png", 40);
     await dm.setViewportSize({ width: 820, height: 1180 });
     await dm.getByRole("tablist", { name: "Panels" }).waitFor({ state: "detached" });
@@ -303,7 +314,66 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
     await dmContext.unroute(/\/assets\?kind=map/);
   });
 
-  test("kf-8. everything measured stands within 1 px, and no page logged an error", () => {
+  test("kf-8. Cancel stops a map image on its way, and a phase added with its group folded meanwhile says that it is in", async () => {
+    await holdUploads();
+    const mapId = () => dmSocket.state!.scenes[run.sceneId]!.map?.assetId;
+    const held = mapId();
+    for (const at of PHONES) {
+      const label = await setUp(dm, at);
+      const group = await pick(await panel(dm, "Scenes"), "crypt_30x20.png", 200);
+      const cancel = group.getByRole("button", { name: "Cancel", exact: true });
+      await cancel.scrollIntoViewIfNeeded();
+      // A spinner's box is wider as it turns.
+      await dm.evaluate(() => {
+        type Motion = { pause(): void; currentTime: number };
+        for (const a of (globalThis as unknown as { document: { getAnimations(): Motion[] } }).document.getAnimations()) {
+          a.pause();
+          a.currentTime = 0;
+        }
+      });
+      await measure(group, `kf-8 Cancel over an upload, ${label}`);
+      await shots.take(dm, `kf-8-cancel-${label}`);
+      await cancel.click();
+      await group.getByText("Uploading…").first().waitFor({ state: "detached" });
+      drop();
+      await pressSettled();
+    }
+    assert.equal(mapId(), held, "the map is the one from before");
+    await setUp(dm, { width: 1180, height: 820, scale: 1 });
+    await dm.getByRole("tablist", { name: "Panels" }).waitFor();
+    const scenes = await panel(dm, "Scenes");
+    const group = await openSceneGroup(scenes, "Map image");
+    const phases = group.getByRole("region", { name: "Map phases" }).or(group.locator("section").filter({ has: dm.getByRole("heading", { name: "Map phases" }) })).first();
+    holding = true;
+    await phases.locator('input[type="file"]').first().setInputFiles({ name: "Flooded.png", mimeType: "image/png", buffer: await image(220) });
+    await phases.getByRole("button", { name: "Cancel", exact: true }).waitFor();
+    await pressSettled();
+    await sceneGroupFold(scenes, "Map image").click();
+    await phases.waitFor({ state: "hidden" });
+    go();
+    await toast(dm, "has a new map phase, Flooded.").waitFor();
+    assert.deepEqual(dmSocket.state!.scenes[run.sceneId]!.phases?.map((p) => p.name).at(-1), "Flooded");
+    await shots.take(dm, "kf-8-phase-in-with-its-group-folded");
+    await dmContext.unroute(/\/assets\?kind=map/);
+  });
+
+  test("kf-9. a number typed in New scene and then Create tapped, which takes no focus on an iPhone, makes the scene that wide", async () => {
+    await setUp(dm, PHONES[0]);
+    const before = new Set(Object.keys(dmSocket.state!.scenes));
+    const sheet = await panel(dm, "Scenes");
+    await openNewScene(sheet);
+    // The widest way's own fields stand unseen under the ones that show, to keep their room.
+    const across = sheet.getByRole("textbox", { name: "Squares across", exact: true });
+    await across.fill("12");
+    // Chrome gives a tapped button the focus, so the tap comes without the press that does.
+    const create = sheet.getByRole("button", { name: "Create", exact: true });
+    await create.dispatchEvent("mouseup");
+    await create.dispatchEvent("click", { detail: 1 });
+    const made = await waitFor("the new scene", () => Object.values(dmSocket.state!.scenes).find((s) => !before.has(s.id)) ?? null);
+    assert.equal(made.bounds.w, 12);
+  });
+
+  test("kf-10. everything measured stands within 1 px, and no page logged an error", () => {
     assert.deepEqual(off, []);
     assert.deepEqual([...dmConsole.errors, ...patConsole.errors], []);
   });
