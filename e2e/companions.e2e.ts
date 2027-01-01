@@ -144,7 +144,6 @@ async function valueIs(field: Locator, value: string): Promise<void> {
 }
 
 type View = { width: number; height: number; scale: number };
-type El = { clientWidth: number; scrollWidth: number; getAttribute(n: string): string | null; textContent: string | null; querySelectorAll(s: string): ArrayLike<El> };
 
 /** A viewport and interface size, on a fresh load of the room. */
 async function setUp(page: Page, cdp: CDPSession, view: View): Promise<void> {

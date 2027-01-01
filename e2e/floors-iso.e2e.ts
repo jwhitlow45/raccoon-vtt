@@ -55,7 +55,6 @@ const CELL_PX = 40;
 /** The hole on Upper floor down to Ground floor, and the one on Ground floor down to Cellar: each 8 by 8, apart on Ground floor. */
 const UPPER_HOLE = { x: 11, y: 2, w: 8, h: 8 };
 const GROUND_HOLE = { x: 1, y: 2, w: 8, h: 8 };
-const FEET_PER_CELL = 5;
 const TURNS: readonly Turn[] = [0, 1, 2, 3];
 
 let server: Server;

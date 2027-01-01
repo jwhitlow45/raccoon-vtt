@@ -14,7 +14,7 @@ import { dismissNextStep } from "./helpers/nextStep.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
 import { release, routedSocket, sentOps, type Wire } from "./helpers/wire.ts";
-import { browser, closeAll, closeDiceRoom, createDiceRoom, type DiceLine, diceLines, diceReady, dm, dmConsole, dmContext, dmSocket, field, headerOf, js, landedFace, makeThorn, needsWebGL, openBrowsers, openDicePhone, ops, PHONE, player, playerConsole, playerContext, playerSocket, rollWithEnter, run, seen, server, settled, shots, sideways, stageHook, THORN_ACTOR, THORN_STATS, watched, watchThrow } from "./diceRoom.ts";
+import { browser, closeAll, closeDiceRoom, createDiceRoom, type DiceLine, diceLines, diceReady, dm, dmConsole, dmContext, dmSocket, field, js, landedFace, makeThorn, needsWebGL, openBrowsers, openDicePhone, ops, PHONE, player, playerConsole, playerContext, playerSocket, rollWithEnter, run, seen, server, settled, shots, sideways, stageHook, THORN_ACTOR, THORN_STATS, watched, watchThrow } from "./diceRoom.ts";
 
 /**
  * Dice on the server (docs/design/design-v1-dice.md 13), on the real server serving

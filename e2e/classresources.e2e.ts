@@ -1,5 +1,4 @@
 import { openGroup } from "./helpers/groups.ts";
-import { pointerText } from "./helpers/pointerText.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
@@ -830,7 +829,6 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     await ops.send({ t: "character.update", characterId: run.thorn, patch: { resources: [...stored(), { id: uuidv7(), name: "Lucky Knack", max: 2, reset: "long" }] } });
     await storedReads("Lucky Knack added", (list) => list.some((x) => x.name === "Lucky Knack"), true);
     const panel = await thornsPanel(pat);
-    const uses = section(panel);
     const focused = () =>
       pat.evaluate(() => {
         const { document } = globalThis as unknown as { document: { activeElement: (DomNode & { tagName: string }) | null } };

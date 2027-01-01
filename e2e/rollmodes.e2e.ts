@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pauseClock, pickTool, reopenRoom, resultLine, resultLines, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, TURN_BOX, trackerFold, type ResultLine, type Server, type TouchAt } from "./harness.ts";
+import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pauseClock, pickTool, resultLine, resultLines, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, TURN_BOX, trackerFold, type ResultLine, type Server, type TouchAt } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { nextRoll, nextRollOf, pressNextRoll } from "./helpers/nextRoll.ts";
 

@@ -9,7 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { theme } from "../client/lib/theme.ts";
-import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOption, pickTool, pressFit, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOption, pressFit, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
  * The room, the browsers and the reach sweep of tool options in one row

@@ -1,4 +1,3 @@
-import { pointerText } from "./helpers/pointerText.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { uuidv7 } from "#shared/ids.ts";
@@ -208,11 +207,6 @@ function shownRect(locator: Locator): Promise<Rect> {
     }
     return out;
   });
-}
-
-/** The token bar's frame, whichever token or group it is for. */
-function barFrame(page: Page): Locator {
-  return page.locator('[role="dialog"][data-bar-mode]');
 }
 
 /** Sets the window, the safe areas and the interface size, then loads the room again. */

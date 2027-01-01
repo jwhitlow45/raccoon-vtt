@@ -521,12 +521,6 @@ async function unfoldAll(root: Locator, phone: boolean): Promise<void> {
   }
 }
 
-/** A group of a page, unfolded where a phone folds it. */
-async function unfold(page: Page, name: string, phone: boolean): Promise<void> {
-  const fold = page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
-  if ((await fold.getAttribute("aria-expanded")) === "false") await press(fold, phone);
-}
-
 /** Every surface of the room for one role at one size. */
 async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise<void> {
   const phone = size.phone;

@@ -55,7 +55,6 @@ const assetDir = path.join(work, "assets");
 const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
 
 type Cell = { x: number; y: number };
-type Rect = { x: number; y: number; w: number; h: number };
 
 /**
  * Sunken halls, 24 by 12 squares. Bree's torch (bright 20 ft, dim 20 ft
@@ -183,12 +182,6 @@ function pc(id: string, sceneId: string, name: string, at: Cell, dark = false) {
     t: "token.create",
     token: { id, sceneId, kind: "pc", disposition: "ally", name, size: "medium", ...at, visibility: "all", ownerIds: [run.benId], actor: { inline: actor() }, ...(dark ? {} : { light: TORCH }) },
   };
-}
-
-function rectCells(r: Rect): string[] {
-  const out: string[] = [];
-  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) out.push(`${x},${y}`);
-  return out;
 }
 
 /** The chunk of a copy holding a cell of a scene. */

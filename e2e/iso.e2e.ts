@@ -3327,7 +3327,6 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
     await isoOn(dm, 0);
     await layoutWhen(dm, "ISOD: no leaf while the door is closed", (l) => l.leaves.length === 0);
     await dm.waitForTimeout(600);
-    const shade = (c: number[]) => (c[0]! + c[1]! + c[2]!) / 3;
     const warmth = (c: number[]) => c[0]! - c[2]!;
     // Above the hinge, on the leaf once it stands.
     const onLeaf = await isoPoint(dm, { x: 5.19, y: 4.35 }, 0.3);

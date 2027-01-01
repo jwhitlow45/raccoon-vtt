@@ -11,7 +11,7 @@ import { PALETTES } from "../client/lib/theme.ts";
 import { alignmentLines, disabledLookLines, measureAlignment } from "./helpers/alignment.ts";
 import { OUTCOME_RESTORED, OUTCOME_UNDONE, OUTCOME_UNAVAILABLE, assertPrivateOutcome, openSaveDice, saveOutcomes } from "./helpers/saveOutcomes.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { namedId, barControl, ConsoleWatch, diceFoldsOpen, multiSelect, OpSocket, openSideTab, pressFit, reopenRoom, resultLine, Shots, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { barControl, ConsoleWatch, diceFoldsOpen, multiSelect, OpSocket, openSideTab, pressFit, reopenRoom, resultLine, Shots, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
  * Roll options and the group save (docs/design/design-v1-roll-options.md 11), on

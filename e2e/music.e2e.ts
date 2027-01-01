@@ -1,4 +1,3 @@
-import { pointerText } from "./helpers/pointerText.ts";
 import assert from "node:assert/strict";
 import { uuidv7 } from "#shared/ids.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -9,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { framesFor, silentFrames } from "#shared/audio/mp3Testutil.ts";
 import { editHash } from "#shared/edits.ts";
 import { seekBoundMs, type MusicRun } from "#shared/sound.ts";
-import { namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { soundView, viewShows } from "./soundRoom.ts";
 import { PAST } from "./helpers/panelSweep.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";

@@ -566,7 +566,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     await showScene(desk, "Hall (copy)");
     await noNotice(desk, "on a scene another device made");
     const copy = sceneNamed("Hall (copy)")!;
-    const panel = await scenesOf(desk);
+    await scenesOf(desk);
     await (await movePlayersLine(desk, "Hall (copy)")).click();
     await noticeSays(desk, /^Players are on Hall \(copy\)\. (Thistle and Bree|Bree and Thistle) have no token here\./);
     await noNotice(phone, "on the device that moved nobody");

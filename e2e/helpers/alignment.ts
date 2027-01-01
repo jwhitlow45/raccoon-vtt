@@ -1,6 +1,6 @@
 import type { Locator, Page } from "playwright-core";
 import sharp from "sharp";
-import { PALETTES, theme } from "../../client/lib/theme.ts";
+import { PALETTES } from "../../client/lib/theme.ts";
 import { BADGE_PX } from "../../client/features/traps/badge.ts";
 
 /**

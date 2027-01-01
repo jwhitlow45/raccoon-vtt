@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import sharp from "sharp";
 import type { RoomState, Token } from "#shared/model.ts";
 import { STARTS, type DocEntry } from "../client/features/guide/docs.ts";
-import { assertCanvasAt, ConsoleWatch, mapCanvasBox, openPage, OpSocket, pagePoint, restingCamera, ROOT, Shots, showCells, sleep, SocketWatch, startServer, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { assertCanvasAt, ConsoleWatch, openPage, OpSocket, pagePoint, restingCamera, ROOT, Shots, showCells, sleep, SocketWatch, startServer, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { Reader } from "./helpers/startWalk.ts";
 

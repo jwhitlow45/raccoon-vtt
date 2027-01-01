@@ -12,7 +12,6 @@ import {
   assertNoConsoleErrors,
   barFrame,
   barRect,
-  browser,
   chrome,
   closeAll,
   countDmSnapshots,
