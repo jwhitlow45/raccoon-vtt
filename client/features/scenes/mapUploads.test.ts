@@ -6,6 +6,7 @@ import type { Scene } from "#shared/model.ts";
 import type { Op } from "#shared/protocol.ts";
 import { room, scene } from "#shared/testutil.ts";
 import { api } from "../../lib/api.ts";
+import type { RunOutcome } from "../animmap/upload.ts";
 
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -54,86 +55,188 @@ async function drawn(what: () => ReturnType<typeof createElement> | null, state 
   return { root: at.root, store, holds, said, sent, scope, show, hide: async () => (root.unmount(), await settled()) };
 }
 
+const file = () => new File([new Uint8Array(40)], "Flooded.png", { type: "image/png" });
+const real = { ...api };
+// The server's owner has animated maps on, which a page reads once.
+api.getConfig = async () => ({ animatedMaps: true }) as never;
+afterEach(() => {
+  api.uploadAsset = real.uploadAsset;
+});
+
+/** The uploads that wait for the server, each answered by hand, and none told that it was stopped unless it listens. */
+function uploads(listens = true) {
+  const waiting: ((fail?: boolean) => void)[] = [];
+  api.uploadAsset = ((_room: string, _kind: string, _file: Blob, options: { signal: AbortSignal }) =>
+    new Promise((resolve, reject) => {
+      if (listens) options.signal.addEventListener("abort", () => reject(new DOMException("", "AbortError")));
+      waiting.push((fail) => (fail ? reject(new Error("gone")) : resolve({ id: `b${waiting.length}`, width: 2000, height: 2000, cellPx: null })));
+    })) as unknown as typeof api.uploadAsset;
+  return waiting;
+}
+
 describe("a map image's upload", () => {
-  /** The one a form named `key` shows, as its last draw had it. */
+  type Row = ReturnType<typeof useMapUpload>;
+  /** The one a form named `key` shows, as its last draw had it, and the images that landed through it. */
   const made = (stops: boolean) => {
-    const seen: { now?: ReturnType<typeof useMapUpload> } = {};
+    const seen: { now?: Row } = {};
     const closed: string[] = [];
+    const landed: string[] = [];
     let forms = 0;
     const Form = () => {
       seen.now = useMapUpload("new", "r1", { close: () => void closed.push(name) }, stops);
-      return null;
+      return createElement("div", { ref: seen.now.upload.host });
     };
     let name = "";
-    return { seen, closed, Form: () => ((name = `form ${++forms}`), createElement(Form)) };
+    const bring = () => seen.now!.bring(file(), { words: { of: "Crypt", still: "It needs a still." }, land: ({ asset }) => (landed.push(asset.id), { kept: true, words: "It landed." }) });
+    return { seen, closed, landed, bring, Form: () => ((name = `form ${++forms}`), createElement(Form)) };
   };
 
   test("goes on as a turn of the screen draws its form anew, which shows it and takes its close, and holds the page's reload throughout", async () => {
     mock.timers.enable({ apis: ["setTimeout"] });
     for (const stops of [true, false]) {
       const f = made(stops);
-      const r = await drawn(f.Form);
-      const run = f.seen.now!.begin();
+      const [waiting, r] = [uploads(), await drawn(f.Form)];
+      void f.bring();
+      await settled();
       f.seen.now!.ask("crypt");
       f.seen.now!.setFogIt(false);
       await r.hide();
       await r.show();
       mock.timers.tick(TURN_MS);
-      assert.equal(run.signal.aborted, false);
       assert.deepEqual([f.seen.now!.now.busy, f.seen.now!.asks, f.seen.now!.fogIt, [...r.holds.values()]], [true, "crypt", false, ["upload"]]);
       f.seen.now!.upload.place!.close();
       assert.deepEqual(f.closed.length, 1);
-      run.end();
-      assert.equal(r.holds.size, 0);
+      waiting[0]!();
+      await settled();
+      assert.deepEqual([f.landed, f.seen.now!.now.busy, r.holds.size, r.said], [["b1"], false, 0, []]);
       leave();
     }
   });
 
-  test("with its form gone for good ends where closing gives it up, else goes on without the question", async () => {
+  test("with its form gone for good ends where closing gives it up, else goes on without the question and is said over the page", async () => {
     mock.timers.enable({ apis: ["setTimeout"] });
     for (const stops of [true, false]) {
       const f = made(stops);
-      const r = await drawn(f.Form);
-      const run = f.seen.now!.begin();
+      const [waiting, r] = [uploads(false), await drawn(f.Form)];
+      void f.bring();
+      await settled();
       f.seen.now!.ask("crypt");
       const { upload } = f.seen.now!;
       await r.hide();
       assert.equal(upload.place, null);
       mock.timers.tick(TURN_MS);
-      assert.deepEqual([run.signal.aborted, upload.store.getState().now.busy, upload.store.getState().asks], [stops, !stops, null]);
+      assert.deepEqual([upload.store.getState().now.busy, upload.store.getState().asks, r.holds.size], [!stops, null, stops ? 0 : 1]);
+      waiting[0]!();
+      await settled();
+      assert.deepEqual([f.landed, r.said], stops ? [[], []] : [["b1"], ["It landed."]]);
       leave();
-      assert.equal(run.signal.aborted, true, "and with the room");
     }
   });
 
-  test("of a phase lands with the Scenes panel shut, and a failure is said over the page", async () => {
+  test("that is done as its form is away waits to know whether that was closed", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    for (const back of [true, false]) {
+      const f = made(true);
+      const [waiting, r] = [uploads(), await drawn(f.Form)];
+      void f.bring();
+      await settled();
+      await r.hide();
+      waiting[0]!();
+      await settled();
+      assert.deepEqual(f.landed, [], "not with the form away");
+      if (back) await r.show();
+      mock.timers.tick(TURN_MS);
+      await settled();
+      assert.deepEqual(f.landed, back ? ["b1"] : []);
+      leave();
+    }
+  });
+
+  test("outlives a second turn soon after the first", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const f = made(true);
+    const [waiting, r] = [uploads(), await drawn(f.Form)];
+    void f.bring();
+    await settled();
+    await r.hide();
+    await r.show();
+    mock.timers.tick(TURN_MS - 50);
+    await r.hide();
+    mock.timers.tick(100);
+    await r.show();
+    assert.equal(f.seen.now!.now.busy, true);
+    waiting[0]!();
+    await settled();
+    assert.deepEqual(f.landed, ["b1"]);
+  });
+
+  test("that was stopped touches nothing of the next one as it ends, its video least of all", async () => {
+    const f = made(true);
+    const r = await drawn(f.Form);
+    const film = new File([new Uint8Array(40)], "Sea.webm", { type: "video/webm" });
+    const bring = () => void f.seen.now!.bring(film, { words: { of: "Crypt", still: "" }, land: () => ({ kept: true }) });
+    /** Holds a go's video until the test lets it end, and counts how often that video is let go of. */
+    const hold = () => {
+      const { hold } = f.seen.now!.upload;
+      const ends: { let: (outcome: RunOutcome | Error) => void; released: number } = { let: () => {}, released: 0 };
+      hold.run = () => new Promise((resolve, reject) => (ends.let = (o) => (o instanceof Error ? reject(o) : resolve(o))));
+      hold.release = () => void ends.released++;
+      return ends;
+    };
+    const asks = (problem: string): RunOutcome => ({ t: "ask", lowPower: false, problem });
+    for (const late of [asks("the first's"), new Error("gone")]) {
+      const first = hold();
+      bring();
+      await settled();
+      f.seen.now!.cancel();
+      const second = hold();
+      bring();
+      await settled();
+      const was = second.released;
+      first.let(late);
+      await settled();
+      assert.deepEqual([f.seen.now!.now.busy, f.seen.now!.now.error, f.seen.now!.pending, second.released], [true, null, null, was]);
+      second.let(asks("the second's"));
+      await settled();
+      assert.deepEqual([f.seen.now!.now.busy, f.seen.now!.pending?.problem, r.holds.size], [false, "the second's", 1], "and the reload waits for the still");
+      f.seen.now!.cancel();
+      await settled();
+      assert.deepEqual([f.seen.now!.pending, r.holds.size], [null, 0]);
+    }
+  });
+
+  test("says over the page that its video needs a still, with its row out of sight", async () => {
+    for (const hidden of [true, false]) {
+      const f = made(false);
+      const r = await drawn(() => createElement("div", { hidden }, f.Form()));
+      f.seen.now!.upload.hold.run = async () => ({ t: "ask", lowPower: false, problem: null });
+      await f.seen.now!.bring(new File([], "Sea.webm", { type: "video/webm" }), { words: { of: "Crypt", still: "It needs a still." }, land: () => ({ kept: true }) });
+      assert.deepEqual(r.said, hidden ? ["It needs a still."] : []);
+      leave();
+    }
+  });
+
+  test("of a phase lands with the Scenes panel shut or the row in a folded group, and is said over the page", async () => {
     const base = room();
     base.scenes.s1 = { ...scene("s1", { name: "Crypt" }), map: { assetId: "a", widthPx: 2000, heightPx: 2000, cellPx: 50, originPx: { x: 0, y: 0 } } } as unknown as Scene;
-    const real = api.uploadAsset;
-    try {
+    for (const where of ["shut", "folded", "in sight"]) {
       for (const fails of [false, true]) {
-        let answer!: (fail: boolean) => void;
-        api.uploadAsset = ((_room: string, _kind: string, _file: Blob, options: { signal: AbortSignal }) =>
-          new Promise((resolve, reject) => {
-            options.signal.addEventListener("abort", () => reject(new DOMException("", "AbortError")));
-            answer = (fail) => (fail ? reject(new Error("gone")) : resolve({ id: "b", width: 2000, height: 2000, cellPx: null }));
-          })) as unknown as typeof api.uploadAsset;
-        const r = await drawn(() => createElement(PhasesSection, { scene: base.scenes.s1! }), base);
-        const file = r.root.querySelectorAll("input").find((i) => i.getAttribute("type") === "file") as PageInput;
-        Object.assign(file, { files: [new File([new Uint8Array(40)], "Flooded.png", { type: "image/png" })] });
-        file.dispatchEvent(new PageEvent("change"));
+        const waiting = uploads();
+        const r = await drawn(() => createElement("div", { hidden: where === "folded" }, createElement(PhasesSection, { scene: base.scenes.s1! })), base);
+        const input = r.root.querySelectorAll("input").find((i) => i.getAttribute("type") === "file") as PageInput;
+        Object.assign(input, { files: [file()] });
+        input.dispatchEvent(new PageEvent("change"));
         await settled();
         assert.equal(r.holds.size, 1);
-        await r.hide();
-        answer(fails);
+        assert.ok(r.root.querySelectorAll("button").some((b) => b.textContent === "Cancel"), "Cancel stands while an image uploads too");
+        if (where === "shut") await r.hide();
+        waiting[0]!(fails);
         await settled();
         assert.deepEqual(r.sent.map((op) => (op as { patch: { phases: { name: string }[] } }).patch.phases.map((p) => p.name).at(-1)), fails ? [] : ["Flooded"]);
-        assert.deepEqual(r.said, fails ? ["Crypt: The upload failed. Try again."] : []);
+        assert.deepEqual(r.said, where === "in sight" ? [] : fails ? ["Crypt: The upload failed. Try again."] : ["Crypt has a new map phase, Flooded."]);
         assert.equal(r.holds.size, 0);
         leave();
       }
-    } finally {
-      api.uploadAsset = real;
     }
   });
 });

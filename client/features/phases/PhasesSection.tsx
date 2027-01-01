@@ -11,16 +11,13 @@ import { Help } from "../../components/Panel.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { useSavedField } from "../../components/useSavedField.ts";
 import { theme } from "../../lib/theme.ts";
-import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { isVideoFile } from "../animmap/firstFrame.ts";
+import { useAssets, useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { ProbeHost, StillPick } from "../animmap/MapVideoRow.tsx";
-import { useServerAnimatedMaps } from "../animmap/status.ts";
-import { animatedUploadText, mapAccept, stepText, VIDEO_PICK_HELP } from "../animmap/upload.ts";
+import { mapAccept, VIDEO_PICK_HELP } from "../animmap/upload.ts";
 import { PHASE_VIDEO_TAG } from "../animmap/words.ts";
 import { PasteStatus, usePasteTarget } from "../images/PasteImage.tsx";
-import { nameFromFile, type MapAsset } from "../scenes/create.ts";
+import { nameFromFile } from "../scenes/create.ts";
 import { useMapUpload } from "../scenes/mapUploads.ts";
-import { uploadErrorText, uploadMap } from "../scenes/upload.ts";
 import { UvttAddPhase } from "../uvtt/UvttImport.tsx";
 import { activePhaseId, addPhase, canAddPhase, movePhase, phasesOf, removePhase, removingSwitchesTo, renamePhase } from "./rules.ts";
 
@@ -42,12 +39,9 @@ export function PhasesSection(props: { scene: Scene }) {
   const { scene } = props;
   const actions = useRoomActions();
   const store = useRoomStore();
-  const ui = useRoomUi();
   const roomId = useRoomView((s) => s.roomId);
   const [editing, setEditing] = useState<string | null>(null);
-  const { upload: kept, now: upload, video, set: setUpload, ...row } = useMapUpload(`phase:${scene.id}`, roomId, { close: () => {} });
-  // A phase may be a video (docs/design/design-v1-animated-maps.md 4.1), while the server's switch is on.
-  const videos = useServerAnimatedMaps();
+  const { upload: kept, now: upload, pending, videos, ...row } = useMapUpload(`phase:${scene.id}`, roomId, { close: () => {} });
   useEffect(() => setEditing(null), [scene.id]);
   // Only with focus in its row, since it uploads at once and the row is on screen whenever the scene's settings are (docs/design/design-v1-paste.md 1.2).
   const addRef = useRef<HTMLDivElement>(null);
@@ -57,7 +51,7 @@ export function PhasesSection(props: { scene: Scene }) {
   const ids = phases.map((p) => p.id);
   const moveFocus = useMovedFocus(ids);
   const { list, going } = useGoneFocus<HTMLUListElement>(ids, EDIT, EDIT);
-  useFoldMark(upload.busy ? "Uploading a phase…" : video.pending ? (video.pending.problem ?? "A phase needs a still image") : null);
+  useFoldMark(upload.busy ? "Uploading a phase…" : pending ? (pending.problem ?? "A phase needs a still image") : null);
   if (!scene.map) return null;
   const active = activePhaseId(scene, phases);
   /** A name's row may be gone with its phase by the time it saves, and all phases go in one list, which would bring that phase back. */
@@ -69,51 +63,22 @@ export function PhasesSection(props: { scene: Scene }) {
     if (list) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { phases: list } });
   };
 
-  /** Why no phase came of it, in the row or, with the row gone, over the page. */
-  const fail = (error: string) => {
-    row.fail(error);
-    if (kept.place === null) ui.notify(`${scene.name}: ${error}`, "error");
-  };
-
   /** `still` is the DM's own image for a video whose first frame this device could not read. */
-  const add = async (file: File, pasted = false, still?: File) => {
-    const sceneId = scene.id;
-    const animated = !pasted && videos && isVideoFile(file);
-    const run = row.begin({ video: animated });
-    const onWaiting = (waiting: boolean) => setUpload((u) => ({ ...u, waiting }));
-    try {
-      let asset: MapAsset;
-      if (animated) {
-        const done = await video.run(file, { signal: run.signal, onWaiting, still, onStep: (step) => setUpload((u) => ({ ...u, step: stepText(step) })) });
-        if (!done) {
-          row.rest();
-          return;
-        }
-        asset = done.asset;
-      } else asset = await uploadMap(roomId, file, { pasted, signal: run.signal, onWaiting });
-      // The scene as it is now: the DM may have changed its grid or phases during the upload.
-      const latest = store.getState().view?.scenes[sceneId];
-      if (!latest) {
-        row.cancel();
-        return;
-      }
-      const edit = addPhase(latest, { assetId: asset.id, widthPx: asset.width, heightPx: asset.height, name: nameFromFile(file.name), ...(asset.video ? { video: asset.video } : null) }, actions.newId);
-      if ("problem" in edit) {
-        video.stop();
-        fail(edit.problem);
-        return;
-      }
-      row.rest();
-      actions.dispatch({ t: "scene.update", sceneId, patch: { phases: edit.phases } });
-      video.taken();
-    } catch (err) {
-      if (run.signal.aborted) video.stop();
-      else fail(animated ? animatedUploadText(err) : uploadErrorText(err));
-    } finally {
-      run.end();
-    }
-  };
-
+  const add = (file: File, pasted = false, still?: File) =>
+    row.bring(file, {
+      pasted,
+      still,
+      words: { of: scene.name, still: `${scene.name}'s new map phase needs a still image. Scene settings asks for it.` },
+      land({ asset }) {
+        // The scene as it is now: the DM may have changed its grid or phases during the upload.
+        const latest = store.getState().view?.scenes[scene.id];
+        if (!latest) return { kept: false };
+        const edit = addPhase(latest, { assetId: asset.id, widthPx: asset.width, heightPx: asset.height, name: nameFromFile(file.name), ...(asset.video ? { video: asset.video } : null) }, actions.newId);
+        if ("problem" in edit) return { kept: false, problem: edit.problem };
+        actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { phases: edit.phases } });
+        return { kept: true, words: `${latest.name} has a new map phase, ${edit.phases.at(-1)!.name}.` };
+      },
+    });
 
   return (
     <Part title="Map phases" level={4}>
@@ -160,7 +125,7 @@ export function PhasesSection(props: { scene: Scene }) {
         </Help>
         {canAddPhase(phases) ? (
           <div ref={addRef} style={{ position: "relative", minWidth: 0 }}>
-            <ProbeHost host={video.host} />
+            <ProbeHost host={kept.host} />
             <Together>
               <Acts>
                 <ActFile accept={mapAccept(videos)} busy={upload.busy} busyWords="Uploading" onFiles={([file]) => (file ? void add(file) : undefined)}>
@@ -172,8 +137,8 @@ export function PhasesSection(props: { scene: Scene }) {
               </Acts>
               {/* The button over it says that it uploads, so a screen reader hears that once and no percents. */}
               {upload.busy ? <Loading small delay={0} live={false} text={upload.step ?? "Uploading…"} /> : null}
-              {video.pending ? <StillPick pending={video.pending} busy={upload.busy} onStill={(still) => void add(video.pending!.file, false, still)} onRetry={() => void add(video.pending!.file)} /> : null}
-              {(upload.busy && upload.video) || (video.pending && !upload.busy) ? (
+              {pending ? <StillPick pending={pending} busy={upload.busy} onStill={(still) => void add(pending.file, false, still)} onRetry={() => void add(pending.file)} /> : null}
+              {upload.busy || pending ? (
                 <Line>
                   <Leave onClick={row.cancel}>Cancel</Leave>
                 </Line>

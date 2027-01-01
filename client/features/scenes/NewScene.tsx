@@ -21,10 +21,8 @@ import { endFinding, useGridStore } from "../grid/store.ts";
 import { useLandLater } from "../grid/useFindGrid.ts";
 import { ShapeRow } from "../grid/ShapeRow.tsx";
 import { HEX_LIMITS, SHAPE_CHOICES, shapeChoice, sizeWords, storedShape, type ShapeChoice } from "../grid/words.ts";
-import { isVideoFile } from "../animmap/firstFrame.ts";
 import { ProbeHost, StillPick } from "../animmap/MapVideoRow.tsx";
-import { useServerAnimatedMaps } from "../animmap/status.ts";
-import { animatedUploadText, mapAccept, stepText, VIDEO_PICK_HELP } from "../animmap/upload.ts";
+import { mapAccept, VIDEO_PICK_HELP } from "../animmap/upload.ts";
 import { apartFromStarter } from "../images/library.ts";
 import { PasteStatus, usePasteTarget } from "../images/PasteImage.tsx";
 import { useEntryBusy, useHandoff } from "../images/roomPaste.ts";
@@ -45,7 +43,6 @@ import { SCENES_FULL } from "./floorSource.ts";
 import { MAT_SIZE, newSceneSlot, type NewSceneDraft, type Way } from "./newSceneDraft.ts";
 import { sizeText } from "./sceneSummary.ts";
 import { useMapUpload } from "./mapUploads.ts";
-import { uploadErrorText, uploadMap } from "./upload.ts";
 import type { PanelClose } from "../panels.ts";
 
 /** A generated dungeon is a builder scene, so its Players see and grid start as a builder scene's do. */
@@ -186,10 +183,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
   const shapeSetting = useRoomView((s) => s.view?.meta.settings.newScenes);
   const current = useRoomView((s) => (s.sceneId ? s.view?.scenes[s.sceneId] : undefined));
   // Closing the panel gives the form's upload up, and a turn of the screen that draws it anew does not (mapUploads.ts).
-  const { upload: kept, now: status, video, set: setStatus, ...work } = useMapUpload("new", roomId, { close: props.close, leave: props.onLeave }, true);
-  // An animated map (docs/design/design-v1-animated-maps.md 4.1): the picker takes a video while the server's switch is on.
-  const videos = useServerAnimatedMaps();
-  const animatedFile = (f: File | null, fromPaste: boolean) => f !== null && !fromPaste && videos && isVideoFile(f);
+  const { upload: kept, now: status, pending, videos, ...work } = useMapUpload("new", roomId, { close: props.close, leave: props.onLeave, away: !props.shown }, true);
   const gridStore = useGridStore();
   const assets = useAssets();
   const landLater = useLandLater();
@@ -292,10 +286,13 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
     open(id, "build");
   };
 
+  /** The name as it is now, which the DM may have typed while the file was on its way. */
+  const nameNow = () => draft.getState().name;
+
   const createFromAsset = (asset: MapAsset, fileName: string, intent: NewSceneIntent, gridShape: ShapeChoice, wait: ImportWait = { answer: null, later: null }) => {
     const id = actions.newId();
     const shape = storedShape(gridShape);
-    const made = mapScene({ id, name: name.trim() || nameFromFile(fileName), asset, gridShape: shape });
+    const made = mapScene({ id, name: nameNow().trim() || nameFromFile(fileName), asset, gridShape: shape });
     const { hinted } = made;
     const scene = seeing(made.scene, "map", intent);
     create(scene);
@@ -325,7 +322,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
     const running = gridStore.getState().finding;
     if (running) endFinding(gridStore, running.sceneId);
     const id = actions.newId();
-    const made = starterMapScene({ id, name, asset: { id: row.id, width: row.width, height: row.height }, work: found.work, grid, ...(gridShape && gridShape !== "squares" ? { gridShape } : null) });
+    const made = starterMapScene({ id, name: nameNow(), asset: { id: row.id, width: row.width, height: row.height }, work: found.work, grid, ...(gridShape && gridShape !== "squares" ? { gridShape } : null) });
     const { aligned } = made;
     const scene = seeing(made.scene, "map", intent);
     create(scene);
@@ -342,12 +339,10 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
 
   const pickFile = (next: File | null, fromPaste = false) => {
     fill({ file: next, pasted: fromPaste });
-    work.rest();
-    stopSearch();
     // Another file lets go of a video an earlier pick left waiting for its still.
-    video.stop();
+    stopWork();
     // A video's grid is searched on its still, once its first frame is read.
-    if (next && !animatedFile(next, fromPaste) && searchOnImport({ source: "image", named: nameGivesSize(next.name) })) kept.search = { file: next, search: importSearch(next, thisDevice()) };
+    if (next && !work.isVideo(next, fromPaste) && searchOnImport({ source: "image", named: nameGivesSize(next.name) })) kept.search = { file: next, search: importSearch(next, thisDevice()) };
   };
 
   // The room's "Use the pasted image" hands its picture here: Map image opens with it picked, and the grid search starts (docs/design/design-v1-paste.md 4).
@@ -361,53 +356,34 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
   /** `still` is the DM's own image for a video whose first frame this device could not read. */
   const upload = async (still?: File) => {
     if (!file || status.busy) return;
-    const animated = animatedFile(file, pasted);
     const intent = intentNow("map");
     const gridShape = shapeFor("map");
-    const run = work.begin();
-    const onWaiting = (waiting: boolean) => setStatus((s) => ({ ...s, waiting }));
-    try {
-      let asset: MapAsset;
-      let searchFile: File = file;
-      if (animated) {
-        const done = await video.run(file, { signal: run.signal, onWaiting, still, onStep: (step) => setStatus((s) => ({ ...s, step: stepText(step) })) });
-        if (!done) {
-          // The form asks for a still image now (StillPick).
-          work.rest();
-          return;
-        }
-        asset = done.asset;
-        searchFile = done.stillFile;
-      } else asset = await uploadMap(roomId, file, { pasted, signal: run.signal, onWaiting });
+    await work.bring<ImportWait>(file, {
+      pasted,
+      still,
+      words: { of: "New scene", still: "The new scene's map video needs a still image. New scene asks for it." },
       // The name's size wins. Otherwise the search started at the pick
       // gets a short wait, or one starts now: for a name whose counts the
       // server refused, or an upload tried again after a cancel.
-      let wait: ImportWait | undefined;
-      if (nameCellPx(asset, storedShape(gridShape)) !== undefined) stopSearch();
-      else {
-        const search = kept.search?.file === searchFile ? kept.search : { file: searchFile, search: importSearch(searchFile, thisDevice()) };
-        kept.search = search;
-        setStatus({ busy: true, waiting: false, finding: true, error: null });
-        wait = await search.search.afterUpload(copyUrls(thisDevice(), (variant) => assets.url(asset.id, variant)), IMPORT_WAIT_MS);
-        if (run.signal.aborted) {
-          wait.later?.cancel();
-          video.stop();
-          return;
+      async find({ asset, image }, { signal, step }) {
+        if (nameCellPx(asset, storedShape(gridShape)) !== undefined) {
+          stopSearch();
+          return { answer: null, later: null };
         }
+        const search = kept.search?.file === image ? kept.search.search : importSearch(image, thisDevice());
+        kept.search = { file: image, search };
+        step({ waiting: false, finding: true });
+        const wait = await search.afterUpload(copyUrls(thisDevice(), (variant) => assets.url(asset.id, variant)), IMPORT_WAIT_MS);
+        if (signal.aborted) wait.later?.cancel();
+        else signal.addEventListener("abort", () => wait.later?.cancel(), { once: true });
+        return wait;
+      },
+      land({ asset }, wait) {
         kept.search = null;
-      }
-      work.rest();
-      createFromAsset(asset, file.name, intent, gridShape, wait);
-      video.taken();
-    } catch (err) {
-      if (run.signal.aborted) {
-        video.stop();
-        return;
-      }
-      work.fail(animated ? animatedUploadText(err) : uploadErrorText(err));
-    } finally {
-      run.end();
-    }
+        createFromAsset(asset, file.name, intent, gridShape, wait);
+        return { kept: true };
+      },
+    });
   };
 
   const shape = kind ? shapeFor(kind) : "squares";
@@ -479,7 +455,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
       <Together>
         {fileRow(true)}
         <PasteStatus paste={paste} />
-        {video.pending ? <StillPick pending={video.pending} busy={status.busy} onStill={(still) => void upload(still)} onRetry={() => void upload()} /> : null}
+        {pending ? <StillPick pending={pending} busy={status.busy} onStill={(still) => void upload(still)} onRetry={() => void upload()} /> : null}
       </Together>
     );
   };
@@ -487,7 +463,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
   const main = () => {
     if (way === "map") {
       return (
-        <Main busy={status.busy} busyWords={status.finding ? "Looking for a grid" : "Uploading"} disabled={!status.busy && (!file || video.pending !== null)} onClick={() => void upload()}>
+        <Main busy={status.busy} busyWords={status.finding ? "Looking for a grid" : "Uploading"} disabled={!status.busy && (!file || pending !== null)} onClick={() => void upload()}>
           Upload and create
         </Main>
       );
@@ -614,7 +590,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
         {props.shown ? <Foot line={said()}>{full || !kind ? <Line>{leave}</Line> : <ActionRow main={main()} leave={leave} />}</Foot> : null}
       </Part>
       {/* Mounted while the page is away too, since an upload goes on reading its video there. */}
-      <ProbeHost host={video.host} />
+      <ProbeHost host={kept.host} />
       {starter ? (
         <StarterDialog
           title="Starter maps"

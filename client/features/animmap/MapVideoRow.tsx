@@ -1,13 +1,11 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
 import type { CSSProperties, RefObject } from "react";
-import { createStore, type StoreApi } from "zustand/vanilla";
 import type { MapVideo, Scene, SceneMap } from "#shared/model.ts";
 import { Act, ActFile, Acts } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { LOW_POWER_STOPPED, NO_FIRST_FRAME } from "./firstFrame.ts";
-import { VideoHold, type AnimatedUpload, type UploadStep } from "./upload.ts";
 import { useVideoPlayback } from "./useVideoPlayback.ts";
 import { playbackLine, USE_STILL_ONLY, videoRowHelp } from "./words.ts";
 
@@ -51,51 +49,6 @@ export function stillOnly(map: SceneMap): SceneMap {
 
 /** A video waiting for a still the DM picks, after the first frame could not be read. `problem` is why the last picked still was not used. */
 export type PendingStill = { file: File; lowPower: boolean; problem: string | null };
-
-/**
- * What an upload of a video keeps beside its own state (scenes/mapUploads.ts):
- * the probe's host, the video a still pick waits on, and the clean-up the
- * design asks for. A video this upload made is deleted when it is stopped
- * before the map takes it, and `taken` hands it to the map once the op is
- * sent.
- */
-export type KeptVideo = {
-  readonly host: RefObject<HTMLDivElement | null>;
-  readonly store: StoreApi<{ pending: PendingStill | null }>;
-  /**
-   * Runs the steps for a picked video, for its still once picked, or again
-   * for its stored copy's frame on Try again. Null when the form must ask
-   * for a still first (`pending` says why).
-   */
-  run(file: File, options: { signal: AbortSignal; onStep(step: UploadStep): void; onWaiting?: (waiting: boolean) => void; still?: File }): Promise<AnimatedUpload | null>;
-  /** The map took the video: it is no longer this upload's to delete. */
-  taken(): void;
-  /** Lets go of everything: the still question, and a video it made goes too. */
-  stop(): void;
-};
-
-export function createKeptVideo(roomId: string): KeptVideo {
-  const host: KeptVideo["host"] = { current: null };
-  const store = createStore<{ pending: PendingStill | null }>(() => ({ pending: null }));
-  /** This upload's video, from its upload until the map takes it or the form lets it go (upload.ts VideoHold). */
-  const hold = new VideoHold(() => roomId);
-  return {
-    host,
-    store,
-    async run(file, options) {
-      store.setState({ pending: null });
-      const outcome = await hold.run({ roomId, file, host: host.current, ...options });
-      if (outcome.t === "done") return outcome.upload;
-      store.setState({ pending: { file, lowPower: outcome.lowPower, problem: outcome.problem } });
-      return null;
-    },
-    taken: () => hold.taken(),
-    stop() {
-      store.setState({ pending: null });
-      hold.release();
-    },
-  };
-}
 
 /**
  * Where the first-frame probe sits: in the form, 1 × 1 px, so it works

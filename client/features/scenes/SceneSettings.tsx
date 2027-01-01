@@ -25,14 +25,13 @@ import { shapeChanged, useGridStore } from "../grid/store.ts";
 import { useFindGrid, useLandLater, useSwitchRefusal } from "../grid/useFindGrid.ts";
 import { shapeRefusal, ShapeRow } from "../grid/ShapeRow.tsx";
 import { HEX_LIMITS, SHAPE_HELP, sceneCellWord, shapeChoice, sizeWords, storedShape, type ShapeChoice } from "../grid/words.ts";
-import { isVideoFile } from "../animmap/firstFrame.ts";
 import { MapVideoHelp, ProbeHost, StillPick, UseStillOnly } from "../animmap/MapVideoRow.tsx";
-import { useServerAnimatedMaps } from "../animmap/status.ts";
-import { animatedUploadText, mapAccept, stepText, VIDEO_PICK_HELP } from "../animmap/upload.ts";
+import { mapAccept, VIDEO_PICK_HELP } from "../animmap/upload.ts";
 import { PasteStatus, usePasteTarget } from "../images/PasteImage.tsx";
 import { MapExport } from "../mapexport/MapExport.tsx";
 import { BlockMovementSetting } from "../movement/SceneSetting.tsx";
 import { PhasesSection } from "../phases/PhasesSection.tsx";
+import { samePhaseShows } from "../phases/rules.ts";
 import { thisDevice } from "../uvtt/limits.ts";
 import { isoOffered, suggestedKind, SUGGESTED_VIEW, SUGGESTED_VIEW_HELP, VIEW_NAMES } from "../view/choice.ts";
 import { LightSettings, useWallless, VisionSettings } from "../vision/VisionSettings.tsx";
@@ -50,8 +49,7 @@ import { SceneSoundSettings, useSceneSoundNames } from "./SceneSoundSettings.tsx
 import { SCENE_GROUP_ICONS, SCENE_GROUP_LABELS, useSceneFolds, type SceneGroup } from "./settingsFolds.ts";
 import { useSquareCount } from "./squareCount.ts";
 import { currentStageCamera } from "./stageCamera.ts";
-import { useMapUpload } from "./mapUploads.ts";
-import { uploadErrorText, uploadMap } from "./upload.ts";
+import { useMapUpload, type Landed } from "./mapUploads.ts";
 import { layoutWidth } from "../device/layout.ts";
 import type { PanelClose } from "../panels.ts";
 
@@ -449,7 +447,7 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   );
   const firstFog = fogsWithFirstMap(scene, hasBuild);
   /** On the players' scene: the DM has read the warning, and the picker is out. */
-  const { upload: mapUpload, now: upload, video, set: setUpload, ...row } = useMapUpload(`map:${scene.id}`, roomId, { close: props.close });
+  const { upload: mapUpload, now: upload, pending, videos, ...row } = useMapUpload(`map:${scene.id}`, roomId, { close: props.close });
   const asksAbout = aboutOf(scene.id, playersHere);
   const armed = row.asks === asksAbout;
   const setArmed = (on: boolean) => row.ask(on ? asksAbout : null);
@@ -465,8 +463,6 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const warningId = useId();
   useExpansionFocus(playersHere && armed, { inside: fileRef, opener: askRef });
-  // An animated map (docs/design/design-v1-animated-maps.md 4.1): the pickers take a video while the server's switch is on.
-  const videos = useServerAnimatedMaps();
   const gridStore = useGridStore();
   const room = useRoomStore();
   const assets = useAssets();
@@ -493,10 +489,10 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     },
   });
 
+  /** The scene as the room holds it now: another device may have changed it since this row was drawn. */
+  const sceneNow = () => room.getState().view?.scenes[scene.id];
   /** `still` is the DM's own image for a video whose first frame this device could not read. */
-  const choose = async (file: File, pasted = false, still?: File) => {
-    const animated = !pasted && videos && isVideoFile(file);
-    const run = row.begin({ video: animated });
+  const choose = (file: File, pasted = false, still?: File) => {
     // A new image is searched for a drawn grid while it uploads, as a new
     // map scene's is (NewScene.tsx). Only the upload tells whether it is
     // the same file, which keeps the grid unsearched, or has the old
@@ -505,104 +501,93 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     const device = thisDevice();
     // Squares and hexes are both looked for. A name's size wins on every grid, read as that grid's cells (D-261101-190).
     // A video's grid is searched on its still, which exists only once the first frame is read.
-    let search = !animated && searchOnImport({ source: "image", named: nameGivesSize(file.name) }) ? importSearch(file, device) : null;
-    run.signal.addEventListener("abort", () => search?.cancel());
-    const onWaiting = (waiting: boolean) => setUpload((u) => ({ ...u, waiting }));
-    try {
-      let asset: MapAsset;
-      let searchFile: File = file;
-      if (animated) {
-        const done = await video.run(file, { signal: run.signal, onWaiting, still, onStep: (step) => setUpload((u) => ({ ...u, step: stepText(step) })) });
-        if (!done) {
-          // The form asks for a still image now (StillPick).
-          row.rest();
-          if (mapUpload.place === null) ui.notify(uploadWords(scene.name, "still"));
-          return;
+    mapUpload.search?.search.cancel();
+    mapUpload.search = !row.isVideo(file, pasted) && searchOnImport({ source: "image", named: nameGivesSize(file.name) }) ? { file, search: importSearch(file, device) } : null;
+    return row.bring<ImportWait>(file, {
+      pasted,
+      still,
+      words: { of: scene.name, still: `${scene.name}'s map video needs a still image. Scene settings asks for it.` },
+      async find({ asset, image }, { signal, step }) {
+        const at = sceneNow();
+        if (!at || !replacement(at.map, asset, at.gridShape).search) {
+          mapUpload.search?.search.cancel();
+          return NO_WAIT;
         }
-        asset = done.asset;
-        searchFile = done.stillFile;
-      } else asset = await uploadMap(roomId, file, { pasted, signal: run.signal, onWaiting });
-      let wait: ImportWait = { answer: null, later: null };
-      // The scene as the room holds it as the upload ends: another device may have replaced the map or changed the grid meanwhile, and the new art scales from what is there now.
-      const uploaded = room.getState().view?.scenes[scene.id] ?? scene;
-      const { map: next, search: searched, kept } = replacement(uploaded.map, asset, uploaded.gridShape);
-      const named = nameCellPx(asset, uploaded.gridShape);
-      if (searched) {
-        search ??= importSearch(searchFile, device);
-        setUpload({ busy: true, waiting: false, finding: true, error: null, video: animated });
-        wait = await search.afterUpload(copyUrls(device, (variant) => assets.url(asset.id, variant)), IMPORT_WAIT_MS);
-      } else search?.cancel();
-      const gone = !room.getState().view?.scenes[scene.id];
-      if (run.signal.aborted || gone) {
-        wait.later?.cancel();
-        video.stop();
-        // A cancelled one may have another after it by now, whose row this is.
-        if (!run.signal.aborted) row.rest();
-        return;
-      }
-      row.rest();
-      setArmed(false);
-      // The scene as the room holds it now, read before the replacement lands: the grid found and the refit below ask about it, not about the scene as the upload began.
-      const held = room.getState().view?.scenes[scene.id] ?? scene;
-      const oldMap = held.map;
-      const { found, ownGrid } = replacementFound(wait.answer, named !== undefined, next, held, kept);
-      // Fog first, so players on this scene never see the map before it.
-      if (firstFog && (!playersHere || fogIt)) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { fogEnabled: true } });
-      // Bounds as the room holds them now: another DM may have resized the scene during the upload, and that edit must not be refit away.
-      const bounds0 = held.bounds;
-      const refitTo = !found && !wait.later && refitsToNamedMap(oldMap, next, named, bounds0, held.gridShape) ? fitBounds(next, sceneGrid(held)) : null;
-      const refit = refitTo && (refitTo.w !== bounds0.w || refitTo.h !== bounds0.h) ? refitTo : null;
-      // The refit travels in the replacement's undo step, so one Undo setup takes the new art and its bounds back together.
-      const group = refit ? actions.newId() : undefined;
-      actions.dispatch({ t: "scene.setMap", sceneId: scene.id, map: next }, group ? { group, groupScope: "setup" } : undefined);
-      // A scene with map phases takes new art only in its map's shape, and this device's own
-      // prediction has already refused any other with the reducer's words (NOT_SAME_SHAPE). A grid
-      // found on art the scene refused belongs to no image it shows, so Line up grid is left alone.
-      if (room.getState().view?.scenes[scene.id]?.map?.assetId !== next.assetId) {
-        wait.later?.cancel();
-        // A video the scene refused with its still is this upload's to clean up.
-        video.stop();
-        return;
-      }
-      video.taken();
-      // A replacement keeps the scene as it is, unless a grid was found on
-      // new art, which a scene with its own grid is only offered, as art of
-      // the old image's shape is one that differs from the grid it keeps
-      // (findGrid.ts `replacementFound`), or a phone's search of the copy
-      // goes on past the wait, which Line up grid shows. A first image
-      // either knows its scale from its name, so the scene fits it now, or
-      // the grid tool comes up to find the scale (and fits the scene when
-      // applied). Over an old map, a name's scale that restarts the grid
-      // refits bounds that were fitted to the old one (refitsToNamedMap).
-      const fallback = { cellPx: next.cellPx, originPx: next.originPx };
-      const linesUp = !refitTo && (!oldMap || found !== null || wait.later !== null);
-      if (refitTo) {
-        if (refit && group) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { bounds: refit } }, { group, groupScope: "setup" });
-      } else if (linesUp) {
-        // The shape the room holds now, not as the upload began: Grid shape may have changed meanwhile, here or on another device.
-        const gridShape = room.getState().view?.scenes[scene.id]?.gridShape;
-        const landing = { id: scene.id, bounds: bounds0, gridShape, map: next };
-        if (found) {
-          const at = { x: next.widthPx / 2, y: next.heightPx / 2 };
-          showOutcome({ actions, store: gridStore, scene: landing, found, fit: true, at, fallback, ownGrid, refusal: (to) => refusal(landing, to) });
-        } else if (wait.later) landLater({ sceneId: scene.id, start: landing, search: wait.later, fallback, ownGrid, kept });
-        // The next step takes the map. It waits for the DM who has left the row or the scene for something else meanwhile.
-        if (mapUpload.place !== null && room.getState().sceneId === scene.id) {
-          ui.setTool("grid");
-          mapUpload.place.close({ placing: true });
-        } else ui.notify(uploadWords(held.name, "grid"));
-      }
-      if (!linesUp && mapUpload.place === null) ui.notify(uploadWords(held.name, "done"));
-    } catch (err) {
-      if (run.signal.aborted) video.stop();
-      else {
-        const error = animated ? animatedUploadText(err) : uploadErrorText(err);
-        row.fail(error);
-        if (mapUpload.place === null) ui.notify(`${scene.name}: ${error}`, "error");
-      }
-    } finally {
-      run.end();
+        const search = mapUpload.search?.search ?? importSearch(image, device);
+        mapUpload.search = { file: image, search };
+        step({ waiting: false, finding: true });
+        const wait = await search.afterUpload(copyUrls(device, (variant) => assets.url(asset.id, variant)), IMPORT_WAIT_MS);
+        if (signal.aborted) wait.later?.cancel();
+        return wait;
+      },
+      land: ({ asset }, wait = NO_WAIT, seen) => landImage(asset, wait, seen),
+    });
+  };
+
+  /** Puts an image in the room on the scene, as both are now. */
+  const landImage = (asset: MapAsset, wait: ImportWait, seen: boolean): Landed => {
+    mapUpload.search = null;
+    const held = sceneNow();
+    if (!held) {
+      wait.later?.cancel();
+      return { kept: false };
     }
+    // The op replaces the phase that shows, and another one may show by now.
+    if (!samePhaseShows(scene, held)) {
+      wait.later?.cancel();
+      return { kept: true, problem: "The map switched to another phase during the upload, so it was not replaced. The new image is in the Library." };
+    }
+    setArmed(false);
+    const oldMap = held.map;
+    // From the scene as it is after the search: another DM may have lined its grid up or changed its shape meanwhile, and the new art keeps that.
+    const { map: next, search: searched, kept } = replacement(oldMap, asset, held.gridShape);
+    if (!searched) wait.later?.cancel();
+    const { answer, later } = searched ? wait : NO_WAIT;
+    const named = nameCellPx(asset, held.gridShape);
+    const { found, ownGrid } = replacementFound(answer, named !== undefined, next, held, kept);
+    // Fog first, so players on this scene never see the map before it.
+    if (firstFog && (!playersHere || fogIt)) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { fogEnabled: true } });
+    // Bounds as the room holds them now: another DM may have resized the scene during the upload, and that edit must not be refit away.
+    const bounds0 = held.bounds;
+    const refitTo = !found && !later && refitsToNamedMap(oldMap, next, named, bounds0, held.gridShape) ? fitBounds(next, sceneGrid(held)) : null;
+    const refit = refitTo && (refitTo.w !== bounds0.w || refitTo.h !== bounds0.h) ? refitTo : null;
+    // The refit travels in the replacement's undo step, so one Undo setup takes the new art and its bounds back together.
+    const group = refit ? actions.newId() : undefined;
+    actions.dispatch({ t: "scene.setMap", sceneId: scene.id, map: next }, group ? { group, groupScope: "setup" } : undefined);
+    // A scene with map phases takes new art only in its map's shape, and this device's own
+    // prediction has already refused any other with the reducer's words (NOT_SAME_SHAPE). A grid
+    // found on art the scene refused belongs to no image it shows, so Line up grid is left alone.
+    if (sceneNow()?.map?.assetId !== next.assetId) {
+      later?.cancel();
+      return { kept: false };
+    }
+    // A replacement keeps the scene as it is, unless a grid was found on
+    // new art, which a scene with its own grid is only offered, as art of
+    // the old image's shape is one that differs from the grid it keeps
+    // (findGrid.ts `replacementFound`), or a phone's search of the copy
+    // goes on past the wait, which Line up grid shows. A first image
+    // either knows its scale from its name, so the scene fits it now, or
+    // the grid tool comes up to find the scale (and fits the scene when
+    // applied). Over an old map, a name's scale that restarts the grid
+    // refits bounds that were fitted to the old one (refitsToNamedMap).
+    const fallback = { cellPx: next.cellPx, originPx: next.originPx };
+    const linesUp = !refitTo && (!oldMap || found !== null || later !== null);
+    const done = `${held.name} has its map image.`;
+    if (refit && group) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { bounds: refit } }, { group, groupScope: "setup" });
+    if (!linesUp) return { kept: true, words: done };
+    // The shape the room holds now, not as the upload began: Grid shape may have changed meanwhile, here or on another device.
+    const landing = { id: scene.id, bounds: bounds0, gridShape: sceneNow()?.gridShape, map: next };
+    let lined = false;
+    if (found) {
+      const at = { x: next.widthPx / 2, y: next.heightPx / 2 };
+      lined = showOutcome({ actions, store: gridStore, scene: landing, found, fit: true, at, fallback, ownGrid, refusal: (to) => refusal(landing, to) })?.outcome === "applied";
+    } else if (later) landLater({ sceneId: scene.id, start: landing, search: later, fallback, ownGrid, kept });
+    // The next step takes the map. It waits for the DM who has left the row or the scene for something else meanwhile.
+    if (seen && room.getState().sceneId === scene.id) {
+      ui.setTool("grid");
+      (mapUpload.place?.close ?? props.close)({ placing: true });
+    }
+    return { kept: true, words: lined ? done : `${done} Its grid is not lined up yet.` };
   };
 
   /** Stops an upload at any step, and keeps the row as it was. */
@@ -611,8 +596,8 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     setArmed(false);
   };
 
-  const parts = mapImageParts({ playersHere, armed, busy: upload.busy, failed: upload.error !== null, still: video.pending !== null, map: map !== undefined, video: map?.video !== undefined, firstFog });
-  useFoldMark(upload.busy ? busyText(upload) : video.pending ? (video.pending.problem ?? "Needs a still image") : null);
+  const parts = mapImageParts({ playersHere, armed, busy: upload.busy, failed: upload.error !== null, still: pending !== null, map: map !== undefined, video: map?.video !== undefined, firstFog });
+  useFoldMark(upload.busy ? busyText(upload) : pending ? (pending.problem ?? "Needs a still image") : null);
   const label = map ? "Replace map image" : "Add a map image";
   const ways = (words: string) => (
     <>
@@ -630,28 +615,21 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
       {videos ? <Help>{VIDEO_PICK_HELP}</Help> : null}
       {/* The button over it says that it uploads, so a screen reader hears that once and no percents. */}
       {upload.busy ? <Loading small delay={0} live={false} text={busyText(upload)} /> : null}
-      {video.pending ? (
-        <StillPick
-          pending={video.pending}
-          busy={upload.busy}
-          onStill={(still) => void choose(video.pending!.file, false, still)}
-          onRetry={() => void choose(video.pending!.file)}
-        />
-      ) : null}
-      {((upload.busy && upload.video) || video.pending) && !parts.step?.cancel ? (
+      {pending ? <StillPick pending={pending} busy={upload.busy} onStill={(still) => void choose(pending.file, false, still)} onRetry={() => void choose(pending.file)} /> : null}
+      <PasteStatus paste={paste} />
+      <Loading text="Waiting for the server…" active={upload.waiting} />
+      <ErrorText>{upload.error}</ErrorText>
+      {parts.cancel ? (
         <Line>
           <Leave onClick={cancel}>Cancel</Leave>
         </Line>
       ) : null}
-      <PasteStatus paste={paste} />
-      <Loading text="Waiting for the server…" active={upload.waiting} />
-      <ErrorText>{upload.error}</ErrorText>
     </>
   );
 
   return (
     <div ref={rowRef} style={{ position: "relative", minWidth: 0 }}>
-      <ProbeHost host={video.host} />
+      <ProbeHost host={mapUpload.host} />
       <Together label="Map image">
         <Help>{map?.video ? <MapVideoHelp video={map.video} /> : map ? `A ${map.widthPx} × ${map.heightPx} px image.` : "No map image yet."}</Help>
         <Acts>
@@ -676,11 +654,6 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
             {parts.step.fog ? <TickBox label="Start it under fog, so they see only what you reveal" checked={fogIt} onChange={setFogIt} /> : null}
             {parts.step.ways ? <Acts>{ways("Choose the image")}</Acts> : null}
             {status}
-            {parts.step.cancel ? (
-              <Line>
-                <Leave onClick={cancel}>Cancel</Leave>
-              </Line>
-            ) : null}
           </Together>
         ) : parts.status ? (
           status
@@ -696,11 +669,8 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   );
 }
 
-/** What became of an image whose row is not on the screen any more, by the scene it is for. */
-function uploadWords(scene: string, end: "done" | "grid" | "still"): string {
-  if (end === "still") return `${scene}'s map video needs a still image. Scene settings asks for it.`;
-  return end === "grid" ? `${scene} has its map image. Its grid is not lined up yet.` : `${scene} has its map image.`;
-}
+/** No search ran, or none the image still asks for. */
+const NO_WAIT: ImportWait = { answer: null, later: null };
 
 /** What an upload is at, for its line and for a screen reader. */
 function busyText(upload: { finding?: boolean; step?: string }): string {
@@ -714,7 +684,7 @@ function busyText(upload: { finding?: boolean; step?: string }): string {
  * see the moment it uploads. The question opens under the button that asks,
  * and holds the first map's fog choice, the ways to bring an image and
  * Cancel, so it reads before its answers. While an image uploads there the
- * warning stands and Cancel has nothing left to take back.
+ * warning stands. Cancel stops an upload anywhere, and the wait for a still.
  *
  * The players may arrive after the pick. Why that image failed then stands
  * under the button that asks, and a video that waits for its still keeps it
@@ -723,7 +693,8 @@ function busyText(upload: { finding?: boolean; step?: string }): string {
 export function mapImageParts(s: { playersHere: boolean; armed: boolean; busy: boolean; failed: boolean; still: boolean; map: boolean; video: boolean; firstFog: boolean }): {
   asks: boolean;
   still: boolean;
-  step: { fog: boolean; ways: boolean; cancel: boolean } | null;
+  step: { fog: boolean; ways: boolean } | null;
+  cancel: boolean;
   status: boolean;
   fogHelp: boolean;
 } {
@@ -731,7 +702,8 @@ export function mapImageParts(s: { playersHere: boolean; armed: boolean; busy: b
   return {
     asks: s.playersHere,
     still: s.map && s.video,
-    step: step ? { fog: s.firstFog, ways: s.armed || s.busy, cancel: !s.busy } : null,
+    step: step ? { fog: s.firstFog, ways: s.armed || s.busy } : null,
+    cancel: step || s.busy || s.still,
     status: !step && (!s.playersHere || s.failed),
     fogHelp: !s.playersHere && s.firstFog,
   };

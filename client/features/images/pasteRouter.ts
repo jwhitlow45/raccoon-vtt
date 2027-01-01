@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { inSight, type Sighted } from "../../lib/inSight.ts";
 import { scopeSlot, type RoomScope } from "../../state/scope.ts";
 import { isTextField } from "../../state/shortcuts.ts";
 import {
@@ -54,11 +55,7 @@ export type PasteSpec = {
 };
 
 /** The parts of an element the choice reads, so it is tested without a DOM. */
-export type PasteElement = {
-  contains(other: unknown): boolean;
-  checkVisibility?: () => boolean;
-  getClientRects(): { length: number };
-};
+export type PasteElement = Sighted & { contains(other: unknown): boolean };
 
 export type PasteCandidate<T> = { el: PasteElement | null; takes: PasteTake; seq: number; value: T };
 
@@ -83,17 +80,6 @@ export type PasteInput<T> = {
 
 export type PasteChoice<T> = { kind: "target"; target: T } | { kind: "room" } | null;
 
-/**
- * Shown on screen. The side panel, a split's second pane and a phone's
- * panel sheet stay mounted while hidden, and a form left open there must
- * never take a paste out of sight. A closed sheet hides through a CSS rule
- * with no `[hidden]` to find, so where `checkVisibility` is missing (Safari
- * before 17.4) the element's boxes tell.
- */
-function shown(el: PasteElement): boolean {
-  return typeof el.checkVisibility === "function" ? el.checkVisibility() : el.getClientRects().length > 0;
-}
-
 /** The innermost of several entries that all hold the focus. */
 function innermost<T>(list: readonly PasteCandidate<T>[]): PasteCandidate<T> | undefined {
   return list.find((a) => !list.some((b) => b !== a && b.el !== null && a.el !== null && a.el.contains(b.el)));
@@ -110,7 +96,7 @@ export function pasteTarget<T>(input: PasteInput<T>): PasteChoice<T> {
   // A field's own paste whenever there is text to paste, and an image only when it holds a file and no text.
   if (inField && (input.hasText || !input.hasFiles)) return null;
   const newest = input.modals.at(-1);
-  const live = input.targets.filter((t): t is PasteCandidate<T> & { el: PasteElement } => t.el !== null && t.takes !== "none" && shown(t.el) && (!newest || newest.contains(t.el)));
+  const live = input.targets.filter((t): t is PasteCandidate<T> & { el: PasteElement } => t.el !== null && t.takes !== "none" && inSight(t.el) && (!newest || newest.contains(t.el)));
   const focused = innermost(live.filter((t) => t.el.contains(input.at)));
   if (focused) return { kind: "target", target: focused.value };
   // A field's image goes only to the entry around it.
@@ -344,7 +330,7 @@ export function usePasteRouter(input: { scope: RoomScope; preview: boolean }): v
      */
     const onBeforePaste = (e: Event) => {
       if (preview || isTextField(e.target)) return;
-      if (candidates().some((c) => c.takes === "open" && c.el !== null && shown(c.el))) e.preventDefault();
+      if (candidates().some((c) => c.takes === "open" && c.el !== null && inSight(c.el))) e.preventDefault();
     };
     document.addEventListener("paste", onPaste);
     document.addEventListener("beforepaste", onBeforePaste);

@@ -123,7 +123,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/scenes/FloorPage.tsx", sites: 9, ...SCENE_SETTINGS },
   { file: "client/features/scenes/SceneFold.tsx", sites: 1, ...SCENE_SETTINGS },
   { file: "client/features/scenes/FloorsGroup.tsx", sites: 10, ...SCENE_SETTINGS },
-  { file: "client/features/scenes/SceneSettings.tsx", sites: 53, ...SCENE_SETTINGS },
+  { file: "client/features/scenes/SceneSettings.tsx", sites: 52, ...SCENE_SETTINGS },
   { file: "client/features/scenes/SceneSoundSettings.tsx", sites: 1, ...SCENE_SETTINGS },
   { file: "client/features/weather/WeatherSettings.tsx", sites: 7, ...SCENE_SETTINGS },
   // New scene
