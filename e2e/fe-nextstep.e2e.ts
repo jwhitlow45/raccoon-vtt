@@ -976,7 +976,8 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
       // The words are the same whatever else keeps Thistle from seeing.
       await ops.send({ t: "token.delete", tokenId: token });
       await ops.send({ t: "fog.reset", sceneId: vault, to: "hidden" });
-      await stepIs("place", PLACE);
+      // Nobody of the party stands on the black map, so the step offers no Place that could only be refused.
+      await stepIs("dmPlaces", DM_PLACES);
       await press("Dismiss");
       await stepIs("black", ASK_WHY);
       await said(ASK_WHY);

@@ -10,7 +10,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { ConsoleWatch, mapCanvasBox, OpSocket, openPage, openSideTab, pickTool, pressFit, readCamera, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, mapCanvasBox, OpSocket, openPage, openSideTab, pickTool, pressFit, readCamera, Shots, sideTabName, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 
 /**
@@ -27,6 +27,7 @@ import { openGroup } from "./helpers/groups.ts";
  * - The middle of the map above an open sheet, for an encounter and for a
  *   companion the DM adds, and the middle between the bars where the whole
  *   fitted map lies behind the sheet, for an encounter and a player's token.
+ * - A player's token with the middle of the view black, and on a black map.
  * - The Pin tool's row with its new button lines up at every size.
  *
  * The marker's own keys, its edges and its shapes are placekeys.e2e.ts's.
@@ -576,6 +577,53 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     const wren = await waitFor("Wren's token", () => tokensNamed("Wren")[0]);
     assertBetweenTheBars(where, wren, "Wren");
     await shots.take(pat, "placeentries-player-token");
+  });
+
+  test("pw-4. with the middle of the view black, a player's Place my token goes on the nearest ground that shows and brings the map there, and on a black map places nothing and says the DM does", async () => {
+    await clearMap();
+    const fogOn = async (on: boolean) => {
+      await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: on ? { fogEnabled: true, vision: { on: true, light: "bright" } } : { fogEnabled: false, vision: { on: false, light: "bright" } } });
+      await waitFor(`fog ${on ? "on" : "off"} at Pat's`, () => patSocket.state?.scenes[run.sceneId]?.fogEnabled === on || null);
+    };
+    const placing = async () => {
+      const panel = await openPanel(pat, "Characters");
+      const place = panel.getByRole("button", { name: "Place my token", exact: true });
+      await place.waitFor();
+      await place.tap();
+      return panel;
+    };
+    try {
+      await fogOn(true);
+      await reopenAt(pat, PHONE);
+      const panel = await placing();
+      await pat.getByText("You can't see any of this map yet. The DM puts Wren on it.", { exact: true }).first().waitFor();
+      assert.equal(tokensNamed("Wren").length, 0, "nothing is placed on a black map");
+      assert.equal(await panel.isVisible(), true, "the panel stays");
+
+      await ops.send({ t: "fog.live", sceneId: run.sceneId, ops: [{ id: uuidv7(), mode: "reveal", shape: { kind: "rect", x: 1, y: 1, w: 2, h: 1 } }] });
+      await waitFor("the corner at Pat's", () => Object.keys(patSocket.state?.fogTiles ?? {}).length > 0 || null);
+      await reopenAt(pat, PHONE);
+      await pressFit(pat);
+      await zoomPast(pat, 60);
+      const shown = async (at: { x: number; y: number }) => {
+        const canvas = await mapCanvasBox(pat);
+        const cam = (await readCamera(pat))!;
+        const [x, y] = [cam.x + (at.x + 0.5) * cam.scale, cam.y + (at.y + 0.5) * cam.scale];
+        return x > 0 && y > 0 && x < canvas.width && y < canvas.height;
+      };
+      // A first look and Fit both frame ground that shows, so Pat drags it off the screen.
+      const cdp = await patContext.newCDPSession(pat);
+      const { width, height } = PHONE;
+      for (let i = 0; i < 4 && (await shown({ x: 2, y: 1 })); i++) await touchSwipe(cdp, { x: width * 0.9, y: height * 0.7 }, { x: width * 0.3, y: height * 0.3 }, { steps: 12 });
+      assert.equal(await shown({ x: 2, y: 1 }), false, "the ground that shows is out of view");
+      await placing();
+      const wren = await waitFor("Wren's token", () => tokensNamed("Wren")[0]);
+      assert.deepEqual([wren.x, wren.y], [2, 1], "the nearest square that shows");
+      await waitFor("the map at Wren", async () => (await shown(wren)) || null);
+      await shots.take(pat, "placeentries-player-token-dark");
+    } finally {
+      await fogOn(false);
+    }
   });
 
   test("fe3n-14. a character deleted on another device first places nothing, says why, and the marker stays", async () => {
