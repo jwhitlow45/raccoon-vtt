@@ -328,7 +328,7 @@ function ModifierField(props: { ability: CountAbility; text: string; onText(text
   return (
     <FieldRow label={name} hint="No stat block to read it from. Below +1 counts once.">
       <NumberBox>
-        <TypeAlone aria-label={name} inputMode="numeric" enterKeyHint="done" autoComplete="off" placeholder="+3" value={props.text} onChange={(e) => props.onText(e.target.value)} />
+        <TypeAlone aria-label={name} data-number="" enterKeyHint="done" autoComplete="off" placeholder="+3" value={props.text} onChange={(e) => props.onText(e.target.value)} />
       </NumberBox>
     </FieldRow>
   );

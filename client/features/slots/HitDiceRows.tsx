@@ -115,7 +115,7 @@ export function HitDiceRows(props: { character: Character; actor: Pick<Actor, "h
           <div style={{ width: NUMBER_FIELD_WIDTH }}>
             <TypeAlone
               aria-label="Constitution modifier"
-              inputMode="numeric"
+              data-number=""
               enterKeyHint="done"
               autoComplete="off"
               placeholder="+0"

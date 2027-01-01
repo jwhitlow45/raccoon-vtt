@@ -21,6 +21,8 @@ const PARSERS = new Set(["Number", "parseBonus", "knownOrTyped", "numberCommit"]
 const MARKS = ["number", "data-number", "data-entry"];
 /** A placeholder that is a number and nothing else, such as "+0". */
 const NUMBER_PLACEHOLDER = /^[+\-−]?\d+(\.\d+)?$/;
+/** And one with a sign, whose box takes a number below 0 too. */
+const SIGNED_PLACEHOLDER = /^[+\-−]\d/;
 
 function each(node: Node, visit: (n: Node) => void): void {
   visit(node);
@@ -82,6 +84,9 @@ function unmarked(file: string, code: string): { found: string[]; boxes: number 
       if (!BOXES.has(name) || (typeof type === "string" && !TEXT_TYPES.has(type))) continue;
       boxes++;
       const keypad = attribute(tag, "inputMode");
+      const digits = attribute(tag, "number") !== null || (typeof keypad === "string" && DIGIT_KEYPADS.has(keypad));
+      const signed = attribute(tag, "placeholder");
+      if (digits && typeof signed === "string" && SIGNED_PLACEHOLDER.test(signed)) add(`shows ${signed} while empty and asks for the digit keypad, which has no minus on a phone: say data-number instead`);
       if (mark || (typeof keypad === "string" && DIGIT_KEYPADS.has(keypad))) continue;
       const placeholder = attribute(tag, "placeholder");
       const value = attribute(tag, "value");
@@ -127,6 +132,11 @@ describe("the scan finds", () => {
     assert.equal(scan('const A = (p) => <Input value={p.text} inputMode={p.min < 0 ? "text" : "numeric"} />;').length, 1);
   });
 
+  test("a signed number on the digit keypad, which has no minus", () => {
+    for (const keypad of ["number", 'inputMode="numeric"', 'inputMode="decimal" data-number=""']) assert.equal(scan(`const A = (p) => <Input value={p.text} placeholder="+3" ${keypad} />;`).length, 1, keypad);
+    assert.deepEqual(scan('const A = (p) => <Input value={p.text} placeholder="+3" data-number="" />;'), []);
+  });
+
   test("a TextField that commits a number", () => {
     assert.equal(scan("const A = (p) => <TextField value={p.value} onCommit={(v) => p.onCommit(Number(v) * 2)} />;").length, 1);
   });
@@ -135,7 +145,7 @@ describe("the scan finds", () => {
 describe("the scan passes", () => {
   test("a box with a mark or a digit keypad", () => {
     for (const mark of ["number", 'data-number=""', 'data-entry=""', 'inputMode="numeric"', 'inputMode="decimal"']) {
-      assert.deepEqual(scan(`function A() { const n = Number(text); return <Input value={text} placeholder="+0" ${mark} />; }`), [], mark);
+      assert.deepEqual(scan(`function A() { const n = Number(text); return <Input value={text} placeholder="10" ${mark} />; }`), [], mark);
     }
     assert.deepEqual(scan("const A = (p) => <TextField number value={p.value} onCommit={(v) => p.onCommit(Number(v))} />;"), []);
   });
