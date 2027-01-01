@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { keys } from "#shared/keys.ts";
 import type { RoomState, Token, Viewer } from "#shared/model.ts";
-import { PREVIEW_IDS, type Change, type ClientOp } from "#shared/protocol.ts";
+import { PREVIEW_IDS, type Change, type ClientOp, type EphEventOut } from "#shared/protocol.ts";
 import { DM, entry, P1, P2, token } from "#shared/testutil.ts";
 import { setFollowTurn } from "../features/encounter/followTurn.ts";
 import { ATTIC, CAVE, playerCopy, TOWER, tower, UPPER } from "../features/floors/testing.ts";
@@ -242,6 +242,23 @@ describe("events kept per floor (8.2)", () => {
     s.room.recordLocalEph({ k: "ping", x: 3, y: 3 });
     s.room.showFloor(UPPER);
     assert.equal(s.state().ephemeral.pings.length, 1, "Upper keeps its one ping");
+  });
+
+  test("this device's own ruler stands on one floor: carried up the stairs and cleared there, it is off the floor it left, and another member's stays", () => {
+    const s = storeOf(DM, dmCopy(tower()), TOWER);
+    const held = () => Object.entries(s.state().ephemeralFloors).flatMap(([floor, eph]) => [...Object.keys(eph.rulers), ...Object.keys(eph.aoes)].map((id) => `${floor} ${id}`)).sort();
+    const ruler: EphEventOut = { k: "ruler", id: "r1", points: [{ x: 1, y: 1 }] };
+    s.room.receiveEph("p1", TOWER, { ...ruler, shared: true });
+    s.room.recordLocalEph(ruler);
+    s.room.recordLocalEph({ k: "aoe", id: "a1", shape: "circle", x: 1, y: 1, sizeFt: 20, rot: 0 } as never);
+    s.room.showFloor(UPPER);
+    s.room.recordLocalEph({ ...ruler, id: "r2" });
+    assert.deepEqual(held(), [`${TOWER} dm1|a1`, `${TOWER} dm1|r1`, `${TOWER} p1|r1`, `${UPPER} dm1|r2`], "another ruler is no reason for the first to go");
+    s.room.recordLocalEph(ruler);
+    assert.deepEqual(held(), [`${TOWER} dm1|a1`, `${TOWER} p1|r1`, `${UPPER} dm1|r1`, `${UPPER} dm1|r2`]);
+    s.room.recordLocalEph({ k: "rulerEnd", id: "r1" });
+    s.room.recordLocalEph({ k: "aoeEnd", id: "a1" });
+    assert.deepEqual(held(), [`${TOWER} p1|r1`, `${UPPER} dm1|r2`]);
   });
 
   test("events time out on every floor, and nothing stays of a floor no longer held", () => {

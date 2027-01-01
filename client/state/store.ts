@@ -35,7 +35,7 @@ import { pointerWords } from "../lib/pointerWords.ts";
 import { freshIds, idTimeRefused, mintedOf, newIdsIn, newIdsOfOp, ownIdTime, renamed, sentIdDead, unsentIdStale } from "./ids.ts";
 import { rekeySync } from "#shared/rules/pcSync.ts";
 import { wellFormedDeep } from "#shared/storable.ts";
-import { applyEph, clearTokens, floorEph, keepFloors, keepLocal, keepMembers, nextFloorExpiry, NO_FLOOR_EPHEMERAL, onEveryFloor, onFloor, sweepEph, type FloorEphemeral } from "./ephemeral.ts";
+import { applyEph, clearTokens, floorEph, keepFloors, keepLocal, keepMembers, nextFloorExpiry, NO_FLOOR_EPHEMERAL, offOtherFloors, onEveryFloor, onFloor, sweepEph, type FloorEphemeral } from "./ephemeral.ts";
 import { SCENE_LOAD_IDLE, sceneLoadFailureText, stepSceneLoad, type SceneLoad, type SceneLoadEvent } from "./sceneLoad.ts";
 import { floorViewOf } from "./floorView.ts";
 import { followsTurn } from "../features/encounter/followTurn.ts";
@@ -1856,7 +1856,8 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       const s = get();
       const you = s.you;
       if (!you || s.sceneId === null) return;
-      setEphemeral(onFloor(s.ephemeralFloors, s.sceneId, (eph) => applyEph(eph, you.memberId, e, clock.now(), { local: true, role: you.role })));
+      const floors = offOtherFloors(s.ephemeralFloors, s.sceneId, you.memberId, e);
+      setEphemeral(onFloor(floors, s.sceneId, (eph) => applyEph(eph, you.memberId, e, clock.now(), { local: true, role: you.role })));
     },
 
     showFloor(sceneId, to) {

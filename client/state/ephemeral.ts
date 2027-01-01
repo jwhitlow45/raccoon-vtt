@@ -232,6 +232,26 @@ export function onEveryFloor(floors: FloorEphemeral, step: (eph: Ephemeral) => E
   return next ?? floors;
 }
 
+/**
+ * A ruler or an area of this device's stands on one floor, as the socket
+ * tells the others (socket.ts sendEph). So its next frame or its end, made on
+ * `sceneId`, takes it off every other, as where the stairs carried it there.
+ */
+export function offOtherFloors(floors: FloorEphemeral, sceneId: SceneId, from: MemberId, e: EphEventOut): FloorEphemeral {
+  if (e.k !== "ruler" && e.k !== "rulerEnd" && e.k !== "aoe" && e.k !== "aoeEnd") return floors;
+  const own = key(from, e.id);
+  let next = floors;
+  for (const floor of Object.keys(floors)) {
+    if (floor === sceneId) continue;
+    next = onFloor(next, floor, (eph) => {
+      const rulers = without(eph.rulers, own);
+      const aoes = without(eph.aoes, own);
+      return rulers === eph.rulers && aoes === eph.aoes ? eph : { ...eph, rulers, aoes };
+    });
+  }
+  return next;
+}
+
 /** Only the floors `keep` holds, so nothing of a floor this device no longer holds stays to draw. */
 export function keepFloors(floors: FloorEphemeral, keep: (sceneId: SceneId) => boolean): FloorEphemeral {
   if (Object.keys(floors).every(keep)) return floors;

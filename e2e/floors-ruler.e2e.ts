@@ -286,6 +286,10 @@ describe("the walking ruler over stairs", { concurrency: false }, () => {
     await putAway(ana);
     await ana.getByRole("button", { name: "Back to Thorn" }).first().click();
     await showsFloor(ana, "Ground floor", "Ana back on Ground");
+    // fd125-3: the part of it she measured here went up the stairs with the rest.
+    await sleep(300);
+    await shots.take(ana, "fl3r-3-ana-back-on-ground");
+    assert.equal(await boardSays(ana, "Walking"), false, "nothing of the cleared ruler is left on the floor she measured from");
   });
 
   test("fl3r-4. an unexplored landing: a stop on revealed ground the landing joins walks, one past an unseen way round reads No way through", async () => {
