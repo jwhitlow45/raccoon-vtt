@@ -8,6 +8,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { brokenWords } from "./helpers/words.ts";
 import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, trackerFold, TURN_BOX, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { cookieOf, createRoom, creature, deleteRoom } from "./helpers/room.ts";
 
 /**
  * Initiative on the DM's phone: the foot with the round, Previous and Next,
@@ -77,7 +78,7 @@ const button = (name: string | RegExp, within: Locator = sheet()) => within.getB
 const acts = (i: number) => waitFor(`${CREATURES[i]}'s turn`, () => (socket.state?.encounter?.activeEntryId === run.rows[i] ? true : null));
 
 function actor(max: number) {
-  return { hp: { cur: max, max, temp: 0 }, life: "alive", ac: 13, speeds: { walk: 30 }, initBonus: 2, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(max, { ac: 13, initBonus: 2 });
 }
 
 async function noFight(): Promise<void> {
@@ -203,20 +204,11 @@ describe("turnfoot: Initiative on the DM's phone", { concurrency: false }, () =>
     await socket.attach(context, dm);
     cdp = await context.newCDPSession(dm);
 
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, "the DM link has a room code");
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
     await waitFor("the DM's snapshot", () => socket.state);
     run.sceneId = socket.state!.meta.playerSceneId!;
-    const cookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(context, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     for (const [i, name] of CREATURES.entries()) {
       await ops.send({ t: "token.create", token: { id: run.tokens[i], sceneId: run.sceneId, size: "medium", visibility: "all", kind: "npc", name, x: 2 + 2 * i, y: 3, disposition: "ally", actor: { inline: actor(20) } } } as never);
@@ -225,14 +217,7 @@ describe("turnfoot: Initiative on the DM's phone", { concurrency: false }, () =>
 
   after(async () => {
     ops?.close();
-    if (run.roomId && context) {
-      try {
-        const res = await context.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && context) await deleteRoom(context, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });

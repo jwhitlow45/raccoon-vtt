@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import sharp from "sharp";
 import { ConsoleWatch, dragWorld, openSceneGroup, pagePoint, pickOption, pickTool, pressFit, Shots, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server } from "./harness.ts";
 import { imageAssetId } from "../shared/imageRef.ts";
+import { deleteRoom } from "./helpers/room.ts";
 
 /**
  * Table basics that a live play review found broken (LP3-TABLE): the DM on
@@ -103,14 +104,7 @@ describe("raccoon-vtt table basics", { timeout: 120_000 }, () => {
       console.error(`[${dmConsole.label}] errors`, dmConsole.errors, "warnings", dmConsole.warnings);
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });

@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, SocketWatch, startServer, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The side panel's compact headers (docs/design/design-v1-side-headers.md 11.2),
@@ -68,7 +69,7 @@ type Insets = { side?: number; bottom?: number };
 type DomEl = { ownerDocument: { activeElement: unknown } };
 
 function actor(hp: number) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 14, speeds: { walk: 30 }, initBonus: 1, passivePerception: 12, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 14, initBonus: 1, passivePerception: 12 });
 }
 
 /** Runs code in the page and hands back what it returns. */
@@ -86,7 +87,7 @@ async function view(page: Page, cdp: CDPSession, size: { width: number; height: 
 async function reloadAt(page: Page, scale: number, folded: boolean): Promise<void> {
   await page.evaluate(
     ({ s, f }) => {
-      const store = (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } }).localStorage;
+      const store = localStorage;
       store.setItem("rvtt.uiScale", String(s));
       store.setItem("rvtt.partyFolded", f ? "1" : "0");
       store.setItem("rvtt.sidePanel", "shown");
@@ -249,46 +250,24 @@ describe("raccoon-vtt: the side panel's compact headers", { timeout: 900_000 }, 
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("0. a DM's room where Pat plays eight characters, two off the scene and one with a 40 letter name", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
 
     const patContext = await browser.newContext();
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-    run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+    run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
     await patContext.close();
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     for (const [i, p] of PARTY.entries()) {
       const id = uuidv7();
@@ -473,7 +452,7 @@ describe("raccoon-vtt: the side panel's compact headers", { timeout: 900_000 }, 
     for (const scale of [1.15, 1.3]) {
       const size = `${Math.round(scale * 100)}%`;
       // The phone shares the DM's storage, so its next load takes this size.
-      await dm.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), scale);
+      await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
       await phone.goto(`${server.origin}/r/${run.roomId}`);
       await phone.getByRole("status", { name: "Connected" }).first().waitFor();
       await ping.waitFor();

@@ -10,6 +10,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup, openHpFields } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Time spans on effects (docs/design/design-v1-calendar-c2c3.md 3), on the
@@ -164,42 +165,20 @@ describe("time spans on effects", () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("tm-0. a DM's room with Pat on a phone, a running clock at 10:00 PM and two characters", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    const password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
 
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-    run.patId = ((await done.json()) as { member: { id: string } }).member.id;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 
     patConsole.allow = [/status of 403 .*\/api\/rooms\/[0-9A-Z]{8}\/me\)$/];
@@ -451,7 +430,7 @@ describe("time spans on effects", () => {
     await menu.waitFor({ state: "detached" });
     await chip.waitFor({ timeout: 5_000 }).catch(async (err) => {
       await shots.take(tv, "tm-5-no-chip");
-      const kept = await tv.evaluate(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.display.date"));
+      const kept = await tv.evaluate(() => localStorage.getItem("rvtt.display.date"));
       console.error("display clock", JSON.stringify(tvSocket.state?.clock), "kept", kept, "statuses", await tv.getByRole("status").allInnerTexts());
       throw err;
     });
@@ -485,7 +464,7 @@ describe("time spans on effects", () => {
     await section.getByRole("button", { name: "Close", exact: true }).waitFor();
     await section.getByRole("button", { name: /Frightened/ }).first().waitFor();
     await waitFor("focus on Frightened's tile", async () => {
-      const at = await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(name: string): string | null } | null } }).document.activeElement?.getAttribute("data-effect-tile") ?? null);
+      const at = await dm.evaluate(() => document.activeElement?.getAttribute("data-effect-tile") ?? null);
       return at === "frightened" ? true : null;
     });
     assert.equal(found(), undefined, "Back adds nothing");

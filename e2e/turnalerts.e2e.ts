@@ -9,6 +9,7 @@ import pg from "pg";
 import { uuidv7 } from "#shared/ids.ts";
 import { ConsoleWatch, decryptPush, FakePush, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, startServer, waitFor, type FakeSubscription, type Server } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Turn alerts on a locked or backgrounded phone (docs/design/design-v1-turn-alerts.md):
@@ -222,7 +223,7 @@ async function shownByHand(): Promise<string> {
 
 async function notifications(page: Page): Promise<{ title: string; body: string; tag: string; data: unknown }[]> {
   return page.evaluate(async (tag) => {
-    const reg = await (globalThis as unknown as PageWin).navigator.serviceWorker.getRegistration("/");
+    const reg = await navigator.serviceWorker.getRegistration("/");
     return ((await reg?.getNotifications({ tag })) ?? []).map((n) => ({ title: n.title, body: n.body, tag: n.tag, data: n.data }));
   }, `turn:${run.roomId}`);
 }
@@ -252,14 +253,7 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     await push?.close();
@@ -280,29 +274,14 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
     const config = (await (await fetch(`${server.origin}/api/config`)).json()) as { turnAlerts?: { key: string } | null };
     assert.match(config.turnAlerts?.key ?? "", /^B[A-Za-z0-9_-]{86}$/, "a 65-byte uncompressed P-256 key, unpadded base64url");
 
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
 
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-    run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+    run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "scene.create", scene: { id: run.sceneId, name: "Crossroads", bounds: { w: 20, h: 14 }, fogEnabled: false } });
     await ops.send({ t: "room.setPlayerScene", sceneId: run.sceneId });
@@ -338,7 +317,7 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
     assert.equal(await sw.getAttribute("aria-checked"), "false");
     await menu.getByText("When your turn comes and RaccoonVTT isn't on screen, this device shows \"Your turn\" and the room's name, even with the screen locked.", { exact: true }).waitFor();
     assert.equal(await menu.getByText("As the DM you get no alerts here.", { exact: false }).count(), 0, "a player's help");
-    assert.equal(await pat.evaluate(async () => (await (globalThis as unknown as PageWin).navigator.serviceWorker.getRegistration("/")) === undefined), true, "no worker registered before a tap");
+    assert.equal(await pat.evaluate(async () => (await navigator.serviceWorker.getRegistration("/")) === undefined), true, "no worker registered before a tap");
     await shots.take(pat, "ta-2-turn-alerts-off");
   });
 
@@ -365,7 +344,7 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
     await waitFor("the switch on", async () => ((await sw.getAttribute("aria-checked")) === "true" ? true : null), 20_000);
     await menu.locator("[data-turn-alerts-line]").filter({ hasText: ON_LINE }).waitFor();
     const reg = await pat.evaluate(async () => {
-      const workers = (globalThis as unknown as PageWin).navigator.serviceWorker;
+      const workers = navigator.serviceWorker;
       const r = await workers.getRegistration("/");
       return r ? { scope: r.scope, script: r.active?.scriptURL ?? null, controlled: workers.controller !== null } : null;
     });
@@ -502,7 +481,7 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
     await pat.getByRole("button", { name: new RegExp(`^${name}`) }).click();
     await pat.getByRole("status", { name: "Connected" }).first().waitFor();
     await waitFor("the snapshot", () => patSocket.state);
-    assert.equal(await pat.evaluate(() => new URL((globalThis as unknown as { performance: { getEntriesByType(t: string): { name: string }[] } }).performance.getEntriesByType("navigation")[0]!.name).pathname), "/", "the page loaded at Home and moved in place");
+    assert.equal(await pat.evaluate(() => new URL(performance.getEntriesByType("navigation")[0]!.name).pathname), "/", "the page loaded at Home and moved in place");
     const cdp = await patContext.newCDPSession(pat);
     try {
       await cdp.send("ServiceWorker.enable");
@@ -529,7 +508,7 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
       watch.allow = [/status of 404 .*\/assets\/LogPanel-/];
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
-      assert.equal(await page.evaluate(() => (globalThis as unknown as PageWin).navigator.serviceWorker.controller !== null), true, "a page loaded under the worker's scope has it as its controller");
+      assert.equal(await page.evaluate(() => navigator.serviceWorker.controller !== null), true, "a page loaded under the worker's scope has it as its controller");
       await openSideTab(page, "Chat");
       await page.getByText("RaccoonVTT was updated. Reload to continue.", { exact: true }).waitFor();
       await page.getByRole("button", { name: "Reload", exact: true }).first().waitFor();
@@ -590,7 +569,7 @@ describe("raccoon-vtt: turn alerts", { timeout: 600_000 }, () => {
     assert.equal(config.turnAlerts, null);
     // Home, which runs no room open's sync, as a DM's page runs none.
     await pat.goto(`${server.origin}/`);
-    await waitFor("the worker gone", async () => (await pat.evaluate(async () => (await (globalThis as unknown as PageWin).navigator.serviceWorker.getRegistration("/")) === undefined)) || null);
+    await waitFor("the worker gone", async () => (await pat.evaluate(async () => (await navigator.serviceWorker.getRegistration("/")) === undefined)) || null);
     assert.equal(await pat.evaluate(() => localStorage.getItem("e2e.pushSub")), null, "unsubscribed");
     await openRoom(pat, patSocket);
     const menu = await openDevice(pat);

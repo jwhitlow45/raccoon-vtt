@@ -13,6 +13,7 @@ import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { chooseStarterWork, starterWork } from "./starterPick.ts";
 import { A5, LETTER, LETTER_WIDE, pdfOf } from "./pdfFixture.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Every dialog stays on the screen at the larger interface sizes
@@ -87,19 +88,7 @@ const run = {
 };
 
 function actor() {
-  return {
-    hp: { cur: 20, max: 20, temp: 0 },
-    life: "alive",
-    ac: 14,
-    speeds: { walk: 30 },
-    initBonus: 0,
-    passivePerception: 12,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return creature(20, { ac: 14, passivePerception: 12 });
 }
 
 /** A small Universal VTT file: an image and its grid, nothing more. */
@@ -164,7 +153,7 @@ function assertInside(box: Box | null, what: string, on: Page = page): void {
 async function assertNoSideScroll(dialog: Locator, label: string): Promise<void> {
   const widths = await dialog.locator("section").first().evaluate((card) => {
     // The server's type settings carry no DOM, as in harness.ts.
-    const styleOf = (globalThis as unknown as { getComputedStyle(el: unknown): { overflowY: string } }).getComputedStyle;
+    const styleOf = getComputedStyle;
     return [...card.children].flatMap((child) => {
       const el = child as unknown as { scrollWidth: number; clientWidth: number };
       const overflow = styleOf(child).overflowY;
@@ -360,32 +349,16 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
     }
     ops?.close();
     await playerContext?.close();
-    if (run.roomId && context) {
-      try {
-        const res = await context.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && context) await deleteRoom(context, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("1. a DM's room with a player's character, two monsters, a stamp, a library image and a handout", async () => {
-    await page.goto(`${server.origin}/`);
-    await page.getByLabel("Room name").fill(run.roomName);
-    await page.getByLabel("Your name").fill("Dana the DM");
-    run.password = await page.getByLabel("Player password").inputValue();
-    await page.getByRole("button", { name: "Create room" }).click();
-    await page.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await page.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await page.getByLabel("I saved my DM link").check();
-    await page.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(page, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => socket.state);
     run.sceneId = socket.state!.meta.playerSceneId!;
     run.bounds = socket.state!.scenes[run.sceneId]!.bounds;
@@ -393,13 +366,7 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
 
     // A player joins from a device of their own, so the party has a character to ask, and someone sees a handout.
     playerContext = await browser.newContext();
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-    const patId = ((await done.json()) as { member: { id: string } }).member.id;
+    const patId = await joinRoom(playerContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
     player = await playerContext.newPage();
 
     const image = await sharp({ create: { width: 256, height: 256, channels: 3, background: { r: 60, g: 160, b: 70 } } }).png().toBuffer();
@@ -419,7 +386,7 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
       run.handoutPages.push({ assetId: row.id, width: row.width, height: row.height });
     }
 
-    const cookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(context, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const characterId = uuidv7();
     const cx = Math.floor(run.bounds.w / 2);

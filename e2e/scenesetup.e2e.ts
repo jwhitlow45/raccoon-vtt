@@ -14,6 +14,7 @@ import { pressScene } from "./helpers/pressAgain.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 import { historyOf, playControl, setupHistory } from "./helpers/undoScope.ts";
 import { chooseStarterWork, starterWork } from "./starterPick.ts";
+import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * Scene setup (docs/design/design-v1-map-discovery.md 8): what players
@@ -103,7 +104,7 @@ function sceneOf(id: string): Scene | undefined {
 
 /** Whether focus is on the element. */
 function focused(target: Locator): Promise<boolean> {
-  return target.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement);
+  return target.evaluate((el) => el === document.activeElement);
 }
 
 /** Whether the party explored ground on a scene the DM views. */
@@ -277,34 +278,18 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error(server?.output().split("\n").slice(-40).join("\n"));
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("ss-1. the first mat shows Everything, a new mat starts on Explore, a new map image on Reveal by hand, warned, and leaving Explore asks first", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    run.dmLink = link;
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.dmLink = made.link;
     await waitFor("the DM's snapshot", () => dmSocket.state);
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.matId = dmSocket.state!.meta.playerSceneId!;
     assert.equal(dmSocket.state!.meta.settings.newScenePlayers, "explore", "a new room starts new scenes on Explore");
@@ -539,7 +524,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
     await shots.take(dm, "ss-3-copied");
     await dm.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });
-    assert.equal(await opener.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), true, "focus went back to the button");
+    assert.equal(await opener.evaluate((el) => el === document.activeElement), true, "focus went back to the button");
 
     // One Undo setup, named for the copy, puts every scene back. The top bar's Undo is for play and board changes.
     const { sheet: history } = await setupHistory(dm);
@@ -841,8 +826,8 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
       await what.getByText("Perception checks and attacks here get a reminder.", { exact: true }).waitFor();
       const fogLine = what.getByText("Heavy fog: Heavily Obscured, so a creature trying to see something in it has the Blinded condition. The map still shows what light and walls allow, so hide what the party could not see.", { exact: true });
       await fogLine.waitFor();
-      const warned = await fogLine.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { color: string } }).getComputedStyle(el).color);
-      const muted = await what.getByText("Players see it at once. Each device can show it still or turn it off in This device.").evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { color: string } }).getComputedStyle(el).color);
+      const warned = await fogLine.evaluate((el) => getComputedStyle(el).color);
+      const muted = await what.getByText("Players see it at once. Each device can show it still or turn it off in This device.").evaluate((el) => getComputedStyle(el).color);
       assert.notEqual(warned, muted, "heavy fog's rules in the warning color");
       await shots.take(dm, "wx-ui-2-heavy-fog");
 
@@ -892,7 +877,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
         consoles.push(watch);
         await page.goto(`${server.origin}/`);
         await page.evaluate((s) => {
-          const storage = (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } }).localStorage;
+          const storage = localStorage;
           storage.setItem("rvtt.uiScale", String(s));
           storage.removeItem("rvtt.sceneSettingsFolds");
         }, at.scale);
@@ -1031,7 +1016,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
       consoles.push(watch);
       await page.goto(`${server.origin}/`);
       await page.evaluate(() => {
-        const storage = (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } }).localStorage;
+        const storage = localStorage;
         storage.setItem("rvtt.uiScale", "1.3");
         storage.removeItem("rvtt.sceneSettingsFolds");
       });
@@ -1102,7 +1087,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
             watch.attach(page);
             consoles.push(watch);
             await page.goto(`${server.origin}/`);
-            await page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), scale);
+            await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
             await page.goto(`${server.origin}/r/${run.roomId}`);
             await page.getByRole("status", { name: "Connected" }).first().waitFor();
             const measure = async (name: string, root: Locator) => {
@@ -1235,7 +1220,7 @@ describe("raccoon-vtt scene setup run", { timeout: 900_000 }, () => {
             for (const send of frames) send();
           };
           await page.goto(`${server.origin}/`);
-          await page.evaluate((v) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(v)), scale);
+          await page.evaluate((v) => localStorage.setItem("rvtt.uiScale", String(v)), scale);
           await page.goto(`${server.origin}/r/${run.roomId}`);
           await page.getByRole("status", { name: "Connected" }).first().waitFor();
           const rowOf = (panel: Locator, name: string) => panel.getByRole("button", { name: new RegExp(`^${name}(?![A-Za-z])`) }).first();

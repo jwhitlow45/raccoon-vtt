@@ -19,6 +19,7 @@ import { partyMember, partySight, type VisionWorld } from "#shared/rules/vision.
 import { sceneWalls } from "#shared/rules/walls.ts";
 import { assertCanvasAt, ConsoleWatch, dragCells, openSceneGroup, openSideTab, PREVIEW_SOCKET, OpSocket, pagePoint, pickOption, pressFit, Shots, showCells, sideTabName, SocketWatch, startServer, tapCell, movePlayersLine, waitFor, type Server } from "./harness.ts";
 import { SQUARES } from "../shared/rules/grid.ts";
+import { cookieOf, createRoom, creature as bareCreature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The v1 wave 4 run (docs/design/design-v1-maps-vision.md section 4): the real
@@ -124,19 +125,7 @@ const run = {
 };
 
 function actor(senses = "") {
-  return {
-    hp: { cur: 20, max: 20, temp: 0 },
-    life: "alive",
-    ac: 14,
-    speeds: { walk: 30 },
-    initBonus: 0,
-    passivePerception: 10,
-    senses,
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return bareCreature(20, { ac: 14, senses });
 }
 
 function cells(x0: number, y0: number, x1: number, y1: number): string[] {
@@ -277,7 +266,7 @@ async function stopNoteAt(size: { width: number; height: number }, shot: string,
     const lands = (target: string, x: number, y: number) =>
       player.evaluate(
         ([sel, px, py]) => {
-          const doc = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { closest(s: string): unknown } | null } }).document;
+          const doc = document;
           return doc.elementFromPoint(px, py)?.closest(sel) != null;
         },
         [target, x, y] as const,
@@ -436,7 +425,7 @@ function holderOpsSent(index: number): { on: string[] }[] {
 }
 
 function hasFocus(target: Locator): Promise<boolean> {
-  return target.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement);
+  return target.evaluate((el) => el === document.activeElement);
 }
 
 /** The scene's holder entry of a member in the DM's state, or undefined while there is none. */
@@ -464,32 +453,16 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("1. the DM creates a room and a player joins from a phone", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
 
     // A new device is answered 403 by GET /me before it joins, which Chrome logs.
@@ -506,7 +479,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
   });
 
   test("2. the DM lays out a dark vision scene and moves the player there, who sees only Thorn's torchlight", async () => {
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await layOut();
 
@@ -675,7 +648,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
 
     // A held Enter repeats a step to the end of the range and stops there: the button at its limit keeps the focus and
     // takes no click, rather than handing the focus, and the rest of the key repeat, to the other button.
-    const focused = () => dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null } | null } }).document.activeElement?.getAttribute("aria-label") ?? null);
+    const focused = () => dm.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? null);
     for (const [name, end] of [
       ["5 ft lower", "20 ft down"],
       ["5 ft higher", "100 ft up"],
@@ -1106,13 +1079,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     for (const [name, color] of [["Ash", "#e5484d"], ["Bo", "#f76b15"], ["Cy", "#ffc53d"], ["Dee", "#46a758"], ["Eli", "#0090ff"], ["Fen", "#8e4ec6"]] as const) {
       const context = await browser.newContext();
       try {
-        const headers = { Origin: server.origin, "content-type": "application/json" };
-        const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-        assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-        const { ticket } = (await joined.json()) as { ticket: string };
-        const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-        assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-        run.extraIds.push(((await done.json()) as { member: { id: string } }).member.id);
+        run.extraIds.push(await joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color }));
       } finally {
         await context.close();
       }

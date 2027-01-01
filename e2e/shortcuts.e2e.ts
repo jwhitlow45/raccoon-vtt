@@ -11,6 +11,7 @@ import { pressFast } from "./helpers/pace.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, openGroup } from "./helpers/groups.ts";
 import { pressSettled, removeTwice } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * The shortcut sheet (docs/design/design-v1-dm-tools.md 3.14): the keys, then on
@@ -69,7 +70,7 @@ function headings(sheet: Locator): Promise<string[]> {
 
 /** The page's own full screen element's tag: "HTML" for the whole page, or null. */
 function fullscreenTag(page: Page): Promise<string | null> {
-  return page.evaluate(() => (globalThis as unknown as { document: { fullscreenElement: { tagName: string } | null } }).document.fullscreenElement?.tagName ?? null);
+  return page.evaluate(() => document.fullscreenElement?.tagName ?? null);
 }
 
 async function fullscreenIs(page: Page, on: boolean, what: string): Promise<void> {
@@ -80,7 +81,7 @@ async function fullscreenIs(page: Page, on: boolean, what: string): Promise<void
 async function onTop(target: Locator): Promise<boolean> {
   return target.evaluate((el) => {
     const r = (el as unknown as { getBoundingClientRect(): { left: number; top: number; width: number; height: number } }).getBoundingClientRect();
-    const hit = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } }).document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return hit !== null && (el as unknown as { contains(other: unknown): boolean }).contains(hit);
   });
 }
@@ -108,32 +109,16 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
       for (const c of [dmConsole, playerConsole]) console.error(`[${c.label}] errors`, c.errors, "warnings", c.warnings);
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("1. the DM creates a room on a computer and a player joins from a phone", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
 
@@ -234,8 +219,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     menu = await openThisDevice();
     assert.deepEqual((await groupsOf(menu)).filter((g) => g.open === "true").map((g) => g.name), ["Rolls"], "Rolls stays open through a reload, and only Rolls");
     // Roll animation's switch is this role's Dice animation (docs/design/design-v1-features.md 3, D-261127-301): off, the part hides in Features, the old key is never written, and on again it shows.
-    type Store = { localStorage: { getItem(k: string): string | null } };
-    const stored = () => player.evaluate(() => ["rvtt.features", "rvtt.rollAnimation"].map((k) => (globalThis as unknown as Store).localStorage.getItem(k)));
+    const stored = () => player.evaluate(() => ["rvtt.features", "rvtt.rollAnimation"].map((k) => localStorage.getItem(k)));
     const animation = menu.getByRole("switch", { name: "Roll animation" });
     await animation.click();
     await waitFor("Dice animation hidden for the player", async () => ((await stored())[0] === JSON.stringify({ v: 1, dm: {}, player: { diceAnimation: false } }) ? true : null));
@@ -307,7 +291,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     const toggle = menu.getByRole("button", { name: "Mute", exact: true });
     assert.equal(await toggle.getAttribute("aria-keyshortcuts"), "U");
     const tip = await toggle.evaluate((el) => {
-      const doc = (globalThis as unknown as { document: { getElementById(id: string): { getAttribute(name: string): string | null; textContent: string | null } | null } }).document;
+      const doc = document;
       for (const id of (el.getAttribute("aria-describedby") ?? "").split(" ")) {
         const t = doc.getElementById(id);
         if (t?.getAttribute("role") === "tooltip") return t.textContent;
@@ -374,7 +358,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await fullscreenIs(dm, false, "out of full screen by W");
     await dm.keyboard.press("/");
     const search = dm.getByRole("searchbox", { name: "Search the scene" }).or(dm.getByRole("textbox", { name: "Search the scene" }));
-    await waitFor("the outliner's search focused", () => search.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement));
+    await waitFor("the outliner's search focused", () => search.evaluate((el) => el === document.activeElement));
     await dm.keyboard.press("w");
     assert.equal(await search.inputValue(), "w", "W typed into the field");
     assert.equal(await fullscreenTag(dm), null, "W in a field leaves full screen alone");
@@ -421,7 +405,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     /** A tool's tooltip, which a mouse's toolbar shows in place of a native title: the one its description names. */
     const tipOf = (button: Locator) =>
       button.evaluate((el) => {
-        const doc = (globalThis as unknown as { document: { getElementById(id: string): { getAttribute(name: string): string | null; textContent: string | null } | null } }).document;
+        const doc = document;
         for (const id of (el.getAttribute("aria-describedby") ?? "").split(" ")) {
           const tip = doc.getElementById(id);
           if (tip?.getAttribute("role") === "tooltip") return tip.textContent;
@@ -508,7 +492,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await sheet.locator("table").getByText("Already Ruler.").waitFor();
     const swap = sheet.getByRole("button", { name: "Swap", exact: true });
     await pressSettled();
-    await waitFor("focus on Swap", () => swap.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement));
+    await waitFor("focus on Swap", () => swap.evaluate((el) => el === document.activeElement));
     await shots.take(dm, "kb-a-dm-already-ruler");
     await swap.click();
     await waitFor("Fog on R and Ruler on K", async () => ((await keyOf(sheet, "Fog")) === "R" && (await keyOf(sheet, "Ruler")) === "K" ? true : null));
@@ -551,14 +535,14 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
   test("FU40-B ISO5-SHEET-WIDE. at 390 and 320 px, 130%, shortcut words and every rebind or conflict control fit and stay reachable", async () => {
     const previousViewport = dm.viewportSize();
     const previous = await dm.evaluate(() => {
-      const storage = (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage;
+      const storage = localStorage;
       return ["rvtt.uiScale", "rvtt.keys"].map((key) => [key, storage.getItem(key)] as const);
     });
     try {
       for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
         await dm.setViewportSize(size);
         await dm.evaluate(() => {
-          const storage = (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage;
+          const storage = localStorage;
           storage.setItem("rvtt.uiScale", "1.3");
           // A preexisting Fog binding leaves Turn left unbound, so its conflict offers Take.
           storage.setItem("rvtt.keys", JSON.stringify({ v: 1, keys: { "tool:fog": "q" } }));
@@ -660,7 +644,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     } finally {
       // Restore storage before reloading, which also closes a listening or conflict row after any assertion failure.
       await dm.evaluate((entries) => {
-        const storage = (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } }).localStorage;
+        const storage = localStorage;
         for (const [key, value] of entries) {
           if (value === null) storage.removeItem(key);
           else storage.setItem(key, value);
@@ -712,7 +696,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
   test("tc-a. on a computer, A with another tool picks Area as it was, and again moves its shape: on, back with Shift, once while held, shown from a tuck, a plain area at its own size and point, Fireball held, and a trap's area saved with its new shape", async () => {
     cycle.sceneId = dmSocket.state!.meta.playerSceneId!;
     cycle.bounds = dmSocket.state!.scenes[cycle.sceneId]!.bounds;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     cycle.ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await keyOn(dm, "r");
     await markSaid(dm);
@@ -1077,7 +1061,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await dm.keyboard.press("b");
     await chipShows(dm, "Map builder", "Builder mode", "Erase");
     const focus = await dm.evaluate(() => {
-      const doc = (globalThis as unknown as { document: { activeElement: { tagName: string; closest(s: string): unknown } | null; body: unknown } }).document;
+      const doc = document;
       const el = doc.activeElement;
       return { body: el === doc.body || el === null, inRow: el?.closest('[role="toolbar"][data-rvtt-arrangement]') != null };
     });
@@ -1151,7 +1135,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     /** What a mouse reads over a control: the shared tooltip an icon alone describes itself by, or the title of a button with words. */
     const tipOf = (button: Locator) =>
       button.evaluate((el) => {
-        const doc = (globalThis as unknown as { document: { getElementById(id: string): { getAttribute(name: string): string | null; textContent: string | null } | null } }).document;
+        const doc = document;
         for (const id of (el.getAttribute("aria-describedby") ?? "").split(" ")) {
           const tip = doc.getElementById(id);
           if (tip?.getAttribute("role") === "tooltip") return tip.textContent;
@@ -1229,7 +1213,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
       for (const scale of [1, 1.3]) {
         const at = `${size.width}x${size.height}${scale === 1 ? "" : "-130"}`;
         await dm.setViewportSize(size);
-        await dm.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), scale);
+        await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
         await reopenRoom(dm);
         await dm.getByRole("status", { name: "Connected" }).first().waitFor();
         const wide = (await dm.getByRole("tablist", { name: "Panels" }).count()) > 0;
@@ -1283,7 +1267,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     }
     assert.deepEqual(lines, []);
     assert.ok(foldedAt.length > 0, "the View button folded into the menu at some size");
-    await dm.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", "1"));
+    await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
     await dm.setViewportSize({ width: 1280, height: 800 });
     await reopenRoom(dm);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
@@ -1316,7 +1300,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
   test("flr-k. on a scene of several floors, the DM's Floor names [ and ] in its tooltip and aria-keyshortcuts, the sheet lists both, ] and [ show the floor above and below and say when there is none, and the player, who holds one floor, has no Floor", async () => {
     const tipOf = (button: Locator) =>
       button.evaluate((el) => {
-        const doc = (globalThis as unknown as { document: { getElementById(id: string): { getAttribute(name: string): string | null; textContent: string | null } | null } }).document;
+        const doc = document;
         for (const id of (el.getAttribute("aria-describedby") ?? "").split(" ")) {
           const tip = doc.getElementById(id);
           if (tip?.getAttribute("role") === "tooltip") return tip.textContent;

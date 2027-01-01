@@ -15,6 +15,7 @@ import { foldLine, foldPart, foldValue, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { setupHistory } from "./helpers/undoScope.ts";
 import { addSound, soundView, viewShows } from "./soundRoom.ts";
+import { cookieOf, createRoom as makeRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The Sound panel (docs/design/design-v1-music.md 4.1, 4.3 and 4.6,
@@ -119,29 +120,14 @@ const LIBRARY: { name: string; use: SoundUse; ms: number }[] = [
 ];
 
 async function join(context: BrowserContext, name: string, color: string, origin = server.origin): Promise<string> {
-  const headers = { Origin: origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 async function createRoom(page: Page, context: BrowserContext, origin: string, name: string): Promise<{ roomId: string; password: string; ops: OpSocket }> {
-  await page.goto(`${origin}/`);
-  await page.getByLabel("Room name").fill(name);
-  await page.getByLabel("Your name").fill("Dana the DM");
-  const password = await page.getByLabel("Player password").inputValue();
-  await page.getByRole("button", { name: "Create room" }).click();
-  await page.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const link = (await page.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-  assert.ok(match, `DM link looks wrong: ${link}`);
-  const roomId = match[1]!.replace("-", "");
-  await page.getByLabel("I saved my DM link").check();
-  await page.getByRole("button", { name: "Continue to the room" }).click();
-  const cookie = (await context.cookies(origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const made = await makeRoom(page, { origin: origin, roomName: name, yourName: "Dana the DM" });
+  const roomId = made.roomId;
+  const password = made.password;
+  const cookie = await cookieOf(context, origin);
   return { roomId, password, ops: await OpSocket.open({ origin, roomId, cookie }) };
 }
 
@@ -268,14 +254,7 @@ describe("the Sound panel", { concurrency: false }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -712,7 +691,7 @@ describe("the Sound panel", { concurrency: false }, () => {
     assert.match((await result.innerText()).replace(/\s+/g, " "), /Only DM devices play.*On/);
     await shots.take(dm, "dmb-1-dm-search");
     await result.click();
-    await waitFor("focus on the switch", async () => ((await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null } | null } }).document.activeElement?.getAttribute("data-search"))) === "sound.table.dmonly" ? true : null), 8_000);
+    await waitFor("focus on the switch", async () => ((await dm.evaluate(() => document.activeElement?.getAttribute("data-search"))) === "sound.table.dmonly" ? true : null), 8_000);
 
     // Undo setup names the step and turns it off, and Pat's card comes back.
     const { sheet: history } = await setupHistory(dm);

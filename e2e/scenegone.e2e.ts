@@ -9,6 +9,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { PRESS_SETTLED_MS } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 import { ConsoleWatch, OpSocket, openSideTab, Shots, SocketWatch, startServer, waitFor, openSceneMenu, type Server } from "./harness.ts";
+import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * A DM device whose scene is deleted with the players on it (live play
@@ -74,33 +75,17 @@ describe("raccoon-vtt: a DM device whose scene was deleted with the players on i
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error(`[${dmConsole.label}] errors`, dmConsole.errors, "warnings", dmConsole.warnings);
     ops?.close();
-    if (run.roomId && context) {
-      try {
-        const res = await context.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && context) await deleteRoom(context, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("bugss-1. a room with the Keep, where the players are and the DM's device shows, and the Crypt", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
     await waitFor("the DM's snapshot", () => dmSocket.state);
-    const cookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(context, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     for (const [id, name] of [[run.keep, "Keep"], [run.crypt, "Crypt"]] as const) await ops.send({ t: "scene.create", scene: { id, name, bounds: { w: 20, h: 14 }, fogEnabled: false } });
     await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
@@ -207,7 +192,7 @@ describe("raccoon-vtt: a DM device whose scene was deleted with the players on i
           await words.waitFor();
           // The words' own text, read from the text node: the element is the whole stage. Scanned up and down, and left and right, from its middle for the first thing that is not the stage, which is the top bars and the sheet.
           const band = await words.evaluate((el) => {
-            const doc = (globalThis as unknown as { document: { createRange(): { selectNodeContents(n: unknown): void; getBoundingClientRect(): { left: number; right: number; top: number; bottom: number } }; elementFromPoint(x: number, y: number): unknown } }).document;
+            const doc = document;
             const range = doc.createRange();
             range.selectNodeContents(el);
             const r = range.getBoundingClientRect();

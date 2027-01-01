@@ -11,6 +11,7 @@ import sharp from "sharp";
 import type { RoomState, Scene, Token } from "#shared/model.ts";
 import { generatePassphrase } from "#shared/passphrase.ts";
 import { ConsoleWatch, dragCells, dragWorld, measureSnapshot, openSideTab, pickOption, showCells, Shots, SocketWatch, startServer, tapCell, movePlayersLine, waitFor, type Server, openNewScene } from "./harness.ts";
+import { cookieOf } from "./helpers/room.ts";
 
 /**
  * The Stage 3 smoke run (design section 18): the real server serving the
@@ -474,7 +475,7 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
       ["player", playerContext],
       ["DM", dmContext],
     ] as const) {
-      const cookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+      const cookie = await cookieOf(context, server.origin);
       const deflated = await measureSnapshot({ origin: server.origin, roomId: run.roomId, cookie, deflate: true });
       const plain = await measureSnapshot({ origin: server.origin, roomId: run.roomId, cookie, deflate: false });
       assert.match(deflated.extensions, /permessage-deflate/);

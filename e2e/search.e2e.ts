@@ -11,6 +11,7 @@ import { mapCanvasBox, ConsoleWatch, OpSocket, readCamera, ROOT, Shots, sleep, S
 import { pressScene, pressSettled } from "./helpers/pressAgain.ts";
 import { addSound } from "./soundRoom.ts";
 import { pastVoice } from "./helpers/voice.ts";
+import { cookieOf, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The room search (docs/design/design-v1-qol.md 5 to 8), on the real server
@@ -118,7 +119,7 @@ const run = {
 };
 
 function actor(over: Record<string, unknown> = {}) {
-  return { hp: { cur: 30, max: 30, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 0, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...over };
+  return creature(30, { ac: 12, ...over });
 }
 
 async function upload(kind: "handout" | "map", color: { r: number; g: number; b: number }, size = { w: 60, h: 80 }): Promise<string> {
@@ -129,13 +130,7 @@ async function upload(kind: "handout" | "map", color: { r: number; g: number; b:
 }
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 /** The room of the cases: what each case's canary or landing needs. */
@@ -156,7 +151,7 @@ async function createRoom(): Promise<void> {
   await dm.getByLabel("I saved my DM link").check();
   await dm.getByRole("button", { name: "Continue to the room" }).click();
   await waitFor("the DM's snapshot", () => dmSocket.state);
-  const cookie = (await desk.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(desk, server.origin);
   await spend(desk);
   ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 
@@ -289,7 +284,7 @@ type DomEl = {
 };
 async function settle(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const raf = (globalThis as unknown as { requestAnimationFrame(cb: () => void): void }).requestAnimationFrame;
+    const raf = requestAnimationFrame;
     return new Promise((resolve) => raf(() => raf(() => resolve(null))));
   });
 }
@@ -470,7 +465,7 @@ function entryId(title: string, kind: string): string {
 /** A page of the DM's on a phone, sharing the desk's sign-in. `scale` is the interface size. */
 async function dmPhone(size = PHONE.viewport, scale = 1): Promise<{ context: BrowserContext; page: Page }> {
   const context = await dmContext({ ...PHONE, viewport: size }, WINDOWS, "phone");
-  await context.addInitScript((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", s), String(scale));
+  await context.addInitScript((s) => localStorage.setItem("rvtt.uiScale", s), String(scale));
   const page = await context.newPage();
   watchConsole(page, `dm-phone-${size.width}`);
   await openRoom(page);
@@ -534,7 +529,7 @@ describe("the room search", { concurrency: false }, () => {
   after(async () => {
     if (process.env.E2E_DEBUG === "1") for (const w of watches) console.error(`[${w.label}] errors`, w.errors);
     ops?.close();
-    if (run.roomId && desk) await desk.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } }).catch(() => {});
+    if (run.roomId && desk) await deleteRoom(desk, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -886,7 +881,7 @@ describe("the room search", { concurrency: false }, () => {
       { kind: "image", assetId: run.cryptMap, title: "Crypt map", to: [run.leeId], at: now - 2_000 },
     ];
     await fresh();
-    await dm.evaluate(([key, value]) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem(key!, value!), [`rvtt.handoutsRecent.${run.roomId}`, JSON.stringify(entries)]);
+    await dm.evaluate(([key, value]) => localStorage.setItem(key!, value!), [`rvtt.handoutsRecent.${run.roomId}`, JSON.stringify(entries)]);
     await fresh();
     const letterRow = `item:recent:image:${run.letter}`;
     const mapRow = `item:recent:image:${run.cryptMap}`;
@@ -975,7 +970,7 @@ describe("the room search", { concurrency: false }, () => {
     const themeFold = dm.locator('[data-search="menu.this-device.theme"] button[aria-expanded]');
     if ((await themeFold.getAttribute("aria-expanded")) === "true") await themeFold.click();
     assert.equal(await themeFold.getAttribute("aria-expanded"), "false");
-    const kept = () => dm.evaluate(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.thisDeviceFolds"));
+    const kept = () => dm.evaluate(() => localStorage.getItem("rvtt.thisDeviceFolds"));
     const stored = await kept();
     await pick(dm, "dice", "panel:dice");
     await sheet(dm).waitFor({ state: "detached" });
@@ -1531,7 +1526,7 @@ describe("the room search", { concurrency: false }, () => {
       // The DM used this device before: their picks are under their own member.
       const dmMember = dmSocket.you!.memberId;
       await openRoom(page);
-      await page.evaluate(([key, ids]) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem(key!, ids!), [`rvtt.searchRecent.${run.roomId}.${dmMember}`, JSON.stringify(["item:blackout", `token:${run.boss}`, "panel:dm"])]);
+      await page.evaluate(([key, ids]) => localStorage.setItem(key!, ids!), [`rvtt.searchRecent.${run.roomId}.${dmMember}`, JSON.stringify(["item:blackout", `token:${run.boss}`, "panel:dm"])]);
       await openRoom(page);
       await tapPick(page, "goblin 2", `token:${run.g2}`);
       await page.locator('[role="dialog"][data-bar-mode]').first().waitFor();

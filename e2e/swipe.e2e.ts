@@ -12,6 +12,7 @@ import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { askSceneDelete, barControl, ConsoleWatch, forgetChecks, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, pressFit, readCamera, Shots, SocketWatch, startServer, waitFor, trackerFold, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Swipe a phone's bottom sheet down to close it, and the panel sheet up to
@@ -81,7 +82,7 @@ type Doc = { querySelector(s: string): El | null; querySelectorAll(s: string): A
 type Win = { document: Doc; innerHeight: number; innerWidth: number; history: { state: unknown }; getComputedStyle(el: El): Record<string, string> };
 
 function actor(hp = 20) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 14, speeds: { walk: 30 }, initBonus: 0, passivePerception: 12, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 14, passivePerception: 12 });
 }
 
 /** When each of the DM's room sockets opened, `ops` too: each takes a snapshot from their session's budget (server/rooms/budgets.ts). */
@@ -108,7 +109,7 @@ async function underSnapshotBudget(page: Page): Promise<void> {
 async function setUp(page: Page, view: { width: number; height: number; scale: number }): Promise<void> {
   await page.setViewportSize({ width: view.width, height: view.height });
   await forgetChecks(page);
-  await page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
+  await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
   for (let attempt = 1; ; attempt++) {
     if (page === dm) await underSnapshotBudget(page);
     try {
@@ -437,45 +438,23 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("0. a DM's room on a phone, with Pat's Thorn, two goblins, two labels, two pages called Notes and a pin to the second", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-    run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+    run.patId = await joinRoom(playerContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     dmSnapshots.push(Date.now());
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "character.create", character: { id: run.thorn.characterId, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor(24) } });
@@ -523,13 +502,13 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       await swipe(dmCdp, from, closeShort(before.height, view.scale));
       assert.equal(await settled(sheet), "rest", `${where}: a slow drag short of half closed the sheet`);
       assert.deepEqual(await rectOf(sheet), before, `${where}: the sheet is not back in its place`);
-      const overlay = await dm.evaluate(() => (globalThis as unknown as Win).history.state);
+      const overlay = await dm.evaluate(() => history.state);
       // Past half: closes after its slide, with the Back entry gone as after Close.
       await swipe(dmCdp, from, closePast(before.height, view.scale));
       assert.equal(await settled(sheet), "gone", `${where}: a slow drag past half left the sheet open`);
-      const state = await dm.evaluate(() => (globalThis as unknown as Win).history.state);
+      const state = await dm.evaluate(() => history.state);
       assert.notDeepEqual(state, overlay, `${where}: the overlay's Back entry is still there`);
-      const inClosed = await dm.evaluate(() => (globalThis as unknown as Win).document.activeElement?.closest("dialog") != null);
+      const inClosed = await dm.evaluate(() => document.activeElement?.closest("dialog") != null);
       assert.equal(inClosed, false, `${where}: focus stayed in a closed sheet`);
     }
   });
@@ -1058,10 +1037,10 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     const g = new Finger(playerCdp, player);
     await g.down(await headerPoint(card));
     // Drawn over everything, it is fully off screen at the screen's foot.
-    await g.drag(closePast((await player.evaluate(() => (globalThis as unknown as Win).innerHeight)) - cardRest.top));
+    await g.drag(closePast((await player.evaluate(() => innerHeight)) - cardRest.top));
     await g.up();
     const slide = Number(await card.getAttribute("data-sheet-swipe-to"));
-    const screen = await player.evaluate(() => (globalThis as unknown as Win).innerHeight);
+    const screen = await player.evaluate(() => innerHeight);
     assert.ok(cardRest.top + slide >= screen - 0.5, `the card's slide stops above the screen's foot: ${JSON.stringify({ cardRest, slide, screen })}`);
     assert.equal(await settled(card), "gone", "the card did not fold");
     const chip = player.getByRole("button", { name: /^CON save/ }).first();
@@ -1080,7 +1059,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       { width: 940, height: 800, scale: 1 },
     ]) {
       await setUp(dm, view);
-      if (view.width > 900) await dm.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.sidePanel", "shown"));
+      if (view.width > 900) await dm.evaluate(() => localStorage.setItem("rvtt.sidePanel", "shown"));
       const pane = await openLabel(0);
       const r = await steadyRect(pane);
       await swipe(dmCdp, await headerPoint(pane), closePast(r.height));
@@ -1134,7 +1113,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       const sheet = await openPanel(dm, "Chat");
       const r = await steadyRect(sheet);
       await swipe(dmCdp, await headerPoint(sheet), closePast(r.height));
-      await dm.evaluate(() => new Promise((resolve) => (globalThis as unknown as { requestAnimationFrame(fn: () => void): void }).requestAnimationFrame(() => resolve(null))));
+      await dm.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
       assert.equal(await sheet.count(), 0, "the sheet still showed a frame after the lift");
     } finally {
       await dm.emulateMedia({ reducedMotion: "no-preference" });
@@ -1547,7 +1526,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         await sheet.getByRole("button", { name: "All panels" }).focus();
         for (const b of now.buttons.slice(1)) {
           await dm.keyboard.press("Tab");
-          const focused = await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null } | null } }).document.activeElement?.getAttribute("aria-label") ?? "");
+          const focused = await dm.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "");
           assert.equal(focused, b.name, `${where}: Tab went elsewhere`);
         }
         await expandBesideClose(sheet, `${where}, full, with the dock's buttons`);
@@ -1883,7 +1862,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     ]) {
       const where = `the label pane at ${view.width} x ${view.height}`;
       await setUp(dm, view);
-      await dm.evaluate((shown) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.sidePanel", shown ? "shown" : "hidden"), view.sheet);
+      await dm.evaluate((shown) => localStorage.setItem("rvtt.sidePanel", shown ? "shown" : "hidden"), view.sheet);
       await setUp(dm, view);
       const pane = await openLabel(0);
       await steadyRect(pane);
@@ -1893,7 +1872,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       await pane.getByRole("button", { name: "Close without saving" }).click();
       await pickTool(dm, "Select");
     }
-    await dm.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.sidePanel"));
+    await dm.evaluate(() => localStorage.removeItem("rvtt.sidePanel"));
 
     // Sideways and in the very short mode nothing swipes, so nothing shows a pill, and the header keeps wave 6's 56 px.
     for (const view of [
@@ -1961,7 +1940,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         const pill = await middleOf(rollCard.locator("[data-sheet-grabber]"));
         const card = await rectOf(rollCard);
         // Drawn over everything, the card is fully off screen at the screen's foot.
-        const screen = await player.evaluate(() => (globalThis as unknown as Win).innerHeight);
+        const screen = await player.evaluate(() => innerHeight);
         await swipe(playerCdp, pill, closePast(screen - card.top, 1.3), {}, player);
         assert.equal(await settled(rollCard), "gone", `${where}: a drag from the pill with the total focused did not put the card off`);
         break;
@@ -1975,7 +1954,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
   test("grab-a. This device's Sheet handle offers the six designs, Ringed tail first and chosen, and a choice changes the open sheet's grabber and the preview at once and stays after a reload", async () => {
     try {
       await setUp(dm, { width: 375, height: 667, scale: 1 });
-      await dm.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.sheetHandle"));
+      await dm.evaluate(() => localStorage.removeItem("rvtt.sheetHandle"));
       await setUp(dm, { width: 375, height: 667, scale: 1 });
       const menu = await openPanel(dm, "Menu");
       await menu.getByRole("button", { name: /^This device/ }).click();
@@ -2000,7 +1979,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       await expectGrabbers(dm, ["Menu"], "This device after the choice");
       const fit = await checkFit(menu, 1, "the Menu sheet with the mask", { width: 40, height: 9 });
       assert.ok(Math.abs(fit.area.height - (56 + 15 - 6)) < 0.6, `the Menu's header is ${fit.area.height} px tall with the mask`);
-      assert.equal(await dm.evaluate(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.sheetHandle")), "mask");
+      assert.equal(await dm.evaluate(() => localStorage.getItem("rvtt.sheetHandle")), "mask");
       await shots.take(dm, "grab-a-this-device-mask-375x667-100");
       await setUp(dm, { width: 375, height: 667, scale: 1 });
       const log = await openPanel(dm, "Chat");
@@ -2008,14 +1987,14 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       assert.equal(await designOf(log.locator("[data-sheet-grabber]")), "mask", "the choice did not stay after a reload");
       await log.getByRole("button", { name: "Close Chat" }).click();
       // A stored id this version does not know reads as the ringed tail.
-      await dm.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.sheetHandle", "lantern"));
+      await dm.evaluate(() => localStorage.setItem("rvtt.sheetHandle", "lantern"));
       await setUp(dm, { width: 375, height: 667, scale: 1 });
       const again = await openPanel(dm, "Chat");
       await steadyRect(again);
       assert.equal(await designOf(again.locator("[data-sheet-grabber]")), "tail", "an unknown stored design");
       await again.getByRole("button", { name: "Close Chat" }).click();
     } finally {
-      await dm.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.sheetHandle"));
+      await dm.evaluate(() => localStorage.removeItem("rvtt.sheetHandle"));
     }
   });
 
@@ -2058,7 +2037,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       await label.getByRole("button", { name: "Close without saving" }).click();
       await pickTool(dm, "Select");
       // A player's roll card at a phone's foot: its question and Later stand the mask's 15 px under the card's top edge.
-      await player.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.sheetHandle", "mask"));
+      await player.evaluate(() => localStorage.setItem("rvtt.sheetHandle", "mask"));
       const request = uuidv7();
       await ops.send({ t: "roll.ask", request: { id: request, test: { kind: "save", choices: [{ ability: "dex" }] }, dcShown: true, resultShown: true, targets: [{ characterId: run.thorn.characterId }] } });
       try {
@@ -2073,8 +2052,8 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         await ops.send({ t: "roll.close", rollIds: [request] });
       }
     } finally {
-      await dm.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.sheetHandle"));
-      await player.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.sheetHandle"));
+      await dm.evaluate(() => localStorage.removeItem("rvtt.sheetHandle"));
+      await player.evaluate(() => localStorage.removeItem("rvtt.sheetHandle"));
     }
   });
 
@@ -2100,7 +2079,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         }
       }
     } finally {
-      await dm.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.sheetHandle"));
+      await dm.evaluate(() => localStorage.removeItem("rvtt.sheetHandle"));
     }
   });
 
@@ -2223,7 +2202,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         }
       }
     } finally {
-      await player.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.sheetHandle"));
+      await player.evaluate(() => localStorage.removeItem("rvtt.sheetHandle"));
     }
   });
 
@@ -2518,7 +2497,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       sheet = await openPanel(dm, "Chat");
       await steadyRect(sheet);
       await backSwipe(dmCdp, await leftBodyPoint(sheet), 8 + (await rectOf(sheet)).width / 2 + 20);
-      await dm.evaluate(() => new Promise((resolve) => (globalThis as unknown as { requestAnimationFrame(fn: () => void): void }).requestAnimationFrame(() => resolve(null))));
+      await dm.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
       assert.equal(await sheet.count(), 0, "FL-14: the panel still showed a frame after the lift");
       await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: "Close Panels" }).click();
     } finally {
@@ -2568,7 +2547,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       } finally {
         await finger.up();
         await dm.evaluate(() => {
-          const doc = (globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<{ remove(): void }> } }).document;
+          const doc = document;
           for (const el of Array.from(doc.querySelectorAll("[data-fu41-live], [data-fu41-controls]"))) el.remove();
         });
         await sheet.getByRole("button", { name: "Close Menu" }).click();
@@ -2647,7 +2626,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await sheet.getByRole("button", { name: /^Members/ }).first().click();
     await sheet.getByRole("heading", { name: "Members" }).waitFor();
     await dm.evaluate(() => {
-      for (const el of Array.from((globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<{ remove(): void }> } }).document.querySelectorAll("[data-fu43c-filler]"))) el.remove();
+      for (const el of Array.from(document.querySelectorAll("[data-fu43c-filler]"))) el.remove();
     });
     const f = new Finger(dmCdp, dm);
     await f.down(await leftBodyPoint(sheet));
@@ -2785,7 +2764,7 @@ async function pageSettled(page: Locator): Promise<"gone" | "rest"> {
 /** The accessible name of what has focus, as a test compares two routes to one place. */
 function focusedName(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const a = (globalThis as unknown as Win).document.activeElement;
+    const a = document.activeElement;
     return a ? `${a.getAttribute("aria-label") ?? ""}|${(a as unknown as { textContent: string | null }).textContent ?? ""}` : "";
   });
 }
@@ -3021,7 +3000,7 @@ type CornerPage = { requestAnimationFrame(fn: () => void): number; getComputedSt
 /** The sheet's two top corner radii as the browser draws them now, in its own pixels. */
 function topCorners(sheet: Locator): Promise<string[]> {
   return sheet.evaluate((el) => {
-    const style = (globalThis as unknown as CornerPage).getComputedStyle(el);
+    const style = getComputedStyle(el);
     return [style.borderTopLeftRadius, style.borderTopRightRadius];
   });
 }
@@ -3060,7 +3039,7 @@ async function sampleCorners(sheet: Locator): Promise<() => Promise<string[]>> {
 async function expectGrabbers(page: Page, names: readonly string[], where: string): Promise<void> {
   const audit = await page.evaluate(() => {
     type Node = { getAttribute(n: string): string | null; getClientRects(): ArrayLike<unknown>; closest(s: string): Node | null; querySelectorAll(s: string): ArrayLike<Node> };
-    const doc = (globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<Node> } }).document;
+    const doc = document;
     const shown = (el: Node) => el.getClientRects().length > 0;
     return {
       swiping: Array.from(doc.querySelectorAll("[data-sheet-swipes]"))

@@ -16,6 +16,7 @@ import { UndoWire, historyOf, openMenu, playControl, setupHistory } from "./help
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 import { pastVoice } from "./helpers/voice.ts";
+import { cookieOf } from "./helpers/room.ts";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100) + 4;
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
@@ -38,7 +39,6 @@ const second = () => clients[1]!;
 const co = () => clients[2]!;
 const owner = () => clients[3]!;
 const other = () => clients[4]!;
-const cookie = (context: BrowserContext) => context.cookies(server.origin).then((values) => values.map((v) => `${v.name}=${v.value}`).join("; "));
 const corrections = (lines: readonly LogEntry[]) => lines.flatMap((line) => {
   const data = line.data as LogEntry["data"] | CorrectionLogEvent;
   return data?.type === "correction" ? [data] : [];
@@ -175,8 +175,8 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
     }
     sceneId = dm().watch.state!.meta.playerSceneId!;
     ownId = owner().watch.you!.memberId;
-    dmWire = await UndoWire.open({ origin: server.origin, roomId, cookie: await cookie(dm().context) });
-    coWire = await UndoWire.open({ origin: server.origin, roomId, cookie: await cookie(co().context) });
+    dmWire = await UndoWire.open({ origin: server.origin, roomId, cookie: await cookieOf(dm().context, server.origin) });
+    coWire = await UndoWire.open({ origin: server.origin, roomId, cookie: await cookieOf(co().context, server.origin) });
     await coWire.apply({ t: "character.create", character: { id: ids.bree, name: "Bree", size: "medium", ownerIds: [ownId], level: 4, stats: structuredClone(EMPTY_PC_STATS), actor: actor({ dmNotes: "", initBonus: 0, passivePerception: 10, hp: { cur: 30, max: 30, temp: 0 } }) } });
     await coWire.apply({ t: "token.create", token: { id: ids.pc, sceneId, kind: "pc", name: "Bree", size: "medium", x: 8, y: 5, actor: { ref: ids.bree } } });
     await coWire.apply({ t: "token.create", token: { id: ids.goblin, sceneId, kind: "monster", name: "Goblin 2", size: "medium", x: 3, y: 3, actor: { inline: actor({ dmNotes: "" }) } } });
@@ -537,7 +537,7 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
   });
 
   test("undo-scope-2-player: an owner's sheet save preserves movement Redo without adding Setup history", async () => {
-    const wire = await UndoWire.open({ origin: server.origin, roomId, cookie: await cookie(owner().context) });
+    const wire = await UndoWire.open({ origin: server.origin, roomId, cookie: await cookieOf(owner().context, server.origin) });
     try {
       await wire.apply({ t: "token.move", tokenId: ids.pc, x: 10, y: 5 });
       await wire.restore("play");
@@ -613,7 +613,7 @@ describe("undo-scope batch A", { timeout: 300_000 }, () => {
   });
 
   test("undo-scope-7-legacy: queued raw commands refuse and later chat proceeds without consuming any head", async () => {
-    const old = await UndoWire.open({ origin: server.origin, roomId, cookie: await cookie(dm().context) });
+    const old = await UndoWire.open({ origin: server.origin, roomId, cookie: await cookieOf(dm().context, server.origin) });
     try {
       const before = await old.history();
       for (const op of [{ t: "undo" }, { t: "redo" }, { t: "undo", of: 1 }]) {

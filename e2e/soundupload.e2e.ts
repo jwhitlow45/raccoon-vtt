@@ -11,6 +11,7 @@ import { concat, id3v2, mp3Of, toneSamples } from "../client/features/sound/uplo
 import { committed, longMp3At48, toneWav, wavOfChannels } from "./fixtures/sounds.ts";
 import { ConsoleWatch, OpSocket, openSideTab, ROOT, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { soundView } from "./soundRoom.ts";
+import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * Adding sounds (docs/design/design-v1-music.md 4.2, 12): the DM's browser
@@ -391,13 +392,7 @@ describe("the Add buttons", { concurrency: false }, () => {
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error("[dm] errors", dmConsole.errors, server?.output().split("\n").slice(-40).join("\n"));
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
   });
@@ -406,18 +401,9 @@ describe("the Add buttons", { concurrency: false }, () => {
   const adder = (use: "music" | "loop" | "effect") => dm.locator(`[data-add-sounds="${use}"]`);
 
   test("su-7. the DM adds effects: rows read, convert and upload, a refusal stays on its row, and the room holds each sound with its level", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await waitFor("the DM's snapshot", () => dmSocket.state);
 

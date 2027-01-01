@@ -8,6 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import sharp from "sharp";
 import { ConsoleWatch, FakePush, OpSocket, Shots, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { addSound, roomSoundScript } from "./soundRoom.ts";
+import { cookieOf, createRoom as makeRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The room search's sweep (docs/design/design-v1-qol.md 5, What keeps it
@@ -100,7 +101,7 @@ const run = {
 };
 
 function actor(over: Record<string, unknown> = {}) {
-  return { hp: { cur: 30, max: 30, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 0, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...over };
+  return creature(30, { ac: 12, ...over });
 }
 
 // ---------------------------------------------------------------- the snapshot budget
@@ -157,32 +158,19 @@ async function upload(kind: "handout" | "map", color: { r: number; g: number; b:
  */
 async function createRoom(): Promise<void> {
   await spend(desk);
-  await dm.goto(`${server.origin}/`);
-  await dm.getByLabel("Room name").fill(run.roomName);
-  await dm.getByLabel("Your name").fill("Dana the DM");
-  run.password = await dm.getByLabel("Player password").inputValue();
-  await dm.getByRole("button", { name: "Create room" }).click();
-  await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const link = (await dm.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-  assert.ok(match, `DM link looks wrong: ${link}`);
-  run.roomId = match[1]!.replace("-", "");
-  run.dmKey = link.split("#dm=")[1] ?? "";
-  await dm.getByLabel("I saved my DM link").check();
-  await dm.getByRole("button", { name: "Continue to the room" }).click();
+  const made = await makeRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+  run.roomId = made.roomId;
+  run.password = made.password;
+  run.dmKey = made.dmKey;
   await waitFor("the DM's snapshot", () => dmSocket.state);
-  const cookie = (await desk.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(desk, server.origin);
   await spend(desk);
   ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 
   run.mat = dmSocket.state!.meta.playerSceneId!;
   await ops.send({ t: "scene.update", sceneId: run.mat, patch: { name: "Battle mat", bounds: { w: 20, h: 14 }, vision: { on: true, light: "bright" } } });
   await ops.send({ t: "scene.create", scene: { id: run.cave, name: "Goblin cave", bounds: { w: 20, h: 14 }, fogEnabled: false } });
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#3e63dd" } });
-  run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+  run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#3e63dd" });
   await ops.send({ t: "room.update", settings: { playersMoveAny: [run.patId], playersDraw: [run.patId] } });
   await ops.send({ t: "character.create", character: { id: run.bree, name: "Bree", size: "medium", ownerIds: [run.patId], actor: actor({ senses: "Darkvision 60 ft." }) } });
   await ops.send({ t: "character.create", character: { id: run.thorn, name: "Thorn", size: "medium", ownerIds: [], actor: actor() } });
@@ -253,7 +241,7 @@ function watchConsole(page: Page, label: string): ConsoleWatch {
 
 async function settle(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const raf = (globalThis as unknown as { requestAnimationFrame(cb: () => void): void }).requestAnimationFrame;
+    const raf = requestAnimationFrame;
     return new Promise((resolve) => raf(() => raf(() => resolve(null))));
   });
 }
@@ -677,7 +665,7 @@ describe("the room search's sweep", { concurrency: false }, () => {
   after(async () => {
     if (process.env.E2E_DEBUG === "1") for (const w of watches) console.error(`[${w.label}] errors`, w.errors);
     ops?.close();
-    if (run.roomId && desk) await desk.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } }).catch(() => {});
+    if (run.roomId && desk) await deleteRoom(desk, server.origin, run);
     await browser?.close();
     await server?.stop();
     await push?.close();
@@ -778,7 +766,7 @@ describe("the room search's sweep", { concurrency: false }, () => {
         [PHONE, outcomes.dmPhone, "phone"],
       ] as const) {
         const context = await dmContext(options);
-        await context.addInitScript(([key, value]) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem(key!, value!), [`rvtt.handoutsRecent.${run.roomId}`, recent]);
+        await context.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [`rvtt.handoutsRecent.${run.roomId}`, recent]);
         const page = await context.newPage();
         watchConsole(page, `dm-${label}-fight`);
         try {

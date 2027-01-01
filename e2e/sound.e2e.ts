@@ -9,6 +9,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldPart, openGroup } from "./helpers/groups.ts";
 import { namedId, ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { addSound, errors, inStep, IPHONE_AUDIO, musicVoice, readTap, roomSoundScript, SOUND_TAP, SOUND_TEST_FLAG, soundProbe, soundSays, tapGlitches, toneSound, uploadSound, type SoundProbe } from "./soundRoom.ts";
+import { cookieOf, createRoom as makeRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Synced music and sound on every device (docs/design/design-v1-music.md 5
@@ -78,30 +79,15 @@ function runId(): string {
 type RoomAccess = { roomId: string; password: string };
 
 async function join(context: BrowserContext, name: string, color: string, room: RoomAccess = run): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${room.roomId}/join`, { headers, data: { password: room.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${room.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: room.roomId, password: room.password, name, color });
 }
 
 async function createRoom(page: Page, context: BrowserContext): Promise<void> {
-  await page.goto(`${server.origin}/`);
-  await page.getByLabel("Room name").fill(run.roomName);
-  await page.getByLabel("Your name").fill("Dana the DM");
-  run.password = await page.getByLabel("Player password").inputValue();
-  await page.getByRole("button", { name: "Create room" }).click();
-  await page.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const link = (await page.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-  assert.ok(match, `DM link looks wrong: ${link}`);
-  run.roomId = match[1]!.replace("-", "");
-  await page.getByLabel("I saved my DM link").check();
-  await page.getByRole("button", { name: "Continue to the room" }).click();
+  const made = await makeRoom(page, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+  run.roomId = made.roomId;
+  run.password = made.password;
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
-  const cookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(context, server.origin);
   ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 }
 
@@ -134,7 +120,7 @@ async function quietRoom(): Promise<{ room: RoomAccess; ops: OpSocket }> {
     quiet.roomId = ((await res.json()) as { roomId: string }).roomId;
     quiet.context = context;
   }
-  const cookie = (await quiet.context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(quiet.context, server.origin);
   const via = await OpSocket.open({ origin: server.origin, roomId: quiet.roomId, cookie });
   await via.send({ t: "sound.stopAll" });
   return { room: quiet, ops: via };
@@ -298,12 +284,7 @@ describe("synced music and sound", { concurrency: false }, () => {
       [quiet.roomId, `${run.roomName} quiet`, quiet.context],
     ] as const) {
       if (!roomId || !context) continue;
-      try {
-        const res = await context.request.delete(`${server.origin}/api/rooms/${roomId}`, { headers: { Origin: server.origin }, data: { name } });
-        if (!res.ok()) console.error(`Deleting room ${roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${roomId} failed`, err);
-      }
+      await deleteRoom(context, server.origin, { roomId, roomName: name });
     }
     await browser?.close();
     await server?.stop();
@@ -602,10 +583,10 @@ describe("synced music and sound", { concurrency: false }, () => {
     // Its window locked: a frozen page lets the lock go (MUS-OPUS-76), and a DM's tab plays. Headless Chrome's
     // Page.setWebLifecycleState "frozen" neither fires `freeze` nor stops a page's timers (checked), so the page gets
     // the two Page Lifecycle events themselves.
-    await tv.evaluate(() => (globalThis as unknown as { document: EventTarget }).document.dispatchEvent(new Event("freeze")));
+    await tv.evaluate(() => document.dispatchEvent(new Event("freeze")));
     await waitFor("a DM tab to play", async () => ((await soundProbe(dm)).state?.owns || (await soundProbe(second)).state?.owns ? true : null), 10_000);
     assert.ok(!(await soundProbe(tv)).state?.owns, "the frozen display plays nothing");
-    await tv.evaluate(() => (globalThis as unknown as { document: EventTarget }).document.dispatchEvent(new Event("resume")));
+    await tv.evaluate(() => document.dispatchEvent(new Event("resume")));
     await waitFor("the display to take it back", async () => ((await soundProbe(tv)).state?.owns ? true : null), 10_000);
     await waitFor("the DM's tabs to go quiet again", async () => (!(await soundProbe(dm)).state?.owns && !(await soundProbe(second)).state?.owns ? true : null), 5_000);
     await tv.close();
@@ -620,11 +601,11 @@ describe("synced music and sound", { concurrency: false }, () => {
       for (const script of [SOUND_TEST_FLAG, NO_LOCKS, HIDDEN_TAB, heardScript(run.roomId)]) await lan.addInitScript(script);
       type Hooks = { __rvttHide(hidden: boolean): void; __rvttHeard: Heard[]; document: { visibilityState: string }; navigator: object };
       const hide = (p: Page, hidden: boolean) => p.evaluate((h) => (globalThis as unknown as Hooks).__rvttHide(h), hidden);
-      const shown = (p: Page) => p.evaluate(() => (globalThis as unknown as Hooks).document.visibilityState);
+      const shown = (p: Page) => p.evaluate(() => document.visibilityState);
       const heard = (p: Page) => p.evaluate(() => (globalThis as unknown as Hooks).__rvttHeard);
       const a = await lan.newPage();
       await openRoom(a);
-      assert.equal(await a.evaluate(() => "locks" in (globalThis as unknown as Hooks).navigator), false, "the page has no Web Locks");
+      assert.equal(await a.evaluate(() => "locks" in navigator), false, "the page has no Web Locks");
       await soundSays(a, /^playing music/, 10_000);
       const b = await lan.newPage();
       await openRoom(b);
@@ -952,7 +933,7 @@ describe("synced music and sound", { concurrency: false }, () => {
       await fayContext.unroute(holdFiles);
       server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
       for (const page of [dm, pat, fay]) await page.getByRole("status", { name: "Connected" }).first().waitFor({ timeout: 30_000 });
-      const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+      const cookie = await cookieOf(dmContext, server.origin);
       ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
       await soundSays(fay, /^playing music loops:1$/, 8_000);
       await inStep(fay, START_MS, 8_000);
@@ -1000,7 +981,7 @@ describe("synced music and sound", { concurrency: false }, () => {
 
       // Shown again three times: each a wake, which once sought every voice to the timeline.
       for (let i = 0; i < 3; i++) {
-        await gus.evaluate(() => (globalThis as unknown as { document: EventTarget }).document.dispatchEvent(new Event("visibilitychange")));
+        await gus.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
         await sleep(1_500);
       }
       // The test moves Gus's element 80 ms ahead, as a slip of the clock's offset or the output's latency would, then
@@ -1268,7 +1249,7 @@ describe("synced music and sound", { concurrency: false }, () => {
         },
         5_000,
       );
-    const focused = (page: Page) => waitFor("focus back on the speaker", () => speakerOf(page).evaluate((el) => (el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement ? true : null)), 3_000);
+    const focused = (page: Page) => waitFor("focus back on the speaker", () => speakerOf(page).evaluate((el) => (el === document.activeElement ? true : null)), 3_000);
     const stored = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("rvtt.soundMix") ?? "{}").volume as number | undefined);
     t.after(async () => {
       await ops.send({ t: "sound.stopAll" }).catch(() => {});

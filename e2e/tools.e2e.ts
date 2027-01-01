@@ -11,6 +11,7 @@ import type { RoomState } from "#shared/model.ts";
 import { mapCanvasBox, ConsoleWatch, deletePage, dragCells, openSideTab, OpSocket, pagePoint, Shots, showCells, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { openGroup, foldLine } from "./helpers/groups.ts";
 import { APART_MS } from "./helpers/pace.ts";
+import { cookieOf, createRoom, creature, deleteRoom } from "./helpers/room.ts";
 
 /**
  * The v1 wave 5 run (docs/design/design-v1-dm-tools.md section 4, 5I): the real
@@ -86,19 +87,7 @@ const run = {
 };
 
 function actor() {
-  return {
-    hp: { cur: 20, max: 20, temp: 0 },
-    life: "alive",
-    ac: 14,
-    speeds: { walk: 30 },
-    initBonus: 0,
-    passivePerception: 12,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return creature(20, { ac: 14, passivePerception: 12 });
 }
 
 /** A plain picture in one color, for a token image. */
@@ -197,32 +186,16 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("1. the DM creates a room, a player joins from a phone, and the scene is laid out", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
 
@@ -249,7 +222,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
     run.goblinImage = await upload([60, 160, 70]);
     run.shadowImage = await upload([90, 40, 120]);
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const crop = { cx: 0.5, cy: 0.5, zoom: 1 };
     await ops.send({ t: "character.create", character: { id: run.thornCharId, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor() } });
@@ -642,7 +615,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
     await latest.scrollIntoViewIfNeeded();
     await shots.take(player, "logc-history-parted");
     // From the keyboard, so the focus is the button's: once the start replaces Show older, the start's line takes it.
-    const focusedText = () => (globalThis as unknown as { document: { activeElement: { textContent: string | null } | null } }).document.activeElement?.textContent ?? null;
+    const focusedText = () => document.activeElement?.textContent ?? null;
     for (let i = 0; i < 10 && (await older.isVisible()); i++) {
       await older.focus();
       await Promise.all([player.waitForResponse((res) => page.test(res.url()) && res.status() === 200), player.keyboard.press("Enter")]);
@@ -676,7 +649,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
     await latest.tap();
     await sheet.getByRole("list", { name: "Log", exact: true }).waitFor();
     await sheet.getByText("History line 560", { exact: true }).waitFor();
-    const focused = () => (globalThis as unknown as { document: { activeElement: { getAttribute(name: string): string | null } | null } }).document.activeElement?.getAttribute("aria-label") ?? null;
+    const focused = () => document.activeElement?.getAttribute("aria-label") ?? null;
     assert.equal(await player.evaluate(focused), "Message");
     await shots.take(player, "logc-back-to-latest");
   });
