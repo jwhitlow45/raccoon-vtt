@@ -47,7 +47,7 @@ import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, s
 import { canonicalPanelId, panelById } from "../features/panels.ts";
 import { claimShown, toolShown } from "../features/modules/gate.ts";
 import { changesIn } from "../lib/chunkLoad.ts";
-import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSplitFits, withSwap, type Ended, type FloorAim, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHow, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type SideStand, type TakenHow, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons, holdsPlace } from "./types.ts";
+import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, measureSplit, panelChanges, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSwap, type Ended, type FloorAim, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHold, type PanelHow, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type SideStand, type TakenHow, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons, holdsPlace } from "./types.ts";
 
 export type { PendingOp } from "./types.ts";
 
@@ -406,6 +406,8 @@ export type RoomUi = {
   placeSide(stand: SideStand): void;
   /** The layout crossed 900 px, wider or narrower (state/types.ts crossWide). */
   crossWide(wide: boolean): void;
+  /** Names what may hold up a change that takes a panel off the page, or no longer does, as null (state/types.ts PanelHold). The Room page's own. */
+  holdPanels(by: PanelHold | null): void;
   /** View as a player opened over this room, or closed (RoomView.viewingAs). */
   setViewingAs(on: boolean): void;
   /** One form or upload holds this page's own reload, as `what`, or no longer does, as null (RoomView.reloadHeld). Each is its own `key` (state/reloadHold.ts). */
@@ -1619,6 +1621,8 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     else store.setState({ local });
   };
 
+  const panels = panelChanges(() => get().local, setLocal);
+
   const ui: RoomUi = {
     openHistory: (historyReview) => store.setState({ historyReview }),
     setTool(id, opts) {
@@ -1659,26 +1663,25 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       const id = canonicalPanelId(asked);
       const role = get().you?.role;
       if (role && opts?.link !== true && !claimShown("panel", id, role)) return;
-      setLocal(withPanel(get().local, id, how, panelById(id)?.narrowOnly === true));
+      panels.change((local) => withPanel(local, id, how, panelById(id)?.narrowOnly === true));
     },
     splitPanels(on, pair) {
-      const local = get().local;
-      setLocal(on ? withSplit(local, get().you?.role ?? "player", pair) : withoutBelow(local));
+      panels.change((local) => (on ? withSplit(local, get().you?.role ?? "player", pair) : withoutBelow(local)));
     },
     swapPanels() {
       setLocal(withSwap(get().local));
     },
     fitSplit(fits) {
-      setLocal(withSplitFits(get().local, fits));
+      measureSplit(panels.change, get().local, fits);
     },
     showPanelList(open) {
-      setLocal(withPanelList(get().local, open));
+      panels.change((local) => withPanelList(local, open));
     },
     closePanel() {
-      setLocal(withoutPanel(get().local));
+      panels.change(withoutPanel);
     },
     closeSheets() {
-      setLocal(withoutSheets(get().local));
+      panels.change(withoutSheets);
     },
     hideSheet(hidden) {
       setLocal(withSheetHidden(get().local, hidden));
@@ -1690,11 +1693,12 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       setLocal(withSidePanelHidden(get().local, hidden));
     },
     placeSide(stand) {
-      setLocal(withSide(get().local, stand));
+      panels.change((local) => withSide(local, stand));
     },
     crossWide(wide) {
       setLocal(crossWide(get().local, wide));
     },
+    holdPanels: panels.hold,
     setViewingAs(viewingAs) {
       if (get().viewingAs !== viewingAs) store.setState({ viewingAs });
     },

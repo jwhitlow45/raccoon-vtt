@@ -1,6 +1,7 @@
-import { useId, type CSSProperties, type ReactNode } from "react";
+import { useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
+import { FoldAroundContext, type FoldAround } from "../foldMark.ts";
 import { useOpenedInView } from "../openedInView.ts";
 import { OpenLine } from "./Open.tsx";
 import type { OwnIcon } from "./signs.ts";
@@ -60,13 +61,32 @@ export function Part(props: { title?: string; about?: ReactNode; level?: 2 | 3 |
  *
  * `keep` leaves what is inside mounted while it is shut, only hidden, for
  * what must not start again: a countdown, a list that is fetched, words half
- * typed.
+ * typed. A form that asks before it goes (useLeaveAsk.tsx) is kept without
+ * it, while it holds something.
  *
  * A press that opens it at a page's foot scrolls what it opened into view.
  */
 export function Fold(props: { title: string; open: boolean; onToggle(): void; value?: string; cut?: boolean; icon?: OwnIcon; level?: 2 | 3 | 4; keep?: boolean; disabled?: boolean; search?: string; children: ReactNode }) {
-  const { open, keep } = props;
+  const { open } = props;
   const body = useId();
+  const outer = useContext(FoldAroundContext);
+  const [holds, setHolds] = useState<ReadonlySet<symbol>>(NO_FORMS);
+  const keep = props.keep || holds.size > 0;
+  const latest = useRef(props);
+  latest.current = props;
+  const around = useMemo<FoldAround>(
+    () => ({
+      keep(key, on) {
+        setHolds((was) => (was.has(key) === on ? was : new Set(on ? [...was, key] : [...was].filter((other) => other !== key))));
+        outer?.keep(key, on);
+      },
+      open() {
+        if (!latest.current.open) latest.current.onToggle();
+        outer?.open();
+      },
+    }),
+    [outer],
+  );
   const { whole, pressing } = useOpenedInView<HTMLDivElement>(open);
   const toggle = () => {
     pressing();
@@ -80,12 +100,13 @@ export function Fold(props: { title: string; open: boolean; onToggle(): void; va
       {open || keep ? (
         // The header taps, so its first control stands clear of it as any two do. A display of ours would win over the browser's rule for `hidden`.
         <div id={body} data-column="" hidden={!open} style={open ? { ...column(GAPS.groups), paddingTop: KIND_SIZES.between, paddingBottom: GAPS.groups } : undefined}>
-          {props.children}
+          <FoldAroundContext.Provider value={around}>{props.children}</FoldAroundContext.Provider>
         </div>
       ) : null}
     </div>
   );
 }
+const NO_FORMS: ReadonlySet<symbol> = new Set();
 
 /**
  * Things that belong together: a list and the Add under it, a field and what

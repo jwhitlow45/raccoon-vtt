@@ -282,13 +282,20 @@ function alternatives(list: string): string[] {
 /**
  * A tag, an id, a class, `[name]` and `[name="value"]`, `:checked`, `:enabled`, `:not()` of one of
  * these and `:is()` of several in one compound, after `:scope > ` for a child
- * of what is asked, or `:focus-visible` alone. Anything else throws, so no
+ * of what is asked or after another compound and a space for what stands in
+ * it, or `:focus-visible` alone. Anything else throws, so no
  * test passes on a rule read wrongly.
  */
 function matchesOne(el: PageElement, selector: string, scope: PageElement): boolean {
   if (selector === ":focus-visible") return page.focused === el && (!page.pointed || el instanceof PageInput);
   const child = /^:scope > (.*)$/.exec(selector);
   if (child) return el.parentElement === scope && matchesOne(el, child[1]!, scope);
+  // The last space that stands in no brackets.
+  const inside = /^(.*\S) ((?:\[[^\]]*\]|\([^)]*\)|[^\s[\]()])+)$/.exec(selector);
+  if (inside) {
+    for (let at = el.parentElement; at; at = at.parentElement) if (matchesOne(at, inside[1]!, scope)) return matchesOne(el, inside[2]!, scope);
+    return false;
+  }
   const parts = selector.match(/^[a-z][a-z0-9]*|\[[a-z-]+(?:="[^"]*")?\]|[#.][\w-]+|:checked|:enabled|:(?:not|is)\([^)]*\)/gi) ?? [];
   if (parts.join("") !== selector || selector === "") throw new Error(`the test page reads no selector like ${selector}`);
   return parts.every((part) => {

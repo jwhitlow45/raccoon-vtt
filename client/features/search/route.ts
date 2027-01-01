@@ -34,7 +34,7 @@ import { INITIATIVE_SECTIONS, initiativeFoldsSlot, type InitiativeSection } from
 import { journalSlot } from "../journal/store.ts";
 import { canonicalPanelId, SOUND_PANEL, takeOverPanelScroll } from "../panels.ts";
 import { openSoundNow, soundViewSlot, type SoundView } from "../sound/music/open.ts";
-import { characterPageSlot, openCharacterPage } from "../tokens/characterPage.ts";
+import { characterPageSlot, leaveCharacterPage, openCharacterPage } from "../tokens/characterPage.ts";
 import { FOLD_KEYS, PAGE_FOLD_KEYS, panelFoldsSlot, type FoldKey } from "../tokens/panelFolds.ts";
 import { SEARCH_OFF_ATTR, searchSelector, type SearchRoute } from "./entry.ts";
 
@@ -89,8 +89,18 @@ export function openAt(scope: RoomScope, ui: Pick<RoomUi, "openPanel">, route: S
   const panel = canonicalPanelId(route.panel);
   const room = slot.room;
   if (!room?.offers(panel)) return false;
+  // A condition half made on the character's page that shows asks before the route turns it.
+  const turnsTo = panel === "characters" ? pageOf(route, "character") : undefined;
+  const open = () => openNow(scope, ui, slot, room, { ...route, panel }, how);
+  if (turnsTo === undefined) open();
+  else leaveCharacterPage(scope, turnsTo, open);
+  return true;
+}
+
+function openNow(scope: RoomScope, ui: Pick<RoomUi, "openPanel">, slot: RouteSlot, room: RouteRoom, route: SearchRoute, how: PanelHow | undefined): void {
+  const { panel } = route;
   slot.seq += 1;
-  const request: RouteRequest = { ...route, panel, seq: slot.seq };
+  const request: RouteRequest = { ...route, seq: slot.seq };
   room.ask(request);
   if (request.section !== undefined) revealOnRoute(scope, request.panel, request.page, request.section);
   turnPage(scope, request);
@@ -102,7 +112,6 @@ export function openAt(scope: RoomScope, ui: Pick<RoomUi, "openPanel">, route: S
     if (view === "library") scope.get(soundViewSlot).setState({ view });
     if (how) ui.openPanel(panel, how);
   } else ui.openPanel(panel, how);
-  return true;
 }
 
 /** The route to Sound's Now playing at its top, as the Now playing chip's Open Sound opens it. */
@@ -135,6 +144,12 @@ export function pageAfter<P extends string>(request: Pick<SearchRoute, "page" | 
   return request.anchor !== undefined ? null : current;
 }
 
+/** The record's page a route turns its panel to, by id: null for the panel's list, and undefined where the route leaves the page as it is. */
+function pageOf(route: Pick<SearchRoute, "page" | "anchor">, kind: string): string | null | undefined {
+  const id = recordId(kind, route.page);
+  return id !== null || (route.page === undefined && route.anchor !== undefined) ? id : undefined;
+}
+
 /**
  * The pages the route turns from outside, through the slots the panels
  * already read (characterPage.ts, journal/store.ts): a character's page or
@@ -143,15 +158,14 @@ export function pageAfter<P extends string>(request: Pick<SearchRoute, "page" | 
  * first when it holds typed changes.
  */
 function turnPage(scope: RoomScope, request: RouteRequest): void {
-  const toList = request.page === undefined && request.anchor !== undefined;
   if (request.panel === "characters") {
     const store = scope.get(characterPageSlot);
-    const id = recordId("character", request.page);
-    if (id !== null) openCharacterPage(store, id);
-    else if (toList) store.setState((s) => ({ characterId: null, opened: s.opened + 1 }));
+    const id = pageOf(request, "character");
+    if (id) openCharacterPage(store, id);
+    else if (id === null) store.setState((s) => ({ characterId: null, opened: s.opened + 1 }));
   } else if (request.panel === "journal") {
-    const id = recordId("page", request.page);
-    if (id !== null || toList) scope.get(journalSlot).setState({ pageId: id });
+    const id = pageOf(request, "page");
+    if (id !== undefined) scope.get(journalSlot).setState({ pageId: id });
   }
 }
 

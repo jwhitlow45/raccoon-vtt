@@ -29,7 +29,7 @@ import { ownsCharacter, tokenAccess, tokenOwnerIds, type TokenAccess } from "../
 import { useAltImages } from "../features/tokens/AltImages.tsx";
 import { AwayRow } from "../features/tokens/AwayRow.tsx";
 import { CompanionOwners, CompanionSection, MakeCompanion, followsPartyHp } from "../features/tokens/CompanionsSection.tsx";
-import { characterPageSlot, openCharacterPage } from "../features/tokens/characterPage.ts";
+import { characterPageSlot, leaveCharacterPage, openCharacterPage } from "../features/tokens/characterPage.ts";
 import { CREATURE_HEADING, CreatureHeader, Unbroken, type HeaderRename, type HeaderTag } from "../features/tokens/CreatureHeader.tsx";
 import { tokenNameNote, tokenRename } from "../features/tokens/characterRename.ts";
 import { kindLine, sizeText, tokenKind } from "../features/tokens/creatureKind.ts";
@@ -366,8 +366,10 @@ function NameBlock(props: { token: Token; name: string; actor: Partial<Actor> | 
   const openKeeper =
     keeper && (you?.role === "dm" || ownsCharacter(you?.memberId, keeper))
       ? () => {
-          openCharacterPage(scope.get(characterPageSlot), keeper.id);
-          ui.openPanel("characters", here ? { from: here } : undefined);
+          leaveCharacterPage(scope, keeper.id, () => {
+            openCharacterPage(scope.get(characterPageSlot), keeper.id);
+            ui.openPanel("characters", here ? { from: here } : undefined);
+          });
         }
       : null;
   const fp = footprint(token);

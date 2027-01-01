@@ -401,9 +401,11 @@ export function sheetStepping(): boolean {
  * asks `onCancel`. Chrome can close a modal dialog with no cancel event
  * when Escape repeats with no tap between: a close this hook did not ask
  * for is the viewer closing the sheet, so it drops the marker and calls
- * `onCancel` too. `hideFocus` is where focus goes when the sheet hides
- * with focus inside it, as Hide does. Unmounting closes the dialog first,
- * so whatever decides focus after a sheet closes finds nothing inert.
+ * `onCancel` too. A sheet whose form asks first is still shown after it, and
+ * opens again with the question in it. `hideFocus` is where focus goes when
+ * the sheet hides with focus inside it, as Hide does. Unmounting closes the
+ * dialog first, so whatever decides focus after a sheet closes finds nothing
+ * inert.
  */
 export function useSheetDialog(
   dialog: RefObject<HTMLDialogElement | null>,
@@ -433,6 +435,8 @@ export function useSheetDialog(
    */
   const held = useRef<HTMLElement | null>(null);
   const { shown, modal } = options;
+  // Counts the closes the browser made by itself, so the steps run again after each and find the dialog closed.
+  const [closes, setCloses] = useState(0);
 
   useLayoutEffect(() => {
     const el = dialog.current;
@@ -490,7 +494,7 @@ export function useSheetDialog(
       stepping--;
       hear?.();
     }
-  }, [dialog, shown, modal, ledger, speech]);
+  }, [dialog, shown, modal, closes, ledger, speech]);
 
   useLayoutEffect(() => {
     const el = dialog.current;
@@ -507,6 +511,7 @@ export function useSheetDialog(
       unspeak.current = null;
       el.removeAttribute("aria-modal");
       latest.current.onCancel();
+      setCloses((n) => n + 1);
     };
     const onKey = (e: KeyboardEvent) => {
       if (state.current === "modal") containTab(el, e);

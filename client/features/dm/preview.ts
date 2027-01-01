@@ -7,7 +7,7 @@ import { ownEntry } from "#shared/records.ts";
 import { realClock, type Clock } from "../../state/timing.ts";
 import { drawnToasts, heldToasts, rewordedToasts, type RoomStore, type RoomUi } from "../../state/store.ts";
 import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, setMultiSelect, showActions, tapToken } from "../../state/selection.ts";
-import { crossWide, INITIAL_LOCAL, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSplitFits, withSwap, type RoomActions, type RoomView } from "../../state/types.ts";
+import { crossWide, INITIAL_LOCAL, measureSplit, panelChanges, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSwap, type LocalUi, type RoomActions, type RoomView } from "../../state/types.ts";
 import { canonicalPanelId, panelById } from "../panels.ts";
 import { visionOn } from "../vision/sightMode.ts";
 import type { PreviewOf } from "./previewContext.ts";
@@ -261,6 +261,11 @@ export function createPreview(source: PreviewSource, memberId: string, options: 
     store.setState({ local: { ...local, ...patch } });
   };
 
+  const panels = panelChanges(
+    () => store.getState().local,
+    (local: LocalUi) => store.setState({ local }),
+  );
+
   const ui: RoomUi = {
     setTool: (id) => setLocal({ tool: id }),
     select: (tokenId, opts) => store.setState({ local: selectToken(store.getState().local, tokenId, opts?.opens === true) }),
@@ -274,20 +279,21 @@ export function createPreview(source: PreviewSource, memberId: string, options: 
     // As the room's store does: a stale caller's old id opens the panel that took its place.
     openPanel: (asked, how) => {
       const id = canonicalPanelId(asked);
-      store.setState({ local: withPanel(store.getState().local, id, how, panelById(id)?.narrowOnly === true) });
+      panels.change((local) => withPanel(local, id, how, panelById(id)?.narrowOnly === true));
     },
     // The preview is a player's room, so its split starts on a player's panels and never meets the DM's (docs/design/design-v1-split-panel.md 8).
-    splitPanels: (on, pair) => store.setState({ local: on ? withSplit(store.getState().local, "player", pair) : withoutBelow(store.getState().local) }),
+    splitPanels: (on, pair) => panels.change((local) => (on ? withSplit(local, "player", pair) : withoutBelow(local))),
     swapPanels: () => store.setState({ local: withSwap(store.getState().local) }),
-    fitSplit: (fits) => store.setState({ local: withSplitFits(store.getState().local, fits) }),
-    closePanel: () => store.setState({ local: withoutPanel(store.getState().local) }),
-    showPanelList: (open) => store.setState({ local: withPanelList(store.getState().local, open) }),
-    closeSheets: () => store.setState({ local: withoutSheets(store.getState().local) }),
+    fitSplit: (fits) => measureSplit(panels.change, store.getState().local, fits),
+    closePanel: () => panels.change(withoutPanel),
+    showPanelList: (open) => panels.change((local) => withPanelList(local, open)),
+    closeSheets: () => panels.change(withoutSheets),
     hideSheet: (hidden) => store.setState({ local: withSheetHidden(store.getState().local, hidden) }),
     expandSheet: (on) => store.setState({ local: withSheetExpanded(store.getState().local, on) }),
     hideSidePanel: (hidden) => store.setState({ local: withSidePanelHidden(store.getState().local, hidden) }),
-    placeSide: (stand) => store.setState({ local: withSide(store.getState().local, stand) }),
+    placeSide: (stand) => panels.change((local) => withSide(local, stand)),
     crossWide: (wide) => store.setState({ local: crossWide(store.getState().local, wide) }),
+    holdPanels: panels.hold,
     // A preview opens no preview of its own.
     setViewingAs: () => undefined,
     // Nothing in a preview is sent, and the open view holds the reload itself.

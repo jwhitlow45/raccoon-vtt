@@ -4,6 +4,16 @@ import { inSight } from "./inSight.ts";
 import { onControl, SAVED_VALUE_ATTR, type SwipeNode } from "./sheetSwipe.ts";
 
 /**
+ * Has the field being typed in save before something reads its form, for a
+ * press that no control of the page hears, such as the browser's Back. Drawn
+ * at once, as in leaveFieldFirst.
+ */
+export function leaveTypedField(): void {
+  const field = document.activeElement as HTMLElement | null;
+  if (field?.hasAttribute(SAVED_VALUE_ATTR)) flushSync(() => field.blur());
+}
+
+/**
  * Has a tap on a control save the field being typed in before the control
  * does its own work, all over the page. Some fields save as they lose the
  * focus, such as every number. Safari on an iPhone gives a tapped button no

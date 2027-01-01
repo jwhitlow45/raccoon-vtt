@@ -15,7 +15,7 @@ import { useAnswersOnceRead } from "../../components/useAnswers.ts";
 import { SHOWS_ATTR } from "../../lib/doubleTap.ts";
 import { handFocusNow, pressedControl } from "../../lib/handFocus.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
-import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
+import { useLeaveFirst, useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { hpDisplay, hpText, initials } from "../../lib/tokenView.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
@@ -95,6 +95,8 @@ export default function CharactersPanel(props: PanelProps) {
   const openId = shownPage(picked, mine, dm);
   const page = openId !== null ? mine.find((c) => c.id === openId) : undefined;
   const openPage = (characterId: string | null) => pageStore.setState({ characterId });
+  // Each form takes the page's place, and a condition half made on the page would go with it.
+  const leaveFirst = useLeaveFirst();
   // A page a player landed on stays theirs to leave by Back, even once a second character arrives.
   useEffect(() => {
     if (picked === undefined && openId !== null) pageStore.setState({ characterId: openId });
@@ -162,7 +164,7 @@ export default function CharactersPanel(props: PanelProps) {
   if (page) {
     return (
       <div ref={root}>
-        <CharacterPage character={page} close={props.close} onAddCompanion={() => openForm(pageStore, { kind: "companion", characterId: page.id })} onBlocks={() => openForm(pageStore, { kind: "blocks", characterId: page.id })} onDelete={() => remove(page.id)} />
+        <CharacterPage character={page} close={props.close} onAddCompanion={() => leaveFirst(() => openForm(pageStore, { kind: "companion", characterId: page.id }))} onBlocks={() => leaveFirst(() => openForm(pageStore, { kind: "blocks", characterId: page.id }))} onDelete={() => remove(page.id)} />
       </div>
     );
   }

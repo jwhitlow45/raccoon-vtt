@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react";
 import { effectiveZoom } from "../features/device/layout.ts";
 import { nearInScrollBox } from "../lib/reveal.ts";
 import { theme } from "../lib/theme.ts";
@@ -53,11 +53,13 @@ export function showQuestion(question: HTMLElement, pressed: Edges | null): void
  * a press landed. The second tap of a double tap is refused by the page
  * itself (lib/doubleTap.ts), so Cancel takes an aimed press at once. `step`
  * is the question's box. `again` leads back to a question that is open
- * already.
+ * already. `outside` says that the press that asks was made away from it,
+ * as on the close of its sheet, so the last one inside counts for nothing.
  */
-export function useQuestionUnder(asks: string | null): { around: { onClickCapture(e: MouseEvent): void }; step: RefObject<HTMLDivElement | null>; again(): void } {
+export function useQuestionUnder(asks: string | null): { around: { onClickCapture(e: MouseEvent): void }; step: RefObject<HTMLDivElement | null>; again(): void; outside(): void } {
   const step = useRef<HTMLDivElement>(null);
   const pressed = useRef<Edges | null>(null);
+  const outside = useCallback(() => void (pressed.current = null), []);
   useLayoutEffect(() => {
     if (asks !== null && step.current) showQuestion(step.current, pressed.current);
   }, [asks]);
@@ -73,5 +75,6 @@ export function useQuestionUnder(asks: string | null): { around: { onClickCaptur
       step.current?.querySelector<HTMLElement>('[role="group"]')?.focus({ preventScroll: true });
       if (step.current) showQuestion(step.current, pressed.current);
     },
+    outside,
   };
 }

@@ -72,6 +72,22 @@ async function panel(page: Page, name: string): Promise<Locator> {
   return sheet;
 }
 
+/** Clicks the middle of a square of the map, wherever the camera has it. */
+async function clickSquare(page: Page, x: number, y: number): Promise<void> {
+  const at = await page.evaluate(
+    (square) => {
+      const { Konva } = globalThis as unknown as { Konva: { stages: { scaleX(): number; x(): number; y(): number; getLayers(): { scaleX(): number; x(): number; y(): number }[] }[] } };
+      const s = Konva.stages[0]!;
+      const layer = s.getLayers()[0]!;
+      const scale = s.scaleX() * layer.scaleX();
+      return { x: s.x() + layer.x() + (square.x + 0.5) * scale, y: s.y() + layer.y() + (square.y + 0.5) * scale };
+    },
+    { x, y },
+  );
+  const canvas = await mapCanvasBox(page);
+  await page.mouse.click(canvas.x + at.x, canvas.y + at.y);
+}
+
 const toast = (page: Page, words: string) => page.locator("[data-toast]").filter({ hasText: words });
 const off: string[] = [];
 const measure = async (root: Locator, screen: string) => void off.push(...alignmentLines(await measureAlignment(root), screen));
@@ -233,15 +249,7 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
     await waitFor("the trap on the DM's copy", () => dmSocket.state?.traps[run.pit] ?? null);
     await pickTool(dm, "Trap");
     // A tap on any of its squares opens its pane, wherever the camera has the map.
-    const at = await dm.evaluate(() => {
-      const { Konva } = globalThis as unknown as { Konva: { stages: { scaleX(): number; x(): number; y(): number; getLayers(): { scaleX(): number; x(): number; y(): number }[] }[] } };
-      const s = Konva.stages[0]!;
-      const layer = s.getLayers()[0]!;
-      const scale = s.scaleX() * layer.scaleX();
-      return { x: s.x() + layer.x() + 9.5 * scale, y: s.y() + layer.y() + 7.5 * scale };
-    });
-    const canvas = await mapCanvasBox(dm);
-    await dm.mouse.click(canvas.x + at.x, canvas.y + at.y);
+    await clickSquare(dm, 9, 7);
     const pane = dm.getByRole("dialog", { name: "Edit trap" });
     await pane.waitFor();
     await openGroup(pane, "Message");
@@ -260,6 +268,57 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
     await dialog.getByRole("button", { name: /^Discard yours/ }).click();
     await dialog.waitFor({ state: "detached" });
     await pickTool(dm, "Select");
+  });
+
+  /** The one question of a form on its way out, whole and in reach, in a panel's `root`. */
+  const asked = async (root: Locator, screen: string): Promise<void> => {
+    const question = root.getByText("Throw away your changes?", { exact: true });
+    await question.waitFor();
+    assert.equal(await question.count(), 1, `${screen}: one question`);
+    for (const name of ["Keep editing", "Discard"]) {
+      const answer = root.getByRole("button", { name, exact: true });
+      assert.equal(await answer.count(), 1, `${screen}: one ${name}`);
+      await waitFor(`${screen}: ${name} in reach`, async () => ((await wholeInReach(answer)) ? true : null));
+    }
+    assert.ok(await wholeInReach(question), `${screen}: the question in reach`);
+  };
+  const notAsked = (root: Locator) => root.getByText("Throw away your changes?", { exact: true }).waitFor({ state: "detached" });
+
+  test("la-1. a condition half made on a phone: the browser's Back, the sheet's close, Escape and the header's Back each ask once, and pressed again take the question back", async () => {
+    for (const at of PHONES) {
+      const size = await setUp(pat, at);
+      const sheet = await panel(pat, "Characters");
+      await sheet.getByRole("button", { name: "Add a condition" }).tap();
+      await sheet.locator('[data-effect-tile="poisoned"]').tap();
+      await sheet.getByRole("combobox", { name: "Duration", exact: true }).selectOption("rounds");
+      const rounds = sheet.getByRole("textbox", { name: "Rounds", exact: true });
+      const ways: [string, () => Promise<unknown>][] = [
+        // The number still stands in its field here, as it does over a phone's keyboard.
+        ["browser-back", () => pat.evaluate(() => (globalThis as unknown as { history: { back(): void } }).history.back())],
+        ["close", () => sheet.getByRole("button", { name: "Close Characters" }).tap()],
+        ["escape", () => pat.keyboard.press("Escape")],
+        ["header-back", () => sheet.getByRole("button", { name: "Back to Characters" }).tap()],
+      ];
+      await rounds.fill("7");
+      for (const [name, go] of ways) {
+        await pressSettled();
+        await go();
+        await asked(sheet, `la-1 ${name} at ${size}`);
+        if (name === "close") await measure(sheet, `la-1 the page that asks at ${size}`);
+        await shots.take(pat, `la-1-${name}-${size}`);
+        await pressSettled();
+        await go();
+        await notAsked(sheet);
+        assert.equal(await rounds.inputValue(), "7", `${name}: pressed again it closes nothing`);
+      }
+      await pressSettled();
+      await sheet.getByRole("button", { name: "Close Characters" }).tap();
+      await asked(sheet, `la-1 at last at ${size}`);
+      await pressSettled();
+      await sheet.getByRole("button", { name: "Discard", exact: true }).tap();
+      await sheet.waitFor({ state: "detached" });
+      assert.deepEqual(thorn()!.actor.effects, []);
+    }
   });
 
   /** Lets the map image's upload that is held go on, and its later tries too. `drop` ends one the page gave up. */

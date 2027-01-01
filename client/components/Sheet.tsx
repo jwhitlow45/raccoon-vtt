@@ -5,6 +5,7 @@ import { subpageBack, subpageKey, usePanelScroll, useSubpageFocus, type PanelHea
 import { bodyHoldsField, useFieldInView, useKeyboardView } from "../lib/keyboardInset.ts";
 import { pictureCopy, UNDER_DIM, UNDER_DIM_ATTR, useBackSwipe, usePagePictures, type PagePicture } from "../lib/backSwipe.ts";
 import { useSheetDialog } from "../lib/modalDialog.ts";
+import type { DraftRegistry } from "../lib/drafts.ts";
 import { DraftScope, useDraftRegistry, useSheetSwipe } from "../lib/sheetSwipe.ts";
 import { statusBand, theme } from "../lib/theme.ts";
 import { pageDots } from "./HeaderDots.tsx";
@@ -123,6 +124,8 @@ export function Sheet(props: {
   notices?: ReactNode;
   /** Its close and its Back throw nothing away, so neither swipe is held for what is typed in it (features/panels.ts `keeps`). */
   keeps?: boolean;
+  /** What the panel's forms hold, where the room keeps it by panel (lib/drafts.ts PanelDrafts), for the swipes. Left out, the sheet keeps its own. */
+  drafts?: DraftRegistry;
   /** What rides the sheet's top edge at the foot: the dock's row. */
   riders?: readonly (HTMLElement | null)[];
   /** At the foot, the sheet fills the screen. Room keeps it latent elsewhere. */
@@ -162,7 +165,8 @@ export function Sheet(props: {
   );
   const onHide = mode === "bottom" ? undefined : props.onHide;
   const shown = props.shown ?? true;
-  const drafts = useDraftRegistry();
+  const own = useDraftRegistry();
+  const drafts = props.drafts ?? own;
   // What it shows: the panel by its name, and its subpage by the key focus follows, so a new page or subpage ends a drag and drops a slide's close.
   const item = `${props.title}\n${subpage ? subpageKey(subpage) : ""}`;
   const filled = mode === "bottom" && props.expanded === true;

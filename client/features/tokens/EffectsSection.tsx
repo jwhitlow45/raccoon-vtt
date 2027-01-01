@@ -5,10 +5,10 @@ import { MAX_EFFECT_LEVEL, type ActorTarget, type ClientOp, type EffectInput } f
 import { CONDITIONS, EXHAUSTION_MAX_LEVEL } from "#shared/srd/conditions.ts";
 import type { RulesTextEntry } from "#shared/srd/rules-text.ts";
 import { STATUSES } from "#shared/srd/statuses.ts";
-import { aboutOf, Act, ActionRow, Add, Leave, Line, Main, Open, Remove, RemoveStep, Step, TickBox, TypeAlone } from "../../components/kinds/index.ts";
+import { aboutOf, Act, ActionRow, Add, Leave, Line, Main, Open, Remove, Step, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { pictureTile } from "../../components/kinds/look.ts";
 import { Markdown } from "../../components/Markdown.tsx";
-import { useQuestionUnder } from "../../components/questionUnder.ts";
+import { LeaveStep, useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import { Swatches, type SwatchOption } from "../../components/Swatches.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
 import { dispatchGesture } from "../../state/actions.ts";
@@ -17,7 +17,6 @@ import { ColorInput } from "../scenes/controls.tsx";
 import { pressedControl } from "../../lib/handFocus.ts";
 import { effectChip, effectCount } from "../../lib/tokenView.ts";
 import { useSelectAgain } from "../../lib/selectAgain.ts";
-import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -393,7 +392,7 @@ function EffectDetail(props: {
   const [error, setError] = useState<string | null>(null);
   /** Under Other length of time's fields, so a screen reader reads it with them. */
   const [spanError, setSpanError] = useState<string | null>(null);
-  // Only its button sends the effect, so a sheet's swipe springs back while the form holds a change (effectDirty.ts).
+  // Only its button sends the effect, so a sheet's swipe springs back while the form holds a change (effectDirty.ts), and every other way out asks (useLeaveAsk).
   const values = { level, counter, spell, label, glyph, color, hidden, triggerShown };
   const start = useRef(values);
   const startForm = useRef(form);
@@ -407,26 +406,17 @@ function EffectDetail(props: {
   /** A number still in its field, which the form has only once the field is left. Taken off by someone else before that, the effect takes the field with it. Rounds show only once Duration is a change already. */
   const typing = (Object.keys(numbers) as (keyof typeof numbers)[]).some((k) => typed[k] !== numbers[k]);
   const dirty = typing || effectDirty({ touched: touched.current, values, base, save: saveForm, baseSave, durationEdited: edited, form, baseForm });
-  useUnsavedSince({ dirty });
   const { onDirty } = props;
   useEffect(() => {
     onDirty(dirty);
   });
-
-  // Back leaves the form with what was chosen in it, and nothing is sent until Add or Save, so it asks.
-  const [asking, setAsking] = useState(false);
-  const under = useQuestionUnder(asking ? "asks" : null);
-  const back = () => {
-    if (!dirty) props.onBack();
-    // Pressed again it means no, as every way out does while the question stands.
-    else setAsking(!asking);
-  };
+  const leaving = useLeaveAsk({ unsaved: dirty, about: aboutOf(values, saveForm, form), leave: props.onBack });
 
   const shownLevel = key === "exhaustion" ? level : (counter ?? undefined);
   const chip = effectChip({ key, label: label || undefined, glyph: glyph || undefined, color, level: shownLevel, spell: spell || undefined });
 
   const submit = () => {
-    setAsking(false);
+    leaving.stay();
     if (key === "custom" && !label.trim() && !glyph.trim()) {
       setError("Give the status a label or a glyph.");
       return;
@@ -500,9 +490,9 @@ function EffectDetail(props: {
   };
 
   return (
-    <div {...under.around} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+    <div {...leaving.around} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
       <Line>
-        <Leave sign="back" onClick={back}>
+        <Leave sign="back" onClick={leaving.press}>
           Back
         </Leave>
         <EffectIcon effect={{ key, label: chip.label, glyph: chip.glyph, color: chip.color, level: shownLevel }} size={36} />
@@ -521,13 +511,7 @@ function EffectDetail(props: {
           )
         ) : null}
       </Line>
-      {asking ? (
-        <div ref={under.step}>
-          <RemoveStep about={aboutOf(values, saveForm, form)} lost="Throw away your changes?" leave="Keep editing" onLeave={() => setAsking(false)} onRemove={props.onBack}>
-            Discard
-          </RemoveStep>
-        </div>
-      ) : null}
+      <LeaveStep leave={leaving} />
       <p style={{ margin: 0, fontSize: theme.font.body14 }}>{info.summary}</p>
       {info.rules ? (
         <div>

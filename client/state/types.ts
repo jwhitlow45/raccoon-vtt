@@ -511,6 +511,15 @@ export function withSplitFits(local: LocalUi, fits: boolean | null): LocalUi {
   return withPanel({ ...next, pendingOpen: null }, waiting.id, waiting.how);
 }
 
+/** The same through panelChanges: where the panel that waited for the measure is held up by a form, the measure stands alone, and the panel opens on the form's Discard. */
+export function measureSplit(change: ReturnType<typeof panelChanges>["change"], local: LocalUi, fits: boolean | null): void {
+  const { pendingOpen } = local;
+  change(
+    (now) => withSplitFits(patched(now, { pendingOpen }), fits),
+    (now) => withSplitFits(patched(now, { pendingOpen: null }), fits),
+  );
+}
+
 /**
  * Opens or closes a phone's list of panels. Opening it drops a hidden
  * panel, as opening another panel would. Closing it leaves a hidden panel
@@ -559,6 +568,30 @@ export function sideStand(local: LocalUi): SideStand {
 /** Puts the side panel back as it stood, in one change, so what this device stores of it (pages/splitPanes.ts) never sees a step between. */
 export function withSide(local: LocalUi, stand: SideStand): LocalUi {
   return patched(local, { ...stand, pendingOpen: null, sheetExpanded: local.panel === stand.panel && local.sheetExpanded });
+}
+
+/**
+ * Asked before a change that may take a panel off the page, with how the
+ * panels would stand. True once a form in one that goes has asked "Throw
+ * away your changes?": the change then waits, and `go` makes it once Discard
+ * answers (lib/drafts.ts PanelDrafts).
+ */
+export type PanelHold = (next: LocalUi, go: () => void) => boolean;
+
+/**
+ * The changes of panels that a form can hold up, for the room's store and a
+ * preview alike. `held` is what a change that waits does meanwhile.
+ */
+export function panelChanges(read: () => LocalUi, write: (local: LocalUi) => void): { hold(by: PanelHold | null): void; change(next: (local: LocalUi) => LocalUi, held?: (local: LocalUi) => LocalUi): void } {
+  let holder: PanelHold | null = null;
+  const change = (next: (local: LocalUi) => LocalUi, held?: (local: LocalUi) => LocalUi) => {
+    const local = read();
+    const then = next(local);
+    if (then === local) return;
+    if (!holder?.(then, () => change(next, held))) write(then);
+    else if (held) write(held(read()));
+  };
+  return { hold: (by) => void (holder = by), change };
 }
 
 /**

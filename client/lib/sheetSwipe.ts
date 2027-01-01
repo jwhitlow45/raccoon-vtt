@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { useUiScale } from "../features/device/settings.ts";
 import { useReloadHold } from "../state/reloadHold.ts";
 import { asOwnPress } from "./doubleTap.ts";
+import { asksFirst, DraftRegistry, type Asker } from "./drafts.ts";
 import { TAP_SLOP_PX } from "./gestures.ts";
 import { REPEAT_DELAY_MS } from "./holdRepeat.ts";
 import { theme } from "./theme.ts";
@@ -785,22 +786,6 @@ export function slideDistance(surface: SwipeNode, riders: readonly SwipeNode[], 
 
 // ------------------------------------------------------------ unsaved input
 
-/**
- * The drafts a swiping surface's content reports (4.6): text or a choice
- * typed or picked that only a later button sends, while it differs from
- * where it started. Each surface keeps one and provides it to what it shows.
- */
-export class DraftRegistry {
-  private readonly on = new Set<symbol>();
-  report(key: symbol, unsaved: boolean): void {
-    if (unsaved) this.on.add(key);
-    else this.on.delete(key);
-  }
-  any(): boolean {
-    return this.on.size > 0;
-  }
-}
-
 const DraftContext = createContext<DraftRegistry | null>(null);
 
 /** Provides a surface's drafts to what it shows. */
@@ -812,6 +797,22 @@ export function useDraftRegistry(): DraftRegistry {
   return registry;
 }
 
+/** The registry of the surface around, or null outside one. */
+export function useDrafts(): DraftRegistry | null {
+  return useContext(DraftContext);
+}
+
+/** Runs a press that takes the page around away, such as its header's Back, once the forms on it have let it. */
+export function useLeaveFirst(): (go: () => void) => void {
+  const drafts = useDrafts();
+  return useCallback(
+    (go) => {
+      if (!drafts || !asksFirst(drafts.askers(), go)) go();
+    },
+    [drafts],
+  );
+}
+
 /**
  * Reports a draft that a swipe's close would throw away, so the surface
  * springs back instead (4.5). Outside a swiping surface, as in the side
@@ -821,17 +822,22 @@ export function useDraftRegistry(): DraftRegistry {
  * reloads once you …", such as "save or discard your encounter", or the
  * notice would not tell where it is. `what` is "upload" for a draft whose
  * button was pressed and whose file is on the way: a swipe would lose it
- * all the same, and what the reload waits for is the upload.
+ * all the same, and what the reload waits for is the upload. `asker` is how
+ * its form asks on every other way out, and the same one on every render.
+ *
+ * Returns what ends the report at once, for a press that sends the draft
+ * and closes its surface before the next render could say so.
  */
-export function useUnsavedInput(unsaved: boolean, until?: string, what: "typed" | "upload" = "typed"): void {
+export function useUnsavedInput(unsaved: boolean, until?: string, what: "typed" | "upload" = "typed", asker: Asker | null = null): () => void {
   useReloadHold(unsaved, what, until);
-  const registry = useContext(DraftContext);
+  const registry = useDrafts();
   const [key] = useState(() => Symbol("draft"));
   useEffect(() => {
     if (!registry) return;
-    registry.report(key, unsaved);
+    registry.report(key, unsaved, asker);
     return () => registry.report(key, false);
-  }, [registry, key, unsaved]);
+  }, [registry, key, unsaved, asker]);
+  return useCallback(() => registry?.report(key, false), [registry, key]);
 }
 
 /** A field as the focus rule reads it: its value, or its text when it is editable text. */
@@ -920,12 +926,19 @@ export function UnsavedInput(props: { unsaved: boolean }): null {
  * no value, what it holds now, else the value given, such as what was sent.
  */
 export function useUnsavedSince(value: unknown, active = true, what: "typed" | "upload" = "typed"): (to?: unknown) => void {
+  const { changed, restart } = useChangedSince(value);
+  useUnsavedInput(active && changed, undefined, what);
+  return restart;
+}
+
+/** Whether a form's draft differs from where it started, and what gives it a new start, for a form that reports the draft itself. */
+export function useChangedSince(value: unknown): { changed: boolean; restart(to?: unknown): void } {
   const now = JSON.stringify(value);
   const [start, setStart] = useState(now);
-  useUnsavedInput(active && now !== start, undefined, what);
   const latest = useRef(now);
   latest.current = now;
-  return useCallback((to?: unknown) => setStart(to === undefined ? latest.current : JSON.stringify(to)), []);
+  const restart = useCallback((to?: unknown) => setStart(to === undefined ? latest.current : JSON.stringify(to)), []);
+  return { changed: now !== start, restart };
 }
 
 // ------------------------------------------------------------ the hook

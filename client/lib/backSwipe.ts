@@ -4,7 +4,8 @@ import { effectiveZoom } from "../features/device/layout.ts";
 import { useUiScale } from "../features/device/settings.ts";
 import { TAP_SLOP_PX } from "./gestures.ts";
 import { REPEAT_DELAY_MS } from "./holdRepeat.ts";
-import { cancelPress, FLICK_SPEED, FLICK_TRAVEL, SLIDE_MS, SNAP_SHARE, SPEED_WINDOW_MS, speedAt, stopsClaimed, SWIPING_ATTR, takesTyping, TypedValues, UNSAVED_FOLLOW, type DraftRegistry, type FieldNode } from "./sheetSwipe.ts";
+import { cancelPress, FLICK_SPEED, FLICK_TRAVEL, SLIDE_MS, SNAP_SHARE, SPEED_WINDOW_MS, speedAt, stopsClaimed, SWIPING_ATTR, takesTyping, TypedValues, UNSAVED_FOLLOW, type FieldNode } from "./sheetSwipe.ts";
+import type { DraftRegistry } from "./drafts.ts";
 import { theme } from "./theme.ts";
 
 /*

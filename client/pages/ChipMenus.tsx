@@ -33,7 +33,7 @@ import { FloorsSheetDialog } from "../features/floors/FloorsMenu.tsx";
 import { useShownFloor } from "../features/floors/useFloors.ts";
 import { useVolumeNote, VolumeDialog } from "../features/sound/device/Speaker.tsx";
 import { NowPlayerDialog } from "../features/sound/mini/NowChip.tsx";
-import { characterPageSlot, openCharacterPage, openNewCharacter } from "../features/tokens/characterPage.ts";
+import { characterPageSlot, leaveCharacterPage, openCharacterPage, openNewCharacter } from "../features/tokens/characterPage.ts";
 import { SheetDialog } from "../features/tokens/SheetDialog.tsx";
 import { VIEW_NAMES } from "../features/view/choice.ts";
 import { useRoomViewChoice, ViewSheetDialog } from "../features/view/ViewMenu.tsx";
@@ -191,8 +191,11 @@ export function useChipEnv(returnFocus: () => HTMLElement | null): ChipEnv {
         const back = latest.current();
         if (what.t === "viewAs") viewAs.open({ ...what.whose, returnFocus: back });
         else if (what.t === "sheet") {
-          openCharacterPage(scope.get(characterPageSlot), what.characterId);
-          ui.openPanel("characters");
+          const { characterId } = what;
+          leaveCharacterPage(scope, characterId, () => {
+            openCharacterPage(scope.get(characterPageSlot), characterId);
+            ui.openPanel("characters");
+          });
         } else if (what.t === "newCharacter") openNewCharacter(scope, ui, store.getState().view?.characters);
         else dialogs.setState({ open: { what, returnFocus: back } });
       },

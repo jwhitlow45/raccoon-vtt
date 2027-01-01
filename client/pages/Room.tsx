@@ -189,6 +189,7 @@ import {
 } from "./optionsLayout.ts";
 import { OptionsFrameContext, type OptionsFrame } from "../features/measure/controls.tsx";
 import type { Rect } from "../components/popoverPlace.ts";
+import { usePanelAsks } from "./panelAsks.ts";
 import { Badge, ChatButton, type ChatButtonState, FindButton, FitButton, FullscreenButton, HistoryLoading, panelAction, PauseScreen, Stacked, UndoButtons, useAccentVars, useBackAnswers, useEscape, useNoPageZoom, usePreloadAndReopen, useRoomTitle, ViewButton } from "./RoomChrome.tsx";
 import { DockHeaderActions, DockRow, FoldStatus, SAFE_PROBE_STYLE, useDockSummary, useLayoutHeight, useSafeAreas, type DockActions } from "./RoomDock.tsx";
 import { MAP_FOCUS_ATTRS, MAP_FOCUS_STYLE, MAP_GROUND, SCENE_GATE_STYLE, toolEdge, toolGround, toolOnBoard } from "./onBoard.ts";
@@ -530,8 +531,8 @@ function RoomPage() {
     (id: string) => {
       ui.select(id);
       ui.showActions(false);
-      ui.openPanel("token");
       focusNext.current = { kind: "panel", id: "token" };
+      ui.openPanel("token");
     },
     [ui],
   );
@@ -994,11 +995,16 @@ function RoomPage() {
        * waiting for this viewer's answer opens with focus in its card
        * (features/rolls, 3.3.1), else the alert it names takes focus.
        */
-      showing.current = { kind: "alerts" };
-      dockStore.setState({ showAsk: rolls?.waiting ? { kind: "rolls" } : { kind: "alert", first: s.first } });
-      closeSheets();
+      const show = () => {
+        showing.current = { kind: "alerts" };
+        dockStore.setState({ showAsk: rolls?.waiting ? { kind: "rolls" } : { kind: "alert", first: s.first } });
+        closeSheets();
+      };
+      if (mounted) panelDrafts.leaveFirst(mounted.id, show);
+      else show();
     },
   };
+  const panelDrafts = usePanelAsks({ wide, sheetOpen, notes: [focusNext, showing], answers: () => backAnswers(sidePanelRef.current) });
   /*
    * What opened the sheet, read in the render that first draws it, before
    * the sheet takes focus (lib/opener.ts): Panels, a search result, a
@@ -1511,14 +1517,16 @@ function RoomPage() {
             onBack={
               mounted.id === CHAT_PANEL && !chatFromList
                 ? undefined
-                : () => {
-                    focusNext.current = { kind: "tile", panelId: mounted.id };
-                    ui.closePanel();
-                    setPicker(true);
-                  }
+                : () =>
+                    panelDrafts.leaveFirst(mounted.id, () => {
+                      focusNext.current = { kind: "tile", panelId: mounted.id };
+                      ui.closePanel();
+                      setPicker(true);
+                    })
             }
             onHide={() => ui.hideSheet(true)}
             keeps={mounted.keeps}
+            drafts={panelDrafts.of(mounted.id)}
             hideFocus={panelsRef}
             backLabel="All panels"
             subpage={subpages[mounted.id] ?? null}

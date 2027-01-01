@@ -16,6 +16,7 @@ import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { useBackClose } from "../../lib/backClose.ts";
 import { isAppleDevice } from "../../lib/device.ts";
 import { ASKS } from "../../lib/doubleTap.ts";
+import { panelDraftsSlot } from "../../lib/drafts.ts";
 import { useKeyboardView } from "../../lib/keyboardInset.ts";
 import { useModalDialog } from "../../lib/modalDialog.ts";
 import { footprint } from "../../lib/scene.ts";
@@ -788,9 +789,15 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
       if (!row || !floor || !s.sceneId || !s.view) return;
       // A token on another held floor of the scene: show that floor first, then select and frame it.
       if (floor !== s.sceneId) actions.showFloor(floor, [step.tokenId]);
-      // On a phone the panel's sheet goes first, so the token is not under it, as the outliner's tap does.
-      if (!props.wide) ui.closePanel();
-      focusOutlineRow(row, { scope, ui, actions, sceneId: floor, tokens: s.view.tokens, selected: s.local.selectedId });
+      const { tokens } = s.view;
+      const focus = () => focusOutlineRow(row, { scope, ui, actions, sceneId: floor, tokens, selected: s.local.selectedId });
+      if (props.wide || s.local.panel === null) focus();
+      // On a phone the panel's sheet goes first, so the token is not under it, as the outliner's tap does. A form in it asks before both.
+      else
+        scope.get(panelDraftsSlot).leaveFirst(s.local.panel, () => {
+          ui.closePanel();
+          focus();
+        });
     } else if (step.t === "floor") {
       actions.showFloor(step.sceneId, "floor");
     } else if (step.t === "moveToFloor") {

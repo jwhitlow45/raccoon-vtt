@@ -16,6 +16,7 @@ import type { HeaderMenu } from "../components/HeaderDots.tsx";
 import type { HeaderAsks, HeaderBack } from "../components/SheetHeader.tsx";
 import { findOpener, markedControl, openerOf, type Opener } from "../lib/opener.ts";
 import { retryableLazy } from "../lib/retryableLazy.ts";
+import { useLeaveFirst } from "../lib/sheetSwipe.ts";
 import { claimShown } from "./modules/gate.ts";
 import type { FeatureChoices } from "./modules/store.ts";
 import { scopeSlot, useScopedIfAny } from "../state/scope.ts";
@@ -405,9 +406,13 @@ export function PanelHere(props: { id: string; shown?: boolean; children?: React
  * the host always calls the latest one. A change of title, parent, armed
  * label or of what the menu shows publishes again, in a layout effect, so
  * the header never paints a frame behind.
+ *
+ * A form on the page that asks before it goes (components/useLeaveAsk.tsx)
+ * answers Back first, so the page's owner hears only of a Back that leaves.
  */
 export function usePanelHeader(header: PanelHeader | null): void {
   const publish = useContext(PanelHeaderContext);
+  const leaveFirst = useLeaveFirst();
   const onBack = useRef(header?.onBack);
   onBack.current = header?.onBack;
   const onStay = useRef(header?.onStay);
@@ -427,13 +432,13 @@ export function usePanelHeader(header: PanelHeader | null): void {
       title,
       parent,
       armed,
-      onBack: () => onBack.current?.(),
+      onBack: () => leaveFirst(() => onBack.current?.()),
       onStay: () => onStay.current?.(),
       ...(id === undefined ? null : { id }),
       ...(backTo === undefined ? null : { backTo: backTo.split("\n") }),
       ...(menu === null ? null : { menu: menuFrom(menu, (...pick) => onPick.current?.(...pick)) }),
     });
-  }, [publish, title, parent, armed, id, backTo, menu]);
+  }, [publish, leaveFirst, title, parent, armed, id, backTo, menu]);
 }
 
 /** What a page's menu shows, as one value to compare: a menu is made anew on every render. Its items hold nothing but words and marks. Null for none, and for one with nothing in it. */

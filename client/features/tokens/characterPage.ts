@@ -3,6 +3,7 @@ import type { StoreApi } from "zustand/vanilla";
 import { createStore } from "zustand/vanilla";
 import { uuidv7 } from "#shared/ids.ts";
 import type { Character } from "#shared/model.ts";
+import { panelDraftsSlot } from "../../lib/drafts.ts";
 import type { HandBack } from "../../lib/handBack.ts";
 import { openerNow } from "../../lib/opener.ts";
 import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
@@ -73,8 +74,12 @@ export function openNewCharacter(scope: RoomScope, ui: Pick<RoomUi, "openPanel">
   const store = scope.get(characterPageSlot);
   const { form } = store.getState();
   const stands = form?.kind === "new" || (form?.kind === "companion" && characters?.[form.characterId] !== undefined && holdsWork(form));
-  if (!stands) openForm(store, { kind: "new" });
-  ui.openPanel("characters");
+  const open = () => {
+    if (!stands) openForm(store, { kind: "new" });
+    ui.openPanel("characters");
+  };
+  if (stands) open();
+  else scope.get(panelDraftsSlot).leaveFirst("characters", open);
 }
 
 /** Whether replacing the form would lose something: typed changes, or an Add on its way whose answer the form waits for. */
@@ -143,6 +148,19 @@ export function useKeepDraft(formId: string, typed: unknown, start: string): voi
  */
 export function openCharacterPage(store: StoreApi<CharacterPageState>, characterId: string): void {
   store.setState((s) => ({ characterId, opened: s.opened + 1 }));
+}
+
+/**
+ * Runs a press from outside the Characters panel that turns it to `to`, a
+ * character's page or the list. Where another page shows and something on it
+ * is not sent yet, such as a condition half made, that asks first, and the
+ * press goes on once Discard answers. The panel's own forms ask by
+ * themselves (useLeaveForm).
+ */
+export function leaveCharacterPage(scope: RoomScope, to: string | null, go: () => void): void {
+  const { characterId, form } = scope.get(characterPageSlot).getState();
+  if (form === null && characterId === to) go();
+  else scope.get(panelDraftsSlot).leaveFirst("characters", go);
 }
 
 /** What a setup sheet does: the character's classes, or its class resources as ResourceSheet opens them. */
