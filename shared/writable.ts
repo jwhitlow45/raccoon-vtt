@@ -31,3 +31,19 @@ export function markFinished(value: object): void {
 export function isWritable(value: unknown): boolean {
   return typeof value === "object" && value !== null && writable.has(value);
 }
+
+/**
+ * `make`'s answer for an object, worked out once and kept for the object's
+ * life, except for one a transaction may still write into, which is read
+ * as it is now. For answers that read nothing but the object.
+ */
+export function keptPer<K extends object, V>(make: (of: K) => V): (of: K) => V {
+  const kept = new WeakMap<K, { readonly value: V }>();
+  return (of) => {
+    const hit = kept.get(of);
+    if (hit) return hit.value;
+    const value = make(of);
+    if (!isWritable(of)) kept.set(of, { value });
+    return value;
+  };
+}

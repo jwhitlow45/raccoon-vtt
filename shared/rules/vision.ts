@@ -25,7 +25,7 @@ import { hexAt, type HexGrid } from "./hex.ts";
 import { footprintGround, groundAt, standing } from "./heights.ts";
 import { boundsOf, clipToBox, contact, CROSS, crossingsAt, indexPolygon, onSegment, orient, SIGHT, stepOffWalls, TOUCH, type Polygon, type SegmentIndex } from "./segments.ts";
 import type { SightSet, WallSet } from "./walls.ts";
-import { isWritable } from "../writable.ts";
+import { isWritable, keptPer } from "../writable.ts";
 import { ownEntry } from "../records.ts";
 import { compareText } from "../order.ts";
 
@@ -1596,25 +1596,23 @@ function sceneBox(w: number, h: number): Bounds {
   return { x0: -1, y0: -1, x1: w + 1, y1: h + 1 };
 }
 
-const tokensByScene = new WeakMap<object, Map<string, Token[]>>();
+const tokensByScene = keptPer((tokens: RoomState["tokens"]) => {
+  const byScene = new Map<string, Token[]>();
+  for (const t of Object.values(tokens)) {
+    if (!t) continue;
+    let list = byScene.get(t.sceneId);
+    if (!list) byScene.set(t.sceneId, (list = []));
+    list.push(t);
+  }
+  return byScene;
+});
 
 /**
  * The tokens on a scene, grouped once per token collection, except one an
  * op is still writing into (writable.ts), which is read as it is now.
  */
 function tokensOn(state: RoomState, sceneId: string): Token[] {
-  let byScene = tokensByScene.get(state.tokens);
-  if (!byScene) {
-    byScene = new Map();
-    for (const t of Object.values(state.tokens)) {
-      if (!t) continue;
-      let list = byScene.get(t.sceneId);
-      if (!list) byScene.set(t.sceneId, (list = []));
-      list.push(t);
-    }
-    if (!isWritable(state.tokens)) tokensByScene.set(state.tokens, byScene);
-  }
-  return byScene.get(sceneId) ?? [];
+  return tokensByScene(state.tokens).get(sceneId) ?? [];
 }
 
 function feetPerCellOf(state: RoomState): number {

@@ -5,7 +5,7 @@ import { partyMarked } from "../players.ts";
 import type { ProjectOpts } from "../project.ts";
 import { ownEntry } from "../records.ts";
 import type { HistoryDirection } from "../undoContract.ts";
-import { isWritable } from "../writable.ts";
+import { isWritable, keptPer } from "../writable.ts";
 import { compareText } from "../order.ts";
 
 /*
@@ -289,12 +289,8 @@ function groupKey(scene: Scene): string {
   return scene.floor?.of ?? "\u0000delivered";
 }
 
-const groupCache = new WeakMap<object, Map<string, Scene[]>>();
-
 /** Every scene's floors by groupKey, bottom first, worked out once for each finished record of scenes. */
-function groupsOf(scenes: Readonly<Record<SceneId, Scene>>): Map<string, Scene[]> {
-  const known = isWritable(scenes) ? undefined : groupCache.get(scenes);
-  if (known !== undefined) return known;
+const groupsOf = keptPer((scenes: Readonly<Record<SceneId, Scene>>): Map<string, Scene[]> => {
   const groups = new Map<string, Scene[]>();
   for (const scene of Object.values(scenes)) {
     if (scene.floor === undefined) continue;
@@ -304,9 +300,8 @@ function groupsOf(scenes: Readonly<Record<SceneId, Scene>>): Map<string, Scene[]
     else groups.set(key, [scene]);
   }
   for (const list of groups.values()) list.sort((a, b) => (a.floor?.level ?? 0) - (b.floor?.level ?? 0) || compareText(a.id, b.id));
-  if (!isWritable(scenes)) groupCache.set(scenes, groups);
   return groups;
-}
+});
 
 const partyCache = new WeakMap<object, ReadonlySet<SceneId>>();
 

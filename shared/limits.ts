@@ -1,6 +1,6 @@
 import { MODEL_SHAPE } from "#core/rules/imageBounds.ts";
 import { roomHandoutPages } from "./handouts.ts";
-import { isWritable } from "./writable.ts";
+import { isWritable, keptPer } from "./writable.ts";
 import { ABSENT, keptPart, type Part } from "./accepted.ts";
 import { CHUNK_CELLS, HEIGHTS_CHARS, type AreaTemplate, type BuildChunk, type Character, type CompanionBlock, type CustomMonster, type Drawing, type InitEntry, type JournalPage, type RoomState, type Scene, type Token } from "./model.ts";
 import { ownEntry } from "./records.ts";
@@ -2043,21 +2043,15 @@ function tokenOrder(state: RoomState, take = false): readonly string[] {
  */
 export type TokenFloors = { readonly byFloor: ReadonlyMap<string, readonly Token[]> };
 
-const tokenFloorsKept = new WeakMap<object, TokenFloors>();
-
-export function tokenFloors(tokens: RoomState["tokens"]): TokenFloors {
-  let kept = tokenFloorsKept.get(tokens);
-  if (kept) return kept;
+export const tokenFloors = keptPer((tokens: RoomState["tokens"]): TokenFloors => {
   const byFloor = new Map<string, Token[]>();
   for (const token of Object.values(tokens)) {
     const on = byFloor.get(token.sceneId);
     if (on) on.push(token);
     else byFloor.set(token.sceneId, [token]);
   }
-  kept = { byFloor };
-  if (!isWritable(tokens)) tokenFloorsKept.set(tokens, kept);
-  return kept;
-}
+  return { byFloor };
+});
 
 /** An accepted state's token order and floors, worked out as the op that left it is accepted, so the next op reads them kept. */
 export function acceptSeats(state: RoomState): void {

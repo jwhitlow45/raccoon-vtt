@@ -17,10 +17,11 @@ import { floorsOf, onPlayersScene } from "#shared/rules/floors.ts";
 import { turnUnderWay } from "#shared/rules/path.ts";
 import { encodeTile, fullTileBits, tilesAcross } from "#shared/rules/fog.ts";
 import { sightEntryMaxBytes } from "#shared/rules/vision.ts";
-import { isWritable } from "#shared/writable.ts";
+import { isWritable, keptPer } from "#shared/writable.ts";
 import { ABSENT, keptPart, markAccepted, newAccepted, releaseAccepted, roomPart, type Part } from "#shared/accepted.ts";
 import { keyBytes, MEMORY_CAP, wallLargestBytes } from "./memorySize.ts";
 import { compareText } from "#shared/order.ts";
+import { chunksOnScene } from "#shared/rules/walls.ts";
 
 /**
  * The byte limits of design 10.5 (8 MiB of serialized state, 3 MiB per
@@ -719,7 +720,7 @@ const SHELL_BYTES = 2 + (ROOM_LEVEL.length + SCENE_LEVEL.length + OUTSIDE.length
  * replaced and never changed once their op finished (shared/writable.ts),
  * so an op re-measures only what it wrote.
  */
-const valueSizes = new WeakMap<object, number>();
+const valueSizes = keptPer((value: object): number => serializedBytes(value));
 const collectionSizes = new WeakMap<object, number>();
 
 /**
@@ -743,13 +744,7 @@ const ENTRY_BYTES: Part<{ entries: number; count: number }> = {
 };
 
 function valueBytes(value: unknown): number {
-  if (value === null || typeof value !== "object") return serializedBytes(value);
-  let bytes = valueSizes.get(value);
-  if (bytes === undefined) {
-    bytes = serializedBytes(value);
-    if (!isWritable(value)) valueSizes.set(value, bytes);
-  }
-  return bytes;
+  return value === null || typeof value !== "object" ? serializedBytes(value) : valueSizes(value);
 }
 
 /**
@@ -809,8 +804,6 @@ export function roomLevelBytes(state: RoomState): number {
   return bytes + fallsMeasure(state);
 }
 
-const measuredLogs = new WeakMap<readonly LogEntry[], readonly LogEntry[]>();
-
 /**
  * The log as the measures count it: its shared lines alone. The lines only
  * some viewers or none read, DM lines, party lines' copies and whispers,
@@ -818,13 +811,7 @@ const measuredLogs = new WeakMap<readonly LogEntry[], readonly LogEntry[]>();
  * so a line a player cannot read never decides whether their op passes.
  * The very list when it holds no other.
  */
-export function measuredLog(log: readonly LogEntry[]): readonly LogEntry[] {
-  const cached = measuredLogs.get(log);
-  if (cached) return cached;
-  const kept = log.some((e) => lineAudience(e) !== "shared") ? log.filter((e) => lineAudience(e) === "shared") : log;
-  if (!isWritable(log)) measuredLogs.set(log, kept);
-  return kept;
-}
+export const measuredLog = keptPer((log: readonly LogEntry[]): readonly LogEntry[] => (log.some((e) => lineAudience(e) !== "shared") ? log.filter((e) => lineAudience(e) === "shared") : log));
 
 // ---------------------------------------------------------------------------
 // Per-player vision's reserves (docs/design/design-v1-per-player-vision.md 6.8)
@@ -848,20 +835,13 @@ export const PER_PLAYER_FULL = "The room is too full for per-player sight on thi
 const FULL_TILE = encodeTile(fullTileBits());
 
 /** The roster's ids, longest as JSON first, kept per members collection, which is replaced and never changed. */
-const longest = new WeakMap<object, { any: number[]; players: string[] }>();
-
-function rosterIds(members: RoomState["members"]): { any: number[]; players: string[] } {
-  let hit = longest.get(members);
-  if (!hit) {
-    const byLength = (ids: string[]) => ids.map((id) => ({ id, bytes: utf8Bytes(JSON.stringify(id)) })).sort((a, b) => b.bytes - a.bytes);
-    hit = {
-      any: byLength(Object.keys(members)).slice(0, MOST_SIGHT_HOLDERS).map((e) => e.bytes),
-      players: byLength(Object.keys(members).filter((id) => members[id]!.kind === "player")).slice(0, MOST_SIGHT_HOLDERS).map((e) => e.id),
-    };
-    if (!isWritable(members)) longest.set(members, hit);
-  }
-  return hit;
-}
+const rosterIds = keptPer((members: RoomState["members"]): { any: number[]; players: string[] } => {
+  const byLength = (ids: string[]) => ids.map((id) => ({ id, bytes: utf8Bytes(JSON.stringify(id)) })).sort((a, b) => b.bytes - a.bytes);
+  return {
+    any: byLength(Object.keys(members)).slice(0, MOST_SIGHT_HOLDERS).map((e) => e.bytes),
+    players: byLength(Object.keys(members).filter((id) => members[id]!.kind === "player")).slice(0, MOST_SIGHT_HOLDERS).map((e) => e.id),
+  };
+});
 
 /**
  * What a list of who saw adds beyond `[]` at its widest: the 6 longest
@@ -973,26 +953,19 @@ export function perPlayerStoredReserve(state: RoomState): number {
 }
 
 /** The lists of who saw the paths hold, in all and per scene, kept per tokens collection, which is replaced and never changed. */
-const pathLists = new WeakMap<object, { all: Lists; byScene: Map<string, number> }>();
-
-function listsInPaths(tokens: RoomState["tokens"]): { all: Lists; byScene: Map<string, number> } {
-  let hit = pathLists.get(tokens);
-  if (!hit) {
-    let count = 0;
-    let extra = 0;
-    const byScene = new Map<string, number>();
-    for (const token of Object.values(tokens)) {
-      const l = tokenLists(token);
-      if (l.count === 0) continue;
-      count += l.count;
-      extra += l.extra;
-      byScene.set(token.sceneId, (byScene.get(token.sceneId) ?? 0) + l.count);
-    }
-    hit = { all: { count, extra }, byScene };
-    if (!isWritable(tokens)) pathLists.set(tokens, hit);
+const listsInPaths = keptPer((tokens: RoomState["tokens"]): { all: Lists; byScene: Map<string, number> } => {
+  let count = 0;
+  let extra = 0;
+  const byScene = new Map<string, number>();
+  for (const token of Object.values(tokens)) {
+    const l = tokenLists(token);
+    if (l.count === 0) continue;
+    count += l.count;
+    extra += l.extra;
+    byScene.set(token.sceneId, (byScene.get(token.sceneId) ?? 0) + l.count);
   }
-  return hit;
-}
+  return { all: { count, extra }, byScene };
+});
 
 /** Every list of who saw the stored state holds: in paths, the fight's turn start and every saved step's. */
 function storedLists(state: RoomState): Lists {
@@ -1065,7 +1038,6 @@ function blackMarkMost(list: SightHolders): number {
  */
 const fogPast = new WeakMap<object, WeakMap<Scene, number>>();
 type FogEntry = readonly [string, RoomState["fogTiles"][string]];
-const fogByFloor = new WeakMap<object, ReadonlyMap<string, readonly FogEntry[]>>();
 
 function fogPastBounds(fogTiles: RoomState["fogTiles"], scene: Scene): number {
   let byScene = fogPast.get(fogTiles);
@@ -1088,19 +1060,18 @@ function fogPastBounds(fogTiles: RoomState["fogTiles"], scene: Scene): number {
 
 /** The fog's tiles on one floor with their keys, from the fog grouped by floor once per collection. */
 function fogTilesOn(fogTiles: RoomState["fogTiles"], sceneId: string): readonly FogEntry[] {
-  let grouped = isWritable(fogTiles) ? undefined : fogByFloor.get(fogTiles);
-  if (!grouped) {
-    const out = new Map<string, FogEntry[]>();
-    for (const [key, tile] of Object.entries(fogTiles)) {
-      const list = out.get(tile.sceneId);
-      if (list) list.push([key, tile]);
-      else out.set(tile.sceneId, [[key, tile]]);
-    }
-    if (!isWritable(fogTiles)) fogByFloor.set(fogTiles, out);
-    grouped = out;
-  }
-  return grouped.get(sceneId) ?? [];
+  return fogByFloor(fogTiles).get(sceneId) ?? [];
 }
+
+const fogByFloor = keptPer((fogTiles: RoomState["fogTiles"]) => {
+  const out = new Map<string, FogEntry[]>();
+  for (const [key, tile] of Object.entries(fogTiles)) {
+    const list = out.get(tile.sceneId);
+    if (list) list.push([key, tile]);
+    else out.set(tile.sceneId, [[key, tile]]);
+  }
+  return out;
+});
 
 // ---------------------------------------------------------------------------
 // Map discovery's reserves (docs/design/design-v1-map-discovery.md 5.5)
@@ -1164,24 +1135,15 @@ export function memoryReserves(state: RoomState, except?: ReadonlySet<string>): 
   return { whole, sharing };
 }
 
+/** Every chunk position of a scene at its widest (positionBytes), one past its east and south sides included, kept per scene object. */
+const positionsReserve = keptPer((scene: Scene): number => chunkPositions(scene).length * positionBytes(scene));
+
 /**
  * One chunk position of a player's copy at its widest beyond what the
  * DM's chunk holds there (5.5): a stub's header and its empty records, the
  * fields only a player's chunk carries at their longest, and `grid` on a
  * hex scene, with its key and comma.
  */
-const positionsKept = new WeakMap<Scene, number>();
-
-/** Every chunk position of a scene at its widest (positionBytes), one past its east and south sides included, kept per scene object. */
-function positionsReserve(scene: Scene): number {
-  let bytes = positionsKept.get(scene);
-  if (bytes === undefined) {
-    bytes = chunkPositions(scene).length * positionBytes(scene);
-    if (!isWritable(scene)) positionsKept.set(scene, bytes);
-  }
-  return bytes;
-}
-
 function positionBytes(scene: Scene): number {
   const most = 99;
   const stub: Record<string, unknown> = { sceneId: scene.id, cx: most, cy: most, rev: 0, cells: {}, edges: {}, walls: [], known: "x".repeat(KNOWN_CHARS), auto: "x".repeat(AUTO_CHARS), upDir: "x".repeat(UP_DIR_CHARS) };
@@ -1208,29 +1170,12 @@ function chunkWallExtra(scene: Scene, chunk: BuildChunk): number {
   return bytes;
 }
 
-const chunksByScene = new WeakMap<object, Map<string, BuildChunk[]>>();
-
-function sceneChunks(all: RoomState["buildChunks"], sceneId: string): readonly BuildChunk[] {
-  let grouped = isWritable(all) ? undefined : chunksByScene.get(all);
-  if (!grouped) {
-    grouped = new Map();
-    for (const chunk of Object.values(all)) {
-      if (!chunk) continue;
-      let list = grouped.get(chunk.sceneId);
-      if (!list) grouped.set(chunk.sceneId, (list = []));
-      list.push(chunk);
-    }
-    if (!isWritable(all)) chunksByScene.set(all, grouped);
-  }
-  return grouped.get(sceneId) ?? [];
-}
-
 function wallsExtra(state: RoomState, scene: Scene): number {
   let byScene = isWritable(state.buildChunks) ? undefined : sceneWallExtras.get(state.buildChunks);
   const hit = byScene?.get(scene);
   if (hit !== undefined) return hit;
   let bytes = 0;
-  for (const chunk of sceneChunks(state.buildChunks, scene.id)) bytes += chunkWallExtra(scene, chunk);
+  for (const chunk of chunksOnScene(state.buildChunks, scene.id)) bytes += chunkWallExtra(scene, chunk);
   if (!isWritable(state.buildChunks) && !isWritable(scene)) {
     if (!byScene) sceneWallExtras.set(state.buildChunks, (byScene = new WeakMap()));
     byScene.set(scene, bytes);
@@ -1322,22 +1267,17 @@ export function pitReserve(state: RoomState, sceneId: string): number {
   return chunks * (2 * k + 780) + PIT_TOKENS_RESERVE;
 }
 
-const pitsKept = new WeakMap<object, ReadonlyMap<string, number>>();
-
 /**
  * The chunks the pit traps on each floor touch, each floor with a pit
  * listed even where they touch none, in one pass over the traps and kept
  * per traps collection, which is replaced and never changed. So every
  * scene's pits cost one walk of the traps.
  */
-function pitChunksByFloor(traps: RoomState["traps"]): ReadonlyMap<string, number> {
-  const hit = pitsKept.get(traps);
-  if (hit) return hit;
+const pitChunksByFloor = keptPer((traps: RoomState["traps"]): ReadonlyMap<string, number> => {
   const out = new Map<string, number>();
   for (const trap of Object.values(traps)) if (trap.rig?.pit) out.set(trap.sceneId, (out.get(trap.sceneId) ?? 0) + pitChunks(trap).size);
-  if (!isWritable(traps)) pitsKept.set(traps, out);
   return out;
-}
+});
 
 /** Every reserve and trap measure the room's own bytes count: the traps, the pits, and the room's occurrences and logs. */
 function trapsMeasure(state: RoomState): number {
@@ -1714,23 +1654,20 @@ function commasOf(state: RoomState, sceneId: string): (count: number) => number 
  * collection object, which is replaced and never changed.
  */
 function linkBytesByFloor(state: RoomState): ReadonlyMap<string, number> {
-  const links = state.floorLinks;
-  if (links === undefined) return NO_LINKS;
-  let hit = linkSizes.get(links);
-  if (hit) return hit;
+  return state.floorLinks === undefined ? NO_LINKS : linkSizes(state.floorLinks);
+}
+
+const linkSizes = keptPer((links: NonNullable<RoomState["floorLinks"]>): ReadonlyMap<string, number> => {
   const counts = new Map<string, number>();
   const sizes = new Map<string, number>();
   for (const [key, end] of Object.entries(links)) {
     counts.set(end.sceneId, (counts.get(end.sceneId) ?? 0) + 1);
     sizes.set(end.sceneId, (sizes.get(end.sceneId) ?? 0) + fieldBytes(key) + valueBytes(end));
   }
-  hit = new Map([...counts].map(([sceneId, count]) => [sceneId, 1 + fieldBytes("floorLinks") + 2 + sizes.get(sceneId)! + count - 1]));
-  if (!isWritable(links)) linkSizes.set(links, hit);
-  return hit;
-}
+  return new Map([...counts].map(([sceneId, count]) => [sceneId, 1 + fieldBytes("floorLinks") + 2 + sizes.get(sceneId)! + count - 1]));
+});
 
 const NO_LINKS: ReadonlyMap<string, number> = new Map();
-const linkSizes = new WeakMap<object, ReadonlyMap<string, number>>();
 
 /** A per-player scene's party layer at its widest, or null on any other scene, whose layer counts as it is. */
 function widestPartyLayer(state: RoomState, sceneId: string): Widest | null {
@@ -3191,7 +3128,6 @@ export function linesHeld(state: RoomState, memberId: string, view: SeatView = s
 }
 
 /** A creature without its walk, kept per stored creature, which is replaced and never changed. */
-const walklessKept = new WeakMap<object, unknown>();
 
 /**
  * A creature as a player's exact part counts it: without its walk. The walk
@@ -3200,13 +3136,10 @@ const walklessKept = new WeakMap<object, unknown>();
  * read through a copy.
  */
 function walkless(token: unknown): unknown {
-  if (!isRecord(token) || token.path === undefined) return token;
-  const kept = walklessKept.get(token);
-  if (kept !== undefined) return kept;
-  const { path: _path, ...rest } = token;
-  if (!isWritable(token)) walklessKept.set(token, rest);
-  return rest;
+  return isRecord(token) && token.path !== undefined ? withoutPath(token) : token;
 }
+
+const withoutPath = keptPer(({ path: _path, ...rest }: Record<string, unknown>) => rest);
 
 /**
  * A stored token without the group and the number its copy does not hold.
@@ -3335,16 +3268,7 @@ function storedIn(state: RoomState, key: EntityKey): boolean {
   return readEntity(state, key) !== null;
 }
 
-const logIdsKept = new WeakMap<readonly LogEntry[], ReadonlySet<string>>();
-
-function logIds(log: readonly LogEntry[]): ReadonlySet<string> {
-  let ids = logIdsKept.get(log);
-  if (!ids) {
-    ids = new Set(log.map((line) => line.id));
-    if (!isWritable(log)) logIdsKept.set(log, ids);
-  }
-  return ids;
-}
+const logIds = keptPer((log: readonly LogEntry[]): ReadonlySet<string> => new Set(log.map((line) => line.id)));
 
 /** Where a state stores the thing a key names, a floor for a creature, an area, a drawing or a chunk, or undefined. */
 function storedOn(state: RoomState, key: EntityKey): string | undefined {

@@ -2,7 +2,7 @@ import { keys, type EntityKey } from "./keys.ts";
 import { takenBackLines } from "./logRings.ts";
 import type { LogEntry, RoomState } from "./model.ts";
 import { ownEntry } from "./records.ts";
-import { isWritable } from "./writable.ts";
+import { keptPer } from "./writable.ts";
 
 /**
  * Where a roll has landed (docs/design/design-v1-one-roll-once.md 1.3), one
@@ -77,11 +77,7 @@ const NO_LINES: RollLines = { dice: [], hits: [], damage: [] };
 type LogRolls = { rolls: ReadonlyMap<string, RollLines>; takenBack: ReadonlySet<string> };
 
 /** Each log's lines by the roll they belong to, and the hits taken back, kept per log, which is replaced and never changed once an op is done. */
-const kept = new WeakMap<readonly LogEntry[], LogRolls>();
-
-function rollsOf(log: readonly LogEntry[]): LogRolls {
-  const held = kept.get(log);
-  if (held) return held;
+const rollsOf = keptPer((log: readonly LogEntry[]): LogRolls => {
   const rolls = new Map<string, RollLines>();
   const add = (batch: string | undefined, kind: keyof RollLines, line: LogEntry): void => {
     if (batch === undefined) return;
@@ -96,10 +92,8 @@ function rollsOf(log: readonly LogEntry[]): LogRolls {
     add(data.batch, "dice", line);
     add(data.spent, "damage", line);
   }
-  const out = { rolls, takenBack: takenBackLines(log) };
-  if (!isWritable(log)) kept.set(log, out);
-  return out;
-}
+  return { rolls, takenBack: takenBackLines(log) };
+});
 
 /** A roll's lines of each kind, in the log's order. */
 export function linesOfRoll(log: readonly LogEntry[], batch: string): Readonly<RollLines> {

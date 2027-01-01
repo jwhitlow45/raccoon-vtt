@@ -77,7 +77,7 @@ import { clipsByHeldWalls, companionByCopy, dmCharacters, revealSeenAnywhere } f
 import type { Change } from "./protocol.ts";
 import { lengthAs, type FiredEffect, type MusicRun, type Playing, type Playlist, type Sound, type SoundId } from "./sound.ts";
 import type { Env } from "./reducer/tx.ts";
-import { isWritable } from "./writable.ts";
+import { isWritable, keptPer } from "./writable.ts";
 import { inSortedOrder } from "./sortedJson.ts";
 import { autoWallBetween, autoWallsOf, paintedAt } from "./rules/autoWalls.ts";
 import { visionRules, type PartySight } from "./ruleHooks.ts";
@@ -96,7 +96,7 @@ import { heldFloors, holdsRecordOn, onPlayersScene, playersSee, sameScene, unhid
 import { clipFootprint, seenFogBits, seesCreature, sightClipOf, sightRect } from "./rules/vision.ts";
 import { UNNAMED_ANCHOR } from "./rules/durations.ts";
 import type { SegmentIndex } from "./rules/segments.ts";
-import { deriveWalls, indexBuild, sceneWalls, type WallSet } from "./rules/walls.ts";
+import { chunksOnScene, deriveWalls, indexBuild, sceneWalls, type WallSet } from "./rules/walls.ts";
 import { ownEntry } from "./records.ts";
 import { copyEffectId } from "./copyIds.ts";
 import { anyPlayer, coveredToken, partyMarked, partysCharacter, partysToken, playersToken } from "./players.ts";
@@ -2423,40 +2423,13 @@ const memos = new WeakMap<object, Slots>();
 const MEMO_SLOTS = 50_000;
 
 /* Whether a chunk holds a stair, a mark or painted stairs: kept per chunk object, which is replaced and never changed, since every key asks it. */
-const stairChunks = new WeakMap<BuildChunk, boolean>();
-
-function hasStairs(chunk: BuildChunk): boolean {
-  let has = stairChunks.get(chunk);
-  if (has === undefined) {
-    has = marksOf(chunk) !== null || Object.values(chunk.cells).includes("stairs");
-    if (!isWritable(chunk)) stairChunks.set(chunk, has);
-  }
-  return has;
-}
+const hasStairs = keptPer((chunk: BuildChunk): boolean => marksOf(chunk) !== null || Object.values(chunk.cells).includes("stairs"));
 
 /* A chunk's stair marks (heights.ts chunkMarks), kept per chunk object the same way, since every fog class's copy of a position reads them. */
-const marksByChunk = new WeakMap<BuildChunk, string | null>();
-
-function marksOf(chunk: BuildChunk): string | null {
-  let marks = marksByChunk.get(chunk);
-  if (marks === undefined) {
-    marks = chunkMarks(chunk);
-    if (!isWritable(chunk)) marksByChunk.set(chunk, marks);
-  }
-  return marks;
-}
+const marksOf = keptPer((chunk: BuildChunk): string | null => chunkMarks(chunk));
 
 /** What a player's chunk reads of its scene: chunkFor, groundOf, the pieces' rounding and the stair map. Kept per scene object, which is replaced and never changed. */
-const fieldsOfScene = new WeakMap<Scene, string>();
-
-function sceneFields(scene: Scene): string {
-  let fields = fieldsOfScene.get(scene);
-  if (fields === undefined) {
-    fields = partsKey([scene.id, scene.bounds.w, scene.bounds.h, autoWallsOf(scene), scene.gridShape ?? null, scene.fogEnabled, scene.vision?.on === true]);
-    if (!isWritable(scene)) fieldsOfScene.set(scene, fields);
-  }
-  return fields;
-}
+const sceneFields = keptPer((scene: Scene): string => partsKey([scene.id, scene.bounds.w, scene.bounds.h, autoWallsOf(scene), scene.gridShape ?? null, scene.fogEnabled, scene.vision?.on === true]));
 
 /*
  * The ids of a finished collection's entries (idOf) at chunk or tile
@@ -2851,7 +2824,7 @@ function scenePieces(state: RoomState, scene: Scene, ground: Ground, positions: 
     return e;
   };
   const wanted = (cx: number, cy: number) => positions === null || positions.has(`${cx},${cy}`);
-  for (const chunk of positions === null ? sceneChunkList(state.buildChunks, sceneId) : chunksAt(state.buildChunks, sceneId, null, positions)) {
+  for (const chunk of positions === null ? chunksOnScene(state.buildChunks, sceneId) : chunksAt(state.buildChunks, sceneId, null, positions)) {
     if (!wanted(chunk.cx, chunk.cy)) continue;
     for (const wall of chunk.walls ?? []) element(chunk.cx, chunk.cy, wall.id).live = shownFreeWall(wall);
   }
@@ -2923,48 +2896,28 @@ function scenePieces(state: RoomState, scene: Scene, ground: Ground, positions: 
  * collections hold many hundred chunks, so they are grouped once per
  * collection, which is replaced and never changed.
  */
-const chunksByPosition = new WeakMap<object, Map<string, Map<string | null, Map<string, (BuildChunk | MemoryChunk)[]>>>>();
+const chunksByPosition = keptPer((all: Readonly<Record<string, BuildChunk | MemoryChunk>>) => {
+  const byScene = new Map<string, Map<string | null, Map<string, (BuildChunk | MemoryChunk)[]>>>();
+  for (const chunk of Object.values(all)) {
+    if (!chunk) continue;
+    let byLayer = byScene.get(chunk.sceneId);
+    if (!byLayer) byScene.set(chunk.sceneId, (byLayer = new Map()));
+    const member = "memberId" in chunk ? (chunk.memberId ?? null) : null;
+    let byPosition = byLayer.get(member);
+    if (!byPosition) byLayer.set(member, (byPosition = new Map()));
+    // Two numbers as text hold no comma of their own, so this names one position.
+    const key = `${chunk.cx},${chunk.cy}`;
+    let list = byPosition.get(key);
+    if (!list) byPosition.set(key, (list = []));
+    list.push(chunk);
+  }
+  return byScene;
+});
 
 function chunksAt<T extends BuildChunk | MemoryChunk>(all: Readonly<Record<string, T>>, sceneId: string, layer: FogClass, positions: ReadonlySet<string>): readonly T[] {
-  let byScene = isWritable(all) ? undefined : chunksByPosition.get(all);
-  if (!byScene) {
-    byScene = new Map();
-    for (const chunk of Object.values(all)) {
-      if (!chunk) continue;
-      let byLayer = byScene.get(chunk.sceneId);
-      if (!byLayer) byScene.set(chunk.sceneId, (byLayer = new Map()));
-      const member = "memberId" in chunk ? (chunk.memberId ?? null) : null;
-      let byPosition = byLayer.get(member);
-      if (!byPosition) byLayer.set(member, (byPosition = new Map()));
-      // Two numbers as text hold no comma of their own, so this names one position.
-      const key = `${chunk.cx},${chunk.cy}`;
-      let list = byPosition.get(key);
-      if (!list) byPosition.set(key, (list = []));
-      list.push(chunk);
-    }
-    if (!isWritable(all)) chunksByPosition.set(all, byScene);
-  }
-  const byPosition = byScene.get(sceneId)?.get(layer);
+  const byPosition = chunksByPosition(all).get(sceneId)?.get(layer);
   if (!byPosition) return [];
   return [...positions].flatMap((key) => (byPosition.get(key) ?? []) as T[]);
-}
-
-/** A scene's stored chunks, grouped once per chunk collection, which is replaced and never changed. */
-const chunkLists = new WeakMap<object, Map<string, BuildChunk[]>>();
-
-function sceneChunkList(all: Readonly<Record<string, BuildChunk>>, sceneId: string): readonly BuildChunk[] {
-  let lists = isWritable(all) ? undefined : chunkLists.get(all);
-  if (!lists) {
-    lists = new Map();
-    for (const chunk of Object.values(all)) {
-      if (!chunk) continue;
-      let list = lists.get(chunk.sceneId);
-      if (!list) lists.set(chunk.sceneId, (list = []));
-      list.push(chunk);
-    }
-    if (!isWritable(all)) chunkLists.set(all, lists);
-  }
-  return lists.get(sceneId) ?? [];
 }
 
 /**
@@ -3218,27 +3171,20 @@ function groundCtx(ctx: Ctx, sceneId: string): Ground | null {
  * chunk of its layer only (shared/reducer/memory.ts).
  */
 type ById = Map<string, Label | Stamp | null>;
-const rememberedIndex = new WeakMap<object, Map<string, ById>>();
-
-function rememberedIn(all: Record<string, MemoryChunk> | undefined, at: string): ById | undefined {
-  if (!all) return undefined;
-  let index = isWritable(all) ? undefined : rememberedIndex.get(all);
-  if (!index) {
-    index = new Map();
-    for (const chunk of Object.values(all)) {
-      for (const field of ["labels", "stamps"] as const) {
-        const record = chunk[field];
-        if (!record) continue;
-        const where = partsKey([chunk.sceneId, chunk.memberId ?? null, field]);
-        let byId = index.get(where);
-        if (!byId) index.set(where, (byId = new Map()));
-        for (const [id, value] of Object.entries(record)) byId.set(id, value);
-      }
+const rememberedIndex = keptPer((all: Record<string, MemoryChunk>) => {
+  const index = new Map<string, ById>();
+  for (const chunk of Object.values(all)) {
+    for (const field of ["labels", "stamps"] as const) {
+      const record = chunk[field];
+      if (!record) continue;
+      const where = partsKey([chunk.sceneId, chunk.memberId ?? null, field]);
+      let byId = index.get(where);
+      if (!byId) index.set(where, (byId = new Map()));
+      for (const [id, value] of Object.entries(record)) byId.set(id, value);
     }
-    if (!isWritable(all)) rememberedIndex.set(all, index);
   }
-  return index.get(at);
-}
+  return index;
+});
 
 /**
  * Whether any layer's memory on a scene, the party's or a holder's, names
@@ -3247,29 +3193,21 @@ function rememberedIn(all: Record<string, MemoryChunk> | undefined, at: string):
  * where none does (server/rooms/fanout.ts, MD2-O-1).
  */
 export function namedByMemory(state: RoomState, sceneId: string, field: "labels" | "stamps", id: string): boolean {
-  return [state.memory, state.memoryBy].some((all) => namesIn(all).has(partsKey([sceneId, field, id])));
+  return [state.memory, state.memoryBy].some((all) => all !== undefined && namesIn(all).has(partsKey([sceneId, field, id])));
 }
 
-const memoryNames = new WeakMap<object, Set<string>>();
-
-function namesIn(all: Record<string, MemoryChunk> | undefined): ReadonlySet<string> {
-  if (!all) return NO_NAMES;
-  let names = isWritable(all) ? undefined : memoryNames.get(all);
-  if (!names) {
-    names = new Set();
-    for (const chunk of Object.values(all)) {
-      for (const field of ["labels", "stamps"] as const) for (const id of Object.keys(chunk[field] ?? {})) names.add(partsKey([chunk.sceneId, field, id]));
-    }
-    if (!isWritable(all)) memoryNames.set(all, names);
+const namesIn = keptPer((all: Record<string, MemoryChunk>): ReadonlySet<string> => {
+  const names = new Set<string>();
+  for (const chunk of Object.values(all)) {
+    for (const field of ["labels", "stamps"] as const) for (const id of Object.keys(chunk[field] ?? {})) names.add(partsKey([chunk.sceneId, field, id]));
   }
   return names;
-}
-
-const NO_NAMES: ReadonlySet<string> = new Set();
+});
 
 /** What one layer remembers of a label or stamp by id: the value, null for one that was absent then, undefined for no entry. */
 function rememberedById(state: RoomState, sceneId: string, layer: FogClass, field: "labels" | "stamps", id: string): Label | Stamp | null | undefined {
-  const byId = rememberedIn(layer === null ? state.memory : state.memoryBy, partsKey([sceneId, layer, field]));
+  const all = layer === null ? state.memory : state.memoryBy;
+  const byId = all && rememberedIndex(all).get(partsKey([sceneId, layer, field]));
   return byId?.get(id);
 }
 
@@ -3595,12 +3533,10 @@ function awayNamesCtx(ctx: Ctx, ids: readonly string[]): AwayNames | undefined {
  * so a token write finds the cards to project again in one lookup. A trap
  * with none waiting names no one, so a token write never projects it.
  */
-const trapsNaming = new WeakMap<object, ReadonlyMap<string, readonly EntityKey[]>>();
-const fallsNaming = new WeakMap<object, ReadonlyMap<string, readonly EntityKey[]>>();
+const trapsNaming = keptPer((traps: RoomState["traps"]) => namingIndex(traps, (trap) => (trap.rig?.due ?? []).flatMap((d) => [...d.by, ...d.hits]), keys.trap));
+const fallsNaming = keptPer((falls: Readonly<Record<string, Fall>>) => namingIndex(falls, (card) => [card.tokenId, ...(card.riders ?? [])], keys.fall));
 
-function namingIndex<T>(memo: WeakMap<object, ReadonlyMap<string, readonly EntityKey[]>>, map: Readonly<Record<string, T>>, named: (value: T) => readonly string[], key: (id: string) => EntityKey): ReadonlyMap<string, readonly EntityKey[]> {
-  let index = memo.get(map);
-  if (index) return index;
+function namingIndex<T>(map: Readonly<Record<string, T>>, named: (value: T) => readonly string[], key: (id: string) => EntityKey): ReadonlyMap<string, readonly EntityKey[]> {
   const out = new Map<string, EntityKey[]>();
   for (const [id, value] of Object.entries(map)) {
     for (const tokenId of new Set(named(value))) {
@@ -3609,14 +3545,13 @@ function namingIndex<T>(memo: WeakMap<object, ReadonlyMap<string, readonly Entit
       else out.set(tokenId, [key(id)]);
     }
   }
-  if (!isWritable(map)) memo.set(map, out);
   return out;
 }
 
 /** The DM's trap and fall cards that name the token, which carry its name while it is away. */
 function cardsNaming(state: RoomState, tokenId: string): readonly EntityKey[] {
-  const traps = namingIndex(trapsNaming, state.traps ?? {}, (trap: Trap) => (trap.rig?.due ?? []).flatMap((d) => [...d.by, ...d.hits]), keys.trap).get(tokenId) ?? [];
-  const falls = state.falls ? (namingIndex(fallsNaming, state.falls, (card: Fall) => [card.tokenId, ...(card.riders ?? [])], keys.fall).get(tokenId) ?? []) : [];
+  const traps = trapsNaming(state.traps ?? {}).get(tokenId) ?? [];
+  const falls = state.falls ? (fallsNaming(state.falls).get(tokenId) ?? []) : [];
   return falls.length === 0 ? traps : traps.length === 0 ? falls : [...traps, ...falls];
 }
 
@@ -4527,16 +4462,12 @@ function playedBy(ctx: Ctx, characterId: string): readonly Token[] {
   return ctx.played.get(characterId) ?? [];
 }
 
-const playedKept = new WeakMap<object, ReadonlyMap<string, readonly Token[]>>();
-
 /**
  * The tokens that play each character, by its id. Kept per tokens
  * collection, which is replaced and never changed (writable.ts), since a
  * batch projects each character for every device in the room.
  */
-function playedOf(tokens: RoomState["tokens"]): ReadonlyMap<string, readonly Token[]> {
-  const kept = playedKept.get(tokens);
-  if (kept) return kept;
+const playedOf = keptPer((tokens: RoomState["tokens"]): ReadonlyMap<string, readonly Token[]> => {
   const played = new Map<string, Token[]>();
   for (const token of Object.values(tokens)) {
     // A stored op of version 40 or lower that names a member of Object.prototype as a token writes a record with no actor. A room's load drops
@@ -4547,9 +4478,8 @@ function playedOf(tokens: RoomState["tokens"]): ReadonlyMap<string, readonly Tok
     else played.set(token.actor.ref, [token]);
   }
   for (const list of played.values()) list.sort(compareById);
-  if (!isWritable(tokens)) playedKept.set(tokens, played);
   return played;
-}
+});
 
 /**
  * A player's view of an HP line's source (docs/design/design-v1-damage-source.md
@@ -6096,16 +6026,7 @@ function countsTurns(actor: Actor): boolean {
 }
 
 /** The characters that bear an effect that counts turns, kept per collection object as the token lists are. */
-const countingCharacters = new WeakMap<object, Character[]>();
-
-function countingOf(state: RoomState): Character[] {
-  let counting = countingCharacters.get(state.characters);
-  if (!counting) {
-    counting = Object.values(state.characters).filter((c) => countsTurns(c.actor));
-    if (!isWritable(state.characters)) countingCharacters.set(state.characters, counting);
-  }
-  return counting;
-}
+const countingCharacters = keptPer((characters: RoomState["characters"]) => Object.values(characters).filter((c) => countsTurns(c.actor)));
 
 /** A batch's state after has its token lists and every reach worked out in its own fan-out (TokenLists). */
 export function keepTokenLists(state: RoomState): void {
@@ -6120,7 +6041,7 @@ export function keepTokenLists(state: RoomState): void {
  */
 function countDependents(state: RoomState, touched: readonly EntityKey[], tokenIds: ReadonlySet<string>, characterIds: ReadonlySet<string>, tokens: TokenLists, add: (key: EntityKey) => void): void {
   const fight = touched.includes(keys.encounter);
-  const counting = countingOf(state);
+  const counting = countingCharacters(state.characters);
   if ((!fight && tokenIds.size === 0 && characterIds.size === 0) || (tokens.counting.length === 0 && counting.length === 0)) return;
   const again = (id: string | undefined, of: ReadonlySet<string>) => id !== undefined && of.has(id);
   const rows = new Set((state.encounter?.entries ?? []).filter((e) => fight || again(e.tokenId, tokenIds) || again(e.characterId, characterIds)).map((e) => e.id));
@@ -6675,7 +6596,7 @@ function hasMemory(state: RoomState, sceneId: string): boolean {
 /** The chunk keys of a scene whose chunk holds a stair: a mark or painted stairs. */
 function stairChunkKeys(state: RoomState, sceneId: string): EntityKey[] {
   const out: EntityKey[] = [];
-  for (const chunk of sceneChunkList(state.buildChunks, sceneId)) {
+  for (const chunk of chunksOnScene(state.buildChunks, sceneId)) {
     if (hasStairs(chunk)) out.push(keys.chunk(sceneId, chunk.cx, chunk.cy));
   }
   return out;

@@ -1,6 +1,6 @@
 import { LIMITS } from "../limits.ts";
 import type { AttachKind, Scene, Token } from "../model.ts";
-import { isWritable } from "../writable.ts";
+import { keptPer } from "../writable.ts";
 import { boxDistanceFt, tokenCellBox, type DistanceSettings } from "./distance.ts";
 import { footprintRect, footprintSize, hexAnchor, isSqueezed, occupiedHexes, placedOnHex, sizeCategory, snapStep, storedCenter, type FootprintToken, type PlacedToken, type SizeCategory } from "./footprint.ts";
 import type { Point, Rect } from "./geom.ts";
@@ -637,17 +637,13 @@ function* ringSpots(center: Point, ring: number, step: number): Generator<Point>
 type Linked = Pick<Token, "id" | "sceneId" | "attached">;
 type Tokens = Readonly<Record<string, Linked | undefined>>;
 
-const indexes = new WeakMap<object, Map<string, string[]>>();
-
 /**
  * What each holder carries directly, in token id order, from one pass over
  * the tokens: a link counts only between two tokens on one scene. Kept per
  * tokens record once no transaction can write into it (shared/writable.ts),
  * so a device's draw order, group line and drag share one index.
  */
-export function carriedIndex(tokens: Tokens): ReadonlyMap<string, readonly string[]> {
-  const cached = indexes.get(tokens);
-  if (cached) return cached;
+export const carriedIndex = keptPer((tokens: Tokens): ReadonlyMap<string, readonly string[]> => {
   const out = new Map<string, string[]>();
   for (const id of Object.keys(tokens).sort()) {
     const t = ownEntry(tokens, id);
@@ -659,9 +655,8 @@ export function carriedIndex(tokens: Tokens): ReadonlyMap<string, readonly strin
     if (!list) out.set(to, (list = []));
     list.push(t.id);
   }
-  if (!isWritable(tokens)) indexes.set(tokens, out);
   return out;
-}
+});
 
 /** The holder a token is attached to, when it stands on the same scene. */
 export function holderOf(tokens: Tokens, token: Linked): Linked | undefined {

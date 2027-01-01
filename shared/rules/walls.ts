@@ -5,7 +5,7 @@ import type { Bounds, Point } from "./geom.ts";
 import type { DoorRef } from "../protocol.ts";
 import { chunkHeights, chunkMarks, COMPASS, facingOf, oppositeFacing, stairDirections, stepper, type Facing } from "./heights.ts";
 import { sweptTouches } from "./movement.ts";
-import { isWritable } from "../writable.ts";
+import { keptPer } from "../writable.ts";
 import { cornerAt, hexAt, hexCenter, hexCorners, hexInScene, hexKey, hexNeighbors, type Hex, type HexGrid } from "./hex.ts";
 import { gridOfShape, isHex, SQUARES, type Grid } from "./grid.ts";
 import {
@@ -1500,25 +1500,24 @@ const SCENES_KEPT = 64;
 const SETS_PER_SCENE = 2;
 let serial = 0;
 
-/** Every scene's chunks, grouped once per chunk collection and sorted by position. */
-const chunkLists = new WeakMap<object, Map<string, BuildChunk[]>>();
 const NO_CHUNKS: readonly BuildChunk[] = Object.freeze([]);
 
-function chunksOf(all: Readonly<Record<string, BuildChunk>>, sceneId: SceneId): readonly BuildChunk[] {
-  let lists = chunkLists.get(all);
-  if (!lists) {
-    lists = new Map();
-    for (const chunk of Object.values(all)) {
-      if (!chunk) continue;
-      let list = lists.get(chunk.sceneId);
-      if (!list) lists.set(chunk.sceneId, (list = []));
-      list.push(chunk);
-    }
-    for (const list of lists.values()) list.sort(byPosition);
-    // An op still writing into the collection (writable.ts) would change it under the lists.
-    if (!isWritable(all)) chunkLists.set(all, lists);
+/** Every scene's chunks by position, grouped once per chunk collection. */
+const chunksByScene = keptPer((all: Readonly<Record<string, BuildChunk>>) => {
+  const lists = new Map<string, BuildChunk[]>();
+  for (const chunk of Object.values(all)) {
+    if (!chunk) continue;
+    let list = lists.get(chunk.sceneId);
+    if (!list) lists.set(chunk.sceneId, (list = []));
+    list.push(chunk);
   }
-  return lists.get(sceneId) ?? NO_CHUNKS;
+  for (const list of lists.values()) list.sort(byPosition);
+  return lists;
+});
+
+/** A scene's chunks, sorted by position. */
+export function chunksOnScene(all: Readonly<Record<string, BuildChunk>>, sceneId: SceneId): readonly BuildChunk[] {
+  return chunksByScene(all).get(sceneId) ?? NO_CHUNKS;
 }
 
 function sameItems(a: readonly BuildChunk[], b: readonly BuildChunk[]): boolean {
@@ -1530,7 +1529,7 @@ function sameItems(a: readonly BuildChunk[], b: readonly BuildChunk[]): boolean 
 
 /** The derived walls of a scene, from the state's chunk collection. */
 export function sceneWalls(scene: Pick<Scene, "id" | "autoWalls" | "bounds" | "gridShape">, buildChunks: Readonly<Record<string, BuildChunk>>): WallSet {
-  const chunks = chunksOf(buildChunks, scene.id);
+  const chunks = chunksOnScene(buildChunks, scene.id);
   const rule = autoWallsOf(scene);
   const grid = gridOfShape(scene.gridShape);
   const { w, h } = scene.bounds;
@@ -1562,7 +1561,7 @@ export function sceneWalls(scene: Pick<Scene, "id" | "autoWalls" | "bounds" | "g
 export function splitCheck(state: Pick<RoomState, "scenes" | "buildChunks">, sceneId: SceneId): LimitCheck {
   const scene = ownEntry(state.scenes, sceneId);
   if (!scene) return { ok: true };
-  const chunks = chunksOf(state.buildChunks, sceneId);
+  const chunks = chunksOnScene(state.buildChunks, sceneId);
   if (!chunks.some((c) => Array.isArray(c.walls) && c.walls.length > 0)) return { ok: true };
   const over = sceneWalls(scene, state.buildChunks).count.over;
   return over ? { ok: false, code: "quota", message: splitRefusal(over) } : { ok: true };
