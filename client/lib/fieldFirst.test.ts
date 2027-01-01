@@ -67,7 +67,7 @@ async function drawn(change: Partial<RoomState>, what: () => ReturnType<typeof c
       for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click"]) {
         // It has changed by the time the page hears of the click.
         if (radio && type === "click") radio.checked = true;
-        on.dispatchEvent(new PageEvent(type, { detail: 1, button: 0, timeStamp: (now += 1_000) }));
+        on.dispatchEvent(new PageEvent(type, { detail: 1, button: 0, isPrimary: true, clientX: 10, clientY: 10, timeStamp: (now += 1_000) }));
       }
       await settled();
     },
@@ -191,7 +191,7 @@ describe("the field being typed in", () => {
   test("keeps it as its words are selected by a drag that ends beside it", async () => {
     const r = await form(true);
     const field = await r.type("Uses", "3");
-    field.dispatchEvent(new PageEvent("pointerdown", { button: 0 }));
+    field.dispatchEvent(new PageEvent("pointerdown", { button: 0, isPrimary: true, clientX: 10, clientY: 10 }));
     const box = field.closest("form")!;
     for (const type of ["mouseup", "click"]) box.dispatchEvent(new PageEvent(type, { detail: 1, button: 0 }));
     assert.ok(document.activeElement === (field as unknown));
@@ -199,13 +199,37 @@ describe("the field being typed in", () => {
     assert.deepEqual(r.got, [3], "and the next press leaves it again");
   });
 
+  test("keeps it through a press that is no tap, and through a tap on no control", async () => {
+    const finger = { button: 0, isPrimary: true, clientX: 10, clientY: 10 };
+    for (const [what, on, ...events] of [
+      ["the middle button, which moves the map", "Arm", ["pointerdown", { ...finger, button: 1 }]],
+      ["a drag", "Arm", ["pointerdown", finger], ["pointermove", { ...finger, clientX: 30 }]],
+      ["a press held for its menu", "Arm", ["pointerdown", finger], ["contextmenu", finger]],
+      ["a second finger", "Arm", ["pointerdown", finger], ["pointerdown", { ...finger, isPrimary: false }]],
+      ["a press that was cancelled", "Arm", ["pointerdown", finger], ["pointercancel", finger]],
+      ["the map", null, ["pointerdown", finger]],
+    ] as [string, string | null, ...[string, Record<string, unknown>][]][]) {
+      const r = await form(true);
+      const field = await r.type("Uses", "3");
+      const target = on ? field.closest("form")!.querySelectorAll("button").find((b) => b.textContent === on)! : field.closest("form")!;
+      for (const [type, init] of events) target.dispatchEvent(new PageEvent(type, init));
+      target.dispatchEvent(new PageEvent("mouseup", { button: 0 }));
+      if (!on) target.dispatchEvent(new PageEvent("click", { detail: 1 }));
+      assert.ok(document.activeElement === (field as unknown), what);
+      assert.deepEqual(r.got, [], what);
+      await r.touch("Arm");
+      assert.deepEqual(r.got, [3], `${what}, and the next tap leaves it`);
+      leave();
+    }
+  });
+
   test("keeps it where the press itself opened it, as a pin put on the map does", async () => {
     const r = await form(true);
     const field = await r.type("Uses", "3");
     field.blur();
-    const box = field.closest("form")!;
-    box.addEventListener("pointerup", () => field.focus());
-    for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click"]) box.dispatchEvent(new PageEvent(type, { detail: 1, button: 0 }));
+    const button = field.closest("form")!.querySelectorAll("button")[0]!;
+    button.addEventListener("pointerup", () => field.focus());
+    await r.touch("Arm");
     assert.ok(document.activeElement === (field as unknown));
   });
 
