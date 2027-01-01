@@ -351,7 +351,7 @@ async function play(seed: number): Promise<void> {
         if (sent.some((op) => op.landed!.length > 0)) count("entry went ahead");
         entry.words = null;
         entry.out = device.press("entry", entry.batch, to, from);
-        assert.equal(entry.state.text, was.text, `${at}: the number stays until the answers`);
+        assert.equal(entry.state.text, "", `${at}: the field is empty from the press on`);
       } else {
         const named = holders.filter((h) => device.stands(entry.batch!, h, entry.words) !== "going");
         entry.words = named.length > 0 ? device.told(entry.batch, named, entry.words) : null;

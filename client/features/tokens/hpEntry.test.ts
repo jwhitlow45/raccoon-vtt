@@ -396,7 +396,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
       t.entry(1).fill();
       t.entry(0).apply();
       assert.ok(t.busy("Thistle") && t.waiting());
-      assert.equal(t.entry(0).value(), "7", "the number stays until the answer");
+      assert.equal(t.entry(0).value(), "", "the field is free for the next amount");
       t.entry(1).apply();
       assert.equal(t.entry(1).said(), "Already applying to Thistle.");
       assert.deepEqual([t.sent.length, t.entry(1).value()], [1, "7"], "nothing went");
@@ -439,17 +439,17 @@ describe("an amount a roll filled in lands on a creature once", () => {
     const t = mount([T]);
     t.entry().fill();
     t.entry().apply();
-    t.entry().type("3");
+    t.entry().type(`${t.entry().value()}3`);
     t.elsewhere("Thistle");
     t.crossed(0);
-    assert.deepEqual([t.entry().value(), t.entry().said(), t.toasts], ["3", "", ["Already applied to Thistle."]]);
+    assert.deepEqual([t.entry().value(), t.entry().said(), t.toasts], ["3", "", ["Already applied to Thistle."]], "the key is the next amount, and not the end of the last one");
     const gone = mount([T]);
     gone.entry().fill();
     gone.entry().apply();
     gone.show([{ ids: ["Morgan"], place: "panel" }]);
     gone.refused(0);
     assert.deepEqual(gone.toasts, ["Not saved. No."], "a refusal's own words, as any other change's");
-    // A panel's entry stays as its group changes, and the number with it.
+    // A panel's entry stays as its group changes, and the number was for the group it was pressed for.
     const group = mount([{ ids: ["Thistle"], place: "panel" }]);
     group.entry().fill();
     group.entry().apply();
@@ -457,23 +457,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     group.show([{ ids: ["Morgan"], place: "panel" }]);
     assert.ok(!group.waiting(), "the press was for other creatures");
     group.crossed(0);
-    assert.deepEqual([group.entry().value(), group.entry().said(), group.toasts], ["7", "", ["Already applied to Thistle."]]);
-  });
-
-  test("while a press waits, Crit neither comes nor goes with the hit this page only expects, so nothing moves under a tap", () => {
-    const t = mount([T]);
-    const crit = () => t.entry().form.all().some((n) => n.type === "button" && n.props["aria-label"] === "Critical Hit (two failed Death Saves)");
-    const dying = () => {
-      t.page.settled(() => t.store.setState((s) => ({ view: { ...s.view, tokens: { ...s.view.tokens, Thistle: { ...s.view.tokens.Thistle!, actor: { inline: actor({ hp: { cur: 0, max: 7, temp: 0 }, life: "dying" }) } } } } })));
-      t.open();
-    };
-    t.entry().fill();
-    t.entry().apply();
-    dying();
-    assert.ok(!crit());
-    t.taken(0);
-    dying();
-    assert.ok(crit(), "once the answer is in, the next hit can be one");
+    assert.deepEqual([group.entry().value(), group.entry().said(), group.toasts], ["", "", ["Already applied to Thistle."]]);
   });
 
   test("after the answer the words say it landed, and the Apply again double-tapped sends one", () => {
@@ -550,7 +534,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
       assert.deepEqual([t.entry().said(), t.entry().value()], ["", "7"]);
       t.entry().apply();
       assert.deepEqual(t.targets().slice(2), ["Bree"]);
-      assert.deepEqual([t.entry().said(), t.entry().value()], ["", "7"]);
+      assert.deepEqual([t.entry().said(), t.entry().value()], ["", ""]);
       t.taken(2);
       assert.deepEqual([t.entry().said(), t.entry().value()], ["Already applied to Thistle and Morgan. Sent to the others only.", ""]);
       assert.ok(t.checked("Bree"));
@@ -585,7 +569,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     assert.deepEqual(t.targets().slice(1), ["Morgan", "Bree"]);
     assert.ok(t.sent[1]!.group !== undefined && t.sent[1]!.group === t.sent[2]!.group, "one undo takes both back");
     t.taken(1);
-    assert.equal(t.entry().value(), "7");
+    assert.equal(t.entry().said(), "", "one answer is still out");
     t.taken(2);
     assert.deepEqual([t.entry().value(), t.entry().said()], ["", "Already applied to Thistle. Sent to the others only."]);
     t.entry().type("3");
@@ -658,7 +642,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.taken(0);
     t.old(1);
     assert.deepEqual(t.toasts, ["That roll is too old to check, so nothing changed for Morgan. Type the amount to apply it."]);
-    assert.equal(t.entry().said(), "", "the entry of another creature says nothing of it");
+    assert.deepEqual([t.entry().value(), t.entry().said()], ["", ""], "the entry of another creature holds no number of it and says nothing");
   });
 
   test("a healing roll in two entries lands once", () => {

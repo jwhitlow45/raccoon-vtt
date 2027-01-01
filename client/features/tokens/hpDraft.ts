@@ -31,13 +31,13 @@ export type HpDraft = { mode: HpMode; text: string; crit: boolean; typed?: strin
  * with: the press sent to the others, or changed nobody (groupHp.ts
  * unchangedWords), and the entry is clear, or the roll is still on its way.
  * `waits` is the last press while its answers are not in, for the creatures
- * the entry then held, until the entry moves on from it. A rolled amount
- * `holds` its number until they are, and Apply is busy. It keeps whether one
- * of the creatures was at 0 HP, so that Crit neither comes nor goes with a
- * hit this page only expects.
+ * the entry then held, until the entry moves on from it. Apply is busy until
+ * then where it was of a rolled amount, which the room can refuse over a hit:
+ * `held` is the entry as it was pressed, which comes back where nobody took
+ * the amount.
  */
 export type HpEntryState = HpDraft & { pickedFor: readonly string[]; error: string | null; told: { words: string; at: number; key: string; covers: Told | null } | null; waits: EntryPress | null };
-export type EntryPress = { key: string; holds: { atZero: boolean } | null };
+export type EntryPress = { key: string; held: HpEntryState | null };
 
 /** What an entry starts from, and what it leaves behind a blackout or an alert. A draft that doesn't say whom its way was picked for keeps it for its number alone. */
 export type HpStart = HpDraft & { pickedFor?: readonly string[] };
@@ -47,11 +47,11 @@ export type HpStart = HpDraft & { pickedFor?: readonly string[] };
  * (HpSection.tsx) and the random test (dice/apply.random.test.ts) run the
  * same code. An amount a roll filled in stays linked to that roll until it
  * is edited, and only a linked amount that goes the roll's own way is
- * checked against what the roll already did. Its number stays until the
- * answers are in, so a press the room refuses loses nothing. The words of the
- * last press go at every step but a tick of Crit, and a press still waiting
- * is then no longer this entry's: whom it left out is said in a toast
- * (HpSection.tsx), and that it changed nobody is not said.
+ * checked against what the roll already did. Apply empties the field, so the
+ * next amount is never typed onto the last one. The words of the last press
+ * go at every step but a tick of Crit, and a press still waiting is then no
+ * longer this entry's: whom it left out is said in a toast (HpSection.tsx),
+ * and that it changed nobody is not said.
  */
 const QUIET = { error: null, told: null, waits: null } satisfies Partial<HpEntryState>;
 const CLEAR: HpEntryState = { mode: "damage", pickedFor: [], text: "", crit: false, ...QUIET };
@@ -166,16 +166,16 @@ function toldBy(ask: Ask | null, unchanged: string | null, at: number, key: stri
 /**
  * A press on Apply, or Enter in the field. It sends a typed amount as it
  * stands, and is done with it at once. One a roll filled in goes only to
- * creatures that roll is free to land on, and keeps its number until their
- * answers are in (answerEntry). Where there are none the entry keeps
- * everything and says so, and the next press is a go-ahead for exactly what
- * those words told. A press just after such words is the press that asked
- * for them, and one before the answers are in does nothing, so a held Enter
- * never puts "Type a number." over them. A rolled amount sent as something
- * else, such as rolled damage healed, is a number like any other, and so is
- * one whose roll the words called too old to check. `applied` says the entry
- * is done with what was typed, and the pick is back on damage, healing too:
- * a way left standing would turn the next hit into healing. A press that
+ * creatures that roll is free to land on, and comes back where none of them
+ * takes it (answerEntry). Where there are none the entry keeps everything and
+ * says so, and the next press is a go-ahead for exactly what those words
+ * told. A press just after such words is the press that asked for them, and
+ * one before the answers are in does nothing, so a held Enter never puts
+ * "Type a number." over them. A rolled amount sent as something else, such as
+ * rolled damage healed, is a number like any other, and so is one whose roll
+ * the words called too old to check. `applied` says the entry let go of what
+ * was typed, and the pick is back on damage, healing too: a way left standing
+ * would turn the next hit into healing. A press that
  * queued nothing, as under "view as a player", is not done: the entry keeps
  * everything, any go-ahead included. One that left everyone as they were
  * says so beside those words, once the room has taken it for all of them.
@@ -188,31 +188,31 @@ export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryS
   const parsed = parseHpInput(entry.text, way, chip ?? null);
   const refused = entryRefusal(by.access, { kind: way }, hpReach(by.targets).length) ?? (parsed.ok ? null : parsed.error);
   if (!parsed.ok || refused !== null) return { state: { ...entry, ...QUIET, error: refused }, applied: false };
-  const atZero = by.targets.some((t) => t.atZero);
-  const crit = critSent({ crit: entry.crit, atZero, mode: way, preview: parsed });
+  const crit = critSent({ crit: entry.crit, atZero: by.targets.some((t) => t.atZero), mode: way, preview: parsed });
   const unsent = { state: { ...entry, error: null }, applied: false };
   const old = entry.told?.covers?.old;
   if (!chip || old) {
-    const press: EntryPress = { key: by.key, holds: null };
+    const press: EntryPress = { key: by.key, held: null };
     const done = (heard: EntryHeard) => by.heard(press, heard);
     const sent = chip && old ? sendOldEntry(by.env, by.targets, parsed.change, crit, chip, old, done) : sendTypedEntry(by.env, by.targets, parsed.change, crit, done);
     return sent ? { state: { ...CLEAR, waits: press }, applied: true } : unsent;
   }
-  const press: EntryPress = { key: by.key, holds: { atZero } };
+  const press: EntryPress = { key: by.key, held: { ...entry, ...QUIET } };
   const sent = sendFilledEntry(by.env, by.targets, parsed.change, crit, chip, entry.told?.covers ?? null, (heard) => by.heard(press, heard));
   if (sent === "unsent") return unsent;
-  return { state: { ...entry, ...QUIET, ...(sent === "sent" ? { waits: press } : { told: toldBy(sent, null, by.at, by.key) }) }, applied: false };
+  if (sent === "sent") return { state: { ...CLEAR, waits: press }, applied: true };
+  return { state: { ...entry, ...QUIET, told: toldBy(sent, null, by.at, by.key) }, applied: false };
 }
 
 /**
  * The entry once the answers of its press are in, with what they leave to
- * say: whom it left out, and that it changed nobody. A rolled amount goes
- * where any creature took it, and else stays. An entry that moved on
- * meanwhile, as by a number typed or a later press, stays as it is.
+ * say: whom it left out, and that it changed nobody. A rolled amount that
+ * nobody took is in the field again. An entry that moved on meanwhile, as by
+ * a number typed or a later press, stays as it is.
  */
 export function answerEntry(now: HpEntryState, press: EntryPress, { taken, ask, unchanged }: EntryHeard, at: number): HpEntryState {
   if (now.waits !== press) return now;
-  return { ...(taken && press.holds ? CLEAR : now), waits: null, told: toldBy(ask, unchanged, at, press.key) };
+  return { ...(taken ? now : (press.held ?? now)), waits: null, told: toldBy(ask, unchanged, at, press.key) };
 }
 
 /**

@@ -2578,7 +2578,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     assert.deepEqual([await chipNames(card), await card.locator("p").count()], [names, 0], "Undo moved a chip, or left words that the roll is on Bree");
   });
 
-  test("once-1. one roll lands on Bree once, whichever control sends it: two HP entries filled from it, with the first answer held and then in, and a chip with an entry already filled. The first keeps its number, busy, until the answer. The later one sends nothing and says so, a double tap and a held Enter count as one press, and once the words told of the hit Apply again sends it, named in the log (docs/design/design-v1-one-roll-once.md 1.5)", async () => {
+  test("once-1. one roll lands on Bree once, whichever control sends it: two HP entries filled from it, with the first answer held and then in, and a chip with an entry already filled. The first is empty and busy until the answer. The later one sends nothing and says so, a double tap and a held Enter count as one press, and once the words told of the hit Apply again sends it, named in the log (docs/design/design-v1-one-roll-once.md 1.5)", async () => {
     const { page, wire } = qeDesk();
     const attacks = page.getByRole("group", { name: "Goblin Warrior's attacks" });
     // The Dice panel's newest roll: the warrior's card folds to its row while Bree's window is open.
@@ -2619,7 +2619,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await waitFor("the first Apply on the wire", () => (wire.held.length === 1 ? true : null));
       await hpApply(panel).dblclick();
       await panel.getByText("Already applying to Bree.", { exact: true }).first().waitFor();
-      assert.deepEqual([await hpApply(win).getAttribute("aria-busy"), await value(win)], ["true", String(first)], "the first entry is not busy with its number");
+      assert.deepEqual([await hpApply(win).getAttribute("aria-busy"), await value(win)], ["true", ""], "the first entry is not busy and empty");
       assert.equal(sentOps(wire.sent, "actor.hp"), sent + 1, "a second entry sent the roll while the first waits");
       await shots.take(page, "once-1-already-applying");
     } finally {
@@ -4240,7 +4240,7 @@ describe("raccoon-vtt: one roll lands once, on any device", { timeout: 600_000 }
     await shots.take(a.page, "orl-2-after-reload");
   });
 
-  test("orl-3. an HP entry waits with its number while the other computer's chip lands: it keeps the number, says so and offers Apply again, which sends it once more", async () => {
+  test("orl-3. an HP entry waits, empty, while the other computer's chip lands: the number is back with words that say so, and Apply again sends it once more", async () => {
     const before = hpOf(orl.ash);
     const amount = await damage();
     await tapCell(a.page, { w: 30, h: 20 }, { x: 8, y: 5 });
@@ -4251,7 +4251,7 @@ describe("raccoon-vtt: one roll lands once, on any device", { timeout: 600_000 }
     a.wire.hold = /"t":"actor\.hp"/;
     await hpApply(win).click();
     await waitFor("the entry's press on the wire", () => (a.wire.held.length === 1 ? true : null));
-    assert.deepEqual([await hpApply(win).getAttribute("aria-busy"), await field.inputValue()], ["true", String(amount)], "the entry is not busy with its number");
+    assert.deepEqual([await hpApply(win).getAttribute("aria-busy"), await field.inputValue()], ["true", ""], "the entry is not busy and empty");
     await shots.take(a.page, "orl-3-entry-waits");
     assert.deepEqual(alignmentLines(await measureAlignment(win), "an entry that waits"), []);
     await free(b, amount, "Ash").click();
@@ -4283,7 +4283,7 @@ describe("raccoon-vtt: one roll lands once, on any device", { timeout: 600_000 }
     assert.equal(hpOf(orl.birch), before - amount, "the press went out again");
   });
 
-  test("orl-5. the warrior's damage in the open, applied by the DM's chip and by Pat's entry for Bree: once, and Pat's entry holds its number with the words that say so, and lands it on Apply again", async () => {
+  test("orl-5. the warrior's damage in the open, applied by the DM's chip and by Pat's entry for Bree: once, and Pat's entry has its number back with the words that say so, and lands it on Apply again", async () => {
     const before = hpOf(orl.bree);
     const amount = await damage("open");
     await tapCell(pat.page, { w: 30, h: 20 }, { x: 7, y: 5 });

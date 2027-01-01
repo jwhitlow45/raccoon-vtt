@@ -360,7 +360,7 @@ describe("a roll too old to check", () => {
       const entry = dm.entry("g1", "g2");
       for (let i = 0; i < 199; i++) assert.equal(t.take(DM, { t: "log.chat", text: `c${i}` } as Op), null);
       t.tell();
-      assert.ok(entry.apply(1_000) === false && dm.page.sent.length === 2, "the case under test: the roll is the oldest line there is");
+      assert.ok(entry.apply(1_000) && dm.page.sent.length === 2, "the case under test: the roll is the oldest line there is");
       if (gone) entry.edit("");
       assert.deepEqual([dm.page.take(), dm.page.take()], [null, ROLL_TOO_OLD]);
       assert.deepEqual([hp("g1"), hp("g2"), entry.state().text], [4, 10, ""]);
@@ -467,11 +467,11 @@ describe("two controls of one page", () => {
     assert.match(pat.line(), /^Already applied to /);
   });
 
-  test("an entry keeps its number while it waits: another Apply does nothing, a refusal leaves it with a toast, and a new number is the next amount", () => {
+  test("an entry is empty from the press on: another Apply does nothing, a refusal brings the number back with a toast, and a new number is the next amount (OA-1)", () => {
     const dm = table().on(DM);
     const entry = dm.entry("g1");
-    assert.equal(entry.apply(1_000), false);
-    assert.ok(entry.state().waits && entry.state().text === "6");
+    assert.equal(entry.apply(1_000), true);
+    assert.ok(entry.state().waits && entry.state().text === "", "a digit typed now starts the next amount");
     entry.apply(5_000);
     assert.equal(dm.page.sent.length, 1);
     dm.page.answer(0, "refused", refusalOf("that creature is gone"));
@@ -520,7 +520,7 @@ describe("two controls of one page", () => {
     while (dm.page.sent.some((s) => s.waits)) dm.page.take();
     const all = dm.entry("g1", "g2", "g3", "g4");
     all.apply(2_000);
-    assert.deepEqual([dm.page.targets(3), all.state().text, all.words()], [["g4"], "6", null]);
+    assert.deepEqual([dm.page.targets(3), all.state().text, all.words()], [["g4"], "", null]);
     dm.page.take();
     assert.deepEqual([all.state().text, all.words()], ["", "Already applied to 3 of these creatures. Sent to the others only."]);
   });
@@ -678,8 +678,8 @@ describe("an entry's ops", () => {
       dm.page.take();
       return [before, [state.text, state.told?.words]];
     };
-    assert.deepEqual(press(["g1"], 1_000), [["5", undefined], ["", "Nothing changed: Goblin was at full HP."]]);
-    assert.deepEqual(press(["g1", "g2"], 3_000), [["5", undefined], ["", "Already applied to Goblin. Sent to the others only. Nothing changed: Skeleton was at full HP."]]);
+    assert.deepEqual(press(["g1"], 1_000), [["", undefined], ["", "Nothing changed: Goblin was at full HP."]]);
+    assert.deepEqual(press(["g1", "g2"], 3_000), [["", undefined], ["", "Already applied to Goblin. Sent to the others only. Nothing changed: Skeleton was at full HP."]]);
   });
 });
 
