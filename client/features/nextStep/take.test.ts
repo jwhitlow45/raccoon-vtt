@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { apply, character, DM, P1, room, token } from "#shared/testutil.ts";
+import { apply, character, DM, P1, reveal, room, token } from "#shared/testutil.ts";
 import { mapFocusSlot, panelFocusSlot } from "../../pages/mapFocus.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { stageKeysSlot } from "../../state/shortcuts.ts";
+import { watchPans } from "../encounter/pan.ts";
 import { world } from "../movement/testing.ts";
 import { characterPageSlot, openForm, patchForm } from "../tokens/characterPage.ts";
 import { takeStep } from "./take.ts";
@@ -112,6 +113,30 @@ describe("a press of the step's button", () => {
     p.scope.get(stageKeysSlot).middle = () => ({ x: 0.5, y: 6.5 });
     p.take({ t: "place", characterId: "thistle" });
     assert.deepEqual(p.did, [["says", "No room here for Thistle."]]);
+  });
+
+  test("on a black map says so without a word on what is under it, and places nothing", () => {
+    const state = table();
+    state.scenes.s1 = { ...state.scenes.s1!, fogEnabled: true, vision: { on: true, light: "bright" } };
+    const p = page(state);
+    p.take({ t: "place", characterId: "thistle" });
+    assert.deepEqual(p.did, [["says", "You can't see any of this map yet. The DM puts Thistle on it."]]);
+  });
+
+  test("with the middle of the view black, places on ground that shows and takes the map there", () => {
+    const state = table();
+    state.scenes.s1 = { ...state.scenes.s1!, fogEnabled: true };
+    reveal(state, "s1", { x: 2, y: 2, w: 1, h: 1 });
+    const pans: unknown[] = [];
+    for (const middle of [{ x: 20.5, y: 9.5 }, { x: 2.5, y: 2.5 }]) {
+      const p = page(state);
+      watchPans(p.scope, (request) => void pans.push(request));
+      p.scope.get(stageKeysSlot).middle = () => middle;
+      p.take({ t: "place", characterId: "thistle" });
+      const [create] = p.did as [Extract<ClientOp, { t: "token.create" }>];
+      assert.deepEqual([create.token.x, create.token.y], [2, 2]);
+    }
+    assert.deepEqual(pans, [{ sceneId: "s1", how: "showIfHidden", tokenId: "id0", by: "hand" }], "a token put down in the middle moves no map");
   });
 
   test("places nothing twice, nor a character that is gone, as from a toast pressed late", () => {

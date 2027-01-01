@@ -332,7 +332,7 @@ test("every way to put a character or companion down keeps it on the tap's side 
     "the party": partyDrop(state, scene, tap, ["bree", "pip"], newId),
     "one character": pendingTokens({ kind: "character", characterId: "bree", name: "Bree" }, { view: state, scene, world: tap, newId }),
     "a blank character": pendingTokens({ kind: "blank", tokenKind: "pc" }, { view: state, scene, world: tap, newId }),
-    "a player's own": [own === NO_ROOM ? null : own],
+    "a player's own": [typeof own === "string" ? null : own],
   };
   const companion = dmPlacement({ ...state, tokens: { b: token("b", { sceneId: "s1", x: 9, y: 4, actor: { ref: "bree" } }) } }, { id: "bree", name: "Bree" }, { size: "small" }, { sceneId: "s1", center: { x: 1, y: 1 } });
   put["a companion"] = [companion.ok ? companion : null];

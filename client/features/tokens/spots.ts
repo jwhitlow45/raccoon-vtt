@@ -19,7 +19,8 @@ export type SpotsScene = Pick<Scene, "id" | "bounds" | "gridShape" | "autoWalls"
  * one, or are left out where not even that holds them, and the answer is
  * shorter than `count`: the caller says who (`noRoomFor`). `spill` is for
  * creatures that lend the party no sight: a dozen goblins in a closet go
- * past its walls, where the DM can see how many there are.
+ * past its walls, where the DM can see how many there are. With `ground`,
+ * every spot has its middle on ground this takes (ownSpot.ts).
  *
  * Everything that puts a token down near a point asks this, the ghosts that
  * show it included, so none can forget the walls.
@@ -27,9 +28,10 @@ export type SpotsScene = Pick<Scene, "id" | "bounds" | "gridShape" | "autoWalls"
 export function spotsRound(
   view: SpotsView,
   scene: SpotsScene,
-  input: { center: Point; footprint: Bounds; count?: number; occupied?: ReturnType<typeof occupiedBoxes>; spill?: boolean },
+  input: { center: Point; footprint: Bounds; count?: number; occupied?: ReturnType<typeof occupiedBoxes>; spill?: boolean; ground?: (p: Point) => boolean },
 ): Point[] {
-  const { center, footprint } = input;
+  const { center, footprint, ground } = input;
+  const side = tapSide(view, scene, footprint, center);
   return spreadPositions({
     grid: sceneGrid(scene),
     center,
@@ -37,7 +39,7 @@ export function spotsRound(
     count: input.count ?? 1,
     bounds: scene.bounds,
     occupied: input.occupied ?? occupiedBoxes(Object.values(view.tokens), scene.id),
-    side: tapSide(view, scene, footprint, center),
+    side: ground ? onGround(side, center, footprint, ground) : side,
     spill: input.spill,
   });
 }
@@ -45,6 +47,13 @@ export function spotsRound(
 /** Who was left out where spotsRound came back short, for the line that says so. */
 export function noRoomFor(who: string): string {
   return `No room here for ${who}.`;
+}
+
+/** The tap's side with only the ground `ground` takes, which alone decides where no wall stands. */
+function onGround(side: TapSide | undefined, tap: Point, fp: Bounds, ground: (p: Point) => boolean): TapSide {
+  const takes = (p: Point) => ground({ x: p.x + fp.w / 2, y: p.y + fp.h / 2 });
+  if (!side) return { at: tap, start: tap, sees: takes, accept: takes };
+  return { ...side, sees: (p) => takes(p) && side.sees(p), accept: (p) => takes(p) && side.accept(p) };
 }
 
 /** Keeps a point off the scene's own edge, where a wall may run. */

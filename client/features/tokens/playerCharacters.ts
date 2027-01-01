@@ -4,7 +4,7 @@ import { floorsOf, onPlayersScene } from "#shared/rules/floors.ts";
 import type { TokenInput } from "#shared/protocol.ts";
 import { ownsCharacter } from "./access.ts";
 import { characterToken, sizeFootprint, type Point } from "./factory.ts";
-import { spotsRound, type SpotsScene } from "./spots.ts";
+import { ownSpot, type OwnSpotScene } from "./ownSpot.ts";
 
 /**
  * A player's own characters, when the room lets players create them
@@ -35,35 +35,38 @@ export function onSceneFloors(view: Pick<RoomState, "tokens" | "scenes">, charac
  * The floor a player's new token goes on (docs/design/design-v1-floors.md
  * 8.3): the floor they show while it is a floor of the players' scene they
  * hold, else the start floor (always, for a DM). A player's copy holds exactly their floors.
+ * One they hold only through a creature the DM hid is not the place, since a token everyone sees would open it.
  */
 export function placementScene(view: Pick<RoomState, "meta" | "scenes">, shownId: string | null, dm = false): Scene | undefined {
   const start = view.meta.playerSceneId;
   if (!start) return undefined;
   // A DM placing a token for a player puts it where the players start, not on a floor they may be looking at in private.
   const shown = !dm && shownId ? view.scenes[shownId] : undefined;
-  return shown && onPlayersScene(view, shown.id) ? shown : view.scenes[start];
+  return shown && onPlayersScene(view, shown.id) && shown.floor?.unseen !== true ? shown : view.scenes[start];
 }
 
 export const NO_ROOM = "noRoom";
+/** Nothing of the map shows and nobody of the party stands on it. */
+export const NO_GROUND = "noGround";
 
 /**
- * The token a player puts on the map for their own character: at the middle
- * of what they are looking at, moved aside from other tokens on that side of
- * the walls they know, and kept inside the scene, as the server requires.
+ * The token a player puts on the map for their own character, where
+ * ownSpot.ts says: as near the middle of what they are looking at as the
+ * ground they know allows, and inside the scene, as the server requires.
  * Null when the room does not allow it or the character is there already,
- * and NO_ROOM where nothing on that side of the walls holds it.
+ * NO_ROOM where nothing there holds it, and NO_GROUND on a black map.
  */
 export function playerToken(input: {
-  view: View & Pick<RoomState, "buildChunks">;
-  scene: SpotsScene;
+  view: RoomState;
+  scene: OwnSpotScene;
   character: Pick<Character, "id" | "name" | "size" | "defaultImage" | "ownerIds">;
   memberId: string;
   center: Point;
   id: string;
-}): TokenInput | typeof NO_ROOM | null {
+}): TokenInput | typeof NO_ROOM | typeof NO_GROUND | null {
   const { view, scene, character } = input;
   if (view.meta.settings.playersCreateCharacters !== true || !onPlayersScene(view, scene.id)) return null;
   if (!ownsCharacter(input.memberId, character) || onSceneFloors(view, character.id, scene.id)) return null;
-  const [at] = spotsRound(view, scene, { center: input.center, footprint: sizeFootprint(character.size) });
-  return at ? characterToken(view, character, { id: input.id, sceneId: scene.id, at }) : NO_ROOM;
+  const spot = ownSpot(view, scene, input.center, sizeFootprint(character.size));
+  return typeof spot === "string" ? spot : characterToken(view, character, { id: input.id, sceneId: spot.sceneId, at: spot.at });
 }

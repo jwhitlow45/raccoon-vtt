@@ -12,6 +12,7 @@ import { staysAway, type JoinsAway } from "../encounter/joinAway.ts";
 import { entryActor, hasStarted, isDefeated, ownCandidates, ownsEntry } from "../encounter/logic.ts";
 import { nextOwnToken } from "../find/findToken.ts";
 import { ownsCharacter, ownsToken } from "../tokens/access.ts";
+import { hasOwnSpot } from "../tokens/ownSpot.ts";
 import { newCharacterState, placementScene } from "../tokens/playerCharacters.ts";
 import { mapIsBlack, needsLight, sensesOf } from "../vision/blackMap.ts";
 import { lightOf } from "../vision/settings.ts";
@@ -169,7 +170,9 @@ function characterStep(view: StepView, memberId: MemberId, scene: Scene | null, 
   if (!first) return null;
   // The start floor's id, which stays the same on every floor the player looks at.
   const subject = `token:${start}`;
-  const placed = view.meta.settings.playersCreateCharacters === true && placementScene(view, scene.id) !== undefined;
+  // On a black map with nobody of the party on it only the DM can place (tokens/ownSpot.ts).
+  const on = placementScene(view, scene.id);
+  const placed = view.meta.settings.playersCreateCharacters === true && on !== undefined && hasOwnSpot(view, on);
   const buttons = placed ? living.slice(0, PLACE_MOST).map(placeButton) : [];
   const several = `Your ${over ? "other " : ""}characters are not on the map yet.`;
   if (second) return plain(placed ? "place" : "dmPlaces", subject, placed ? several : `${several} The DM puts them there.`, buttons);

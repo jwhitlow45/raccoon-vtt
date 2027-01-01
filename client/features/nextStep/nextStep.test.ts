@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState, Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
-import { actor, apply, character, DM, numbered, P1, room, scene, token } from "#shared/testutil.ts";
+import { actor, apply, character, DM, numbered, P1, reveal, room, scene, token } from "#shared/testutil.ts";
 import type { JoinsAway } from "../encounter/joinAway.ts";
 import { findNoneToast, letGo, NAME_CHARS, nextStep, noticeForm, panelOf, saysStill, shortLabel, SILENT, stepOf, toSay, type Kept, type NextStep, type StepView, type Voice } from "./nextStep.ts";
 
@@ -63,6 +63,21 @@ describe("the kinds, the first that holds", () => {
     assert.deepEqual(read(step(state)), ["place", "Thistle is not on the map yet.", "Place Thistle"]);
     state.meta.settings.playersCreateCharacters = false;
     assert.deepEqual(read(step(state)), ["dmPlaces", "Thistle is not on the map yet. The DM puts it there."]);
+  });
+
+  test("a character with no token on a black map is the DM's to place, until any of it shows or one of the party stands on it", () => {
+    const state = table((s) => {
+      s.characters.thistle = thistle();
+      s.scenes.s1 = { ...s.scenes.s1!, fogEnabled: true, vision: { on: true, light: "dark" } };
+    });
+    assert.deepEqual(read(step(state)), ["dmPlaces", "Thistle is not on the map yet. The DM puts it there."]);
+    const together = { ...state, tokens: { bree: token("bree", { kind: "pc", name: "Bree", ownerIds: ["p2"] }) } };
+    assert.equal(step(together)?.kind, "place");
+    const shown = { ...state, fogTiles: {} };
+    reveal(shown, "s1", { x: 2, y: 2, w: 1, h: 1 });
+    assert.equal(step(shown)?.kind, "place");
+    delete (state.scenes.s1 as { vision?: unknown }).vision;
+    assert.equal(step(state)?.kind, "place", "fog the DM reveals by hand");
   });
 
   test("several characters, a button for each of the first three by name", () => {
@@ -507,7 +522,7 @@ describe("a map that is all black (LP101-DARK-WHY)", () => {
 
   test("it comes last, after a character, a token and the fight, and a Dismiss keeps what it said away on that scene", () => {
     const off = fogged("dark", (s) => delete s.tokens.thi);
-    assert.equal(step(off)?.kind, "place");
+    assert.equal(step(off)?.kind, "dmPlaces");
     assert.deepEqual(read(step(off, { kept: { dismissed: new Set(["token:s1"]) } })), ["black", ASK], "nobody of theirs stands in the dark");
     const fighting = fight(fogged("dark", (s) => (s.tokens.gob = goblin())), "gob");
     assert.equal(step(fighting)?.kind, "join");
