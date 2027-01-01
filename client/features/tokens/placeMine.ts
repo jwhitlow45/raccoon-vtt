@@ -5,7 +5,6 @@ import type { RoomActions, You } from "../../state/types.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { placeOnGround } from "../movement/ground.ts";
 import { clearMiddle } from "../placing/start.ts";
-import { knownGround } from "./knownGround.ts";
 import { placementScene, playerToken } from "./playerCharacters.ts";
 import { noRoomFor } from "./spots.ts";
 
@@ -23,8 +22,8 @@ export function notPlacedWords(why: "noRoom" | "noGround", who: string): string 
 /**
  * Puts a player's token down where ownSpot.ts says, selects it and takes
  * the device to it: to its floor where that is not the one they show, and
- * the map to the token where the middle they look at is black. Each way to
- * ask comes here, the form that makes the character too. False when nothing
+ * the map to the token where it stands out of sight, as one may under fog or
+ * past a wall. Each way to ask comes here, the form that makes the character too. False when nothing
  * was placed, with the words said where there is a reason: the room does not
  * allow it, there is no scene for players, the character is there already,
  * or nothing there has room for it or shows.
@@ -50,6 +49,6 @@ export function placeMine(
   // A floor the player picked would hold otherwise, since the creature their device follows may be new and on the floor it followed already.
   if (shownId !== null && token.sceneId !== shownId) actions.showFloor(token.sceneId, [token.id]);
   ui.select(token.id, { opens: true });
-  if (knownGround(view, scene)?.at(center) === false) requestPan(scope, { sceneId: token.sceneId, how: "showIfHidden", tokenId: token.id, by: "hand" });
+  requestPan(scope, { sceneId: token.sceneId, how: "showIfHidden", tokenId: token.id, by: "hand" });
   return true;
 }

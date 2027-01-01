@@ -121,11 +121,12 @@ describe("a press of the step's button", () => {
     assert.deepEqual(p.did, [["says", "You can't see any of this map yet. The DM puts Thistle on it."]]);
   });
 
-  test("with the middle of the view black, places on ground that shows and takes the map there", () => {
+  test("places on ground that shows, from a black middle too, and asks the map to show the token", () => {
     const state = table();
     state.scenes.s1 = { ...state.scenes.s1!, fogEnabled: true };
     reveal(state, "s1", { x: 2, y: 2, w: 1, h: 1 });
     const pans: unknown[] = [];
+    const shows = { sceneId: "s1", how: "showIfHidden", tokenId: "id0", by: "hand" };
     for (const middle of [{ x: 20.5, y: 9.5 }, { x: 2.5, y: 2.5 }]) {
       const p = page(state);
       watchPans(p.scope, (request) => void pans.push(request));
@@ -134,7 +135,7 @@ describe("a press of the step's button", () => {
       const [create] = p.did as [Extract<ClientOp, { t: "token.create" }>];
       assert.deepEqual([create.token.x, create.token.y], [2, 2]);
     }
-    assert.deepEqual(pans, [{ sceneId: "s1", how: "showIfHidden", tokenId: "id0", by: "hand" }], "a token put down in the middle moves no map");
+    assert.deepEqual(pans, [shows, shows], "a map that shows it already stays where it is");
   });
 
   test("places nothing twice, nor a character that is gone, as from a toast pressed late", () => {
