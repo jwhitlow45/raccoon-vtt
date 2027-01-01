@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal, flushSync } from "react-dom";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
-import type { Effect, InitEntry, LogEntry } from "#shared/model.ts";
+import type { Effect, InitEntry } from "#shared/model.ts";
 import { CutName } from "../../components/CutName.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Leave } from "../../components/kinds/index.ts";
@@ -78,6 +78,7 @@ import { knownOrTyped } from "../rolls/card.ts";
 import { CARD_MIN_WIDTH } from "../rolls/logic.ts";
 import { focusFree } from "../rolls/rollFocus.ts";
 import { bonusFor } from "#shared/dice/bonus.ts";
+import { lineNumber } from "#shared/logRings.ts";
 import { creatureProficiency, creatureRolls } from "../dice/creature.ts";
 import { dropOldRechargeMarks } from "../dice/options.ts";
 import { presetFor } from "../dice/presets.ts";
@@ -1941,7 +1942,7 @@ function useLogAlerts() {
 
   useEffect(() => {
     if (!log) return;
-    const confirmed = log.filter((e) => seqOf(e) <= confirmedSeq);
+    const confirmed = log.filter((e) => (lineNumber(e.id) || 0) <= confirmedSeq);
     read.current = confirmed.at(-1)?.id ?? read.current;
     if (!seen.current) {
       seen.current = new Set(confirmed.map((e) => e.id));
@@ -1997,11 +1998,6 @@ function useLogAlerts() {
     /** A card's roll that decided it, told as a notice since the card goes with it. */
     notify: (text: string, suffix?: string) => setNotices((n) => [...n, { id: `told:${++told.current}`, text, suffix }].slice(-MAX_NOTICES)),
   };
-}
-
-function seqOf(entry: LogEntry): number {
-  const n = Number(entry.id.split(":")[0]);
-  return Number.isFinite(n) ? n : 0;
 }
 
 /** The row that keeps a concentration card's roll (CardRoll.tsx useCardRoll). */

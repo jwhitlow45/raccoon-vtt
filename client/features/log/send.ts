@@ -1,6 +1,7 @@
 import type { StoreApi } from "zustand";
 import type { LogEntry, Member } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
+import { lineNumber } from "#shared/logRings.ts";
 import type { DispatchOptions } from "../../state/store.ts";
 import type { OpRefusal, ToastAction } from "../../state/types.ts";
 import { CHAT_PANEL } from "../panels.ts";
@@ -46,7 +47,7 @@ export function unsureText(what: string): string {
 /** Whether the room wrote these words for these people after `since`. */
 function arrived(log: readonly LogEntry[], op: ReturnType<typeof composerOp> & object, me: string, since: number): boolean {
   const to = op.op.t === "log.whisper" ? [...op.op.to].sort().join() : "";
-  return log.some((e) => e.from === me && e.text === op.op.text && [...(e.to ?? [])].sort().join() === to && Number(e.id.split(":")[0]) > since);
+  return log.some((e) => e.from === me && e.text === op.op.text && [...(e.to ?? [])].sort().join() === to && lineNumber(e.id) > since);
 }
 
 /** Who the words are an answer to, once more when they had come back before. */

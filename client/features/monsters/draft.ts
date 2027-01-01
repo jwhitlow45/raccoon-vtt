@@ -5,6 +5,7 @@ import { stableStringify } from "#shared/project.ts";
 import { abilityMod, monsterView, SECTIONS, XP_BY_CR } from "#shared/statBlock.ts";
 import type { StatBlockMonster } from "#shared/srd/monsters.ts";
 import { wellFormedDeep } from "#shared/storable.ts";
+import { plainMinus } from "../../lib/words.ts";
 
 /**
  * The editor's draft of a stat block, kept free of React so its rules run
@@ -36,7 +37,7 @@ export function tidy(typed: StatBlock): StatBlock {
     name: block.name.trim(),
     type: block.type.trim(),
     alignment: block.alignment.trim(),
-    hp: { average: block.hp.average, formula: block.hp.formula.trim().replace(/[−–]/g, "-") },
+    hp: { average: block.hp.average, formula: plainMinus(block.hp.formula) },
     speed: block.speed.trim(),
     skills: block.skills.trim(),
     vulnerabilities: block.vulnerabilities.trim(),

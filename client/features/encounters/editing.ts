@@ -1,7 +1,7 @@
 import type { SavedEncounter, SavedEncounterMonster } from "#shared/model.ts";
 import { stableStringify } from "#shared/project.ts";
 import type { PendingOp } from "../../state/types.ts";
-import { draftOf, emptyDraft, encounterPatch, type Draft } from "./draft.ts";
+import { draftOf, emptyDraft, encounterPatch, monsterKey, type Draft } from "./draft.ts";
 
 /*
  * An encounter open in the editor while the room's copy of it can change:
@@ -49,10 +49,6 @@ export type Editing = {
 
 function same(a: unknown, b: unknown): boolean {
   return stableStringify(a ?? null) === stableStringify(b ?? null);
-}
-
-function monsterKey(m: SavedEncounterMonster): string {
-  return "srdId" in m ? `srd:${m.srdId}` : `room:${m.monsterId}`;
 }
 
 function tally(monsters: readonly SavedEncounterMonster[]): Map<string, Some> {

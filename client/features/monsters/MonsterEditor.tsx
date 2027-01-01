@@ -30,6 +30,7 @@ import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { useAskedClose } from "../../components/useAskedClose.ts";
 import { fullWords } from "../../lib/fullWords.ts";
 import { theme } from "../../lib/theme.ts";
+import { plainMinus } from "../../lib/words.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useIdsNow, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { editNews, pendingCloseText } from "../edits/news.ts";
@@ -536,7 +537,7 @@ function useNumberText(props: NumberProps) {
     onChange: (e: ChangeEvent<HTMLInputElement>) => {
       const raw = e.target.value;
       setText(raw);
-      const trimmed = raw.trim().replace(/[−–]/g, "-");
+      const trimmed = plainMinus(raw);
       if (trimmed === "") {
         if (props.optional) props.onChange(undefined);
         return;

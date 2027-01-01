@@ -12,6 +12,7 @@ import { Notice } from "../../components/Notice.tsx";
 import { Help, Section } from "../../components/Panel.tsx";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
+import { enterFromText } from "../../lib/composing.ts";
 import { DiscardFoot } from "../clock/DiscardFoot.tsx";
 import { useDiscard } from "../clock/useDiscard.ts";
 import { Module } from "../modules/Gate.tsx";
@@ -19,6 +20,7 @@ import { useRoomActions } from "../../state/view.ts";
 import { partWords, samePart } from "../edits/parts.ts";
 import { sheetNews, useSheetSave } from "../edits/useSheetSave.ts";
 import { CHARACTER_GONE } from "../tokens/characterPage.ts";
+import { typedModifier } from "../slots/logic.ts";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
 import { Select } from "../tokens/ui.tsx";
 import {
@@ -61,14 +63,6 @@ const TABS: { value: Tab; label: string }[] = [
 /** What the add button can say, so a tick moves nothing beside it. Short enough to share a line with Cancel on the narrowest phone at 130%, which leaves the ticks in sight. */
 const ADD_FACES = [{ words: "Add resource" }, { words: "Add resources" }];
 
-/** A modifier as typed: a whole number, a plus sign allowed, within what a score of 1 to 30 gives. */
-function modifierOf(text: string | undefined): number | null {
-  const t = (text ?? "").trim().replace(/^\+/, "").replace(/[\u2212\u2013]/g, "-");
-  if (!/^-?\d{1,2}$/.test(t)) return null;
-  const n = Number(t);
-  return n >= -5 && n <= 10 ? n : null;
-}
-
 /**
  * The sheet that adds, updates and edits a character's class resources
  * (docs/design/design-v1-combat-controls.md 7.1). Add picks one of the twelve
@@ -108,7 +102,7 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
   const error = invalid ?? refused;
   const formId = useId();
   const block = blockModifiers(character.stats);
-  const draft: PickDraft = { ...pick, modifiers: { wis: modifierOf(modText.wis), cha: modifierOf(modText.cha) } };
+  const draft: PickDraft = { ...pick, modifiers: { wis: typedModifier(modText.wis), cha: typedModifier(modText.cha) } };
   const unsaved = !sending && (JSON.stringify({ pick, own }) !== opened || Object.values(modText).some((t) => t?.trim()));
   // Fields nobody touched follow the room's.
   const follows = editing !== undefined && !unsaved && !sending && !samePart(asInputs([editing]), from && asInputs([from]));
@@ -192,11 +186,7 @@ export function ResourceSheet(props: { character: Character; gone?: boolean; mod
             e.preventDefault();
             submit();
           }}
-          onKeyDown={(e) => {
-            // Enter saves from a text field alone: on a checkbox or a radio a browser would send the form too.
-            const target = e.target as HTMLElement;
-            if (e.key === "Enter" && target instanceof HTMLInputElement && (target.type === "radio" || target.type === "checkbox")) e.preventDefault();
-          }}
+          onKeyDown={enterFromText}
         >
           <Held held={sending}>
             <div style={{ display: "grid", gap: theme.space(4) }}>

@@ -33,9 +33,14 @@ export function draftOf(saved: SavedEncounter): Draft {
 
 export type MonsterRef = { srdId: string } | { monsterId: string };
 
+/** A key for one monster of the SRD's and the room's, whose ids may be equal. */
+export function monsterKey(m: MonsterRef): string {
+  return "srdId" in m ? `srd:${m.srdId}` : `room:${m.monsterId}`;
+}
+
 /** A key for one line of an encounter: which monster, and whether in its lair. */
 export function lineKey(m: SavedEncounterMonster): string {
-  return `${"srdId" in m ? `srd:${m.srdId}` : `room:${m.monsterId}`}${m.inLair ? ":lair" : ""}`;
+  return `${monsterKey(m)}${m.inLair ? ":lair" : ""}`;
 }
 
 function sameMonster(m: SavedEncounterMonster, ref: MonsterRef): boolean {

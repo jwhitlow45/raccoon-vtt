@@ -11,6 +11,7 @@ import { ABILITY_ABBR } from "#shared/rules/skills.ts";
 import { levelOf, MAX_LEVEL } from "#shared/rules/spellSlots.ts";
 import type { Fade, Repeat } from "#shared/sound.ts";
 import { hpLine, signed, SIZE_WORDS } from "#shared/statBlock.ts";
+import { monsterKey } from "../encounters/draft.ts";
 import { monsterPatch, placeOf } from "../monsters/draft.ts";
 import { FADE_WORDS } from "../sound/music/words.ts";
 import { REPEAT_CHOICES } from "../sound/panel/words.ts";
@@ -233,7 +234,7 @@ function join(part: SavedPart, base: unknown, theirs: unknown, mine: unknown, pr
     return joined && { value: Object.fromEntries(joined.value as [string, unknown][]) };
   }
   if (part === "sounds") return joinNamed<string>(base, theirs, mine, (id) => id, prefer);
-  if (part === "monsters") return joinNamed<SavedEncounterMonster>(base, theirs, mine, (m) => ("srdId" in m ? `srd:${m.srdId}` : `room:${m.monsterId}`), prefer);
+  if (part === "monsters") return joinNamed<SavedEncounterMonster>(base, theirs, mine, monsterKey, prefer);
   if (part === "blocks") return asValue(joinList(base as JournalBlockInput[], theirs as JournalBlockInput[], mine as JournalBlockInput[], BLOCKS(prefer), prefer));
   if (!all(isEntries)) return null;
   return joinNamed<StatBlockEntry>(base, theirs, mine, (e) => e.name, prefer, (b, t, m) => {

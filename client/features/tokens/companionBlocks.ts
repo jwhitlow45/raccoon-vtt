@@ -11,6 +11,7 @@ import { canResize } from "./access.ts";
 import { monsterMatcher } from "./monsterSearch.ts";
 import { resizePatch } from "./resize.ts";
 import type { Growth } from "./resizeMemory.ts";
+import { SIZE_WORDS } from "./sizeWords.ts";
 
 /**
  * Companion stat blocks as the picker, the numbers step and the stat
@@ -105,8 +106,6 @@ export function pickerLists(input: { name: string; query: string; blocks: readon
 export function countLabel(shown: number, total: number): string {
   return shown === total ? `(${total})` : `(${shown} of ${total})`;
 }
-
-const SIZE_WORDS: Record<MonsterSize, string> = { tiny: "Tiny", small: "Small", medium: "Medium", large: "Large", huge: "Huge", gargantuan: "Gargantuan" };
 
 /** Speeds as the numbers step and the add form say them: "5 ft, Fly 60 ft (hover)", the walk first. */
 export function speedText(speeds: Actor["speeds"]): string {
@@ -241,13 +240,11 @@ export function attachUnknownLine(companion: string): string {
  * dialog is gone), and the server's words when it was refused.
  */
 export function lateAttachText(block: string, companion: string, answer: OpAnswer, refusal?: Pick<OpRefusal, "message">, keptSize?: CreatureSize): string | null {
-  if (answer === "taken") return keptSize ? `${block} is attached to ${companion}. Its size stayed ${SIZE_WORD_ANY[keptSize]}.` : null;
+  if (answer === "taken") return keptSize ? `${block} is attached to ${companion}. Its size stayed ${SIZE_WORDS[keptSize]}.` : null;
   if (answer === "unknown") return `The connection dropped before the server answered, so ${block} may not be attached to ${companion}. Check ${companion}'s panel.`;
   const why = refusal?.message.trim().replace(/\.$/, "");
   return why ? `${block} was not attached to ${companion}. ${why[0]!.toUpperCase()}${why.slice(1)}.` : `${block} was not attached to ${companion}.`;
 }
-
-const SIZE_WORD_ANY: Record<CreatureSize, string> = { ...SIZE_WORDS, custom: "Custom" };
 
 /**
  * What the numbers step does with the block's size (section 5.1), from the
@@ -275,7 +272,7 @@ export function sizePlan(input: {
   const { token, size, role } = input;
   if (!input.use || token.size === size) return { kind: "none" };
   const head = `Size ${SIZE_WORDS[size]}`;
-  const now = `, now ${SIZE_WORD_ANY[token.size]}`;
+  const now = `, now ${SIZE_WORDS[token.size]}`;
   const dm = role === "dm";
   if (!canResize({ dm, owner: input.owner }, token)) {
     if (token.locked) return { kind: "kept", line: `${head}: ${token.name} is locked, so its size stays. Ask the DM.` };

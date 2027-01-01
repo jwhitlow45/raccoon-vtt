@@ -2,6 +2,7 @@ import { ABILITY_KEYS, CR_VALUES, type AbilityKey, type MonsterSize, type StatBl
 import { MAX_STAT_BLOCK_ENTRIES } from "#shared/protocol.ts";
 import { abilityMod, emptyStatBlock, hpAverage, parseSigned, SECTIONS, XP_BY_CR, type SectionKey } from "#shared/statBlock.ts";
 import { cutText } from "#shared/storable.ts";
+import { plainMinus } from "../../lib/words.ts";
 
 /**
  * Reads a stat block pasted as plain text into the editor's fields (features
@@ -200,7 +201,7 @@ function clampInt(n: number, lo: number, hi: number): number {
 /** "20d10+40" or "1d4 − 1" to "20d10 + 40" and "1d4 - 1", the stored form. */
 function normalizeFormula(text: string): string {
   const m = text.trim().match(new RegExp(`^(\\d+)\\s*d\\s*(\\d+)(?:\\s*(${MINUS})\\s*(\\d+))?$`, "i"));
-  if (!m) return text.trim().replace(/[\u2212\u2013]/g, "-");
+  if (!m) return plainMinus(text);
   return m[3] ? `${m[1]}d${m[2]} ${m[3] === "+" ? "+" : "-"} ${m[4]}` : `${m[1]}d${m[2]}`;
 }
 

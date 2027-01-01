@@ -2,17 +2,13 @@ import { EDIT_WINDOW_MS, EDITS_MAX, editMatches, editsOf, inEditWindow, isEditab
 import { mergeLog } from "#shared/logText.ts";
 import type { LogEntry } from "#shared/model.ts";
 import { cutText } from "#shared/storable.ts";
+import { lineNumber } from "#shared/logRings.ts";
 
 /*
  * Edited messages as Chat draws them, and which of one's own may be edited,
  * as plain functions of the lines this device holds. The rules for what is
  * an edit of what are the server's own (shared/chatEdits.ts).
  */
-
-/** The number of the change that wrote a line, which an id borrowed on its way is always past (useConfirmedSeq). */
-export function seqOf(id: string): number {
-  return Number(id.slice(0, id.indexOf(":")));
-}
 
 export type EditContext = {
   me: string;
@@ -30,7 +26,7 @@ export type EditContext = {
 
 /** Whether `message` offers Edit but for its time and the open edit: one's own, written by the server, still in the live log, and edited fewer times than it can be. */
 function editable(message: LogEntry, ctx: EditContext): boolean {
-  if (ctx.preview || message.from !== ctx.me || !isEditableRoot(message) || seqOf(message.id) > ctx.confirmed) return false;
+  if (ctx.preview || message.from !== ctx.me || !isEditableRoot(message) || lineNumber(message.id) > ctx.confirmed) return false;
   const live = ctx.log.find((line) => line.id === message.id);
   return live !== undefined && editsOf(ctx.log, live).length < EDITS_MAX;
 }

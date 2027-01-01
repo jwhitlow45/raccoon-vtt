@@ -5,6 +5,7 @@ import type { ProjectedActor } from "#shared/project.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { actsOnCharacterTurn } from "#shared/reducer/companions.ts";
 import { damageTypeName, type DamageType } from "#shared/rules/damage.ts";
+import { lineNumber } from "#shared/logRings.ts";
 import { marksTime } from "../attach/tags.ts";
 import { turnMoverId } from "../attach/turns.ts";
 import { entryName, ownsEntry, playerOwnedEntry, type AnswerView } from "../encounter/logic.ts";
@@ -64,7 +65,7 @@ export function turnSince(view: Pick<RoomState, "encounter" | "log">, participan
   if (start?.entryId === encounter.activeEntryId && start.seq !== undefined) return start.seq;
   // Previous takes a turn back to the one before, which keeps the seq of the line that started it, so the newest line for this row and round is that one.
   const line = view.log.findLast((e) => e.data?.type === "turn" && e.data.entryId === encounter.activeEntryId && e.data.round === encounter.round);
-  const seq = line ? Number(line.id.split(":")[0]) : NaN;
+  const seq = line ? lineNumber(line.id) : NaN;
   return Number.isFinite(seq) ? seq : null;
 }
 

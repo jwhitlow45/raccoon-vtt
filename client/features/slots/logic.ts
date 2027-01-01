@@ -3,7 +3,7 @@ import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { CLASS_IDS, CLASS_NAMES, presetById, type ClassId } from "#shared/rules/classResources.ts";
 import { hpFull, noDiceLeft, noSlotsLeft } from "#shared/reducer/uses.ts";
 import { dieKey, diceOf, levelOf, MAX_CLASSES, MAX_LEVEL, slotsOf, THIRD_CLASSES, THIRD_FROM, type Pact } from "#shared/rules/spellSlots.ts";
-import { listWords } from "../../lib/words.ts";
+import { listWords, plainMinus } from "../../lib/words.ts";
 
 /**
  * The words, rows and drafts of a character's spell slots, Pact Magic slots
@@ -247,9 +247,9 @@ export function conSource(input: { shaped: boolean; hasBlock: boolean; numbersCo
   return { kind: "failed" };
 }
 
-/** A typed Constitution modifier, -5 to 10, a plus sign allowed. */
-export function conOf(text: string | null | undefined): number | null {
-  const t = (text ?? "").trim().replace(/^\+/, "").replace(/[−–]/g, "-");
+/** An ability's modifier as typed: a whole number, a plus sign allowed, within what a score of 1 to 30 gives. Null for anything else. */
+export function typedModifier(text: string | null | undefined): number | null {
+  const t = plainMinus(text ?? "").replace(/^\+/, "");
   if (!/^-?\d{1,2}$/.test(t)) return null;
   const n = Number(t);
   return n >= -5 && n <= 10 ? n : null;
@@ -265,7 +265,7 @@ export const CON_RANGE = "Type a Constitution modifier from -5 to 10.";
  */
 export function conChoice(text: string): { ok: true; con: number } | { ok: false; error: string } {
   if (text.trim() === "") return { ok: true, con: 0 };
-  const con = conOf(text);
+  const con = typedModifier(text);
   return con === null ? { ok: false, error: CON_RANGE } : { ok: true, con };
 }
 

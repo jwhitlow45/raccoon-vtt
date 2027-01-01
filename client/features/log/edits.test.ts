@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { EDIT_WINDOW_MS } from "#shared/chatEdits.ts";
 import type { LogEntry } from "#shared/model.ts";
-import { buttonNames, canEdit, editTurn, foldEdits, seqOf, withLiveEdits, type EditContext } from "./edits.ts";
+import { lineNumber } from "#shared/logRings.ts";
+import { buttonNames, canEdit, editTurn, foldEdits, withLiveEdits, type EditContext } from "./edits.ts";
 import { secretRuns } from "./format.ts";
 
 const START = Date.parse("2026-12-22T20:28:00.000Z");
@@ -56,7 +57,7 @@ describe("an edit and its message are one row", () => {
   ];
   for (const [what, message, forged] of claims) {
     test(`a line that claims to edit ${what} is a message of its own`, () => {
-      const { lines, edited, into } = foldEdits([message, forged].sort((a, b) => seqOf(a.id) - seqOf(b.id)));
+      const { lines, edited, into } = foldEdits([message, forged].sort((a, b) => lineNumber(a.id) - lineNumber(b.id)));
       assert.ok(lines.some((l) => l.id === message.id && l.text === message.text), "the message keeps its words");
       assert.ok(lines.some((l) => l.id === "9:0"));
       assert.equal(edited.has(message.id) && message.revises === undefined, false);

@@ -22,7 +22,7 @@ import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { useHandBack } from "../../lib/handBack.ts";
 import { openerNow } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
-import { listWords } from "../../lib/words.ts";
+import { listWords, plainMinus } from "../../lib/words.ts";
 import { useScoped } from "../../state/scope.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
@@ -763,7 +763,7 @@ function IntInput(props: ({ id: string; label?: undefined } | { id?: undefined; 
         onChange={(e) => {
           const raw = e.target.value;
           setText(raw);
-          const trimmed = raw.trim().replace(/[−–]/g, "-").replace(/^\+/, "");
+          const trimmed = plainMinus(raw).replace(/^\+/, "");
           if (trimmed === "") {
             if (props.nullable) props.onChange(null);
             return;

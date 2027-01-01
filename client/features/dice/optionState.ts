@@ -155,8 +155,7 @@ export function rowTag(s: Pick<OptionState, "tags" | "since">, row: string, afte
  */
 export function logSeq(log: readonly { id: string }[] | undefined): number {
   const last = log?.at(-1);
-  const seq = last ? Number(last.id.split(":")[0]) : 0;
-  return Number.isFinite(seq) ? seq : 0;
+  return last ? lineNumber(last.id) || 0 : 0;
 }
 
 /** A roll as a row shows it: its tag, and its lines once they are in the log. */

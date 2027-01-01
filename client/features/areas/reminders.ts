@@ -1,5 +1,6 @@
 import type { LogEntry, RoomState } from "#shared/model.ts";
 import type { AreaEvent } from "#shared/logText.ts";
+import { lineNumber } from "#shared/logRings.ts";
 
 /**
  * How the reminders that an area hits a creature again read, and who gets
@@ -33,11 +34,6 @@ export function remindsYou(
   return (ref !== undefined && view.characters[ref]?.ownerIds?.includes(you.memberId)) ?? false;
 }
 
-function seqOf(entry: LogEntry): number {
-  const n = Number(entry.id.split(":")[0]);
-  return Number.isFinite(n) ? n : 0;
-}
-
 /**
  * The confirmed log entries that arrived since the last look. The first
  * look only learns what is there: the log a snapshot carries is history,
@@ -45,7 +41,7 @@ function seqOf(entry: LogEntry): number {
  * for later, so a prediction the server then changes never shows.
  */
 export function arrivals(seen: ReadonlySet<string> | null, log: readonly LogEntry[], confirmedSeq: number): { seen: Set<string>; fresh: LogEntry[] } {
-  const confirmed = log.filter((e) => seqOf(e) <= confirmedSeq);
+  const confirmed = log.filter((e) => (lineNumber(e.id) || 0) <= confirmedSeq);
   const next = new Set(confirmed.map((e) => e.id));
   if (!seen) return { seen: next, fresh: [] };
   return { seen: next, fresh: confirmed.filter((e) => !seen.has(e.id)) };

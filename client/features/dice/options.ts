@@ -24,6 +24,7 @@ import { d20Text, parseBonus, TYPE_BONUS } from "../rolls/card.ts";
 import { rowScore } from "../encounter/logic.ts";
 import { ownsCharacter, ownsToken } from "../tokens/access.ts";
 import { cutText } from "#shared/storable.ts";
+import { lineNumber } from "#shared/logRings.ts";
 
 /**
  * The rules of the Dice panel's roll options (docs/design/design-v1-roll-options.md
@@ -402,7 +403,7 @@ export function loggedRowTag(log: readonly LogEntry[], row: { by: string; creatu
   const own = (roll: DiceRoll): boolean => ("tokenId" in row.creature ? roll.tokenId === row.creature.tokenId : roll.characterId === row.creature.characterId);
   for (let i = log.length - 1; i >= 0; i--) {
     const line = log[i]!;
-    const seq = Number(line.id.split(":")[0]);
+    const seq = lineNumber(line.id);
     if (seq < row.after) break;
     const data = line.data;
     if (line.kind !== "event" || data?.type !== "dice" || data.tag === undefined || data.by !== row.by || (data.part ?? 0) !== 0) continue;

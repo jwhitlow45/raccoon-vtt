@@ -9,7 +9,7 @@ import type { RollPreset } from "#shared/rules/rollReminders.ts";
 import { isWeatherRuleKey, WEATHER_RULE_NAMES } from "#shared/rules/weather.ts";
 import { effectiveRollMode, rollModeSources, type RollModeOverride } from "../dice/rollMode.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
-import { listWords } from "../../lib/words.ts";
+import { listWords, plainMinus } from "../../lib/words.ts";
 import { CONDITIONS } from "#shared/srd/conditions.ts";
 
 /**
@@ -41,7 +41,7 @@ export function d20Text(n: number): string {
 
 /** A bonus the player types where the app knows none (5.2): a whole number from -20 to 30, a typographic minus allowed. Null while empty. */
 export function parseBonus(text: string): { ok: true; bonus: number } | { ok: false; error: string } | null {
-  const t = text.trim().replace(/[−–]/g, "-");
+  const t = plainMinus(text);
   if (t === "") return null;
   if (!/^[+-]?\d{1,2}$/.test(t)) return { ok: false, error: BONUS_WORDS };
   const n = Number(t);
@@ -85,7 +85,7 @@ function extraName(term: string): string | null {
 
 /** The player's extra as it joins the preset's: signed, so "1d6" reads "+1d6" after "+1d4". */
 function signedExtra(text: string): string {
-  const t = text.trim().replace(/[−–]/g, "-");
+  const t = plainMinus(text);
   return t === "" || /^[+-]/.test(t) ? t : `+${t}`;
 }
 

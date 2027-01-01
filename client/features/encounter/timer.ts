@@ -1,4 +1,5 @@
 import type { LogEntry } from "#shared/model.ts";
+import { lineNumber } from "#shared/logRings.ts";
 
 /**
  * The optional turn timer (features section 10): a DM setting, off by
@@ -42,11 +43,6 @@ export function timerChoices(current: number): { value: number; label: string }[
   return [...TIMER_CHOICES, { value: current, label: timerLabel(current) }].sort((a, b) => a.value - b.value);
 }
 
-/** The seq of the op that wrote a log line, from its id (`"<seq>:<index>"`). */
-function seqOf(entry: LogEntry): number {
-  return Number(entry.id.split(":")[0]);
-}
-
 /** When the clock turns to a warning, in seconds left. */
 export const TIMER_WARNING_SEC = 10;
 
@@ -73,7 +69,7 @@ export function turnStartedAt(log: readonly LogEntry[], activeEntryId: string | 
     const data = entry.data;
     if (data?.type !== "turn") continue;
     if (!data.back && (data.entryId !== activeEntryId || data.round !== round)) return null;
-    if (data.back && (data.to !== activeEntryId || turnSeq === undefined || seqOf(entry) <= turnSeq)) return null;
+    if (data.back && (data.to !== activeEntryId || turnSeq === undefined || lineNumber(entry.id) <= turnSeq)) return null;
     const at = Date.parse(entry.at);
     return Number.isFinite(at) ? at : null;
   }

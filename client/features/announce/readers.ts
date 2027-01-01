@@ -5,6 +5,7 @@ import type { ProjectedState } from "#shared/project.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { sameScene } from "#shared/rules/floors.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
+import { lineNumber } from "#shared/logRings.ts";
 import { positionWords } from "../../lib/cellWords.ts";
 import { displayName } from "../../lib/scene.ts";
 import type { Labels } from "../../lib/labels.ts";
@@ -28,10 +29,6 @@ export function creatureKey(state: Pick<RoomState, "tokens">, ref: { tokenId?: s
   const token = state.tokens[ref.tokenId];
   if (token && "ref" in token.actor) return `c:${token.actor.ref}`;
   return `t:${ref.tokenId}`;
-}
-
-function seqOf(id: string): number {
-  return Number(id.split(":")[0]);
 }
 
 /** The lines past the cursor, and the cursor moved to the newest line held (the rule CorrectionAnnouncements keeps). */
@@ -77,7 +74,7 @@ export function lineItems(fresh: readonly LogEntry[], ctx: LineContext): { items
   for (const line of fresh) {
     const data = line.data;
     if (data?.type !== "hp" && data?.type !== "life") continue;
-    if (ctx.muted.has(line.id) || ctx.ownSeqs.has(seqOf(line.id))) continue;
+    if (ctx.muted.has(line.id) || ctx.ownSeqs.has(lineNumber(line.id))) continue;
     const who = creatureKey(ctx.state, data);
     if (data.type === "life") {
       if (endsWith(fresh, line, data, ctx)) continue;
@@ -114,11 +111,11 @@ export function livesIn(fresh: readonly LogEntry[], state: Pick<RoomState, "toke
 function endsWith(fresh: readonly LogEntry[], line: LogEntry, data: LifeData, ctx: LineContext): boolean {
   const label = data.life === "dying" ? "Dying" : data.life === "dead" ? "Dead" : null;
   if (label === null) return false;
-  const seq = seqOf(line.id);
+  const seq = lineNumber(line.id);
   const who = creatureKey(ctx.state, data);
   return fresh.some((other) => {
     const d = other.data;
-    return d?.type === "hp" && seqOf(other.id) === seq && (d as HpData).label === label && creatureKey(ctx.state, d) === who;
+    return d?.type === "hp" && lineNumber(other.id) === seq && (d as HpData).label === label && creatureKey(ctx.state, d) === who;
   });
 }
 
@@ -152,10 +149,10 @@ export function deathSaveMutes(prev: Pick<RoomState, "tokens" | "characters">, n
       return d?.type === "dice" && d.rolls.some((r) => r.label === "Death save" && creatureKey(next, r) === who);
     });
     if (!roll) continue;
-    const seq = seqOf(roll.id);
+    const seq = lineNumber(roll.id);
     for (const line of fresh) {
       const d = line.data;
-      if (seqOf(line.id) !== seq || (d?.type !== "hp" && d?.type !== "life") || creatureKey(next, d) !== who) continue;
+      if (lineNumber(line.id) !== seq || (d?.type !== "hp" && d?.type !== "life") || creatureKey(next, d) !== who) continue;
       if (d.type === "hp" || d.life === "alive") muted.add(line.id);
     }
   }
