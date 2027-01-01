@@ -15,7 +15,7 @@ import { useReceipts } from "../dice/useReceipt.ts";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { useCharacterRollNumbers } from "../pcstats/useRollNumbers.ts";
 import { reasonText } from "../resources/logic.ts";
-import { AmountForm, CountRowHead, NOT_SENT, RowButton, StatusLine, type RowStatus } from "../resources/ResourceRows.tsx";
+import { AmountForm, CountRowHead, NOT_SENT, RowButton, StatusLine, useRowStatus, type RowStatus } from "../resources/ResourceRows.tsx";
 import { RollResultLine } from "../rolls/card.ts";
 import {
   conChoice,
@@ -97,7 +97,7 @@ export function HitDiceRows(props: { character: Character; actor: Pick<Actor, "h
   const shaped = character.actor.srdId !== undefined;
   const source = conSource({ shaped, hasBlock: character.stats !== undefined, numbersCon: read.numbers?.abilities.con.mod, loading: read.loading, failed: read.failed });
   const [conText, setConText] = useState(() => readCon(character.id));
-  const [status, setStatus] = useState<RowStatus>(null);
+  const [status, setStatus] = useRowStatus();
   // Two cards of one character can stand open at once, a token panel's and a page's, so the error's id is the card's own.
   const conErrorId = useId();
   // One guard for every row's Roll, typed Spend and Restore, so no die goes before the last one's answer.

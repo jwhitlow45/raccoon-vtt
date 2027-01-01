@@ -4,6 +4,7 @@ import type { OnAnswer } from "../../state/types.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { useAnyPending } from "../encounter/hooks.ts";
 import { reasonText } from "../resources/logic.ts";
+import { NOT_SENT, useRowStatus } from "../resources/ResourceRows.tsx";
 
 /**
  * A card's or a list's op other than a roll (docs/design/design-v1-combat-controls.md
@@ -14,20 +15,21 @@ import { reasonText } from "../resources/logic.ts";
 export function useAnsweredSend<A extends string>(): { busy: A | null; refusal: string | null; send(action: A, op: ClientOp): boolean } {
   const actions = useRoomActions();
   const [sent, setSent] = useState<{ action: A; n: number } | null>(null);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  // A turn's card is often gone by the time its answer comes.
+  const [refusal, say] = useRowStatus();
   const pending = useAnyPending(sent === null ? [] : [sent.n]);
   return {
     busy: pending ? (sent?.action ?? null) : null,
-    refusal,
+    refusal: refusal?.text ?? null,
     send(action, op) {
       if (pending) return false;
-      const onAnswer: OnAnswer = (answer, refused) => setRefusal(answer === "refused" ? reasonText(refused) : null);
+      const onAnswer: OnAnswer = (answer, refused) => say(answer === "refused" ? { text: reasonText(refused), refused: true } : null);
       const n = actions.dispatch(op, { quiet: true, onAnswer });
       if (n === null) {
-        setRefusal("That could not be sent.");
+        say(NOT_SENT);
         return false;
       }
-      setRefusal(null);
+      say(null);
       setSent({ action, n });
       return true;
     },

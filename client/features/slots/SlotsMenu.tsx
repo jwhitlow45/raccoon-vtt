@@ -4,10 +4,11 @@ import { Open } from "../../components/kinds/index.ts";
 import { Menu, type MenuAct } from "../../components/Menu.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
 import { theme } from "../../lib/theme.ts";
-import { useRoomActions } from "../../state/view.ts";
+import { useRoomActions, useRoomUi } from "../../state/view.ts";
 import { rollModeBound } from "../dice/RollModeMenu.tsx";
 import { partMark } from "../modules/gate.ts";
 import { reasonText } from "../resources/logic.ts";
+import { useRowStatus } from "../resources/ResourceRows.tsx";
 import { slotChoices } from "./logic.ts";
 
 /**
@@ -23,7 +24,8 @@ import { slotChoices } from "./logic.ts";
 export function SlotsMenu(props: { character: Character }) {
   const actions = useRoomActions();
   const [waits, setWaits] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useRowStatus();
+  const ui = useRoomUi();
   const menu = usePopover({ kind: "menu", onClose: () => setStatus(null) });
   const latest = useRef(menu);
   latest.current = menu;
@@ -46,8 +48,12 @@ export function SlotsMenu(props: { character: Character }) {
     setStatus(null);
     const settle = (words: string | null) => {
       setWaits(null);
-      setStatus(words);
-      if (words === null) latest.current.close("pick");
+      if (words === null) {
+        setStatus(null);
+        latest.current.close("pick");
+      } else if (latest.current.open) setStatus({ text: words, refused: true });
+      // Closed meanwhile, the menu shows no line.
+      else ui.notify(words, "error");
     };
     // Every row is busy from here, so none takes a second tap (components/Menu.tsx).
     setWaits(id);
@@ -64,7 +70,7 @@ export function SlotsMenu(props: { character: Character }) {
         <Menu label="Use a spell slot" sections={[{ key: "slots", items }]} skipDisabledOnOpen={items.some((item) => !item.disabled)} onPick={pick} />
         {status ? (
           <p role="status" style={{ margin: `${theme.space(1)}px ${theme.space(3)}px`, maxWidth: 240, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.dangerText }}>
-            {status}
+            {status.text}
           </p>
         ) : null}
       </Popover>

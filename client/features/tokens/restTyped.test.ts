@@ -145,6 +145,16 @@ describe("a roll typed in the Short Rest card", () => {
     assert.ok(r.root.textContent.includes(NOT_SPENT));
   });
 
+  test("refused with its card gone by then, is said over the page", async () => {
+    const r = await drawn();
+    await r.tap("Type a roll for a d6");
+    await typeText("4");
+    await r.spend(6);
+    await r.shut();
+    await r.answer(0, "refused", { code: "invalid", message: "no dice left", text: "No dice left." });
+    assert.deepEqual(r.said, ["No dice left."]);
+  });
+
   test("while another is on its way, it stays", async () => {
     const r = await drawn();
     await r.tap("Type a roll for a d6");

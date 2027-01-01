@@ -1,4 +1,4 @@
-import { Children, useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
+import { Children, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import type { CharacterId, ClassResource } from "#shared/model.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { CountPips, countWords, NameLine } from "../../components/CountPips.tsx";
@@ -7,7 +7,7 @@ import { isComposing } from "../../lib/composing.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OnAnswer } from "../../state/types.ts";
-import { useRoomActions, useRoomView } from "../../state/view.ts";
+import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { useAnyPending } from "../encounter/hooks.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
@@ -46,7 +46,7 @@ export function ClassResourceRows(props: { characterId: CharacterId; target: Act
  * the button that was tapped is off.
  */
 function ResourceList(props: { target: ActorTarget; resources: readonly ClassResource[]; back: boolean; label: string; edit?(r: ClassResource, opener: HTMLElement): void }) {
-  const [status, setStatus] = useState<RowStatus>(null);
+  const [status, setStatus] = useRowStatus();
   return (
     <div data-resource-list {...partMark("classResources")} style={{ display: "grid", gap: theme.space(1) }}>
       <ul aria-label={props.label} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(3) }}>
@@ -214,6 +214,32 @@ function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back
 
 /** What a list says of its last tap, in one line under its rows: why it was refused, or why the button it was on is off. */
 export type RowStatus = { text: string; refused: boolean } | null;
+
+/**
+ * That line, for a list whose ops are `quiet`, which leaves a refusal to
+ * it. One that comes once the list is gone, with its card shut or its panel
+ * closed right after the press, is said over the page instead. A spend that
+ * was refused would look like one that was taken.
+ */
+export function useRowStatus(): [status: RowStatus, say: (status: RowStatus) => void] {
+  const ui = useRoomUi();
+  const [status, setStatus] = useState<RowStatus>(null);
+  const here = useRef(false);
+  useLayoutEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const say = useCallback(
+    (next: RowStatus) => {
+      if (here.current) setStatus(next);
+      else if (next?.refused) ui.notify(next.text, "error");
+    },
+    [ui],
+  );
+  return [status, say];
+}
 
 /** For what never reached the server. */
 export const NOT_SENT: RowStatus = { text: "That could not be sent.", refused: true };

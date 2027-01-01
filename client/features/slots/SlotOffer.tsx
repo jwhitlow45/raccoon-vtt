@@ -12,7 +12,7 @@ import { useAnyPending } from "../encounter/hooks.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
 import { reasonText } from "../resources/logic.ts";
-import { NOT_SENT, RowButton, StatusLine, type RowStatus } from "../resources/ResourceRows.tsx";
+import { NOT_SENT, RowButton, StatusLine, useRowStatus } from "../resources/ResourceRows.tsx";
 import { offerLine, offerPools } from "./logic.ts";
 
 /** The character a creature plays: its own, or its token's. */
@@ -60,7 +60,7 @@ function OfferLine(props: { offer: Offer }) {
   const character = useRoomView((s) => s.view?.characters[offer.characterId]);
   const [sent, setSent] = useState<{ n: number; kind: string } | null>(null);
   const busy = useAnyPending(sent === null ? [] : [sent.n]);
-  const [status, setStatus] = useState<RowStatus>(null);
+  const [status, setStatus] = useRowStatus();
   const pools = offerPools(character, offer.level);
   const dismiss = () => store.setState((s) => ({ offers: offerGone(s.offers, offer.key, offer.spell) }));
   const use = (kind: string, op: ClientOp) => {

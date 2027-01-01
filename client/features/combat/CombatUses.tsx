@@ -21,7 +21,7 @@ import { useAnyPending } from "../encounter/hooks.ts";
 import { hiddenModules } from "../modules/gate.ts";
 import { useFeaturesHere, useModule } from "../modules/Gate.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
-import { ClassResourceRows, NOT_SENT, RowButton, RowButtons, StatusLine, type RowStatus } from "../resources/ResourceRows.tsx";
+import { ClassResourceRows, NOT_SENT, RowButton, RowButtons, StatusLine, useRowStatus, type RowStatus } from "../resources/ResourceRows.tsx";
 import { slotCount, slotsListLabel } from "../slots/logic.ts";
 import { SlotRows } from "../slots/SlotRows.tsx";
 import { reasonText } from "../resources/logic.ts";
@@ -105,7 +105,7 @@ export function CombatUses(props: UsesSlots & { target: ActorTarget; form: UsesF
   const turnWait = useTurnWait();
   const turn = turnKey(encounter);
   const rows = usesRows({ form, uses: props.uses, actor, ownTurn: props.ownTurn, record });
-  const [status, setStatus] = useState<RowStatus>(null);
+  const [status, setStatus] = useRowStatus();
   const trouble = useListRollTrouble(
     holder,
     rows.flatMap((r) => (r.kind === "ability" && r.use.kind === "recharge" ? [r.use.key] : [])),

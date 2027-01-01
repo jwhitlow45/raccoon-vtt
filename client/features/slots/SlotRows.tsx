@@ -10,7 +10,7 @@ import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { useAnyPending } from "../encounter/hooks.ts";
 import { partMark } from "../modules/gate.ts";
 import { reasonText } from "../resources/logic.ts";
-import { CountRowHead, NOT_SENT, RowButton, StatusLine, type RowStatus } from "../resources/ResourceRows.tsx";
+import { CountRowHead, NOT_SENT, RowButton, StatusLine, useRowStatus, type RowStatus } from "../resources/ResourceRows.tsx";
 import {
   FOLDED_NAME,
   foldedBack,
@@ -55,7 +55,7 @@ export type SlotForm = "full" | "folded" | "drawer";
  */
 export function SlotRows(props: { characterId: CharacterId; form: SlotForm; label: string; search?: string }) {
   const character = useRoomView((s) => s.view?.characters[props.characterId]);
-  const [status, setStatus] = useState<RowStatus>(null);
+  const [status, setStatus] = useRowStatus();
   if (!character || slotCount(character.classes) === 0) return null;
   const { levels, pact } = slotLevels(character);
   const folded = props.form !== "full";
