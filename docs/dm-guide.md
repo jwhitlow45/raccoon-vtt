@@ -2294,9 +2294,9 @@ A turn can pass while a player is looking at something else. The app's own "Your
 
 Turn alerts are optional for every player and off until that player turns them on. They also need your server's owner to have switched them on, which [Turn alerts in the self-hosting guide](self-hosting.md#turn-alerts) covers. To see whether yours has, open **This device** yourself: the switch **Alert me on my turn** is there only when the server sends them. The desktop app never does, since a phone's browser offers no notifications over a plain network address (see [Hosting from your computer](#hosting-from-your-computer)). As the DM you get no alerts, and the switch's help says so in your own room.
 
-![A player's phone with This device open: under Sounds, the switch Alert me on my turn turned on, with its help line and the line "On for every room you play in on this device."](dm-guide/turn-alerts.webp)
+![A player's phone with This device open: under Turn sound, the switch Alert me on my turn turned on, with its help line and the line "On for every room you play in on this device."](dm-guide/turn-alerts.webp)
 
-**Turning them on.** Each player does this once, on the phone or computer they play on. They open **Menu**, then **This device**, and press **Alert me on my turn**, which sits under **Sounds**. The browser asks whether RaccoonVTT may show notifications, and once the player agrees, the line under the switch reads "On for every room you play in on this device." The switch covers every room the player is in. If the browser says no, the line under the switch says why and what to change, such as allowing notifications for the site in the browser's settings. A private window can't show alerts at all.
+**Turning them on.** Each player does this once, on the phone or computer they play on. They open **Menu**, then **This device**, and press **Alert me on my turn**, which sits under **Turn sound**. The browser asks whether RaccoonVTT may show notifications, and once the player agrees, the line under the switch reads "On for every room you play in on this device." The switch covers every room the player is in. If the browser says no, the line under the switch says why and what to change, such as allowing notifications for the site in the browser's settings. A private window can't show alerts at all.
 
 **What arrives.** The notification is titled "Your turn" and carries the room's name under it, such as "Curse of Strahd". It holds nothing else from the room: no creature, no round and no map, so a glance at a phone lying on the table gives away nothing about the game. The browser's push service, which Google, Mozilla, Apple or Microsoft runs, learns roughly when a player's turns come but never what is in the room.
 
@@ -2525,7 +2525,7 @@ Opening the app shows a small window and opens your own browser at `http://local
 
 Phones may show "Not secure" beside the address, because the connection is plain HTTP, and a player who has turned on their browser's strictest setting gets a warning page they can click through. The connection is not encrypted, so someone on your network who can watch its traffic can read a room's password or take over a session. Play on a network you trust, and pick a long room password. The [guarantees](self-hosting.md#what-the-desktop-app-guarantees) say exactly what is and is not protected.
 
-![Home on a phone at the computer's network address: Join a room, then a New rooms card saying new rooms are made on the computer running RaccoonVTT, then Enter a DM link or invite.](dm-guide/local-join-only.webp)
+![Home on a phone at the computer's network address: Join a room, Table display (TV), then a New rooms card saying new rooms are made on the computer running RaccoonVTT, then DM sign-in.](dm-guide/local-join-only.webp)
 
 A device on the network can join and play but cannot make or import a room. Only the computer running RaccoonVTT can, so a guest on your Wi-Fi can't fill your disk with rooms. If you open the network address in a browser on the host computer itself, Home says so and offers **Open it**, which goes to the page where you make rooms.
 

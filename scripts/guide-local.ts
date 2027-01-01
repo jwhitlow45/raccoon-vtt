@@ -1,9 +1,9 @@
 /**
  * The DM guide's pictures of the desktop app (docs/dm-guide.md, "Hosting from
- * your computer"), all in the light theme:
+ * your computer"):
  *
- * - desktop-window.webp: the app's window at its own size, taken from its
- *   page with the fake bridge. Its address is an example from the 10.0.0.x
+ * - desktop-window.webp: the app's window at its own size, in the light
+ *   theme, taken from its page with the fake bridge. Its address is an example from the 10.0.0.x
  *   range.
  * - local-join-only.webp and local-host-page.webp: Home on a phone, as
  *   another device on the network and as the host computer's own network
@@ -43,7 +43,7 @@ try {
     await window.locator("main").waitFor();
     await picture(window, "desktop-window");
 
-    const phone = await context(PHONE, { colorScheme: "light" });
+    const phone = await context(PHONE);
     for (const [name, local] of [
       ["local-join-only", { shareOrigin: SHARE, createHere: false, hostPage: null }],
       ["local-host-page", { shareOrigin: SHARE, createHere: false, hostPage: `${origin}/` }],
