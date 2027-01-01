@@ -35,6 +35,36 @@ export function anchorScroll(m: { moved: number; zoom: number; scrollTop: number
   return { scrollTop, spacer: short > 0 ? m.spacer + Math.ceil(short) : m.spacer };
 }
 
+/** The spacer at the foot of a pane's content, and the scroll it makes room for. `draw` sets its height, in the scroller's px. */
+export class FootSpacer {
+  readonly #draw: (px: number) => void;
+  #px = 0;
+
+  constructor(draw: (px: number) => void) {
+    this.#draw = draw;
+  }
+
+  set(px: number): void {
+    if (px === this.#px) return;
+    this.#px = px;
+    this.#draw(px);
+  }
+
+  /** Scrolls so that what moved `moved` screen px down stands where it stood. */
+  holdStill(scroller: AnchorScroller, moved: number, zoom: number): void {
+    const next = anchorScroll({ moved, zoom, scrollTop: scroller.scrollTop, scrollHeight: scroller.scrollHeight, clientHeight: scroller.clientHeight, spacer: this.#px });
+    this.set(next.spacer);
+    if (next.scrollTop !== scroller.scrollTop) scroller.scrollTop = next.scrollTop;
+    // `scrollHeight` never reads below the pane's height, so on content shorter than the pane the shortfall above comes out short too, and the browser stops the scroll where the content ends. With a whole pane more at the foot the content's own height reads true, and the spacer then takes exactly what the scroll needs.
+    if (next.scrollTop - scroller.scrollTop > 0.5) {
+      this.set(this.#px + scroller.clientHeight);
+      const content = scroller.scrollHeight - this.#px;
+      this.set(Math.max(0, Math.ceil(next.scrollTop + scroller.clientHeight - content)));
+      scroller.scrollTop = next.scrollTop;
+    }
+  }
+}
+
 /** What the host's settling reads and moves. */
 export type HeaderAnchorEnv<Box> = {
   /** The box's top on screen now, in screen px. */
@@ -75,10 +105,11 @@ export class HeaderAnchor<Box> {
   /** The scroller's inline `scroll-padding-top` before the line set its own. */
   #padded: { scroller: AnchorScroller; prior: string } | null = null;
   #scroller: AnchorScroller | null = null;
-  #spacer = 0;
+  readonly #spacer: FootSpacer;
 
   constructor(env: HeaderAnchorEnv<Box>) {
     this.#env = env;
+    this.#spacer = new FootSpacer((px) => env.spacer(px));
   }
 
   get inserted(): boolean {
@@ -102,30 +133,13 @@ export class HeaderAnchor<Box> {
     const box = pick?.box ?? null;
     if (box !== null) this.#scroller = this.#env.scroller(box) ?? this.#scroller;
     const scroller = this.#scroller;
-    if (pick?.first && box !== null && scroller) {
-      const next = anchorScroll({ moved: this.#env.top(box) - pick.top, zoom: this.#env.zoom(scroller), scrollTop: scroller.scrollTop, scrollHeight: scroller.scrollHeight, clientHeight: scroller.clientHeight, spacer: this.#spacer });
-      this.#setSpacer(next.spacer);
-      if (next.scrollTop !== scroller.scrollTop) scroller.scrollTop = next.scrollTop;
-      // `scrollHeight` never reads below the pane's height, so on content shorter than the pane the shortfall above comes out short too, and the browser stops the scroll where the content ends. With a whole pane more at the foot the content's own height reads true, and the spacer then takes exactly what the scroll needs.
-      if (next.scrollTop - scroller.scrollTop > 0.5) {
-        this.#setSpacer(this.#spacer + scroller.clientHeight);
-        const content = scroller.scrollHeight - this.#spacer;
-        this.#setSpacer(Math.max(0, Math.ceil(next.scrollTop + scroller.clientHeight - content)));
-        scroller.scrollTop = next.scrollTop;
-      }
-    }
+    if (pick?.first && box !== null && scroller) this.#spacer.holdStill(scroller, this.#env.top(box) - pick.top, this.#env.zoom(scroller));
     if (pick) this.#inserted = true;
     this.pad();
     if (pick?.by === "key" && box !== null) this.#env.reveal(box);
     this.#restoreAnchoring();
     if (pick?.first) this.#env.baseline();
     this.#env.release();
-  }
-
-  #setSpacer(px: number): void {
-    if (px === this.#spacer) return;
-    this.#spacer = px;
-    this.#env.spacer(px);
   }
 
   /** The scroller's scroll padding, the line's stuck height, so a reveal, a field keeper and the browser's own focus scrolling keep a target clear of the line (1.2 step 8). */

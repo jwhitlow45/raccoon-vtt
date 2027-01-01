@@ -1,4 +1,4 @@
-import { anchorScroll, type AnchorScroller } from "../dice/headerAnchor.ts";
+import { FootSpacer, type AnchorScroller } from "../dice/headerAnchor.ts";
 
 /**
  * Keeps a pressed control under the finger while its own press puts
@@ -27,10 +27,11 @@ export class HoldStill<Box> {
   readonly #env: HoldStillEnv<Box>;
   /** The press whose change React has yet to draw. `prior` is the scroller's inline `overflow-anchor` before it. */
   #pressed: { box: Box; top: number; scroller: AnchorScroller; prior: string } | null = null;
-  #spacer = 0;
+  readonly #spacer: FootSpacer;
 
   constructor(env: HoldStillEnv<Box>) {
     this.#env = env;
+    this.#spacer = new FootSpacer((px) => env.spacer(px));
   }
 
   /**
@@ -55,22 +56,13 @@ export class HoldStill<Box> {
   settle(): void {
     if (!this.#pressed) return;
     const { box, top, scroller } = this.#pressed;
-    const next = anchorScroll({ moved: this.#env.top(box) - top, zoom: this.#env.zoom(scroller), scrollTop: scroller.scrollTop, scrollHeight: scroller.scrollHeight, clientHeight: scroller.clientHeight, spacer: this.#spacer });
-    this.#setSpacer(next.spacer);
-    if (next.scrollTop !== scroller.scrollTop) scroller.scrollTop = next.scrollTop;
-    // On content shorter than the pane `scrollHeight` reads as the pane's height, so the shortfall comes out short and the browser stops the scroll early. A whole pane more at the foot makes it read true, and the spacer then takes exactly what the scroll needs.
-    if (next.scrollTop - scroller.scrollTop > 0.5) {
-      this.#setSpacer(this.#spacer + scroller.clientHeight);
-      const content = scroller.scrollHeight - this.#spacer;
-      this.#setSpacer(Math.max(0, Math.ceil(next.scrollTop + scroller.clientHeight - content)));
-      scroller.scrollTop = next.scrollTop;
-    }
+    this.#spacer.holdStill(scroller, this.#env.top(box) - top, this.#env.zoom(scroller));
     this.#release();
   }
 
   /** Takes the spacer back, once the list the control stood in is another list. */
   letGo(): void {
-    this.#setSpacer(0);
+    this.#spacer.set(0);
   }
 
   /** The panel goes: an anchoring a press turned off before its commit came goes back. */
@@ -82,11 +74,5 @@ export class HoldStill<Box> {
     const p = this.#pressed;
     this.#pressed = null;
     if (p) p.scroller.style.overflowAnchor = p.prior;
-  }
-
-  #setSpacer(px: number): void {
-    if (px === this.#spacer) return;
-    this.#spacer = px;
-    this.#env.spacer(px);
   }
 }
