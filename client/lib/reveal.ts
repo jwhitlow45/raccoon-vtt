@@ -193,7 +193,8 @@ export function shiftScrollBox(target: HTMLElement | Node, by: number, style: St
 }
 
 /** Whether some of `el` shows inside its scroll box, or it has none. */
-export function visibleInScrollBox(el: Node, style: StyleOf = styleOf): boolean {
+export function visibleInScrollBox(target: HTMLElement | Node, style: StyleOf = styleOf): boolean {
+  const el = target as Node;
   const box = scrollBox(el, style);
   if (!box) return true;
   const r = el.getBoundingClientRect();

@@ -4,6 +4,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import type { RoomState } from "#shared/model.ts";
 import { panelIsOpen } from "../../lib/folds.ts";
 import { inSight } from "../../lib/inSight.ts";
+import { visibleInScrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
 import { followReloadHold } from "../../state/reloadHold.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
@@ -102,10 +103,9 @@ export const mapUploadsSlot = scopeSlot(
     }),
 );
 
-/** Whether the person sees the row, which stays drawn in a hidden sheet, in a folded group and under New scene's page. */
-function seen(upload: MapUpload): boolean {
-  const { place, host } = upload;
-  return place !== null && !place.away && host.current !== null && inSight(host.current);
+/** Whether the person sees the row, which stays drawn in a hidden sheet, in a folded group, under New scene's page and with the panel scrolled to something else. */
+function seen({ place, host: { current: host } }: MapUpload): boolean {
+  return place !== null && !place.away && host !== null && inSight(host) && visibleInScrollBox(host.parentElement ?? host);
 }
 
 /** A file that is in the room now. `image` is what a grid is looked for on: the file itself, or a video's still. */

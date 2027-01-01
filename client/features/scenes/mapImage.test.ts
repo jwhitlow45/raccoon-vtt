@@ -39,7 +39,7 @@ class FakeWorker {
 // The test page has no layout.
 Object.assign(globalThis, {
   Worker: FakeWorker,
-  getComputedStyle: () => ({ overflowY: "visible", width: "0px", getPropertyValue: () => "" }),
+  getComputedStyle: (el: PageElement) => ({ overflowY: el.hasAttribute?.("data-scrolls") ? "auto" : "visible", width: "0px", getPropertyValue: () => "" }),
   addEventListener() {},
   removeEventListener() {},
   HTMLInputElement: PageInput,
@@ -87,7 +87,7 @@ async function picked(own: Partial<Scene>, hidden = false, video?: RunOutcome[])
   for (const section of SCENES_SECTIONS) w.scope.get(scenesFoldsSlot).tap(section, section === "map", false);
   const Page = () => {
     const s1 = useRoomView((s) => s.view?.scenes.s1);
-    return createElement("div", { hidden }, s1 ? createElement(SceneSettings, { scene: s1, close: (how) => void closed.push(how) }) : null);
+    return createElement("div", { hidden, "data-scrolls": "" }, s1 ? createElement(SceneSettings, { scene: s1, close: (how) => void closed.push(how) }) : null);
   };
   const at = place();
   const root = createRoot(at.root as never);
@@ -115,6 +115,13 @@ async function picked(own: Partial<Scene>, hidden = false, video?: RunOutcome[])
     closed,
     busy: () => w.scope.get(mapUploadsSlot).get("map:s1")!.upload.store.getState().now.busy,
     sent: w.sent,
+    /** The DM scrolls the settings, which show 400 px at a time, until the row starts `top` px under their edge. The row is 200 px tall. */
+    scrolled: (top: number) => {
+      const row = w.scope.get(mapUploadsSlot).get("map:s1")!.upload.host.current!.parentElement as unknown as PageElement;
+      const box = at.root.querySelector("[data-scrolls]")!;
+      Object.assign(box, { scrollHeight: 2_000, clientHeight: 400, getBoundingClientRect: () => ({ top: 100, bottom: 500, left: 0, right: 400, width: 400 }) });
+      Object.assign(row, { getBoundingClientRect: () => ({ top: 100 + top, bottom: 300 + top, left: 0, right: 400, width: 400 }) });
+    },
     line: () => at.root.querySelectorAll('[role="alert"]').map((e: PageElement) => e.textContent),
     /** The upload is done, and the search for a grid runs on. */
     uploaded: async (size?: number) => (land(size), await settled()),
@@ -227,6 +234,18 @@ describe("a new map image", () => {
       }
     }
   });
+});
+
+test("with the settings scrolled past its row a new map image is said over the page, and Line up grid waits for the DM", async () => {
+  for (const [top, inSight] of [[40, true], [-150, true], [-220, false], [420, false]] as const) {
+    const r = await picked({});
+    r.scrolled(top);
+    await r.uploaded();
+    await r.found(SQUARES(0.3));
+    assert.equal(r.map().assetId, "b");
+    assert.deepEqual([r.said, r.closed.length], inSight ? [[], 1] : [["Crypt has its map image. Its grid is not lined up yet."], 0], `the row at ${top} px`);
+    leave();
+  }
 });
 
 test("a new scene takes the name as it was typed while its map went up", async () => {
