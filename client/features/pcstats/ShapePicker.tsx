@@ -12,6 +12,7 @@ import { Row } from "../../components/Row.tsx";
 import { useSwapGuard } from "../../components/swapGuard.ts";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
+import { useHere } from "../../lib/useHere.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { MonsterList, MonsterRow, ROWS, type ListedRow } from "../monsters/MonsterList.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
@@ -62,13 +63,7 @@ export function ShapePicker(props: { character: Pick<Character, "id" | "name" | 
   const [kind, setKind] = useState<ShapeKind>("wild");
   const inWildShape = pcShape(props.character) === "wild";
   const [gainTemp, setGainTemp] = useState(true);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useHere();
   // The known forms step's list, its count line, and the row a toggle took the focus from, for when that row leaves the list (refocusAfterToggle).
   const formsList = useRef<HTMLUListElement>(null);
   const countLine = useRef<HTMLDivElement>(null);

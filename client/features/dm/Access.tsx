@@ -27,7 +27,8 @@ import { seatStops } from "../tokens/formStops.ts";
 import { ConfirmAction, SecretLink } from "./controls.tsx";
 import { ASK_ONLY_LINK_NOTE, useJoinMode } from "./JoinRequests.tsx";
 import { forgetDmLink, lookForDmLink, readDmDevices, replaceDmLink, signOutUnlessDmLink, useDmLinkElsewhere, useDmLinkInDoubt, useNewDmLink, useUnsavedDmLink } from "./newDmLink.ts";
-import { absoluteLink, deviceSeenText, inviteCountdown, inviteUsed, passwordProblem, signOutNames, weakPasswordText } from "./invite.ts";
+import { absoluteLink, deviceSeenText, inviteUsed, passwordProblem, signOutNames, weakPasswordText } from "./invite.ts";
+import { useInviteCountdown } from "./useInviteCountdown.ts";
 import { PlayerLinkShare } from "./PlayerLinkShare.tsx";
 import { devicesSummary } from "./summaries.ts";
 import { createPlayerLinkLoader, type LinkState } from "./playerLinkLoader.ts";
@@ -347,20 +348,8 @@ export function PlayerPassword() {
   );
 }
 
-/** Ticks once a second while an invite is on screen and still valid, then stops. */
-function useCountdown(expiresAt: string) {
-  const [now, setNow] = useState(() => Date.now());
-  const countdown = inviteCountdown(expiresAt, now);
-  useEffect(() => {
-    if (countdown.expired) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(1000, countdown.msLeft));
-    return () => clearTimeout(timer);
-  }, [countdown.expired, countdown.msLeft]);
-  return countdown;
-}
-
 function InviteCard(props: { link: string; expiresAt: string; used: boolean; minting: boolean; onDone(): void; onAnother(): void }) {
-  const countdown = useCountdown(props.expiresAt);
+  const countdown = useInviteCountdown(props.expiresAt);
   const origin = useShareOrigin();
   const url = absoluteLink(props.link, origin);
   useFoldMark(props.used ? "Invite used" : countdown.expired ? "Invite expired" : "Invite waiting");

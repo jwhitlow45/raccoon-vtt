@@ -1,3 +1,5 @@
+import type { KeyboardEvent } from "react";
+
 /**
  * Whether a key press belongs to an input method, such as the Escape that
  * cancels a Japanese or Chinese word, so no handler of ours may take it.
@@ -12,3 +14,9 @@ export function isComposing(e: { readonly isComposing?: boolean; readonly keyCod
 }
 
 const INPUT_METHOD_KEY = 229;
+
+/** For a form's `onKeyDown`: Enter sends the form from a text field alone. On a radio or a checkbox a browser would send it too. */
+export function enterFromText(e: KeyboardEvent<HTMLElement>): void {
+  const target = e.target as HTMLElement;
+  if (e.key === "Enter" && target instanceof HTMLInputElement && (target.type === "radio" || target.type === "checkbox")) e.preventDefault();
+}

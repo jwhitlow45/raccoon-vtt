@@ -9,6 +9,7 @@ import { Help } from "../../components/Panel.tsx";
 import { DotLabel } from "../../components/Row.tsx";
 import { api, ApiError, type AssetRow } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
+import { useHere } from "../../lib/useHere.ts";
 import { chipDialogSlot } from "../../pages/chipDialog.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -250,13 +251,7 @@ export function ShowHandoutForm(props: {
   );
 
   // The dialog closes while the library loads: its answer has nowhere to go. An upload goes on, and its picture goes to the draft.
-  const live = useRef(true);
-  useEffect(() => {
-    live.current = true;
-    return () => {
-      live.current = false;
-    };
-  }, []);
+  const live = useHere();
   const loadLibrary = async () => {
     setError(null);
     setLibraryFailed(false);

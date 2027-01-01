@@ -9,6 +9,7 @@ import { useAnswers } from "../../components/useAnswers.ts";
 import { useAsked } from "../../components/useArmed.ts";
 import { canFocus, nearestHome, pageHome } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
+import { useHere } from "../../lib/useHere.ts";
 import { CHIP_WORDS } from "../../pages/chipWords.ts";
 import { moveWords } from "../../pages/chipMenus.ts";
 import { inModal, useModalSlot } from "../../pages/modalSlot.tsx";
@@ -133,13 +134,7 @@ export function ArrivalNotice() {
   }, [asks]);
   /** The occurrence whose move was refused, with the words, which don't outlive it. */
   const [refused, setRefused] = useState<{ gen: number; words: string } | null>(null);
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useHere();
   const moving = useDelayed(shown?.t === "made" && shown.busy);
 
   const kind = shown?.t;

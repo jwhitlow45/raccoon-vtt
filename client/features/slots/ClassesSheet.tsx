@@ -12,6 +12,7 @@ import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { useArmed } from "../../components/useArmed.ts";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
+import { enterFromText } from "../../lib/composing.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { DiscardFoot } from "../clock/DiscardFoot.tsx";
 import { useDiscard } from "../clock/useDiscard.ts";
@@ -169,10 +170,7 @@ export function ClassesSheet(props: { character: Character; gone?: boolean; open
           e.preventDefault();
           submit();
         }}
-        onKeyDown={(e) => {
-          const target = e.target as HTMLElement;
-          if (e.key === "Enter" && target instanceof HTMLInputElement && target.type === "checkbox") e.preventDefault();
-        }}
+        onKeyDown={enterFromText}
       >
         <Held held={sending}>
           <div ref={body} style={{ display: "grid", gap: theme.space(4) }}>

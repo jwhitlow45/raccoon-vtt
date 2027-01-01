@@ -10,6 +10,8 @@ import { aboutOf, ActionRow, Add, ChooseLong, FillIn, Fold, Leave, Line, Main, P
 import { Help, Note } from "../../components/Panel.tsx";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
+import { useHere } from "../../lib/useHere.ts";
+import { enterFromText } from "../../lib/composing.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { useLayoutSize } from "../device/layout.ts";
 import { PickGrid } from "./PickGrid.tsx";
@@ -94,13 +96,7 @@ export function RequestSheet(props: { from: AskFrom; onClose(): void }) {
   const [opened] = useState(() => JSON.stringify(sheet.draft));
   const unsaved = !sending && JSON.stringify(draft) !== opened;
   const connected = useRoomView((s) => s.connection === "open");
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useHere();
   const formId = useId();
   const set = (patch: Partial<AskDraft>) => setSheet((s) => editAsk(s, patch));
   const setError = (problem: string) => setSheet((s) => ({ ...s, error: problem }));
@@ -266,11 +262,7 @@ export function RequestSheet(props: { from: AskFrom; onClose(): void }) {
           e.preventDefault();
           send();
         }}
-        onKeyDown={(e) => {
-          // Enter sends from the DC and the note alone: on a radio or a checkbox a browser would submit the form too.
-          const target = e.target as HTMLElement;
-          if (e.key === "Enter" && target instanceof HTMLInputElement && (target.type === "radio" || target.type === "checkbox")) e.preventDefault();
-        }}
+        onKeyDown={enterFromText}
       >
         {/* Locked while the request waits for the server, so nothing set after Send is lost when the sheet closes on the answer. Closing stays, outside it. */}
         <Held held={sending}>

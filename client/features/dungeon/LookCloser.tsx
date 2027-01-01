@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Act } from "../../components/kinds/index.ts";
 import { ON_BOARD } from "../../lib/theme.ts";
+import { useHere } from "../../lib/useHere.ts";
 import { useLayoutSize } from "../device/layout.ts";
 import { HandoutViewer } from "../handouts/HandoutViewer.tsx";
 import { exportContent } from "../mapexport/content.ts";
@@ -38,13 +39,7 @@ export function LookCloser(props: { drawn: Drawn | null; name: string; disabled:
   const phone = layout.width < DIALOG_PHONE_MAX;
   const [closer, setCloser] = useState<Closer | null>(null);
   const [busy, setBusy] = useState(false);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useHere();
   // A picture's URL goes with its viewer.
   useEffect(() => (closer ? () => URL.revokeObjectURL(closer.src) : undefined), [closer]);
 

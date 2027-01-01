@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ErrorText } from "../../components/Field.tsx";
 import { KeptFold } from "../../components/KeptFold.tsx";
 import { Act, ActionRow, Acts, GoLink, Leave, Line, Main, Part, TurnOn } from "../../components/kinds/index.ts";
@@ -12,7 +12,8 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { formatDisplayCode } from "../display/logic.ts";
 import { SecretLink } from "./controls.tsx";
-import { absoluteLink, inviteCountdown } from "./invite.ts";
+import { absoluteLink } from "./invite.ts";
+import { useInviteCountdown } from "./useInviteCountdown.ts";
 import { NOT_IN_PREVIEW, usePreview } from "./previewContext.ts";
 import { displaysSummary, displaysText, setShowView, useShowView } from "./tableDisplay.ts";
 
@@ -137,18 +138,6 @@ export function mintErrorText(err: unknown): string {
   return "Something went wrong. Try again.";
 }
 
-/** Ticks once a second while the code is on screen and still good, then stops. */
-function useCountdown(expiresAt: string) {
-  const [now, setNow] = useState(() => Date.now());
-  const countdown = inviteCountdown(expiresAt, now);
-  useEffect(() => {
-    if (countdown.expired) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(1000, countdown.msLeft));
-    return () => clearTimeout(timer);
-  }, [countdown.expired, countdown.msLeft]);
-  return countdown;
-}
-
 /**
  * The code at the size the TV's own code page shows it (features/display),
  * so the DM can read it out across the table while someone types it with
@@ -161,7 +150,7 @@ const CODE_FACE = { fontFamily: theme.font.mono, fontVariantNumeric: "slashed-ze
 
 /** The code large enough to read across a room and type with a remote, with its link and QR code. */
 export function CodeCard(props: { code: DisplayCode; minting: boolean; onAnother(): void; onDone(): void }) {
-  const countdown = useCountdown(props.code.expiresAt);
+  const countdown = useInviteCountdown(props.code.expiresAt);
   const origin = useShareOrigin();
   const url = absoluteLink(props.code.link, origin);
   return (

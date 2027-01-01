@@ -24,7 +24,7 @@ let effects: (() => void)[] = [];
 registerHooks({
   load(url, context, next) {
     const result = next(url, context);
-    if (!url.endsWith("/scenes/ArrivalNotice.tsx")) return result;
+    if (!url.endsWith("/scenes/ArrivalNotice.tsx") && !url.endsWith("/lib/useHere.ts")) return result;
     const source = typeof result.source === "string" ? result.source : new TextDecoder().decode(result.source as Uint8Array);
     const replaced = source.replaceAll(/\buseEffect\(/g, 'globalThis[Symbol.for("arrival-notice-effects")](');
     assert.ok(replaced !== source, "the notice has effects to catch");

@@ -1,5 +1,5 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { useExpansionFocus } from "../../components/expansionFocus.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { Leave } from "../../components/kinds/index.ts";
@@ -7,6 +7,7 @@ import { api } from "../../lib/api.ts";
 import { ALWAYS_PRESSED } from "../../lib/doubleTap.ts";
 import { ESCAPE_FIRST } from "../../lib/escapeFirst.ts";
 import { theme } from "../../lib/theme.ts";
+import { useHere } from "../../lib/useHere.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { NOT_IN_PREVIEW, usePreview } from "../dm/previewContext.ts";
 import { useAsksWithX } from "./asking.ts";
@@ -112,15 +113,9 @@ export function XCardButton(props: { over?: boolean }) {
 export function XCardCard(props: { words: RefObject<HTMLParagraphElement | null>; onCancel(): void; onSent(): void; closeSheet(): void; framed?: boolean; over?: boolean }) {
   const roomId = useRoomView((s) => s.roomId);
   const [state, setState] = useState<SendState>({ kind: "idle" });
-  const live = useRef(true);
+  const live = useHere();
   const card = useRef<HTMLElement>(null);
   useAsksWithX(card);
-  useEffect(() => {
-    live.current = true;
-    return () => {
-      live.current = false;
-    };
-  }, []);
 
   const send = async () => {
     if (state.kind === "sending") return;

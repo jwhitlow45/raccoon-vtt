@@ -27,6 +27,7 @@ import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { initials } from "../../lib/tokenView.ts";
+import { useHere } from "../../lib/useHere.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 import { fightAhead } from "../../state/store.ts";
@@ -245,15 +246,9 @@ export function CompanionForm(props: {
    * not select the new token or close what the user has moved on to, and
    * Cancel cannot take back an op the server may already hold.
    */
-  const mounted = useRef(true);
+  const mounted = useHere();
   const inSight = useRef(props.shown);
   inSight.current = props.shown;
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   // The line over the buttons stays until the next press on Add, as in New character: a number is saved as its field is left, and a line that went by then would move Add from under that very press.
   const set = (patch: Parameters<typeof draftWith>[1]) => setDraft((d) => draftWith(d, patch));
   /*

@@ -31,6 +31,7 @@ import type { RoomActions, RoomView } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { labelsOf } from "../../state/labels.ts";
 import type { Labels } from "../../lib/labels.ts";
+import { useHere } from "../../lib/useHere.ts";
 import { useLayoutSize } from "../device/layout.ts";
 import { useUiScale } from "../device/settings.ts";
 import { fillDiceField } from "../dice/fill.ts";
@@ -640,13 +641,7 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
   const [latest, setLatest] = useState<string | null>(null);
   const waiting = useRef(new Set<string>());
   // Whether an answer that comes later finds the search still open. Set again on each mount, as React's development double mount runs the cleanup once between.
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useHere();
   const unask = () => {
     setAsked(null);
     removal.letGo();

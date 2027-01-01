@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { handoutPages } from "#shared/handouts.ts";
 import type { Handout, HandoutDoc, Member } from "#shared/model.ts";
@@ -7,6 +7,7 @@ import { Act, Part, Parts } from "../../components/kinds/index.ts";
 import { lineAbove } from "../../components/Row.tsx";
 import { useHeldRows, usePressGuard, useRowPlaces, type HeldRows } from "../../components/rowsInPlace.ts";
 import { theme } from "../../lib/theme.ts";
+import { useHere } from "../../lib/useHere.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { EndRow } from "../dm/EndRow.tsx";
@@ -67,13 +68,7 @@ export function HandoutLists(props: {
   const again = useHeldRows<HeldShow>(seen);
   const [states, setStates] = useState<ReadonlyMap<string, RowState>>(new Map());
   const [images, setImages] = useState<string | null>(null);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useHere();
 
   const room = recentRoomOf(
     { members, handoutDocs: docs, handouts },

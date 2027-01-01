@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import type { RoomState, Scene } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
@@ -11,6 +11,7 @@ import { Help } from "../../components/Panel.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
 import { UnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
+import { useHere } from "../../lib/useHere.ts";
 import { CHIP_WORDS } from "../../pages/chipWords.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -160,13 +161,7 @@ function useDuplicate(scene: Scene, close: () => void) {
   const [include, setInclude] = useState<DuplicateInclude>(DUPLICATE_DEFAULTS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useHere();
 
   const finish = (newSceneId: string, opened: boolean, message: string | null) => {
     if (opened) {
@@ -317,13 +312,7 @@ export function useThumbnail(scene: Scene, viewing: boolean, open: boolean): { b
   const scope = useRoomScope();
   const [status, setStatus] = useState<"idle" | "busy" | "done">("idle");
   if (status === "done" && !open) setStatus("idle");
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useHere();
   const run = async () => {
     const room = store.getState().view;
     if (status === "busy" || !viewing || !room) return;
