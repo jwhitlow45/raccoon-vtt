@@ -2464,6 +2464,7 @@ A few cases work differently:
 - A character imported before re-sync existed has no record of its last sync, so the app can't tell whose change is whose. Most of what differs is then listed under **Unmatched values**, and stays as it is unless you take it. Two things don't wait for you, though: the level, max HP, AC, Speed and senses come in ticked under **Other fields**, as they do on an import, and the rolls that came from the earlier import follow D&D Beyond, so they update or go with the sheet, even where someone changed them here. So before the first re-sync of such a character, read both lists, and untick any Other fields line you want kept.
 - If D&D Beyond sends a character with something missing, the review says what it could not read, and those parts stay as they are.
 - While the character is in Wild Shape or another shape, its AC and Speed are left out of the comparison, so re-sync again after the shape ends to update them.
+- You can re-sync a character while its player has the stat block open. When they press **Save**, the sheet keeps what both of you brought in, and the next re-sync still knows which values came from D&D Beyond.
 - A re-sync can change the maximum HP, but it never brings a character back from death or knocks one out, and it never changes the character's size.
 
 ## Companions

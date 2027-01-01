@@ -223,7 +223,12 @@ U = unit tests beside the files, T = the random room, I = integration, E = brows
 | A floor is added as Delete scene goes out, one more edit as Reveal does | Refused, nothing is gone or shown | U, E |
 | Two DMs save the calendar. The clock is stopped and started again | Both versions. Gone, kept to copy | U, E |
 | Only the date was changed, in a running fight. In a calendar that changed | Saved. It asks | U |
-| The player changes Strength, the DM's re-sync brought Dexterity. The player links another character | The player's read for Strength, the DM's for Dexterity. The new record whole | U |
+| The player changes Strength, the DM's re-sync brought Dexterity. The player links another character | The player's read for Strength, the DM's for Dexterity. The new record whole | U, E |
+| The DM links another character while the player's Save is on its way | The Save goes again by itself. The DM's record whole, the player's changes on the sheet | U, E |
+| Both read the same other character in | Merged, and nothing of the one before counts | U |
+| The player's read changed the record's class resources and not the list, and the DM's re-sync did since | Each entry from the side that changed it, the DM's where both did | U |
+| The block was removed while the player's sheet was open | The sheet as typed, its level, and the record that describes it. An untouched sheet leaves it gone | U, E |
+| The DM undid the re-sync that made the first record, and the block stays | The Save's own record whole | U |
 | A maximum of 0 with "Monsters die at 0 HP" on | Alive, no line of a death | U |
 | A hidden row after its first turn, after a removal, after Previous | Stays hidden. Is shown. Is shown again at its first turn | U, E |
 | Ops of format 78 with each of these, and 78 and 79 in one tail | Byte for byte as the old build made them | R |
@@ -347,6 +352,25 @@ The build at 78 opened a room this one saved after a clean stop, gave its player
 
 **Not built here:** everything on the pages, FEATURES.md and the guide, which come with lanes B to D.
 
+**The sheet's record (lane D)**
+
+`recordOver` (shared/rules/pcSync.ts) is called by `savePatch` (client/features/pcstats/draft.ts) with what `sheetRecord` (flow.ts) says the Save brings. What the build settled:
+
+- **What a record was made from.** A read is reviewed over the sheet as it opened, but the fields beside the block and the class resources are reviewed live. So each part starts from its own record: the block's from the one the sheet opened with, the others from the one the character had at Use it (`RecordsBefore`). From the opened one alone, an AC left unticked beside the DM's newer one would come in by itself at the next re-sync (D-261231-981).
+- **A value set from the Save's own read keeps that read,** also where it said what the one before did. The record then shows no change on that side, but the sheet holds what this read gave. By the rule as written the re-sync's entry would stand, and the next re-sync would call D&D Beyond's own value the player's (D-261231-982). A read whose Use it found nothing new has the record it found as its own, for the same reason.
+- **Both linked the same character** since the sheet opened: the two records are of one character, so they are merged, and the entries of the one before count for nothing. The Save's stands whole only where the two differ (D-261231-980).
+- **No record in the room,** with the block there or not: the Save's own goes as it is (D-261231-984).
+- **A part of the base that one of the two lacks** goes by the same rule as one entry, since a part cannot say which of its values were read.
+- **Markers.** Past 40 the oldest go, as in any sync. A roll that comes back with its entry leaves no marker that says it was removed.
+- **A removed block** is brought back by any Save with something to send, as the sheet was typed, with its level. Without a read it takes the record the sheet opened with, its time included, since nothing was read since (D-261231-983).
+- **What a Save expects.** The record it merged with, also where that left the room's as it is, and every part of the block it writes. Before, a flag alone, such as Alert, could land on a block removed on its way and leave an empty one with Alert in it.
+- **The editor opens on a record the room had.** It now also waits for a Save of the record alone that is still on its way (open.ts).
+- **A level typed after a read** is the one saved. The read's level went over it.
+
+A number still reads as the player's in one case: a Save puts back what the record has, while another's sheet holds a newer read that leaves that field as it is. It stays until someone takes D&D Beyond's.
+
+Tests: each rule in shared/rules/pcSync.record.test.ts. Random sheets in client/features/pcstats/record.prop.test.ts, where the record each Save leaves is worked out a second time on flat entries. In twoEditors.prop.test.ts a review calls a number the player's own only when someone typed it, now also where reads cross. The browser steps are srec-1 to srec-3 of e2e/resync.e2e.ts.
+
 ## 14. One critical hit doubles one damage roll
 
 **Why.** A row's Critical lights after a natural 20 and goes out with its damage. The page that rolled knows which damage that was. The player's other page, or the same one after a reload, had only the log, where a damage roll named neither its attack nor itself. It went by names and dice, and the last review found where that fails (the table below). Two pages that press Damage at the same moment both doubled it.
@@ -393,7 +417,6 @@ Decided:
 - **D-261231-989** A refused damage that named an attack has no Again on the newest line. Rejected: keeping it, since Again names no attack and would roll the critical damage that the room had just refused.
 
 **Tests.** On the page, rowCritical.test.ts has several pages on one log, criticalTap.test.ts the row's own buttons, and the browser step crit-2 in e2e/dice.e2e.ts two pages of one player. shared/criticals.test.ts has each case above. criticals.random.test.ts plays 2,400 random rooms in pairs: where a player reads and sends the same in both, they are told the same after every step, and a damage roll naming any line of the room hears the same. The room's actor, a restart, an export and an import are in oneRoll.twin.test.ts and oneRoll.itest.ts.
-
 ## Appendix A. Every op a page sends
 
 | Ops | Names what it was pressed on |
