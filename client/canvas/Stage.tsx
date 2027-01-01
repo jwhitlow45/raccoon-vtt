@@ -824,7 +824,7 @@ export function MapStage(props: {
   }, []);
   /** Fit the map, for the top bar's button and for all of a floor that the DM shows: the whole scene, or for a player under fog what they know of it (lib/fitTarget.ts). */
   const fitMap = useCallback((viewport: Size) => {
-    fittedRef.current = fitScene(boardRef.current(viewport), wholeToNull(targetRef.current(), sceneRef.current), coversRef.current(viewport, "opening"));
+    fittedRef.current = fitScene(boardRef.current(viewport), wholeToNull(targetRef.current(() => true), sceneRef.current), coversRef.current(viewport, "opening"));
     pendingCamRef.current = null;
     setCam(fittedRef.current, "hand");
   }, []);
@@ -1236,18 +1236,19 @@ export function MapStage(props: {
   /** The ground a player under fog sees, or null where the whole scene shows. */
   const revealedRef = useRef<() => FogMask | null>(null!);
   revealedRef.current = () => (role === "player" && fogRef.current.on ? revealedMask(sceneRef.current.bounds, sceneRef.current.id, fogRef.current.tiles) : null);
-  /** What Fit the map frames (lib/fitTarget.ts): the whole scene, or for a player under fog what is revealed and every token they see now, as one of the party's that stands on ground they have not. */
-  const targetRef = useRef<() => Rect>(null!);
-  targetRef.current = () => {
+  /** The part of the scene that matters (lib/fitTarget.ts): all of it, or for a player under fog what is revealed and the tokens that count. For Fit the map those are all they see now, as one of the party's that stands on ground they have not. */
+  const targetRef = useRef<(counts: (t: ViewToken) => boolean) => Rect>(null!);
+  targetRef.current = (counts) => {
     const { bounds } = sceneRef.current;
     const revealed = revealedRef.current();
-    const tokens = revealed ? Array.from(tokensByIdRef.current.values(), (t) => ({ x: t.x, y: t.y, width: footprint(t).w, height: footprint(t).h })) : [];
+    const tokens = revealed ? [...tokensByIdRef.current.values()].filter(counts).map((t) => ({ x: t.x, y: t.y, width: footprint(t).w, height: footprint(t).h })) : [];
     return fitTarget({ bounds, revealed, tokens });
   };
   /** What a scene's first view finds to open on (canvas/firstSight.ts opensOn). */
   const opensRef = useRef<() => Opens>(null!);
   opensRef.current = () => ({
-    role, scene: sceneRef.current, target: targetRef.current(), ground: revealedRef.current()?.revealed.includes(1) ?? false, encounter: store.getState().floorView?.encounter ?? null,
+    // Their own tokens alone: a phone opens on the middle of this, which a friend far from what is revealed would move onto black.
+    role, scene: sceneRef.current, target: targetRef.current((t) => ownsTokenRef.current(t)), ground: revealedRef.current()?.revealed.includes(1) ?? false, encounter: store.getState().floorView?.encounter ?? null,
     members: (members ?? {}) as RoomState["members"], characters: (characters ?? {}) as RoomState["characters"], owns: (t) => ownsTokenRef.current(t),
   });
   /** A scene's first view (canvas/firstView.ts) as a sight lets it be worked out. With no token to center it goes to other screens as the whole map (`sent`). */

@@ -432,6 +432,27 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     }
   });
 
+  test("8c. under fog, a player with no token of their own opens on what was revealed, however far off a friend stands", async () => {
+    const bree = uuidv7();
+    const owners = dmSocket.state!.characters[run.thorn.characterId]!.ownerIds;
+    await ops.send({ t: "character.update", characterId: run.thorn.characterId, patch: { ownerIds: [] } });
+    await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { fogEnabled: true } });
+    try {
+      await ops.send({ t: "fog.reset", sceneId: run.sceneId, to: "hidden" });
+      await ops.send({ t: "fog.live", sceneId: run.sceneId, ops: [{ id: uuidv7(), mode: "reveal", shape: { kind: "rect", x: 2, y: 2, w: 6, h: 6 } }] });
+      await ops.send({ t: "token.create", token: { id: bree, sceneId: run.sceneId, kind: "pc", name: "Bree", x: bounds().w - 3, y: 3, size: "medium", visibility: "all", disposition: "ally", partyVision: true, actor: { inline: srdActor("goblin-warrior") } } });
+      await setUp(player, PHONE);
+      await player.waitForTimeout(600);
+      await shots.take(player, "framing-8c-opens-on-what-is-revealed");
+      const [at, o] = [await spot(player, { x: 4, y: 4 }, 2), await over(player)];
+      assert.ok(at.x > o.map.left && at.x < o.map.right && at.y > o.top && at.y < o.foot, `the middle of what was revealed is at ${at.x.toFixed(0)}, ${at.y.toFixed(0)}, off the map`);
+    } finally {
+      await ops.send({ t: "token.delete", tokenId: bree }).catch(() => undefined);
+      await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { fogEnabled: false } });
+      await ops.send({ t: "character.update", characterId: run.thorn.characterId, patch: { ownerIds: owners } });
+    }
+  });
+
   test("9. Look here lands the DM's spot at the middle of the map a player's own panel leaves", async () => {
     await setUp(dm, { width: 1280, height: 800, scale: 1 });
     await setUp(player, PHONE);
