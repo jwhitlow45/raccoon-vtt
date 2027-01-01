@@ -410,5 +410,5 @@ describe("what the reader had right stays as it was", () => {
 
 test("a mode counts where the words behind it say that it has not ended, and one of two that may both be refused is asked about", () => {
   keeps([["1d20 adv from Faerie Fire hasn't ended", "1d20 adv"], ["1d20 adv from Help not lost", "1d20 adv"], ["1d20 dis from poison isn't gone", "1d20 dis"]]);
-  corrects([["1d20 adv from help lost", "1d20", "1d20 adv"], ["1d20 adv from help no longer counts", "1d20", "1d20 adv"], ["1d20+5 no dis adv", "refused", "1d20+5"]]);
+  corrects([["1d20 adv from help expired", "1d20", "1d20 adv"], ["1d20 adv from help no longer counts", "1d20", "1d20 adv"], ["1d20+5 no dis adv", "refused", "1d20+5"]]);
 });

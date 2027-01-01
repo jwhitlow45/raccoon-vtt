@@ -461,10 +461,16 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
       ["adv ended last turn", "", "adv ended last turn"],
       ["adv dropped, dis", "dis", "adv dropped"],
       ["dis is over", "", "dis is over"],
-      ["adv from help lost", "", "adv from help lost"],
+      ["adv from help expired", "", "adv from help expired"],
+      ["adv lost", "", "adv lost"],
       ["adv from the cleric's bless doesn't apply", "", "adv from the cleric's bless doesn't apply"],
       ["adv from help canceled by dis", "adv dis", "from help canceled by"],
       ["adv from help dis lost", "adv", "from help dis lost"],
+      // What the mode comes from is lost, and the mode may stand.
+      ["adv from help lost", "adv", "from help lost"],
+      ["dis from light gone", "dis", "from light gone"],
+      ["adv from shield dropped", "adv", "from shield dropped"],
+      ["adv from cover was removed", "adv", "from cover was removed"],
       // What the words deny is the end.
       ["adv from Faerie Fire hasn't ended", "adv", "from Faerie Fire hasn't ended"],
       ["adv from Help not lost", "adv", "from Help not lost"],

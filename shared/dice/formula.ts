@@ -98,9 +98,11 @@ const REFUSED = new RegExp(`${REFUSING}$`, "iu");
 const NT = "(?:\\p{L}+n['\\u2019]t|(?:do|does|did|is|are|was|were|has|have|had|ca|wo|would|could|should|ai)nt)";
 /** Says of a mode for certain that it is not in force, whatever follows: "doesn't apply here", "no longer counts". */
 const DENIED = `(?:${NT}|cannot|no\\s+longer|(?:(?:do|does|did|can|will|would)\\s+)?not)\\s+(?:appl(?:y|ies|ied|icable)|(?:count|work|help)(?:s|ed|ing)?)(?!\\p{L})`;
-const GONE = "cancel(?:s|l?ed)?|removed|lost|gone|negated|ignored|dropped|expired|ended|used\\s+up|(?<=(?:is|are|was|were|now|already)\\s+)over";
+const SPENT = "cancel(?:s|l?ed)?|negated|ignored|expired|ended|used\\s+up|(?<=(?:is|are|was|were|now|already)\\s+)over";
+/** In "dis from light gone" the light is, and the mode stands. */
+const GONE = `${SPENT}|removed|lost|gone|dropped`;
 /** What a mode comes from, up to what may end it: "from help" in "adv from help expired". In "from help hasn't ended" it goes on. */
-const COMES_FROM = `(?:\\s+(?:from|due\\s+to|thanks\\s+to|by)(?:\\s+(?!(?:${MODES}|${NT}|not?|never|because|since|if|unless|when|while|where|as|until|once|before|after|so|and|or|but)(?!\\p{L}))[\\p{L}'\\u2019-]+){1,4}?)?`;
+const COMES_FROM = `(?:\\s+(?:from|due\\s+to|thanks\\s+to|by)(?:\\s+(?!(?:${MODES}|${NT}|not?|never|because|since|if|unless|when|while|where|as|until|once|before|after|so|and|or|but)(?!\\p{L}))[\\p{L}'\\u2019-]+){1,4}?)`;
 /** When a mode ended: "last turn", "two rounds ago". */
 const WHEN = "(?:last|this|an?|one|two|three|\\d+)\\s+(?:turn|round|minute)s?";
 /**
@@ -109,10 +111,8 @@ const WHEN = "(?:last|this|an?|one|two|three|\\d+)\\s+(?:turn|round|minute)s?";
  * "adv Lost Mine check" is a name. In "adv cancels dis" both count, which
  * gives none.
  */
-const UNDONE = new RegExp(
-  `^${COMES_FROM}[\\s()[\\]{}*_~<>|#=.,;:\\-\\u2013\\u2014]*(?:(?:is|are|was|were|has|been|now|already)\\s+){0,3}(?:${DENIED}|(?:${GONE})(?!(?:${OPENED}+(?:by|the|my)){0,3}${OPENED}+${MODE})(?=\\s*(?:$|[()[\\]{}*_~.,;:!?+\\u2212\\u2013\\u2014\\ue000-\\uefff]|-(?!\\p{L})|(?:by|from|due|because|since|so|but|for|now|out|each|this|already|early)\\b|${WHEN}(?!\\p{L}))))`,
-  "iu",
-);
+const undone = (from: string, gone: string) => `${from}[\\s()[\\]{}*_~<>|#=.,;:\\-\\u2013\\u2014]*(?:(?:is|are|was|were|has|been|now|already)\\s+){0,3}(?:${DENIED}|(?:${gone})(?!(?:${OPENED}+(?:by|the|my)){0,3}${OPENED}+${MODE})(?=\\s*(?:$|[()[\\]{}*_~.,;:!?+\\u2212\\u2013\\u2014\\ue000-\\uefff]|-(?!\\p{L})|(?:by|from|due|because|since|so|but|for|now|out|each|this|already|early)\\b|${WHEN}(?!\\p{L}))))`;
+const UNDONE = new RegExp(`^(?:${undone("", GONE)}|${undone(COMES_FROM, SPENT)})`, "iu");
 /** Words that refuse or end a mode in the same parentheses, wherever they stand there. */
 const NEGATING = new RegExp(`(?<![\\p{L}\\p{N}])(?:no|not|none|nor|neither|never|cannot|without|w/o|${NT}|cancel\\p{L}*|lost|los(?:es?|ing)|gone|remov(?:e[sd]?|ing)|negat(?:e[sd]?|ing)|ignor(?:e[sd]?|ing)|drop\\p{L}*|expired|ended|over|used\\s+up)(?![\\p{L}\\p{N}])`, "iu");
 /** Joins a mode to why it is given: "because not seen", "while they can't see me". What follows says nothing of the mode. */
