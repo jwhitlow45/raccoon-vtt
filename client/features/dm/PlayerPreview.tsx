@@ -8,6 +8,7 @@ import { Notice } from "../../components/Notice.tsx";
 import { popoverTakesEscape } from "../../components/Popover.tsx";
 import { StatusBand } from "../../components/StatusBand.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
+import { accentFor, boardAccentVars } from "../../lib/accent.ts";
 import { holdBoardScale, type BoardScaleHold } from "../../lib/boardScale.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { escapeIsTaken } from "../../lib/escapeFirst.ts";
@@ -173,13 +174,10 @@ export function PlayerPreview(props: PreviewProps) {
 /**
  * The colors of a TV's page. A TV draws dark whatever the device chose
  * (features/display/DisplayHold.tsx), and in the crest's accent, since a
- * display is no member with a color of its own. `initial` lets go of the
- * DM's accent, which the DM's page sets on the document.
+ * display is no member with a color of its own. They are set again here,
+ * since the DM's page sets the DM's accent on the document.
  */
-const TV_SCOPE: CSSProperties = {
-  ...BOARD_SCOPE,
-  ...Object.fromEntries(["--rvtt-board-accent", "--rvtt-board-on-accent", "--rvtt-board-accent-tint", "--rvtt-board-selection"].map((name) => [name, "initial"])),
-};
+const TV_SCOPE: CSSProperties = { ...BOARD_SCOPE, ...boardAccentVars(accentFor(null, "dark")) };
 
 /**
  * "View as the TV": the table display's own page over the DM's room, drawn

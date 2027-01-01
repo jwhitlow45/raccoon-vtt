@@ -71,6 +71,7 @@ registerHooks({
   },
 });
 
+const { accentFor, boardAccentVars } = await import("../../lib/accent.ts");
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createRoomStore } = await import("../../state/store.ts");
@@ -205,6 +206,8 @@ describe("each preview over its own socket", () => {
     const { kind, under, props } = drawn.at(-1)!;
     assert.deepEqual([kind, under, props["roomId"], typeof props["followDm"]], ["tv", new Set(), "ROOM", "function"]);
     assert.ok(p.text().includes("Viewing as the TV on Crypt of Bones. Framed for this screen, not the TV's. Nothing here is saved."), p.text());
+    const scope = page.querySelector("[data-preview-tv]")!.children[0]!.style;
+    for (const [name, value] of Object.entries(boardAccentVars(accentFor(null, "dark")))) assert.equal(scope[name], value, `${name} is the crest's, never the DM's`);
   });
 });
 
