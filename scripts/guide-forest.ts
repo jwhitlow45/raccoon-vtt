@@ -13,11 +13,10 @@
  * first goblin stand where players can see them, and the other goblins and
  * their boss lie hidden round the woodpile. Run as scripts/guideRoom.ts says.
  */
-import { uuidv7 } from "../shared/ids.ts";
 import { loadMonsters, monsterActor } from "../shared/srd/monsters.ts";
 import { openSceneGroup, tapCell, waitFor } from "../e2e/harness.ts";
 import { foldLine } from "../e2e/helpers/groups.ts";
-import { actor, guideRoom, openPanel, picture, pressKey, reload, scrollToTop } from "./guideRoom.ts";
+import { actor, guideRoom, newId, openPanel, picture, pressKey, reload, scrollToTop } from "./guideRoom.ts";
 import buildForest from "./guide-scenes/s04-forestdraft.ts";
 
 const BOUNDS = { w: 30, h: 20 };
@@ -41,18 +40,18 @@ const MONSTERS = [
 await guideRoom("forest", {}, async ({ dm, dmSocket, join, ops }) => {
   const { sceneId } = await buildForest({ state: { ops } });
   await ops.send({ t: "scene.update", sceneId, patch: { name: "Forest road", fogEnabled: true } });
-  await ops.send({ t: "fog.live", sceneId, ops: REVEALED.map((box) => ({ id: uuidv7(), mode: "reveal", shape: { kind: "rect", ...box } })) });
+  await ops.send({ t: "fog.live", sceneId, ops: REVEALED.map((box) => ({ id: newId(), mode: "reveal", shape: { kind: "rect", ...box } })) });
   await ops.send({ t: "room.setPlayerScene", sceneId });
   const srd = await loadMonsters();
   const made = Date.now();
   for (const [i, { srdId, x, y, hidden }] of MONSTERS.entries()) {
     const monster = srd.find((m) => m.srdId === srdId)!;
     // Each id a millisecond after the last, so the goblins keep their numbers from run to run.
-    await ops.send({ t: "token.create", token: { id: uuidv7(made + i), sceneId, kind: "monster", name: monster.name, size: srdId === "goblin-warrior" ? "small" : "medium", x, y, visibility: hidden ? "dm" : "all", disposition: "hostile", image: { icon: srdId === "wolf" ? "lorc/wolf-head" : "delapouite/goblin-head", color: srdId === "wolf" ? "#ea580c" : "#be123c" }, actor: { inline: monsterActor(monster) } } });
+    await ops.send({ t: "token.create", token: { id: newId(made + i), sceneId, kind: "monster", name: monster.name, size: srdId === "goblin-warrior" ? "small" : "medium", x, y, visibility: hidden ? "dm" : "all", disposition: "hostile", image: { icon: srdId === "wolf" ? "lorc/wolf-head" : "delapouite/goblin-head", color: srdId === "wolf" ? "#ea580c" : "#be123c" }, actor: { inline: monsterActor(monster) } } });
   }
   // The party is still on its way, so its characters have no token here.
   const { id: pat } = await join("Pat", "#30a46c");
-  for (const [name, hp] of [["Thorn", 52], ["Bree", 38]] as const) await ops.send({ t: "character.create", character: { id: uuidv7(), name, size: "medium", ownerIds: [pat], actor: actor(hp, { ac: 18 }) } });
+  for (const [name, hp] of [["Thorn", 52], ["Bree", 38]] as const) await ops.send({ t: "character.create", character: { id: newId(), name, size: "medium", ownerIds: [pat], actor: actor(hp, { ac: 18 }) } });
   await reload(dm);
   await (await openPanel(dm, "Scenes")).getByRole("button", { name: /^Forest road/ }).first().click();
   await waitFor("the DM on the road", () => (dmSocket.you?.sceneId === sceneId ? true : null));

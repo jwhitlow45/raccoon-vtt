@@ -14,9 +14,8 @@
  * scripts/guideRoom.ts says.
  */
 import { composeDate } from "../shared/calendar.ts";
-import { uuidv7 } from "../shared/ids.ts";
 import type { Calendar } from "../shared/model.ts";
-import { guideRoom, openPanel, picture, reload, tavern } from "./guideRoom.ts";
+import { guideRoom, newId, openPanel, picture, reload, tavern } from "./guideRoom.ts";
 
 const HOUR = 3_600;
 const MONTHS = ["Deepwinter", "Thaw", "Seedtime", "Greening", "Highsun", "Harvestmoon", "Leaffall", "Frostwatch", "Longnight", "Embers", "Snowcrest", "Yearend"];
@@ -34,7 +33,7 @@ await guideRoom("time", {}, async (room) => {
   // Deepwinter 3, year 1204, at 10:00 PM, then the party's Long Rest: 8 hours on, to 6:00 AM. The panel then reads Thursday, Deepwinter 4, 1204 AF.
   const start = composeDate({ day: 3, month: 0, year: 1204, time: 22 * HOUR }, CALENDAR);
   if (!start.ok) throw new Error(start.reason);
-  await ops.send({ t: "clock.start", id: uuidv7(), at: start.t, shown: true, calendar: CALENDAR });
+  await ops.send({ t: "clock.start", id: newId(), at: start.t, shown: true, calendar: CALENDAR });
   await ops.send({ t: "clock.advance", by: 8 * HOUR, why: "longRest" });
   await ops.send({ t: "clock.advance", by: 10 * 60 });
 

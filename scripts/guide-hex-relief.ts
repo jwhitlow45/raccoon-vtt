@@ -16,11 +16,10 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import sharp from "sharp";
-import { uuidv7 } from "../shared/ids.ts";
 import { placedOnHex } from "../shared/rules/footprint.ts";
 import { cornerAt, hexCenter, hexCorners, hexNeighbors, type Hex, type HexGrid } from "../shared/rules/hex.ts";
 import { ROOT, waitFor } from "../e2e/harness.ts";
-import { actor, guideRoom, isometric, picture, reload } from "./guideRoom.ts";
+import { actor, guideRoom, isometric, newId, picture, reload } from "./guideRoom.ts";
 
 const BOUNDS = { w: 16, h: 16 };
 const G: HexGrid = { shape: "hex", orient: "rows" };
@@ -72,7 +71,7 @@ await guideRoom("hex", {}, async ({ dm, dmContext, dmId, dmSocket, ops, origin, 
 
   const token = (name: string, at: Hex, extra: Record<string, unknown>) => {
     const size = (extra.size as "medium" | "large" | undefined) ?? "medium";
-    return ops.send({ t: "token.create", token: { id: uuidv7(), sceneId, kind: "monster", name, size, ...placedOnHex(G, { size, x: 0, y: 0 }, at), visibility: "all", actor: { inline: actor(30, { ac: 12 }) }, ...extra } });
+    return ops.send({ t: "token.create", token: { id: newId(), sceneId, kind: "monster", name, size, ...placedOnHex(G, { size, x: 0, y: 0 }, at), visibility: "all", actor: { inline: actor(30, { ac: 12 }) }, ...extra } });
   };
   await token("Goblin", hex(5, 4), { disposition: "hostile", elevation: 10 });
   // The scout's perch is the goblin's terrace neighbor nearest the viewer, as the e2e case climbs it (e2e/iso.e2e.ts).
@@ -83,7 +82,7 @@ await guideRoom("hex", {}, async ({ dm, dmContext, dmId, dmSocket, ops, origin, 
     .sort((a, b) => nearness(b) - nearness(a))[0]!;
   await token("Scout", perch, { kind: "npc", disposition: "ally", elevation: 10 });
   await token("Ogre", hex(3, 6), { disposition: "hostile", size: "large", elevation: 0 });
-  await ops.send({ t: "template.create", template: { id: uuidv7(), sceneId, shape: "sphere", size: 10, origin: { ...hexCenter(G, hex(6, 5)), z: 5 }, yaw: 0, includeOrigin: true, color: "#3fa7ff", ownerId: dmId, visibility: "all" } });
+  await ops.send({ t: "template.create", template: { id: newId(), sceneId, shape: "sphere", size: 10, origin: { ...hexCenter(G, hex(6, 5)), z: 5 }, yaw: 0, includeOrigin: true, color: "#3fa7ff", ownerId: dmId, visibility: "all" } });
   await waitFor("the three tokens", () => (Object.keys(dmSocket.state?.tokens ?? {}).length === 3 ? true : null));
 
   await reload(dm);

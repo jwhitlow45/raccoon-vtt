@@ -17,9 +17,8 @@
  */
 import type { Locator, Page } from "playwright-core";
 import { versionChar } from "../client/features/dungeon/seed.ts";
-import { uuidv7 } from "../shared/ids.ts";
 import { leaveNewScene, openNewScene, pagePoint, pickOption, pickTool, waitFor } from "../e2e/harness.ts";
-import { blur, cleanEdges, guideRoom, openPanel, picture, pressKey, scrollToTop, settledStatus } from "./guideRoom.ts";
+import { blur, cleanEdges, guideRoom, newId, openPanel, picture, pressKey, scrollToTop, settledStatus } from "./guideRoom.ts";
 
 /** The seed of the guide's other dungeon pictures, so the room panel opens on the dungeon they show. */
 const SEED = `${versionChar()}K7Q-H2MX-A9F3-TWQ5`;
@@ -88,7 +87,7 @@ await guideRoom("dungeon3", {}, async ({ dm, dmSocket, ops }) => {
   await closeDialog(hex);
 
   // The Keep, with fog as a scene in play has it: one hall, and open ground below it.
-  const keep = uuidv7();
+  const keep = newId();
   await ops.send({ t: "scene.create", scene: { id: keep, name: "Keep", bounds: KEEP, fogEnabled: true } });
   await ops.send({ t: "build.rect", sceneId: keep, terrain: "stone", ...HALL });
   await waitFor("the Keep", () => (dmSocket.state?.scenes[keep] ? true : null));

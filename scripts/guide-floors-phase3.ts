@@ -18,9 +18,8 @@
  */
 import type { Page } from "playwright-core";
 import { versionChar } from "../client/features/dungeon/seed.ts";
-import { uuidv7 } from "../shared/ids.ts";
 import { openSceneGroup, pagePoint, pickOption, pickTool, pressFit, waitFor } from "../e2e/harness.ts";
-import { actor, enter, guideRoom, openPanel, picture, reload, scrollToTop, settledStatus } from "./guideRoom.ts";
+import { actor, enter, guideRoom, newId, openPanel, picture, reload, scrollToTop, settledStatus } from "./guideRoom.ts";
 import { TOWER, tower } from "./guideTower.ts";
 
 const SEED = `${versionChar()}K7Q-H2MX-A9F3-TWQ5`;
@@ -42,9 +41,9 @@ await guideRoom("floors3", {}, async (room) => {
   const { dm, dmSocket, ops } = room;
   const seat = await room.join("Ana", "#30a46c");
   const { ground, upper } = await tower(room);
-  const thorn = uuidv7();
+  const thorn = newId();
   await ops.send({ t: "character.create", character: { id: thorn, name: "Thorn", size: "medium", ownerIds: [seat.id], actor: actor(24, { ac: 15, initBonus: 2, passivePerception: 13 }) } });
-  await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId: ground, kind: "pc", name: "Thorn", ownerIds: [seat.id], actor: { ref: thorn }, ...START, size: "medium", visibility: "all", disposition: "ally" } });
+  await ops.send({ t: "token.create", token: { id: newId(), sceneId: ground, kind: "pc", name: "Thorn", ownerIds: [seat.id], actor: { ref: thorn }, ...START, size: "medium", visibility: "all", disposition: "ally" } });
   await reload(dm);
 
   // The Floors group with Map on VTT file.
@@ -70,7 +69,7 @@ await guideRoom("floors3", {}, async (room) => {
   // Stairs go in after the DM's pictures, since they turn off Add a floor above Ground floor.
   // Players hold only floors they have reached, and the ruler offers stairs to a floor the device holds.
   await ops.send({ t: "floor.open", sceneId: upper, open: true });
-  await ops.send({ t: "floorLink.put", link: { id: uuidv7(), pairId: uuidv7(), sceneId: ground, to: upper, rect: { ...STAIRS, w: 1, h: 1 }, kind: "stairs" } });
+  await ops.send({ t: "floorLink.put", link: { id: newId(), pairId: newId(), sceneId: ground, to: upper, rect: { ...STAIRS, w: 1, h: 1 }, kind: "stairs" } });
   await waitFor("both ends in the DM's copy", () => (Object.keys(dmSocket.state?.floorLinks ?? {}).length === 2 ? true : null));
 
   // Ana's phone: the Walking ruler to the stairs, then carried up.

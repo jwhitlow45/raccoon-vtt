@@ -7,10 +7,9 @@
  * is open in its window, with Place freely once and Snap to grid. Run as
  * scripts/guideRoom.ts says.
  */
-import { uuidv7 } from "../shared/ids.ts";
 import { tapCell, waitFor } from "../e2e/harness.ts";
 import { openGroup } from "../e2e/helpers/groups.ts";
-import { actor, guideRoom, picture, reload } from "./guideRoom.ts";
+import { actor, guideRoom, newId, picture, reload } from "./guideRoom.ts";
 
 const BOUNDS = { w: 14, h: 10 };
 
@@ -18,9 +17,9 @@ await guideRoom("snapoff", {}, async ({ dm, dmSocket, ops, sceneId }) => {
   await ops.send({ t: "scene.update", sceneId, patch: { name: "Goblin Warren", bounds: BOUNDS, fogEnabled: false, defaultView: { x: 6, y: 4.5, zoom: 84 } } });
   await ops.send({ t: "build.rect", sceneId, terrain: "stone", x: 1, y: 1, w: BOUNDS.w - 2, h: BOUNDS.h - 2 });
   await ops.send({ t: "build.rect", sceneId, terrain: "rubble", x: 2, y: 6, w: 3, h: 2 });
-  await ops.send({ t: "build.label", sceneId, labelId: uuidv7(), label: { x: 4.5, y: 2, text: "Guard room", size: 0.45 } });
-  const goblin = uuidv7();
-  const bree = uuidv7();
+  await ops.send({ t: "build.label", sceneId, labelId: newId(), label: { x: 4.5, y: 2, text: "Guard room", size: 0.45 } });
+  const goblin = newId();
+  const bree = newId();
   const token = (id: string, name: string, kind: "pc" | "monster", disposition: "ally" | "hostile", x: number, y: number) => ({
     t: "token.create",
     token: { id, sceneId, kind, name, size: "medium", x, y, visibility: "all", disposition, actor: { inline: actor(20) } },

@@ -9,10 +9,9 @@
  * Run as scripts/guideRoom.ts says.
  */
 import type { Locator } from "playwright-core";
-import { uuidv7 } from "../shared/ids.ts";
 import { waitFor } from "../e2e/harness.ts";
 import { openGroup } from "../e2e/helpers/groups.ts";
-import { actor, enter, guideRoom, openSheet, picture, scrollToTop } from "./guideRoom.ts";
+import { actor, enter, guideRoom, newId, openSheet, picture, scrollToTop } from "./guideRoom.ts";
 
 function section(scope: Locator, title: string): Locator {
   return scope.locator(`xpath=.//section[*[self::h3 or self::h4][normalize-space()="${title}"]]`);
@@ -23,9 +22,9 @@ await guideRoom("slots", {}, async (room) => {
   const seat = await room.join("Kim", "#30a46c");
   await ops.send({ t: "scene.update", sceneId, patch: { name: "The Gilded Boar", bounds: { w: 12, h: 16 }, fogEnabled: false } });
   await ops.send({ t: "build.rect", sceneId, terrain: "wood", x: 1, y: 1, w: 10, h: 14 });
-  const bree = uuidv7();
-  const breeToken = uuidv7();
-  const goblin = uuidv7();
+  const bree = newId();
+  const breeToken = newId();
+  const goblin = newId();
   await ops.send({ t: "character.create", character: { id: bree, name: "Bree", size: "medium", ownerIds: [seat.id], actor: actor(20, { ac: 12 }), level: 4 } });
   await ops.send({ t: "character.update", characterId: bree, patch: { classes: [{ id: "wizard", level: 3 }, { id: "cleric", level: 1 }] } });
   await ops.send({ t: "token.create", token: { id: breeToken, sceneId, kind: "pc", name: "Bree", size: "medium", x: 4, y: 6, visibility: "all", disposition: "ally", actor: { ref: bree } } });
@@ -33,8 +32,8 @@ await guideRoom("slots", {}, async (room) => {
   const kim = await enter(room, seat);
 
   // Her turn: the turn card's folded Spell slots row, with Use a slot… open.
-  const breeEntry = uuidv7();
-  await ops.send({ t: "encounter.start", entries: [{ id: breeEntry, tokenId: breeToken, value: 15 }, { id: uuidv7(), tokenId: goblin, value: 5 }] });
+  const breeEntry = newId();
+  await ops.send({ t: "encounter.start", entries: [{ id: breeEntry, tokenId: breeToken, value: 15 }, { id: newId(), tokenId: goblin, value: 5 }] });
   await ops.send({ t: "encounter.next" });
   await waitFor("Bree's turn", () => (dmSocket.state?.encounter?.activeEntryId === breeEntry ? true : null));
   const turn = kim.locator('[data-alert="turn"]');

@@ -12,9 +12,8 @@
  *
  * Run as scripts/guideRoom.ts says.
  */
-import { uuidv7 } from "../shared/ids.ts";
 import { pagePoint, pickTool, waitFor } from "../e2e/harness.ts";
-import { actor, enter, guideRoom, NARROW, openSheet, picture } from "./guideRoom.ts";
+import { actor, enter, guideRoom, NARROW, newId, openSheet, picture } from "./guideRoom.ts";
 
 const YARD = { w: 10, h: 8 };
 
@@ -24,7 +23,7 @@ await guideRoom("table", {}, async (room) => {
   await ops.send({ t: "scene.update", sceneId: yard, patch: { name: "Orchard", bounds: YARD, fogEnabled: false, defaultView: { x: YARD.w / 2, y: YARD.h / 2, zoom: 30 } } });
   await ops.send({ t: "build.rect", sceneId: yard, terrain: "grass", x: 0, y: 0, w: YARD.w, h: YARD.h });
   const seat = await room.join("Ben", "#0090ff");
-  const thorn = uuidv7();
+  const thorn = newId();
   await ops.send({
     t: "token.create",
     token: { id: thorn, sceneId: yard, kind: "pc", disposition: "ally", name: "Thorn", size: "large", x: 6, y: 3, visibility: "all", ownerIds: [seat.id], actor: { inline: actor(20) } },

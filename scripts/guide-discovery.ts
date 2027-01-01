@@ -15,11 +15,10 @@
  * need. Run as scripts/guideRoom.ts says.
  */
 import { knownAt } from "../shared/discoveryTestutil.ts";
-import { uuidv7 } from "../shared/ids.ts";
 import { CHUNK_CELLS, type EdgeFeature, type PlayerChunk, type RoomState } from "../shared/model.ts";
 import { isCellFullyFogged } from "../shared/rules/fog.ts";
 import { dragCells, pagePoint, pickOption, pickTool, sleep, waitFor } from "../e2e/harness.ts";
-import { actor, enter, guideRoom, openPanel, picture, pressKey } from "./guideRoom.ts";
+import { actor, enter, guideRoom, newId, openPanel, picture, pressKey } from "./guideRoom.ts";
 
 const HALLS = {
   bounds: { w: 24, h: 12 },
@@ -39,7 +38,7 @@ function chunkOf(state: RoomState | null, sceneId: string, x: number, y: number)
 
 await guideRoom("discovery", { name: "The drowned king" }, async (room) => {
   const { dm, dmSocket, ops, sceneId: halls } = room;
-  const cavern = uuidv7();
+  const cavern = newId();
 
   // The Sunken halls: a hall, a corridor east into the dark, and a treasury south of it that no light of the party's reaches.
   await ops.send({ t: "scene.update", sceneId: halls, patch: { name: "Sunken halls", bounds: HALLS.bounds, fogEnabled: true, autoWalls: "all", blockMovement: true, vision: { on: true, light: "dark" } } });
@@ -54,7 +53,7 @@ await guideRoom("discovery", { name: "The drowned king" }, async (room) => {
 
   const seat = await room.join("Ben", "#0090ff");
   const pc = (sceneId: string, name: string, at: { x: number; y: number }, light?: typeof TORCH) =>
-    ops.send({ t: "token.create", token: { id: uuidv7(), sceneId, kind: "pc", disposition: "ally", name, size: "medium", ...at, visibility: "all", ownerIds: [seat.id], actor: { inline: actor(20) }, ...(light && { light }) } });
+    ops.send({ t: "token.create", token: { id: newId(), sceneId, kind: "pc", disposition: "ally", name, size: "medium", ...at, visibility: "all", ownerIds: [seat.id], actor: { inline: actor(20) }, ...(light && { light }) } });
   await pc(halls, "Bree", HALLS.breeAt, TORCH);
   await pc(halls, "Mole", HALLS.moleAt);
   await pc(cavern, "Bree", CAVERN.breeAt, TORCH);
@@ -91,7 +90,7 @@ await guideRoom("discovery", { name: "The drowned king" }, async (room) => {
   await dm.getByRole("dialog", { name: "Remembered map" }).getByRole("button", { name: "Cancel" }).click();
 
   // An open mat in bright light, with Bree on it, and a room built where she sees it.
-  const mat = uuidv7();
+  const mat = newId();
   await ops.send({ t: "scene.create", scene: { id: mat, name: "Open mat", bounds: MAT, fogEnabled: true, autoWalls: "all", vision: { on: true, light: "bright" } } });
   await pc(mat, "Bree", { x: 4, y: 5 });
   await playersTo(mat);

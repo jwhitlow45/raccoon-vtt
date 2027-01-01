@@ -7,10 +7,9 @@
  * reach" with a dashed ring round her. Run as scripts/guideRoom.ts says.
  */
 import type { Page } from "playwright-core";
-import { uuidv7 } from "../shared/ids.ts";
 import { loadMonsters, monsterActor } from "../shared/srd/monsters.ts";
 import { assertCanvasAt, pagePoint, waitFor } from "../e2e/harness.ts";
-import { actor, guideRoom, openPanel, picture } from "./guideRoom.ts";
+import { actor, guideRoom, newId, openPanel, picture } from "./guideRoom.ts";
 
 const BOUNDS = { w: 18, h: 10 };
 
@@ -40,11 +39,11 @@ await guideRoom("opportunity", {}, async ({ dm, dmSocket, join, ops, sceneId }) 
   const { id: ben } = await join("Ben", "#3e63dd");
   await ops.send({ t: "scene.update", sceneId, patch: { name: "Guard room", bounds: BOUNDS, fogEnabled: false } });
   await ops.send({ t: "build.rect", sceneId, terrain: "stone", x: 1, y: 1, w: BOUNDS.w - 2, h: BOUNDS.h - 2 });
-  const thorn = uuidv7();
-  const bree = uuidv7();
-  const thornToken = uuidv7();
-  const breeToken = uuidv7();
-  const goblin = uuidv7();
+  const thorn = newId();
+  const bree = newId();
+  const thornToken = newId();
+  const breeToken = newId();
+  const goblin = newId();
   await ops.send({ t: "character.create", character: { id: thorn, name: "Thorn", size: "medium", ownerIds: [ana], actor: actor(52, { ac: 16 }) } });
   await ops.send({ t: "character.create", character: { id: bree, name: "Bree", size: "medium", ownerIds: [ben], actor: actor(38, { ac: 16 }) } });
   // The goblin starts beside Thorn, and its first step, one square on the diagonal, ends beside Bree.
@@ -53,8 +52,8 @@ await guideRoom("opportunity", {}, async ({ dm, dmSocket, join, ops, sceneId }) 
   const block = monsterActor((await loadMonsters()).find((m) => m.srdId === "goblin-warrior")!);
   await ops.send({ t: "token.create", token: { id: goblin, sceneId, kind: "monster", name: "Goblin Warrior", size: "small", x: 3, y: 4, visibility: "all", disposition: "hostile", actor: { inline: block } } });
 
-  const goblinEntry = uuidv7();
-  await ops.send({ t: "encounter.start", entries: [{ id: goblinEntry, tokenId: goblin, value: 18 }, { id: uuidv7(), tokenId: thornToken, value: 15 }, { id: uuidv7(), tokenId: breeToken, value: 12 }] });
+  const goblinEntry = newId();
+  await ops.send({ t: "encounter.start", entries: [{ id: goblinEntry, tokenId: goblin, value: 18 }, { id: newId(), tokenId: thornToken, value: 15 }, { id: newId(), tokenId: breeToken, value: 12 }] });
   await ops.send({ t: "encounter.next" });
   await waitFor("the goblin's turn", () => (dmSocket.state?.encounter?.activeEntryId === goblinEntry ? true : null));
 

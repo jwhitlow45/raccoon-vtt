@@ -11,9 +11,8 @@
  * 8 hours and Hasted for 90 minutes. Run as scripts/guideRoom.ts says.
  */
 import type { Locator } from "playwright-core";
-import { uuidv7 } from "../shared/ids.ts";
 import { openSceneGroup } from "../e2e/harness.ts";
-import { actor, guideRoom, openPanel, picture, reload, scrollToTop } from "./guideRoom.ts";
+import { actor, guideRoom, newId, openPanel, picture, reload, scrollToTop } from "./guideRoom.ts";
 
 const HOUR = 3_600;
 /** Day 2, 6:20 PM, on a clock of days. */
@@ -26,13 +25,13 @@ await guideRoom("timed", {}, async ({ dm, join, ops, sceneId }) => {
   await ops.send({ t: "build.rect", sceneId, terrain: "dirt", x: 0, y: 7, w: 16, h: 2 });
   await ops.send({ t: "build.rect", sceneId, terrain: "wood", x: 9, y: 1, w: 5, h: 4 });
   const { id: ana } = await join("Ana", "#30a46c");
-  const thorn = uuidv7();
-  const bree = uuidv7();
+  const thorn = newId();
+  const bree = newId();
   for (const [id, name, hp, x, y] of [[thorn, "Thorn", 52, 5, 7], [bree, "Bree", 38, 7, 8]] as const) {
     await ops.send({ t: "character.create", character: { id, name, size: "medium", ownerIds: [ana], actor: actor(hp, { ac: 15 }) } });
-    await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId, kind: "pc", name, size: "medium", x, y, visibility: "all", disposition: "ally", ownerIds: [ana], actor: { ref: id } } });
+    await ops.send({ t: "token.create", token: { id: newId(), sceneId, kind: "pc", name, size: "medium", x, y, visibility: "all", disposition: "ally", ownerIds: [ana], actor: { ref: id } } });
   }
-  await ops.send({ t: "clock.start", id: uuidv7(), at: START, shown: true, calendar: { kind: "days" } });
+  await ops.send({ t: "clock.start", id: newId(), at: START, shown: true, calendar: { kind: "days" } });
   await ops.send({ t: "clock.update", daylight: { dawn: 5.5 * HOUR, dusk: 18 * HOUR } });
   await reload(dm);
 

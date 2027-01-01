@@ -15,11 +15,10 @@
  * Cy has joined and plays no one here. The goblin's turn is under way. Run
  * as scripts/guideRoom.ts says.
  */
-import { uuidv7 } from "../shared/ids.ts";
 import type { EdgeFeature } from "../shared/model.ts";
 import { openSceneGroup, waitFor } from "../e2e/harness.ts";
 import { previewAs } from "../e2e/helpers/groups.ts";
-import { actor, blur, guideRoom, openPanel, picture, scrollToTop } from "./guideRoom.ts";
+import { actor, blur, guideRoom, newId, openPanel, picture, scrollToTop } from "./guideRoom.ts";
 
 /**
  * 22 by 14 squares: the hall above row 7, a wall along it with a door at
@@ -42,11 +41,11 @@ await guideRoom("pervision", {}, async ({ dm, dmSocket, join, ops, sceneId }) =>
   for (let x = 0; x < BOUNDS.w; x++) edges.push({ key: `${x},7,n`, feature: `${x},7,n` === DOOR ? { kind: "door", state: "closed", secret: false, discovered: false } : wall });
   for (let y = 7; y < BOUNDS.h; y++) edges.push({ key: `11,${y},w`, feature: wall });
   await ops.send({ t: "build.edge", sceneId, edges });
-  await ops.send({ t: "build.label", sceneId, labelId: uuidv7(), label: { x: 7.5, y: 1.5, text: "Old altar", size: 1 } });
+  await ops.send({ t: "build.label", sceneId, labelId: newId(), label: { x: 7.5, y: 1.5, text: "Old altar", size: 1 } });
 
   // Sources list player characters by token id, so Thorn takes the smaller one and leads the list in every run's picture.
-  const [first, second] = [uuidv7(), uuidv7()].sort();
-  const ids = { thorn: first!, bree: second!, pip: uuidv7(), goblin: uuidv7() };
+  const [first, second] = [newId(), newId()].sort();
+  const ids = { thorn: first!, bree: second!, pip: newId(), goblin: newId() };
   const token = (id: string, name: string, x: number, y: number, extra: Record<string, unknown>) => ({
     t: "token.create",
     token: { id, sceneId, kind: "monster", name, size: "medium", x, y, visibility: "all", actor: { inline: actor(20) }, ...extra },
@@ -60,10 +59,10 @@ await guideRoom("pervision", {}, async ({ dm, dmSocket, join, ops, sceneId }) =>
   await ops.send({
     t: "encounter.start",
     entries: [
-      { id: uuidv7(), tokenId: ids.goblin, value: 18 },
-      { id: uuidv7(), tokenId: ids.thorn, value: 14 },
-      { id: uuidv7(), tokenId: ids.bree, value: 12 },
-      { id: uuidv7(), tokenId: ids.pip, value: 8 },
+      { id: newId(), tokenId: ids.goblin, value: 18 },
+      { id: newId(), tokenId: ids.thorn, value: 14 },
+      { id: newId(), tokenId: ids.bree, value: 12 },
+      { id: newId(), tokenId: ids.pip, value: 8 },
     ],
   });
   await ops.send({ t: "encounter.next" });

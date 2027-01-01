@@ -17,10 +17,9 @@ import path from "node:path";
 import type { Page } from "playwright-core";
 import sharp from "sharp";
 import { uvttFile } from "../client/features/uvtt/synthetic.ts";
-import { uuidv7 } from "../shared/ids.ts";
 import { dragCells, expandBar, newSceneFromVtt, openSceneGroup, pickOption, pickTool, pressFit, sleep, tapCell, waitFor } from "../e2e/harness.ts";
 import { foldLine } from "../e2e/helpers/groups.ts";
-import { actor, enter, guideRoom, openPanel, picture, pressKey, reload, scrollToTop } from "./guideRoom.ts";
+import { actor, enter, guideRoom, newId, openPanel, picture, pressKey, reload, scrollToTop } from "./guideRoom.ts";
 import { onFloor, TOWER, tower } from "./guideTower.ts";
 
 const TOOL = "Map builder";
@@ -36,16 +35,16 @@ await guideRoom("floors4", {}, async (room) => {
   const { dm, dmSocket, ops, work } = room;
   const seat = await room.join("Ana", "#30a46c");
   const { ground, upper, attic } = await tower(room, { attic: true });
-  const thorn = uuidv7();
-  const tThorn = uuidv7();
+  const thorn = newId();
+  const tThorn = newId();
   await ops.send({ t: "character.create", character: { id: thorn, name: "Thorn", size: "medium", ownerIds: [seat.id], actor: actor(24, numbers) } });
   await ops.send({ t: "token.create", token: { id: tThorn, sceneId: upper, kind: "pc", name: "Thorn", ownerIds: [seat.id], actor: { ref: thorn }, disposition: "ally", ...THORN_AT, visibility: "all", size: "medium" } });
   const monster = (id: string, name: string, sceneId: string, x: number, y: number, visibility: "all" | "dm" = "all") =>
     ops.send({ t: "token.create", token: { id, sceneId, kind: "monster", name, disposition: "hostile", actor: { inline: actor(12, numbers) }, x, y, size: "medium", visibility } });
-  await monster(uuidv7(), "Goblin", ground, 9, 6);
-  await monster(uuidv7(), "Kobold", ground, 9, 3);
-  await monster(uuidv7(), "Lurker", ground, 11, 2, "dm");
-  await monster(uuidv7(), "Rat", attic, 4, 4);
+  await monster(newId(), "Goblin", ground, 9, 6);
+  await monster(newId(), "Kobold", ground, 9, 3);
+  await monster(newId(), "Lurker", ground, 11, 2, "dm");
+  await monster(newId(), "Rat", attic, 4, 4);
   await ops.send({ t: "floor.open", sceneId: upper, open: true });
   await waitFor("the room's tokens", () => (Object.keys(dmSocket.state?.tokens ?? {}).length === 5 ? true : null));
   await reload(dm);
@@ -109,7 +108,7 @@ await guideRoom("floors4", {}, async (room) => {
   // A trap with Into on Ground floor.
   await onFloor(dm, "Upper floor");
   const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: true, foundOnSpring: true, pit: { floor: -10 }, hits: "trigger", actions: [], find: [], notice: false };
-  const trap = uuidv7();
+  const trap = newId();
   await ops.send({ t: "trap.create", trap: { id: trap, sceneId: upper, name: "Hidden Pit", zone: { cells: [TRAPDOOR] }, rig } });
   await waitFor("the trap", () => (dmSocket.state?.traps[trap] ? true : null));
   await pickTool(dm, "Trap");
@@ -137,8 +136,8 @@ await guideRoom("floors4", {}, async (room) => {
 
   // Stairs whose ends lie on other squares, with Line up.
   await onFloor(dm, "Ground floor");
-  const up = uuidv7();
-  await ops.send({ t: "floorLink.put", link: { id: uuidv7(), pairId: up, sceneId: ground, to: upper, rect: { ...STAIRS, w: 2, h: 1 }, kind: "stairs" } });
+  const up = newId();
+  await ops.send({ t: "floorLink.put", link: { id: newId(), pairId: up, sceneId: ground, to: upper, rect: { ...STAIRS, w: 2, h: 1 }, kind: "stairs" } });
   await ops.send({ t: "floorLink.update", linkId: up, patch: { rect: { x: 5, y: 8, w: 2, h: 1 } } });
   await waitFor("the stairs apart", () => (dmSocket.state?.floorLinks?.[up]?.rect.x === 5 ? true : null));
   await pickTool(dm, TOOL);

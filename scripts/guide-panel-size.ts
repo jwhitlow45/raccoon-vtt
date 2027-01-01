@@ -12,9 +12,8 @@
  * The room is a stone hall with Bree and three goblins in a fight. Run as
  * scripts/guideRoom.ts says.
  */
-import { uuidv7 } from "../shared/ids.ts";
 import { waitFor } from "../e2e/harness.ts";
-import { actor, guideRoom, NARROW, openPanel, openSheet, picture, reload } from "./guideRoom.ts";
+import { actor, guideRoom, NARROW, newId, openPanel, openSheet, picture, reload } from "./guideRoom.ts";
 
 const BOUNDS = { w: 14, h: 10 };
 
@@ -22,14 +21,14 @@ await guideRoom("panel-size", {}, async ({ dm, dmOn, dmSocket, ops, sceneId }) =
   await ops.send({ t: "scene.update", sceneId, patch: { name: "Goblin Warren", bounds: BOUNDS, fogEnabled: false, defaultView: { x: 7, y: 5, zoom: 56 } } });
   await ops.send({ t: "build.rect", sceneId, terrain: "stone", x: 1, y: 1, w: BOUNDS.w - 2, h: BOUNDS.h - 2 });
   await ops.send({ t: "build.rect", sceneId, terrain: "rubble", x: 2, y: 6, w: 3, h: 2 });
-  await ops.send({ t: "build.label", sceneId, labelId: uuidv7(), label: { x: 7, y: 2, text: "Guard room", size: 0.45 } });
-  const bree = uuidv7();
-  const goblins = [uuidv7(), uuidv7(), uuidv7()];
+  await ops.send({ t: "build.label", sceneId, labelId: newId(), label: { x: 7, y: 2, text: "Guard room", size: 0.45 } });
+  const bree = newId();
+  const goblins = [newId(), newId(), newId()];
   await ops.send({ t: "token.create", token: { id: bree, sceneId, kind: "pc", name: "Bree", size: "medium", x: 4, y: 4, visibility: "all", disposition: "ally", actor: { inline: actor(27, { initBonus: 1 }) } } });
   for (const [i, id] of goblins.entries()) {
     await ops.send({ t: "token.create", token: { id, sceneId, kind: "monster", name: "Goblin", size: "medium", x: 8 + i, y: 4 + (i % 2), visibility: "all", disposition: "hostile", actor: { inline: actor(7, { initBonus: 1 }) } } });
   }
-  await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: bree, value: 17 }, ...goblins.map((tokenId, i) => ({ id: uuidv7(), tokenId, value: 14 - i * 3 }))] });
+  await ops.send({ t: "encounter.start", entries: [{ id: newId(), tokenId: bree, value: 17 }, ...goblins.map((tokenId, i) => ({ id: newId(), tokenId, value: 14 - i * 3 }))] });
   await ops.send({ t: "encounter.next" });
   await waitFor("the fight", () => (dmSocket.state?.encounter?.entries.length === 4 ? true : null));
 

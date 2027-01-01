@@ -14,10 +14,9 @@
  * the dais, a goblin waits by the pit, and an imp flies 20 ft over the
  * floor, its shadow on the ground under it. Run as scripts/guideRoom.ts says.
  */
-import { uuidv7 } from "../shared/ids.ts";
 import type { EdgeFeature } from "../shared/model.ts";
 import { waitFor } from "../e2e/harness.ts";
-import { actor, DESK, guideRoom, isometric, picture, reload } from "./guideRoom.ts";
+import { actor, DESK, guideRoom, isometric, newId, picture, reload } from "./guideRoom.ts";
 
 /** 20 by 14 squares: the hall inside a wall, the dais over columns 2 to 6 with a stair three squares wide up to it, the pit at 12 to 13 by 8 to 9, and the door at (10, 12). */
 const BOUNDS = { w: 20, h: 14 };
@@ -45,9 +44,9 @@ await guideRoom("iso", {}, async ({ dm, dmId, dmSocket, ops, sceneId }) => {
     edges.push({ key: `${BOUNDS.w - 1},${y},w`, feature: wall });
   }
   await ops.send({ t: "build.edge", sceneId, edges });
-  await ops.send({ t: "build.label", sceneId, labelId: uuidv7(), label: { x: 3, y: 4, text: "Dais", size: 0.7 } });
+  await ops.send({ t: "build.label", sceneId, labelId: newId(), label: { x: 3, y: 4, text: "Dais", size: 0.7 } });
 
-  const ids = { thorn: uuidv7(), bree: uuidv7(), goblin: uuidv7(), imp: uuidv7() };
+  const ids = { thorn: newId(), bree: newId(), goblin: newId(), imp: newId() };
   const token = (id: string, name: string, x: number, y: number, extra: Record<string, unknown>) =>
     ops.send({ t: "token.create", token: { id, sceneId, kind: "monster", name, size: "medium", x, y, visibility: "all", actor: { inline: actor(20, { speeds: { walk: 30, fly: 40 } }) }, ...extra } });
   await token(ids.thorn, "Thorn", 4, 5, { kind: "npc", disposition: "ally", elevation: 10 });
@@ -66,7 +65,7 @@ await guideRoom("iso", {}, async ({ dm, dmId, dmSocket, ops, sceneId }) => {
 
   // Areas in Isometric: the imp moves near the north wall, which cuts off the Fireball round it.
   await ops.send({ t: "token.update", tokenId: ids.imp, patch: { x: 14, y: 4 } });
-  const areas = { fireball: uuidv7(), guardians: uuidv7(), moonbeam: uuidv7() };
+  const areas = { fireball: newId(), guardians: newId(), moonbeam: newId() };
   const area = (id: string, color: string, spell: string, t: Record<string, unknown>) =>
     ops.send({ t: "template.create", template: { id, sceneId, yaw: 0, includeOrigin: true, color, spell, ownerId: dmId, visibility: "all", ...t } });
   await area(areas.fireball, "#e5484d", "Fireball", { shape: "sphere", size: 20, origin: { x: 14.5, y: 4.5, z: 20 }, casterId: ids.thorn });

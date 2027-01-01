@@ -19,10 +19,9 @@ import path from "node:path";
 import type { Page } from "playwright-core";
 import type { StartDoc } from "../client/features/guide/docs.ts";
 import { START_IMAGE_SIZE } from "../client/features/guide/guide.ts";
-import { uuidv7 } from "../shared/ids.ts";
 import { OpSocket, openPage, pagePoint, restingCamera, ROOT, sleep, SocketWatch, touchSwipe, waitFor } from "../e2e/harness.ts";
 import { Reader } from "../e2e/helpers/startWalk.ts";
-import { blur, guideStage, PHONE, picture, type Stage } from "./guideRoom.ts";
+import { blur, guideStage, newId, PHONE, picture, type Stage } from "./guideRoom.ts";
 
 const SHOWN = { width: 390, height: 380 };
 const CAVERN = { w: 40, h: 40 };
@@ -171,8 +170,8 @@ await guideStage("starts", {}, async (stage) => {
   // Bree's turn, three squares from the goblin.
   const beside = { x: struck.x - 3, y: struck.y };
   await ops.send({ t: "token.move", tokenId: token.id, ...beside });
-  const entry = uuidv7();
-  await ops.send({ t: "encounter.start", entries: [{ id: entry, tokenId: token.id, value: 18 }, ...goblins.map((g, i) => ({ id: uuidv7(), tokenId: g.id, value: 12 - i }))] });
+  const entry = newId();
+  await ops.send({ t: "encounter.start", entries: [{ id: entry, tokenId: token.id, value: 18 }, ...goblins.map((g, i) => ({ id: newId(), tokenId: g.id, value: 12 - i }))] });
   await ops.send({ t: "encounter.next" });
   await waitFor("Bree's turn", () => (state().encounter?.activeEntryId === entry ? true : null));
   // Far enough out that the goblin's name is clear of the card, above its token or below it.

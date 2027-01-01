@@ -17,8 +17,7 @@
  * scripts/guideRoom.ts says.
  */
 import { framesFor, silentFrames } from "../shared/audio/mp3Testutil.ts";
-import { uuidv7 } from "../shared/ids.ts";
-import { guideRoom, openPanel, PHONE, picture, reload, scrollToTop, tavern } from "./guideRoom.ts";
+import { guideRoom, newId, openPanel, PHONE, picture, reload, scrollToTop, tavern } from "./guideRoom.ts";
 
 const PLAYLISTS: Record<string, string[]> = {
   "Tavern night": [
@@ -46,7 +45,7 @@ await guideRoom("music", {}, async (room) => {
   const { dm, dmContext, dmOn, ops, origin, roomId } = room;
   await tavern(room);
   // A clock, so the top bar's chip shows the date, as a DM's room does in play.
-  await ops.send({ t: "clock.start", id: uuidv7(), at: 2 * 86_400 + 20 * 3_600, shown: true, calendar: { kind: "days" } });
+  await ops.send({ t: "clock.start", id: newId(), at: 2 * 86_400 + 20 * 3_600, shown: true, calendar: { kind: "days" } });
 
   const upload = async (ms: number): Promise<{ id: string; ms: number }> => {
     const res = await dmContext.request.put(`${origin}/api/rooms/${roomId}/assets?kind=sound`, { headers: { Origin: origin, "content-type": "audio/mpeg" }, data: Buffer.from(silentFrames(framesFor(ms), { kbps: 64 })) });
@@ -56,7 +55,7 @@ await guideRoom("music", {}, async (room) => {
   const files: { id: string; ms: number }[] = [];
   for (const ms of LENGTHS) files.push(await upload(ms));
   const sound = async (name: string, use: "music" | "loop" | "effect", file: { id: string; ms: number }): Promise<string> => {
-    const id = uuidv7();
+    const id = newId();
     await ops.send({ t: "sound.create", id, assetId: file.id, name, use, ms: file.ms });
     return id;
   };
@@ -65,7 +64,7 @@ await guideRoom("music", {}, async (room) => {
   for (const [name, tracks] of Object.entries(PLAYLISTS)) {
     const sounds: string[] = [];
     for (const track of tracks) sounds.push(await sound(track, "music", files[n++ % files.length]!));
-    const id = uuidv7();
+    const id = newId();
     await ops.send({ t: "playlist.create", id, name, sounds, repeat: "all", fade: 5 });
     playlists[name] = { id, sounds };
   }
@@ -77,10 +76,10 @@ await guideRoom("music", {}, async (room) => {
 
   // Tavern night from its third track, a minute and a half in, with the rain and the crowd under it.
   const night = playlists["Tavern night"]!;
-  const run = uuidv7();
+  const run = newId();
   await ops.send({ t: "music.play", run, playlistId: night.id, order: night.sounds, index: 2, repeat: "all", fade: 5 });
-  await ops.send({ t: "music.jump", run: uuidv7(), from: run, soundId: night.sounds[2]!, ms: 90_000, on: night.sounds[2]! });
-  for (const soundId of [rain, crowd]) await ops.send({ t: "loop.start", id: uuidv7(), soundId, volume: 70 });
+  await ops.send({ t: "music.jump", run: newId(), from: run, soundId: night.sounds[2]!, ms: 90_000, on: night.sounds[2]! });
+  for (const soundId of [rain, crowd]) await ops.send({ t: "loop.start", id: newId(), soundId, volume: 70 });
 
   await reload(dm);
   const panel = await openPanel(dm, "Sound");

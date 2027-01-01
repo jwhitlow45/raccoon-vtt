@@ -1,14 +1,13 @@
 import type { Page } from "playwright-core";
-import { uuidv7 } from "../shared/ids.ts";
 import { sleep, waitFor } from "../e2e/harness.ts";
-import { pressKey, type GuideRoom } from "./guideRoom.ts";
+import { newId, pressKey, type GuideRoom } from "./guideRoom.ts";
 
 /** Tower, the scene of the guide's pictures of floors: 14 by 10 squares on every floor. */
 export const TOWER = { w: 14, h: 10 };
 
 /** Makes the room's first scene Tower's Ground floor, a stone hall, with a wooden Upper floor over it and, where asked, an Attic over that. The players have reached Ground floor alone. */
 export async function tower({ ops, sceneId: ground }: GuideRoom, { attic = false } = {}): Promise<{ ground: string; upper: string; attic: string }> {
-  const ids = { ground, upper: uuidv7(), attic: uuidv7() };
+  const ids = { ground, upper: newId(), attic: newId() };
   const hall = { x: 1, y: 1, w: TOWER.w - 2, h: TOWER.h - 2 };
   await ops.send({ t: "scene.update", sceneId: ground, patch: { name: "Tower", bounds: TOWER, fogEnabled: false } });
   await ops.send({ t: "build.rect", sceneId: ground, terrain: "stone", ...hall });

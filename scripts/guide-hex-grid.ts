@@ -4,11 +4,10 @@
  * ogre on three hexes, an imp, Thorn and Bree. Run as scripts/guideRoom.ts
  * says.
  */
-import { uuidv7 } from "../shared/ids.ts";
 import { placedOnHex } from "../shared/rules/footprint.ts";
 import type { HexGrid } from "../shared/rules/hex.ts";
 import { mapCanvasBox, restingCamera, waitFor } from "../e2e/harness.ts";
-import { actor, DESK, guideRoom, picture, reload } from "./guideRoom.ts";
+import { actor, DESK, guideRoom, newId, picture, reload } from "./guideRoom.ts";
 
 const G: HexGrid = { shape: "hex", orient: "rows" };
 const CREATURES = [
@@ -22,7 +21,7 @@ const CREATURES = [
 await guideRoom("hex-grid", { view: { ...DESK, scale: 2 } }, async ({ dm, dmSocket, ops, sceneId }) => {
   await ops.send({ t: "scene.update", sceneId, patch: { bounds: { w: 14, h: 10 }, gridShape: "hexRows", fogEnabled: false } });
   for (const { name, size, kind, hp, ac, col, row } of CREATURES) {
-    await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId, kind, name, size, ...placedOnHex(G, { size, x: 0, y: 0 }, { col, row }), visibility: "all", disposition: kind === "pc" ? "ally" : "hostile", actor: { inline: actor(hp, { ac }) } } });
+    await ops.send({ t: "token.create", token: { id: newId(), sceneId, kind, name, size, ...placedOnHex(G, { size, x: 0, y: 0 }, { col, row }), visibility: "all", disposition: kind === "pc" ? "ally" : "hostile", actor: { inline: actor(hp, { ac }) } } });
   }
   await waitFor("the five creatures", () => (Object.keys(dmSocket.state?.tokens ?? {}).length === 5 ? true : null));
   await reload(dm);

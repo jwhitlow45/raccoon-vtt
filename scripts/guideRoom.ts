@@ -32,6 +32,9 @@ import { uuidv7 } from "../shared/ids.ts";
 import { openSideTab, OpSocket, ROOT, sideTabName, SocketWatch, startServer, waitFor, type Server, type ServerOptions } from "../e2e/harness.ts";
 import { clearJoinCounts } from "./e2e-join-counts.ts";
 
+/** The id of something a script makes. */
+export const newId = uuidv7;
+
 export const PORT = Number(process.env.GUIDE_PORT ?? 3197);
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
 
@@ -249,7 +252,7 @@ export async function tavern({ ops, sceneId }: GuideRoom): Promise<void> {
   await ops.send({ t: "scene.update", sceneId, patch: { name: "The Gilded Boar", bounds: { w: 16, h: 12 }, fogEnabled: false, defaultView: { x: 8, y: 6, zoom: 40 } } });
   await ops.send({ t: "build.rect", sceneId, terrain: "wood", x: 1, y: 1, w: 14, h: 10 });
   for (const [name, x, y] of [["Thorn", 6, 5], ["Bree", 8, 6]] as const) {
-    await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId, kind: "npc", name, size: "medium", x, y, visibility: "all", disposition: "ally", actor: { inline: actor(20) } } });
+    await ops.send({ t: "token.create", token: { id: newId(), sceneId, kind: "npc", name, size: "medium", x, y, visibility: "all", disposition: "ally", actor: { inline: actor(20) } } });
   }
 }
 

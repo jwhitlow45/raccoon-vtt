@@ -9,9 +9,8 @@
  * The room is Tower (scripts/guideTower.ts) with an Attic no player has
  * reached. Run as scripts/guideRoom.ts says.
  */
-import { uuidv7 } from "../shared/ids.ts";
 import { barControl, dragCells, openSceneGroup, pressFit, tapCell, waitFor } from "../e2e/harness.ts";
-import { actor, enter, guideRoom, openPanel, picture, pressKey, reload, scrollToTop } from "./guideRoom.ts";
+import { actor, enter, guideRoom, newId, openPanel, picture, pressKey, reload, scrollToTop } from "./guideRoom.ts";
 import { onFloor, TOWER, tower } from "./guideTower.ts";
 
 /** Thorn's square before the stairs, and the stairs three squares (15 ft) east of it. */
@@ -24,13 +23,13 @@ await guideRoom("floors-desk", {}, async (room) => {
   const ana = await room.join("Ana", "#30a46c");
   const ben = await room.join("Ben", "#e5484d");
   const { ground, upper } = await tower(room, { attic: true });
-  const thorn = uuidv7();
-  const bree = uuidv7();
-  const goblin = uuidv7();
+  const thorn = newId();
+  const bree = newId();
+  const goblin = newId();
   const shown = { sceneId: ground, visibility: "all", size: "medium" } as const;
   // Thorn is Ana's, and Bree stands beside him, both on Ground floor.
   for (const [id, name, owner, hp, at] of [[thorn, "Thorn", ana.id, 24, THORN_AT], [bree, "Bree", ben.id, 22, { x: 3, y: 4 }]] as const) {
-    const character = uuidv7();
+    const character = newId();
     await ops.send({ t: "character.create", character: { id: character, name, size: "medium", ownerIds: [owner], actor: actor(hp, numbers) } });
     await ops.send({ t: "token.create", token: { id, kind: "pc", name, ownerIds: [owner], actor: { ref: character }, disposition: "ally", ...at, ...shown } });
   }
@@ -68,9 +67,9 @@ await guideRoom("floors-desk", {}, async (room) => {
   await ops.send({
     t: "encounter.start",
     entries: [
-      { id: uuidv7(), tokenId: thorn, value: 18, hidden: false },
-      { id: uuidv7(), tokenId: goblin, value: 14, hidden: false },
-      { id: uuidv7(), tokenId: bree, value: 10, hidden: false },
+      { id: newId(), tokenId: thorn, value: 18, hidden: false },
+      { id: newId(), tokenId: goblin, value: 14, hidden: false },
+      { id: newId(), tokenId: bree, value: 10, hidden: false },
     ],
   });
   await ops.send({ t: "encounter.next" });
@@ -95,7 +94,7 @@ await guideRoom("floors-desk", {}, async (room) => {
   // Thorn walks 15 ft to the stairs on his turn, and Ana's phone takes them up. The stairs go in after the pictures that would show them as a build.
   await toFloor(ground);
   await ops.send({ t: "token.move", tokenId: thorn, ...THORN_AT });
-  await ops.send({ t: "floorLink.put", link: { id: uuidv7(), pairId: uuidv7(), sceneId: ground, to: upper, rect: { ...STAIRS, w: 1, h: 1 }, kind: "stairs" } });
+  await ops.send({ t: "floorLink.put", link: { id: newId(), pairId: newId(), sceneId: ground, to: upper, rect: { ...STAIRS, w: 1, h: 1 }, kind: "stairs" } });
   await waitFor("both ends of the stairs", () => (Object.keys(dmSocket.state?.floorLinks ?? {}).length === 2 ? true : null));
   await onFloor(dm, "Ground floor");
   await dragCells(dm, TOWER, THORN_AT, STAIRS);

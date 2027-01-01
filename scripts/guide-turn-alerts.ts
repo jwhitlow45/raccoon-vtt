@@ -10,9 +10,8 @@
  * Run as scripts/guideRoom.ts says.
  */
 import type { webcrypto } from "node:crypto";
-import { uuidv7 } from "../shared/ids.ts";
 import { FakePush, waitFor } from "../e2e/harness.ts";
-import { actor, enter, guideRoom, openSheet, picture, PORT, scrollToTop } from "./guideRoom.ts";
+import { actor, enter, guideRoom, newId, openSheet, picture, PORT, scrollToTop } from "./guideRoom.ts";
 
 /** The page's push manager, answering with an endpoint the server's list takes and keys made here. */
 function stubPush(): void {
@@ -54,9 +53,9 @@ try {
   await guideRoom("turn-alerts", { server: { turnAlerts: { fakePush: push.origin } } }, async (room) => {
     const seat = await room.join("Pat", "#30a46c");
     // With a character of Pat's own on the map, so no notice offers to make or place one.
-    const bree = uuidv7();
+    const bree = newId();
     await room.ops.send({ t: "character.create", character: { id: bree, name: "Bree", size: "medium", ownerIds: [seat.id], actor: actor(20) } });
-    await room.ops.send({ t: "token.create", token: { id: uuidv7(), sceneId: room.sceneId, kind: "pc", name: "Bree", size: "medium", x: 14, y: 4, visibility: "all", disposition: "ally", actor: { ref: bree } } });
+    await room.ops.send({ t: "token.create", token: { id: newId(), sceneId: room.sceneId, kind: "pc", name: "Bree", size: "medium", x: 14, y: 4, visibility: "all", disposition: "ally", actor: { ref: bree } } });
     await seat.context.addInitScript(stubPush);
     await seat.context.grantPermissions(["notifications"], { origin: room.origin });
     const pat = await enter(room, seat);
