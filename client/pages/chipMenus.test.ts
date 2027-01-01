@@ -10,6 +10,7 @@ import type { Playlist, Sound } from "#shared/sound.ts";
 import { scene as sceneOf } from "#shared/testutil.ts";
 import type { OnAnswer, OpAnswer, OpRefusal } from "../state/types.ts";
 import { followReceipt, type FollowAt } from "../features/dm/followReceipt.ts";
+import { NOT_IN_PREVIEW } from "../features/dm/previewContext.ts";
 import type { RecentHandout, RecentShow } from "../features/handouts/recent.ts";
 import { moveQuestion, type MoveRoom } from "../features/scenes/movePlayers.ts";
 import { CHIP_WORDS, DM_MENU_SECTIONS } from "./chipWords.ts";
@@ -21,7 +22,6 @@ import {
   itemsOf,
   moveWords,
   SCENE_GONE,
-  XCARD_PREVIEW,
   showSection,
   youMenuSections,
   type ChipEnv,
@@ -537,7 +537,7 @@ describe("a player's You menu (design-v1-qol.md 4, C7)", () => {
 
   test("viewing as a player, the X-card is off and says why", () => {
     const xcard = item(youMenuSections({ memberId: "ana", member: members.ana, characters, preview: true }), "xcard");
-    assert.deepEqual([xcard.disabled, xcard.description], [true, XCARD_PREVIEW]);
+    assert.deepEqual([xcard.disabled, xcard.description], [true, NOT_IN_PREVIEW]);
   });
 
   test("nothing before the member is in the view", () => {
@@ -548,7 +548,7 @@ describe("a player's You menu (design-v1-qol.md 4, C7)", () => {
     const sections = youMenuSections({ memberId: PREVIEW_IDS.party, member: { name: "The party" }, characters, preview: true, volume: "80%" });
     assert.deepEqual(titles(sections), [["The party", ["Volume", "X-card…"]]]);
     const xcard = item(sections, "xcard");
-    assert.deepEqual([xcard.disabled, xcard.description], [true, XCARD_PREVIEW]);
+    assert.deepEqual([xcard.disabled, xcard.description], [true, NOT_IN_PREVIEW]);
   });
 });
 

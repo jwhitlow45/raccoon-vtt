@@ -466,9 +466,6 @@ export type YouMenuView = Partial<BarRows> & {
   preview: boolean;
 };
 
-/** Said on the X-card item in a preview, as the Menu panel's X-card says it. */
-export const XCARD_PREVIEW = NOT_IN_PREVIEW;
-
 /**
  * A player's You menu (design-v1-qol.md 4, C7), headed with their name: Make
  * your character while that is their next step, each character they own, by
@@ -489,7 +486,7 @@ export function youMenuSections(view: YouMenuView): ChipSection[] {
         ...(view.makes ? [{ id: "newCharacter", kind: "newCharacter", title: CHIP_WORDS.makeCharacter, role: "action", run: openRun({ t: "newCharacter" }) } satisfies ChipItem] : []),
         ...own.map((c): ChipItem => ({ id: `sheet:${c.id}`, kind: "sheet", title: sheetOf(c.name), role: "action", run: openRun({ t: "sheet", characterId: c.id }) })),
         ...barItems(view),
-        { id: "xcard", kind: "xcard", title: CHIP_WORDS.xcard, role: "action", ...(view.preview ? { disabled: true, description: XCARD_PREVIEW } : {}), run: openRun({ t: "xcard" }) },
+        { id: "xcard", kind: "xcard", title: CHIP_WORDS.xcard, role: "action", ...(view.preview ? { disabled: true, description: NOT_IN_PREVIEW } : {}), run: openRun({ t: "xcard" }) },
       ],
     },
   ];
