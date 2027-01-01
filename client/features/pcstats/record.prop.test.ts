@@ -32,6 +32,9 @@ import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, sheetSave, s
  * - where nobody changed the record since the sheet opened, the Save's own
  *   is stored as it is,
  * - a Save with no read of its own never changes it,
+ * - a roll both sides read in from D&D Beyond is on the sheet once, as this
+ *   Save has it, though it changed there between the two reads, and the
+ *   record links each of D&D Beyond's rolls and class resources to one,
  * - a Save over a block that is gone leaves the draft as it was typed, with
  *   the record that tells its values apart,
  * - every Save lands, after the class resources were looked over again
@@ -196,10 +199,26 @@ function expected(opened: PcDraft, draft: PcDraft, brought: Brought & { mine: Dd
     if (took && here === old && there !== old) reached.tookTheSame!++;
     if (left !== undefined) entries.set(name, left);
   }
-  for (const entry of [...entries].filter(([name]) => name.startsWith("rolls.") || name.startsWith("res."))) if (entries.delete(`gone.${(JSON.parse(entry[1]) as { k: string }).k}`)) reached.cameBack!++;
+  // One key of D&D Beyond's is one roll's or one class resource's: the one this Save puts there under it, else the room's.
+  const isLink = (name: string) => name.startsWith("rolls.") || name.startsWith("res.");
+  const keyOf = (name: string) => (JSON.parse(entries.get(name)!) as { k: string }).k;
+  const puts = (name: string) => (name.startsWith("rolls.") ? sheet.has(name) && sheet.get(name) !== sheetWas.get(name) : [...brought.resources].some(([id, held]) => held !== null && `res.${hash12(id)}` === name));
+  for (const name of [...entries.keys()].filter(isLink)) {
+    if (!entries.has(name)) continue;
+    const twins = [...entries.keys()].filter((n) => isLink(n) && keyOf(n) === keyOf(name));
+    if (twins.length < 2) continue;
+    reached[name.startsWith("res.") ? "twoResources" : "twoLinks"]!++;
+    const stays = twins.find((n) => m.has(n) && puts(n)) ?? twins.find((n) => t.has(n));
+    for (const n of twins) if (n !== stays) entries.delete(n);
+  }
+  for (const entry of [...entries].filter(([name]) => isLink(name))) if (entries.delete(`gone.${(JSON.parse(entry[1]) as { k: string }).k}`)) reached.cameBack!++;
   reached.merged!++;
   return { entries, of };
 }
+
+const hashed = (ids: ReadonlyMap<string, string>) => new Map([...ids].map(([from, to]) => [hash12(from), hash12(to)]));
+/** A record whose rolls go by other ids, each a hash as the record has it. */
+const move = (record: DdbSyncPatch, to: ReadonlyMap<string, string>): DdbSyncPatch => ({ ...record, rolls: Object.fromEntries(Object.entries(record.rolls).map(([id, e]) => [to.get(id) ?? id, e])) });
 
 const weapon = (id: string, name: string, n: number): PcRoll => ({ ...newRoll("weapon", id), name, dice: [{ formula: `1d6+${n}`, mod: true, type: "slashing" }] });
 
@@ -314,22 +333,43 @@ function live(steps: readonly Step[], start: { block: boolean; synced: boolean }
       assert.deepEqual(after.ddbSync, before.ddbSync, "no read, so the record is not this Save's to change");
       return;
     }
+    // A roll both sides read in is the stored one from then on, whatever each read gave.
+    const there = new Map((before.stats?.rolls ?? []).map((r) => [r.id, r]));
+    const opens = new Map(opened.draft.stats.rolls.map((r) => [r.id, r]));
+    const pairs = new Map<string, string>();
+    if (before.ddbSync && before.ddbSync.from === brought.mine.from) {
+      for (const r of flow.draft.stats.rolls) {
+        if (there.has(r.id) || text(opens.get(r.id)) === text(r)) continue;
+        const k = brought.mine.rolls[hash12(r.id)]?.k;
+        const same = [...there.keys()].find((id) => k !== undefined && before.ddbSync!.rolls[hash12(id)]?.k === k && !opens.has(id) && !flow.draft.stats.rolls.some((d) => d.id === id));
+        if (same) pairs.set(r.id, same);
+      }
+    }
+    const draft = { ...flow.draft, stats: { ...flow.draft.stats, rolls: flow.draft.stats.rolls.map((r) => ({ ...r, id: pairs.get(r.id) ?? r.id })) } };
+    for (const [own, id] of pairs) {
+      const [mine, now] = [draft.stats.rolls.find((r) => r.id === id), after.stats!.rolls.filter((r) => r.id === own || r.id === id)];
+      assert.deepEqual(now, [mine], "one roll, as this Save has it");
+      reached[text(there.get(id)) === text(mine) ? "readAlike" : "readApart"]!++;
+    }
+    const keys = [...Object.values(stored.rolls), ...Object.values(stored.res ?? {})].map((e) => e.k);
+    assert.equal(new Set(keys).size, keys.length, "each of D&D Beyond's rolls and class resources is one's here");
     // A roll added on both sides is stored under the first one's id, which the record then goes by.
-    const kept = new Map(mergeRolls(opened.draft.stats.rolls, flow.draft.stats.rolls, before.stats?.rolls ?? []).map((r) => [r.id, r]));
-    const renames = new Map<string, string>();
-    for (const r of flow.draft.stats.rolls) {
+    const kept = new Map(mergeRolls(opened.draft.stats.rolls, draft.stats.rolls, before.stats?.rolls ?? []).map((r) => [r.id, r]));
+    const renames = hashed(pairs);
+    for (const r of draft.stats.rolls) {
       if (kept.has(r.id) || opened.draft.stats.rolls.some((o) => o.id === r.id)) continue;
-      const twin = [...kept.values()].find((k) => text({ ...k, id: "" }) === text({ ...r, id: "" }) && !flow.draft.stats.rolls.some((d) => d.id === k.id) && ![...renames.values()].includes(hash12(k.id)));
+      const twin = [...kept.values()].find((k) => text({ ...k, id: "" }) === text({ ...r, id: "" }) && !draft.stats.rolls.some((d) => d.id === k.id) && ![...renames.values()].includes(hash12(k.id)));
       if (twin) renames.set(hash12(r.id), hash12(twin.id));
     }
     if (renames.size > 0) reached.joined!++;
-    const mine = { ...brought.mine, rolls: Object.fromEntries(Object.entries(brought.mine.rolls).map(([id, e]) => [renames.get(id) ?? id, e])) };
+    const mine = move(brought.mine, renames);
     if (!before.ddbSync || (text(before.ddbSync) === recordWas && [brought.made.beside, brought.made.resources].every((r) => text(r) === recordWas))) {
       reached.asItIs!++;
       assert.deepEqual(stored, mine, "nobody changed it, so the reviewed one is saved as it is");
       return;
     }
-    const want = expected(opened.draft, flow.draft, { ...brought, mine }, before.ddbSync, reached);
+    const block = brought.made.block && move(brought.made.block, hashed(pairs));
+    const want = expected(opened.draft, draft, { ...brought, mine, made: { ...brought.made, ...(block ? { block } : {}) } }, before.ddbSync, reached);
     if ("whole" in want) {
       const { at: _old, ...whole } = { at: "", ...want.whole };
       assert.deepEqual(stored, whole);
@@ -408,7 +448,7 @@ function typed(d: PcDraft, k: Key, v: unknown, newId: () => string): PcDraft {
 
 describe("the D&D Beyond record over opened, edited and re-synced sheets", () => {
   test("each entry is the one whose value the sheet holds, whoever changed it and whatever crossed on the way", () => {
-    const reached = { merged: 0, asItIs: 0, restored: 0, linkedHere: 0, linkedThere: 0, linkedBoth: 0, linkedSame: 0, bothSet: 0, bothLeft: 0, tookTheSame: 0, cameBack: 0, joined: 0, again: 0, resources: 0, cleared: 0 };
+    const reached = { merged: 0, asItIs: 0, restored: 0, linkedHere: 0, linkedThere: 0, linkedBoth: 0, linkedSame: 0, bothSet: 0, bothLeft: 0, tookTheSame: 0, cameBack: 0, joined: 0, again: 0, resources: 0, cleared: 0, readAlike: 0, readApart: 0, twoLinks: 0, twoResources: 0 };
     holds(
       fc.property(fc.array(step, { minLength: 4, maxLength: 30, size: "max" }), fc.record({ block: fc.boolean(), synced: fc.constantFrom(true, true, false) }), (steps, start) => live(steps, start, reached)),
       1500,

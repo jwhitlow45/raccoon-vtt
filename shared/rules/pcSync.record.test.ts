@@ -142,6 +142,22 @@ describe("the rolls and the class resources of a Save's sync record", () => {
     assert.deepEqual(over(was, mine, rolls(["x", entry("Axe")]), { opened: block(sword), stats: block(sword) }).rolls, named(["x", entry("Axe")]), "taken away there and not touched here");
   });
 
+  test("one key of D&D Beyond's stays linked to one roll: the Save's where it puts that roll on the sheet, and the room's if not", () => {
+    const [here, there] = [rolls(["s", entry("Longsword", "2")]), rolls(["t", entry("Longsword", "3")], ["x", entry("Axe")])];
+    const axe = named(["x", entry("Axe")]);
+    assert.deepEqual(over(record({}), here, there, { stats: block(sharp) }).rolls, { ...here.rolls, ...axe }, "read in or changed here");
+    assert.deepEqual(over(record({}), here, there, { opened: block(sword), stats: block(sword) }).rolls, there.rolls, "linked here and left as it is");
+    assert.deepEqual(over(record({}), here, there, { opened: block(sword), stats: block() }).rolls, there.rolls, "taken away here");
+  });
+
+  test("and to one class resource", () => {
+    const res = (...ids: string[]) => Object.fromEntries(ids.map((id) => [hash12(id), { k: mark("rage", "r"), h: hash12(id) }]));
+    const [here, there] = [record({}, { res: res("a") }), record({}, { res: res("b") })];
+    assert.deepEqual(over(record({}), here, there).res, res("b"));
+    assert.deepEqual(over(record({}), here, there, { resources: new Map([["a", hash12("a")]]) }).res, res("a"));
+    assert.deepEqual(over(record({}), here, there, { resources: new Map([["a", null]]) }).res, res("b"));
+  });
+
   test("a roll added here that is there by now, from a Save whose answer was lost, goes by this Save's later read", () => {
     const [mine, theirs] = [rolls(["s", entry("Longsword", "2")]), rolls(["s", entry("Longsword")])];
     assert.deepEqual(over(record({}), mine, theirs, { stats: block(sharp) }).rolls, mine.rolls);

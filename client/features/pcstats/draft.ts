@@ -3,7 +3,7 @@ import { BLOCK_SAVES_TOO_FAST, LIMITS, serializedBytes } from "#shared/limits.ts
 import { ABILITY_KEYS, type AbilityKey, type Character, type DdbSync, type PcDice, type PcRoll, type PcStats, type SkillKey } from "#shared/model.ts";
 import { stableStringify } from "#shared/project.ts";
 import { MAX_PC_ROLLS, type CharacterPatch, type DdbSyncPatch, type PcStatsPatch } from "#shared/protocol.ts";
-import { recordOver, rekeySync, sameRecord, type RecordsBefore, type SheetSaved } from "#shared/rules/pcSync.ts";
+import { hash12, recordOver, rekeySync, sameRecord, type RecordsBefore, type SheetSaved } from "#shared/rules/pcSync.ts";
 import { applyPcStatsPatch, EMPTY_PC_STATS, pcDerived, pcRollFits, type PcNumber } from "#shared/rules/pcStats.ts";
 import { fullWords } from "../../lib/fullWords.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
@@ -155,7 +155,9 @@ const contentOf = ({ id: _id, ...roll }: PcRoll): string => stableStringify(roll
  * under different ids. So a roll added elsewhere and one added here that
  * hold the same are one roll, matched one for one, since two equal Daggers
  * may both be meant. The one stored stays (storedAs): an editor opened since
- * knows it by its id, and could not change or remove it under another.
+ * knows it by its id, and could not change or remove it under another. Two
+ * that changed in D&D Beyond between the reads hold different things, and
+ * only the sync records tell that they are one (asLinked).
  */
 export function mergeRolls(opened: readonly PcRoll[], draft: readonly PcRoll[], live: readonly PcRoll[]): PcRoll[] {
   // Nothing changed elsewhere, so the draft's order holds too.
@@ -187,6 +189,28 @@ function storedAs(opened: readonly PcRoll[], draft: readonly PcRoll[], live: rea
 }
 
 /**
+ * The rolls this Save puts on the sheet that someone else's read put there
+ * meanwhile under another id, each one's id to that one's: both records link
+ * them to one weapon or spell of one D&D Beyond character. Each was added
+ * here, or changed here and taken away there. One that is there under its own
+ * id stays the one it is, and the record keeps its link (pcSync.ts).
+ */
+function asLinked(opened: readonly PcRoll[], draft: readonly PcRoll[], live: readonly PcRoll[], mine: DdbSyncPatch, theirs: DdbSyncPatch | undefined): Map<string, string> {
+  const linked = new Map<string, string>();
+  if (!theirs || mine.from !== theirs.from) return linked;
+  const was = new Map(opened.map((r) => [r.id, r]));
+  const there = new Set(live.map((r) => r.id));
+  const puts = new Map(draft.flatMap((r) => (there.has(r.id) || sameRoll(was.get(r.id), r) ? [] : [[mine.rolls[hash12(r.id)]?.k, r.id]])));
+  const known = new Set([...opened, ...draft].map((r) => r.id));
+  for (const r of live) {
+    const k = theirs.rolls[hash12(r.id)]?.k;
+    const own = k !== undefined && !known.has(r.id) ? puts.get(k) : undefined;
+    if (own !== undefined && !linked.has(own)) linked.set(own, r.id);
+  }
+  return linked;
+}
+
+/**
  * The sync record a Save brings (flow.ts sheetRecord): the one of its own
  * D&D Beyond read, or null with none, the records it was made from, and
  * what the Save sets beside the block.
@@ -204,22 +228,27 @@ export type SheetRecord = { mine: DdbSyncPatch | null; made: RecordsBefore } & P
  * being there or gone is refused when that changes on its way (flow.ts
  * saveExpect). A D&D Beyond fill's record goes along, over the one there now
  * (pcSync.ts recordOver) and naming each roll by the id it is stored under,
- * unless that leaves the record there as it is. A character without a block
+ * unless that leaves the record there as it is. A roll both sides read in
+ * goes by the stored one's id from the start, so it is one roll changed on
+ * both sides, which reads as this Save has it. A character without a block
  * always gets one, the empty block if nothing was typed. Null when there is
  * nothing to send.
  */
 export function savePatch(opened: PcDraft, had: boolean, draft: PcDraft, live?: Pick<Character, "stats" | "level" | "ddbSync">, record?: SheetRecord): CharacterPatch | null {
   const patch: CharacterPatch = {};
-  const stats = statsPatch(opened.stats, draft.stats);
   const now = live?.stats ?? (EMPTY_PC_STATS as PcStats);
+  const linked = record?.mine ? asLinked(opened.stats.rolls, draft.stats.rolls, now.rolls, record.mine, live?.ddbSync) : new Map<string, string>();
+  const rolls = draft.stats.rolls.map((r) => (linked.has(r.id) ? { ...r, id: linked.get(r.id)! } : r));
+  const stats = statsPatch(opened.stats, { ...draft.stats, rolls });
   if (live) {
     for (const part of KEYED) if (stats[part]) (stats as Record<string, unknown>)[part] = mergeKeys(opened.stats[part], draft.stats[part], now[part]);
     if (stats.saves) stats.saves = mergeSaves(opened.stats.saves, draft.stats.saves, now.saves);
-    if (stats.rolls) stats.rolls = mergeRolls(opened.stats.rolls, draft.stats.rolls, now.rolls);
+    if (stats.rolls) stats.rolls = mergeRolls(opened.stats.rolls, rolls, now.rolls);
   }
   if (record?.mine) {
-    const mine = rekeySync(record.mine, storedAs(opened.stats.rolls, draft.stats.rolls, now.rolls));
-    const over = recordOver({ ...opened, records: record.made }, { ...draft, beside: record.beside, resources: record.resources }, mine, live?.ddbSync);
+    const mine = rekeySync(record.mine, new Map([...linked, ...storedAs(opened.stats.rolls, rolls, now.rolls)]));
+    const { block } = record.made;
+    const over = recordOver({ ...opened, records: { ...record.made, ...(block ? { block: rekeySync(block, linked) } : {}) } }, { stats: { ...draft.stats, rolls }, level: draft.level, beside: record.beside, resources: record.resources }, mine, live?.ddbSync);
     if (!sameRecord(over, live?.ddbSync)) patch.ddbSync = over;
   }
   if (!had || Object.keys(stats).length > 0) patch.stats = stats;

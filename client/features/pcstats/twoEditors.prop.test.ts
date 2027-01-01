@@ -9,7 +9,7 @@ import { canApply } from "#shared/permissions.ts";
 import { holds } from "#shared/propertyTestutil.ts";
 import { opSchema, type DdbSyncPatch, type Op } from "#shared/protocol.ts";
 import type { PcFill } from "#shared/rules/pcFill.ts";
-import { defaultTicks, hash12, planSync, sameRecord, syncPatch, syncResult, type FieldValue, takesTheirs, type SyncPlan } from "#shared/rules/pcSync.ts";
+import { defaultTicks, hash12, planSync, rollHash, sameRecord, syncPatch, syncResult, type FieldValue, takesTheirs, type SyncPlan } from "#shared/rules/pcSync.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { DM, P1, P2, character, room } from "#shared/testutil.ts";
 import { UndoTable } from "#server/rooms/undoTesting.ts";
@@ -24,20 +24,24 @@ import { openingOn } from "./open.ts";
  * The DM and two players with Bree's stat block editor open at once: each
  * opens it, adds, changes and removes rolls, saves, closes and opens it
  * again, while the ops and the answers cross on the way in any order. They
- * sometimes add equal rolls, as two reads of one D&D Beyond character do,
- * with the sync record that names them, so a third editor opens between two
- * such Saves too. The DM undoes now and then. Each device sees the room as
- * its last message left it, with its own unanswered Saves on top, as the
- * store shows them (state/store.ts replayPending), and loses its connection
- * now and then. An editor opened again meanwhile waits, or opens on the
- * room's copy (open.ts openingOn). The ops go through the room's own
- * permissions, reducer and undo. Invariants of every Save that lands:
+ * sometimes type the same Whip, or read in the next Dagger of one D&D Beyond
+ * character, with the sync record that links it. So two of them hold the
+ * same one under two ids, and a third editor opens between two such Saves
+ * too. The Daggers change there now and then, so two reads of one differ.
+ * The DM undoes now and then. Each device sees the room as its last message
+ * left it, with its own unanswered Saves on top, as the store shows them
+ * (state/store.ts replayPending), and loses its connection now and then. An
+ * editor opened again meanwhile waits, or opens on the room's copy (open.ts
+ * openingOn). The ops go through the room's own permissions, reducer and
+ * undo. Invariants of every Save that lands:
  *
  * - each roll its editor opened with was in the room under that id, so
  *   removing or changing it reaches the room's,
  * - a roll goes only when the editor that saved took it away,
  * - what the editor changed is there as it had it, and so is what it added,
  *   under its own id or as an equal roll that was there already,
+ * - a Dagger it read in that someone else's read put there meanwhile is that
+ *   one, as this editor has it, and no Dagger is linked twice,
  * - every other roll is as it was, under its id and in its place,
  * - the sync record names each roll read here by the id it is stored under,
  *   and still names every roll it named that is there,
@@ -56,21 +60,26 @@ type Message = { room: RoomState; answer?: { out: Out; taken: boolean } };
 type Device = { viewer: Viewer; room: RoomState; pending: Out[]; online: boolean; inbox: Message[]; outbox: Out[]; editor: Editor | null };
 
 type Step =
-  | { t: "edit"; who: number; at: number; how: "add" | "addEqual" | "change" | "remove" | "reorder" }
+  | { t: "edit"; who: number; at: number; how: "add" | "addEqual" | "read" | "change" | "remove" | "reorder" }
   | { t: "save" | "close" | "arrive" | "hear" | "connection"; who: number }
+  /** The Daggers' damage changes in D&D Beyond. */
+  | { t: "sheet" }
   | { t: "undo" };
 
 const who = fc.nat(2);
 const step: fc.Arbitrary<Step> = fc.oneof(
-  { weight: 12, arbitrary: fc.record({ t: fc.constant("edit" as const), who, at: fc.nat(5), how: fc.constantFrom("add" as const, "addEqual" as const, "change" as const, "remove" as const, "reorder" as const) }) },
+  { weight: 12, arbitrary: fc.record({ t: fc.constant("edit" as const), who, at: fc.nat(5), how: fc.constantFrom("add" as const, "addEqual" as const, "read" as const, "read" as const, "change" as const, "remove" as const, "reorder" as const) }) },
   { weight: 16, arbitrary: fc.record({ t: fc.constantFrom("save" as const, "arrive" as const, "arrive" as const, "hear" as const, "hear" as const), who }) },
   { weight: 2, arbitrary: fc.record({ t: fc.constant("close" as const), who }) },
   { weight: 1, arbitrary: fc.record({ t: fc.constant("connection" as const), who }) },
   { weight: 1, arbitrary: fc.constant({ t: "undo" as const }) },
+  { weight: 2, arbitrary: fc.constant({ t: "sheet" as const }) },
 );
 
 const roll = (id: string, name: string): PcRoll => ({ ...newRoll("weapon", id), name, dice: [{ formula: "1d8", mod: true, type: "slashing" }] });
 const START: PcStats = { ...(structuredClone(EMPTY_PC_STATS) as PcStats), rolls: [roll("a", "Longsword"), roll("b", "Dagger"), roll("c", "Longbow")] };
+/** The key of D&D Beyond's first Dagger, its second and so on. */
+const daggerKey = (n: number): string => `w:${hash12(`Read #${n}`)}`;
 /** What a roll holds, whatever its id. */
 const held = ({ id: _id, ...r }: PcRoll): string => JSON.stringify(r);
 /** The record a Save brings for the rolls its editor read from D&D Beyond, over the one it opened with, null with none read. */
@@ -85,6 +94,8 @@ const seen = (d: { viewer: Viewer; room: RoomState; pending: readonly { op: Extr
 
 function run(steps: readonly Step[], had: boolean, reached: Record<string, number>): void {
   let made = 0;
+  /** The Daggers' bonus in D&D Beyond by now. */
+  let bonus = 0;
   const table = new UndoTable(room({ characters: { bree: character("bree", { name: "Bree", ownerIds: [P1.memberId, P2.memberId], ...(had ? { stats: START } : {}) }) } }));
   /** The DM's Saves an Undo can take back, the newest last, each with the room's op it was. */
   const saves: { before: PcRoll[]; after: PcRoll[]; seq: number }[] = [];
@@ -124,16 +135,21 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
       const opened = openDraft(on.character!);
       d.editor = { opened, flow: openFlow(opened.draft), closed: false, read: {} };
     }
-    const { read } = d.editor;
+    const { opened, read } = d.editor;
     tell(d, d.editor, {
       t: "edit",
       update: (draft) => {
         const rolls = [...draft.stats.rolls];
         const i = rolls.length === 0 ? 0 : s.at % rolls.length;
         if (s.how === "add") rolls.push(roll(`n${++made}`, `Added ${made}`));
-        else if (s.how === "addEqual") {
-          rolls.push(roll(`n${++made}`, "Read"));
-          read[hash12(`n${made}`)] = { k: `w:${hash12("Read")}`, h: hash12("Read") };
+        else if (s.how === "addEqual") rolls.push(roll(`n${++made}`, "Whip"));
+        else if (s.how === "read") {
+          const dagger = { ...roll(`n${++made}`, "Read"), attack: { prof: true, bonus } };
+          const linked = new Set([...Object.values(opened.ddbSync?.rolls ?? {}), ...Object.values(read)].map((e) => e.k));
+          let n = 1;
+          while (linked.has(daggerKey(n))) n++;
+          rolls.push(dagger);
+          read[hash12(dagger.id)] = { k: daggerKey(n), h: rollHash(dagger) };
         }
         else if (rolls.length === 0) return draft;
         else if (s.how === "remove") rolls.splice(i, 1);
@@ -194,8 +210,22 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
     const before = stats?.rolls ?? [];
     const [was, mine, there, now] = [e.opened.draft.stats.rolls, e.flow.draft.stats.rolls, before, after].map((list) => new Map(list.map((r) => [r.id, r]))) as [Map<string, PcRoll>, Map<string, PcRoll>, Map<string, PcRoll>, Map<string, PcRoll>];
     for (const r of was.values()) assert.ok(stored.has(r.id), `opened on ${r.name} under an id the room never held`);
+    // The Daggers read in here that another's read put there meanwhile, each one's id to that one's.
+    const same = new Map<string, string>();
+    for (const r of mine.values()) {
+      const k = recordOf(e)?.rolls[hash12(r.id)]?.k;
+      if (there.has(r.id) || JSON.stringify(was.get(r.id)) === JSON.stringify(r) || !k) continue;
+      const theirs = before.find((b) => !was.has(b.id) && !mine.has(b.id) && ddbSync?.rolls[hash12(b.id)]?.k === k);
+      if (theirs) same.set(r.id, theirs.id);
+    }
+    for (const [id, as] of same) {
+      assert.deepEqual([now.has(id), now.get(as)], [false, { ...mine.get(id)!, id: as }], "one Dagger, as this editor has it");
+      reached[held(there.get(as)!) === held(mine.get(id)!) ? "readAlike" : "readApart"]!++;
+    }
+    const joinedAs = new Set(same.values());
     const changed = (id: string) => mine.has(id) && JSON.stringify(mine.get(id)) !== JSON.stringify(was.get(id));
     for (const r of before) {
+      if (joinedAs.has(r.id)) continue;
       if (was.has(r.id) && !mine.has(r.id)) {
         reached.removed!++;
         assert.equal(now.has(r.id), false, `${r.name} was taken away here`);
@@ -204,8 +234,9 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
         if (!was.has(r.id)) reached.keptAdded!++;
       }
     }
-    const added = [...mine.values()].filter((r) => !was.has(r.id) && !there.has(r.id));
+    const added = [...mine.values()].filter((r) => !was.has(r.id) && !there.has(r.id) && !same.has(r.id));
     for (const id of mine.keys()) {
+      if (same.has(id)) continue;
       if (was.has(id) ? changed(id) : there.has(id)) {
         assert.deepEqual(now.get(id), mine.get(id), "what was typed here is there");
         if (!there.has(id)) reached.putBack!++;
@@ -215,7 +246,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
       }
     }
     // Of equal rolls added on both sides, as many are there as the side with the most has: the stored ones, then this editor's.
-    const theirs = before.filter((r) => !was.has(r.id) && !mine.has(r.id));
+    const theirs = before.filter((r) => !was.has(r.id) && !mine.has(r.id) && !joinedAs.has(r.id));
     for (const content of new Set(added.map(held))) {
       const [stored, own] = [theirs, added].map((list) => list.filter((r) => held(r) === content).length) as [number, number];
       const joined = added.filter((r) => held(r) === content && now.has(r.id));
@@ -231,6 +262,8 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
       assert.deepEqual(after.slice(0, kept.length).map((r) => r.id), kept, "in the room's order, with what is new here after");
     }
     const entries = table.state.characters.bree!.ddbSync?.rolls ?? {};
+    const keys = Object.values(entries).map((entry) => entry.k);
+    assert.equal(new Set(keys).size, keys.length, "no Dagger is linked twice");
     const named = (r: PcRoll) => entries[hash12(r.id)] !== undefined;
     for (const r of after) if (there.has(r.id) && ddbSync?.rolls[hash12(r.id)]) assert.ok(named(r), `${r.name}, read by anyone, is still named`);
     for (const r of mine.values()) {
@@ -259,6 +292,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
   };
   const act = (s: Step) => {
     if (s.t === "undo") return undo();
+    if (s.t === "sheet") return void bonus++;
     const d = devices[s.who]!;
     if (s.t === "edit") edit(d, s);
     else if (s.t === "arrive") arrive(d);
@@ -280,7 +314,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
 
 describe("three editors on one stat block", () => {
   test("no roll goes that nobody took away, whatever order their Saves land in", () => {
-    const reached = { crossed: 0, removed: 0, keptAdded: 0, putBack: 0, staysGone: 0, againClosed: 0, waited: 0, unsent: 0, equalJoined: 0, equalLeft: 0, renamed: 0, recordsMerged: 0, restored: 0, undone: 0, undoGaveBack: 0, undoRefused: 0 };
+    const reached = { crossed: 0, removed: 0, keptAdded: 0, putBack: 0, staysGone: 0, againClosed: 0, waited: 0, unsent: 0, equalJoined: 0, equalLeft: 0, renamed: 0, recordsMerged: 0, restored: 0, readAlike: 0, readApart: 0, undone: 0, undoGaveBack: 0, undoRefused: 0 };
     holds(
       fc.property(fc.array(step, { minLength: 40, maxLength: 120, size: "max" }), fc.boolean(), (steps, had) => run(steps, had, reached)),
       400,
@@ -456,6 +490,8 @@ function inOrder(orders: readonly Order[], start: Start, reached: Record<string,
     const allowed = canApply(op, viewer, table.state, { canUseAsset: () => true });
     const before = table.state.characters.bree!.ddbSync;
     if (allowed.ok) assert.equal(table.play(viewer, op), "ok");
+    const keys = Object.values(table.state.characters.bree!.ddbSync?.rolls ?? {}).map((e) => e.k);
+    assert.equal(new Set(keys).size, keys.length, "one Longsword of D&D Beyond's is one roll's");
     if (allowed.ok && read) {
       reads++;
       const moved = !before || !sameRecord(before, table.state.characters.bree!.ddbSync);
@@ -650,12 +686,12 @@ describe("two people who read one D&D Beyond character into an empty stat block"
   const names = (state: RoomState) => rollsOf(state).map((r) => r.name).sort();
   const start = (): UndoTable => new UndoTable(room({ characters: { bree: character("bree", { name: "Lute", ownerIds: [P1.memberId] }) } }));
   /** An editor opened on the character as it is, filled from D&D Beyond with its first ticks. Its rolls take ids of its own. */
-  const reader = (table: UndoTable, tag: string) => {
+  const reader = (table: UndoTable, tag: string, read = sheet) => {
     let n = 0;
     const newId = () => `${tag}${++n}`;
     const seen = table.state.characters.bree!;
     const opened = openDraft(seen);
-    const fill = readDdbCharacter(sheet, newId)!;
+    const fill = readDdbCharacter(read, newId)!;
     const plan = editorSyncPlan(fill, openFlow(opened.draft), opened, seen, newId);
     const ticks = defaultTicks(plan);
     const result = syncResult(plan, ticks);
@@ -690,6 +726,24 @@ describe("two people who read one D&D Beyond character into an empty stat block"
     assert.deepEqual(rollsOf(table.state), first, "the first Save's, under their ids and in their order");
     assert.deepEqual(Object.keys(table.state.characters.bree!.ddbSync!.rolls).sort(), rollsOf(table.state).map((r) => hash12(r.id)).sort());
     assert.deepEqual(reader(table, "x").plan.items.filter((i) => i.type === "roll"), []);
+  });
+
+  test("a Longsword that changed in D&D Beyond between the two reads is there once, as the later Save has it, and a re-sync leaves no second one", () => {
+    const grown = structuredClone(sheet);
+    grown.inventory[0]!.definition.damage.diceString = "1d8";
+    for (const [player, dms, again] of [[grown, sheet, []], [sheet, grown, ["update"]]] as const) {
+      const table = start();
+      const late = reader(table, "p", player);
+      reader(table, "d", dms).save(DM);
+      const first = rollsOf(table.state);
+      late.save(P1);
+      const die = (rolls: readonly PcRoll[]) => rolls.map((r) => [r.id, r.name, r.dice[0]!.formula]);
+      assert.deepEqual(die(rollsOf(table.state)), die(first).map(([id, name, dice]) => [id, name, name === "Longsword" ? player.inventory[0]!.definition.damage.diceString : dice]), "under the first Save's ids, in their order");
+      const next = reader(table, "x", grown);
+      assert.deepEqual(next.plan.items.flatMap((i) => (i.type === "roll" ? [i.case] : [])), again);
+      if (again.length > 0) next.save(DM);
+      assert.deepEqual(die(rollsOf(table.state)).map(([, name, dice]) => [name, dice]).sort(), [["Dagger", "1d6"], ["Dagger", "1d6"], ["Longsword", "1d8"]]);
+    }
   });
 
   for (const [reopened, second] of [[DM, P1], [P1, DM]] as const) {

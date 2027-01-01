@@ -1192,7 +1192,14 @@ function basePartOver<K extends keyof DdbBase>(part: K, was: DdbBase | undefined
 
 type SyncEntries = NonNullable<DdbSyncPatch["rolls"]>;
 
-/** The rolls' entries or the class resources', by the hash of each one's id. `set` holds the ids the Save changes, each with the hash of its content then. */
+/**
+ * The rolls' entries or the class resources', by the hash of each one's id.
+ * `set` holds the ids the Save changes, each with the hash of its content
+ * then. Where the two sides link one key of D&D Beyond's to different ids,
+ * one link stays, by the same rule: the Save's if it puts that roll or
+ * resource on the sheet, and the room's if not. With both, a later sync would
+ * follow the one that comes first and leave the other behind.
+ */
 function entriesOver(was: SyncEntries | undefined, mine: SyncEntries | undefined, theirs: SyncEntries | undefined, set: ReadonlyMap<string, string | null>): SyncEntries {
   const out: SyncEntries = {};
   const byHash = new Map([...set].map(([id, content]) => [hash12(id), content]));
@@ -1200,6 +1207,12 @@ function entriesOver(was: SyncEntries | undefined, mine: SyncEntries | undefined
     const sets = !byHash.has(id) ? "no" : mine?.[id] && byHash.get(id) === mine[id].h ? "read" : "own";
     const entry = entryOver(was?.[id], mine?.[id], theirs?.[id], sets);
     if (entry) out[id] = entry;
+  }
+  const first = (id: string) => (mine?.[id] && typeof byHash.get(id) === "string" ? 0 : theirs?.[id] ? 1 : 2);
+  const held = new Set<string>();
+  for (const id of Object.keys(out).sort((a, b) => first(a) - first(b))) {
+    if (held.has(out[id]!.k)) delete out[id];
+    else held.add(out[id]!.k);
   }
   return out;
 }

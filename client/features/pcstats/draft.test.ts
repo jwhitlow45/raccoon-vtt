@@ -306,6 +306,69 @@ describe("a Save's rolls over the ones there now", () => {
   });
 });
 
+describe("a roll this Save and someone else's both read in from D&D Beyond, which changed there between", () => {
+  const key = (name: string, kind = "w") => `${kind}:${hash12(name)}`;
+  const link = (id: string, k: string, h = id) => ({ [hash12(id)]: { k, h: hash12(h) } });
+  const named = (...links: DdbSyncPatch["rolls"][]): DdbSyncPatch => ({ from: "12345678", base: {}, rolls: Object.assign({}, ...links) as DdbSyncPatch["rolls"] });
+  const saved = (o: { opened?: PcRoll[]; was?: DdbSyncPatch; draft: PcRoll[]; mine: DdbSyncPatch; live: PcRoll[]; theirs: DdbSyncPatch }) => {
+    const opened = { stats: stats({ rolls: o.opened ?? [] }), level: 5 };
+    const made = o.was ? { block: o.was, beside: o.was, resources: o.was } : {};
+    const live = { stats: stats({ rolls: o.live }), level: 5, ddbSync: { at: "2027-01-01T20:00:00.000Z", ...o.theirs } };
+    const patch = savePatch(opened, true, { ...opened, stats: stats({ rolls: o.draft }) }, live, { mine: o.mine, made, beside: {}, resources: new Map() });
+    return { rolls: patch?.stats?.rolls ?? o.live, links: (patch?.ddbSync ?? o.theirs).rolls };
+  };
+  const [thin, thick] = [roll({ id: "p", dice: [{ formula: "1d8" }] }), roll({ id: "d", dice: [{ formula: "1d6" }] })];
+  const sword = key("Longsword");
+  const whip = roll({ id: "w", name: "Whip" });
+
+  test("is one roll: the stored one's id and place, and this Save's version, its link with it", () => {
+    const { rolls, links } = saved({ draft: [thin], mine: named(link("p", sword)), live: [thick, whip], theirs: named(link("d", sword)) });
+    assert.deepEqual(rolls, [{ ...thin, id: "d" }, whip]);
+    assert.deepEqual(links, link("d", sword, "p"));
+  });
+
+  test("so is a spell, and one of two Daggers, each by its own key", () => {
+    const [one, two] = [key("Dagger"), key("Dagger#2")];
+    const spell = { kind: "spell" as const, name: "Fire Bolt" };
+    const mine = [roll({ id: "p1", name: "Dagger" }), roll({ id: "p2", name: "Dagger" }), roll({ id: "ps", ...spell, dice: [{ formula: "2d10" }] })];
+    const live = [roll({ id: "d2", name: "Dagger" }), roll({ id: "ds", ...spell })];
+    const { rolls, links } = saved({ draft: mine, mine: named(link("p1", one), link("p2", two), link("ps", key("bolt", "s"))), live, theirs: named(link("d2", two), link("ds", key("bolt", "s"))) });
+    assert.deepEqual(rolls, [live[0], { ...mine[2], id: "ds" }, mine[0]], "the first Dagger, which the other read lacks, is added");
+    assert.deepEqual(links, { ...link("d2", two, "p2"), ...link("ds", key("bolt", "s"), "ps"), ...link("p1", one) });
+  });
+
+  test("so is one changed here that was deleted and brought back there", () => {
+    const old = roll({ id: "o" });
+    const was = named(link("o", sword));
+    const { rolls, links } = saved({ opened: [old], was, draft: [{ ...old, name: "Oathkeeper" }], mine: was, live: [thick], theirs: named(link("d", sword)) });
+    assert.deepEqual([rolls, links], [[{ ...old, name: "Oathkeeper", id: "d" }], link("d", sword)]);
+    assert.deepEqual(saved({ opened: [old], was, draft: [old], mine: was, live: [thick], theirs: named(link("d", sword)) }), { rolls: [thick], links: link("d", sword) }, "untouched here, the other's stands");
+  });
+
+  test("one changed here that is there under its own id stays apart, and the link is its where this Save read it anew", () => {
+    const old = roll({ id: "o" });
+    const was = named(link("o", sword));
+    const blade = { ...old, name: "Oathkeeper" };
+    const { rolls, links } = saved({ opened: [old], was, draft: [blade], mine: was, live: [old, thick], theirs: named(link("d", sword)) });
+    assert.deepEqual([rolls, links], [[blade, thick], link("d", sword)], "whose link only the other side changed");
+    const read = named(link("o", sword, "newer"));
+    assert.deepEqual(saved({ opened: [old], was, draft: [blade], mine: read, live: [old, thick], theirs: named(link("d", sword)) }).links, read.rolls);
+  });
+
+  test("the first of two that an older version left linked", () => {
+    const second = { ...thick, id: "e" };
+    const { rolls, links } = saved({ draft: [thin], mine: named(link("p", sword)), live: [thick, second], theirs: named(link("d", sword), link("e", sword)) });
+    assert.deepEqual([rolls, links], [[{ ...thin, id: "d" }, second], link("d", sword, "p")]);
+  });
+
+  test("not one typed here of the same name, nor one of another D&D Beyond character", () => {
+    const typed = saved({ draft: [thin], mine: named(), live: [thick], theirs: named(link("d", sword)) });
+    assert.deepEqual([typed.rolls, typed.links], [[thick, thin], link("d", sword)]);
+    const other = saved({ draft: [thin], mine: { ...named(link("p", sword)), from: "87654321" }, live: [thick], theirs: named(link("d", sword)) });
+    assert.deepEqual(other.rolls, [thick, thin]);
+  });
+});
+
 describe("the problems that keep Save off", () => {
   test("none for a sound block", () => {
     assert.deepEqual(draftProblems({ stats: { ...DEX16, rolls: [roll()] }, level: 5 }), []);
