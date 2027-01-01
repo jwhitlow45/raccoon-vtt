@@ -15,12 +15,12 @@ import { useChangedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
-import { viewOf } from "../monsters/draft.ts";
 import { monsterImage, shippedImage, type MonsterRef } from "../monsters/images.ts";
 import { MonsterEditor } from "../monsters/MonsterEditor.tsx";
 import { MonsterImageSection } from "../monsters/MonsterImage.tsx";
 import { MonsterList, type Listed } from "../monsters/MonsterList.tsx";
-import { SrdCredit, StatBlockView, useSrdMonsters } from "../monsters/StatBlockView.tsx";
+import { SrdCredit, StatBlockView } from "../monsters/StatBlockView.tsx";
+import { useListedMonsters } from "../monsters/useListedMonsters.ts";
 import { howStarted } from "../placing/start.ts";
 import { lairHelp } from "./factory.ts";
 import { useMonsterFilters } from "./filterState.ts";
@@ -45,10 +45,8 @@ import { monsterPageKey, useRouteRequest } from "../search/route.ts";
 /** `opener` is where focus goes back to for an editor that a menu's pick opened. */
 type Editing = { monster: CustomMonster | null; initial: StatBlock; paste: boolean; opener?: RefObject<HTMLElement | null> };
 
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-
 export default function MonstersPanel(props: PanelProps) {
-  const { monsters, failed } = useSrdMonsters();
+  const { own, srd, monsters, failed } = useListedMonsters();
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
   const { filters, setFilters } = useMonsterFilters();
@@ -60,14 +58,8 @@ export default function MonstersPanel(props: PanelProps) {
     const key = monsterPageKey(request.page);
     if (key !== null) setChosen(key);
   });
-  const roomMonsters = useRoomView((s) => s.view?.monsters);
   const srdImages = useRoomView((s) => s.view?.srdImages);
 
-  const own = useMemo(
-    () => Object.values(roomMonsters ?? {}).sort(byName).map((m): Listed => ({ key: `room:${m.id}`, source: "room", monster: m, view: viewOf(m) })),
-    [roomMonsters],
-  );
-  const srd = useMemo(() => (monsters ?? []).map((m): Listed => ({ key: `srd:${m.srdId}`, source: "srd", srd: m, view: m })), [monsters]);
   const matches = useMemo(() => monsterMatcher(deferred, deferredFilters), [deferred, deferredFilters]);
   const ownResults = useMemo(() => own.filter((m) => matches(m.view)), [own, matches]);
   const srdResults = useMemo(() => srd.filter((m) => matches(m.view)), [srd, matches]);

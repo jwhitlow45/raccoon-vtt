@@ -8,13 +8,11 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { characterBlocks, countLabel, pickerLists, whose, type PickerRow } from "../tokens/companionBlocks.ts";
 import { monsterMatcher } from "../tokens/monsterSearch.ts";
-import { viewOf } from "./draft.ts";
-import { MonsterList, type Listed } from "./MonsterList.tsx";
+import { MonsterList } from "./MonsterList.tsx";
 import { SrdCredit, useSrdMonsters } from "./StatBlockView.tsx";
 import { nameSuggestions, type BlockLink, type Suggestion } from "./statBlockLink.ts";
 import { SrdLoadFailed } from "./SrdLoadFailed.tsx";
-
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+import { useListedMonsters } from "./useListedMonsters.ts";
 
 /**
  * The monster browser for "Attach a stat block" on a token that is not a
@@ -24,15 +22,9 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
  * companion's picker is CompanionPickerBody, in a dialog of its own steps.
  */
 export function MonsterPicker(props: { name: string; onPick(link: BlockLink): void; onClose(): void }) {
-  const { monsters, failed } = useSrdMonsters();
-  const roomMonsters = useRoomView((s) => s.view?.monsters);
+  const { own, srd, monsters, failed } = useListedMonsters();
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
-  const own = useMemo(
-    () => Object.values(roomMonsters ?? {}).sort(byName).map((m): Listed => ({ key: `room:${m.id}`, source: "room", monster: m, view: viewOf(m) })),
-    [roomMonsters],
-  );
-  const srd = useMemo(() => (monsters ?? []).map((m): Listed => ({ key: `srd:${m.srdId}`, source: "srd", srd: m, view: m })), [monsters]);
   const suggested = useMemo(
     () => nameSuggestions(props.name, own.flatMap((l): Suggestion[] => (l.source === "room" ? [{ key: l.key, link: { monsterId: l.monster.id }, view: l.view, source: "room" }] : [])), monsters ?? []),
     [props.name, own, monsters],
