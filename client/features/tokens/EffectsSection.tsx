@@ -21,7 +21,7 @@ import { useSelectAgain } from "../../lib/selectAgain.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
-import { useRoomActions, useRoomView } from "../../state/view.ts";
+import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import {
   DURATION_MODES,
   MAX_ROUNDS,
@@ -110,6 +110,16 @@ export function EffectsSection(props: {
   const [picking, setPicking] = useState(false);
   const view = useRoomView((s) => s.view);
   const editing = detail?.mode === "edit" ? props.effects.find((e) => e.id === detail.effectId) : undefined;
+  const ui = useRoomUi();
+  /** What the open form is of and whether it holds a change, for when the effect goes under it, by another device or an Undo. */
+  const form = useRef({ name: "", unsent: false });
+  if (editing) form.current.name = nameOf(editing);
+  const gone = detail?.mode === "edit" && editing === undefined;
+  useEffect(() => {
+    if (!gone) return;
+    if (form.current.unsent) ui.notify(`${form.current.name} was taken off meanwhile. What you changed on its page is not saved.`);
+    setDetail(null);
+  }, [gone, ui]);
   const box = useRef<HTMLDivElement>(null);
   const before = useRef({ detail, picking });
   // The form comes up where the boxes were, and Close where Add was, so the second tap of a double tap there does nothing.
@@ -160,6 +170,9 @@ export function EffectsSection(props: {
             self={props.self}
             selfLabel={props.selfLabel}
             canEdit={props.canEdit}
+            onDirty={(unsent) => {
+              form.current.unsent = unsent;
+            }}
             onDone={() => {
               setDetail(null);
               setPicking(false);
@@ -295,6 +308,7 @@ function EffectDetail(props: {
   self: SelfRef;
   selfLabel: string;
   canEdit: boolean;
+  onDirty(dirty: boolean): void;
   onDone(): void;
   onBack(): void;
 }) {
@@ -390,6 +404,10 @@ function EffectDetail(props: {
   const baseForm = existing ? openingForm(existing, view, options) : startForm.current;
   const dirty = effectDirty({ touched: touched.current, values, base, save: saveForm, baseSave, durationEdited: edited, form, baseForm });
   useUnsavedSince({ dirty });
+  const { onDirty } = props;
+  useEffect(() => {
+    onDirty(dirty);
+  });
 
   // Back leaves the form with what was chosen in it, and nothing is sent until Add or Save, so it asks.
   const [asking, setAsking] = useState(false);

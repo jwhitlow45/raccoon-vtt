@@ -27,13 +27,14 @@ async function drawn(effects: Effect[] = []) {
   const at = place();
   const root = createRoot(at.root as never);
   const sent: ClientOp[] = [];
+  const said: string[] = [];
   const scope = new RoomScope();
   const draw = async (now: Effect[]) => {
     const view = room({ tokens: { gob: token("gob", { actor: { inline: actor({ effects: now }) } }) } });
     const store = createStore(() => ({ view, confirmed: view, floorView: view, sceneId: "s1", you: { role: "dm", memberId: "dm1" }, pending: [], local: { selectedIds: [], multi: false } }));
     const actions = { newId: () => "new", dispatch: (op: ClientOp) => sent.push(op) };
     const section = createElement(EffectsSection, { effects: now, target: { tokenId: "gob" }, self: { tokenId: "gob" }, selfLabel: "Goblin", canEdit: true });
-    root.render(createElement(RoomProvider, { store: store as never, actions: actions as never, ui: { notify() {}, holdReload() {} } as never, children: createElement(RoomScopeProvider, { scope, children: section }) }));
+    root.render(createElement(RoomProvider, { store: store as never, actions: actions as never, ui: { notify: (text: string) => said.push(text), holdReload() {} } as never, children: createElement(RoomScopeProvider, { scope, children: section }) }));
     await settled();
   };
   await draw(effects);
@@ -51,6 +52,7 @@ async function drawn(effects: Effect[] = []) {
   let now = 10_000;
   const r = {
     sent,
+    said,
     draw,
     names,
     button,
@@ -128,6 +130,19 @@ describe("Back on a condition's page", () => {
     await typeText("3");
     await r.touch("Add");
     assert.deepEqual(r.sent, [{ t: "actor.effect.add", target: { tokenId: "gob" }, effect: { id: "new", key: "poisoned", level: 3 } }]);
+  });
+
+  test("the condition taken off by someone else meanwhile is told of where its page held a change, and the boxes are back", async () => {
+    for (const changes of [true, false]) {
+      const r = await drawn([poisoned]);
+      await r.tap("Poisoned");
+      if (changes) await r.choose("Duration", "rounds");
+      await r.draw([]);
+      assert.deepEqual(r.said, changes ? ["Poisoned was taken off meanwhile. What you changed on its page is not saved."] : []);
+      await r.draw([poisoned]);
+      assert.ok(r.button("Poisoned") && !r.field("Counter"), "an Undo brings the box back and no empty form");
+      leave();
+    }
   });
 
   test("a change made while it asks takes the question back", async () => {
