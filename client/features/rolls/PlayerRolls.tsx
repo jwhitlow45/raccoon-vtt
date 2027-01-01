@@ -53,6 +53,7 @@ import { announceTurn } from "../encounter/alerts.ts";
 import { chromeZoom, screenHeight, smallUi, useLayoutSize } from "../device/layout.ts";
 import { uiScale, useUiScale } from "../device/settings.ts";
 import { useAskCardStands } from "./askCard.ts";
+import { openingScroll, type CardSpan } from "./cardScroll.ts";
 import { useHeldPlace } from "./heldPlace.ts";
 import { answerFocus, focusFree, rollArrival } from "./rollFocus.ts";
 import { useFailFold } from "./cardFolds.ts";
@@ -109,6 +110,9 @@ import { labelsOf, useLabels } from "../../state/labels.ts";
 import type { Labels } from "../../lib/labels.ts";
 
 const NO_ROLLS = {};
+
+/** On the part of a card that says which of two rolls it is, over the answer: the lit one's place, 0 or 1. */
+const CHOICE_ATTR = "data-roll-choice";
 
 /** What a summary activation focuses once the sheet has closed: a request's card, or the newest chip when no card opens. */
 type FocusAfter = { card: string } | { chip: true };
@@ -741,7 +745,8 @@ export function RollCard(props: {
    * answer block whole under the header as it sticks. Where the block is
    * taller than that room, its top wins: Roll, Adv and Dis stay in sight
    * first and the total follows a scroll, since Roll is the card's primary
-   * (docs/design/design-v1-roll-request.md 5.2). A scroll left from an earlier,
+   * (docs/design/design-v1-roll-request.md 5.2). So does the lit one of two
+   * choices over it (cardScroll.ts openingScroll). A scroll left from an earlier,
    * smaller stand never keeps the block's top under the header. A player
    * who scrolled, or has focus in a later creature's answer, stays there
    * (heldPlace.ts), as when the first one falls and its rows change the
@@ -755,17 +760,22 @@ export function RollCard(props: {
     if (!props.sheet || props.hidden || !card || !row) return;
     // How much of the card's top the header covers once it sticks: all of it, from the card's top edge (its `top` takes back the padding).
     const cover = sticks && header ? header.offsetHeight : 0;
-    const top = row.offsetTop;
-    const bottom = top + row.offsetHeight;
     if (heldPlace.scrolledOn() || rows.slice(1).some((r) => r.contains(document.activeElement))) return;
-    let next = card.scrollTop;
-    if (bottom > next + card.clientHeight) next = bottom - card.clientHeight;
-    if (top - cover < next) next = top - cover;
-    next = Math.max(0, next);
+    const from = card.getBoundingClientRect().top;
+    const spanOf = (part: Element): CardSpan => {
+      const box = part.getBoundingClientRect();
+      const top = (box.top - from) / zoom - card.clientTop + card.scrollTop;
+      return { top, bottom: top + box.height / zoom };
+    };
+    const choices = card.querySelector(`[${CHOICE_ATTR}]`);
+    const lit = choices?.querySelectorAll("label")[Number(choices.getAttribute(CHOICE_ATTR))];
+    const roll = row.querySelector("form");
+    const answer = { top: row.offsetTop, bottom: row.offsetTop + row.offsetHeight };
+    const next = openingScroll({ scroll: card.scrollTop, height: card.clientHeight, cover }, answer, lit ? spanOf(lit) : null, roll ? spanOf(roll).bottom : answer.bottom);
     if (next === card.scrollTop) return;
     card.scrollTop = next;
     heldPlace.placed();
-  }, [props.sheet, props.hidden, props.stand, props.cardRef, sticks, props.whole]);
+  }, [props.sheet, props.hidden, props.stand, props.cardRef, sticks, props.whole, zoom]);
   const body = (
     <>
       <div
@@ -1208,17 +1218,19 @@ function CreatureAnswer(props: {
       ) : (
         <>
           {two ? (
-            <ChooseOne
-              label="Which one you rolled"
-              value={choice}
-              fill
-              choices={request.test.choices.map((c, i) => choiceOption(i as 0 | 1, choiceText(c), bonuses[i] ?? null, marksTest(testOf(request, i)) ? levelOf(ref, testOf(request, i)) : null))}
-              onChange={(i) => {
-                setChoice(i);
-                keep({ choice: i });
-                props.onEngage();
-              }}
-            />
+            <div {...{ [CHOICE_ATTR]: `${choice}` }}>
+              <ChooseOne
+                label="Which one you rolled"
+                value={choice}
+                fill
+                choices={request.test.choices.map((c, i) => choiceOption(i as 0 | 1, choiceText(c), bonuses[i] ?? null, marksTest(testOf(request, i)) ? levelOf(ref, testOf(request, i)) : null))}
+                onChange={(i) => {
+                  setChoice(i);
+                  keep({ choice: i });
+                  props.onEngage();
+                }}
+              />
+            </div>
           ) : null}
           {!waiting && reminders.length > 0 ? <div style={READING}>{reminders.map((r) => r.text).join(" ")}</div> : null}
           {/* The answer block (5.7), which a card at a phone's foot measures so all of it shows and takes a tap at once where it fits. */}

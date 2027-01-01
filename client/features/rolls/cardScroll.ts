@@ -42,3 +42,18 @@ export function lookedAt(parts: readonly CardSpan[], card: CardWindow): number {
 export function heldScroll(input: { scroll: number; was: number; now: number; zoom: number }): number {
   return Math.max(0, input.scroll + (input.was - input.now) / input.zoom);
 }
+
+/**
+ * Where a card too short for all of it opens: its answer, from the roll row
+ * down to the total, whole under the header, and where that is taller than
+ * the room, its top. With two choices, the lit one stands over the answer,
+ * and Roll by itself never says what it rolls. So where that one would be
+ * out of sight it shows as well, and the total follows a scroll, as long as
+ * Roll (`rolls`, its foot) keeps its place in view.
+ */
+export function openingScroll(card: CardWindow, answer: CardSpan, lit: CardSpan | null, rolls: number): number {
+  const whole = Math.max(0, Math.min(Math.max(card.scroll, answer.bottom - card.height), answer.top - card.cover));
+  if (lit === null || lit.top - card.cover >= whole) return whole;
+  const withLit = Math.max(0, lit.top - card.cover);
+  return rolls <= withLit + card.height ? withLit : whole;
+}

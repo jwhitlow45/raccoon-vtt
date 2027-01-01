@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { heldScroll, lookedAt, shareShown, type CardSpan } from "./cardScroll.ts";
+import { heldScroll, lookedAt, openingScroll, shareShown, type CardSpan } from "./cardScroll.ts";
 
 /** Three characters' answers, 150 px each from Roll down to the total, under an 80 px header, with a name and a choice over each. */
 const ANSWERS: CardSpan[] = [
@@ -77,5 +77,28 @@ describe("it stays where it is on the screen (LP95-CARD-1)", () => {
     const c = card(20);
     c.change({ height: 500 });
     assert.equal(c.scroll(), 0);
+  });
+});
+
+describe("where a card too short for all of it opens", () => {
+  const answer = { top: 240, bottom: 420 };
+  const at = (height: number, lit: CardSpan | null, scroll = 0, rolls = 360) => openingScroll({ scroll, height, cover: 80 }, answer, lit, rolls);
+
+  test("its answer shows whole, and one taller than the room from its top, as with no choice", () => {
+    assert.equal(at(420, null), 0);
+    assert.equal(at(300, null), 120);
+    assert.equal(at(200, null), 160);
+    assert.equal(at(420, null, 300), 160, "a scroll left from a smaller stand");
+  });
+
+  test("the lit one of two choices shows too, and the total waits under it, as long as Roll stays in view (LP3-E5)", () => {
+    const first = { top: 120, bottom: 164 };
+    const second = { top: 168, bottom: 212 };
+    assert.equal(at(330, first), 40, "up by 50, and the total's foot is 50 under the card's");
+    assert.equal(at(330, second), 88, "in view already");
+    assert.equal(at(320, first), 40);
+    assert.equal(at(319, first), 101, "Roll's foot would be cut, so the answer wins");
+    assert.equal(at(300, second), 88);
+    assert.equal(at(500, first), 0);
   });
 });
