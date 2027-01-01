@@ -1,6 +1,7 @@
 import { GoLink } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
-import { listText, tokenIconsSection } from "./credits.ts";
+import { listWords } from "../../lib/words.ts";
+import { tokenIconsSection } from "./credits.ts";
 
 /**
  * The About page's "Token icons" group: the mention game-icons.net asks for,
@@ -19,7 +20,7 @@ export function TokenIconsCredit() {
         {section.licenses.map((license) => (
           <li key={license.id}>
             {license.url ? <Link href={license.url}>{license.name}</Link> : license.name}: {license.icons.toLocaleString("en-US")} icons
-            {section.licenses.length > 1 && license.authors.length <= 3 ? ` by ${listText(license.authors)}` : ""}.
+            {section.licenses.length > 1 && license.authors.length <= 3 ? ` by ${listWords(license.authors)}` : ""}.
           </li>
         ))}
       </ul>

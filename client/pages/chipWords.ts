@@ -1,4 +1,5 @@
 import { MOVING_PLAYERS } from "../features/scenes/movePlayers.ts";
+import { listWords } from "../lib/words.ts";
 
 /**
  * The words of the top bar's chips and their menus
@@ -132,11 +133,6 @@ export const viewAs = (player: string) => `View as ${player}`;
 export const youChipName = (name: string) => `${name}, your options`;
 export const sheetOf = (character: string) => `${character}'s sheet`;
 
-/** Names in a sentence: "Pat", "Pat and Ana", "Pat, Ana and Bree" (handouts.ts audienceText). */
-function joined(names: readonly string[]): string {
-  return names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
 /**
  * A recent handout's detail by its audience: "to everyone", "to Pat", "to
  * Pat and Ana", or past two "to 3 players", whose description names them.
@@ -144,12 +140,12 @@ function joined(names: readonly string[]): string {
  */
 export function audienceDetail(names: "all" | readonly string[]): string {
   if (names === "all") return "to everyone";
-  return names.length <= 2 ? `to ${joined(names)}` : `to ${names.length} players`;
+  return names.length <= 2 ? `to ${listWords(names)}` : `to ${names.length} players`;
 }
 
 /** The item's description: "Shows it to Pat again." */
 export function audienceDescription(names: "all" | readonly string[]): string {
-  return `Shows it to ${names === "all" ? "everyone" : joined(names)} again.`;
+  return `Shows it to ${names === "all" ? "everyone" : listWords(names)} again.`;
 }
 
 /** A recent showing's detail: its audience, after "Document" for a whole document (design-v1-qol.md 3, Q11: a document has no page of its own). */

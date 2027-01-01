@@ -9,6 +9,7 @@ import type { RollPreset } from "#shared/rules/rollReminders.ts";
 import { isWeatherRuleKey, WEATHER_RULE_NAMES } from "#shared/rules/weather.ts";
 import { effectiveRollMode, rollModeSources, type RollModeOverride } from "../dice/rollMode.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { listWords } from "../../lib/words.ts";
 import { CONDITIONS } from "#shared/srd/conditions.ts";
 
 /**
@@ -99,11 +100,6 @@ function names(sources: readonly AdvantageSource[], kind?: "adv" | "dis"): strin
   return out;
 }
 
-function list(words: readonly string[]): string {
-  if (words.length <= 1) return words[0] ?? "";
-  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
-}
-
 export type CardRoll = {
   /** "Roll +3", "Roll d20" while no bonus is known or typed, "Roll d20+5". */
   label: string;
@@ -153,9 +149,9 @@ export function cardRoll(input: { bonus: number | null; preset: RollPreset | nul
   if (mode.mode) {
     // The player's own chip needs no naming beside the mode it gives: "with Advantage", not "with Advantage (Advantage)".
     const why = names(sources.filter((src) => src.from !== "pressed"), mode.mode);
-    reading = `Rolls ${base} with ${mode.mode === "adv" ? "Advantage" : "Disadvantage"}${why.length > 0 ? ` (${list(why)})` : ""}${extras}.`;
+    reading = `Rolls ${base} with ${mode.mode === "adv" ? "Advantage" : "Disadvantage"}${why.length > 0 ? ` (${listWords(why)})` : ""}${extras}.`;
   }
-  else if (mode.cancelled) reading = `Rolls ${base}${extras}: ${list([...names(sources, "adv"), ...names(sources, "dis")])} cancel.`;
+  else if (mode.cancelled) reading = `Rolls ${base}${extras}: ${listWords([...names(sources, "adv"), ...names(sources, "dis")])} cancel.`;
   else if (parts.length > 0) reading = `Rolls ${base}${extras}.`;
   if (preset?.fails) {
     const fails = `${CONDITIONS[preset.fails].name}: this save fails whatever the roll.`;
@@ -313,7 +309,7 @@ export function dmRoll(input: { bonus: number | null; typed?: boolean; preset: R
   const extra = (preset?.extra ?? []).join("");
   const how = bonus === null ? "d20" : input.typed ? d20Text(bonus) : signed(bonus);
   let label = `Roll ${input.ability ? `${input.ability} ` : ""}${how}`;
-  if (mode.mode) label += `, ${mode.mode === "adv" ? "Advantage" : "Disadvantage"} (${list(names(sources, mode.mode))})`;
+  if (mode.mode) label += `, ${mode.mode === "adv" ? "Advantage" : "Disadvantage"} (${listWords(names(sources, mode.mode))})`;
   for (const term of preset?.extra ?? []) {
     const name = extraName(term);
     label += `, ${term}${name ? ` (${name})` : ""}`;

@@ -2,10 +2,10 @@ import type { Encounter, InitEntry, RoomState, Token } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { carriedIndex, holderOf, isCreature } from "#shared/rules/attach.ts";
 import { sortedEntries } from "../encounter/logic.ts";
-import { joinWords } from "../measure/movement.ts";
 import { displayName } from "../../lib/scene.ts";
 import { attachAllowed, type AttachViewer, type RightsView } from "./rights.ts";
 import type { Labels } from "../../lib/labels.ts";
+import { listWords } from "../../lib/words.ts";
 
 /**
  * The words a link adds to the token panel's name block and the tracker's
@@ -34,7 +34,7 @@ export function carriesTag(tokens: Tokens, token: Token, labels: Labels): string
     const t = tokens[id];
     return t ? [displayName(t, labels)] : [];
   });
-  return names.length > 0 ? `Carries ${joinWords(names)}` : null;
+  return names.length > 0 ? `Carries ${listWords(names)}` : null;
 }
 
 /** The name block's link tags: what carries this token, then what it carries. */

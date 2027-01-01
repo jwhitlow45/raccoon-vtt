@@ -19,7 +19,6 @@ import {
   emptyText,
   EMPTY_OWN,
   firstLevel,
-  joinWords,
   ownOutcome,
   partyRestBackText,
   pickClass,
@@ -108,8 +107,6 @@ describe("what a rest restores (7.2)", () => {
   test("a Long Rest names everything spent", () => {
     assert.equal(restBackText([rage, focus, hands, surge], "long"), "A Long Rest also restores Rage, Focus Points and Action Surge.");
     assert.equal(restBackText([hands], "long"), null);
-    assert.equal(joinWords(["Rage"]), "Rage");
-    assert.equal(joinWords([]), "");
   });
 
   test("the party's Long Rest says in one line that it restores every class resource, once any of theirs is spent (LP20-CC-4)", () => {

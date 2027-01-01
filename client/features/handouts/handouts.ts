@@ -3,6 +3,7 @@ import { MAX_NAME, textSchemas, type ClientOp } from "#shared/protocol.ts";
 import type { ViewerPage } from "./HandoutViewer.tsx";
 import { cutText, wellFormed } from "#shared/storable.ts";
 import { ApiError } from "../../lib/api.ts";
+import { listWords } from "../../lib/words.ts";
 import { imageErrorMessage } from "../images/errors.ts";
 
 /**
@@ -102,9 +103,7 @@ export function decodeDismissed(raw: string | null): Set<string> {
 /** Who a handout is shown to, for the DM's list. */
 export function audienceText(to: Handout["to"], members: Record<string, Member | undefined>): string {
   if (to === "all") return "Everyone";
-  const names = to.map((id) => members[id]?.name ?? "a former player");
-  if (names.length <= 2) return names.join(" and ");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return listWords(to.map((id) => members[id]?.name ?? "a former player"));
 }
 
 /** One image by its id, as every handout from before PDFs, or a document's pages in order (docs/design/design-v1-pdf-handouts.md 8.2). */

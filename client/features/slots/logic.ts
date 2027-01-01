@@ -3,6 +3,7 @@ import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { CLASS_IDS, CLASS_NAMES, presetById, type ClassId } from "#shared/rules/classResources.ts";
 import { hpFull, noDiceLeft, noSlotsLeft } from "#shared/reducer/uses.ts";
 import { dieKey, diceOf, levelOf, MAX_CLASSES, MAX_LEVEL, slotsOf, THIRD_CLASSES, THIRD_FROM, type Pact } from "#shared/rules/spellSlots.ts";
+import { listWords } from "../../lib/words.ts";
 
 /**
  * The words, rows and drafts of a character's spell slots, Pact Magic slots
@@ -406,8 +407,7 @@ function countsList(values: readonly number[]): string {
 
 /** "5 d10 and 1 d8". */
 function diceWords(classes: readonly ClassLevel[]): string {
-  const parts = Object.entries(diceOf(classes)).map(([key, n]) => `${n} ${key}`);
-  return parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+  return listWords(Object.entries(diceOf(classes)).map(([key, n]) => `${n} ${key}`));
 }
 
 /**

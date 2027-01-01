@@ -4,6 +4,7 @@ import { Help } from "../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { featuresFoldsSlot, useFolds } from "../../lib/folds.ts";
 import { theme } from "../../lib/theme.ts";
+import { counted } from "../../lib/words.ts";
 import { EndRow } from "../dm/EndRow.tsx";
 import { hiddenModules, moduleShown, presetOf, unmetNeeds } from "./gate.ts";
 import { useFeaturesHere } from "./Gate.tsx";
@@ -66,7 +67,7 @@ export const FEATURES_WORDS = {
 
 /** "1 part" or "3 parts". */
 export function partsWord(n: number): string {
-  return `${n} part${n === 1 ? "" : "s"}`;
+  return counted(n, "part", "parts");
 }
 
 /** The Features row's value and the page's own choice line: the preset its parts match, else how many hide. */

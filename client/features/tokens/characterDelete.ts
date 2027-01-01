@@ -1,4 +1,5 @@
 import type { Character, Member, RoomState } from "#shared/model.ts";
+import { listWords } from "../../lib/words.ts";
 
 /**
  * What the Remove section of a character's page says before Delete. The
@@ -33,7 +34,7 @@ export function deleteWarning(view: Pick<RoomState, "tokens" | "encounter">, cha
   }
   if (fighting) parts.push("its place in the fight");
   const what =
-    parts.length === 0 ? "every token, companion and place in the fight it has, on every map" : `${listed(parts)}, and any other token, companion or place in the fight it has`;
+    parts.length === 0 ? "every token, companion and place in the fight it has, on every map" : `${listWords(parts)}, and any other token, companion or place in the fight it has`;
   return `Deleting ${character.name} also removes ${what}.${undoable ? "" : " This cannot be undone."}`;
 }
 
@@ -47,11 +48,5 @@ export function sharedNote(memberId: string, character: Pick<Character, "name" |
   const others = character.ownerIds.filter((id) => id !== memberId).map((id) => members[id]?.name?.trim() ?? "");
   if (others.length === 0 || others.some((name) => name === "")) return `Someone else plays ${character.name} too, so only the DM can delete it.`;
   if (others.length === 1) return `You and ${others[0]} both play ${character.name}, so only the DM can delete it.`;
-  return `You, ${listed(others)} all play ${character.name}, so only the DM can delete it.`;
-}
-
-/** "a", "a and b", "a, b and c". */
-function listed(parts: readonly string[]): string {
-  if (parts.length < 2) return parts.join("");
-  return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+  return `You, ${listWords(others)} all play ${character.name}, so only the DM can delete it.`;
 }

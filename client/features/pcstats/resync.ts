@@ -8,6 +8,7 @@ import { sensesWords, type AlsoItem, type FieldItem, type FieldKey, type FieldVa
 import { countWords, RESET_WORDS } from "../resources/logic.ts";
 import { signed } from "#shared/statBlock.ts";
 import { fullWords } from "../../lib/fullWords.ts";
+import { listWords } from "../../lib/words.ts";
 import { speedText, whose } from "../tokens/companionBlocks.ts";
 import { becomes, classesWords, readLine } from "./fill.ts";
 import { rollReading, rollTitle } from "./reading.ts";
@@ -22,12 +23,6 @@ import { rollReading, rollTitle } from "./reading.ts";
 
 function capital(text: string): string {
   return text === "" ? text : `${text[0]!.toUpperCase()}${text.slice(1)}`;
-}
-
-/** "a, b and c" */
-export function listWords(items: readonly string[]): string {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
 const ADJUST_LABELS: Record<string, string> = {

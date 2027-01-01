@@ -1,5 +1,6 @@
 import { CREATURE_HOMES, MODULES, modulesFor, moduleById, needsOf, simpleFor, type ClaimKind, type ConditionName, type Holder, type Home, type ModuleDef, type ModuleId, type Role } from "./registry.ts";
 import { featureChoices, NO_CHOICES, ownShown, type FeatureChoices, type Preset } from "./store.ts";
+import { listWords } from "../../lib/words.ts";
 
 /**
  * The one guard every entry point asks (docs/design/design-v1-features.md 8,
@@ -101,14 +102,9 @@ export function hiddenAt(home: Home, role: Role, choices: FeatureChoices = featu
   });
 }
 
-/** "a", "a and b", "a, b and c". */
-function listed(names: readonly string[]): string {
-  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
-
 /** A way back's words: "Show Sound", or "Show Dungeon generator and Map builder" where a need is hidden too (D-261127-308). */
 export function showLabel(id: ModuleId, role: Role, choices: FeatureChoices = featureChoices()): string {
-  return `Show ${listed([moduleById(id).name, ...unmetNeeds(id, role, choices).map((n) => moduleById(n).name)])}`;
+  return `Show ${listWords([moduleById(id).name, ...unmetNeeds(id, role, choices).map((n) => moduleById(n).name)])}`;
 }
 
 /** The preset the role's parts match now, or null for the viewer's own choice. */

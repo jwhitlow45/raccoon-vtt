@@ -1,5 +1,6 @@
 import { accentFor, luminance } from "./accent.ts";
 import { MEMBER_COLOR_NAMES, MEMBER_COLORS, theme, type Scheme } from "./theme.ts";
+import { listWords } from "./words.ts";
 
 /**
  * Who uses which member color, for the swatches on the join page and in the
@@ -60,7 +61,7 @@ export function colorUsers(color: string, players: readonly Named[], dmColors: r
   const dms = dmColors.filter((c) => same(c, color)).length;
   if (dms === 1) names.push("a DM");
   else if (dms > 1) names.push(`${dms} DMs`);
-  return names.length > 0 ? listOf(names) : null;
+  return names.length > 0 ? listWords(names) : null;
 }
 
 /**
@@ -112,9 +113,4 @@ export function buttonNote(color: string, scheme: Scheme = "dark"): string | nul
 
 function initial(name: string): string {
   return (Array.from(name.trim())[0] ?? "?").toUpperCase();
-}
-
-function listOf(names: readonly string[]): string {
-  if (names.length < 2) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }

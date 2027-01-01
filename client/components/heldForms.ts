@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { joinWords } from "../features/resources/logic.ts";
 import { NOT_DM } from "../features/tokens/formStops.ts";
 import { heldFormsSlot, type HeldForm, type Stops } from "../lib/drafts.ts";
+import { listWords } from "../lib/words.ts";
 import { useScoped, useScopedIfAny } from "../state/scope.ts";
 import type { ReloadHold } from "../state/types.ts";
 import { useRoomStore, useRoomStoreIfAny, useRoomUi } from "../state/view.ts";
@@ -35,7 +35,7 @@ const typedHere = (hold: ReloadHold): boolean => hold === "typed" || (typeof hol
 
 /** What is said of forms lost together. `others` is whether more than these was being typed as the DM seat went, such as in a dialog, whose words nobody has. */
 export function lostWords(of: readonly string[], why: string, others = false): string {
-  return `Not saved: ${joinWords(others ? [...of, of.length > 0 ? "anything else typed on a DM's page" : "anything typed on a DM's page"] : of)}. ${why}`;
+  return `Not saved: ${listWords(others ? [...of, of.length > 0 ? "anything else typed on a DM's page" : "anything typed on a DM's page"] : of)}. ${why}`;
 }
 
 /**

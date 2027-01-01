@@ -10,6 +10,7 @@ import { onSqueezedLattice, ownWalk, previewSqueezed, walkEnds, type Walker } fr
 import { alongStraightLeg, hexRouteFeet, legSteps, plainLegCost, routeFeet, routeLattice, routeWalk, spotRect, straightCost, walkSqueezes, walkTrace, type LegCost, type RoutePiece, type RoutePoint, type SizedSpot, type WalkSpot, type WalkTrace } from "#shared/rules/route.ts";
 import { formatFeet, type DistanceRules, type Point } from "./ruler.ts";
 import { isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
+import { listWords } from "../../lib/words.ts";
 
 /**
  * How far a creature has moved this turn (features sections 4 and 10), kept
@@ -424,7 +425,7 @@ export function dragReading(input: {
   const legFt = input.costFt ?? taken.cost;
   const out: DragRead = { dragFt: legFt, diag: taken.diag };
   const words = walk ? walkWords(walk, token, swimSpeed) : [];
-  if (leg.cost > leg.moved && words.length > 0) out.extra = { ft: leg.cost - leg.moved, words: `+${formatFeet(leg.cost - leg.moved)} for ${joinWords(words)}` };
+  if (leg.cost > leg.moved && words.length > 0) out.extra = { ft: leg.cost - leg.moved, words: `+${formatFeet(leg.cost - leg.moved)} for ${listWords(words)}` };
   if (fighting && !active) return out;
   const before = trail?.usedFt ?? 0;
   const endHalved = walk ? walk.halved(points[points.length - 1]!, points.length - 2, true) : null;
@@ -618,11 +619,6 @@ function straightSteps(start: Walker, points: readonly RoutePoint[]): Point[][] 
 export function dragLabel(read: DragRead): string {
   const first = read.left ? `${formatFeet(read.dragFt)} · ${leftText(read.left)}` : formatFeet(read.dragFt);
   return [first, read.extra?.words, read.halfSpeed ? `Half Speed in ${read.halfSpeed}` : null, read.leaves ? leavesLine(read.leaves) : null, read.falls].filter((l): l is string => !!l).join("\n");
-}
-
-/** "a", "a and b", "a, b and c". */
-export function joinWords(words: readonly string[]): string {
-  return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
 function capitalize(word: string): string {

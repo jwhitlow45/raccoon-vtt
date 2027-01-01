@@ -21,6 +21,7 @@ import { ABILITY_NAMES } from "#shared/rules/skills.ts";
 import type { ModuleId } from "../modules/registry.ts";
 import { pickStart, spentCounts } from "../slots/logic.ts";
 import { wellFormed } from "#shared/storable.ts";
+import { counted, listWords } from "../../lib/words.ts";
 
 /**
  * The words and the drafts of a character's class resources
@@ -89,17 +90,6 @@ export const RESET_OPTIONS: { value: Reset; label: string }[] = [
   { value: "shortOne", label: "One on a Short Rest, all on a Long Rest" },
 ];
 
-/** A list in prose: "Rage", "Rage and Focus Points", "Rage, Wild Shape and Focus Points". */
-export function joinWords(words: readonly string[]): string {
-  if (words.length <= 1) return words[0] ?? "";
-  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
-}
-
-/** "1 spell slot", "3 spell slots": a count of what a rest gives back. */
-function counted(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 /** No part hidden: what a caller passes that draws no device's choices, such as a test. */
 const NONE_HIDDEN: ReadonlySet<ModuleId> = new Set();
 
@@ -133,10 +123,10 @@ export function restBackText(resources: readonly ClassResource[] | undefined, ki
       ...pact,
       ...(counts.dice > 0 ? [counted(counts.dice, "Hit Point Die", "Hit Point Dice")] : []),
     ];
-    return words.length > 0 ? `A Long Rest also restores ${joinWords(words)}.` : null;
+    return words.length > 0 ? `A Long Rest also restores ${listWords(words)}.` : null;
   }
   const words = [...pact, ...used.flatMap((r) => (r.reset === "shortOne" ? [`one ${r.name}`] : r.reset === "short" ? [r.max > 1 ? `all ${r.name}` : r.name] : []))];
-  return words.length > 0 ? `A Short Rest also restores ${joinWords(words)}.` : null;
+  return words.length > 0 ? `A Short Rest also restores ${listWords(words)}.` : null;
 }
 
 /**
@@ -154,7 +144,7 @@ export function partyRestBackText(characters: readonly { resources?: readonly Cl
     characters.some((c) => shownCounts(c.spent, hidden).slots + shownCounts(c.spent, hidden).pact > 0) ? "spell slot" : null,
     characters.some((c) => shownCounts(c.spent, hidden).dice > 0) ? "Hit Point Die" : null,
   ].filter((k): k is string => k !== null);
-  return kinds.length > 0 ? `It also restores every ${joinWords(kinds)}.` : null;
+  return kinds.length > 0 ? `It also restores every ${listWords(kinds)}.` : null;
 }
 
 /**

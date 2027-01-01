@@ -21,9 +21,10 @@ import { dragLead } from "../attach/groups.ts";
 import { carriedIndex } from "#shared/rules/attach.ts";
 import { towingWord, walkersFor } from "../attach/walk.ts";
 import type { RouteJob } from "../movement/routeWork.ts";
-import { dragReading, EXTRA_WORDS, joinWords, walkWords, type DragWalk } from "./movement.ts";
+import { dragReading, EXTRA_WORDS, walkWords, type DragWalk } from "./movement.ts";
 import { beforeFloorLine } from "../floors/linkWords.ts";
 import { formatFeet, tokenStop, type Point, type RulerStop } from "./ruler.ts";
+import { listWords } from "../../lib/words.ts";
 
 /**
  * The ruler's walking mode (docs/design/design-v1-movement.md 3.3), kept free of
@@ -513,7 +514,7 @@ export function measureWalk(input: WalkInput & { deadline?: number; budget?: Wor
   const walk: WalkMeasure = {
     legs,
     totalFt,
-    extra: extraFt > 0 && named.length > 0 ? `+${formatFeet(extraFt)} for ${joinWords(named)}` : null,
+    extra: extraFt > 0 && named.length > 0 ? `+${formatFeet(extraFt)} for ${listWords(named)}` : null,
     size,
     searching,
     end: { walker: at.walker, counter: at.counter },

@@ -1,4 +1,5 @@
 import type { DmDevice } from "../../lib/api.ts";
+import { counted } from "../../lib/words.ts";
 
 /*
  * What a folded part of the DM panel and of Members says it holds
@@ -12,8 +13,7 @@ export function devicesSummary(devices: readonly Pick<DmDevice, "display">[] | n
   if (devices === null) return undefined;
   const displays = devices.filter((d) => d.display).length;
   const dms = devices.length - displays;
-  const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-  return displays === 0 ? count(dms, "device") : `${count(dms, "device")} · ${count(displays, "display")}`;
+  return displays === 0 ? counted(dms, "device", "devices") : `${counted(dms, "device", "devices")} · ${counted(displays, "display", "displays")}`;
 }
 
 /** Preview: whether Party sight veils the DM's map, or nothing where the scene has none (`null`), since View as a player keeps no state to say. */

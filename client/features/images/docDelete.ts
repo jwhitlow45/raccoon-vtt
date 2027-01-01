@@ -5,6 +5,7 @@ import { scopeSlot } from "../../state/scope.ts";
 import type { OpRefusal, RoomActions, RoomView } from "../../state/types.ts";
 import { imageErrorMessage } from "./errors.ts";
 import type { DeleteResult } from "./library.ts";
+import { listWords } from "../../lib/words.ts";
 
 /**
  * Deleting a document from the DM's Library (docs/design/design-v1-pdf-handouts.md
@@ -154,7 +155,7 @@ export function pageList(numbers: readonly number[]): string {
     else for (let k = i; k <= j; k++) parts.push(String(numbers[k]));
     i = j + 1;
   }
-  return parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return listWords(parts);
 }
 
 export type DocDeleteNote = { text: string; error: boolean; busy: boolean; retry: boolean };

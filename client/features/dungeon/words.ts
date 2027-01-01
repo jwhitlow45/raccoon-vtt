@@ -11,6 +11,7 @@ import type { PartyGroup } from "#shared/model.ts";
 import type { Difficulty } from "#shared/srd/xp-budget.ts";
 import type { LevelBand } from "#shared/srd/traps.ts";
 import { DIFFICULTY_LABEL, partySize, xpText } from "../encounters/budget.ts";
+import { counted } from "../../lib/words.ts";
 
 /**
  * Every sentence the Generate a dungeon dialog shows
@@ -210,10 +211,6 @@ export function heightsWords(share: number, rooms: number): string {
 export function trapsWords(twelfths: number, rooms: number): string {
   const n = trapCount(twelfths, rooms);
   return n === 0 ? "No traps" : `About ${n} ${n === 1 ? "trap" : "traps"}`;
-}
-
-function counted(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
 }
 
 /**

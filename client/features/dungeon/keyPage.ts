@@ -10,6 +10,7 @@ import { DIFFICULTY_LABEL } from "../encounters/budget.ts";
 import { CHOICE_NAMES, HEIGHT_PRESETS, LIT_PRESETS, MONSTER_PRESETS, SECRET_PRESETS, SIZE_SIDES, TRAP_PRESETS, type DungeonSettings, type StockChoices } from "./settings.ts";
 import { THEME_SPECS } from "./themes.ts";
 import { fightWords, sizeLine } from "./words.ts";
+import { listWords } from "../../lib/words.ts";
 
 /*
  * The DM key (phase 2, 5.6 and section 6): a DM-only journal page in
@@ -131,8 +132,7 @@ export function madeWith(s: DungeonSettings, feetPerCell: number, stock: KeyStoc
 
 /** "4 at level 3", or "4 at level 3 and 1 at level 4": the party a fight was drawn for, without the commas the Made with line splits on. */
 export function partyWords(groups: readonly PartyGroup[]): string {
-  const parts = groups.map((g) => `${g.count} at level ${g.level}`);
-  return parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)!}`;
+  return listWords(groups.map((g) => `${g.count} at level ${g.level}`));
 }
 
 /** How a room is named in the key and on its pin: its number, and on a wing W and its number from the scene's highest W pin. */

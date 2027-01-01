@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Calendar } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
-import { amountBy, calendarSummary, chipName, chipText, composeDaylight, composeDraft, DAY_FROM_ONE, daylightDraft, daylightText, DAWN_RANGE, draftDate, DUSK_RANGE, firstDay, keptSeconds, reconcileDate, joinNames, partyRestNotes, remapMonth, restNote, sameDaylight, setAt, stepName, STEPS, timeLine, timeSeconds, timeValue, toDawn, weekdayLine } from "./words.ts";
+import { amountBy, calendarSummary, chipName, chipText, composeDaylight, composeDraft, DAY_FROM_ONE, daylightDraft, daylightText, DAWN_RANGE, draftDate, DUSK_RANGE, firstDay, keptSeconds, reconcileDate, partyRestNotes, remapMonth, restNote, sameDaylight, setAt, stepName, STEPS, timeLine, timeSeconds, timeValue, toDawn, weekdayLine } from "./words.ts";
 
 const DAY = 86_400;
 const H = 3_600;
@@ -265,13 +265,6 @@ describe("the party's Long Rest notes", () => {
     id,
     name,
     stamp: over === null ? undefined : { at, clock: "c1", ...over },
-  });
-
-  test("names join the way a sentence does", () => {
-    assert.equal(joinNames([]), "");
-    assert.equal(joinNames(["Bree"]), "Bree");
-    assert.equal(joinNames(["Bree", "Thorn"]), "Bree and Thorn");
-    assert.equal(joinNames(["Bree", "Thorn", "Ash"]), "Bree, Thorn and Ash");
   });
 
   test("characters with one stamp share one sentence", () => {

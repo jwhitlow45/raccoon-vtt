@@ -11,6 +11,7 @@ import { findDoor } from "../doors/doors.ts";
 import { foldedWith, type FoldedButton } from "../rolls/foldedWith.ts";
 import type { ChipButton } from "../rolls/logic.ts";
 import type { Labels } from "../../lib/labels.ts";
+import { listWords } from "../../lib/words.ts";
 import { floorWord } from "./rules.ts";
 
 /*
@@ -62,8 +63,7 @@ export function nameList(names: Names, ids: readonly string[], labels: Labels, m
   if (ids.length === 0 && more > 0) return more === 1 ? "1 creature" : `${more} creatures`;
   const parts = fallNamed(names, ids).map((id) => nameOf(names, id, labels));
   if (more > 0) parts.push(`${more} more`);
-  if (parts.length <= 1) return parts[0] ?? "";
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return listWords(parts);
 }
 
 /**
@@ -115,8 +115,7 @@ function awayNames(copy: Names, labels: Labels, known: FallNames | undefined, id
     }
   }
   if (unnamed > 0) names.push(unnamed === 1 ? "a creature" : `${unnamed} creatures`);
-  if (names.length === 0) return null;
-  return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return names.length === 0 ? null : listWords(names);
 }
 
 /** A hidden springing's line (5.5): "Imp set it off, out of the players' sight. The trap is still armed for them." */
@@ -323,7 +322,7 @@ function knownNames(copy: Names, labels: Labels, known: FallNames | undefined, i
   if (names.length === 0) return null;
   const shown = names.slice(0, FALL_NAMES_SHOWN);
   if (names.length > FALL_NAMES_SHOWN) shown.push(`${names.length - FALL_NAMES_SHOWN} more`);
-  return { name: shown.length === 1 ? shown[0]! : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`, count: names.length };
+  return { name: listWords(shown), count: names.length };
 }
 
 /**

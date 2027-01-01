@@ -4,6 +4,7 @@ import type { DurationAnchor, Effect, EffectEnds, RoomClock, RoomState } from "#
 import type { DurationInput } from "#shared/protocol.ts";
 import { displayName } from "../../lib/scene.ts";
 import type { Labels } from "../../lib/labels.ts";
+import { counted } from "../../lib/words.ts";
 
 /**
  * The duration form for effects (design section 9.5): the start or the end
@@ -89,7 +90,7 @@ export function spanSeconds(form: DurationForm): ReturnType<typeof spanLength> |
 export function spanWords(seconds: number): string {
   const [n, unit] =
     seconds > DAY_SECONDS && seconds % DAY_SECONDS === 0 ? [seconds / DAY_SECONDS, "day"] : seconds % 3_600 === 0 ? [seconds / 3_600, "hour"] : [seconds / 60, "minute"];
-  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+  return counted(n, unit, `${unit}s`);
 }
 
 /** A name for whoever an anchor points at, from this viewer's own projection. */

@@ -11,6 +11,7 @@ import { entryName, ownsEntry, playerOwnedEntry, type AnswerView } from "../enco
 import { rechargeRange } from "../encounter/saveCards.ts";
 import type { ModuleId } from "../modules/registry.ts";
 import type { Labels } from "../../lib/labels.ts";
+import { counted, listWords } from "../../lib/words.ts";
 
 /*
  * The combat uses of a creature (docs/design/design-v1-combat-controls.md 4 to 6),
@@ -296,14 +297,9 @@ export function openRecord(encounter: Turn, actor: Pick<Actor, "turnRecord" | "l
 
 // ------------------------------------------------------------ the prompts' words
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 /** "Fire and Acid" in the rules' order. */
 function typeList(types: readonly DamageType[]): string {
-  const names = types.map(damageTypeName);
-  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return listWords(types.map(damageTypeName));
 }
 
 /**
@@ -334,7 +330,7 @@ export function regeneratedWords(settled: Settled): string {
 
 /** "Thorn is dying. Death save: 1 success, 2 failures." (4.4). */
 export function deathSaveWords(name: string, saves: { ok: number; fail: number } | undefined): string {
-  const counts = saves ? `${plural(saves.ok, "success", "successes")}, ${plural(saves.fail, "failure", "failures")}` : "none yet";
+  const counts = saves ? `${counted(saves.ok, "success", "successes")}, ${counted(saves.fail, "failure", "failures")}` : "none yet";
   return `${name} is dying. Death save: ${counts}.`;
 }
 

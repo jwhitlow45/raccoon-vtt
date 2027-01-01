@@ -33,7 +33,6 @@ import { attackRow } from "../rowCritical.ts";
 import { OptionFold } from "../OptionFold.tsx";
 import { presetFor } from "../presets.ts";
 import { secretStartIn, useDicePanel, useRollPresses, type PanelRoll } from "../useDicePanel.ts";
-import { joinNames } from "../../clock/words.ts";
 import { loadedSrdRolls, useDiceView } from "../useDiceView.ts";
 import { useReceipt, useReceipts, type ReceiptState } from "../useReceipt.ts";
 import { useRollBlocked } from "../useRollOption.ts";
@@ -48,6 +47,7 @@ import { useRollModeMenu } from "../useRollModeMenu.tsx";
 import type { RollModeOverride, RollModeCapability } from "../rollMode.ts";
 import { useLabels } from "../../../state/labels.ts";
 import type { Labels } from "../../../lib/labels.ts";
+import { listWords } from "../../../lib/words.ts";
 
 /**
  * Several selected creatures (docs/design/design-v1-roll-options.md 4.4): a DC,
@@ -264,7 +264,7 @@ export function sharedAttackNote(each: readonly Attacker[], dice: DiceView, labe
   const parts = [...new Set(lines.flat())];
   const words = parts.map((part) => {
     const owners = each.flatMap((e, i) => (lines[i]!.includes(part) ? [attackerName(e.creature, dice, labels)] : []));
-    return owners.length === each.length ? part : `${part} for ${joinNames(owners)}`;
+    return owners.length === each.length ? part : `${part} for ${listWords(owners)}`;
   });
   return joinSentences([words.join(". "), ...presetNotes(presets)]);
 }

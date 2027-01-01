@@ -8,6 +8,7 @@ import { useGoneFocus } from "../../components/movedFocus.ts";
 import { Help } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { theme } from "../../lib/theme.ts";
+import { listWords } from "../../lib/words.ts";
 import { partySize, type partyFromCharacters } from "./budget.ts";
 import { addGroup, setGroup } from "./draft.ts";
 import { useRows, type Likeness } from "./rows.ts";
@@ -59,7 +60,7 @@ export function PartyEditor(props: { party: PartyGroup[] | null; roomParty: Retu
             <Help>The room's characters{size > 0 ? `: ${groupsText(roomParty.groups)}` : ""}.</Help>
             {roomParty.unleveled.length > 0 ? (
               <Help>
-                The budget leaves out {listText(roomParty.unleveled)}, who {roomParty.unleveled.length === 1 ? "has" : "have"} no level yet. Set one on {roomParty.unleveled.length === 1 ? "the" : "each"} character's card, or edit the party here.
+                The budget leaves out {listWords(roomParty.unleveled)}, who {roomParty.unleveled.length === 1 ? "has" : "have"} no level yet. Set one on {roomParty.unleveled.length === 1 ? "the" : "each"} character's card, or edit the party here.
               </Help>
             ) : null}
             {size === 0 && roomParty.unleveled.length === 0 ? <Help>This room has no characters yet. Edit the party to budget for one.</Help> : null}
@@ -132,10 +133,4 @@ export default PartyEditor;
 /** "4 at level 3, 1 at level 4". */
 export function groupsText(groups: readonly PartyGroup[]): string {
   return groups.map((g) => `${g.count} at level ${g.level}`).join(", ");
-}
-
-/** "Thorn", "Thorn and Vex", "Ash, Thorn and Vex". */
-export function listText(names: readonly string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }

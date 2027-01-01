@@ -12,6 +12,7 @@ import { ownEntry } from "#shared/records.ts";
 import { displayName } from "../../lib/scene.ts";
 import type { RoomActions } from "../../state/types.ts";
 import type { Labels } from "../../lib/labels.ts";
+import { listWords } from "../../lib/words.ts";
 
 /*
  * Move to floor (docs/design/design-v1-floors.md 7.4): the DM moves the
@@ -55,12 +56,6 @@ export function fitsOn(scene: Pick<Scene, "bounds" | "gridShape">, token: Token)
   if (isHex(grid)) return occupiedHexes(grid, bare).every((h) => hexInScene(grid, scene.bounds, h));
   const fp = footprintSize(bare);
   return token.x >= 0 && token.y >= 0 && token.x + fp.w <= scene.bounds.w && token.y + fp.h <= scene.bounds.h;
-}
-
-/** "Thorn", "Thorn and Bree", "Thorn, Bree and Mira". */
-export function nameList(names: readonly string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
 /** Move to floor is the DM's, and the reducer counts every holder for a DM's op (shared/reducer/falls.ts heldUp). */
@@ -124,7 +119,7 @@ export function floorChoices(view: View, named: readonly Token[], labels: Labels
       floor,
       name,
       off: outside ? `Outside ${name}` : overOpening ? `Over an opening on ${name}` : null,
-      warning: warns ? `Players haven't reached ${name}. Moving ${nameList(party.map((t) => displayName(t, labels)))} there opens it to them.` : null,
+      warning: warns ? `Players haven't reached ${name}. Moving ${listWords(party.map((t) => displayName(t, labels)))} there opens it to them.` : null,
     });
   }
   return choices;

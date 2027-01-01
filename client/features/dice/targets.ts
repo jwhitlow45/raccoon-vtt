@@ -6,11 +6,11 @@ import { distanceFt } from "#shared/rules/distance.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { hpLess } from "#shared/rules/hp.ts";
 import { displayName } from "../../lib/scene.ts";
-import { joinNames } from "../clock/words.ts";
 import { tokenAccess } from "../tokens/access.ts";
 import { damageSummary } from "./damageSummaryLines.ts";
 import { hpChips, type HpChip } from "./options.ts";
 import type { Labels } from "../../lib/labels.ts";
+import { listWords } from "../../lib/words.ts";
 
 /*
  * Who a damage roll's "Apply to" chips name, and what they carry (QOL audit
@@ -183,8 +183,8 @@ export function nextFrom(targets: readonly ApplyTarget[], from: string | undefin
 
 /** What a press on More creatures says: "2 more creatures: Skeleton 2 and Skeleton 3.", and back at the start "The first 4 creatures: Morgan, Thistle, Bree and Wren." */
 export function moreWords(names: readonly string[], start: boolean): string {
-  if (start) return `The first ${names.length} creatures: ${joinNames(names)}.`;
-  return `${names.length} more ${names.length === 1 ? "creature" : "creatures"}: ${joinNames(names)}.`;
+  if (start) return `The first ${names.length} creatures: ${listWords(names)}.`;
+  return `${names.length} more ${names.length === 1 ? "creature" : "creatures"}: ${listWords(names)}.`;
 }
 
 /** The creature a roll's lines name: its first roll's token or character. None for a typed formula. */
@@ -255,7 +255,7 @@ export function appliedAlready(name: string): string {
 
 /** The row's line once the roll landed on some: "Applied to Thorn.", "Applied to Thorn and Bree." */
 export function appliedWords(names: readonly string[]): string {
-  return `Applied to ${joinNames(names)}.`;
+  return `Applied to ${listWords(names)}.`;
 }
 
 /**

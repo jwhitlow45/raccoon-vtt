@@ -6,6 +6,7 @@ import { holderOf } from "#shared/rules/attach.ts";
 import { HOLDERS_FULL } from "#shared/reducer/map.ts";
 import { displayName } from "../../lib/scene.ts";
 import type { Labels } from "../../lib/labels.ts";
+import { listWords } from "../../lib/words.ts";
 import { SHARED_EYES } from "./settings.ts";
 
 /**
@@ -61,12 +62,6 @@ export function sharedOnlyText(name: string): string {
 
 export const HOLDERS_UNDER = `Players not ticked, and the table display, see only through ${SHARED_EYES}.`;
 
-/** Names joined as a sentence lists them: "Ana", "Ana and Ben", "Ana, Ben and Cy". */
-function listed(names: readonly string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
 /**
  * The end of a lending creature's row on a per-player scene (7.1): one
  * marked to share sight lends it to every player, and so does the token of
@@ -84,7 +79,7 @@ export function lendsText(view: Pick<RoomState, "members" | "holders" | "charact
     .map((memberId) => view.members[memberId]?.name ?? "")
     .filter((name) => name !== "")
     .sort((a, b) => a.localeCompare(b));
-  return names.length === 0 ? "Lends its sight to no player" : `Lends its sight to ${listed(names)}`;
+  return names.length === 0 ? "Lends its sight to no player" : `Lends its sight to ${listWords(names)}`;
 }
 
 /**

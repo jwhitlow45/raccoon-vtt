@@ -1,6 +1,7 @@
 import { composeDate, DAY_SECONDS, DAYLIGHT, DAYLIGHT_BOUNDS, dateOf, dateText, nextDawn, partOfDay, timeText, type ComposedDate, type DateFields } from "#shared/calendar.ts";
 import { LIMITS } from "#shared/limits.ts";
 import type { Calendar, Daylight, LongRestStamp, RoomClock } from "#shared/model.ts";
+import { listWords } from "../../lib/words.ts";
 
 /**
  * The words and small rules of the Time panel
@@ -174,11 +175,6 @@ function noteDate(t: number, now: number, calendar: Calendar): string {
   return sameYear ? `${dateText(t, calendar, "short")}, ${timeText(t)}` : `${dateText(t, calendar, "full")}, ${timeText(t)}`;
 }
 
-/** "Bree", "Bree and Thorn", "Bree, Thorn and Ash". */
-export function joinNames(names: readonly string[]): string {
-  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`;
-}
-
 /**
  * The party's notes: characters with the same Long Rest stamp share one
  * sentence, in the order the first of each appears. Characters with no note
@@ -196,7 +192,7 @@ export function partyRestNotes(
     else groups.set(c.stamp.at, { id: c.id, names: [c.name], stamp: c.stamp });
   }
   return [...groups.values()].flatMap((g) => {
-    const note = restNote({ ...o, name: joinNames(g.names), stamp: g.stamp });
+    const note = restNote({ ...o, name: listWords(g.names), stamp: g.stamp });
     return note === null ? [] : [{ id: g.id, note }];
   });
 }

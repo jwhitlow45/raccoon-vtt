@@ -9,13 +9,13 @@ import { isCoarsePointer } from "../../lib/device.ts";
 import type { Labels } from "../../lib/labels.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { displayName } from "../../lib/scene.ts";
+import { listWords } from "../../lib/words.ts";
 import { labelsOf } from "../../state/labels.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
 import { type OpAnswer, type OpRefusal, type RoomActions, type RoomView, type ToastSend } from "../../state/types.ts";
 import { sheetOpen, type LocalUi } from "../../state/panels.ts";
 import { useRoomActions, useRoomStore } from "../../state/view.ts";
-import { joinNames } from "../clock/words.ts";
 import { reasonText } from "../resources/logic.ts";
 import { hpOps, hpReach, hpTargets, sendHpEntry, unchangedWords, type HpAnswers, type HpTarget, type RoomCreatures } from "../tokens/groupHp.ts";
 import type { HpFill } from "../tokens/hpDraft.ts";
@@ -358,7 +358,7 @@ function typedAs(change: HpChange, chip: HpChip): string {
 
 /** What is said of some of an entry's creatures, whose roll is too old to check: all by name, since they are to be picked apart from the others. */
 function oldOn(names: readonly string[], amount: string): string {
-  return `That roll is too old to check, so nothing changed for ${joinNames(names)}. To apply it, select ${names.length === 1 ? names[0]! : "them"} alone and type ${amount}.`;
+  return `That roll is too old to check, so nothing changed for ${listWords(names)}. To apply it, select ${names.length === 1 ? names[0]! : "them"} alone and type ${amount}.`;
 }
 
 /** Whom hpOps sends a change to, in its order: it skips what an entry leaves out and a second token of one holder. */

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { CREDITS, TOKEN_ICONS } from "#shared/credits.ts";
-import { creditSections, listText, tokenIconsSection } from "./credits.ts";
+import { creditSections, tokenIconsSection } from "./credits.ts";
 import { parseInline, parseMarkdown, plainText } from "./notice.ts";
+import { listWords } from "../../lib/words.ts";
 
 const NOTICE = readFileSync(new URL("../../../shared/srd/NOTICE.md", import.meta.url), "utf8");
 const ATTRIBUTION =
@@ -110,7 +111,7 @@ describe("token icons credit", () => {
         ["CC0 1.0", "https://creativecommons.org/publicdomain/zero/1.0/", 125, 3],
       ],
     );
-    assert.equal(listText(section.licenses[1]!.authors), "Various artists, Viscious Speed and Zeromancer");
+    assert.equal(listWords(section.licenses[1]!.authors), "Various artists, Viscious Speed and Zeromancer");
   });
 
   test("every author with their count, most icons first", () => {

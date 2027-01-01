@@ -1,4 +1,5 @@
 import { unsavedChanges } from "../lib/chunkLoad.ts";
+import { listWords } from "../lib/words.ts";
 import type { ReloadHold, RoomView } from "../state/types.ts";
 
 /** What leaving the room now would cut short or lose. */
@@ -17,9 +18,6 @@ export type Leaving = {
   /** The rest of what holds the page's own reload, which would lose the same (state/store.ts reloadHolds). */
   holds: readonly ReloadHold[];
 };
-
-/** "a", "a and b", "a, b and c". */
-const listed = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
 
 /**
  * What Leave room asks first, for what leaving would cut short or lose, or
@@ -41,7 +39,7 @@ export function leaveQuestion(on: Leaving): string | null {
     upload && "a file is still uploading",
     on.unsavedEncounter && "your encounter has changes you haven't saved",
     unsaved > 0 && (unsaved === 1 ? "1 change you made isn't saved yet" : `${unsaved} changes you made aren't saved yet`),
-    toDo.length > 0 && `you still have to ${listed(toDo)}`,
+    toDo.length > 0 && `you still have to ${listWords(toDo)}`,
     typed && "something you typed or picked isn't sent yet",
   ].filter((fact) => fact !== false);
   if (facts.length === 0) return null;
@@ -56,7 +54,7 @@ export function leaveQuestion(on: Leaving): string | null {
     on.pdf && `offers to remove ${lost.length > 0 || kept > 0 ? "the PDF's" : "its"} pages next time`,
   ].filter((part) => part !== false);
   const said = facts.length > 1 ? `${facts.slice(0, -1).join(", ")}, and ${facts.at(-1)}` : facts[0]!;
-  const after = lost.length === 0 ? `This device ${listed(device)}.` : `You lose ${listed(lost)}${device.length > 0 ? `, and this device ${listed(device)}` : ""}.`;
+  const after = lost.length === 0 ? `This device ${listWords(device)}.` : `You lose ${listWords(lost)}${device.length > 0 ? `, and this device ${listWords(device)}` : ""}.`;
   return `${said[0]!.toUpperCase()}${said.slice(1)}. Leave anyway? ${after}`;
 }
 

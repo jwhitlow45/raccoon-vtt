@@ -5,7 +5,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { encodeHeights } from "#shared/rules/heights.ts";
 import { DM, env, room, scene, token } from "#shared/testutil.ts";
-import { fitsOn, floorChoices, movedTokens, moveToFloorOps, nameList } from "./moveToFloor.ts";
+import { fitsOn, floorChoices, movedTokens, moveToFloorOps } from "./moveToFloor.ts";
 
 /*
  * Move to floor (docs/design/design-v1-floors.md 7.4): which floors a move
@@ -92,10 +92,9 @@ describe("the floors a move can go to", () => {
     assert.equal(floorChoices(state, [horse], new Map())[1]!.warning, "Players haven't reached Upper floor. Moving Thorn there opens it to them.");
   });
 
-  test("a scene with one floor offers none, and names read as a list", () => {
+  test("a scene with one floor offers none", () => {
     const plain = room({ scenes: { s1: scene("s1") }, tokens: { t: token("t") } });
     assert.deepEqual(floorChoices(plain, [plain.tokens.t!], new Map()), []);
-    assert.deepEqual([nameList([]), nameList(["Thorn"]), nameList(["Thorn", "Bree"]), nameList(["Thorn", "Bree", "Mira"])], ["", "Thorn", "Thorn and Bree", "Thorn, Bree and Mira"]);
   });
 });
 

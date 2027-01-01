@@ -22,6 +22,7 @@ import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { useHandBack } from "../../lib/handBack.ts";
 import { openerNow } from "../../lib/opener.ts";
 import { theme } from "../../lib/theme.ts";
+import { listWords } from "../../lib/words.ts";
 import { useScoped } from "../../state/scope.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
@@ -659,8 +660,7 @@ const ALSO_WORDS: Record<keyof AlsoSet, string> = { level: "the level", name: "t
 
 /** "the level, AC and max HP" */
 function alsoWords(also: AlsoSet): string {
-  const words = (Object.keys(also) as (keyof AlsoSet)[]).map((k) => ALSO_WORDS[k]);
-  return words.length <= 1 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+  return listWords((Object.keys(also) as (keyof AlsoSet)[]).map((k) => ALSO_WORDS[k]));
 }
 
 /** "Paste text" (6.2): a stat block copied whole, read on this device by the monster editor's reader. */
