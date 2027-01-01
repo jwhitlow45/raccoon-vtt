@@ -22,6 +22,7 @@ import { ImagePreview } from "../images/IconDisk.tsx";
 import { partMark } from "../modules/gate.ts";
 import { HiddenHere, Module, useModule } from "../modules/Gate.tsx";
 import { clearMiddle } from "../placing/start.ts";
+import type { Stops } from "../../lib/drafts.ts";
 import { displayName, footprint } from "../../lib/scene.ts";
 import { handFocusOn } from "../../lib/handFocus.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
@@ -58,6 +59,7 @@ import {
   type CompanionDraft,
   type CompanionWhat,
 } from "./companions.ts";
+import { creatureStops, seatStops } from "./formStops.ts";
 import { LeaveRow } from "./LeaveRow.tsx";
 import { FOLD_LINE, PanelFold } from "./PanelFold.tsx";
 import { SIZE_WORDS } from "./resize.ts";
@@ -567,6 +569,15 @@ export function CompanionSection(props: {
   );
 }
 
+const mayBecomeCompanion = (token: Token): boolean => token.kind !== "pc" && !token.companion && !("ref" in token.actor);
+
+const makeStops =
+  (tokenId: string): Stops =>
+  (s) => {
+    const token = s.view?.tokens[tokenId];
+    return seatStops(s) ?? creatureStops({ tokenId })(s) ?? (token && !mayBecomeCompanion(token) ? "It was changed meanwhile and can't become one." : null);
+  };
+
 /** The empty choice "Belongs to" starts at, which no character id can be. */
 const NO_CHARACTER = "";
 
@@ -606,7 +617,7 @@ export function MakeCompanion(props: { token: Token }) {
   }, [open]);
   const guard = useSwapGuard(open ? "form" : "opener");
   // A companion has stats of its own, so a token that reads a character's cannot be one.
-  const cannot = token.kind === "pc" || token.companion || "ref" in token.actor;
+  const cannot = !mayBecomeCompanion(token);
   const cancel = () => {
     focusOpener.current = true;
     setOpen(false);
@@ -614,7 +625,7 @@ export function MakeCompanion(props: { token: Token }) {
     setTurn("shared");
   };
   // Only its button sends the choices, so a sheet's swipe springs back while the form shows them changed (docs/design/design-v1-sheet-swipe.md 4.5), and every other way out asks.
-  const leaving = useLeaveAsk({ unsaved: shown && open && !cannot && list.length > 0 && !make.waiting && (of !== NO_CHARACTER || turn !== "shared"), about: aboutOf(token.id, of, turn), leave: cancel });
+  const leaving = useLeaveAsk({ unsaved: shown && open && !cannot && list.length > 0 && !make.waiting && (of !== NO_CHARACTER || turn !== "shared"), about: aboutOf(token.id, of, turn), leave: cancel, of: `${token.name} as a companion`, stops: makeStops(token.id) });
   // Companions hidden on this device takes Make a companion with it (docs/design/design-v1-features.md 3).
   if (cannot || !shown) return null;
   // One box around whichever stands, since the second tap of a double tap on the opener lands on the form's first field.

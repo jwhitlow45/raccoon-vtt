@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement, type RefObject } from "react";
-import { questionSlot, type Asker } from "../lib/drafts.ts";
+import { questionSlot, type Asker, type HeldForm } from "../lib/drafts.ts";
 import { leaveTypedField } from "../lib/fieldFirst.ts";
 import { canFocus } from "../lib/opener.ts";
 import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
 import { useUnsavedInput } from "../lib/sheetSwipe.ts";
 import { useScopedIfAny } from "../state/scope.ts";
+import { useRoomStoreIfAny } from "../state/view.ts";
 import { useFoldsAround } from "./foldMark.ts";
+import { useHeldForm, useStops } from "./heldForms.ts";
 import { RemoveStep } from "./kinds/index.ts";
 import { showQuestion, useQuestionUnder } from "./questionUnder.ts";
 
@@ -22,7 +24,7 @@ export type LeaveAsk = {
   stay(): void;
   /** Leaves the form, and goes on with the press that asked. */
   discard(): void;
-  /** Its button has sent it, for a press that also closes its panel: nothing asks from here on. */
+  /** Its button has sent it, for a press that also closes its panel or takes away what the form stood on: nothing asks or tells of it from here on. */
   sent(): void;
   /** On what holds the form, so the question stands clear of a press inside it (questionUnder.ts). */
   around: { onClickCapture(e: MouseEvent): void };
@@ -51,9 +53,21 @@ export type LeaveAsk = {
  * question out of sight would leave the panel's close with nothing to show for
  * it. A form that keeps what it holds while it is away asks nothing, and uses
  * useUnsavedInput alone.
+ *
+ * `stops` is what takes the right to the form away, such as its creature
+ * given to another player. From then on it holds nothing and asks nothing,
+ * since its question may have nowhere left to stand, and it is left at once.
+ * LostForms tells what was lost, by the words in `of`.
  */
-export function useLeaveAsk(form: { unsaved: boolean; about: string; leave(): void; opens?(): void }): LeaveAsk {
-  const { unsaved, about } = form;
+export function useLeaveAsk(form: HeldForm & { unsaved: boolean; about: string; leave(): void; opens?(): void }): LeaveAsk {
+  const { about } = form;
+  const stopped = useStops(form.stops) !== null;
+  const unsaved = form.unsaved && !stopped;
+  const letGo = useHeldForm(unsaved ? form : null);
+  useLayoutEffect(() => {
+    if (form.unsaved && stopped) form.leave();
+  });
+  const room = useRoomStoreIfAny();
   /** What goes on once Discard is pressed: null for the form's own Back. */
   const [asked, setAsked] = useState<{ go: (() => void) | null; put: number } | null>(null);
   const standing = unsaved ? asked : null;
@@ -62,8 +76,8 @@ export function useLeaveAsk(form: { unsaved: boolean; about: string; leave(): vo
     if (asked !== null && standing === null) setAsked(null);
   }, [asked, standing]);
   const since = useRef(0);
-  const latest = useRef({ form, standing });
-  latest.current = { form, standing };
+  const latest = useRef({ form, unsaved, standing });
+  latest.current = { form, unsaved, standing };
   const { around, step, outside } = useQuestionUnder(standing ? `asks ${standing.put}` : null);
   const fromOutside = standing !== null && standing.go !== null ? standing.put : null;
   useLayoutEffect(() => {
@@ -77,10 +91,11 @@ export function useLeaveAsk(form: { unsaved: boolean; about: string; leave(): vo
   const inSight = useCallback(() => latest.current.standing !== null && canFocus(step.current), [step]);
 
   const ask = useCallback((go: (() => void) | null): boolean => {
-    if (!latest.current.form.unsaved) return false;
+    // The press itself may have taken the right to it, as a Delete that also closes the panel does.
+    if (!latest.current.unsaved || (room && latest.current.form.stops(room.getState()) !== null)) return false;
     // A number still in its field would be saved as the question takes the focus, which would take the question back.
     leaveTypedField();
-    if (!latest.current.form.unsaved) return false;
+    if (!latest.current.unsaved) return false;
     const now = performance.now();
     if (!inSight()) {
       since.current = now;
@@ -88,7 +103,7 @@ export function useLeaveAsk(form: { unsaved: boolean; about: string; leave(): vo
       setAsked({ go, put: now });
     } else if (now - since.current >= PRESS_AGAIN_MS) stay();
     return true;
-  }, [inSight, question, stay]);
+  }, [inSight, question, room, stay]);
   const openFolds = useFoldsAround(unsaved);
   const asker = useMemo<Asker>(
     () => ({
@@ -103,7 +118,11 @@ export function useLeaveAsk(form: { unsaved: boolean; about: string; leave(): vo
     }),
     [ask, inSight, outside, openFolds],
   );
-  const sent = useUnsavedInput(unsaved, undefined, "typed", asker);
+  const reported = useUnsavedInput(unsaved, undefined, "typed", asker);
+  const sent = () => {
+    reported();
+    letGo();
+  };
 
   return {
     asking: standing !== null,

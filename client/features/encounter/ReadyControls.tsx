@@ -7,7 +7,7 @@ import { LeaveStep, useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { useSend, useSendAll } from "./hooks.ts";
-import { fireOps, MAX_TRIGGER, readyOp, type ReactionTarget } from "./ready.ts";
+import { fireOps, MAX_TRIGGER, readyOp, readyStops, type ReactionTarget } from "./ready.ts";
 
 /**
  * A row's Ready action (features section 10), for the DM and the creature's
@@ -18,7 +18,7 @@ import { fireOps, MAX_TRIGGER, readyOp, type ReactionTarget } from "./ready.ts";
  * Players see only that a creature no player owns readied, not its trigger
  * (a design decision), so on such a creature the DM may show it to them.
  */
-export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarget; readied: Effect | undefined; dm: boolean; playerOwned: boolean }) {
+export function ReadyControls(props: { name: string; answer: ReactionTarget; target: ActorTarget; readied: Effect | undefined; dm: boolean; playerOwned: boolean }) {
   const { answer, target, readied } = props;
   const actions = useRoomActions();
   const ready = useSend();
@@ -27,7 +27,7 @@ export function ReadyControls(props: { answer: ReactionTarget; target: ActorTarg
   const [trigger, setTrigger] = useState("");
   // A trigger typed and not yet readied keeps the sheet from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5), and every other way out asks.
   // One readied from another device takes the field off the screen, and its text then holds nothing.
-  const leaving = useLeaveAsk({ unsaved: !readied && trigger.trim() !== "", about: aboutOf(trigger), leave: () => setTrigger("") });
+  const leaving = useLeaveAsk({ unsaved: !readied && trigger.trim() !== "", about: aboutOf(trigger), leave: () => setTrigger(""), of: `the Ready trigger for ${props.name}`, stops: readyStops(target, answer) });
 
   if (readied) {
     return (

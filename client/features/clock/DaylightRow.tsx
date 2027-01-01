@@ -6,6 +6,7 @@ import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { EndRow } from "../dm/EndRow.tsx";
+import { seatStops } from "../tokens/formStops.ts";
 import { LeaveRow } from "../tokens/LeaveRow.tsx";
 import { composeDaylight, DAYLIGHT_HELP, daylightDraft, daylightText, sameDaylight } from "./words.ts";
 
@@ -39,7 +40,7 @@ export function DaylightRow(props: { clock: RoomClock }) {
   };
   const composed = draft ? composeDaylight(draft) : null;
   const now = daylightDraft(clock);
-  const leaving = useLeaveAsk({ unsaved: draft !== null && (draft.dawn !== now.dawn || draft.dusk !== now.dusk), about: aboutOf(draft), leave: close });
+  const leaving = useLeaveAsk({ unsaved: draft !== null && (draft.dawn !== now.dawn || draft.dusk !== now.dusk), about: aboutOf(draft), leave: close, of: "the new dawn and dusk", stops: (s) => seatStops(s) ?? (s.view && s.view.clock?.id !== clock.id ? "The clock was stopped." : null) });
   const save = () => {
     if (!composed) return;
     setTried(true);

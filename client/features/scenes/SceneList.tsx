@@ -29,6 +29,8 @@ import { sceneRowDetail } from "./sceneSummary.ts";
 import { thumbSources } from "./thumbnail.ts";
 import { MOVING_PLAYERS } from "./movePlayers.ts";
 import { useMovePlayers } from "./useMovePlayers.ts";
+import type { Stops } from "../../lib/drafts.ts";
+import { seatStops } from "../tokens/formStops.ts";
 import { LeaveRow } from "../tokens/LeaveRow.tsx";
 
 /**
@@ -434,6 +436,12 @@ function SceneThumb(props: { scene: Scene }) {
 /** The thumbnail's width. */
 const THUMB_WIDTH = 64;
 
+/** The folder goes with its last scene, or with its name, which another DM may have changed. */
+const folderStops =
+  (folder: string): Stops =>
+  (s) =>
+    seatStops(s) ?? (s.view && !Object.values(s.view.scenes).some((scene) => scene.folder === folder) ? "The folder is gone." : null);
+
 /**
  * The new name of a folder, at the end of its scenes where Rename folder
  * stood. It renames the folder on every scene in it as one undo step, and
@@ -444,15 +452,17 @@ function FolderRename(props: { folder: string; folders: readonly string[]; onAsk
   const [draft, setDraft] = useState(folder);
   const [invalid, setInvalid] = useState(false);
   // A rename only Save sends keeps the sheet from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5), and every other way out asks.
-  const leaving = useLeaveAsk({ unsaved: draft !== folder, about: aboutOf(folder, draft), leave: props.onLeave, opens: props.onAsk });
+  const leaving = useLeaveAsk({ unsaved: draft !== folder, about: aboutOf(folder, draft), leave: props.onLeave, opens: props.onAsk, of: `the new name of the folder ${folder}`, stops: folderStops(folder) });
   const merge = renameMergesInto(props.folders, folder, draft);
   // Another DM may give a folder this very name while the form is open, and Save would then merge the two unread.
   const read = useAnswersOnceRead(aboutOf([...props.folders].sort()));
   const save = (pressedAt: number) => {
     if (!read(pressedAt)) return;
     const name = cleanFolderName(draft);
-    if (name === null) setInvalid(true);
-    else props.onRename(name);
+    if (name === null) return setInvalid(true);
+    // The old folder goes with the press.
+    leaving.sent();
+    props.onRename(name);
   };
   return (
     <Together>

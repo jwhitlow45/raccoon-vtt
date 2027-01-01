@@ -1,6 +1,8 @@
 import type { Effect, InitEntry, RoomState } from "#shared/model.ts";
 import { MAX_NAME, type ActorTarget, type ClientOp } from "#shared/protocol.ts";
+import type { Stops } from "../../lib/drafts.ts";
 import { entryIsSelf, type SelfRef } from "../tokens/durations.ts";
+import { creatureStops, FIGHT_OVER } from "../tokens/formStops.ts";
 import { rowCharacter } from "#shared/rules/initiative.ts";
 import { sortedEntries, type TrackerView } from "./logic.ts";
 import { cutText } from "#shared/storable.ts";
@@ -57,6 +59,15 @@ export function reactionTarget(view: Pick<RoomState, "tokens" | "characters" | "
   if (!row) return null;
   return row.tokenId !== undefined ? { kind: "row", entryId: row.id, tokenId: row.tokenId } : { kind: "row", entryId: row.id };
 }
+
+/** What stops a Ready action half typed in the creature's row, or in its character's for a listed companion. */
+export const readyStops =
+  (target: ActorTarget, answer: ReactionTarget): Stops =>
+  (s) => {
+    if (!s.view) return null;
+    if (!s.view.encounter) return FIGHT_OVER;
+    return creatureStops(target)(s) ?? (s.view.encounter.entries.some((e) => e.id === answer.entryId) ? null : "The creature is no longer in the fight.");
+  };
 
 /** Marks the creature as holding a Ready action until the start of its next turn, which is its row's or its character's. */
 export function readyOp(input: { target: ActorTarget; answer: ReactionTarget; trigger: string; id: string }): ClientOp {

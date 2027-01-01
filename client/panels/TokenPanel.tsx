@@ -149,10 +149,12 @@ function KeptToken(props: { id: string; selected: string; onHolds(id: string, ho
         const was = store.getState().local.selectedId;
         if (was === id) return asksFirst(() => drafts.askers(), go);
         ui.select(id);
-        return asksFirst(() => drafts.askers(), () => {
+        const asked = asksFirst(() => drafts.askers(), () => {
           ui.select(was);
           go();
         });
+        if (!asked) ui.select(was);
+        return asked;
       },
     };
     const report = () => {

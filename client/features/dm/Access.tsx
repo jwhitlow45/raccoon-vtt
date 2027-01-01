@@ -23,6 +23,7 @@ import { useChangedSince, useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { useShareOrigin } from "../../lib/shareOrigin.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
+import { seatStops } from "../tokens/formStops.ts";
 import { ConfirmAction, SecretLink } from "./controls.tsx";
 import { ASK_ONLY_LINK_NOTE, useJoinMode } from "./JoinRequests.tsx";
 import { forgetDmLink, lookForDmLink, readDmDevices, replaceDmLink, signOutUnlessDmLink, useDmLinkElsewhere, useDmLinkInDoubt, useNewDmLink, useUnsavedDmLink } from "./newDmLink.ts";
@@ -255,6 +256,8 @@ export function PlayerPassword() {
   const leaving = useLeaveAsk({
     unsaved: typed && !busy,
     about: password,
+    of: "the new player password",
+    stops: seatStops,
     // The fold is drawn here, so it is not around this form (foldMark.ts useFoldsAround).
     opens: () => {
       const { open, onToggle } = fold("password");

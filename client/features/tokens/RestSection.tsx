@@ -18,7 +18,7 @@ import { reasonText, restBackText } from "../resources/logic.ts";
 import { HitDiceCount, HitDiceRows } from "../slots/HitDiceRows.tsx";
 import { dieRows, NOT_SPENT, unspentDie, type TypedDice } from "../slots/logic.ts";
 import { MAX_HP_AMOUNT } from "./hpInput.ts";
-import { canRest as mayRest, fightStopsRest, NO_REST, RestController, type RestKind } from "./restCard.ts";
+import { canRest as mayRest, fightStopsRest, NO_REST, RestController, restName, restStops, type RestKind } from "./restCard.ts";
 import { FieldRow, Note, NumberField, Section } from "./ui.tsx";
 
 const KINDS: { value: RestKind; label: string }[] = [
@@ -178,10 +178,13 @@ export function RestSection(props: {
   useUnsavedInput(kind !== null && !waiting);
   // Every other way out asks only once something is typed: a rest that was only chosen is chosen again with one tap.
   const regained = typing === undefined ? heal : typing;
+  const name = useRoomView((s) => restName(s, props.target));
   const leaving = useLeaveAsk({
     unsaved: kind !== null && !waiting && (regained !== null || Object.values(rolls).some((die) => die !== undefined && die.text.trim() !== "")),
     about: aboutOf(creature, kind, regained, rolls),
     leave: () => control.cancel(),
+    of: `the ${kind === "long" ? "Long" : "Short"} Rest of ${name}`,
+    stops: restStops(props.target),
   });
   const fighting = useRoomView((s) => !!s.view?.encounter);
   const character = props.character;

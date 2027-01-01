@@ -1,0 +1,46 @@
+import type { ActorTarget } from "#shared/protocol.ts";
+import type { Stops } from "../../lib/drafts.ts";
+import { ownsCharacter, ownsToken } from "./access.ts";
+import type { PanelForm } from "./characterPage.ts";
+
+/*
+ * What takes the right to a form away while it is half filled in, as
+ * sentences for the notice (components/heldForms.ts).
+ */
+
+export const NOT_DM = "You are no longer a DM here.";
+export const FIGHT_OVER = "The fight is over.";
+
+/** A form that is the DM's alone. */
+export const seatStops: Stops = ({ you }) => (you?.role === "player" ? NOT_DM : null);
+
+/** A form on a creature, for the DM and its owners. A player is not told why it left their map: the DM may have hidden it. */
+export const creatureStops =
+  (target: ActorTarget): Stops =>
+  ({ view, you }) => {
+    if (!view || !you) return null;
+    const dm = you.role === "dm";
+    if ("characterId" in target) {
+      const character = view.characters[target.characterId];
+      if (character && (dm || ownsCharacter(you.memberId, character))) return null;
+      return dm ? "The character was deleted." : "The character is no longer yours.";
+    }
+    const token = view.tokens[target.tokenId];
+    if (!token) return "The creature is no longer on your map.";
+    return dm || ownsToken(view, you.memberId, token) ? null : "The creature is no longer yours.";
+  };
+
+/**
+ * New character and Add a companion, by what they hold. A player who was the
+ * DM as New character opened is no owner in it, and the server would refuse
+ * the character they made with it.
+ */
+export const characterFormStops =
+  (form: PanelForm): Stops =>
+  (s) => {
+    if (form.kind !== "new") return creatureStops({ characterId: form.characterId })(s);
+    if (!s.view || s.you?.role !== "player") return null;
+    if (s.view.meta.settings.playersCreateCharacters !== true) return "Players can't make characters now.";
+    const { owners } = (form.kept?.typed ?? {}) as { owners?: readonly string[] };
+    return owners?.includes(s.you.memberId) === false ? NOT_DM : null;
+  };

@@ -135,6 +135,11 @@ export function useRoomUi(): RoomUi {
   return useRoomContext().ui;
 }
 
+/** The store itself, or null outside a room, for a form that also draws outside one (components/heldForms.ts). */
+export function useRoomStoreIfAny(): RoomViewStore | null {
+  return useContext(RoomContext)?.store ?? null;
+}
+
 /** The room's local controls, or null outside a room, for a form that also draws outside one (state/reloadHold.ts). */
 export function useRoomUiIfAny(): RoomUi | null {
   return useContext(RoomContext)?.ui ?? null;

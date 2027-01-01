@@ -8,12 +8,16 @@ import { useRoomActions } from "../../state/view.ts";
 import { EndRow } from "../dm/EndRow.tsx";
 import { CalendarDialog, KIND_OPTIONS, STARTING_MONTHS } from "./CalendarDialog.tsx";
 import { DateFieldsEditor } from "./DateFieldsEditor.tsx";
+import type { Stops } from "../../lib/drafts.ts";
+import { seatStops } from "../tokens/formStops.ts";
 import { withClaim } from "./claim.ts";
 import { pickStartKind, savedToStart, START_FORM, type StartForm } from "./calendarDraft.ts";
 import { composeDraft, calendarSummary } from "./words.ts";
 
 export const START_INTRO = "Track the in-game date and time. You move the clock on as time passes. Party Long Rests and fights move it too.";
 export const SHARE_HELP = "Off, players don't see the date or time, and their Chat stops showing its changes.";
+
+const startStops: Stops = (s) => seatStops(s) ?? (s.view?.clock ? "A clock was started meanwhile." : null);
 
 /**
  * The Time panel with no clock (docs/design/design-v1-calendar.md 4.1). The
@@ -42,6 +46,8 @@ export function StartClock(props: { onStart(id: string): void }) {
       setForm(START_FORM);
       setShown(true);
     },
+    of: "the clock you were setting up",
+    stops: startStops,
   });
 
   const pickKind = (kind: "days" | "months") => {
@@ -53,6 +59,8 @@ export function StartClock(props: { onStart(id: string): void }) {
   const start = () => {
     setForm({ ...form, tried: true });
     if (!composed.ok) return;
+    // This clock takes the form's place.
+    leaving.sent();
     const id = actions.newId();
     props.onStart(id);
     actions.dispatch(withClaim({ t: "clock.start", id, at: composed.t, shown, calendar }));

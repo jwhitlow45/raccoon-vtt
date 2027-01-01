@@ -2,12 +2,16 @@ import { page } from "../components/testing/dom.ts";
 import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
-import type { RoomState } from "#shared/model.ts";
-import { actor, character, customMonster, entry, P1, rng, room, scene, token } from "#shared/testutil.ts";
+import type { RoomState, Viewer } from "#shared/model.ts";
+import type { Op } from "#shared/protocol.ts";
+import { applyOp } from "#shared/reducer.ts";
+import { actor, character, customMonster, DM, entry, P1, rng, room, scene, token } from "#shared/testutil.ts";
 import type { SearchRoute } from "../features/search/entry.ts";
 import { panelsPage } from "./panelAsksTestutil.ts";
 
 const { openAt, routeSlot } = await import("../features/search/route.ts");
+const { panelDraftsSlot } = await import("../lib/drafts.ts");
+const { characterPageSlot } = await import("../features/tokens/characterPage.ts");
 
 /*
  * A page with something typed or picked that only its own button sends, on
@@ -24,6 +28,10 @@ const thorn = character("thorn", { name: "Thorn", ownerIds: ["p1"] });
 const bree = character("bree", { name: "Bree", ownerIds: ["p1"] });
 const table = (over: Partial<RoomState> = {}) => room({ tokens: { gob, orc }, characters: { thorn, bree }, ...over });
 const fight = { id: "e1", round: 1, turnId: "a", entries: [entry("a", { tokenId: "gob" }), entry("b", { tokenId: "orc", value: 5 })] } as never;
+const withPlayers = (playersCreateCharacters: boolean) => {
+  const { meta } = room({});
+  return { ...meta, settings: { ...meta.settings, playersCreateCharacters } };
+};
 const clock = { id: "c1", at: 600, shown: true, calendar: { kind: "days" } } as never;
 
 /** A form half filled in, in `panel`, and whether it still holds that. */
@@ -588,6 +596,236 @@ describe("every form that sends only by its own button", () => {
     await r.tap("Long Rest");
     await r.tap("Close Token");
     assert.equal(r.local().panel, null);
+  });
+});
+
+/** One op of somebody else's, as the room has it from then on. */
+const op =
+  (by: Viewer, ...ops: Op[]) =>
+  (state: RoomState): RoomState =>
+    ops.reduce((now, one) => {
+      const done = applyOp(now, one, by, { seq: 50, at: "2027-01-01T00:00:00.000Z" });
+      assert.ok(done.ok);
+      return done.state;
+    }, state);
+const given = (characterId: string): Op => ({ t: "character.update", characterId, patch: { ownerIds: ["p2"] } });
+
+/**
+ * The right to a form goes while something is typed in it. Nobody could save
+ * it then, or find its question, so nothing holds the panel any more, and the
+ * person is told what was lost and why.
+ */
+describe("the right to a form is taken away", () => {
+  const lost = async (said: readonly string[]) => {
+    assert.deepEqual(r.told(), said, "told once, in words");
+    assert.deepEqual([r.standing(), r.scope.get(panelDraftsSlot).waits(), r.ui.reloadHolds()], [0, false, []], "nothing asks, and nothing holds the page");
+    await r.browserBack();
+    assert.deepEqual([r.standing(), r.local().panel], [0, null], "and every way out is free");
+  };
+  const wolf = token("wolf", { name: "Sparky", ownerIds: ["p1"], disposition: "ally", companion: { of: "thorn", turn: "shared" }, actor: { inline: actor() } });
+  const thornsFight = { id: "e1", round: 1, turnId: "a", entries: [entry("a", { characterId: "thorn" }), entry("b", { tokenId: "orc", value: 5 })] } as never;
+
+  for (const shut of [false, true])
+    test(`a companion given away under a Ready trigger, its options ${shut ? "shut" : "open"}`, async () => {
+      r = await panelsPage(table({ tokens: { orc, wolf }, encounter: thornsFight }), "tracker", { you: P1 });
+      await r.tap("Sparky options");
+      await r.type("Trigger for the Ready action", "the door opens");
+      if (shut) await r.tap("Sparky options");
+      await r.elsewhere(op(DM, given("thorn")));
+      assert.deepEqual([r.held(["the door opens"]), r.has("Sparky options"), r.text().includes("Sparky")], [[], false, true], "listed still, with no options to open");
+      await lost(["Not saved: the Ready trigger for Sparky. The creature is no longer yours."]);
+    });
+
+  test("a character given away under its own row's trigger takes the row's options along", async () => {
+    r = await panelsPage(table({ encounter: thornsFight }), "tracker", { you: P1 });
+    await r.tap("Thorn options");
+    await r.type("Trigger for the Ready action", "the door opens");
+    await r.elsewhere(op(DM, given("thorn")));
+    assert.equal(r.has("Ready"), false);
+    await lost(["Not saved: the Ready trigger for Thorn. The character is no longer yours."]);
+  });
+
+  test("a character given away under two forms on its page is told of in one notice", async () => {
+    r = await panelsPage(table({ characters: { thorn } }), "characters", { you: P1 });
+    await poisoned();
+    await r.tap("Uses and rest");
+    await r.tap("Short Rest");
+    await r.type("HP regained from Hit Point Dice", "6");
+    await r.elsewhere(op(DM, given("thorn")));
+    await lost(["Not saved: Poisoned on Thorn and the Short Rest of Thorn. The character is no longer yours."]);
+  });
+
+  test("a condition half made on a token that another one is selected over", async () => {
+    r = await panelsPage(table({ tokens: { gob: { ...gob, ownerIds: ["p1"] }, orc } }), "token", { you: P1, selected: "gob" });
+    await poisoned();
+    await r.act(() => r.ui.tap("orc"));
+    await r.elsewhere(op(DM, { t: "token.update", tokenId: "gob", patch: { ownerIds: [] } }));
+    assert.equal(r.local().selectedId, "orc");
+    await lost(["Not saved: Poisoned on Goblin. The creature is no longer yours."]);
+    await r.act(() => r.ui.tap("gob"));
+    assert.deepEqual([r.has("Add a condition"), r.has("Blinded")], [false, false]);
+  });
+
+  test("and the panel closed in the same moment goes without a question, and leaves the selection as it was", async () => {
+    r = await panelsPage(table({ tokens: { gob: { ...gob, ownerIds: ["p1"] }, orc } }), "token", { you: P1, selected: "gob" });
+    await poisoned();
+    await r.act(() => r.ui.tap("orc"));
+    await r.elsewhere(op(DM, { t: "token.update", tokenId: "gob", patch: { ownerIds: [] } }), P1, () => r.ui.closePanel());
+    assert.deepEqual([r.standing(), r.local().panel, r.local().selectedId], [0, null, "orc"]);
+  });
+
+  test("the picker goes with the form, and what was typed does not come back with the creature", async () => {
+    const mine = (ownerIds: string[]) => op(DM, { t: "token.update", tokenId: "gob", patch: { ownerIds } });
+    r = await panelsPage(table({ tokens: { gob: { ...gob, ownerIds: ["p1"] }, orc }, encounter: fight }), "token", { you: P1, selected: "gob" });
+    await poisoned();
+    await r.elsewhere(mine([]));
+    assert.deepEqual([r.has("Blinded"), r.has("Add a condition"), rounds()], [false, false, false]);
+    await r.elsewhere(mine(["p1"]));
+    assert.equal(r.held(["7"]).length, 0);
+    await r.act(() => r.ui.openPanel("tracker"));
+    await r.loaded();
+    await r.tap("Goblin options");
+    await r.type("Trigger for the Ready action", "the door opens");
+    await r.elsewhere(mine([]));
+    await r.elsewhere(mine(["p1"]));
+    assert.equal(r.field("Trigger for the Ready action")?.value, "");
+  });
+
+  test("a creature taken out of the fight under its trigger", async () => {
+    const form = FORMS["a Ready action's trigger"]!;
+    r = await panelsPage(form.state!, "tracker");
+    await form.fill();
+    await r.elsewhere((state) => ({ ...state, encounter: { ...state.encounter!, entries: state.encounter!.entries.filter((e) => e.id !== "a") } }));
+    await lost(["Not saved: the Ready trigger for Goblin. The creature is no longer in the fight."]);
+  });
+
+  test("the DM seat takes what a dialog holds too, and a chat message stays", async () => {
+    const player: Viewer = { memberId: "dm1", role: "player" };
+    for (const [hold, said] of [
+      ["typed", ["Not saved: anything typed on a DM's page. You are no longer a DM here."]],
+      [{ until: "send your message", chat: true }, []],
+    ] as const) {
+      r = await panelsPage(table(), "characters");
+      r.ui.holdReload(Symbol("a dialog"), hold);
+      await r.elsewhere((state) => state, player);
+      assert.deepEqual(r.told(), said);
+      await r.leave();
+    }
+  });
+
+  const over = (change: Partial<RoomState>) => (state: RoomState) => ({ ...state, ...change });
+  /** What takes each form away, beside the DM seat, and what is said of it. */
+  const ENDS: Readonly<Record<string, readonly [change: (state: RoomState) => RoomState, said: string]>> = {
+    "a condition on a character's page": [over({ characters: { bree } }), "Poisoned on Thorn. The character was deleted."],
+    "a condition on a token": [over({ tokens: { orc } }), "Poisoned on Goblin. The creature is no longer on your map."],
+    "a folder's new name": [over({ scenes: { s1: scene("s1", { name: "Hall", folder: "Act two" }), s2: scene("s2", { order: 1 }) } }), "the new name of the folder Act one. The folder is gone."],
+    "several Initiative values": [over({ encounter: null }), "the initiative values you typed. The fight is over."],
+    "a Ready action's trigger": [over({ encounter: null }), "the Ready trigger for Goblin. The fight is over."],
+    "the HP of a Short Rest": [over({ tokens: { orc, gob: { ...gob, actor: { inline: actor({ hp: { cur: 0, max: 10, temp: 0 } }) } } } }), "the Short Rest of Goblin. A rest needs at least 1 Hit Point."],
+    "a companion being made of a token": [over({ tokens: { orc, gob: { ...gob, companion: { of: "bree", turn: "own" } } } }), "Goblin as a companion. It was changed meanwhile and can't become one."],
+    "Dawn and dusk": [over({ clock: null }), "the new dawn and dusk. The clock was stopped."],
+    "a clock not started yet": [over({ clock }), "the clock you were setting up. A clock was started meanwhile."],
+  };
+  for (const [name, form] of Object.entries(FORMS)) {
+    const end = ENDS[name];
+    if (end)
+      test(`${name}, changed by another DM`, async () => {
+        r = await panelsPage(form.state ?? table(), form.panel, form);
+        await form.fill();
+        await r.elsewhere(end[0]);
+        assert.equal(form.holds(), false);
+        await lost([`Not saved: ${end[1]}`]);
+      });
+    test(`${name}, and the DM seat`, async () => {
+      r = await panelsPage(form.state ?? table(), form.panel, form);
+      await form.fill();
+      await r.elsewhere((state) => state, { memberId: "dm1", role: "player" });
+      assert.match(r.told().join("|"), /^Not saved: [^|]*\. You are no longer a DM here\.$/);
+      assert.deepEqual([form.holds(), r.standing(), r.scope.get(panelDraftsSlot).waits(), r.ui.reloadHolds()], [false, 0, false, []]);
+    });
+  }
+
+  test("a monster's card, its monster deleted by another DM", async () => {
+    r = await panelsPage(table({ monsters: { m1: customMonster("m1", { name: "Bog thing" }) } }), "monsters");
+    await r.tap("Bog thing");
+    await r.tick("Hidden from players");
+    await r.elsewhere(over({ monsters: {} }));
+    await lost(["Not saved: your choices for placing Bog thing. The monster was deleted."]);
+  });
+
+  test("New character, with its panel open or shut, as the DM turns players' own characters off", async () => {
+    for (const shut of [false, true]) {
+      r = await panelsPage(table({ characters: {}, meta: withPlayers(true) }), "characters", { you: P1 });
+      await r.tap("New character");
+      await r.type("Name", "Mara");
+      if (shut) await r.act(() => r.ui.closePanel());
+      await r.elsewhere((state) => ({ ...state, meta: withPlayers(false) }));
+      if (shut) await r.act(() => r.ui.openPanel("characters"));
+      assert.deepEqual([r.field("Name"), r.scope.get(characterPageSlot).getState().form], [undefined, null]);
+      await lost(["Not saved: the new character Mara. Players can't make characters now."]);
+      await r.leave();
+    }
+  });
+
+  test("New character of a DM who is a player from now on, whose character it would not be", async () => {
+    r = await panelsPage(table({ meta: withPlayers(true) }), "characters");
+    await r.tap("New character");
+    await r.type("Name", "Mara");
+    await r.elsewhere((state) => state, { memberId: "dm1", role: "player" });
+    assert.equal(r.scope.get(characterPageSlot).getState().form, null);
+    assert.match(r.told().join("|"), /^Not saved: the new character Mara\b[^|]* You are no longer a DM here\.$/);
+  });
+
+  test("Add a companion for a character given away", async () => {
+    r = await panelsPage(table({ characters: { thorn } }), "characters", { you: P1 });
+    await r.tap("Companions");
+    await r.tap("Add a companion");
+    await r.type("Name", "Sparky");
+    await r.elsewhere(op(DM, given("thorn")));
+    assert.equal(r.field("Name"), undefined);
+    await lost(["Not saved: Sparky for Thorn. The character is no longer yours."]);
+  });
+
+  test("and one whose Add is on its way stays for the answer", async () => {
+    r = await panelsPage(table({ characters: { thorn: { ...thorn, party: true } } }), "characters", { you: P1 });
+    await r.tap("Companions");
+    await r.tap("Add a companion");
+    await r.type("Name", "Sparky");
+    const store = r.scope.get(characterPageSlot);
+    const sending = (on: boolean) => r.act(() => store.setState((s) => ({ form: s.form?.kind === "companion" ? { ...s.form, ...(on ? { sending: true } : { sending: undefined }) } : s.form }) as never));
+    await sending(true);
+    await r.elsewhere(op(DM, given("thorn")));
+    await sending(false);
+    assert.deepEqual([store.getState().form?.kind, r.field("Name")?.value, r.told()], ["companion", "Sparky", []]);
+  });
+
+  test("nothing is told of a form that held nothing, that its own button sent, or that Discard emptied", async () => {
+    const folder = FORMS["a folder's new name"]!;
+    r = await panelsPage(folder.state!, "scenes");
+    await folder.fill();
+    await r.tap("Save");
+    assert.equal(r.has("Rename folder Act two"), true);
+    await r.tap("Rename folder");
+    await r.elsewhere(over({ scenes: { s1: scene("s1") } }));
+    assert.deepEqual(r.told(), []);
+    await r.leave();
+
+    const start = FORMS["a clock not started yet"]!;
+    r = await panelsPage(table(), "time");
+    await start.fill();
+    await r.tap("Start the clock");
+    assert.deepEqual([start.holds(), r.told()], [false, []]);
+    await r.leave();
+
+    r = await panelsPage(table(), "token", { selected: "gob" });
+    await poisoned();
+    await r.tap(/^Back$/);
+    await r.tap("Discard");
+    await r.tap(/^Close$/);
+    await poisoned();
+    await r.tap(/^Add$/);
+    await r.elsewhere(over({ tokens: { orc } }));
+    assert.deepEqual(r.told(), []);
   });
 });
 

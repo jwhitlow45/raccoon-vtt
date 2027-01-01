@@ -270,7 +270,7 @@ export function EntryRow(props: {
         )}
       </CreatureLine>
       {rollAt ? <RollLanding at={rollAt} indent={indent} /> : null}
-      <RowOptions open={props.expanded} onOpen={props.onExpand}>
+      <RowOptions open={props.expanded && (dm || mine)} onOpen={props.onExpand}>
         <RowMenu
           entry={entry}
           name={name}
@@ -565,7 +565,7 @@ function CompanionMenu(props: { token: Token; entryId: string; name: string; dm:
       <UsesGroup target={target} name={props.name} />
       {/* Its own patch, which a device that holds the token predicts at once (shared/reads.ts). */}
       <ReactionSwitch answer={{ kind: "companion", tokenId: token.id, entryId: props.entryId }} dm={dm} />
-      <ReadyControls answer={{ kind: "companion", tokenId: token.id, entryId: props.entryId }} target={target} readied={props.readied} dm={dm} playerOwned={props.playerOwned} />
+      <ReadyControls name={props.name} answer={{ kind: "companion", tokenId: token.id, entryId: props.entryId }} target={target} readied={props.readied} dm={dm} playerOwned={props.playerOwned} />
       {props.statBlock ? (
         <Line>
           <Go onClick={() => openStatBlock(scope, ui, token.id, { from: here })}>Stat block</Go>
@@ -957,7 +957,7 @@ function RowMenu(props: {
       ) : null}
       {props.target ? <UsesGroup target={props.target} name={props.name} /> : null}
       <ReactionSwitch answer={rowAnswer(entry)} dm={dm} />
-      {props.target ? <ReadyControls answer={rowAnswer(entry)} target={props.target} readied={props.readied} dm={dm} playerOwned={props.playerOwned} /> : null}
+      {props.target ? <ReadyControls name={props.name} answer={rowAnswer(entry)} target={props.target} readied={props.readied} dm={dm} playerOwned={props.playerOwned} /> : null}
       {props.statBlockTokenId !== null ? (
         <Line>
           <Go onClick={() => openStatBlock(scope, ui, props.statBlockTokenId!, { from: here })}>Stat block</Go>

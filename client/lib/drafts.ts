@@ -1,5 +1,5 @@
 import { scopeSlot } from "../state/scope.ts";
-import type { PanelHow } from "../state/types.ts";
+import type { PanelHow, RoomView } from "../state/types.ts";
 
 /*
  * What forms hold that is not sent yet, kept apart from the swipe that reads
@@ -55,6 +55,39 @@ export class StandingQuestion {
 }
 
 export const questionSlot = scopeSlot(() => new StandingQuestion());
+
+/** Why what a form holds can no longer be saved, as a sentence: its creature was given away, say. Null while it can. */
+export type Stops = (s: Pick<RoomView, "view" | "you">) => string | null;
+
+/** What a form holds, in words that go on from "Not saved:", and what stops it. */
+export type HeldForm = { of: string; stops: Stops };
+
+/**
+ * The forms that hold something, for the day the right to one goes: nobody
+ * could save it then, or find its question on the page. Each lets go of its
+ * panel by itself (components/useLeaveAsk.tsx), and the person is told once
+ * what was lost (components/heldForms.ts LostForms).
+ */
+export class HeldForms {
+  private readonly forms = new Map<symbol, HeldForm>();
+  hold(key: symbol, form: HeldForm | null): void {
+    if (form) this.forms.set(key, form);
+    else this.forms.delete(key);
+  }
+  /** Lets go of those that the room as it is now stops, and returns them by why. */
+  takeStopped(s: Pick<RoomView, "view" | "you">): Map<string, string[]> {
+    const lost = new Map<string, string[]>();
+    for (const [key, { of, stops }] of [...this.forms]) {
+      const why = stops(s);
+      if (why === null) continue;
+      this.forms.delete(key);
+      lost.set(why, [...(lost.get(why) ?? []), of]);
+    }
+    return lost;
+  }
+}
+
+export const heldFormsSlot = scopeSlot(() => new HeldForms());
 
 /**
  * The drafts a surface's content reports

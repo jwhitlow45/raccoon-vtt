@@ -4,15 +4,19 @@ import { MAX_ENTRIES_PER_OP } from "#shared/protocol.ts";
 import { aboutOf, Act, FillIn, Line, Main, Part, TypeAlone } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { useLeaveAsk } from "../../components/useLeaveAsk.tsx";
+import type { Stops } from "../../lib/drafts.ts";
 import { startInScrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { takeOverPanelScroll } from "../panels.ts";
+import { FIGHT_OVER, seatStops } from "../tokens/formStops.ts";
 import { LeaveRow } from "../tokens/LeaveRow.tsx";
 import { entryName, groupEntries, typedChanges, valueText, type ValueField } from "./logic.ts";
 import { Portrait } from "./parts.tsx";
 import { rowName, wholeWords } from "./rowBuild.ts";
 import { useLabels } from "../../state/labels.ts";
+
+const valuesStop: Stops = (s) => seatStops(s) ?? (s.view && !s.view.encounter ? FIGHT_OVER : null);
 
 /** A number's box, wide enough for "-12". */
 const VALUE_PX = 64;
@@ -75,7 +79,7 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
   }, [entries, byId, split, texts, view]);
   // Only Save sends the values typed, so a sheet's swipe springs back while any is typed (docs/design/design-v1-sheet-swipe.md 4.5), and every other way out asks. A value put back, or typed for a creature that has left the order, holds nothing.
   const changes = typedChanges(fields, texts, (id) => byId.get(id)?.value ?? null);
-  const leaving = useLeaveAsk({ unsaved: changes.unsent, about: aboutOf(texts), leave: props.onDone });
+  const leaving = useLeaveAsk({ unsaved: changes.unsent, about: aboutOf(texts), leave: props.onDone, of: "the initiative values you typed", stops: valuesStop });
 
   const save = (e?: FormEvent) => {
     e?.preventDefault();

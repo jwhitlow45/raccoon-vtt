@@ -23,6 +23,8 @@ const { SheetHeader } = await import("../components/SheetHeader.tsx");
 const { PanelBody } = await import("../panels/Panels.tsx");
 const { useBackAnswers, useEscape } = await import("./RoomChrome.tsx");
 const { usePanelAsks } = await import("./panelAsks.ts");
+const { LostForms } = await import("../components/heldForms.ts");
+const { CharacterFormHold } = await import("../features/tokens/characterFormHold.ts");
 
 // The test page lays nothing out, and a phone's sheet watches its own size.
 Object.assign(globalThis, {
@@ -134,7 +136,7 @@ export async function panelsPage(state: RoomState, panel: string, options: { wid
       actions: store as never,
       ui: store.ui,
       assets: { url: () => "" } as never,
-      children: createElement(RoomScopeProvider, { scope, children: createElement(Panels, { wide, full: options.full ?? false, note }) }),
+      children: createElement(RoomScopeProvider, { scope, children: [createElement(Panels, { key: "panels", wide, full: options.full ?? false, note }), createElement(CharacterFormHold, { key: "form" }), createElement(LostForms, { key: "lost" })] }),
     }),
   );
   await settled();
@@ -174,6 +176,18 @@ export async function panelsPage(state: RoomState, panel: string, options: { wid
         await settled();
       }
     },
+    /** The room as others change it, or who this page is in it, as a reconnect brings it. `press` comes before the page has drawn it. */
+    elsewhere: async (change: (state: RoomState) => RoomState, viewer: Viewer = server.viewer, press?: () => void) => {
+      server.state = change(server.state);
+      server.viewer = viewer;
+      const { resumeFrom } = store.prepareHello();
+      later();
+      store.applySnapshot(server.hello({ resumeFrom, sceneId: "s1" }));
+      press?.();
+      await settled();
+    },
+    /** What the page has told, in a notice each. */
+    told: () => store.store.getState().toasts.map((t) => t.text),
     text: () => all("[data-pane-body],[data-pane]").map((el) => el.textContent).join("\n"),
     /** The heading of the page that shows, and its panel's words. */
     page: () => all("h2").map((h) => h.textContent).join(" | "),

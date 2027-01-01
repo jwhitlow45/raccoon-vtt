@@ -1,11 +1,13 @@
 import type { Actor } from "#shared/model.ts";
 import type { ProjectedState } from "#shared/project.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
+import type { Stops } from "../../lib/drafts.ts";
 import { displayName } from "../../lib/scene.ts";
 import { labelsOf } from "../../state/labels.ts";
 import type { RoomUi } from "../../state/store.ts";
 import type { OpAnswer, OpRefusal, RoomActions, RoomView } from "../../state/types.ts";
 import { reasonText } from "../resources/logic.ts";
+import { creatureStops } from "./formStops.ts";
 
 /**
  * The Rest section's card without React (D-261222-326, 327, 338): which
@@ -107,8 +109,14 @@ function actorIn(copy: Holding | null | undefined, target: ActorTarget): Partial
   return "ref" in token.actor ? copy?.characters[token.actor.ref]?.actor : token.actor.inline;
 }
 
+/** What stops a rest half typed on the creature. */
+export const restStops =
+  (target: ActorTarget): Stops =>
+  (s) =>
+    creatureStops(target)(s) ?? (fightStopsRest(s) ? "A fight has started." : s.view && !canRest(actorIn(s.view, target)) ? "A rest needs at least 1 Hit Point." : null);
+
 /** The creature's name as this device writes it: its character's, else its token's label. */
-function restName(s: Copy, target: ActorTarget): string {
+export function restName(s: Copy, target: ActorTarget): string {
   const token = "tokenId" in target ? s.view?.tokens[target.tokenId] : undefined;
   const characterId = "characterId" in target ? target.characterId : token && "ref" in token.actor ? token.actor.ref : undefined;
   const character = characterId === undefined ? undefined : s.view?.characters[characterId];

@@ -56,6 +56,7 @@ import { PartyDock } from "../features/party/PartyDock.tsx";
 import { HandoutPopup } from "../features/handouts/HandoutPopup.tsx";
 import { GridHold } from "../features/grid/hold.ts";
 import { HandoutHold } from "../features/handouts/hold.ts";
+import { LostForms } from "../components/heldForms.ts";
 import { CharacterFormHold } from "../features/tokens/characterFormHold.ts";
 import { PlaylistHold } from "../features/sound/music/makerDraft.ts";
 import { LastWords, UnsavedHost } from "../features/edits/Unsaved.tsx";
@@ -409,6 +410,8 @@ export function Room() {
       <HandoutHold />
       <CharacterFormHold />
       <PlaylistHold />
+      {/* And what any of these held that can no longer be saved is told here, as its panel may be closed or gone. */}
+      <LostForms />
       {/* And what is being written in Chat, which counts with the panel closed, and which a blackout keeps. */}
       <ChatHold />
       {/* What was written in any editor and is not in the room yet, whose dialog shows over whatever the page shows. */}

@@ -45,6 +45,7 @@ import { usePendingNumbers } from "./characterPage.ts";
 import { conditionLoss } from "./conditionLoss.ts";
 import { effectDirty } from "./effectDirty.ts";
 import { EffectIcon } from "./EffectIcon.tsx";
+import { creatureStops } from "./formStops.ts";
 import { SaveEndsFields, sameSave, saveEndsForm, saveEndsText, saveOf, type SaveEndsForm } from "./SaveEndsFields.tsx";
 import { FieldRow, Note, NumberField, Section, Select } from "./ui.tsx";
 import { useHeld } from "../../components/Held.tsx";
@@ -213,7 +214,7 @@ export function EffectsSection(props: {
             ) : null}
           </ul>
         ) : null}
-        {picking ? (
+        {picking && props.canEdit ? (
           <EffectPicker
             present={props.effects}
             onPick={(key, tile) => {
@@ -410,7 +411,7 @@ function EffectDetail(props: {
   useEffect(() => {
     onDirty(dirty);
   });
-  const leaving = useLeaveAsk({ unsaved: dirty, about: aboutOf(values, saveForm, form), leave: props.onBack });
+  const leaving = useLeaveAsk({ unsaved: dirty, about: aboutOf(values, saveForm, form), leave: props.onBack, of: `${existing ? "your changes to " : ""}${info.name} on ${props.selfLabel}`, stops: creatureStops(target) });
 
   const shownLevel = key === "exhaustion" ? level : (counter ?? undefined);
   const chip = effectChip({ key, label: label || undefined, glyph: glyph || undefined, color, level: shownLevel, spell: spell || undefined });

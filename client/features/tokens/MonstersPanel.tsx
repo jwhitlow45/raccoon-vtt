@@ -10,6 +10,7 @@ import { aboutOf, Act, ActionRow, Acts, Line, Main, Part, Parts, Step, TickBox, 
 import { Loading } from "../../components/Loading.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { LeaveStep, useLeaveAsk } from "../../components/useLeaveAsk.tsx";
+import type { Stops } from "../../lib/drafts.ts";
 import { useChangedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
@@ -23,6 +24,7 @@ import { SrdCredit, StatBlockView, useSrdMonsters } from "../monsters/StatBlockV
 import { howStarted } from "../placing/start.ts";
 import { lairHelp } from "./factory.ts";
 import { useMonsterFilters } from "./filterState.ts";
+import { seatStops } from "./formStops.ts";
 import { MonsterFilterBar } from "./MonsterFilters.tsx";
 import { monsterMatcher } from "./monsterSearch.ts";
 import { startPlacing } from "./placement.ts";
@@ -166,6 +168,11 @@ export function typedHpHelp(hp: Listed["view"]["hp"]): string {
 /** Why Place is off while the box is clear and no number is typed. */
 export const HP_MISSING = "Type the HP for each first.";
 
+const monsterStops =
+  (listed: Listed): Stops =>
+  (s) =>
+    seatStops(s) ?? (listed.source === "room" && s.view && !s.view.monsters[listed.monster.id] ? "The monster was deleted." : null);
+
 /**
  * One monster's page. The stat block is what a fight needs it for, many
  * times over, so only what places the monster stands above it, and its image
@@ -198,7 +205,7 @@ function MonsterDetail(props: {
   // Only Place sends the choices, so a sheet's swipe springs back once any changed (docs/design/design-v1-sheet-swipe.md 4.5), and every other way out asks.
   const choices = { count, typedHp, useTyped, hidden, inLair };
   const { changed, restart } = useChangedSince(choices);
-  const leaving = useLeaveAsk({ unsaved: changed, about: aboutOf(listed.key, choices), leave: props.onBack });
+  const leaving = useLeaveAsk({ unsaved: changed, about: aboutOf(listed.key, choices), leave: props.onBack, of: `your choices for placing ${m.name}`, stops: monsterStops(listed) });
   // Null for a block with no lair, which offers no box (factory.ts lairHelp).
   const lair = lairHelp(m);
   const srdImage = useRoomView((s) => (listed.source === "srd" ? s.view?.srdImages?.[listed.srd.srdId]?.image : undefined));
