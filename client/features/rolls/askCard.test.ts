@@ -1,0 +1,109 @@
+import { place, settled } from "../../components/testing/dom.ts";
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { createStore } from "zustand/vanilla";
+import { actor, entry, P1, room, token } from "#shared/testutil.ts";
+
+/*
+ * End turn is outlined while a card in view wants something of the player
+ * first, so one button at most is solid: the death save at the turn's start
+ * as the card of a roll the DM asked for (LP3-E7). The alerts column hides
+ * its cards behind a row or a sheet, and then End turn is the solid one.
+ */
+
+const watched = new Set<() => void>();
+Object.defineProperty(globalThis, "ResizeObserver", {
+  value: class {
+    look: () => void;
+    constructor(look: () => void) {
+      this.look = look;
+    }
+    observe() {
+      watched.add(this.look);
+    }
+    disconnect() {
+      watched.delete(this.look);
+    }
+  },
+  configurable: true,
+});
+
+const { createElement } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { RoomProvider } = await import("../../state/view.ts");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+const { DeathSaveCard } = await import("../combat/DeathSaveCard.tsx");
+const { RegenerationCard } = await import("../combat/RegenerationCard.tsx");
+const { RechargeCard } = await import("../encounter/RechargeCard.tsx");
+const { EndTurnPill } = await import("../encounter/parts.tsx");
+
+const ends: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const end of ends.splice(0)) await end();
+});
+
+/** The cards a turn's start brings, each by what it asks for. */
+const CARDS = {
+  "death save": { card: DeathSaveCard, prompt: {} },
+  recharge: { card: RechargeCard, prompt: { key: "breath", name: "Fire Breath", min: 5 } },
+  Regeneration: { card: RegenerationCard, prompt: { use: { amount: 15, stops: [] } } },
+} as const;
+
+async function turn(kind: keyof typeof CARDS = "death save") {
+  const { card: Card, prompt } = CARDS[kind];
+  const thorn = token("thorn", { kind: "pc", name: "Thorn", ownerIds: [P1.memberId], actor: { inline: actor({ hp: { cur: 0, max: 20, temp: 0 }, life: "dying", deathSaves: { ok: 0, fail: 0 } }) } });
+  const view = room({ tokens: { thorn }, encounter: { id: "enc", rev: 0, round: 1, activeEntryId: "e1", started: true, entries: [entry("e1", { tokenId: "thorn", value: 9 })] } as never });
+  const store = createStore(() => ({ view, roomId: "r1", connection: "open", you: P1, sceneId: "s1", pending: [], local: { selectedIds: [], multi: false, panel: null } }));
+  const at = place();
+  const root = createRoot(at.root as never);
+  const scope = new RoomScope();
+  const draw = async (card: { settled?: unknown } | null) => {
+    const participant = { name: "Thorn", target: { tokenId: "thorn" }, holder: "token:thorn", record: null };
+    const shown = card && createElement(Card as typeof DeathSaveCard, { key: "card", card: { id: "c1", mark: "m", record: 1, participant, prompt: { ...prompt, ...card } } as never, waits: false, ...({ revives: true } as object), onDismiss() {} });
+    root.render(createElement(RoomProvider, { store: store as never, actions: { dispatch: () => 1, newId: () => "x" } as never, ui: {} as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope, children: [shown, createElement(EndTurnPill, { key: "end", waiting: false, onClick() {} })] }) }));
+    await settled();
+  };
+  ends.push(async () => {
+    root.unmount();
+    await settled();
+    at.remove();
+  });
+  return { draw, kind: () => at.root.querySelector('[data-rvtt-action="end-turn"]')!.querySelector("[data-pill]")!.getAttribute("data-kind"), card: () => at.root.querySelector('[data-alert="deathSave"]')! };
+}
+
+const SETTLED = {
+  "death save": { ok: true, face: 12, total: 12 },
+  recharge: { face: 5, ready: true },
+  Regeneration: { amount: 15 },
+};
+
+for (const kind of ["death save", "recharge", "Regeneration"] as const) {
+  test(`End turn is outlined while the turn's ${kind} waits in view, and solid once it is settled or gone`, async () => {
+    const t = await turn(kind);
+    await t.draw(null);
+    assert.equal(t.kind(), "main");
+    await t.draw({});
+    assert.equal(t.kind(), "act");
+    await t.draw({ settled: SETTLED[kind] });
+    assert.equal(t.kind(), "main");
+    await t.draw({});
+    await t.draw(null);
+    assert.equal(t.kind(), "main");
+  });
+}
+
+test("a card the column hides behind a row or a sheet leaves End turn solid", async () => {
+  const t = await turn();
+  await t.draw({});
+  const shows = async (on: boolean) => {
+    t.card().getClientRects = () => (on ? [{}] : []) as never;
+    // The observer also calls as it starts and at every change of size.
+    for (const look of [...watched, ...watched]) look();
+    await settled();
+  };
+  await shows(true);
+  await shows(false);
+  assert.equal(t.kind(), "main");
+  await shows(true);
+  assert.equal(t.kind(), "act");
+});

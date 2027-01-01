@@ -1,9 +1,11 @@
+import { useRef } from "react";
 import { uuidv7 } from "#shared/ids.ts";
 import { theme } from "../../lib/theme.ts";
 import type { PromptCard } from "../combat/alerts.ts";
 import { abilityOp, rechargeResult, rechargeRollOp, rechargeWords, type RechargePromptState } from "../combat/logic.ts";
 import { useAnsweredSend } from "../combat/send.ts";
 import { useRollBlocked } from "../dice/useRollOption.ts";
+import { useAlertAsks } from "../rolls/askCard.ts";
 import { alertCard } from "./alertCard.ts";
 import { CardButtons, rollTrouble, useCardRoll } from "./CardRoll.tsx";
 import type { CardButton } from "./saveCards.ts";
@@ -35,6 +37,8 @@ export function RechargeCard(props: { card: PromptCard<RechargePromptState>; onD
   const roll = useCardRoll(`${participant.holder}|${prompt.key}|recharge`);
   const send = useAnsweredSend<RechargeAction>();
   const settled = prompt.settled;
+  const root = useRef<HTMLElement>(null);
+  useAlertAsks(root, !settled);
   const text = rechargeWords(prompt.name, prompt.min);
   const buttons: CardButton<RechargeAction>[] = settled
     ? [{ action: "done", text: "Done" }]
@@ -53,6 +57,7 @@ export function RechargeCard(props: { card: PromptCard<RechargePromptState>; onD
   return (
     // Focusable from script, not by Tab, so the dock's summary can show it (pages/fold.ts focusAlert).
     <section
+      ref={root}
       role="group"
       aria-label={`${text} ${participant.name}`}
       tabIndex={-1}

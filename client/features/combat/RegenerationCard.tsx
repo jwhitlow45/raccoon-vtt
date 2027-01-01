@@ -1,7 +1,9 @@
+import { useRef } from "react";
 import { theme } from "../../lib/theme.ts";
 import { alertCard } from "../encounter/alertCard.ts";
 import { CardButtons } from "../encounter/CardRoll.tsx";
 import type { CardButton } from "../encounter/saveCards.ts";
+import { useAlertAsks } from "../rolls/askCard.ts";
 import type { PromptCard } from "./alerts.ts";
 import { promptOp, regeneratedWords, REGENERATION_NOTE_HELP, regenerateOp, regenerationNote, regenerationWords, type RegenerationPrompt } from "./logic.ts";
 import { useAnsweredSend } from "./send.ts";
@@ -37,6 +39,8 @@ export function RegenerationCard(props: { card: PromptCard<RegenerationPrompt>; 
   const turnWait = useTurnWait();
   const settled = prompt.settled;
   const words = regenerationWords(participant.name, prompt.use.amount, participant.record?.life ?? "alive", props.revives);
+  const root = useRef<HTMLElement>(null);
+  useAlertAsks(root, !settled && words.apply);
   const note = settled ? null : regenerationNote(participant.record?.took, prompt.use.stops);
   const buttons: CardButton<Action>[] = settled
     ? [{ action: "done", text: "Done" }]
@@ -50,6 +54,7 @@ export function RegenerationCard(props: { card: PromptCard<RegenerationPrompt>; 
   return (
     // Focusable from script, not by Tab, so the dock's summary can show it (pages/fold.ts focusAlert).
     <section
+      ref={root}
       role="group"
       aria-label={`Regeneration for ${participant.name}`}
       tabIndex={-1}

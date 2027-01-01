@@ -1,6 +1,7 @@
 import { useMemo, useRef } from "react";
 import { resolveRollMode, type RollModeOverride } from "../dice/rollMode.ts";
 import { uuidv7 } from "#shared/ids.ts";
+import { useAlertAsks } from "../rolls/askCard.ts";
 import { RollResultLine } from "../rolls/card.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomStore, useRoomView } from "../../state/view.ts";
@@ -56,6 +57,7 @@ export function DeathSaveCard(props: { card: PromptCard<DeathSavePrompt>; waits:
   // Roll and Skip name the turn's record, which a turn change on its way may end.
   const turnWait = useTurnWait();
   const settled = prompt.settled;
+  useAlertAsks(root, !settled);
   const buttons: CardButton<Action>[] = settled
     ? [{ action: "done", text: "Done" }]
     : [

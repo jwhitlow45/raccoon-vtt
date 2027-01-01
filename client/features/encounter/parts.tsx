@@ -14,7 +14,7 @@ import { labelOf } from "../../lib/labels.ts";
 import { DISPOSITION_RING, effectChip, initials, initialsLook, initialsOf } from "../../lib/tokenView.ts";
 import { useKeyHint, withKey } from "../../state/shortcuts.ts";
 import { useAssets, useRoomView } from "../../state/view.ts";
-import { useAskCardOpen } from "../rolls/askCard.ts";
+import { useAskedFirst } from "../rolls/askCard.ts";
 import { entryName, onAnotherScene, portraitDisposition, type HpView } from "./logic.ts";
 import { clockText, type TimerState } from "./timer.ts";
 import { isAssetImage } from "#shared/imageRef.ts";
@@ -353,8 +353,9 @@ export const END_TURN_HINT = "The DM can also move the turn on.";
  * A player's End turn, in the turn strip and on a phone's token bar: the
  * solid look of a Main, the height of the strip's chip, so it reads as part
  * of the turn UI rather than a card over the map. While a card asks this
- * player for a roll, its Roll is the one solid button in view, and End turn
- * wears an Act's outline in the same place and size. The box sits inside a
+ * player for a roll, a death save at the turn's start included, its Roll is
+ * the one solid button in view, and End turn wears an Act's outline in the
+ * same place and size. The box sits inside a
  * transparent 44 px target. While the op waits for the server it spins and takes no second
  * tap, at full strength so the spinner reads. `stack` puts its two words
  * on two lines, for the phone's turn band when its row is short of room
@@ -367,7 +368,7 @@ export const END_TURN_HINT = "The DM can also move the turn on.";
 export function EndTurnPill(props: { waiting: boolean; stack?: boolean; onClick(press: MouseEvent): void }) {
   const keys = useKeyHint("turn");
   const hintId = useId();
-  const second = useAskCardOpen();
+  const second = useAskedFirst();
   const box = turnBox(second ? "act" : "main", props.waiting ? "busy" : "rest", (props.stack ? theme.space(2.5) : theme.space(4)) - theme.line.border);
   const button = (
     <button
