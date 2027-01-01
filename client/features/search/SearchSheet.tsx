@@ -493,7 +493,7 @@ type BodyProps = SearchHostProps & { role: "dm" | "player"; opener: RefObject<HT
 export function useDmSearchMenu(): { view: DmMenuView; probe: ReactNode } {
   const [images, setImages] = useImages();
   const v = useDmMenuView(false, false, images);
-  const view = useMemo(() => v, [v.blackout, v.follow, v.viewing, v.playerScene?.id, v.playerScene?.name, v.focusHere, v.handouts, v.handoutDocs, v.members, v.recent, v.images, v.time?.text, v.nowPlaying, v.moveAsks, v.movingTo, v.revealing, v.outShown]);
+  const view = useMemo(() => v, [v.blackout, v.follow, v.viewing, v.playerScene?.id, v.playerScene?.name, v.focusHere, v.handouts, v.handoutDocs, v.members, v.recent, v.images, v.time?.text, v.nowPlaying, v.moveAsks, v.movingTo, v.outShown]);
   return { view, probe: view.recent.some((e) => e.kind === "image") ? <LibraryProbe onImages={setImages} /> : null };
 }
 

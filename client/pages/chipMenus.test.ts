@@ -73,7 +73,6 @@ function viewOf(over: Partial<DmMenuView> = {}): DmMenuView {
     floor: null,
     redo: null,
     movingTo: null,
-    revealing: null,
     outShown: false,
     ...over,
   };
@@ -337,7 +336,7 @@ describe("the blackout's items (design-v1-qol.md 4, C2)", () => {
   });
 
   test("while the reveal is out the items stay, busy, though the view already shows it done, and say Moving players… past the delay", () => {
-    const out = viewOf({ blackout: false, viewing: crypt, playerScene: { id: crypt.id, name: crypt.name }, movingTo: "crypt", revealing: "crypt" });
+    const out = viewOf({ blackout: true, viewing: crypt, playerScene: { id: crypt.id, name: crypt.name }, movingTo: "crypt" });
     const reveal = item(dmMenuSections(out), "showPlayers");
     assert.equal(reveal.busy, true);
     assert.equal(reveal.under, undefined, "nothing said before the delay");

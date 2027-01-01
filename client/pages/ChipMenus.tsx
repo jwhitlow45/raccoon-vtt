@@ -629,7 +629,7 @@ export function ChipMenuBody(props: { host: ChipHost; env: ChipEnv; label: strin
 
 // ---------------------------------------------------------------- the DM's chips
 
-/** Whether the players still see black: the blackout, or a reveal that is still out. The top bar keeps Players see black that long. */
+/** Whether the players still see black: the blackout, or a reveal that is still out. The top bar keeps Players see black that long, and the DM menu the blackout's items. */
 export function useBlackoutShown(): boolean {
   return useRoomView((s) => s.view?.meta.view.blackout === true || revealingPlayersTo(s.pending) !== null);
 }
@@ -644,7 +644,7 @@ export function useBlackoutShown(): boolean {
  */
 export function useDmMenuView(timeGaveWay: boolean, nowPlayingGaveWay: boolean, images: ReadonlySet<string> | null): DmMenuView {
   const roomId = useRoomView((s) => s.roomId);
-  const blackout = useRoomView((s) => s.view?.meta.view.blackout === true);
+  const blackout = useBlackoutShown();
   const follow = useRoomView((s) => s.view?.meta.view.follow === true);
   const viewing = useRoomView((s) => (s.sceneId ? s.view?.scenes[s.sceneId] : undefined)) ?? null;
   const playerId = useRoomView((s) => s.view?.meta.playerSceneId ?? null);
@@ -660,8 +660,7 @@ export function useDmMenuView(timeGaveWay: boolean, nowPlayingGaveWay: boolean, 
   // A string too: the party's sight changes at every step of a token, and what a move warns of rarely.
   const moveAsks = useRoomView((s) => (s.view && viewing ? moveQuestion(viewing, { viewingId: s.sceneId, sight: sightOf(s.view) }) : null));
   const movingTo = useRoomView((s) => movingPlayersTo(s.pending));
-  const revealing = useRoomView((s) => revealingPlayersTo(s.pending));
-  const outShown = useDelayed(movingTo !== null || revealing !== null);
+  const outShown = useDelayed(movingTo !== null);
   const recentStore = useScoped(recentHandoutsSlot);
   // This device's list for the room, read once, as the Handouts panel reads it.
   useEffect(() => loadRecent(recentStore, roomId), [recentStore, roomId]);
@@ -691,7 +690,6 @@ export function useDmMenuView(timeGaveWay: boolean, nowPlayingGaveWay: boolean, 
     redo: null,
     moveAsks,
     movingTo,
-    revealing,
     outShown,
   };
 }

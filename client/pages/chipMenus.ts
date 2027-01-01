@@ -170,6 +170,7 @@ export type BarRows = { volume: string | null; view: string | null; floor: strin
 
 /** The DM's view as the DM menu reads it. Every field is the room's own, `view` being the optimistic one. */
 export type DmMenuView = BarRows & {
+  /** The players see black: the blackout, or a reveal the server has not answered yet (ChipMenus.tsx useBlackoutShown), so the blackout's items stay until it has. */
   blackout: boolean;
   follow: boolean;
   /** The scene the DM looks at. */
@@ -204,9 +205,7 @@ export type DmMenuView = BarRows & {
   moveAsks: string | null;
   /** The scene a move this page sent is going to, before the server answers (movePlayers.ts movingPlayersTo). */
   movingTo: string | null;
-  /** The scene a reveal is going to while it is out. Until it is answered the players still see black, so the blackout's items stay. */
-  revealing: string | null;
-  /** A move or a reveal has been out past the shared indicator's delay, when its item says "Moving players…". */
+  /** The move has been out past the shared indicator's delay, when its item says "Moving players…". */
   outShown: boolean;
 };
 
@@ -291,7 +290,7 @@ function moving(view: DmMenuView, out: boolean): Pick<ChipItem, "busy" | "under"
  * too during a blackout. Nothing while there is no blackout.
  */
 export function blackoutItems(view: DmMenuView): ChipItem[] {
-  if (!view.blackout && view.revealing === null) return [];
+  if (!view.blackout) return [];
   const items: ChipItem[] = [{ id: "endBlackout", kind: "endBlackout", title: CHIP_WORDS.endBlackout, role: "action", description: CHIP_WORDS.endBlackoutDescription, run: send({ t: "view.blackout", blackout: false }) }];
   const scene = view.viewing;
   if (scene && elsewhere(view)) {
@@ -343,7 +342,7 @@ export function dmMenuSections(view: DmMenuView): ChipSection[] {
   const sibling = away && view.playersSceneHere && !moveOut(view);
   const unreached = sibling && !view.playersHoldHere && scene ? notReached(scene.floor?.name ?? scene.name) : null;
   const screens: ChipItem[] = [];
-  if (!view.blackout && view.revealing === null) screens.push({ id: "blackout", kind: "blackout", title: CHIP_WORDS.blackout, role: "checkbox", checked: false, run: send({ t: "view.blackout", blackout: true }) });
+  if (!view.blackout) screens.push({ id: "blackout", kind: "blackout", title: CHIP_WORDS.blackout, role: "checkbox", checked: false, run: send({ t: "view.blackout", blackout: true }) });
   screens.push({
     id: "follow",
     kind: "follow",

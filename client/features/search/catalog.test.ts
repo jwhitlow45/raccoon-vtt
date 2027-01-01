@@ -76,7 +76,6 @@ function menuView(over: Partial<DmMenuView> = {}): DmMenuView {
     floor: "Ground floor",
     redo: { what: "your last play or board change", off: false },
     movingTo: null,
-    revealing: null,
     outShown: false,
     ...over,
   } as DmMenuView;

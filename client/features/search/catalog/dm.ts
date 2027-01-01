@@ -164,7 +164,6 @@ export function dmMenuViewOf(state: Pick<RoomView, "view" | "sceneId">): DmMenuV
     redo: null,
     moveAsks: view && viewing ? moveQuestion(viewing, { viewingId: viewing.id, sight: sightOf(view) }) : null,
     movingTo: null,
-    revealing: null,
     outShown: false,
   };
 }
