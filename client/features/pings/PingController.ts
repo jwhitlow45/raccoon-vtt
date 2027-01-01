@@ -8,6 +8,7 @@ import type { Ping } from "../../state/types.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { useLowPower } from "../device/settings.ts";
+import { usePreview } from "../dm/previewContext.ts";
 import type { ControllerProps } from "../layers.ts";
 import { useModule } from "../modules/Gate.tsx";
 import { playPing, unlockAudioOnGesture, vibrate } from "./feedback.ts";
@@ -25,6 +26,8 @@ import { reportHoldPing } from "./hold.ts";
  *   screen, outside low power (docs/design/design-v1-dm-tools.md 3.15).
  * - Each new ping plays a tone, and someone else's buzzes an Android phone.
  *   A DM's "look here" buzzes too: the store has already moved the camera.
+ *   A preview over the DM's page is silent: the DM's own board under it has
+ *   the same ping.
  * - The select tool's tap-and-hold ping: a press held still for 500 ms on
  *   empty map pings it, at the ground the press means (canvas/boardPick.ts,
  *   in Isometric the first drawn ground its ray meets, design 6.2). A token
@@ -46,7 +49,7 @@ export function PingController(props: ControllerProps): null {
   // Read on every render, whatever the tool: the controller stays mounted across tool changes, so a read inside the condition would change the hooks' order (D-261127-392).
   const pingShown = useModule("ping");
   useRunFrameClock(scope.get(frameClockSlot), !lowPower && (pings.length > 0 || lasing));
-  useFeedback(pings, focus?.id ?? null);
+  useFeedback(pings, focus?.id ?? null, usePreview() !== null);
 
   useHoldToPing(
     props.stage,
@@ -62,7 +65,7 @@ export function PingController(props: ControllerProps): null {
   return null;
 }
 
-function useFeedback(pings: readonly Ping[], focusId: number | null): void {
+function useFeedback(pings: readonly Ping[], focusId: number | null, silent: boolean): void {
   const heard = useRef<number>(pings.reduce((m, p) => Math.max(m, p.id), 0));
   useEffect(() => {
     let remote = false;
@@ -73,18 +76,19 @@ function useFeedback(pings: readonly Ping[], focusId: number | null): void {
       fresh = true;
       if (!p.local) remote = true;
     }
+    if (silent) return;
     if (fresh) playPing();
     if (remote) vibrate(60);
-  }, [pings]);
+  }, [pings, silent]);
 
   const lastFocus = useRef(focusId);
   useEffect(() => {
     if (focusId === null || focusId === lastFocus.current) return;
     lastFocus.current = focusId;
-    vibrate(120);
-  }, [focusId]);
+    if (!silent) vibrate(120);
+  }, [focusId, silent]);
 
-  useEffect(() => unlockAudioOnGesture(), []);
+  useEffect(() => (silent ? undefined : unlockAudioOnGesture()), [silent]);
 }
 
 /** The page around a stage that a hold listens on, as a test stands in for it. */

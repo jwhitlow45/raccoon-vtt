@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { TrapSound } from "#shared/model.ts";
 import { armAudioUnlock } from "../../lib/activation.ts";
+import { usePreview } from "../dm/previewContext.ts";
 import { playShape, TRAP_SOUND_SHAPES } from "../sound/engine/builtins.ts";
 
 /**
@@ -117,7 +118,7 @@ function playChime(kind: "yours" | "soft"): void {
 }
 
 /** Banner side effects: vibrate where the browser can, and chime when this device has sound on. */
-export function announceTurn(): void {
+function announceTurn(): void {
   if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
     try {
       navigator.vibrate([120, 80, 120]);
@@ -143,3 +144,10 @@ export function playTrapSound(sound: TrapSound, always = false): void {
   if (ctx.state !== "running") void ctx.resume().catch(() => {});
   playShape(ctx, TRAP_SOUND_SHAPES[sound], ctx.currentTime + 0.02, ctx.destination);
 }
+
+/** `announceTurn` for the page it is called on. A preview only shows: the device is the DM's, and the turn or the roll is the player's. */
+export function useAnnounceTurn(): () => void {
+  return usePreview() === null ? announceTurn : quiet;
+}
+
+const quiet = (): void => {};

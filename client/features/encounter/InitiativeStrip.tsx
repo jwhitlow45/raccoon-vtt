@@ -37,7 +37,7 @@ import { scopeSlot, useRoomScope, useScoped } from "../../state/scope.ts";
 import { useUiScale } from "../device/settings.ts";
 import { panelView, sheetOpen } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { announceTurn, unlockAudioOnTap } from "./alerts.ts";
+import { unlockAudioOnTap, useAnnounceTurn } from "./alerts.ts";
 import { AutoRollWatch } from "./autoState.ts";
 import { BAND_MAX_DISKS, bandFit, STRIP_FACES, STRIP_NAME_PX, STRIP_NAME_YOURS_PX, TURN_BAND_PX, useTopBars, type BandTimer, type TurnPlacement } from "./band.ts";
 import { checksAgain, checksKey, keepChecks, loadChecks } from "./checksKept.ts";
@@ -1748,6 +1748,7 @@ function useTurnNotice(enabled: boolean): boolean {
   const facts = useRowFacts();
   const loaded = useRoomView((s) => s.view !== null);
   const [kind, setKind] = useState<"yours" | null>(null);
+  const announceTurn = useAnnounceTurn();
   const prev = useRef<TurnMark | null>(null);
 
   const mark = useMemo(() => {
@@ -1769,7 +1770,7 @@ function useTurnNotice(enabled: boolean): boolean {
     }
     setKind(alert.kind);
     if (alert.loud) announceTurn();
-  }, [mark, loaded]);
+  }, [mark, loaded, announceTurn]);
 
   useEffect(() => {
     if (!kind) return;
@@ -1866,6 +1867,7 @@ function useTimeUp(): { text: string | null; key: string; dismiss(): void } {
   const key = `${round}:${activeEntryId ?? ""}`;
   const [shown, setShown] = useState<{ key: string; text: string } | null>(null);
   const handled = useRef<string | null>(null);
+  const announceTurn = useAnnounceTurn();
   const over = timer?.over ?? false;
   const left = timer?.left ?? null;
   useEffect(() => {
@@ -1876,7 +1878,7 @@ function useTimeUp(): { text: string | null; key: string; dismiss(): void } {
     announceTurn();
     const who = you.role === "player" ? "your turn" : `${entryName(facts.view, active, labelsOf(store.getState()))}'s turn`;
     setShown({ key, text: `Time is up for ${who}.` });
-  }, [active, answers, over, left, key, you.role, facts.view]);
+  }, [active, answers, over, left, key, you.role, facts.view, announceTurn]);
   return { text: shown && shown.key === key ? shown.text : null, key: `timeUp:${key}`, dismiss: () => setShown(null) };
 }
 

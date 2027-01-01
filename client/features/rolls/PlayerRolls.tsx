@@ -49,7 +49,7 @@ import { refusalWords } from "../dice/useReceipt.ts";
 import { useOpenPcStats } from "../pcstats/open.ts";
 import { editsPcStats } from "../tokens/access.ts";
 import { usePutBarAside } from "../tokens/hpDraft.ts";
-import { announceTurn } from "../encounter/alerts.ts";
+import { useAnnounceTurn } from "../encounter/alerts.ts";
 import { chromeZoom, screenHeight, smallUi, useLayoutSize } from "../device/layout.ts";
 import { uiScale, useUiScale } from "../device/settings.ts";
 import { useAskCardStands } from "./askCard.ts";
@@ -214,13 +214,14 @@ export function PlayerRolls() {
   // A request that arrives, or one the DM reopened, comes up again (cameUp), counted from the first look with the state loaded.
   // One that arrives under a sheet comes up folded with the card, and still chimes.
   const loaded = useRoomView((s) => s.view !== null);
+  const announceTurn = useAnnounceTurn();
   useEffect(() => {
     const { seen, unfold, chime } = lookAtRequests(before.current, needs, loaded);
     before.current = seen;
     if (unfold.length === 0) return;
     setFolded((f) => new Set([...f].filter((id) => !unfold.includes(id))));
     if (chime) announceTurn();
-  }, [needs, loaded]);
+  }, [needs, loaded, announceTurn]);
 
   const shown = shownRequest(requests, needs, folded, opened);
   useEffect(() => keepFocusFor(drafts.current, shown?.id), [shown?.id]);
