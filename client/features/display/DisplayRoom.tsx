@@ -659,7 +659,7 @@ function TopPills(props: { hidden: boolean; onFoot(px: number): void; children: 
   );
 }
 
-/** "Round 2" and "Goblin Warrior 1's turn" while the display's view holds a fight that has started. The name has the color of the ring around the creature on the map. */
+/** "Round 2" and "Goblin Warrior 1's turn" while the display's view holds a fight that has started. The name has the color of the ring that marks the turn on the map. */
 function TurnBanner(props: { size: number; stacked: boolean }) {
   const view = useRoomView((s) => s.view);
   const labels = useLabels();
