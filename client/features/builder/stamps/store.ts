@@ -1,6 +1,6 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { scopeSlot, useScoped } from "../../../state/scope.ts";
-import { browserClickWait, type ClickWait } from "./afterClick.ts";
+import { browserClickWait, type ClickWait } from "../../../lib/afterClick.ts";
 import type { ChosenArt, Point, StampPose } from "./rules.ts";
 
 /**
@@ -32,7 +32,7 @@ export type StampGesture = {
 
 /**
  * One Room page's Stamp mode (client/state/scope.ts). `openingPicker` calls
- * off a picker that a tap will open once its click has gone by (afterClick.ts).
+ * off a picker that a tap will open once its click has gone by (lib/afterClick.ts).
  */
 export const stampSlot = scopeSlot(
   () => ({

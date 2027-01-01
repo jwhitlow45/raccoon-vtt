@@ -7,8 +7,10 @@
  * picker's bottom sheet on a phone, is under the finger by then and takes
  * that click: a tile gets picked, or the dim behind the sheet closes it.
  * Opening once the click has gone by leaves nothing there for it to land
- * on. A mouse's click lands on the map, where the press was, so for a
- * mouse the wait costs only a moment.
+ * on. Those mouse events also take the focus off what a tap gave it to, and
+ * the click may open what a row would drop as it refits. A mouse's click
+ * lands on the map, where the press was, so for a mouse the wait costs only
+ * a moment.
  */
 
 export type ClickWait = {

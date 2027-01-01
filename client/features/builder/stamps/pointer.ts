@@ -2,7 +2,7 @@ import { LIMITS } from "#shared/limits.ts";
 import { distance, TAP_SLOP_PX } from "../../../lib/gestures.ts";
 import type { ToolContext, ToolPointer, ToolPointerHandlers } from "../../tools.ts";
 import { builderSlot } from "../store.ts";
-import { afterTapClick } from "./afterClick.ts";
+import { afterTapClick } from "../../../lib/afterClick.ts";
 import {
   handleAt,
   onScene,

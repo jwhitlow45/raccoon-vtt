@@ -1922,7 +1922,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       const spot = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
       await dm.touchscreen.tap(spot.x, spot.y);
       await dm.getByText("Type the label's text first.").first().waitFor();
-      // The focus comes after the tap's own click (client/features/builder/stamps/afterClick.ts).
+      // The focus comes after the tap's own click (client/lib/afterClick.ts).
       await waitFor(`the focus in the label's field, ${at}`, async () => ((await focused(dm)).name === "Label text" ? true : null), 3_000);
       await dm.keyboard.type("door");
       assert.equal(await dm.getByRole("toolbar", { name: "Map builder options" }).getByRole("textbox", { name: "Label text" }).first().inputValue(), "door");

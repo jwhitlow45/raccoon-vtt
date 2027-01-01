@@ -29,6 +29,7 @@ import { inPopoverBox, Popover, usePopover, type PopoverHandle } from "../../com
 import type { Rect } from "../../components/popoverPlace.ts";
 import { Swatches, type SwatchOption } from "../../components/Swatches.tsx";
 import { accessibleName, VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { afterTapClick } from "../../lib/afterClick.ts";
 import { ownClick } from "../../lib/ownClick.ts";
 import { passWords, pointerWords } from "../../lib/pointerWords.ts";
 import { theme } from "../../lib/theme.ts";
@@ -383,15 +384,7 @@ export function OptionsStrip(props: {
       setPressed(false);
     };
     window.addEventListener("pointercancel", end, how);
-    window.addEventListener(
-      "pointerup",
-      () => {
-        // A press that slid off its control clicks nothing.
-        const waits = setTimeout(end, CLICK_COMES_MS);
-        window.addEventListener("click", () => void (clearTimeout(waits), setTimeout(end)), how);
-      },
-      { ...how, once: true },
-    );
+    window.addEventListener("pointerup", () => afterTapClick(end, undefined, CLICK_COMES_MS), { ...how, once: true });
   };
 
   const opened = useCallback((id: string, open: boolean) => setAnchor((prev) => (open ? id : prev === id ? null : prev)), []);
@@ -483,7 +476,7 @@ export function OptionsStrip(props: {
   );
 }
 
-/** How long after a finger lifts its click may come. */
+/** How long the row waits for a lifted finger's click. A press that slid off its control makes none, so this is shorter than the helper's own wait. */
 const CLICK_COMES_MS = 350;
 
 function sameWidths(a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>): boolean {
