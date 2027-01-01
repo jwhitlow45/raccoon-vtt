@@ -10,10 +10,9 @@ import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { SETUP_SAVED } from "../../state/store.ts";
-import type { OpAnswer } from "../../state/types.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { companionsNow, sceneMade, type Left } from "../scenes/arrival.ts";
+import { sceneMade } from "../scenes/arrival.ts";
 import { newScenePick, newScenePreset, withPlayersSee } from "../scenes/create.ts";
 import { uploadErrorText, uploadMap } from "../scenes/upload.ts";
 import { startingLight } from "../vision/uvttLight.ts";
@@ -22,7 +21,8 @@ import { UvttWorker, type Progress } from "./client.ts";
 import type { ImportOptions } from "./convert.ts";
 import { addingText, dialogTitle, fileError, filesRefusal, floorNamesOf, moveRow, readingText, rowsOf, SCENE_NAME_CHARS, sceneNameOf, scenesFull, severalOutcomeText, tooManyFiles, uploadFailed, uploadingText, willBeText, type FloorRow } from "./floorsImport.ts";
 import { GRID_PROBLEM, type Device } from "./limits.ts";
-import { addAnswer, CHECK_MS, importOutcome, mustCount, NO_ANSWERS, sceneShown, storedContents, type Answers, type Contents } from "./rules.ts";
+import type { Answers } from "./rules.ts";
+import { imageFile, endImport, sendAsOne } from "./sending.ts";
 import { shapeNote, sizeText, summaryLight } from "./summary.ts";
 
 /**
@@ -116,43 +116,29 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
    * was sent, since a DM's view holds every floor of the scene it shows.
    */
   const finish = async (files: readonly FileFloor[], answers: Answers) => {
-    const id = files[0]!.scene.id;
-    const ids = files.map((f) => f.scene.id);
-    const name = files[0]!.scene.name;
-    const exists = () => store.getState().view?.scenes[id] !== undefined;
-    let opened = false;
-    let left: Left | null = null;
-    const open = () => {
-      if (opened) return;
-      opened = true;
-      // Read before the switch, which takes the old scene's tokens away.
-      left = companionsNow(scope);
-      actions.switchScene(id, "floor");
-    };
-    let contents: Contents | null = null;
-    if (mustCount(answers, exists()) && mounted.current) {
-      setStep({ k: "checking" });
-      open();
-      const view = (await sceneShown(store, id, CHECK_MS)) ? store.getState().view : null;
-      contents = view ? sum(ids.map((floor) => storedContents(view, floor))) : null;
-    }
-    const outcome = importOutcome(answers, { exists: exists(), contents }, sum(files.map((f) => ({ edges: f.plan.edges.length, walls: f.plan.walls.length, lights: f.plan.lights.length }))));
-    // A hidden dialog's DM may be anywhere by now, so the new scene does not pull them away.
-    if (outcome.k === "complete" && mounted.current) open();
-    // At the outcome and not at the switch, as one file's import records it (ImportDialog.tsx finish).
-    if (outcome.k === "complete" && opened) sceneMade(scope, id, left);
-    const { text, tone } = severalOutcomeText(outcome, name, files.length, opened);
-    if (mounted.current && outcome.k !== "complete") {
-      setStep({ k: "ended", error: text });
-      return;
-    }
-    // Done, or hidden: the toast says how it ended, beside the new scene as the dialog closes on it.
-    // The ops' own "Saved. To undo it, open Setup history in the Menu." toast would stand beside this one, which says it too.
-    if (outcome.k === "complete" && !outcome.checked) for (const t of store.getState().toasts) if (t.text === SETUP_SAVED) ui.dismissToast(t.id);
-    ui.notify(text, tone);
-    if (!mounted.current) return;
-    props.onMade?.();
-    props.onClose();
+    const { id, name } = files[0]!.scene;
+    const sent = files.map(({ scene, plan }) => ({ id: scene.id, plan }));
+    await endImport({ store, actions, scope }, sent, answers, {
+      // A hidden dialog's DM may be anywhere by now, so the new scene does not pull them away.
+      mayOpen: () => mounted.current,
+      onChecking: () => setStep({ k: "checking" }),
+      onEnded({ outcome, opened, left }) {
+        // At the outcome and not at the switch, as one file's import records it (ImportDialog.tsx finish).
+        if (outcome.k === "complete" && opened) sceneMade(scope, id, left);
+        const { text, tone } = severalOutcomeText(outcome, name, files.length, opened);
+        if (mounted.current && outcome.k !== "complete") {
+          setStep({ k: "ended", error: text });
+          return;
+        }
+        // Done, or hidden: the toast says how it ended, beside the new scene as the dialog closes on it.
+        // The ops' own "Saved. To undo it, open Setup history in the Menu." toast would stand beside this one, which says it too.
+        if (outcome.k === "complete" && !outcome.checked) for (const t of store.getState().toasts) if (t.text === SETUP_SAVED) ui.dismissToast(t.id);
+        ui.notify(text, tone);
+        if (!mounted.current) return;
+        props.onMade?.();
+        props.onClose();
+      },
+    });
   };
 
   const make = async () => {
@@ -185,10 +171,9 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
         }
         const plan = read.plan;
         setStep({ k: "upload", at, bytes: image.blob.size, waiting: false });
-        const ext = image.blob.type === "image/png" ? "png" : image.blob.type === "image/jpeg" ? "jpg" : "webp";
         let asset: Awaited<ReturnType<typeof uploadMap>>;
         try {
-          asset = await uploadMap(roomId, new File([image.blob], `${shown[i]}.${ext}`, { type: image.blob.type }), {
+          asset = await uploadMap(roomId, imageFile(image.blob, shown[i]!), {
             signal: abort.signal,
             onWaiting: (waiting) => setStep((s) => (s.k === "upload" ? { ...s, waiting } : s)),
           });
@@ -207,21 +192,9 @@ export function FloorsImportDialog(props: { files: readonly File[]; device: Devi
       if (late) throw new Error(late);
       const { ops, floorAt } = severalFilesOps(files, actions.newId);
       const floorName = (op: number) => shown[floorAt[Math.max(0, op)] ?? 0]!;
-      // One undo group, so one Undo setup takes the whole scene back, every floor with it.
-      const group = actions.newId();
-      let answers = NO_ANSWERS;
-      let answered = 0;
       setStep({ k: "walls", answered: 0, total: ops.length, floor: floorName(0) });
-      await new Promise<void>((resolve) => {
-        const settle = (answer: OpAnswer) => {
-          answers = addAnswer(answers, answer);
-          answered++;
-          if (mounted.current) setStep({ k: "walls", answered, total: ops.length, floor: floorName(Math.min(answered, ops.length - 1)) });
-          if (answered === ops.length) resolve();
-        };
-        for (const op of ops) {
-          if (actions.dispatch(op, { group, groupScope: "setup", onAnswer: settle }) === null) settle("refused");
-        }
+      const answers = await sendAsOne(actions, ops, (answered) => {
+        if (mounted.current) setStep({ k: "walls", answered, total: ops.length, floor: floorName(Math.min(answered, ops.length - 1)) });
       });
       await finish(files, answers);
     } catch (err) {
@@ -328,10 +301,6 @@ function Steps(props: { step: Step; name: string; of: number }) {
   }
   if (step.k === "checking") return <Loading delay={0} text="Checking the new scene…" detail="The connection dropped while the walls were sent." />;
   return null;
-}
-
-function sum(all: readonly Contents[]): Contents {
-  return all.reduce((a, c) => ({ edges: a.edges + c.edges, walls: a.walls + c.walls, lights: a.lights + c.lights }), { edges: 0, walls: 0, lights: 0 });
 }
 
 function messageOf(err: unknown): string {

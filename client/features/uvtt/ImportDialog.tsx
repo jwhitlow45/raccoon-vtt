@@ -9,11 +9,10 @@ import { Help, Note } from "../../components/Panel.tsx";
 import { ApiError } from "../../lib/api.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
-import type { OpAnswer } from "../../state/types.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { addPhase } from "../phases/rules.ts";
-import { companionsNow, sceneMade, type Left } from "../scenes/arrival.ts";
+import { sceneMade } from "../scenes/arrival.ts";
 import { newSceneIntent, newScenePreset, pickNow, withPlayersSee } from "../scenes/create.ts";
 import { floorAddRefusal, floorCreateOf, floorNameOf } from "../scenes/floorSource.ts";
 import { uploadErrorText, uploadMap } from "../scenes/upload.ts";
@@ -23,26 +22,18 @@ import type { ImportOptions, ImportPlan } from "./convert.ts";
 import { count, EXTENSIONS, GRID_PROBLEM, type Device } from "./limits.ts";
 import type { ReadInfo } from "./messages.ts";
 import {
-  addAnswer,
-  CHECK_MS,
   earlyShapeProblem,
   floorOutcomeText,
   importName,
-  importOutcome,
   importSight,
   movedOn,
-  mustCount,
-  NO_ANSWERS,
   outcomeText,
   perPlayerNote,
-  sceneShown,
-  sentContents,
-  storedContents,
   workerKind,
   type Answers,
-  type Contents,
   type ImportTarget,
 } from "./rules.ts";
+import { imageFile, endImport, sendAsOne } from "./sending.ts";
 import { foundLine, imageNote, notes, shapeNote, sizeText, summaryLight } from "./summary.ts";
 import type { LightLevel, Scene } from "#shared/model.ts";
 import { NewScenePlayersSee, type PlayersSeeValue } from "../vision/PlayersSee.tsx";
@@ -231,9 +222,7 @@ export function ImportDialog(props: {
     setStep({ k: "image" });
     const image = await worker.image();
     setStep({ k: "upload", bytes: image.blob.size, waiting: false });
-    const ext = image.blob.type === "image/png" ? "png" : image.blob.type === "image/jpeg" ? "jpg" : "webp";
-    const upload = new File([image.blob], `${name.trim() || "map"}.${ext}`, { type: image.blob.type });
-    return uploadMap(roomId, upload, { signal, onWaiting: (waiting) => setStep((s) => (s.k === "upload" ? { ...s, waiting } : s)) });
+    return uploadMap(roomId, imageFile(image.blob, name.trim() || "map"), { signal, onWaiting: (waiting) => setStep((s) => (s.k === "upload" ? { ...s, waiting } : s)) });
   };
 
   const run = async (work: (signal: AbortSignal) => Promise<void>) => {
@@ -255,50 +244,35 @@ export function ImportDialog(props: {
   };
 
   /**
-   * How the import ended, said whether the dialog is open or hidden. A lost
-   * answer can hide a refusal, so when some are lost the new scene is
-   * counted against what was sent. A DM device holds only the contents of
-   * the scene it shows (design 7.3), so the scene opens first. A DM who hid
-   * the dialog and went to another scene has moved on: the new scene does
-   * not pull them away, and a toast says how it ended.
+   * How the import ended, said whether the dialog is open or hidden. A DM
+   * who hid the dialog and went to another scene has moved on: the new scene
+   * does not pull them away, and a toast says how it ended.
    */
   const finish = async (scene: SceneInput, plan: ImportPlan, answers: Answers, startScene: string | null, floor: { name: string; scene: string } | null) => {
     const id = scene.id;
-    const exists = () => store.getState().view?.scenes[id] !== undefined;
-    const mayOpen = () => mounted.current || !movedOn(startScene, store.getState(), id);
-    let opened = false;
-    let left: Left | null = null;
-    const open = () => {
-      if (opened) return;
-      opened = true;
-      // Read before the switch, which takes the old scene's tokens away.
-      left = companionsNow(scope);
-      actions.switchScene(id, "floor");
-    };
-    let contents: Contents | null = null;
-    if (mustCount(answers, exists()) && mayOpen()) {
-      if (mounted.current) setStep({ k: "checking" });
-      open();
-      const view = (await sceneShown(store, id, CHECK_MS)) ? store.getState().view : null;
-      contents = view ? storedContents(view, id) : null;
-    }
-    const outcome = importOutcome(answers, { exists: exists(), contents }, sentContents(plan));
-    if (outcome.k === "complete" && mayOpen()) open();
-    // Recorded at the outcome and not at the switch, so a scene opened only to be counted raises no notice while its import may still have failed (D-261222-381 r1). A floor is no new scene.
-    if (outcome.k === "complete" && opened && floor === null) sceneMade(scope, id, left);
-    const { text, tone } = floor ? floorOutcomeText(outcome, store.getState().view?.scenes[id]?.floor?.name ?? floor.name, floor.scene, opened) : outcomeText(outcome, scene.name, opened);
-    if (!mounted.current) {
-      ui.notify(text, tone);
-      return;
-    }
-    if (outcome.k !== "complete") {
-      setStep({ k: "failed", back: false, error: text });
-      return;
-    }
-    if (outcome.checked) ui.notify(text, tone);
-    if (floor) props.onFloor?.(id);
-    else props.onMade?.();
-    props.onClose();
+    await endImport({ store, actions, scope }, [{ id, plan }], answers, {
+      mayOpen: () => mounted.current || !movedOn(startScene, store.getState(), id),
+      onChecking() {
+        if (mounted.current) setStep({ k: "checking" });
+      },
+      onEnded({ outcome, opened, left }) {
+        // Recorded at the outcome and not at the switch, so a scene opened only to be counted raises no notice while its import may still have failed (D-261222-381 r1). A floor is no new scene.
+        if (outcome.k === "complete" && opened && floor === null) sceneMade(scope, id, left);
+        const { text, tone } = floor ? floorOutcomeText(outcome, store.getState().view?.scenes[id]?.floor?.name ?? floor.name, floor.scene, opened) : outcomeText(outcome, scene.name, opened);
+        if (!mounted.current) {
+          ui.notify(text, tone);
+          return;
+        }
+        if (outcome.k !== "complete") {
+          setStep({ k: "failed", back: false, error: text });
+          return;
+        }
+        if (outcome.checked) ui.notify(text, tone);
+        if (floor) props.onFloor?.(id);
+        else props.onMade?.();
+        props.onClose();
+      },
+    });
   };
 
   /** Why the floor cannot be added now, on the latest view, or null: a scene or a phase is never refused here. */
@@ -330,23 +304,11 @@ export function ImportDialog(props: {
       if (floorTarget) ops[0] = floorCreateOf(scene, floorTarget, name, importSight(picked.seen, lightTouched));
       const sentName = floorNameOf(name);
       const floor = floorTarget ? { name: sentName === "" ? NEW_FLOOR : sentName, scene: store.getState().view?.scenes[floorTarget.beside]?.name ?? beside?.name ?? "" } : null;
-      // One undo group, so one undo takes the whole scene back (design 7.7).
-      const group = actions.newId();
       // The dialog covers the room, so the DM can go to another scene only once it is hidden.
       const startScene = store.getState().sceneId;
-      let answers = NO_ANSWERS;
-      let answered = 0;
       setStep({ k: "walls", answered: 0, total: ops.length });
-      await new Promise<void>((resolve) => {
-        const settle = (answer: OpAnswer) => {
-          answers = addAnswer(answers, answer);
-          answered++;
-          if (mounted.current) setStep({ k: "walls", answered, total: ops.length });
-          if (answered === ops.length) resolve();
-        };
-        for (const op of ops) {
-          if (actions.dispatch(op, { group, groupScope: "setup", onAnswer: settle }) === null) settle("refused");
-        }
+      const answers = await sendAsOne(actions, ops, (answered) => {
+        if (mounted.current) setStep({ k: "walls", answered, total: ops.length });
       });
       await finish(scene, plan, answers, startScene, floor);
     });
