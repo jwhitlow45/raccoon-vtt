@@ -1,5 +1,6 @@
 import { createStore } from "zustand/vanilla";
 import type { MemberId, RoomState, Scene } from "#shared/model.ts";
+import { sightHolders } from "#shared/project.ts";
 import { ownEntry } from "#shared/records.ts";
 import { sameScene } from "#shared/rules/floors.ts";
 import { partyMember } from "#shared/rules/vision.ts";
@@ -27,9 +28,12 @@ export function blackForPlayers(s: DmRoom): string | null {
   const taken = s.confirmed as Pick<RoomState, "meta"> | null | undefined;
   const start = taken?.meta.playerSceneId ?? null;
   if (!view || !taken || sceneId === null || start === null || !sameScene(view, start, sceneId) || view.meta.view?.blackout === true) return null;
+  const here = s.online.filter((id) => ownEntry(view.members, id)?.kind === "player");
+  if (here.length === 0) return null;
+  // With sight for each player, what somebody who left explored is on nobody's screen while no player here has a map of their own.
+  const holders = sightHolders(view, sceneId);
   const scene = ownEntry(view.scenes, sceneId);
-  if (!scene || !mapIsBlack(view, scene)) return null;
-  if (!s.online.some((id) => ownEntry(view.members, id)?.kind === "player")) return null;
+  if (!scene || !mapIsBlack(view, scene, !here.some((id) => holders.includes(id)))) return null;
   const party = partyFloors(view, sceneId);
   return (party.size === 0 ? sceneId === start : party.has(sceneId)) ? sceneId : null;
 }

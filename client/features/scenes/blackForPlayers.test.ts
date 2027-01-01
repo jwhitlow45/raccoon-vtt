@@ -43,7 +43,7 @@ describe("a map black for every player", () => {
     const own = (change: (s: RoomState) => void = () => undefined) =>
       table((s) => {
         s.scenes.s1!.vision = { on: true, light: "dark", perPlayer: true };
-        s.holders = { s1: { sceneId: "s1", rev: 0, ids: ["p1", "p2"] } } as never;
+        s.holders = { s1: { sceneId: "s1", rev: 0, entries: ["p1", "p2"].map((memberId) => ({ memberId, on: true })) } };
         s.characters.bree = character("bree", { name: "Bree", ownerIds: ["p2"] });
         s.tokens.bre = token("bre", { name: "Bree", kind: "pc", x: 12, actor: { ref: "bree" } });
         change(s);
@@ -52,6 +52,25 @@ describe("a map black for every player", () => {
     assert.equal(black(own((s) => (s.tokens.bre = { ...s.tokens.bre!, light: { bright: 20, dim: 20 } }))), null, "Bree's torch");
     const view = dmView(own());
     assert.equal(mapIsBlack(Object.assign({}, view, { exploredAny: { "s1:0,0": revealed("s1") } }), view.scenes.s1!), false, "ground Bree alone explored");
+  });
+
+  test("on such a scene what a player who left explored or sees does not count while nobody here sees for themselves", () => {
+    const left = (change: (s: RoomState) => void = () => undefined) =>
+      table((s) => {
+        s.scenes.s1!.vision = { on: true, light: "dark", perPlayer: true };
+        s.holders = { s1: { sceneId: "s1", rev: 0, entries: [{ memberId: "p1", on: true }] } };
+        s.exploredBy = { "s1:p1:0,0": { ...revealed("s1"), memberId: "p1" } };
+        lit(s);
+        change(s);
+      });
+    const newcomer = { online: ["dm1", "p2"] };
+    assert.equal(black(left(), newcomer), "s1", "only Thistle's player has a map, and is away");
+    assert.equal(black(left()), null, "back again");
+    assert.equal(black(left(), { online: ["p1", "p2"] }), null, "both here, and one sees");
+    assert.equal(black(left((s) => (s.holders.s1!.entries = [{ memberId: "p1", on: false }])), { online: ["p1"] }), "s1", "one the DM took their own sight from");
+    assert.equal(black(left((s) => (s.exploredTiles = { "s1:0,0": revealed("s1") })), newcomer), null, "ground all of them share");
+    assert.equal(black(left((s) => (s.tokens.thi = { ...s.tokens.thi!, partyVision: true })), newcomer), null, "a creature that shares its sight with all");
+    assert.equal(black(left((s) => delete s.scenes.s1!.vision!.perPlayer), newcomer), null, "one sight for the whole party");
   });
 
   test("silent with nobody connected, in a blackout, and away from the players' scene", () => {

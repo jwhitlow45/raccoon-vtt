@@ -406,8 +406,8 @@ export function perPlayerScene(scene: Pick<Scene, "vision"> | undefined): boolea
 /**
  * The sight holders of a per-player scene (docs/design/design-v1-per-player-vision.md
  * 6.1): the players whose entry on its list is on, in the list's order. A
- * member who is no player holds no sight. A projected state holds no list,
- * so on a device this is always empty.
+ * member who is no player holds no sight. Of the projected states only a
+ * DM's holds the list, so on any other device this is always empty.
  */
 export function sightHolders(state: RoomState, sceneId: string): string[] {
   const entries = ownEntry(state.holders, sceneId)?.entries ?? [];

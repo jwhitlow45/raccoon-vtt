@@ -1,5 +1,6 @@
 import { sightOf, viewMapsOf } from "#shared/keys.ts";
 import { FOG_SUBCELLS, type FogTile, type RoomState, type Scene } from "#shared/model.ts";
+import { perPlayerScene } from "#shared/project.ts";
 import { decodeTile, getBit, TILE_SUB } from "#shared/rules/fog.ts";
 import { parseSenses, seenFogBits, type Senses } from "#shared/rules/vision.ts";
 import { visionOn } from "./sightMode.ts";
@@ -43,11 +44,18 @@ function anySpot<T>(tiles: Readonly<Record<string, T | undefined>> | undefined, 
 
 const fogBits = (tile: FogTile) => decodeTile(tile.bits);
 
-/** Whether nothing of the scene's map shows in this copy: it has fog, no spot is revealed or explored, and with party vision nobody sees one now. */
-export function mapIsBlack(view: RoomState, scene: Pick<Scene, "id" | "fogEnabled" | "vision" | "bounds">): boolean {
+/**
+ * Whether nothing of the scene's map shows in this copy: it has fog, no spot
+ * is revealed or explored, and with party vision nobody sees one now.
+ * `sharedOnly` leaves out, on a scene with sight for each player, what one
+ * of them alone explored or sees, which a DM's copy holds beside the rest.
+ */
+export function mapIsBlack(view: RoomState, scene: Pick<Scene, "id" | "fogEnabled" | "vision" | "bounds">, sharedOnly = false): boolean {
   if (!scene.fogEnabled) return false;
-  if ([view.fogTiles, view.exploredTiles, viewMapsOf(view).exploredAny].some((tiles) => anySpot(tiles, scene, fogBits))) return false;
-  return !(visionOn(scene) && anySpot(sightOf(view), scene, seenFogBits));
+  const { exploredAny, sightAll } = viewMapsOf(view);
+  const apart = sharedOnly && perPlayerScene(scene);
+  if ([view.fogTiles, view.exploredTiles, apart ? undefined : exploredAny].some((tiles) => anySpot(tiles, scene, fogBits))) return false;
+  return !(visionOn(scene) && anySpot(apart ? sightAll : sightOf(view), scene, seenFogBits));
 }
 
 /** Whether a creature sees nothing on a scene that is Dark for want of a light: it carries none and has no sense that does without. */
