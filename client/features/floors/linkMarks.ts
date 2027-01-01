@@ -1,8 +1,8 @@
 import type { FloorLink, RoomState, Token } from "#shared/model.ts";
 import { ownEntry } from "#shared/records.ts";
-import { linkDir, rectKeys, rectsOverlap, type LinkEnd } from "#shared/rules/floorLinks.ts";
+import { linkDir, rectsOverlap, type LinkEnd } from "#shared/rules/floorLinks.ts";
 import { footprintRect, occupiedHexes, type PlacedToken } from "#shared/rules/footprint.ts";
-import { isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
+import { isHex, rectKeys, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { hexKey } from "#shared/rules/hex.ts";
 import { rectHexes } from "#shared/rules/traps.ts";
 import type { PillSpec } from "../../canvas/boardView.ts";

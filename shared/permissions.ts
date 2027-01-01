@@ -54,6 +54,7 @@ import { creatureKey, rowCharacter, turnMovedOn } from "./rules/initiative.ts";
 import { coveredToken } from "./players.ts";
 import { turnUnderWay } from "./rules/path.ts";
 import { entryMatchesAnchor } from "./rules/durations.ts";
+import { doorSides } from "./rules/traps.ts";
 import { EXHAUSTION_MAX_LEVEL, levelFits } from "./srd/conditions.ts";
 import { ownEntry } from "./records.ts";
 import { lengthAs } from "./sound.ts";
@@ -3506,12 +3507,9 @@ function doorIn(chunk: BuildChunk, ref: DoorRef): Extract<BuildChunk["edges"][st
 
 /**
  * The cells beside a door and its midpoint. An edge's two cells share it.
- * A free door's are the cells just off its midpoint on each side, a step
- * of at most 1/256 cell along its normal: a midpoint of lattice ends is a
- * multiple of 1/128, so the step crosses a grid line only when the
- * midpoint lies on one, and then each side is its own cell. On a hex
- * scene the points themselves come back, each standing for the hex that
- * holds it (docs/design/design-v1-hex-grids.md section 6, H2): a hex's side is
+ * A free door's are the cells just off its midpoint on each side
+ * (rules/traps.ts doorSides). On a hex scene the points themselves come
+ * back, each standing for the hex that holds it (docs/design/design-v1-hex-grids.md section 6, H2): a hex's side is
  * no grid line, so the step finds the hexes on each side of a door drawn
  * along one, and a door through a hex reads that hex from both sides.
  */
@@ -3524,16 +3522,10 @@ function doorPlace(ref: DoorRef, chunk: BuildChunk, g: Grid): { cells: Point[]; 
   }
   const wall = chunk.walls!.find((w) => w.id === ref.id)!;
   const [mx, my] = wallMidpoint(wall);
-  const nx = -(wall.b[1] - wall.a[1]);
-  const ny = wall.b[0] - wall.a[0];
-  const scale = Math.max(Math.abs(nx), Math.abs(ny)) * 256;
-  const side = (sign: number): Point => ({ x: mx + (sign * nx) / scale, y: my + (sign * ny) / scale });
-  if (isHex(g)) return { cells: [side(1), side(-1)], mid: { x: mx, y: my } };
-  const cell = (sign: number): Point => {
-    const p = side(sign);
-    return { x: Math.floor(p.x), y: Math.floor(p.y) };
-  };
-  return { cells: [cell(1), cell(-1)], mid: { x: mx, y: my } };
+  const mid = { x: mx, y: my };
+  const sides = doorSides(wall);
+  if (isHex(g)) return { cells: sides, mid };
+  return { cells: sides.map((p) => ({ x: Math.floor(p.x), y: Math.floor(p.y) })), mid };
 }
 
 /**

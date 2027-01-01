@@ -1,8 +1,8 @@
 import type { BuildChunk, CellRect, RoomState, Scene, SceneId, Token } from "#shared/model.ts";
 import { ownEntry } from "#shared/records.ts";
-import { rectKeys, rectsOverlap } from "#shared/rules/floorLinks.ts";
+import { rectsOverlap } from "#shared/rules/floorLinks.ts";
 import { footprintRect, occupiedHexes } from "#shared/rules/footprint.ts";
-import { isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
+import { isHex, rectKeys, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { hexKey } from "#shared/rules/hex.ts";
 import { rectHexes } from "#shared/rules/traps.ts";
 import { createStore } from "zustand/vanilla";

@@ -1,4 +1,4 @@
-import { CHUNK_CELLS, FOG_SUBCELLS, MIN_HEIGHT_FT, type BuildChunk, type CellRect, type RoomState, type Token, type Trap, type TrapDoorRef, type TrapHow, type TrapRig, type TrapZone, type Viewer } from "../model.ts";
+import { CHUNK_CELLS, FOG_SUBCELLS, MIN_HEIGHT_FT, type BuildChunk, type CellRect, type FreeWall, type RoomState, type Token, type Trap, type TrapDoorRef, type TrapHow, type TrapRig, type TrapZone, type Viewer } from "../model.ts";
 import { chunkKey, wallMidpoint } from "../keys.ts";
 import { partysToken, playersToken } from "../players.ts";
 import { gridOfScene, seenByNonOwners } from "../project.ts";
@@ -16,7 +16,7 @@ import { groundUnder, hexStandHexes, storedBuild, type HexWalls } from "./moveme
 import { compareAlong, fileOrder, onTrace, routeLattice, routeStands, routeWalk, walkAt, type FileAlong, type PublicGround, type RoutePiece, type RoutePoint, type RouteSpot, type StandGroup, type StandRule, type WalkSpot } from "./route.ts";
 import { APART, contact, orient } from "./segments.ts";
 import { sceneWalls } from "./walls.ts";
-import { isHex, sceneGrid, SQUARES, type Grid } from "./grid.ts";
+import { isHex, rectKeys, sceneGrid, SQUARES, type Grid } from "./grid.ts";
 import { cornerAt, hexAt, hexCorners, hexInScene, hexKey, hexNeighbors, hexSubcells, sceneHexSpan, type Hex, type HexGrid } from "./hex.ts";
 import { ownEntry } from "../records.ts";
 import { playersSee } from "./floors.ts";
@@ -227,8 +227,9 @@ export function wireHexes(g: HexGrid, wire: { a: readonly [number, number]; b: r
  */
 function doorHexes(g: HexGrid, state: Pick<RoomState, "buildChunks">, sceneId: string, ref: TrapDoorRef): Hex[] {
   if ("edge" in ref) return [];
-  const beside = doorSides(state, sceneId, ref);
-  if (!beside) return [];
+  const wall = freeDoor(state, sceneId, ref);
+  if (!wall) return [];
+  const beside = doorSides(wall);
   const a = hexAt(g, beside[0]);
   const b = hexAt(g, beside[1]);
   return a.col === b.col && a.row === b.row ? [a] : [a, b];
@@ -289,17 +290,26 @@ export function doorCells(state: Pick<RoomState, "buildChunks">, sceneId: string
     const y = Number(ys);
     return side === "n" ? [{ x, y }, { x, y: y - 1 }] : [{ x, y }, { x: x - 1, y }];
   }
-  const beside = doorSides(state, sceneId, ref);
-  if (!beside) return [];
+  const wall = freeDoor(state, sceneId, ref);
+  if (!wall) return [];
+  const beside = doorSides(wall);
   const a = { x: Math.floor(beside[0].x), y: Math.floor(beside[0].y) };
   const b = { x: Math.floor(beside[1].x), y: Math.floor(beside[1].y) };
   return a.x === b.x && a.y === b.y ? [a] : [a, b];
 }
 
-/** The two points a 256th of a cell off a free door's middle, one on each side of it, or null for a door that is gone. */
-function doorSides(state: Pick<RoomState, "buildChunks">, sceneId: string, ref: { cx: number; cy: number; id: string }): [{ x: number; y: number }, { x: number; y: number }] | null {
-  const wall = ownEntry(state.buildChunks, chunkKey(sceneId, ref.cx, ref.cy))?.walls?.find((w) => w.id === ref.id);
-  if (!wall) return null;
+/** The wall a free door stands in, or undefined for a door that is gone. */
+function freeDoor(state: Pick<RoomState, "buildChunks">, sceneId: string, ref: { cx: number; cy: number; id: string }): FreeWall | undefined {
+  return ownEntry(state.buildChunks, chunkKey(sceneId, ref.cx, ref.cy))?.walls?.find((w) => w.id === ref.id);
+}
+
+/**
+ * The two points just off a free door's middle, one on each side of it, at
+ * most 1/256 cell along its normal: a middle of lattice ends is a multiple
+ * of 1/128, so the step crosses a grid line only when the middle lies on
+ * one, and then each side is its own cell.
+ */
+export function doorSides(wall: Pick<FreeWall, "a" | "b">): [{ x: number; y: number }, { x: number; y: number }] {
   const [mx, my] = wallMidpoint(wall);
   const nx = -(wall.b[1] - wall.a[1]);
   const ny = wall.b[0] - wall.a[0];
@@ -1741,17 +1751,22 @@ function opening(trap: Trap, before: RoomState, opens?: (trap: Trap) => boolean)
   if ((!pit && !below) || !("cells" in trap.zone) || (pit && pitOpen(before.buildChunks, trap.sceneId, trap.zone.cells, pit))) return null;
   // The action's own test of whether the pit opens (reducer/traps.ts pitOpens): one the caps keep shut moves no walker over it.
   if (opens && !opens(trap)) return null;
-  const squares = new Set<string>();
-  for (const r of trap.zone.cells) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) squares.add(`${x},${y}`);
-  const g = gridOfScene(before, trap.sceneId);
+  const on = whollyOn(gridOfScene(before, trap.sceneId), trap.zone.cells);
   return (spot, walk) => {
     const { squeeze: _squeeze, ...token } = walk.token;
     // Where it would stand there: a creature in single file stands on its snapped spot (route.ts StandRule.snaps).
     const where = spot.snapped ?? spot;
-    const at: PlacedToken = { ...token, x: where.x, y: where.y, ...(spot.squeezed ? { squeeze: true } : {}) };
-    if (isHex(g)) return occupiedHexes(g, at).every((h) => squares.has(hexKey(h)));
-    const r = footprintRect(SQUARES, at);
-    for (let y = Math.floor(r.y + 1e-9); y < Math.ceil(r.y + r.h - 1e-9); y++) for (let x = Math.floor(r.x + 1e-9); x < Math.ceil(r.x + r.w - 1e-9); x++) if (!squares.has(`${x},${y}`)) return false;
+    return on({ ...token, x: where.x, y: where.y, ...(spot.squeezed ? { squeeze: true } : {}) });
+  };
+}
+
+/** Whether every square or hex a creature's footprint covers, squeezed where it squeezes, is one of a zone's cells (docs/design/design-v1-floors.md phase 4, 4.6). */
+export function whollyOn(g: Grid, zone: readonly CellRect[]): (token: PlacedToken) => boolean {
+  const cells = new Set(zone.flatMap(rectKeys));
+  return (token) => {
+    if (isHex(g)) return occupiedHexes(g, token).every((h) => cells.has(hexKey(h)));
+    const r = footprintRect(g, token);
+    for (let y = Math.floor(r.y + 1e-9); y < Math.ceil(r.y + r.h - 1e-9); y++) for (let x = Math.floor(r.x + 1e-9); x < Math.ceil(r.x + r.w - 1e-9); x++) if (!cells.has(`${x},${y}`)) return false;
     return true;
   };
 }

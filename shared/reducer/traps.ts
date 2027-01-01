@@ -4,9 +4,9 @@ import { type LogEntry, type LogEvent, type RoomState, type Scene, type Token, t
 import { seenByNonOwners, stableStringify } from "../project.ts";
 import type { ActorTarget, OpOf } from "../protocol.ts";
 import { fallsOnce, trapSettlesNamed } from "../migrate.ts";
-import { cellWord, isHex, sceneGrid, shapeOfGrid, type Grid } from "../rules/grid.ts";
+import { cellWord, isHex, sceneGrid, shapeOfGrid } from "../rules/grid.ts";
 import { hexInScene, sceneHexSpan, type HexGrid } from "../rules/hex.ts";
-import { doorExists, isPlainId, pitFloorOf, pitOpen } from "../rules/traps.ts";
+import { doorExists, isPlainId, pitFloorOf, pitOpen, whollyOn } from "../rules/traps.ts";
 import { splitCheck } from "../rules/walls.ts";
 import { sightPiecesCheck } from "../visionLimits.ts";
 import { buildHeight, heightsPainted } from "./heights.ts";
@@ -19,7 +19,6 @@ import { fallDrop, floorBelow, linkHeight } from "../rules/floorLinks.ts";
 import { isCreature } from "../rules/attach.ts";
 import { footprintGround } from "../rules/heights.ts";
 import { footprintRect, isSqueezed, occupiedHexes } from "../rules/footprint.ts";
-import { hexKey } from "../rules/hex.ts";
 import { PIT_OR_BELOW } from "../protocol.ts";
 
 /**
@@ -474,27 +473,17 @@ export function belowOpens(state: RoomState, trap: Trap): boolean {
  */
 export function dropVictims(tx: Tx, trap: Trap): Token[] {
   if (!("cells" in trap.zone)) return [];
-  const squares = new Set<string>();
-  for (const r of trap.zone.cells) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) squares.add(`${x},${y}`);
   const scene = ownEntry(tx.state.scenes, trap.sceneId);
   if (!scene) return [];
-  const g = sceneGrid(scene);
+  const on = whollyOn(sceneGrid(scene), trap.zone.cells);
   const before = openingsOf(tx)?.before ?? tx.state;
   const out: Token[] = [];
   for (const token of Object.values(tx.state.tokens).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
     if (token.sceneId !== trap.sceneId || !isCreature(token) || token.elevation !== footprintGround(tx.state.buildChunks, token)) continue;
-    if (!whollyOn(g, token, squares) || heldUp(tx, before, token)) continue;
+    if (!on(token) || heldUp(tx, before, token)) continue;
     out.push(token);
   }
   return out;
-}
-
-/** Whether every square or hex a creature's footprint covers, squeezed where it squeezes, is one of these keys (4.6). */
-function whollyOn(g: Grid, token: Token, squares: ReadonlySet<string>): boolean {
-  if (isHex(g)) return occupiedHexes(g, token).every((h) => squares.has(hexKey(h)));
-  const r = footprintRect(g, token);
-  for (let y = Math.floor(r.y + 1e-9); y < Math.ceil(r.y + r.h - 1e-9); y++) for (let x = Math.floor(r.x + 1e-9); x < Math.ceil(r.x + r.w - 1e-9); x++) if (!squares.has(`${x},${y}`)) return false;
-  return true;
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { BuildChunk, FogDraft, GridShape, RoomState, Scene, Token, Trap } from "../model.ts";
+import type { BuildChunk, CellRect, FogDraft, GridShape, RoomState, Scene, Token, Trap } from "../model.ts";
 import { hexInScene, hexKey, parseHexKey, sceneHexSpan, type HexGrid } from "./hex.ts";
 import { ownEntry } from "../records.ts";
 
@@ -67,6 +67,13 @@ export function cellIndexMost(side: number): number {
   const bounds = { w: side, h: side };
   const spans = (["rows", "columns"] as const).flatMap((orient) => Object.values(sceneHexSpan({ shape: "hex", orient }, bounds)));
   return Math.max(side, ...spans) - 1;
+}
+
+/** The cell keys a rectangle covers, row by row: x, y on squares, column and row on hexes, as traps and stairs keep their squares. */
+export function rectKeys(rect: CellRect): string[] {
+  const out: string[] = [];
+  for (let y = rect.y; y < rect.y + rect.h; y++) for (let x = rect.x; x < rect.x + rect.w; x++) out.push(`${x},${y}`);
+  return out;
 }
 
 /**

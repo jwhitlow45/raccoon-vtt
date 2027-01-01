@@ -37,7 +37,7 @@ import { HISTORY_BYTES, LIMITS, serializedBytes } from "../limits.ts";
 import { holderOf } from "../rules/attach.ts";
 import { activeRowShownTo, inSightOfNonOwners, rowSeenByNonOwners, rowSeenMark, seenByNonOwners, seenMark, stableStringify } from "../project.ts";
 import { effectEvent } from "../rules/hp.ts";
-import { actorOfEntry, groupKeyFor, nextTurn, placeEntry, renumber, rowCharacter, scoredValue, sortEntries, turnMovedOn } from "../rules/initiative.ts";
+import { activeAfterRemoval, actorOfEntry, groupKeyFor, nextTurn, placeEntry, renumber, rowCharacter, scoredValue, sortEntries, turnMovedOn } from "../rules/initiative.ts";
 import { gone, invalid, type Env, type ResolvedActor, type Tx } from "./tx.ts";
 import { restoreTurnUses, savedHolder, startTurnUses, withoutTurnScoped } from "./uses.ts";
 import { rollsInitiative } from "../players.ts";
@@ -384,18 +384,7 @@ export function removeEntries(tx: Tx, entryIds: string[]): void {
   const removing = new Set(entryIds);
   const sorted = sortEntries(encounter.entries);
   for (const id of removing) if (!sorted.some((e) => e.id === id)) throw gone("entry");
-  let activeEntryId = encounter.activeEntryId;
-  if (activeEntryId !== null && removing.has(activeEntryId)) {
-    const index = sorted.findIndex((e) => e.id === activeEntryId);
-    activeEntryId = null;
-    for (let step = 1; step <= sorted.length; step++) {
-      const candidate = sorted[(index + step) % sorted.length]!;
-      if (!removing.has(candidate.id)) {
-        activeEntryId = candidate.id;
-        break;
-      }
-    }
-  }
+  const activeEntryId = activeAfterRemoval(sorted, encounter.activeEntryId, removing);
   const left = { ...encounter, entries: sorted.filter((e) => !removing.has(e.id)) };
   const shows = activeEntryId !== null && activeEntryId !== encounter.activeEntryId && revealsAtFirstTurn(tx.env.opVersion);
   const kept = shows ? { ...left, entries: revealRow(tx, left.entries, activeEntryId!).entries } : left;

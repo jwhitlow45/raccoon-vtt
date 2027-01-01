@@ -2,7 +2,7 @@ import { keys } from "../keys.ts";
 import type { Actor, Effect, Encounter, EncounterSnapshot, InitEntry, RoomState, Token } from "../model.ts";
 import { meetsNumbers, takesBackTurnOnly } from "../migrate.ts";
 import { pausedAnchorForEntry } from "../rules/durations.ts";
-import { renumber, rowCharacter, sortEntries } from "../rules/initiative.ts";
+import { activeAfterRemoval, renumber, rowCharacter, sortEntries } from "../rules/initiative.ts";
 import { bindDurations, removeEntries } from "./encounter.ts";
 import { gone, invalid, type Tx } from "./tx.ts";
 import { linkOf, relinked } from "./uses.ts";
@@ -108,18 +108,7 @@ export function syncOwners(tx: Tx, characterIds: Iterable<string>): void {
  */
 function encounterWithout(encounter: Encounter, removing: ReadonlySet<string>): Encounter {
   const sorted = sortEntries(encounter.entries);
-  let activeEntryId = encounter.activeEntryId;
-  if (activeEntryId !== null && removing.has(activeEntryId)) {
-    const index = sorted.findIndex((e) => e.id === activeEntryId);
-    activeEntryId = null;
-    for (let step = 1; step <= sorted.length; step++) {
-      const candidate = sorted[(index + step) % sorted.length]!;
-      if (!removing.has(candidate.id)) {
-        activeEntryId = candidate.id;
-        break;
-      }
-    }
-  }
+  const activeEntryId = activeAfterRemoval(sorted, encounter.activeEntryId, removing);
   const entries = renumber(sorted.filter((e) => !removing.has(e.id)));
   if (activeEntryId === encounter.activeEntryId) return { ...encounter, entries };
   const { turnStart: _spot, ...rest } = encounter;

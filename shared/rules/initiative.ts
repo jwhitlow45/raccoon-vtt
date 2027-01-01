@@ -23,6 +23,17 @@ export function sortEntries(entries: InitEntry[]): InitEntry[] {
   return [...entries].sort(compareEntries);
 }
 
+/** The active row once `removing` leave the fight: as it is where it stays, else the first after it in the order, around the end, that stays, or null where none does. */
+export function activeAfterRemoval(sorted: readonly InitEntry[], active: EntryId | null, removing: ReadonlySet<EntryId>): EntryId | null {
+  if (active === null || !removing.has(active)) return active;
+  const index = sorted.findIndex((e) => e.id === active);
+  for (let step = 1; step <= sorted.length; step++) {
+    const candidate = sorted[(index + step) % sorted.length]!;
+    if (!removing.has(candidate.id)) return candidate.id;
+  }
+  return null;
+}
+
 /** What the default tie rule looks at: PCs before the rest, then higher initBonus, then name. Two that are equal stand in the order their totals came in. */
 export type TieKey = { isPc: boolean; initBonus: number; name: string };
 

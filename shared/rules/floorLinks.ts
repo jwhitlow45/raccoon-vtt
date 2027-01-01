@@ -7,7 +7,7 @@ import { ownEntry } from "../records.ts";
 import { isWritable } from "../writable.ts";
 import { floorLinkRules, floorsOf, sameScene } from "./floors.ts";
 import { canSqueeze, footprintRect, footprintSize, isSqueezed, occupiedHexes, squeezedSize, type PlacedToken } from "./footprint.ts";
-import { inScene, isHex, sceneGrid, type Grid } from "./grid.ts";
+import { inScene, isHex, rectKeys, sceneGrid, type Grid } from "./grid.ts";
 import { footprintGround, groundAt } from "./heights.ts";
 import { cornerAt, hexAt, hexCenter, hexCorners, hexKey, type Hex, type HexGrid } from "./hex.ts";
 import { crossesInterior, ownWalk, squeezeFits, walkEnd } from "./movement.ts";
@@ -266,13 +266,6 @@ export function isHole(state: Pick<RoomState, "scenes">, link: LinkEnd): boolean
 
 // ---------------------------------------------------------------------------
 // Squares
-
-/** The cell keys of an end's squares: x, y on squares, column and row on hexes, as a trap's zone keys them. */
-export function rectKeys(rect: CellRect): string[] {
-  const out: string[] = [];
-  for (let y = rect.y; y < rect.y + rect.h; y++) for (let x = rect.x; x < rect.x + rect.w; x++) out.push(`${x},${y}`);
-  return out;
-}
 
 /** Whether two rectangles of cells share a cell. */
 export function rectsOverlap(a: CellRect, b: CellRect): boolean {
