@@ -6,6 +6,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { scene } from "#shared/testutil.ts";
 import { api } from "../../lib/api.ts";
 import { Server, Window } from "../edits/testing.ts";
+import type { RunOutcome } from "../animmap/upload.ts";
 import type { SearchAnswer, SearchRequest } from "../grid/findGrid.ts";
 
 const { createElement } = await import("react");
@@ -14,6 +15,7 @@ const { RoomProvider, useRoomView } = await import("../../state/view.ts");
 const { RoomScopeProvider } = await import("../../state/scope.ts");
 const { SCENES_SECTIONS, scenesFoldsSlot } = await import("../../lib/folds.ts");
 const { newSceneSlot } = await import("./newSceneDraft.ts");
+const { mapUploadsSlot } = await import("./mapUploads.ts");
 const { NewScene } = await import("./NewScene.tsx");
 const { SceneSettings } = await import("./SceneSettings.tsx");
 
@@ -50,6 +52,8 @@ Object.assign(globalThis, {
   },
 });
 
+// The server's owner has animated maps on, which a page reads once.
+api.getConfig = async () => ({ animatedMaps: true }) as never;
 const real = { ...api };
 let leave = () => {};
 afterEach(() => {
@@ -71,8 +75,8 @@ const PHASES: Partial<Scene> = {
 };
 const SQUARES = (confidence: number): SearchAnswer => ({ t: "done", result: { found: true, cellPx: 50, originPx: { x: 0, y: 0 }, confidence } as never, width: 1400, height: 1400 });
 
-/** The settings of a scene the players are not on, its Map image row in sight or not, and an image picked there. */
-async function picked(own: Partial<Scene>, hidden = false) {
+/** The settings of a scene the players are not on, its Map image row in sight or not, and an image picked there, or a video whose goes end as `video` says. */
+async function picked(own: Partial<Scene>, hidden = false, video?: RunOutcome[]) {
   const server = new Server();
   server.state = { ...server.state, scenes: { s1: scene("s1", { name: "Crypt", ...own }), s2: scene("s2") }, meta: { ...server.state.meta, playerSceneId: "s2" } };
   const w = new Window(server);
@@ -95,13 +99,21 @@ async function picked(own: Partial<Scene>, hidden = false) {
     at.remove();
     w.scope.dispose();
   };
-  const input = at.root.querySelectorAll("input").find((i) => (i.getAttribute("accept") ?? "").includes("image/")) as PageInput;
-  Object.assign(input, { files: [new File([new Uint8Array(40)], "Crypt.png", { type: "image/png" })] });
-  input.dispatchEvent(new PageEvent("change"));
-  await settled();
+  if (video) w.scope.get(mapUploadsSlot).get("map:s1")!.upload.hold.run = async () => video.shift()!;
+  const pick = async (file: File) => {
+    // While a video waits, the row's last button for an image asks for its still.
+    const inputs = at.root.querySelectorAll("input").filter((i) => i.closest('[aria-label="Map image"]') && (i.getAttribute("accept") ?? "").includes("image/")) as PageInput[];
+    const input = file.type.startsWith("image/") ? (inputs.find((i) => i.getAttribute("accept") === "image/*") ?? inputs[0]!) : inputs[0]!;
+    Object.assign(input, { files: [file] });
+    input.dispatchEvent(new PageEvent("change"));
+    await settled();
+  };
+  await pick(video ? new File([new Uint8Array(40)], "Sea.webm", { type: "video/webm" }) : PNG());
   return {
+    pick,
     said,
     closed,
+    busy: () => w.scope.get(mapUploadsSlot).get("map:s1")!.upload.store.getState().now.busy,
     sent: w.sent,
     line: () => at.root.querySelectorAll('[role="alert"]').map((e: PageElement) => e.textContent),
     /** The upload is done, and the search for a grid runs on. */
@@ -112,6 +124,8 @@ async function picked(own: Partial<Scene>, hidden = false) {
     map: () => w.room.getState().view!.scenes.s1!.map!,
   };
 }
+
+const PNG = () => new File([new Uint8Array(40)], "Crypt.png", { type: "image/png" });
 
 describe("a new map image", () => {
   test("stands on the grid another DM lined up while its own grid was looked for", async () => {
@@ -128,9 +142,38 @@ describe("a new map image", () => {
       await r.uploaded();
       await r.other({ t: "scene.setPhase", sceneId: "s1", phaseId: "night" });
       await r.found({ t: "error" });
-      const words = "The map switched to another phase during the upload, so it was not replaced. The new image is in the Library.";
+      const words = "The phase it was picked for does not show any more, so no image was replaced. The new one is in the Library.";
       assert.deepEqual([r.map().assetId, r.sent, r.said], ["n", [], hidden ? [`Crypt: ${words}`] : []]);
       assert.ok(r.line().includes(words));
+      leave();
+    }
+  });
+
+  test("of a video is for the phase it was picked for, whatever shows as its still is picked", async () => {
+    for (const [op, lands] of [
+      [{ t: "scene.setPhase", sceneId: "s1", phaseId: "night" }, false],
+      [{ t: "scene.update", sceneId: "s1", patch: { name: "Tomb" } }, true],
+    ] as const) {
+      const r = await picked(PHASES, false, [
+        { t: "ask", lowPower: false, problem: null },
+        { t: "done", upload: { asset: { id: "b", width: 700, height: 700 }, stillFile: PNG(), created: true } as never },
+      ]);
+      await r.other(op);
+      await r.pick(PNG());
+      await r.found({ t: "error" });
+      assert.deepEqual([r.map().assetId, r.sent.length], lands ? ["b", 1] : ["n", 0]);
+      leave();
+    }
+  });
+
+  test("on its way ends with its scene, and goes on without the map it takes the place of", async () => {
+    for (const [op, goesOn] of [
+      [{ t: "scene.delete", sceneId: "s1" }, false],
+      [{ t: "scene.setMap", sceneId: "s1", map: null }, true],
+    ] as const) {
+      const r = await picked({ map: MAP });
+      await r.other(op);
+      assert.equal(r.busy(), goesOn, op.t);
       leave();
     }
   });

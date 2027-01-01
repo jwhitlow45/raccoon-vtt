@@ -39,12 +39,12 @@ export function activePhaseId(scene: Scene, phases: readonly MapPhase[]): string
 
 /**
  * Whether a scene still shows the phase it did at `before`, for work that
- * took a while and lands on the one that shows. A map without a list shows
- * its one image, which is the first phase once it gets a list.
+ * took a while and lands on the one that shows (D-261231-957). A map
+ * without a list shows its one image, which is the first phase once it gets
+ * a list. A phase whose list is gone shows no more.
  */
 export function samePhaseShows(before: Scene, now: Scene): boolean {
-  if (!now.phases) return true;
-  return now.phaseId === (before.phaseId ?? now.phases[0]?.id);
+  return now.phaseId === (before.phaseId ?? now.phases?.[0]?.id);
 }
 
 /**

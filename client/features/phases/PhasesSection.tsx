@@ -41,7 +41,7 @@ export function PhasesSection(props: { scene: Scene }) {
   const store = useRoomStore();
   const roomId = useRoomView((s) => s.roomId);
   const [editing, setEditing] = useState<string | null>(null);
-  const { upload: kept, now: upload, pending, videos, ...row } = useMapUpload(`phase:${scene.id}`, roomId, { close: () => {} });
+  const { upload: kept, now: upload, pending, videos, ...row } = useMapUpload(`phase:${scene.id}`, roomId, { close: () => {} }, { stands: (view, waits) => hasRow(view.scenes[scene.id], waits) });
   useEffect(() => setEditing(null), [scene.id]);
   // Only with focus in its row, since it uploads at once and the row is on screen whenever the scene's settings are (docs/design/design-v1-paste.md 1.2).
   const addRef = useRef<HTMLDivElement>(null);
@@ -155,6 +155,9 @@ export function PhasesSection(props: { scene: Scene }) {
     </Part>
   );
 }
+
+/** Whether a phase on its way still has a scene, and one whose video waits for a still the row that asks for it, which goes with the map and while the list is full. */
+const hasRow = (scene: Scene | undefined, waits: boolean) => scene !== undefined && (!waits || (scene.map !== undefined && canAddPhase(phasesOf(scene))));
 
 /** A row's Edit, which takes the focus once a removed row's own is gone. */
 const EDIT = "[data-phase-edit]";

@@ -1,16 +1,21 @@
 import { createRef, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
+import type { RoomState } from "#shared/model.ts";
+import { panelIsOpen } from "../../lib/folds.ts";
 import { inSight } from "../../lib/inSight.ts";
+import { theme } from "../../lib/theme.ts";
 import { followReloadHold } from "../../state/reloadHold.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
-import { useRoomUi } from "../../state/view.ts";
+import type { RoomUi } from "../../state/store.ts";
+import { useRoomStore, useRoomUi, type RoomViewStore } from "../../state/view.ts";
 import { isVideoFile } from "../animmap/firstFrame.ts";
 import type { PendingStill } from "../animmap/MapVideoRow.tsx";
 import { useServerAnimatedMaps } from "../animmap/status.ts";
 import { animatedUploadText, stepText, VideoHold } from "../animmap/upload.ts";
+import { layoutWidth } from "../device/layout.ts";
 import type { ImportSearch } from "../grid/findGrid.ts";
-import type { PanelClose } from "../panels.ts";
+import { usePanelHere, type PanelClose } from "../panels.ts";
 import type { MapAsset } from "./create.ts";
 import { uploadErrorText, uploadMap } from "./upload.ts";
 
@@ -39,12 +44,17 @@ export type MapUpload = {
   /** The search for the grid of a file that is picked and not sent yet. */
   search: { file: File; search: ImportSearch } | null;
   place: Place | null;
+  /** Whether the room still has a place for it. `waits` is for one that waits for its still, which needs a row that asks for it. One under way says at its end why it is not on the scene. */
+  readonly stands: Stands;
   /** With its form gone: resolves once the form is back, or is known to stay away. */
   away: { over: Promise<void>; end(): void } | null;
+  /** Ends what follows the upload for as long as the Room lasts (`watch`). */
   letGo: (() => void) | null;
 };
 
-/** A panel that a turn of the screen draws anew is back well within this. Past it the panel was closed. */
+type Stands = (view: RoomState, waits: boolean) => boolean;
+
+/** A panel that a turn of the screen draws anew is back well within this. */
 export const TURN_MS = 1_000;
 
 function stop(upload: MapUpload, roomId: string): void {
@@ -57,12 +67,33 @@ function stop(upload: MapUpload, roomId: string): void {
   upload.store.setState({ now: REST, pending: null });
 }
 
+/** What the page's own reload waits for while a video waits for its still, whose row may be out of sight. */
+export const STILL_HOLD = { until: "pick or cancel the still image for your map video" } as const;
+
+/** Ends the upload once its scene is gone or a DM is made a player, as no row with its Cancel would ever show again. Holds the page's own reload until it is over. Hands back its end. */
+function watch(upload: MapUpload, roomId: string, room: Pick<RoomViewStore, "getState" | "subscribe">, ui: Pick<RoomUi, "holdReload">): () => void {
+  const check = () => {
+    const { view, you } = room.getState();
+    const { now, pending } = upload.store.getState();
+    if (!view || !you || !(now.busy || pending)) return;
+    if (you.role !== "dm" || !upload.stands(view, pending !== null)) stop(upload, roomId);
+  };
+  const ends = [
+    room.subscribe(check),
+    upload.store.subscribe(check),
+    followReloadHold(ui, upload.store, (s) => s.now.busy || s.pending !== null, (s) => (s.pending ? STILL_HOLD : "upload")),
+  ];
+  return () => ends.forEach((end) => end());
+}
+
 export const mapUploadsSlot = scopeSlot(
   () => new Map<string, { upload: MapUpload; roomId: string }>(),
   (all) =>
     all.forEach(({ upload, roomId }) => {
       stop(upload, roomId);
       upload.letGo?.();
+      // React's development double mount keeps using the Room after disposing it, and the next upload is followed again.
+      upload.letGo = null;
     }),
 );
 
@@ -100,11 +131,15 @@ type Bring<F> = {
 /**
  * The upload `key` names, such as a scene's map image, as its row shows it.
  * It goes on with the row gone. With `stops`, for a form whose closing gives
- * it up, it ends once the form stayed away. The question a row asks before
+ * it up, it ends as its panel is closed, or once the form stayed away. The question a row asks before
  * it takes an image (`asks`) goes then too, as it would be read by nobody.
+ * `stands` is the upload's own from its first draw on, so it reads nothing
+ * of the row but what `key` names.
  */
-export function useMapUpload(key: string, roomId: string, place: Place, stops = false) {
+export function useMapUpload(key: string, roomId: string, place: Place, { stops = false, stands = () => true }: { stops?: boolean; stands?: Stands } = {}) {
   const all = useScoped(mapUploadsSlot);
+  const room = useRoomStore();
+  const panel = usePanelHere();
   const ui = useRoomUi();
   // An animated map (docs/design/design-v1-animated-maps.md 4.1): a video is taken while the server's switch is on.
   const videos = useServerAnimatedMaps();
@@ -118,6 +153,7 @@ export function useMapUpload(key: string, roomId: string, place: Place, stops = 
       hold: new VideoHold(() => roomId),
       search: null,
       place: null,
+      stands,
       away: null,
       letGo: null,
     };
@@ -139,13 +175,16 @@ export function useMapUpload(key: string, roomId: string, place: Place, stops = 
     return () => {
       if (upload.place !== here) return;
       upload.place = null;
-      let back!: () => void;
-      const over = new Promise<void>((resolve) => (back = resolve));
-      const gone = setTimeout(() => {
+      const left = () => {
         upload.store.setState({ asks: null, fogIt: true });
         if (stops) stop(upload, roomId);
         upload.away?.end();
-      }, TURN_MS);
+      };
+      // A turn of the screen leaves the panel open and draws it anew in the other layout. One that was closed is over at once, however soon it opens again.
+      if (panel !== null && !panelIsOpen(room.getState().local, panel, layoutWidth() >= theme.layout.wideMinWidth)) return left();
+      let back!: () => void;
+      const over = new Promise<void>((resolve) => (back = resolve));
+      const gone = setTimeout(left, TURN_MS);
       upload.away = {
         over,
         end() {
@@ -155,7 +194,7 @@ export function useMapUpload(key: string, roomId: string, place: Place, stops = 
         },
       };
     };
-  }, [upload, stops, roomId]);
+  }, [upload, stops, roomId, panel, room]);
   const { now, pending, asks, fogIt } = useStore(upload.store);
   return useMemo(() => {
     const isVideo = (file: File, pasted: boolean) => !pasted && videos && isVideoFile(file);
@@ -195,7 +234,7 @@ export function useMapUpload(key: string, roomId: string, place: Place, stops = 
           say(`${how.words.of}: ${error}`, "error");
         };
         store.setState({ now: { ...REST, busy: true }, pending: null });
-        upload.letGo ??= followReloadHold(ui, store, (s) => s.now.busy || s.pending !== null, "upload");
+        upload.letGo ??= watch(upload, roomId, room, ui);
         const video = isVideo(file, pasted);
         try {
           let brought: Brought;
@@ -205,7 +244,8 @@ export function useMapUpload(key: string, roomId: string, place: Place, stops = 
             if (went.t === "ask") {
               upload.abort = null;
               store.setState({ now: REST, pending: { file, lowPower: went.lowPower, problem: went.problem } });
-              say(how.words.still);
+              // Nothing asks where the room had no place left for it.
+              if (store.getState().pending) say(how.words.still);
               return;
             }
             brought = { asset: went.upload.asset, image: went.upload.stillFile };
@@ -233,5 +273,5 @@ export function useMapUpload(key: string, roomId: string, place: Place, stops = 
         }
       },
     };
-  }, [upload, now, pending, asks, fogIt, ui, videos, stops, roomId]);
+  }, [upload, now, pending, asks, fogIt, room, ui, videos, stops, roomId]);
 }

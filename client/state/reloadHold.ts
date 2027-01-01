@@ -44,21 +44,22 @@ export function useTypedText(text: string | null, over: string, until?: string):
   useReloadHold(typed !== "" && typed !== over.trim(), "typed", until);
 }
 
-/** Holds the reload as `what` while `held` says so of a store, for work that goes on with its panel closed, such as a queue of uploads. */
-export function followReloadHold<S>(ui: Pick<RoomUi, "holdReload">, store: { getState(): S; subscribe(listener: () => void): () => void }, held: (s: S) => boolean, what: ReloadHold): () => void {
+/** Holds the reload while `held` says so of a store, for work that goes on with its panel closed, such as a queue of uploads. `what` may follow the store too, among constants, so one that turns into another never lets go between the two. */
+export function followReloadHold<S>(ui: Pick<RoomUi, "holdReload">, store: { getState(): S; subscribe(listener: () => void): () => void }, held: (s: S) => boolean, what: ReloadHold | ((s: S) => ReloadHold)): () => void {
   const key = Symbol("reload hold");
-  let was = false;
+  let was: ReloadHold | null = null;
   const read = () => {
-    const now = held(store.getState());
+    const state = store.getState();
+    const now = !held(state) ? null : typeof what === "function" ? what(state) : what;
     if (now === was) return;
     was = now;
-    ui.holdReload(key, now ? what : null);
+    ui.holdReload(key, now);
   };
   const unsubscribe = store.subscribe(read);
   read();
   return () => {
     unsubscribe();
     if (was) ui.holdReload(key, null);
-    was = false;
+    was = null;
   };
 }

@@ -18,6 +18,7 @@ import {
   removingSwitchesTo,
   removePhase,
   renamePhase,
+  samePhaseShows,
   TOO_SMALL,
 } from "./rules.ts";
 
@@ -240,4 +241,14 @@ describe("an animated map's phases keep their videos (docs/design/design-v1-anim
       ["night-loop", undefined],
     );
   });
+});
+
+test("work that took a while lands only on the phase it began with, and on none once the list is gone", () => {
+  const list = { phases: [DAY, NIGHT], phaseGrid: GRID };
+  const [none, day, night] = [scene(), scene({ ...list, phaseId: DAY.id }), scene({ ...list, phaseId: NIGHT.id })];
+  const same = (before: Scene, now: Scene) => samePhaseShows(before, now);
+  assert.deepEqual([same(none, none), same(day, day), same(night, night)], [true, true, true]);
+  assert.deepEqual([same(day, night), same(night, day)], [false, false]);
+  assert.deepEqual([same(none, day), same(none, night)], [true, false], "the one image is the first phase of the list it gets");
+  assert.deepEqual([same(day, none), same(night, none)], [false, false]);
 });

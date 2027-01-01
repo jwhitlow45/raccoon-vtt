@@ -444,7 +444,7 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   );
   const firstFog = fogsWithFirstMap(scene, hasBuild);
   /** On the players' scene: the DM has read the warning, and the picker is out. */
-  const { upload: mapUpload, now: upload, pending, videos, ...row } = useMapUpload(`map:${scene.id}`, roomId, { close: props.close });
+  const { upload: mapUpload, now: upload, pending, videos, ...row } = useMapUpload(`map:${scene.id}`, roomId, { close: props.close }, { stands: (view) => view.scenes[scene.id] !== undefined });
   const asksAbout = aboutOf(scene.id, playersHere);
   const armed = row.asks === asksAbout;
   const setArmed = (on: boolean) => row.ask(on ? asksAbout : null);
@@ -490,6 +490,9 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   const sceneNow = () => room.getState().view?.scenes[scene.id];
   /** `still` is the DM's own image for a video whose first frame this device could not read. */
   const choose = (file: File, pasted = false, still?: File) => {
+    // Kept with the file, so a video that was given its still or is tried again is for the phase it was picked for.
+    const meantFor = pickedOn.get(file) ?? scene;
+    pickedOn.set(file, meantFor);
     // A new image is searched for a drawn grid while it uploads, as a new
     // map scene's is (NewScene.tsx). Only the upload tells whether it is
     // the same file, which keeps the grid unsearched, or has the old
@@ -517,12 +520,12 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
         if (signal.aborted) wait.later?.cancel();
         return wait;
       },
-      land: ({ asset }, wait = NO_WAIT, seen) => landImage(asset, wait, seen),
+      land: ({ asset }, wait = NO_WAIT, seen) => landImage(asset, meantFor, wait, seen),
     });
   };
 
   /** Puts an image in the room on the scene, as both are now. */
-  const landImage = (asset: MapAsset, wait: ImportWait, seen: boolean): Landed => {
+  const landImage = (asset: MapAsset, meantFor: Scene, wait: ImportWait, seen: boolean): Landed => {
     mapUpload.search = null;
     const held = sceneNow();
     if (!held) {
@@ -530,9 +533,9 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
       return { kept: false };
     }
     // The op replaces the phase that shows, and another one may show by now.
-    if (!samePhaseShows(scene, held)) {
+    if (!samePhaseShows(meantFor, held)) {
       wait.later?.cancel();
-      return { kept: true, problem: "The map switched to another phase during the upload, so it was not replaced. The new image is in the Library." };
+      return { kept: true, problem: "The phase it was picked for does not show any more, so no image was replaced. The new one is in the Library." };
     }
     setArmed(false);
     const oldMap = held.map;
@@ -665,6 +668,9 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     </div>
   );
 }
+
+/** The scene as it was when each file was picked for its map. */
+const pickedOn = new WeakMap<File, Scene>();
 
 /** No search ran, or none the image still asks for. */
 const NO_WAIT: ImportWait = { answer: null, later: null };

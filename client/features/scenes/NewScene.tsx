@@ -183,7 +183,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
   const shapeSetting = useRoomView((s) => s.view?.meta.settings.newScenes);
   const current = useRoomView((s) => (s.sceneId ? s.view?.scenes[s.sceneId] : undefined));
   // Closing the panel gives the form's upload up, and a turn of the screen that draws it anew does not (mapUploads.ts).
-  const { upload: kept, now: status, pending, videos, ...work } = useMapUpload("new", roomId, { close: props.close, leave: props.onLeave, away: !props.shown }, true);
+  const { upload: kept, now: status, pending, videos, ...work } = useMapUpload("new", roomId, { close: props.close, leave: props.onLeave, away: !props.shown }, { stops: true });
   const gridStore = useGridStore();
   const assets = useAssets();
   const landLater = useLandLater();

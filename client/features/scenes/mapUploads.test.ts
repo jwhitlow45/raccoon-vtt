@@ -2,6 +2,7 @@ import { PageEvent, place, settled, type PageInput } from "../../components/test
 import assert from "node:assert/strict";
 import { afterEach, describe, mock, test } from "node:test";
 import { createStore } from "zustand/vanilla";
+import { LIMITS } from "#shared/limits.ts";
 import type { Scene } from "#shared/model.ts";
 import type { Op } from "#shared/protocol.ts";
 import { room, scene } from "#shared/testutil.ts";
@@ -12,7 +13,8 @@ const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
-const { TURN_MS, useMapUpload } = await import("./mapUploads.ts");
+const { PanelHere } = await import("../panels.ts");
+const { mapUploadsSlot, STILL_HOLD, TURN_MS, useMapUpload } = await import("./mapUploads.ts");
 const { PhasesSection } = await import("../phases/PhasesSection.tsx");
 
 /*
@@ -36,7 +38,9 @@ async function drawn(what: () => ReturnType<typeof createElement> | null, state 
   const said: string[] = [];
   const sent: Op[] = [];
   const store = createStore(() => ({ view: state, floorView: state, confirmed: state, you: { memberId: "dm1", role: "dm" }, roomId: "r1", sceneId: "s1", connection: "open", pending: [], local: { selectedIds: [], multi: false } }));
-  const ui = { notify: (text: string) => said.push(text), setTool() {}, holdReload: (key: symbol, held: unknown) => void (held === null ? holds.delete(key) : holds.set(key, held)) };
+  /** What the page's reload was told to wait for, one after the other. */
+  const told: unknown[] = [];
+  const ui = { notify: (text: string) => said.push(text), setTool() {}, holdReload: (key: symbol, held: unknown) => (told.push(held), void (held === null ? holds.delete(key) : holds.set(key, held))) };
   const actions = { newId: () => `id${sent.length}`, dispatch: (op: Op) => sent.push(op) };
   const scope = new RoomScope();
   let root = createRoot(at.root as never);
@@ -52,7 +56,7 @@ async function drawn(what: () => ReturnType<typeof createElement> | null, state 
     at.remove();
     leave = () => {};
   };
-  return { root: at.root, store, holds, said, sent, scope, show, hide: async () => (root.unmount(), await settled()) };
+  return { root: at.root, store, holds, told, said, sent, scope, show, hide: async () => (root.unmount(), await settled()) };
 }
 
 const file = () => new File([new Uint8Array(40)], "Flooded.png", { type: "image/png" });
@@ -83,7 +87,7 @@ describe("a map image's upload", () => {
     const landed: string[] = [];
     let forms = 0;
     const Form = () => {
-      seen.now = useMapUpload("new", "r1", { close: () => void closed.push(name) }, stops);
+      seen.now = useMapUpload("new", "r1", { close: () => void closed.push(name) }, { stops });
       return createElement("div", { ref: seen.now.upload.host });
     };
     let name = "";
@@ -152,6 +156,34 @@ describe("a map image's upload", () => {
     }
   });
 
+  test("of a form that stops ends at once as its panel is closed, however soon that opens again, and a turn of the screen closes nothing", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    // The side panel's tab and its second pane, as the test's window is wide.
+    for (const [before, after, goesOn] of [
+      [{ tab: "scenes", below: null }, { tab: "log", below: null }, false],
+      [{ tab: "log", below: "scenes" }, { tab: "log", below: null }, false],
+      [{ tab: "scenes", below: null }, { tab: "scenes", below: null }, true],
+    ] as const) {
+      const f = made(true);
+      const waiting = uploads(false);
+      const r = await drawn(() => createElement(PanelHere, { id: "scenes" }, f.Form()));
+      const local = (pane: object) => r.store.setState({ local: { selectedIds: [], multi: false, panel: null, ...pane } as never });
+      local(before);
+      void f.bring();
+      await settled();
+      local(after);
+      await r.hide();
+      local(before);
+      await r.show();
+      assert.deepEqual([f.seen.now!.now.busy, r.holds.size], [goesOn, goesOn ? 1 : 0]);
+      waiting[0]!();
+      mock.timers.tick(TURN_MS);
+      await settled();
+      assert.deepEqual(f.landed, goesOn ? ["b1"] : []);
+      leave();
+    }
+  });
+
   test("outlives a second turn soon after the first", async () => {
     mock.timers.enable({ apis: ["setTimeout"] });
     const f = made(true);
@@ -213,6 +245,58 @@ describe("a map image's upload", () => {
       await f.seen.now!.bring(new File([], "Sea.webm", { type: "video/webm" }), { words: { of: "Crypt", still: "It needs a still." }, land: () => ({ kept: true }) });
       assert.deepEqual(r.said, hidden ? ["It needs a still."] : []);
       leave();
+    }
+  });
+
+  const sea = () => new File([new Uint8Array(40)], "Sea.webm", { type: "video/webm" });
+  const asks: RunOutcome = { t: "ask", lowPower: false, problem: null };
+
+  test("holds the page's reload by what it waits for, and never lets go in between", async () => {
+    const f = made(true);
+    const r = await drawn(f.Form);
+    const bring = (run: () => Promise<RunOutcome>) => {
+      f.seen.now!.upload.hold.run = run;
+      return f.seen.now!.bring(sea(), { words: { of: "Crypt", still: "" }, land: () => ({ kept: true }) });
+    };
+    await bring(async () => asks);
+    await bring(async () => asks);
+    f.seen.now!.cancel();
+    assert.deepEqual(r.told, ["upload", STILL_HOLD, "upload", STILL_HOLD, null]);
+  });
+
+  test("of a phase ends with what it is for, and holds no reload for a row that never comes back", async () => {
+    const crypt = { ...scene("s1", { name: "Crypt" }), map: { assetId: "a", widthPx: 2000, heightPx: 2000, cellPx: 50, originPx: { x: 0, y: 0 } } } as unknown as Scene;
+    const { map: _, ...bare } = crypt;
+    const full = Array.from({ length: LIMITS.phasesPerScene }, (_, i) => ({ id: `p${i}`, name: `Phase ${i}`, assetId: "a", widthPx: 2000, heightPx: 2000 }));
+    for (const [what, scenes, role, ends] of [
+      ["the scene is deleted", {}, "dm", true],
+      ["its map is removed", { s1: bare }, "dm", true],
+      ["the list is full", { s1: { ...crypt, phases: full } }, "dm", true],
+      ["the DM is made a player", { s1: crypt }, "player", true],
+      ["the scene is renamed", { s1: { ...crypt, name: "Tomb" } }, "dm", false],
+    ] as const) {
+      // The change comes while the video waits for its still, or while it is still read, and the question after it.
+      for (const first of ["the question", "the change"]) {
+        const view = { ...room(), scenes: { s1: crypt } };
+        const r = await drawn(() => createElement(PhasesSection, { scene: crypt }), view);
+        const { upload } = r.scope.get(mapUploadsSlot).get("phase:s1")!;
+        let answer!: (outcome: RunOutcome) => void;
+        upload.hold.run = () => new Promise((resolve) => (answer = resolve));
+        const input = r.root.querySelectorAll("input").find((i) => i.getAttribute("type") === "file") as PageInput;
+        Object.assign(input, { files: [sea()] });
+        input.dispatchEvent(new PageEvent("change"));
+        await settled();
+        await r.hide();
+        const change = () => r.store.setState({ view: { ...view, scenes } as never, you: { memberId: "dm1", role } });
+        if (first === "the change") change();
+        answer(asks);
+        await settled();
+        if (first === "the question") change();
+        await settled();
+        assert.deepEqual([upload.store.getState().pending === null, upload.store.getState().now.busy, r.holds.size], [ends, false, ends ? 0 : 1], `${what}, after ${first}`);
+        assert.equal(r.said.length, ends && first === "the change" ? 0 : 1, "nobody is sent to a row that is gone");
+        leave();
+      }
     }
   });
 
