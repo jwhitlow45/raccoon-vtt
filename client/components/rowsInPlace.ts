@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { isAlwaysPressed } from "../lib/doubleTap.ts";
+import { pressedByPerson } from "../lib/handedClick.ts";
 import { inPlace, PressGuard, RISEN_MS, rowsMoved, SteeredPresses } from "../lib/pressAgain.ts";
 
 const LIST = "list";
@@ -38,11 +39,11 @@ let pressedBefore = Number.NEGATIVE_INFINITY;
  * list, where Enter again is its twin.
  */
 function alwaysCounts(e: GuardedPress): boolean {
-  return !e.isTrusted || steered;
+  return pressedByPerson(e) === undefined || steered;
 }
 
 /** What a guard reads of a press. */
-export type GuardedPress = Pick<globalThis.MouseEvent, "isTrusted" | "timeStamp">;
+export type GuardedPress = Parameters<typeof pressedByPerson>[0];
 
 /**
  * Whether a guard refuses the press now on its way at the place `key`. One
@@ -51,7 +52,7 @@ export type GuardedPress = Pick<globalThis.MouseEvent, "isTrusted" | "timeStamp"
  * again, however many came between.
  */
 export function refusesPress<Key>(guard: PressGuard<Key>, key: Key, press: GuardedPress): boolean {
-  if (alwaysCounts(press) || !guard.refuses(key, press.timeStamp, pressedBefore)) return false;
+  if (alwaysCounts(press) || !guard.refuses(key, pressedByPerson(press)!, pressedBefore)) return false;
   pressedAt = pressedBefore;
   return true;
 }
@@ -126,11 +127,12 @@ export function hasStood(card: Pick<Element, "getAttribute">, at: number): boole
 
 /** Whether a press on `target` landed in a card that had just come up by itself. */
 export function pressedUnread(press: GuardedPress, target: Element): boolean {
-  if (!press.isTrusted || isAlwaysPressed(target)) return false;
+  const at = pressedByPerson(press);
+  if (at === undefined || isAlwaysPressed(target)) return false;
   const card = target.closest(`[${ROSE_ATTR}]`);
-  if (card === null || hasStood(card, press.timeStamp)) return false;
+  if (card === null || hasStood(card, at)) return false;
   // Pressed, it shows, whatever the browser has said of its size.
-  if (card.getAttribute(ROSE_ATTR) === "") card.setAttribute(ROSE_ATTR, `${press.timeStamp}`);
+  if (card.getAttribute(ROSE_ATTR) === "") card.setAttribute(ROSE_ATTR, `${at}`);
   return true;
 }
 
@@ -157,7 +159,7 @@ if (typeof window !== "undefined") {
   window.addEventListener(
     "click",
     (e) => {
-      if (!e.isTrusted) return;
+      if (pressedByPerson(e) === undefined) return;
       // No press at all, so no guard counts from it either. The page itself, which a click may also land on, is in no card.
       const target = e.target as Partial<Element> | null;
       if (target?.closest !== undefined && pressedUnread(e, target as Element)) {
@@ -166,6 +168,8 @@ if (typeof window !== "undefined") {
         e.stopImmediatePropagation();
         return;
       }
+      // A click handed on was counted as the browser's own came.
+      if (!e.isTrusted) return;
       steered = presses.press(e.detail);
       pressedBefore = pressedAt;
       pressedAt = e.timeStamp;

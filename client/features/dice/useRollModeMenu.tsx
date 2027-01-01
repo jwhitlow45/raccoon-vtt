@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type DOMAttributes, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { scrolledAway, usePopover } from "../../components/Popover.tsx";
+import { handClick, pressedByPerson } from "../../lib/handedClick.ts";
 import { theme } from "../../lib/theme.ts";
 import { RollModeMenu } from "./RollModeMenu.tsx";
 import { attachConsumedTouch, RollPress, type RollPressClock } from "./rollPress.ts";
@@ -345,7 +346,7 @@ export class RollPressRegistry {
         e.stopPropagation();
       }
       // The page moved the button away from under the finger, and what lies there now was never pressed.
-      if (owner && !swallowed) owner.dispatchEvent(new MouseEvent("click", m));
+      if (owner && !swallowed) handClick(owner, m);
     };
     const scroll = (e: Event) => {
       for (const s of slots()) handleRollModeScroll({ target: e.target, anchor: s.control.node(), open: s.control.menuOpen(), cancel: () => { s.press.scroll(); clearTouch(s); } });
@@ -488,7 +489,7 @@ export function useRollModeMenu(options: UseRollModeMenuOptions): RollModeMenuBi
       }
       handle.anchorProps.ref(node);
     },
-    onClick: (e) => { if (!latest.current.disabled && presses.click(BUTTON, e.detail, e.isTrusted ? e.timeStamp : undefined)) latest.current.onTap(); },
+    onClick: (e) => { if (!latest.current.disabled && presses.click(BUTTON, e.detail, pressedByPerson(e))) latest.current.onTap(); },
   };
   if (enabled) Object.assign(buttonProps, {
     "aria-haspopup": "menu", "aria-expanded": handle.open, "aria-controls": handle.open ? handle.contentId : undefined,

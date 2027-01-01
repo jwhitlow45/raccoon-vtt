@@ -1,3 +1,5 @@
+import { handClick } from "./handedClick.ts";
+
 /**
  * A click counts for the control its press began on, and for no other.
  *
@@ -48,7 +50,7 @@ export type OwnClick = {
 
 /** The click as its control's own. A select never opens for a click that a script made, so it is asked to. */
 function giveBack(on: HTMLElement, e: MouseEvent): void {
-  on.dispatchEvent(new MouseEvent("click", e));
+  handClick(on, e);
   const select = on as Partial<HTMLSelectElement>;
   if (select.nodeName !== "SELECT" || select.disabled) return;
   // Safari on a phone opens it with the focus.
