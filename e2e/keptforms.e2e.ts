@@ -469,6 +469,38 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
     await dm.getByRole("button", { name: "Back to Monsters" }).click();
   });
 
+  test("la-6. a companion taken from Pat under a Ready trigger: Pat is told what was not saved, and every way out of Initiative is free", async () => {
+    const sparky = uuidv7();
+    await ops.send({ t: "token.create", token: { id: sparky, sceneId: run.sceneId, kind: "npc", name: "Sparky", size: "small", x: 4, y: 6, elevation: 0, rotation: 0, visibility: "all", disposition: "ally", hpVisibility: "label", companion: { of: run.thorn, turn: "shared" }, actor: { inline: actor } } } as never);
+    await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), characterId: run.thorn, value: 15 }] } as never);
+    const owners = (ownerIds: string[]) => ops.send({ t: "character.update", characterId: run.thorn, patch: { ownerIds } } as never);
+    const trigger = (sheet: Locator) => sheet.getByRole("textbox", { name: "Trigger for the Ready action" });
+    for (const at of PHONES) {
+      const size = await setUp(pat, at);
+      const sheet = await panel(pat, "Initiative");
+      const options = sheet.getByRole("button", { name: "Sparky options" });
+      await options.click();
+      await trigger(sheet).fill("if the door opens");
+      // Shut, as the finding had it: the form waits out of sight.
+      await pressSettled();
+      await options.click();
+      await trigger(sheet).waitFor({ state: "hidden" });
+      await owners([]);
+      await toast(pat, "Not saved: the Ready trigger for Sparky. The creature is no longer yours.").waitFor();
+      assert.equal(await options.count(), 0, "no options to open");
+      await shots.take(pat, `la-6-told-${size}`);
+      await pressSettled();
+      if (at === PHONES[0]) await sheet.getByRole("button", { name: "Close Initiative" }).click();
+      else await pat.goBack({ waitUntil: "commit" }).catch(() => null);
+      await sheet.waitFor({ state: "hidden" });
+      assert.equal(await pat.getByText("Throw away your changes?").count(), 0, `${size}: nothing asks`);
+      await owners([run.patId]);
+      await waitFor("Thorn is Pat's again", () => (patSocket.state?.characters[run.thorn]?.ownerIds?.includes(run.patId) ? true : null));
+    }
+    await ops.send({ t: "encounter.end" } as never);
+    await ops.send({ t: "token.delete", tokenId: sparky } as never);
+  });
+
   /** Lets the map image's upload that is held go on, and its later tries too. `drop` ends one the page gave up. */
   let go: () => void = () => {};
   let drop: () => void = () => {};

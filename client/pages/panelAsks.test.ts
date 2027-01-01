@@ -673,7 +673,7 @@ describe("the right to a form is taken away", () => {
     r = await panelsPage(table({ tokens: { gob: { ...gob, ownerIds: ["p1"] }, orc } }), "token", { you: P1, selected: "gob" });
     await poisoned();
     await r.act(() => r.ui.tap("orc"));
-    await r.elsewhere(op(DM, { t: "token.update", tokenId: "gob", patch: { ownerIds: [] } }), P1, () => r.ui.closePanel());
+    await r.elsewhere(op(DM, { t: "token.update", tokenId: "gob", patch: { ownerIds: [] } }), P1, () => r.scope.get(panelDraftsSlot).leaveFirst("token", () => r.ui.closePanel()));
     assert.deepEqual([r.standing(), r.local().panel, r.local().selectedId], [0, null, "orc"]);
   });
 
@@ -773,6 +773,17 @@ describe("the right to a form is taken away", () => {
     await lost(["Not saved: your choices for placing Bog thing. The monster was deleted."]);
   });
 
+  test("a press that takes the form's right and closes its panel asks nothing", async () => {
+    r = await panelsPage(table({ monsters: { m1: customMonster("m1", { name: "Bog thing" }) } }), "monsters");
+    await r.tap("Bog thing");
+    await r.tick("Hidden from players");
+    await r.act(() => {
+      r.store.dispatch({ t: "monster.delete", monsterId: "m1" });
+      r.ui.closePanel();
+    });
+    assert.deepEqual([r.standing(), r.local().panel, r.told()], [0, null, ["Not saved: your choices for placing Bog thing. The monster was deleted."]]);
+  });
+
   test("New character, with its panel open or shut, as the DM turns players' own characters off", async () => {
     for (const shut of [false, true]) {
       r = await panelsPage(table({ characters: {}, meta: withPlayers(true) }), "characters", { you: P1 });
@@ -781,7 +792,7 @@ describe("the right to a form is taken away", () => {
       if (shut) await r.act(() => r.ui.closePanel());
       await r.elsewhere((state) => ({ ...state, meta: withPlayers(false) }));
       if (shut) await r.act(() => r.ui.openPanel("characters"));
-      assert.deepEqual([r.field("Name"), r.scope.get(characterPageSlot).getState().form], [undefined, null]);
+      assert.deepEqual([r.field("Name") === undefined, r.scope.get(characterPageSlot).getState().form], [true, null]);
       await lost(["Not saved: the new character Mara. Players can't make characters now."]);
       await r.leave();
     }
