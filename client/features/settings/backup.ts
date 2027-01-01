@@ -14,8 +14,6 @@ import { weakPasswordText } from "../dm/invite.ts";
 export const ADMIN_IMPORT_COMMAND =
   "docker compose -f docker-compose.server.yml exec raccoon node scripts/admin.ts import /data/assets/import/<file>.zip";
 
-export { formatBytes };
-
 const TOO_BIG = `The site takes room exports up to ${formatBytes(MAX_IMPORT_BYTES)}. The server owner can restore a bigger one with the admin import command.`;
 
 /** Why a picked file cannot be imported, before any byte is sent. Null when it may go. */

@@ -22,7 +22,7 @@ import { EndRow } from "../dm/EndRow.tsx";
 import { HandoutViewer, type ViewerPage } from "../handouts/HandoutViewer.tsx";
 import { pageCountText, pageName } from "../handouts/handouts.ts";
 import { HiddenHere, useModule } from "../modules/Gate.tsx";
-import { formatBytes } from "../settings/backup.ts";
+import { formatBytes } from "#shared/text.ts";
 import { CreditLine } from "./CreditLine.tsx";
 import { deleteRunning, docDeleteNote, docDeleteSlot, retryDocDelete, startDocDelete, type DocDelete } from "./docDelete.ts";
 import { imageErrorMessage } from "./errors.ts";

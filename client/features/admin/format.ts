@@ -1,11 +1,9 @@
 import { ApiError } from "../../lib/api.ts";
 import { parseRoomId } from "../../lib/roomId.ts";
-import { formatBytes } from "../settings/backup.ts";
+import { formatBytes } from "#shared/text.ts";
 import type { AdminRoom, BackupRun } from "./api.ts";
 
 /** How the admin page words its numbers, dates and refusals. Plain functions, so they are tested without a page. */
-
-export { formatBytes };
 
 export type RoomSort = "active" | "size";
 

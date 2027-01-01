@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ApiError, importFormHeader, MAX_IMPORT_BYTES, type ApiErrorCodeOrNetwork } from "../../lib/api.ts";
 import { IMPORT_MEMBERS_FULL } from "#shared/limits.ts";
-import { exportErrorText, formatBytes, importErrorText, importFileProblem, soundsLeftOutText } from "./backup.ts";
+import { formatBytes } from "#shared/text.ts";
+import { exportErrorText, importErrorText, importFileProblem, soundsLeftOutText } from "./backup.ts";
 
 const zip = (size: number) => ({ name: "raccoon-room-K7QH-2MXA.zip", size, type: "application/zip" });
 

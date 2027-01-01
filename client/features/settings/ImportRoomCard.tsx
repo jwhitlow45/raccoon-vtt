@@ -8,7 +8,8 @@ import { rememberedName, rememberName } from "../../lib/device.ts";
 import { rememberRoom } from "../../lib/knownRooms.ts";
 import { theme } from "../../lib/theme.ts";
 import { passwordProblem } from "../dm/invite.ts";
-import { formatBytes, importErrorText, importFileProblem, soundsLeftOutText } from "./backup.ts";
+import { formatBytes } from "#shared/text.ts";
+import { importErrorText, importFileProblem, soundsLeftOutText } from "./backup.ts";
 
 type Created = { roomId: string; dmLink: string; password: string };
 

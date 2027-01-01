@@ -11,7 +11,8 @@ import { formatRoomId } from "../../lib/roomId.ts";
 import { theme } from "../../lib/theme.ts";
 import { EndRow } from "../dm/EndRow.tsx";
 import { adminApi, type AdminRoom } from "./api.ts";
-import { ago, confirmsRoom, day, formatBytes, plural, sortRooms, type RoomSort } from "./format.ts";
+import { formatBytes } from "#shared/text.ts";
+import { ago, confirmsRoom, day, plural, sortRooms, type RoomSort } from "./format.ts";
 
 const SORTS = [
   { value: "active", label: "Last active" },

@@ -7,7 +7,8 @@ import { startDownload } from "../../lib/download.ts";
 import { formatRoomId } from "../../lib/roomId.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
-import { ADMIN_IMPORT_COMMAND, exportErrorText, formatBytes } from "./backup.ts";
+import { formatBytes } from "#shared/text.ts";
+import { ADMIN_IMPORT_COMMAND, exportErrorText } from "./backup.ts";
 
 /**
  * The admin import command has spaces, so it wraps at them and breaks inside

@@ -3,7 +3,8 @@ import { Card } from "../../components/Field.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { theme } from "../../lib/theme.ts";
 import type { AdminStorage } from "./api.ts";
-import { backupLines, formatBytes, plural, splitRoomIds } from "./format.ts";
+import { formatBytes } from "#shared/text.ts";
+import { backupLines, plural, splitRoomIds } from "./format.ts";
 
 /**
  * What the server holds (docs/design/design-v1-dm-tools.md 3.18): the image
