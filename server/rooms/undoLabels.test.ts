@@ -47,6 +47,13 @@ describe("undo step labels", () => {
     assert.equal(describeHpEvent({ type: "hp", change: "damage", amount: 3, tokenId: "b" }, s), "damaging Goblin (2)");
   });
 
+  test("a move that lifts the blackout is a move, and where the players are already there the end of the blackout", () => {
+    const s = state();
+    s.scenes.s2 = scene("s2", { name: "Keep", order: 1 });
+    assert.equal(describeOp({ t: "room.setPlayerScene", sceneId: "s2", lift: true }, s), "moving players to the scene Keep");
+    assert.equal(describeOp({ t: "room.setPlayerScene", sceneId: "s1", lift: true }, s), "ending the blackout");
+  });
+
   test("name what the op did, from the state before it, so a deleted thing keeps its name", () => {
     const s = state();
     assert.equal(describeOp({ t: "token.move", tokenId: "g2", x: 1, y: 1 }, s), "moving Goblin 2");

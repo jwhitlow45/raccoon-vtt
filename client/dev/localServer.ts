@@ -1,10 +1,12 @@
-import type { HistoryMessage } from "#shared/undoContract.ts";
+import type { HistoryMessage, OpAcknowledgment } from "#shared/undoContract.ts";
+import { undoScope } from "#shared/undoScope.ts";
 import { isDiceOp, resolveDiceOp } from "#shared/dice/resolve.ts";
 import { serverDraw } from "#shared/dice/roll.ts";
 import { allKeys, diffProjection, hash128, heldOf, keysToProject, projectEntity, projectState } from "#shared/project.ts";
 import { canApply, landingsMet } from "#shared/permissions.ts";
 import type { EntityKey } from "#shared/keys.ts";
 import { ALREADY_APPLIED } from "#shared/landings.ts";
+import { isPress, pressStands } from "#shared/presses.ts";
 import type { LogEntry, RoomState, Viewer } from "#shared/model.ts";
 import { clientMessageSchema, clientOpSchema, isPreviewId, previewIdOf, type Change, type ClientMessage, type Op, type RefusalCode, type ServerMessage } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
@@ -81,6 +83,8 @@ export class LocalServer {
     const acks: number[] = [];
     const rejects: { n: number; code: RefusalCode; message: string; ids?: string[] }[] = [];
     const stamped: { n: number; at: string }[] = [];
+    // Whether a press that names what it was pressed on changed anything, which its page asks of its answer. The fixture keeps no stacks to record it on.
+    const ackDetails: OpAcknowledgment[] = [];
     const touched: EntityKey[] = [];
     let global = false;
     const before = this.state;
@@ -112,6 +116,14 @@ export class LocalServer {
         rejects.push({ n, code: "invalid", message: "nothing to undo here" });
         continue;
       }
+      const pressed = (changed: boolean): void => {
+        if (isPress(next)) ackDetails.push({ n, scope: undoScope(next, this.state), changed, recorded: false });
+      };
+      if (this.viewer.role === "dm" && pressStands(this.state, next)) {
+        pressed(false);
+        acks.push(n);
+        continue;
+      }
       const decision = canApply(next, this.viewer, this.state, { canUseAsset: () => true });
       if (!decision.ok) {
         rejects.push({ n, code: decision.code, message: decision.message });
@@ -137,6 +149,7 @@ export class LocalServer {
         rejects.push({ n, code: "invalid", message: ALREADY_APPLIED, ids: met });
         continue;
       }
+      pressed(true);
       this.seq++;
       this.state = result.state;
       touched.push(...result.touched);
@@ -151,6 +164,7 @@ export class LocalServer {
       if (acks.length > 0) ev.acks = acks;
       if (rejects.length > 0) ev.rejects = rejects;
       if (stamped.length > 0) ev.stamped = stamped;
+      if (ackDetails.length > 0) ev.ackDetails = ackDetails;
       out.unshift(ev);
     }
     return out;

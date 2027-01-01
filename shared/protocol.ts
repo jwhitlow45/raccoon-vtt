@@ -2335,7 +2335,13 @@ export const ASK_LOST = "the server lost this change's earlier asks";
 /** Ops a client may send (design 8.1). */
 const stateClientOps = [
   op("room.update", { name: name.optional(), settings: settingsPatch.optional() }),
-  op("room.setPlayerScene", { sceneId: id }),
+  /**
+   * Moves the players to a scene. `lift` ends the blackout in the same write, from change format 79: Show players is one
+   * step (docs/design/design-v1-one-roll-once.md 2.2). `expect`, here and on four more presses, is what the button was
+   * pressed on (shared/presses.ts), and the room refuses the press where something else stands there. It is checked where
+   * ops arrive, never on replay, and an op without it is taken as it is.
+   */
+  op("room.setPlayerScene", { sceneId: id, lift: z.literal(true).optional(), expect: syncHash.optional() }),
   op("view.follow", { follow: z.boolean() }),
   op("view.blackout", {
     blackout: z.boolean(),
@@ -2478,7 +2484,7 @@ const stateClientOps = [
    * the delete of the players' own map, which leaves them on no map until
    * the DM moves them. Without it that delete is refused as before.
    */
-  op("scene.delete", { sceneId: id, leavePlayers: z.literal(true).optional() }),
+  op("scene.delete", { sceneId: id, leavePlayers: z.literal(true).optional(), expect: syncHash.optional() }),
   op("scene.reorder", { order: z.array(id).min(1).max(50) }),
   /**
    * The order of a scene's floors (docs/design/design-v1-floors.md 9): every
@@ -2814,7 +2820,7 @@ const stateClientOps = [
   op("drawing.delete", { drawingId: id }),
   op("drawing.clear", { sceneId: id, scope: z.enum(["own", "all"]) }),
   op("fog.draft", { sceneId: id, add: z.array(fogOp).max(MAX_FOG_DRAFT_OPS).optional(), remove: z.array(id).max(MAX_FOG_DRAFT_OPS).optional() }),
-  op("fog.publish", { sceneId: id }),
+  op("fog.publish", { sceneId: id, expect: syncHash.optional() }),
   op("fog.discard", { sceneId: id }),
   op("fog.live", { sceneId: id, ops: z.array(fogOp).min(1).max(MAX_FOG_DRAFT_OPS) }),
   op("fog.reset", { sceneId: id, to: z.enum(["hidden", "revealed"]) }),
@@ -2901,7 +2907,7 @@ const stateClientOps = [
   /** Dismiss a fall card (docs/design/design-v1-floors.md phase 4, 4.4), the DM's: Play, and bookkeeping on the far line. */
   op("fall.settle", { fallId }),
   op("encounter.start", { entries: z.array(entryInput).max(MAX_ENTRIES_PER_OP) }),
-  op("encounter.end", {}),
+  op("encounter.end", { expect: syncHash.optional() }),
   op("encounter.add", { entries: z.array(entryInput).min(1).max(MAX_ENTRIES_PER_OP) }),
   op("encounter.remove", { entryIds: z.array(id).min(1).max(MAX_ENTRIES_PER_OP) }),
   /**
@@ -2943,10 +2949,11 @@ const stateClientOps = [
    * which the line carries, so the device knows it for its own
    * (docs/design/design-v1-calendar-c2c3.md 4.6). Update's `daylight` sets
    * dawn and dusk, from Time's own row with no claim, since it writes no
-   * line (6.2).
+   * line (6.2). Stop's `expect` is the clock it was pressed on, from change
+   * format 79 (shared/presses.ts).
    */
   op("clock.start", { id, at: clockTime, shown: z.boolean(), calendar, claim: id.optional() }),
-  op("clock.stop", {}),
+  op("clock.stop", { expect: syncHash.optional() }),
   op("clock.update", {
     calendar: calendar.optional(),
     shown: z.boolean().optional(),

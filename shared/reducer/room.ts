@@ -51,7 +51,8 @@ function storedShape(choice: "squares" | GridShape): GridShape | undefined {
 
 export function roomSetPlayerScene(tx: Tx, op: OpOf<"room.setPlayerScene">): void {
   tx.scene(op.sceneId);
-  tx.write(keys.meta, { ...tx.state.meta, playerSceneId: op.sceneId });
+  const { meta } = tx.state;
+  tx.write(keys.meta, { ...meta, playerSceneId: op.sceneId, ...(op.lift ? { view: { ...meta.view, blackout: false } } : {}) });
 }
 
 /**

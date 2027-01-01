@@ -4,10 +4,11 @@ import type { RoomState, Viewer } from "#shared/model.ts";
 import { ALREADY_APPLIED } from "#shared/landings.ts";
 import { BLOCK_SAVES_TOO_FAST, checkLimits, LIMITS } from "#shared/limits.ts";
 import { LEDGE_IN_THE_WAY_BACK, WALL_IN_THE_WAY_BACK } from "#shared/permissions.ts";
+import { PRESS_CHANGED, pressValue, type PressRoom } from "#shared/presses.ts";
 import { projectState } from "#shared/project.ts";
 import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
-import { FORGET_ASK, type ClientOp, type OpOf, type ServerMessage } from "#shared/protocol.ts";
-import { actor, character, companionBlock, DM, entry, P1, P2, room, template, token } from "#shared/testutil.ts";
+import { FORGET_ASK, type ClientOp, type Op, type OpOf, type ServerMessage } from "#shared/protocol.ts";
+import { actor, character, companionBlock, DM, entry, P1, P2, room, scene, template, token } from "#shared/testutil.ts";
 import { LocalServer } from "../dev/localServer.ts";
 import { turnOp } from "../features/encounter/logic.ts";
 import { DRAG_END_HOLD_MS, PREVIEW_IDLE_MS } from "./ephemeral.ts";
@@ -863,6 +864,30 @@ describe("reconnect", () => {
     s.room.keepRefusals([{ n, code: "invalid", message: ALREADY_APPLIED, ids: [hit.id] }]);
     s.room.applySnapshot({ ...s.server.hello({ resumeFrom: s.room.prepareHello().resumeFrom, sceneId: "s1" }), watermark: n });
     assert.deepEqual(refusals[2]?.ids, [hit.id]);
+  });
+
+  test("the development server answers a press that names what it was pressed on as the room does, and says whether it changed anything", () => {
+    const s = setup(room({ scenes: { s1: scene("s1"), s2: scene("s2", { order: 1 }) } }));
+    s.connect();
+    const heard: [OpAnswer, string | undefined][] = [];
+    const show = (held: PressRoom) => ({ t: "room.setPlayerScene", sceneId: "s2", lift: true, expect: pressValue(held, { t: "room.setPlayerScene", sceneId: "s2" })! }) as ClientOp;
+    const details: unknown[] = [];
+    const press = (op: ClientOp) => {
+      s.room.dispatch(op, { quiet: true, onAnswer: (answer, refusal) => heard.push([answer, refusal?.message]) });
+      const sent = s.outbox.sent.flatMap((m) => (m.t === "op" ? [{ n: m.n, op: m.op }] : []));
+      s.outbox.sent = [];
+      for (const m of s.server.batch(sent)) if (m.t === "ev") {
+        details.push(...(m.ackDetails ?? []).map(({ n: _n, ...rest }) => rest));
+        s.room.applyEv(m);
+      }
+    };
+    const held = s.server.state;
+    press(show(held));
+    press(show(held));
+    s.server.external({ t: "view.blackout", blackout: true } as Op, DM);
+    press(show(held));
+    assert.deepEqual(details, [{ scope: "play", changed: true, recorded: false }, { scope: "play", changed: false, recorded: false }]);
+    assert.deepEqual(heard, [["taken", undefined], ["taken", undefined], ["refused", PRESS_CHANGED["room.setPlayerScene"]]]);
   });
 
   test("a taken op that wrote a sync record without at hears the at the server wrote, and no other op does (docs/design/design-v1-resync.md 3.4)", () => {

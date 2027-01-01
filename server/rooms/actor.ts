@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger } from "fastify";
 import { keys, parseKey, readEntity, type EntityKey } from "#shared/keys.ts";
 import { ALREADY_APPLIED } from "#shared/landings.ts";
+import { pressStands } from "#shared/presses.ts";
 import { ID_TIME_REFUSED, idTime, isSealedShape, sealedId, type IdKey } from "#shared/ids.ts";
 import { lineNumber, MAX_LOG_LINES } from "#shared/logRings.ts";
 import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
@@ -2939,6 +2940,11 @@ export class RoomActor {
         this.#stepInPlace(this.#batch!);
         judge = (before, result) => this.#walkShows(before, result);
       }
+    }
+    // What the press brings about stands already, such as by the same press on another device (shared/presses.ts).
+    if (viewer.role === "dm" && pressStands(this.#staged.state, op)) {
+      this.#takeIdle(key, wm, n, conn.ackDetails ? { scope: declaredSetup ? "setup" : undoScope(op, this.#staged.state), changed: false, recorded: false } : null);
+      return;
     }
     // A player's press that says what its roll did is judged by what they were sent, so the open batch goes out first
     // (docs/design/design-v1-one-roll-once.md 1.4). Else a hit that hides again before it reaches them could refuse it, and a

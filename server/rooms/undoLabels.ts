@@ -50,7 +50,7 @@ export function describeOp(op: ClientOp, before: RoomState, viewer?: Viewer, aft
       }
       return op.settings ? "changing room settings" : "renaming the room";
     case "room.setPlayerScene":
-      return `moving players to ${scene(op.sceneId)}`;
+      return op.lift && before.meta.playerSceneId === op.sceneId ? "ending the blackout" : `moving players to ${scene(op.sceneId)}`;
     case "view.follow":
       return op.follow ? "turning on Follow me" : "turning off Follow me";
     case "view.blackout":
