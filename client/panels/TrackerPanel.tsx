@@ -713,7 +713,7 @@ function EntryList(props: { close(): void }) {
   const guard = usePressGuard(trackerRowKeys(entries.map((e) => e.id), pulledUp));
 
   if (entries.length === 0) {
-    return <Empty>{dm ? "Nobody is in the fight yet. Add tokens below." : "Nobody you can see is in the fight yet."}</Empty>;
+    return <Empty>{dm ? "Nobody is in the fight yet. Add tokens below." : "Nobody is on the list yet."}</Empty>;
   }
 
   return (

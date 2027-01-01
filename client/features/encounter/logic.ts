@@ -652,12 +652,13 @@ export function addCandidates(view: RoomState, floors: string | ReadonlySet<stri
  * each once: a character with a row by another token, or shown by two
  * here, gets no second button. One the DM hid is left out, since the
  * server takes no hidden row from a player, and a button for it always
- * failed.
+ * failed. So is a dead one, as from the DM's whole-scene adds: it takes no
+ * turn.
  */
 export function ownCandidates(view: Pick<RoomState, "members" | "tokens" | "characters" | "encounter">, memberId: string, sceneId: string | null, labels: Labels): Token[] {
   if (sceneId === null) return [];
   const own = Object.values(view.tokens)
-    .filter((t) => t && t.sceneId === sceneId && t.kind !== "object" && t.visibility !== "dm" && !actsOnCharacterTurn(t) && ownsEntry(view, memberId, { tokenId: t.id }))
+    .filter((t) => t && t.sceneId === sceneId && t.kind !== "object" && t.visibility !== "dm" && !actsOnCharacterTurn(t) && ownsEntry(view, memberId, { tokenId: t.id }) && !isDefeated(entryActor(view, { tokenId: t.id })))
     .sort(tokenOrder(labels));
   const creatureOf: CreatureOf = (entry) => creatureKey(view, entry);
   return oncePerCreature(own, fightingCreatures(view.encounter, creatureOf), creatureOf, () => true, (token) => tokenOpenness(view, token));

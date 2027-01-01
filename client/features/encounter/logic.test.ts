@@ -355,6 +355,12 @@ describe("whose row it is", () => {
     s.encounter = { rev: 0, round: 1, activeEntryId: null, entries: [entry("e1", { tokenId: "familiar" })] };
     assert.deepEqual(ownCandidates(s, "p1", "s1", new Map()).map((t) => t.id), ["pc"]);
     assert.deepEqual(ownCandidates(s, "p2", "s1", new Map()), []);
+    // The dead take no turn, and the dying roll their death saves on theirs (LP103).
+    const actor = s.characters.c1!.actor as { life: string };
+    actor.life = "dying";
+    assert.equal(ownCandidates(s, "p1", "s1", new Map()).length, 1);
+    actor.life = "dead";
+    assert.deepEqual(ownCandidates(s, "p1", "s1", new Map()), []);
   });
 });
 
