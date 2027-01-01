@@ -465,6 +465,14 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
       ["adv from the cleric's bless doesn't apply", "", "adv from the cleric's bless doesn't apply"],
       ["adv from help canceled by dis", "adv dis", "from help canceled by"],
       ["adv from help dis lost", "adv", "from help dis lost"],
+      // What the words deny is the end.
+      ["adv from Faerie Fire hasn't ended", "adv", "from Faerie Fire hasn't ended"],
+      ["adv from Help not lost", "adv", "from Help not lost"],
+      ["adv from Faerie Fire never ended", "adv", "from Faerie Fire never ended"],
+      ["adv from Help no more lost", "adv", "from Help no more lost"],
+      ["dis from poison isn't gone", "dis", "from poison isn't gone"],
+      ["dis due to the fog wasnt removed", "dis", "due to the fog wasnt removed"],
+      ["adv from help no longer counts", "", "adv from help no longer counts"],
       // Names with such words.
       ["adv expired potions", "adv", "expired potions"],
       ["adv over the wall", "adv", "over the wall"],
