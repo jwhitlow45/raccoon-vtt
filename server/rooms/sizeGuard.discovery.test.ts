@@ -20,13 +20,11 @@ import {
   MEMORY_FULL,
   measuredFromStored,
   measuredStateBytes,
-  memoryCapOf,
   memoryReserves,
   memoryStateReserve,
   PER_PLAYER_FULL,
   projectedSceneBytes,
   SCENE_MAPS_FULL,
-  SHARE_MARGIN,
   capsKey,
   layerCap,
   sceneShare,
@@ -39,7 +37,7 @@ import {
  * copies of a scene with fog on hold each free wall at most at its largest
  * form and every chunk position at its widest, players' memory is
  * reserved at its cap on every marked scene with fog and party vision on,
- * scenes marked at the upgrade share the room's free space, and no measure
+ * scenes marked at the upgrade share a fixed pool, and no measure
  * reads a memory or an explored layer (rule 8).
  */
 
@@ -104,7 +102,7 @@ function id(k: number): string {
 }
 
 describe("players' copies at the caps fit 3 MiB (5.5, LK-36, ASTRA-32)", () => {
-  const measure = (state: RoomState) => projectedSceneBytes(state, Object.keys(state.scenes)[0]!, MEMORY_CAP);
+  const measure = (state: RoomState) => projectedSceneBytes(state, Object.keys(state.scenes)[0]!);
 
   test("the bench scene, whole party and per player, at the numbers of 5.5", () => {
     const party = stored(capRoom("dark").state, ["p1"]);
@@ -238,12 +236,12 @@ describe("players' copies at the caps fit 3 MiB (5.5, LK-36, ASTRA-32)", () => {
     const charged = layerCharge(state, scene, null);
     assert.ok(charged <= MEMORY_CAP && charged > MEMORY_CAP - 1_024, `memory charged ${charged}`);
     const copy = serializedBytes(projectState(state, { memberId: "p1", role: "player" }, { sceneId: "bench" }));
-    const measured = projectedSceneBytes(state, "bench", MEMORY_CAP);
+    const measured = projectedSceneBytes(state, "bench");
     assert.ok(copy <= measured, `the copy ${copy} bytes, the measure ${measured}`);
   });
 });
 
-/** Two scenes with fog and party vision on, marked at the upgrade so they share the room, in a room whose limit leaves `spare` bytes beyond them. */
+/** Two scenes with fog and party vision on, marked at the upgrade so they share the pool, in a room whose limit leaves `spare` bytes beyond them. */
 function sharedRoom(spare: number): { state: RoomState; limit: number } {
   const base = room();
   base.scenes = {
@@ -251,7 +249,7 @@ function sharedRoom(spare: number): { state: RoomState; limit: number } {
     s2: scene("s2", { order: 1, fogEnabled: true, vision: { on: true, light: "dark" } }),
   };
   const state = mapDiscoveryUpgrade(base);
-  const limit = measuredStateBytes(state) + exploredReserve(state) + SHARE_MARGIN + spare;
+  const limit = measuredStateBytes(state) + exploredReserve(state) + spare;
   return { state, limit };
 }
 
@@ -266,7 +264,7 @@ describe("the marked scenes' fixed shares (player limits 6.4)", () => {
     assert.equal(guard.memoryCap(state, state.scenes.s1!), MEMORY_CAP);
     assert.equal(guard.capsMoved(state), true, "a load's first map step measures every layer once");
     guard.capsMeasured(state);
-    // Edits past where the room-wide share once left no room: the sharing layers reserve nothing on this line.
+    // Edits into less room than the two layers' caps: the sharing layers reserve nothing on this line.
     let s = state;
     for (let i = 0; i < 10; i++) {
       const r = applyOp(s, { t: "token.create", token: token(`t${i}`, { notes: "n".repeat(4_000) }) }, DM, env(2 + i));
@@ -329,7 +327,7 @@ describe("the marked scenes' fixed shares (player limits 6.4)", () => {
     assert.ok(folded.ok);
     assert.ok(folded.state.memoryShared?.s1, "the fold keeps the share mark");
     assert.equal(memoryReserves(folded.state).sharing, 2);
-    assert.ok(memoryStateReserve(folded.state, 1_000) < memoryStateReserve(state, 1_000));
+    assert.ok(memoryStateReserve(folded.state) < memoryStateReserve(state));
   });
 
   test("on a scene whole party at the upgrade, the first switch to Per player takes the holders' whole caps, and says PER_PLAYER_FULL where they do not fit (MD3-D-12)", () => {
@@ -341,8 +339,8 @@ describe("the marked scenes' fixed shares (player limits 6.4)", () => {
     const per = applyOp(up, { t: "scene.update", sceneId: "s1", patch: { vision: { on: true, light: "dark", perPlayer: true } } }, DM, env(2));
     assert.ok(per.ok);
     assert.deepEqual(memoryReserves(per.state), { whole: 2 * MEMORY_CAP, sharing: 1 });
-    // Opus's room: 1,000 bytes free beyond the margin.
-    const limit = measuredStateBytes(up) + exploredReserve(up) + SHARE_MARGIN + 1_000;
+    // Room for one of the two holders' caps and 1,000 bytes more.
+    const limit = measuredStateBytes(up) + exploredReserve(up) + MEMORY_CAP + 1_000;
     const answer = new SizeGuard({ stateLimit: limit }).check(per.state, ["s1"], growthBound(up, per.state, per.touched), up);
     assert.equal(answer.ok ? "" : answer.message, PER_PLAYER_FULL);
   });
@@ -360,10 +358,11 @@ describe("the marked scenes' fixed shares (player limits 6.4)", () => {
     const back = applyOp(folded.state, vision(true), DM, env(3));
     assert.ok(back.ok);
     assert.deepEqual(memoryReserves(back.state), { whole: 2 * MEMORY_CAP, sharing: 1 }, "the holders' layers take whole caps");
-    // So does each holder's cap, and a holder's view of the scene counts its own layer whole beside the party's share.
+    // So does each holder's cap, whatever the party's share.
     const s1 = back.state.scenes.s1!;
-    assert.deepEqual([memoryCapOf(back.state, s1, 1_000), memoryCapOf(back.state, s1, 1_000, "h1")], [1_000, MEMORY_CAP]);
-    assert.equal(discoveryReserve(back.state, s1, 1_000) - discoveryReserve(back.state, s1, 1_000, false), 1_000 + MEMORY_CAP);
+    const small = { ...back.state, memoryShared: { s1: { ...back.state.memoryShared!.s1!, share: 1_000 } } };
+    assert.deepEqual([layerCap(small, s1), layerCap(small, s1, "h1")], [1_000, MEMORY_CAP]);
+    assert.equal(discoveryReserve(small, s1) - discoveryReserve(small, s1, false), 2 * MEMORY_CAP, "a scene's measure counts both at whole caps");
     // Room for 1,000 bytes of memory: the switch back is refused in the DM's words, as it would be on a scene that never shared.
     const limit = measuredStateBytes(folded.state) + exploredReserve(folded.state) + 1_000;
     const answer = new SizeGuard({ stateLimit: limit }).check(back.state, ["s1"], growthBound(folded.state, back.state, back.touched), folded.state);
@@ -400,7 +399,7 @@ describe("no measure reads a memory or an explored layer (rule 8)", () => {
     const remembering: RoomState = { ...state, memory: { "s1:0,0": { sceneId: "s1", cx: 0, cy: 0, rev: 0, cells: { "1,1": "stone", "2,2": null } } } };
     assert.equal(measuredStateBytes(remembering), measuredStateBytes(state));
     assert.equal(measuredFromStored(serializedBytes(remembering), remembering), measuredStateBytes(state));
-    assert.equal(projectedSceneBytes(remembering, "s1", 5_000), projectedSceneBytes(state, "s1", 5_000));
+    assert.equal(projectedSceneBytes(remembering, "s1"), projectedSceneBytes(state, "s1"));
   });
 
   test("two rooms differing by one private explored tile on a per-player scene the players left give the same measures and answers", () => {
@@ -500,8 +499,8 @@ describe("the DM's words where players' maps do not fit (5.5)", () => {
 
   test("a scene over its limit only by players' maps keeps working: edits that do not grow it pass, a DM's growing edit gets the note, a player's op is judged as before", () => {
     const bench = stored(capRoom("dark").state, ["p1"]);
-    const reserve = discoveryReserve(bench, bench.scenes.bench!, MEMORY_CAP);
-    const legacy = projectedSceneBytes(bench, "bench", MEMORY_CAP, "player");
+    const reserve = discoveryReserve(bench, bench.scenes.bench!);
+    const legacy = projectedSceneBytes(bench, "bench", "player");
     // A limit the scene fits without what players' copies may add, and not with it.
     const sceneLimit = legacy + Math.floor(reserve / 2);
     const guard = () => new SizeGuard({ sceneLimit });
@@ -527,7 +526,7 @@ describe("the DM's words where players' maps do not fit (5.5)", () => {
       ownerId: "dm1",
       visibility: "all",
     });
-    const dmAlone = (s: RoomState) => projectedSceneBytes(s, "s1", MEMORY_CAP, "player");
+    const dmAlone = (s: RoomState) => projectedSceneBytes(s, "s1", "player");
     const open = room();
     open.scenes.s1 = { ...open.scenes.s1!, bounds: { w: 200, h: 200 } };
     const [first, second] = [stroke(0, 300), stroke(1, 300)];
@@ -551,8 +550,8 @@ describe("the DM's words where players' maps do not fit (5.5)", () => {
     assert.ok(serializedBytes(projectState(held.next, P1, { sceneId: "s1" })) > SCENE_LIMIT, "a player's copy of it would pass 3 MiB");
     assert.deepEqual(new SizeGuard().check(held.next, ["s1"], held.growth, full), { ok: false, code: "quota", message: SCENE_MAPS_FULL });
     // The scene was over its limit with players' copies counted, and the measure holds a player's copy.
-    assert.ok(projectedSceneBytes(full, "s1", MEMORY_CAP) > SCENE_LIMIT);
-    assert.ok(serializedBytes(projectState(full, P1, { sceneId: "s1" })) <= projectedSceneBytes(full, "s1", MEMORY_CAP));
+    assert.ok(projectedSceneBytes(full, "s1") > SCENE_LIMIT);
+    assert.ok(serializedBytes(projectState(full, P1, { sceneId: "s1" })) <= projectedSceneBytes(full, "s1"));
     // With automatic walls off players get the stored build, no larger than the DM's copy, so nothing is reserved for them.
     const stored = { ...full, scenes: { ...full.scenes, s1: { ...full.scenes.s1!, autoWalls: "off" as const } } };
     const plain = added(stored);
@@ -564,7 +563,7 @@ describe("the DM's words where players' maps do not fit (5.5)", () => {
     const bench = stored(capRoom("dark").state, ["p1"]);
     const P1: Viewer = { memberId: "p1", role: "player" };
     // Room for the scene with what players' copies may hold, and a few bytes more, fewer than a drawing takes.
-    const sceneLimit = projectedSceneBytes(bench, "bench", MEMORY_CAP) + 40;
+    const sceneLimit = projectedSceneBytes(bench, "bench") + 40;
     const op: Op = { t: "drawing.create", drawing: { id: "d1", sceneId: "bench", kind: "pen", points: [1, 1, 2, 2], color: "#ffffff", width: 2 } as never };
     const r = applyOp(bench, op, P1, env(2));
     assert.ok(r.ok);

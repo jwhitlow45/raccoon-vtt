@@ -234,11 +234,6 @@ export class SizeGuard {
     return this.#refusedScene;
   }
 
-  /** The share a reserve reads a sharing layer at beside its own cap (layerCap): a whole cap, since marked scenes' shares are fixed. */
-  get share(): number {
-    return MEMORY_CAP;
-  }
-
   /** A layer's cap on a scene now (layerCap), the party's when `layer` is null. */
   memoryCap(state: RoomState, scene: Scene, layer: Layer = null): number {
     return layerCap(state, scene, layer);
@@ -374,7 +369,6 @@ export class SizeGuard {
     const reserve = exploredReserve(next);
     const memory = memoryReserves(next, unreserved);
     const state = this.#state;
-    const share = MEMORY_CAP;
     // A sharing layer reserves nothing here: the marked pool counts against the far line alone.
     const held = memory.whole;
     if (!state || state.bytes + state.growth + growth + reserve + held > this.stateLimit) {
@@ -398,7 +392,7 @@ export class SizeGuard {
       const main = floors[0]!.floor?.of ?? floors[0]!.id;
       const sight = sum(floors, (scene) => sightReserve(scene) + perPlayerSceneReserve(next, scene));
       const explored = sum(floors, (scene) => exploredReserve(next, scene.id));
-      const full = sum(floors, (scene) => discoveryReserve(next, scene, share, !unreserved?.has(scene.id)));
+      const full = sum(floors, (scene) => discoveryReserve(next, scene, !unreserved?.has(scene.id)));
       const measures = floors.map((scene) => scenes.get(scene.id));
       const known = measures.every((measure) => measure !== undefined);
       const measured = sum(measures, (measure) => (measure ? measure.bytes + measure.growth : 0));
@@ -408,7 +402,7 @@ export class SizeGuard {
       const fits = (maps: number) => known && SHELL_BYTES + room + measured + added + sight + explored + maps <= this.sceneLimit;
       // Players count what their copies may hold beyond the DM's too, except on a scene already over with it before
       // the op, whose players' ops go on as before map discovery (5.5, D-261027-03). Read only when the reserve is in the way.
-      const lenient = () => role === "player" && full > 0 && before?.scenes[main] !== undefined && neededBefore(before, main, share, "dm") > this.sceneLimit;
+      const lenient = () => role === "player" && full > 0 && before?.scenes[main] !== undefined && neededBefore(before, main, "dm") > this.sceneLimit;
       const maps = fits(full) || !lenient() ? full : 0;
       if (fits(maps)) {
         const measure = measures[grown];
@@ -420,7 +414,7 @@ export class SizeGuard {
       const need = SHELL_BYTES + room + own + sight + explored + maps;
       const judged = maps === full ? "dm" : "player";
       const newHere = floors.some((scene) => exploring.has(scene.id));
-      if (need > this.sceneLimit && need - heldBytes(next, [main]) > this.sceneLimit && (before === undefined ? grown >= 0 || newHere : need > neededBefore(before, main, share, judged))) {
+      if (need > this.sceneLimit && need - heldBytes(next, [main]) > this.sceneLimit && (before === undefined ? grown >= 0 || newHere : need > neededBefore(before, main, judged))) {
         const exploringHere = newHere && SHELL_BYTES + room + own + sight + maps <= this.sceneLimit;
         this.#refusedScene = main;
         if (exploringHere) return { ok: false, code: "quota", message: NO_ROOM_TO_EXPLORE };
@@ -505,7 +499,7 @@ export class SizeGuard {
       const need = SHELL_BYTES + room + sum(floors, (scene) => sceneOwnBytes(next, scene.id)) + reserved;
       const held = heldBytes(next, [main], true);
       const widthsBefore = before?.scenes[main] ? farWidths(before, new Set(floorsOf(before, main).map((scene) => scene.id))) : 0;
-      const grew = before === undefined || need > neededBefore(before, main, MEMORY_CAP, "dm") + widthsBefore;
+      const grew = before === undefined || need > neededBefore(before, main, "dm") + widthsBefore;
       if (!farBytesOver("scene", kind, line, need - held, held, grew)) continue;
       this.#refusedScene = main;
       return far === "widestDm" ? { ok: false, code: "quota", message: PER_PLAYER_FULL } : sceneFull();
@@ -600,7 +594,7 @@ export function touchedScenes(before: RoomState, after: RoomState, touched: read
 function sceneReserves(state: RoomState, floors: readonly Scene[]): number {
   const sight = sum(floors, (scene) => sightReserve(scene) + perPlayerSceneReserve(state, scene));
   const explored = sum(floors, (scene) => exploredReserve(state, scene.id));
-  const maps = sum(floors, (scene) => discoveryReserve(state, scene, MEMORY_CAP));
+  const maps = sum(floors, (scene) => discoveryReserve(state, scene));
   return sight + explored + maps + farWidths(state, new Set(floors.map((scene) => scene.id)));
 }
 
@@ -612,8 +606,8 @@ function sceneReserves(state: RoomState, floors: readonly Scene[]): number {
  * comes within a step of its line. A player's far check reads its own
  * readings (farReadings) and never asks it.
  */
-function neededBefore(before: RoomState, sceneId: string, share: number, role: Viewer["role"]): number {
-  return before.scenes[sceneId] ? projectedSceneBytes(before, sceneId, share, role) : 0;
+function neededBefore(before: RoomState, sceneId: string, role: Viewer["role"]): number {
+  return before.scenes[sceneId] ? projectedSceneBytes(before, sceneId, role) : 0;
 }
 
 /**
@@ -624,10 +618,10 @@ function neededBefore(before: RoomState, sceneId: string, share: number, role: V
  * the whole scene, every floor's own part and reserves, which a DM's
  * projection of any one floor holds (docs/design/design-v1-floors.md 9).
  */
-export function projectedSceneBytes(state: RoomState, sceneId: string, share: number = MEMORY_CAP, role: Viewer["role"] = "dm"): number {
+export function projectedSceneBytes(state: RoomState, sceneId: string, role: Viewer["role"] = "dm"): number {
   const floors = floorsOf(state, sceneId);
   const explored = sum(floors, (scene) => exploredReserve(state, scene.id));
-  const maps = role === "player" ? 0 : sum(floors, (scene) => discoveryReserve(state, scene, share));
+  const maps = role === "player" ? 0 : sum(floors, (scene) => discoveryReserve(state, scene));
   return SHELL_BYTES + roomLevelBytes(state) + explored + maps + sum(floors, (scene) => sceneOwnBytes(state, scene.id) + sightReserve(scene) + perPlayerSceneReserve(state, scene));
 }
 
@@ -1147,17 +1141,18 @@ function memoryLayerCount(state: RoomState, scene: Scene): number {
 }
 
 /**
- * Whether a layer of a reserved scene shares the room's free space
- * (`memoryShared`), rather than taking its whole cap: every layer, or the
- * party's alone once the scene folded (ShareMark `party`), so holders'
- * layers a switch back to Per player brings take their whole caps (5.5).
+ * Whether a layer of a reserved scene shares the marked scenes' pool
+ * (`memoryShared`, layerCap), rather than taking its whole cap: every
+ * layer, or the party's alone once the scene folded (ShareMark `party`), so
+ * holders' layers a switch back to Per player brings take their whole caps
+ * (5.5).
  */
 export function sharesRoom(state: RoomState, scene: Scene, holder = false): boolean {
   const mark = state.memoryShared?.[scene.id];
   return mark !== undefined && (!holder || mark.party !== true);
 }
 
-/** What players' memory reserves in the stored state: every whole cap, and how many layers share the rest. */
+/** What players' memory reserves in the stored state: every whole cap, and how many layers share the marked scenes' pool. */
 export type MemoryReserves = { whole: number; sharing: number };
 
 export function memoryReserves(state: RoomState, except?: ReadonlySet<string>): MemoryReserves {
@@ -1172,32 +1167,6 @@ export function memoryReserves(state: RoomState, except?: ReadonlySet<string>): 
     else whole += holders * MEMORY_CAP;
   }
   return { whole, sharing };
-}
-
-/**
- * What the room-wide share leaves of a full room's free space (D-261027-03):
- * room for ops to grow before the guard's bound passes the limit, so a
- * near-full room does not measure its whole state and lower the share on
- * every op.
- */
-export const SHARE_MARGIN = 64 * 1024;
-
-/**
- * The room-wide share (5.5, MD-O-14): the room's free space without the
- * shared reserves and SHARE_MARGIN, split equally over their layers, at
- * most a whole cap, so no room becomes full at deploy. A pure function of
- * the exact measure and the stored state, so a reload gives the same share.
- */
-export function memoryShare(stateLimit: number, measured: number, explored: number, reserves: MemoryReserves): number {
-  if (reserves.sharing === 0) return MEMORY_CAP;
-  const free = stateLimit - measured - explored - reserves.whole - SHARE_MARGIN;
-  return Math.max(0, Math.min(MEMORY_CAP, Math.floor(free / reserves.sharing)));
-}
-
-/** A layer's cap on a scene, the party's when `layer` is null: a whole cap, its share where it shares the room's space, or 0 where memory is not reserved, so the map step forgets it all. */
-export function memoryCapOf(state: RoomState, scene: Scene, share: number, layer: Layer = null): number {
-  if (!memoryReserved(state, scene)) return 0;
-  return sharesRoom(state, scene, layer !== null) ? share : MEMORY_CAP;
 }
 
 /**
@@ -1283,21 +1252,18 @@ function wallsExtra(state: RoomState, scene: Scene): number {
  * reserved, the memory a copy reads at its cap, the party's and on a
  * per-player scene a holder's own too.
  */
-export function discoveryReserve(state: RoomState, scene: Scene, share: number, withMemory = true): number {
+export function discoveryReserve(state: RoomState, scene: Scene, withMemory = true): number {
   let bytes = 0;
   if (heldGroundMap(scene)) bytes += wallsExtra(state, scene) + positionsReserve(scene);
   // A copy reads the party's memory, and a holder's view their own as well.
-  if (withMemory && memoryReserved(state, scene)) {
-    const cap = (holder: boolean) => (sharesRoom(state, scene, holder) ? share : MEMORY_CAP);
-    bytes += cap(false) + (perPlayerScene(scene) ? cap(true) : 0);
-  }
+  if (withMemory && memoryReserved(state, scene)) bytes += perPlayerScene(scene) ? 2 * MEMORY_CAP : MEMORY_CAP;
   return bytes;
 }
 
-/** What players' memory reserves in the stored state at a share: every whole cap, and each sharing layer's share. */
-export function memoryStateReserve(state: RoomState, share: number = MEMORY_CAP): number {
+/** The most players' memory holds in the stored state: a whole cap for every layer, the sharing ones too. */
+export function memoryStateReserve(state: RoomState): number {
   const reserves = memoryReserves(state);
-  return reserves.whole + reserves.sharing * share;
+  return reserves.whole + reserves.sharing * MEMORY_CAP;
 }
 
 /** The bytes the stored state's memory takes, which no measure counts: memory counts at its cap or its share instead (rule 8). */
@@ -1561,13 +1527,13 @@ export function projectionNumbering(state: RoomState, sceneId: string): number {
 
 /**
  * The scenes, each by its main floor, that creature numbers put over the
- * scene limit: the whole measure a DM's op is checked by (projectedSceneBytes
- * at `share`) is over it, and within it without what numbers count
- * (projectionNumbering). A room saved before creature numbers can hold such
- * a scene, which then refuses every op that grows it. One pass over the
- * state, as a room's load reads it.
+ * scene limit: the whole measure a DM's op is checked by
+ * (projectedSceneBytes) is over it, and within it without what numbers
+ * count (projectionNumbering). A room saved before creature numbers can
+ * hold such a scene, which then refuses every op that grows it. One pass
+ * over the state, as a room's load reads it.
  */
-export function scenesOverByNumbering(state: RoomState, share: number, sceneLimit: number = LIMITS.projectedSceneBytes): string[] {
+export function scenesOverByNumbering(state: RoomState, sceneLimit: number = LIMITS.projectedSceneBytes): string[] {
   const room = roomLevelBytes(state);
   const owns = allScenesOwnBytes(state);
   const scenesPart = scenesNumbering(state);
@@ -1575,7 +1541,7 @@ export function scenesOverByNumbering(state: RoomState, share: number, sceneLimi
   for (const token of Object.values(state.tokens)) tokensPart.set(token.sceneId, (tokensPart.get(token.sceneId) ?? 0) + tokenNumbering(token));
   const out: string[] = [];
   for (const floors of sceneGroups(state)) {
-    const need = SHELL_BYTES + room + sum(floors, (scene) => (owns.get(scene.id) ?? 0) + sightReserve(scene) + perPlayerSceneReserve(state, scene) + exploredReserve(state, scene.id) + discoveryReserve(state, scene, share));
+    const need = SHELL_BYTES + room + sum(floors, (scene) => (owns.get(scene.id) ?? 0) + sightReserve(scene) + perPlayerSceneReserve(state, scene) + exploredReserve(state, scene.id) + discoveryReserve(state, scene));
     const numbering = scenesPart + sum(floors, (scene) => tokensPart.get(scene.id) ?? 0);
     if (need > sceneLimit && need - numbering <= sceneLimit) out.push(floors[0]!.floor?.of ?? floors[0]!.id);
   }
@@ -3518,7 +3484,7 @@ function floorParts(state: RoomState): FloorParts {
   const explored = new Set(reservedExploreFloors(state));
   const floors = new Map<string, number>();
   for (const scene of Object.values(state.scenes)) {
-    const reserves = sightReserve(scene) + perPlayerSceneReserve(state, scene) + (explored.has(scene.id) ? exploredReserve(state, scene.id) : 0) + discoveryReserve(state, scene, MEMORY_CAP);
+    const reserves = sightReserve(scene) + perPlayerSceneReserve(state, scene) + (explored.has(scene.id) ? exploredReserve(state, scene.id) : 0) + discoveryReserve(state, scene);
     const far = (widths.get(scene.id) ?? 0) - (walks.get(scene.id) ?? 0) - (pits.has(scene.id) ? PIT_TOKENS_RESERVE : 0);
     floors.set(scene.id, (owns.get(scene.id) ?? 0) + reserves + far + (commas.get(scene.id) ?? 0));
   }

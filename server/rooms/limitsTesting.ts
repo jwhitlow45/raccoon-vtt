@@ -14,7 +14,7 @@ import { actor, castAsk, character, companionBlock, DM, drawing, effect, entry, 
 import { EXPORT_FORMAT, EXPORT_FORMAT_VERSION } from "./exportRoom.ts";
 import { remapState } from "./remap.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
-import { farRoomBytes, measuredLog, measuredStateBytes, memoryReserves, memoryShare, projectedSceneBytes, turnWalks, walkPool } from "./sizeGuard.ts";
+import { farRoomBytes, measuredLog, measuredStateBytes, memoryStateReserve, projectedSceneBytes, turnWalks, walkPool } from "./sizeGuard.ts";
 import { uuidv7 } from "#shared/ids.ts";
 
 /*
@@ -460,11 +460,8 @@ function trimScene(state: RoomState, limit: number): void {
 }
 
 /** The room as its line measures it: the state with its explored and memory reserves. */
-export function roomMeasure(state: RoomState, stateLimit: number = FAR.roomBytes): number {
-  const bytes = measuredStateBytes(state);
-  const explored = exploredReserve(state);
-  const memory = memoryReserves(state);
-  return bytes + explored + memory.whole + memory.sharing * memoryShare(stateLimit, bytes, explored, memory);
+export function roomMeasure(state: RoomState): number {
+  return measuredStateBytes(state) + exploredReserve(state) + memoryStateReserve(state);
 }
 
 /**

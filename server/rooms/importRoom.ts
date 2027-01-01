@@ -44,7 +44,7 @@ import { RoomIdKeys } from "./idKeys.ts";
 import { archiveAdmitted, archiveLines } from "./persistence.ts";
 import { lastLineSeq, refillMapVideos, refillSoundFacts, remapState, type ImportedAsset } from "./remap.ts";
 import { layerCharge, MEMORY_CAP } from "./memorySize.ts";
-import { checkWholeScenes, historyPastEmpty, measuredStateBytes, MEMORY_FULL, memoryCapOf, memoryReserved, memoryReserves, sharesRoom } from "./sizeGuard.ts";
+import { checkWholeScenes, historyPastEmpty, measuredStateBytes, MEMORY_FULL, memoryReserved, memoryReserves, sharesRoom } from "./sizeGuard.ts";
 import { parseRoomState } from "./stateSchema.ts";
 
 /**
@@ -521,13 +521,12 @@ function limitsProblem(state: RoomState, lines: Lines): string | null {
   if (bytes > lines.stateBytes) return `the room state is over ${lines.stateBytes / (1024 * 1024)} MiB`;
   // The player scene's explored layer must be able to grow to its full size (docs/design/design-v1-maps-vision.md 2.4).
   if (bytes + exploredReserve(state) > lines.stateBytes) return NO_ROOM_TO_EXPLORE;
-  // And players' memory to its caps where a scene takes its whole cap: shares shrink to fit (docs/design/design-v1-map-discovery.md 5.5).
+  // And players' memory to its caps where a layer takes its whole cap (docs/design/design-v1-map-discovery.md 5.5). The others count below.
   if (bytes + exploredReserve(state) + memoryReserves(state).whole > lines.stateBytes) return MEMORY_FULL;
   // No measure reads memory, which counts at its caps, so each layer the file holds must lie within a whole cap, and hold
-  // nothing where memory is not reserved (MD3-D-4). The layers that share the room's space count at what they hold, which
-  // must fit beside the rest: not each at the share this state gives, since the import's remap grows the state a little and
-  // an honest export at its share would then be refused (MD3-D-15). The load works the share out again, lower where the
-  // file sits past it, and its first batch forgets what each layer holds above it (sizeGuard.ts takeShareLowered).
+  // nothing where memory is not reserved (MD3-D-4). The layers that share the marked scenes' pool count at what they hold,
+  // which must fit beside the rest. One above its scene's fixed share (sizeGuard.ts layerCap) is taken, and the map step
+  // forgets what it holds past that share when it next measures the layer (server/rooms/remember.ts).
   const layers = new Set<string>();
   for (const c of Object.values(state.memory ?? {})) layers.add(JSON.stringify([c.sceneId, null]));
   for (const c of Object.values(state.memoryBy ?? {})) layers.add(JSON.stringify([c.sceneId, c.memberId ?? null]));
@@ -536,7 +535,7 @@ function limitsProblem(state: RoomState, lines: Lines): string | null {
     const [sceneId, layer] = JSON.parse(key) as [string, string | null];
     const scene = state.scenes[sceneId];
     const charge = scene ? layerCharge(state, scene, layer) : Infinity;
-    if (!scene || charge > memoryCapOf(state, scene, MEMORY_CAP, layer)) return MEMORY_TOO_LARGE;
+    if (!scene || charge > (memoryReserved(state, scene) ? MEMORY_CAP : 0)) return MEMORY_TOO_LARGE;
     if (memoryReserved(state, scene) && sharesRoom(state, scene, layer !== null)) shared += charge;
   }
   if (bytes + exploredReserve(state) + memoryReserves(state).whole + shared > lines.stateBytes) return MEMORY_TOO_LARGE;

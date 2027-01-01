@@ -1126,7 +1126,7 @@ export class RoomActor {
     if (this.#sizes.over > 0) this.#log.warn({ roomId: this.roomId, overBytes: this.#sizes.over }, "room is over its far size limit: creates and growing edits are refused until it is smaller");
     // A room saved before creature numbers may hold a scene their reserve puts over its limit, so the operator is told
     // once for each, as the room loads, by ids alone.
-    for (const sceneId of scenesOverByNumbering(loaded.state, this.#sizes.share, this.#sizes.sceneLimit)) {
+    for (const sceneId of scenesOverByNumbering(loaded.state, this.#sizes.sceneLimit)) {
       this.#log.warn({ roomId: this.roomId, sceneId }, "a scene is over its size limit once creature numbers are reserved");
     }
     // Every budget, window and receipt time a queued command meets reads the moment it arrived at (#time).

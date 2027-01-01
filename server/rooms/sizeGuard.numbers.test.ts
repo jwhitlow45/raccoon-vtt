@@ -8,7 +8,6 @@ import { projectState } from "#shared/project.ts";
 import { MAX_NAME, type Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { actor, character, room, scene, token } from "#shared/testutil.ts";
-import { MEMORY_CAP } from "./memorySize.ts";
 import { Room } from "./numberingTesting.ts";
 import { checkWholeScenes, farReadings, growthBound, measuredFromStored, measuredStateBytes, numberingAdjust, projectedSceneBytes, projectionNumbering, roomLevelBytes, sceneOwnBytes, scenesOverByNumbering, SizeGuard, TOKEN_NUMBERING } from "./sizeGuard.ts";
 
@@ -115,7 +114,7 @@ describe("creature numbers in the size guard", () => {
     restarted.stateMeasured(measuredFromStored(serializedBytes(met.state), met.state), met.state);
     // The whole-scene check an import makes holds no reserve for players' copies, which only a DM's op adds, so its
     // limit is the scene's measure for a player.
-    const wholeLimit = projectedSceneBytes(before, "s1", undefined, "player");
+    const wholeLimit = projectedSceneBytes(before, "s1", "player");
     assert.equal(checkWholeScenes(met.state, wholeLimit).ok, true);
     assert.equal(checkWholeScenes(met.state, wholeLimit - 1).ok, false);
     for (const g of [guard, restarted]) {
@@ -226,36 +225,29 @@ describe("creature numbers in the size guard", () => {
 });
 
 describe("a room's load names each scene creature numbers put over its limit", () => {
-  /** The Goblins on s1, and s2 with no creature, whose measures read no players' memory, so any share gives them. */
-  const measured = (state: RoomState, sceneId: string) => {
-    const bytes = projectedSceneBytes(state, sceneId, MEMORY_CAP);
-    assert.equal(projectedSceneBytes(state, sceneId, 0), bytes, `${sceneId} reads no players' memory`);
-    return bytes;
-  };
-
   test("a scene over its limit only once numbers count is named by its main floor, one within it or over it anyway is not", () => {
     const state = unmet();
-    const s1 = measured(state, "s1");
+    const s1 = projectedSceneBytes(state, "s1");
     const numbers = projectionNumbering(state, "s1");
-    assert.ok(numbers > 0 && measured(state, "s2") < s1 - numbers, "the Goblins' numbers are what s1 counts beyond s2");
-    assert.deepEqual(scenesOverByNumbering(state, MEMORY_CAP, s1 - 1), ["s1"]);
-    assert.deepEqual(scenesOverByNumbering(state, MEMORY_CAP, s1 - numbers), ["s1"], "within it by a byte without them");
-    assert.deepEqual(scenesOverByNumbering(state, MEMORY_CAP, s1), [], "within it with them");
-    assert.deepEqual(scenesOverByNumbering(state, MEMORY_CAP, s1 - numbers - 1), [], "over it without them");
+    assert.ok(numbers > 0 && projectedSceneBytes(state, "s2") < s1 - numbers, "the Goblins' numbers are what s1 counts beyond s2");
+    assert.deepEqual(scenesOverByNumbering(state, s1 - 1), ["s1"]);
+    assert.deepEqual(scenesOverByNumbering(state, s1 - numbers), ["s1"], "within it by a byte without them");
+    assert.deepEqual(scenesOverByNumbering(state, s1), [], "within it with them");
+    assert.deepEqual(scenesOverByNumbering(state, s1 - numbers - 1), [], "over it without them");
     // A scene of two floors counts as one, named by its main floor, with the numbers of the creatures on either.
     const floors = unmet();
     floors.scenes.s1 = { ...floors.scenes.s1!, floor: { of: "s1", level: 0, name: "Ground" } };
     floors.scenes.up = scene("up", { floor: { of: "s1", level: 1, name: "Upper" } });
     floors.tokens.g2 = { ...floors.tokens.g2!, sceneId: "up" };
-    const whole = measured(floors, "up");
-    assert.equal(measured(floors, "s1"), whole);
-    assert.deepEqual(scenesOverByNumbering(floors, MEMORY_CAP, whole - 1), ["s1"]);
-    assert.deepEqual(scenesOverByNumbering(floors, MEMORY_CAP, whole - projectionNumbering(floors, "up")), ["s1"]);
+    const whole = projectedSceneBytes(floors, "up");
+    assert.equal(projectedSceneBytes(floors, "s1"), whole);
+    assert.deepEqual(scenesOverByNumbering(floors, whole - 1), ["s1"]);
+    assert.deepEqual(scenesOverByNumbering(floors, whole - projectionNumbering(floors, "up")), ["s1"]);
   });
 
   test("the room's load warns once for that scene, with the room's and the scene's ids and no name", async (t) => {
     const state = unmet();
-    const sceneLimit = measured(state, "s1") - 1;
+    const sceneLimit = projectedSceneBytes(state, "s1") - 1;
     const room = new Room(t, "A", state, { sizeLimits: { sceneLimit } });
     await room.load();
     const warned = () => room.logged.filter((line) => line.startsWith("a scene is over its size limit"));

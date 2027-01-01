@@ -10,7 +10,6 @@ import { visionRules } from "#shared/ruleHooks.ts";
 import { sightEntryMaxBytes } from "#shared/rules/vision.ts";
 import { actor, character, companionBlock, room, scene, template, token } from "#shared/testutil.ts";
 import { exploreOp } from "./explore.ts";
-import { MEMORY_CAP } from "./memorySize.ts";
 import { checkWholeScenes, discoveryReserve, growthBound, heldBytes, measuredLog, memoryStateReserve, numberingAdjust, projectionNumbering, SCENE_MAPS_FULL, SizeGuard } from "./sizeGuard.ts";
 
 const DM: Viewer = { memberId: "dm", role: "dm" };
@@ -28,7 +27,7 @@ function projectionBytes(view: ProjectedState): number {
  * their chunk positions counts at its widest.
  */
 function playersExtra(state: RoomState, sceneId: string): number {
-  return discoveryReserve(state, state.scenes[sceneId]!, MEMORY_CAP);
+  return discoveryReserve(state, state.scenes[sceneId]!);
 }
 
 function applied(state: RoomState, op: Op, seq = 1): { state: RoomState; growth: number } {
@@ -88,7 +87,7 @@ describe("SizeGuard", () => {
     assert.equal(roomGuard.check(reset.state, ["s1"], reset.growth).ok, false);
 
     // Players' copies of a scene with fog on may hold more than the DM's (docs/design/design-v1-map-discovery.md 5.5), which the fog reset leaves as it is.
-    const sceneBytes = projectionBytes(projectState(before, DM, { sceneId: "s1" })) + discoveryReserve(before, before.scenes.s1!, MEMORY_CAP);
+    const sceneBytes = projectionBytes(projectState(before, DM, { sceneId: "s1" })) + discoveryReserve(before, before.scenes.s1!);
     const sceneGuard = new SizeGuard({ sceneLimit: sceneBytes + 70_000 });
     assert.equal(sceneGuard.check(before, ["s1"], 0).ok, true);
     const scene = sceneGuard.check(reset.state, ["s1"], reset.growth);
@@ -145,7 +144,7 @@ describe("SizeGuard's wave 4 reserves (docs/design/design-v1-maps-vision.md 2.4)
       const state = bright(sceneId);
       const probe = { ...state, sight: {} } as unknown as RoomState;
       // Creature numbers count at their widest beside the projection (numberingAdjust).
-      const measured = projectionBytes(projectState(probe, DM, { sceneId })) + discoveryReserve(state, state.scenes[sceneId]!, MEMORY_CAP) + projectionNumbering(state, sceneId);
+      const measured = projectionBytes(projectState(probe, DM, { sceneId })) + discoveryReserve(state, state.scenes[sceneId]!) + projectionNumbering(state, sceneId);
       const reserve = 13 * 13 * sightEntryMaxBytes(sceneId);
       // The line reads the DM's part: the party's token is its player's seat's.
       const explored = exploredReserve(state) - heldBytes(state, [sceneId]);
@@ -163,7 +162,7 @@ describe("SizeGuard's wave 4 reserves (docs/design/design-v1-maps-vision.md 2.4)
         Object.assign(visionRules, real);
       }
       // The real tiles, where the party sees everything, fit inside the reserve.
-      const withSight = projectionBytes(projectState(state, DM, { sceneId })) + discoveryReserve(state, state.scenes[sceneId]!, MEMORY_CAP);
+      const withSight = projectionBytes(projectState(state, DM, { sceneId })) + discoveryReserve(state, state.scenes[sceneId]!);
       assert.ok(withSight - measured <= reserve, `${withSight - measured} over ${reserve}`);
       assert.ok(Object.keys(projectState(state, P1, { sceneId }).sight).length > 0);
     }
@@ -173,7 +172,7 @@ describe("SizeGuard's wave 4 reserves (docs/design/design-v1-maps-vision.md 2.4)
     const state = bright("s9");
     state.scenes.s9 = { ...state.scenes.s9!, vision: { on: false, light: "bright" } };
     // Creature numbers count at their widest beside the projection (numberingAdjust).
-    const measured = projectionBytes(projectState(state, DM, { sceneId: "s9" })) + discoveryReserve(state, state.scenes.s9!, MEMORY_CAP) + projectionNumbering(state, "s9");
+    const measured = projectionBytes(projectState(state, DM, { sceneId: "s9" })) + discoveryReserve(state, state.scenes.s9!) + projectionNumbering(state, "s9");
     assert.equal(new SizeGuard({ sceneLimit: measured }).check(state, ["s9"], 0).ok, true);
   });
 
@@ -196,7 +195,7 @@ describe("SizeGuard's wave 4 reserves (docs/design/design-v1-maps-vision.md 2.4)
     assert.deepEqual(tight.check(moved, [], 0, moved), { ok: true });
     // The projected check of the scene that starts exploring runs too, though the op never named it.
     // Creature numbers count at their widest beside the projection (numberingAdjust).
-    const sceneBytes = projectionBytes(projectState({ ...moved, sight: {} } as unknown as RoomState, DM, { sceneId: "s8" })) + discoveryReserve(moved, moved.scenes.s8!, MEMORY_CAP) + projectionNumbering(moved, "s8");
+    const sceneBytes = projectionBytes(projectState({ ...moved, sight: {} } as unknown as RoomState, DM, { sceneId: "s8" })) + discoveryReserve(moved, moved.scenes.s8!) + projectionNumbering(moved, "s8");
     const sightReserve = 13 * 13 * sightEntryMaxBytes("s8");
     const sceneTight = new SizeGuard({ sceneLimit: sceneBytes + sightReserve + exploredReserve(moved) - heldBytes(moved, ["s8"]) - 1 });
     assert.deepEqual(sceneTight.check(moved, [], 0, state), { ok: false, code: "quota", message: NO_ROOM_TO_EXPLORE });

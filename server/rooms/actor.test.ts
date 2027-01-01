@@ -49,7 +49,7 @@ import { assertWithinLimits } from "./importRoom.ts";
 import { HttpError } from "../auth/http.ts";
 import { remapState } from "./remap.ts";
 import type { RoomGateway } from "./gateway.ts";
-import { checkWholeScenes, discoveryReserve, farRoomBytes, growthBound, heldBytes, measuredStateBytes, memoryReserves, memoryShare, memoryStateReserve, numberingAdjust, ownHeldBytes, roomLevelBytes, SHARE_MARGIN, SizeGuard, touchedScenes } from "./sizeGuard.ts";
+import { checkWholeScenes, discoveryReserve, farRoomBytes, growthBound, heldBytes, measuredStateBytes, memoryStateReserve, numberingAdjust, ownHeldBytes, roomLevelBytes, SizeGuard, touchedScenes } from "./sizeGuard.ts";
 import { loadRoom, type Pool } from "./persistence.ts";
 import { SQUARES } from "../../shared/rules/grid.ts";
 import { STANDING_CLOCK, within } from "./undoScopeTesting.ts";
@@ -2854,7 +2854,7 @@ describe("every op's growth counts on the scenes it wrote into (docs/design/desi
     const player = member("Ayla", "player");
     const { state, sceneId, ids } = goblins(dm, player);
     // The guard adds what players' copies may hold (discoveryReserve): the scene is squares with fog off and automatic walls on.
-    const players = discoveryReserve(state, state.scenes[sceneId]!, MEMORY_CAP);
+    const players = discoveryReserve(state, state.scenes[sceneId]!);
     const sceneLimit = serializedBytes(projectState({ ...state, sight: {} } as unknown as RoomState, { memberId: dm.id, role: "dm" }, { sceneId })) + players + 300;
     const frighten = (label: string): Op => ({ t: "actor.effects", add: ids.map((tokenId) => ({ target: { tokenId }, effect: { id: uuidv7(), key: "frightened", label } })) });
     const long = "Frightened of the dark, the deep water and the thing that waits below the ford";
@@ -4690,7 +4690,8 @@ describe("map discovery on the actor (docs/design/design-v1-map-discovery.md 5.3
     state.scenes[sceneId] = { ...state.scenes[sceneId]!, vision: { on: true, light: "dark", perPlayer: true } };
     state.holders = { [sceneId]: { sceneId, rev: 0, entries: [{ memberId: player.id, on: true }] } };
     state.playedScenes = { [sceneId]: { sceneId, rev: 0 } };
-    state.memoryShared = { [sceneId]: { sceneId, rev: 0, party: true } };
+    const share = 500;
+    state.memoryShared = { [sceneId]: { sceneId, rev: 0, share, party: true } };
     state.exploredBy = {};
     for (const t of Object.values(state.exploredTiles)) state.exploredBy[holderTileKey(sceneId, player.id, t.tx, t.ty)] = { ...t, memberId: player.id };
     // Ayla's own memory of the room, some 4 KB: well under a whole cap, far over the party's share.
@@ -4698,9 +4699,7 @@ describe("map discovery on the actor (docs/design/design-v1-map-discovery.md 5.3
     for (let k = 0; k < 200; k++) cells[`${k % 16},${Math.floor(k / 16)}`] = "wood";
     state.memoryBy = { [holderChunkKey(sceneId, player.id, 0, 0)]: { sceneId, cx: 0, cy: 0, rev: 0, memberId: player.id, cells } };
     const held = layerCharge(state, state.scenes[sceneId]!, player.id);
-    const share = 500;
     assert.ok(held > share && held < MEMORY_CAP, `held ${held}`);
-    const stateLimit = measuredStateBytes(state) + exploredReserve(state) + memoryReserves(state).whole + SHARE_MARGIN + share;
     await withRoom(
       state,
       dm,
@@ -4711,7 +4710,6 @@ describe("map discovery on the actor (docs/design/design-v1-map-discovery.md 5.3
         assert.equal(now.memoryBy?.[holderChunkKey(sceneId, player.id, 0, 0)]?.cells?.["3,3"], "wood");
         assert.equal(now.memoryBy?.[holderChunkKey(sceneId, player.id, 1, 1)]?.cells?.["20,20"], "stone", "the edit is remembered in her layer");
       },
-      { sizeLimits: { stateLimit } },
     );
   });
 

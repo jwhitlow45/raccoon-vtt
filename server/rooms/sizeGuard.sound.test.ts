@@ -6,7 +6,6 @@ import { projectState, type ProjectedState } from "#shared/project.ts";
 import type { Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { room } from "#shared/testutil.ts";
-import { MEMORY_CAP } from "./memorySize.ts";
 import { checkWholeScenes, discoveryReserve, growthBound, measuredLog, measuredStateBytes, numberingAdjust, projectionNumbering, SizeGuard } from "./sizeGuard.ts";
 
 /**
@@ -64,7 +63,7 @@ function steps(): { before: RoomState; state: RoomState; growth: number; op: Op 
 function assertExact(state: RoomState, why: string): void {
   for (const sceneId of ["s1", "s2"]) {
     // The guard adds what players' copies may hold to every scene (discoveryReserve), which the import's check leaves out.
-    const bytes = dmScene(state, sceneId) + discoveryReserve(state, state.scenes[sceneId]!, MEMORY_CAP);
+    const bytes = dmScene(state, sceneId) + discoveryReserve(state, state.scenes[sceneId]!);
     assert.equal(new SizeGuard({ sceneLimit: bytes }).check(state, [sceneId], 0).ok, true, `${why}, ${sceneId}`);
     assert.equal(new SizeGuard({ sceneLimit: bytes - 1 }).check(state, [sceneId], 0).ok, false, `${why}, ${sceneId}`);
   }

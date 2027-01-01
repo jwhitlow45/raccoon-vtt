@@ -54,7 +54,7 @@ export type MapStepInput = {
   /** Every key the batch wrote. */
   touched: readonly EntityKey[];
   doors?: readonly DoorTouch[];
-  /** A layer's cap on a scene in charged bytes (server/rooms/memorySize.ts): 64 KiB, its share of a full room, or 0 where memory is not reserved. */
+  /** A layer's cap on a scene in charged bytes (server/rooms/memorySize.ts): 64 KiB, less where the layers of a marked scene split its fixed share, or 0 where memory is not reserved. */
   cap: (scene: Scene, layer: Layer) => number;
   /** Measure every layer against its cap, not only those the batch wrote: a share was lowered. */
   everyLayer?: boolean;
