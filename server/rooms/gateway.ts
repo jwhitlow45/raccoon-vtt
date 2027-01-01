@@ -14,9 +14,9 @@ import { applyOp } from "#shared/reducer.ts";
  * snapshot would silently undo it, and a kicked member's socket would stay
  * open. So the access routes never touch room state directly: ActorGateway
  * (server/rooms/actorGateway.ts) hands each change to the room's actor, which
- * applies it through its queue. DirectGateway below is the tests' own. It
- * reads and writes the snapshot row, which is correct while nothing else
- * holds the room in memory.
+ * applies it through its queue. DirectGateway below is for the admin
+ * commands (scripts/admin.ts), which run in a process with no room actor,
+ * and for the tests. It reads and writes the snapshot row.
  */
 export type RosterEntry = { id: MemberId; name: string; color: string };
 
