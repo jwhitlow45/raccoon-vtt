@@ -382,9 +382,10 @@ export function fitStep(record: FitRecord | null, key: string, m: FitMeasure, st
     return drawn.taken > 0 ? fresh : giveWay(fresh, m, steps, names);
   }
   if (m.width === drawn.width) return giveWay(drawn, m, steps, names);
-  // A narrower row cuts the name anew, as often as it narrows.
+  // A narrower row cuts the name anew, as often as it narrows. That cut is its first, as on a page opened now, so its second is still to come.
   const { capAgain: _tried, ...kept } = drawn;
-  return giveWay({ ...kept, width: m.width }, m, steps, names);
+  const { capAgain: _first, ...cut } = giveWay({ ...kept, width: m.width }, m, steps, names);
+  return cut;
 }
 
 /** Once no step is left for the player's own name and it still is a sliver, the chip draws as its dot (LP33-B-CHIP-1). */

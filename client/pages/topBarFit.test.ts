@@ -761,7 +761,9 @@ describe("the top bar's give-way (topBarFit)", () => {
     assert.deepEqual(again, { key, width: 500, taken: 4, nameCap: 89, capAgain: true });
     assert.equal(sameRecord(again, capped), false, "a new cap alone is a change");
     assert.equal(fitStep(again, key, { width: 500, overflow: 1, name: 89 }, stepsFor(c), nameSteps(c)).nameCap, 0);
-    assert.equal(fitStep(again, key, { width: 490, overflow: 10, name: 89 }, stepsFor(c), nameSteps(c)).nameCap, 79, "a narrower row cuts it anew");
+    const narrower = fitStep(again, key, { width: 490, overflow: 10, name: 89 }, stepsFor(c), nameSteps(c));
+    assert.equal(narrower.nameCap, 79, "a narrower row cuts it anew");
+    assert.equal(fitStep(narrower, key, { width: 490, overflow: 1, name: 79 }, stepsFor(c), nameSteps(c)).nameCap, 78, "and gives a pixel's rounding once more, as a page opened at that width does (B-BAR-1)");
   });
 
   /** A roomy DM's bar in a fight, as a laptop at 200% draws it. */
