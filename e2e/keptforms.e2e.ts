@@ -352,7 +352,7 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
     await phases.waitFor({ state: "hidden" });
     go();
     await toast(dm, "has a new map phase, Flooded.").waitFor();
-    assert.deepEqual(dmSocket.state!.scenes[run.sceneId]!.phases?.map((p) => p.name).at(-1), "Flooded");
+    await waitFor("the new phase in the room", () => dmSocket.state!.scenes[run.sceneId]!.phases?.at(-1)?.name === "Flooded" || null);
     await shots.take(dm, "kf-8-phase-in-with-its-group-folded");
     await dmContext.unroute(/\/assets\?kind=map/);
   });
