@@ -381,7 +381,7 @@ The More toggle and its store flag (`areas/store.ts:34`) go: its row is the tool
 | Shape | Chip, compact: glyph. Reads "Sphere 20 ft" while Size waits and the row holds it | 1 | ⋯ |
 | Size | Stepper, 5 to 1,000 ft | 3 | the shape popover |
 | Spell | Field, flexible | 5 | the shape popover |
-| Preview shared | Words with a small switch | 4 | ⋯ |
+| Share preview | Words with a small switch | 4 | ⋯ |
 | Cancel | Button, compact: a cross | Cancel | |
 | Place | Primary | Finish | |
 | More area options: Rotation snap, Aim up or down, Width, Height, Point on, Cube reaches, Elevation, Includes caster (or "Includes Goblin"), Moves with token, Caster (pick toggle), No caster, Reminders (Enters, Starts turn, Ends turn, Once a turn), Color, DM only | Today's controls, in today's order and conditions (`AreaOptions.tsx:292-352`) | ⋯ | |
@@ -756,7 +756,7 @@ What the row shows at four rooms, from today's widths: stacked at 390 (374), a p
 | Tool and state | 374 | 358 | 343 | 622 |
 |---|---|---|---|---|
 | Ruler, DM, two kept | Shared, Keep, Clear, Kept (2) | (player) Keep, Clear, Kept rulers (2) | Shared, Keep, Clear, … | everything |
-| Area placing | Sphere 20 ft, Cancel, Place, … | Sphere, Cancel, Place, … | Sphere, Cancel, Place, … | Sphere, Size, Preview shared, Cancel, Place, … (Spell in the shape popover) |
+| Area placing | Sphere 20 ft, Cancel, Place, … | Sphere, Cancel, Place, … | Sphere, Cancel, Place, … | Sphere, Size, Share preview, Cancel, Place, … (Spell in the shape popover) |
 | Area, a placed area picked (DM) | Size, Copy, Done, … | (player) Size, Copy, Done, …, or for someone else's area Copy, Done | Size, Copy, Done, … | Size, Hidden, Damage, Copy, Delete, Done, … |
 | Draw | Pen, color, Mid, Undo, … | Pen, color, Mid, Undo, … | Pen, color, Mid, … | Pen, color, Mid, Fill, Undo, Redo, DM only, … |
 | Draw, text entry | Text, Cancel, Add, … | Text, Cancel, Add, … | Text, Cancel, Add, … | Text, Pen, color, Fill, Undo, Cancel, Add, … |

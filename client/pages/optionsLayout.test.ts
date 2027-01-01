@@ -655,7 +655,7 @@ describe("Area with the From control (Appendix A)", () => {
     }
   };
 
-  test("placing, the toggle with a short name: Cancel stands before Place in every room, its cross alone where the row is tightest, From waits behind ⋯ under the floor, and Preview shared where the row is tight", () => {
+  test("placing, the toggle with a short name: Cancel stands before Place in every room, its cross alone where the row is tightest, From waits behind ⋯ under the floor, and Share preview where the row is tight", () => {
     rows("placing", "toggle", [
       [[230], "shape:compact cancel:compact place …"],
       [[259], "shape:compact cancel place …"],

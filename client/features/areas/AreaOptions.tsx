@@ -316,10 +316,13 @@ function AimControl(props: { pitch: number; onChange(pitch: number): void }) {
   );
 }
 
+/** Who hears of it (reminders.ts remindsYou), and the start of each switch's words. */
+const REMINDERS_HELP = "The DM and the creature's player are told when it:";
+
 const TRIGGER_BUTTONS: Record<AreaTrigger, { label: string; hint: string }> = {
   enter: { label: "Enters", hint: "Remind when a creature enters it during a turn" },
-  turnStart: { label: "Starts turn", hint: "Remind when a creature starts its turn in it" },
-  turnEnd: { label: "Ends turn", hint: "Remind when a creature ends its turn in it" },
+  turnStart: { label: "Starts its turn in it", hint: "Remind when a creature starts its turn in it" },
+  turnEnd: { label: "Ends its turn in it", hint: "Remind when a creature ends its turn in it" },
 };
 
 /**
@@ -346,6 +349,7 @@ function triggerSlots(props: {
         always: true,
         group,
         sub,
+        help: REMINDERS_HELP,
         control: (
           <OptTurnOn on={on.includes(t)} title={TRIGGER_BUTTONS[t].hint} onChange={(next) => props.onChange(next ? normalizeTriggers([...on, t]) : on.filter((x) => x !== t))}>
             {TRIGGER_BUTTONS[t].label}
@@ -517,7 +521,7 @@ function DraftOptions(props: { env: AreaEnv; st: AreaToolState; draft: AreaDraft
           control: (
             // A fixed name that says what pressed means (docs/design/design-v1-visual.md 3.7). It has no eye: crossed out beside Place, that would say the placed area stays unseen.
             <OptTurnOn on={st.shared} disabled={!t} title="Everyone sees the area while you aim it" onChange={(shared) => setShared(env, shared)}>
-              Preview shared
+              Share preview
             </OptTurnOn>
           ),
         },
