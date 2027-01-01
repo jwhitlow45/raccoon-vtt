@@ -320,9 +320,9 @@ export function stepPage(page: number, pages: number, by: number): number {
   return Math.max(0, Math.min(pages - 1, page + by));
 }
 
-/** "Page 2 of 5", the line under a handout's title. */
-export function pageLine(page: number, pages: number): string {
-  return `Page ${page + 1} of ${pages}`;
+/** The line under a handout's title, in parts: who put it over the map, and "Page 2 of 5" where it has pages. */
+export function handoutLine(page: number, pages: number): string[] {
+  return ["Handout shown by the DM", ...(pages > 1 ? [`Page ${page + 1} of ${pages}`] : [])];
 }
 
 /** The bar's buttons, in their order on screen. A picture's bar has Close alone. */

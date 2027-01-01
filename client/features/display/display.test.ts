@@ -27,7 +27,7 @@ import {
   followGround,
   formatDisplayCode,
   normalizeDisplayCode,
-  pageLine,
+  handoutLine,
   refitAt,
   REFIT_MS,
   showsWhole,
@@ -298,7 +298,7 @@ describe("a handout on the display", () => {
   });
 
   test("the page line and each page's name", () => {
-    assert.equal(pageLine(1, 5), "Page 2 of 5");
+    assert.deepEqual([handoutLine(1, 5), handoutLine(0, 1)], [["Handout shown by the DM", "Page 2 of 5"], ["Handout shown by the DM"]]);
     assert.equal(pageName("Strange letter", 1, 5), "Strange letter, page 2 of 5");
   });
 });

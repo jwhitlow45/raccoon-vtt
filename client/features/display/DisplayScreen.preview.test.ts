@@ -386,6 +386,34 @@ describe("a handout", () => {
     assert.equal(words(page.activeElement), "Previous page", "the next OK never closes what it paged through");
   });
 
+  test("says who showed it, and a page its place, as its description too", async () => {
+    const at = await tv({ handout: handoutOf("h13", "Log", 2) });
+    const under = () => page.querySelectorAll("p").find((p) => p.getAttribute("id") === at.root.querySelector('[role="dialog"]')!.getAttribute("aria-describedby"))?.textContent;
+    assert.equal(under(), "Handout shown by the DM · Page 1 of 2");
+    await press("ArrowRight");
+    assert.equal(under(), "Handout shown by the DM · Page 2 of 2");
+    await at.shows(handoutOf("h14", "Letter"));
+    assert.equal(under(), "Handout shown by the DM");
+  });
+
+  test("on a page too low for its title keeps its Close, and the title stays its name", async (t) => {
+    // No canvas to measure letters with: measureText.ts then goes by their size alone.
+    const box = (width: number, height: number) => Object.defineProperties(PageElement.prototype, { getContext: { configurable: true, value: () => null }, clientWidth: { configurable: true, get: () => width }, clientHeight: { configurable: true, get: () => height } });
+    t.after(() => {
+      for (const own of ["getContext", "clientWidth", "clientHeight"]) delete (PageElement.prototype as unknown as Record<string, unknown>)[own];
+    });
+    const long = handoutOf("h15", "The last will and testament of Baron Osric Vandermeer, signed in his own hand", 2);
+    box(844, 180);
+    const low = await tv({ handout: long });
+    assert.equal(low.root.querySelector("h2"), null);
+    assert.deepEqual([shown(low), bar(low).length], [[long.title], 3]);
+    await low.end();
+    box(844, 330);
+    const title = (await tv({ handout: long })).root.querySelector("h2")!;
+    assert.equal(title.getAttribute("aria-label"), long.title);
+    assert.ok(title.children.length === 1 && title.textContent.endsWith("…"), title.textContent);
+  });
+
   test("takes two presses of a remote to close: the first puts the focus on Close and presses nothing, a held one neither", async () => {
     const at = await tv({ preview: false, handout: handoutOf("h10", "Letter") });
     assert.ok(page.focused === null, "it takes no focus as it comes up");

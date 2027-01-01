@@ -19,8 +19,8 @@ describe("the controls of the TV's menu", () => {
       { of: createElement(TvLeaves, { ref: null, onClick() {}, children: "Leave" }), kind: "remove", role: "menuitem" },
       { of: createElement(TvTurnOn, { on: false, onChange() {}, children: "Full screen" }), kind: "turnOn", role: "menuitemcheckbox" },
       { of: createElement(TvChoose, { value: "a", choices: [{ value: "a", label: "A" }], onChange() {} }), kind: "choose", role: "menuitemradio" },
-      { of: createElement(TvBarButton, { is: "previous", onClick() {}, children: "Previous page" }), kind: "act", role: undefined },
-      { of: createElement(TvBarButton, { is: "close", onClick() {}, children: "Close" }), kind: "leave", role: undefined },
+      { of: createElement(TvBarButton, { is: "previous", size: 1, onClick() {} }), kind: "act", role: undefined },
+      { of: createElement(TvBarButton, { is: "close", size: 1, onClick() {} }), kind: "leave", role: undefined },
     ];
     for (const { of, kind, role } of drawn) {
       const page = live(of);
@@ -29,6 +29,17 @@ describe("the controls of the TV's menu", () => {
       assert.deepEqual([button.props["data-kind"], button.props.role], [kind, role]);
       assert.equal(styleOf(button).minHeight, TV_BUTTON_HEIGHT, kind);
       assert.equal(styleOf(button).fontSize, TV_TEXT.body, kind);
+      page.unmount();
+    }
+  });
+
+  test("a handout's button grows with the Text size, its sign before its words, and as an icon alone keeps them as its name", () => {
+    const drawn = (alone: boolean) => live(createElement(TvBarButton, { is: "next", size: 1.5, alone, onClick() {} }));
+    for (const alone of [false, true]) {
+      const page = drawn(alone);
+      const [button] = buttons(page);
+      assert.deepEqual([styleOf(button!).minHeight, styleOf(button!).fontSize], [84, 27]);
+      assert.deepEqual([button!.shown, button!.props["aria-label"]], alone ? ["", "Next page"] : ["Next page", undefined]);
       page.unmount();
     }
   });

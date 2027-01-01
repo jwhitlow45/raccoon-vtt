@@ -96,6 +96,7 @@ import { dialogAbove, keyPlace } from "./previewKeys.ts";
 import { TvButton } from "./TvButton.tsx";
 import { TV_RING, TvAct, TvChoose, TvLeaves, TvQuestion, TvRow, TvTurnOn } from "./TvMenu.tsx";
 import { TV_TEXT } from "./tvType.ts";
+import { useBoxSize } from "./useBoxSize.ts";
 import { useLabels } from "../../state/labels.ts";
 
 /**
@@ -603,22 +604,6 @@ function useDisplayHandout(roomId: string, memberId: string | null, stored: bool
     if (current && handouts) closeHandout(store, showingKey(current), handouts);
   }, [current, handouts, store]);
   return { current, close };
-}
-
-/** An element's box, kept current as the window resizes or a phone turns. */
-function useBoxSize(ref: RefObject<HTMLElement | null>): Size | null {
-  const [size, setSize] = useState<Size | null>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const read = () => setSize((s) => (s && s.width === el.clientWidth && s.height === el.clientHeight ? s : { width: el.clientWidth, height: el.clientHeight }));
-    read();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(read);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [ref]);
-  return size;
 }
 
 /**

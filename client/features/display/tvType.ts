@@ -40,6 +40,14 @@ export const TV_HANDOUT_SCRIM = "rgba(0, 0, 0, 0.88)";
  */
 export const SCREEN_PER_SIZE = 640;
 
+/**
+ * How much of its page's height a handout gives to each 100% of its words'
+ * and buttons' size, whatever size is picked. At the 200% a TV of 1080
+ * lines may pick, its two lines of title, its bar and what is around them
+ * take a third of the page. On a phone they would take most of it.
+ */
+export const HANDOUT_PER_SIZE = 540;
+
 /** The largest Text size a screen or a frame this tall has `per` px of height for, and 100% at the least. */
 export function sizeFor(height: number, per: number): UiScale {
   return UI_SCALES.findLast((scale) => scale > 1 && scale <= height / per) ?? 1;
