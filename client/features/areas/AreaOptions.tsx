@@ -27,6 +27,7 @@ import {
   useSlotPlace,
   ValueChip,
   type Slot,
+  type SlotRun,
   type StripLine,
 } from "../measure/controls.tsx";
 import { HIDES, OptAct, OptChoose, OptLeave, OptMain, OptRemove, OptTurnOn, Stepper } from "../measure/optionKinds.tsx";
@@ -317,8 +318,8 @@ function AimControl(props: { pitch: number; onChange(pitch: number): void }) {
   );
 }
 
-/** Who hears of it (reminders.ts remindsYou), and the start of each switch's words. */
-const REMINDERS_HELP = "The DM and the creature's player are told when it:";
+/** The line says who hears of it (reminders.ts remindsYou), and starts each switch's words. */
+const REMINDERS: SlotRun = { label: "Reminders", help: "The DM and the creature's player are told when it:" };
 
 const TRIGGER_BUTTONS: Record<AreaTrigger, { label: string; hint: string }> = {
   enter: { label: "Enters", hint: "Remind when a creature enters it during a turn" },
@@ -341,7 +342,7 @@ function triggerSlots(props: {
 }): Slot[] {
   const on = normalizeTriggers(props.value);
   const group = MORE;
-  const sub = "Reminders";
+  const sub = REMINDERS;
   return [
     ...AREA_TRIGGERS.map(
       (t): Slot => ({
@@ -350,7 +351,6 @@ function triggerSlots(props: {
         always: true,
         group,
         sub,
-        help: REMINDERS_HELP,
         control: (
           <OptTurnOn on={on.includes(t)} title={TRIGGER_BUTTONS[t].hint} onChange={(next) => props.onChange(next ? normalizeTriggers([...on, t]) : on.filter((x) => x !== t))}>
             {TRIGGER_BUTTONS[t].label}

@@ -178,6 +178,9 @@ export function useOpenInSlot(open: boolean): void {
 
 // ------------------------------------------------------------ the strip
 
+/** What stands over a run of slots in ⋯ (Slot `sub`). */
+export type SlotRun = { label: string; help?: string };
+
 /** One control of a tool's options row (6.1). */
 export type Slot = {
   /** Unique in the tool. The slot's place in the list is its display order. */
@@ -206,10 +209,8 @@ export type Slot = {
   always?: boolean;
   /** Its heading in ⋯ ("More area options"). */
   group?: string;
-  /** A smaller label over a run of slots inside its group ("Reminders"). */
-  sub?: string;
-  /** A line under that label with what the run does, from the run's first slot. */
-  help?: string;
+  /** A smaller label over a run of slots inside its group ("Reminders"), and a line under it with what they do. The slots of one run share one object. */
+  sub?: SlotRun;
   /** A part of the row, such as a selected stamp's: a line stands before its first inline slot after another part's. */
   part?: string;
 };
@@ -718,8 +719,8 @@ function groupsOf(slots: readonly Slot[]): { title: string | undefined; slots: S
 }
 
 /** Runs of slots under one smaller label inside a group, in order. */
-function runsOf(slots: readonly Slot[]): { sub: string | undefined; slots: Slot[] }[] {
-  const runs: { sub: string | undefined; slots: Slot[] }[] = [];
+function runsOf(slots: readonly Slot[]): { sub: SlotRun | undefined; slots: Slot[] }[] {
+  const runs: { sub: SlotRun | undefined; slots: Slot[] }[] = [];
   for (const slot of slots) {
     const last = runs[runs.length - 1];
     if (last && last.sub === slot.sub) last.slots.push(slot);
@@ -731,16 +732,17 @@ function runsOf(slots: readonly Slot[]): { sub: string | undefined; slots: Slot[
 /** A group of ⋯'s. The first one's heading is for a screen reader alone, since the popover's own "More" stands right over it. */
 function MoreGroup(props: { title: string | undefined; first: boolean; slots: readonly Slot[] }) {
   const id = useId();
-  const content = runsOf(props.slots).map((run) => {
+  const content = runsOf(props.slots).map((run, i) => {
+    const helpId = `${id}-help-${i}`;
     const frames = run.slots.map((slot) => <SlotFrame key={slot.id} slot={slot} place={{ at: "more", form: "full", id: slot.id }} />);
     return run.sub ? (
-      <div key={`sub-${run.slots[0]!.id}`} role="group" aria-label={run.sub} aria-describedby={run.slots[0]!.help ? `${id}-${run.slots[0]!.id}` : undefined} style={{ display: "grid", gap: theme.space(1) }}>
+      <div key={`sub-${run.slots[0]!.id}`} role="group" aria-label={run.sub.label} aria-describedby={run.sub.help ? helpId : undefined} style={{ display: "grid", gap: theme.space(1) }}>
         <div aria-hidden style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>
-          {run.sub}
+          {run.sub.label}
         </div>
-        {run.slots[0]!.help ? (
-          <div id={`${id}-${run.slots[0]!.id}`} style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted }}>
-            {run.slots[0]!.help}
+        {run.sub.help ? (
+          <div id={helpId} style={{ fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted }}>
+            {run.sub.help}
           </div>
         ) : null}
         {frames}
