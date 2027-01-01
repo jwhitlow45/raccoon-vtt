@@ -1,4 +1,4 @@
-// A handout shown once and hidden again, so the DM panel's Handouts lists it under Recent with Show to everyone: the
+// A handout shown once and hidden again, so the DM panel lists it under Recent handouts with Show: the
 // forest map the app exported in s08, titled Road map.
 export default async (c: any) => {
   const dm = c.state.dm;
@@ -9,9 +9,11 @@ export default async (c: any) => {
   await dm.waitForTimeout(800);
   await dm.getByLabel("Title", { exact: true }).fill("Road map");
   await dm.getByRole("button", { name: "Show", exact: true }).click();
-  await dm.getByRole("button", { name: "Hide", exact: true }).first().waitFor();
+  await dm.getByRole("button", { name: "Hide Road map", exact: true }).first().waitFor();
   await dm.waitForTimeout(800);
-  await dm.getByRole("button", { name: "Hide", exact: true }).first().click();
+  await dm.getByRole("button", { name: "Hide Road map", exact: true }).first().click();
   await dm.waitForTimeout(1500);
+  // The hidden handout keeps its row under Showing now until the panel opens again.
+  await c.harness.openSideTab(dm, "Scenes");
   return (await dm.locator('[role="tabpanel"]').first().innerText()).slice(0, 300);
 };

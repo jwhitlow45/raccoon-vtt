@@ -2,7 +2,7 @@
 export default async (c: any) => {
   const dm = c.state.dm;
   const panel = dm.locator('[role="tabpanel"]').first();
-  const btn = panel.getByRole("button", { name: /^Scimitar|^Attack \+/ }).first();
+  const btn = panel.getByRole("button", { name: "Attack, Scimitar", exact: true });
   await btn.scrollIntoViewIfNeeded();
   await btn.click({ button: "right" });
   await dm.waitForTimeout(800);

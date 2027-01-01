@@ -2,15 +2,14 @@ export default async (c: any) => {
   const dm = c.state.dm;
   const b = { w: 30, h: 20 };
   const next = async () => {
-    await dm.getByRole("button", { name: "Next", exact: true }).first().click();
+    await dm.getByRole("button", { name: "Next turn", exact: true }).first().click();
     await dm.waitForTimeout(800);
   };
   await next(); // Wolf 2
   // Wolf 2 bites Mara: 7 damage through her HP entry, and she is knocked prone.
   await c.harness.tapCell(dm, b, { x: 6, y: 11 });
   await dm.waitForTimeout(600);
-  await dm.getByLabel("HP change").first().fill("7");
-  await dm.getByRole("button", { name: "Damage", exact: true }).first().click();
+  await c.harness.applyHp(dm, "Damage", 7);
   await dm.waitForTimeout(600);
   await dm.getByRole("button", { name: "Conditions", exact: true }).first().click();
   await dm.waitForTimeout(400);

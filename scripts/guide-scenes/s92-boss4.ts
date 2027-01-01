@@ -11,9 +11,9 @@ export default async (c: any) => {
   await dm.getByRole("button", { name: "Roll", exact: true }).first().click();
   await dm.waitForTimeout(1200);
   const rolls = dm.locator('section[aria-label="Rolls for Adult Red Dragon"]').first();
-  await rolls.getByRole("button").filter({ hasText: /^Attack/ }).first().click();
+  await rolls.getByRole("button", { name: "Attack, Rend", exact: true }).click();
   await dm.waitForTimeout(1500);
-  await rolls.getByRole("button", { name: /^Rend damage/ }).first().click();
+  await rolls.getByRole("button", { name: "Damage, Rend", exact: true }).click();
   await dm.waitForTimeout(1500);
   await panelScroll(dm, "Multiattack.");
   const chip = await dm.getByRole("button", { name: /^Use \d+ \(/ }).first().textContent().catch(() => "no chip");

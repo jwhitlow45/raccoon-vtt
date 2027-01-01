@@ -1,14 +1,12 @@
+import { openGroup } from "../../e2e/helpers/groups.ts";
+
 export default async (c: any) => {
   const dm = c.state.dm;
-  // Fold the party bar so panels have room in the shots.
-  const party = dm.getByRole("button", { name: /^Party/ }).first();
-  if ((await party.getAttribute("aria-expanded")) === "true") await party.click();
-  await dm.waitForTimeout(300);
-  await dm.getByText("Placement", { exact: true }).scrollIntoViewIfNeeded();
+  await openGroup(dm, "Placement");
   await dm.getByLabel("Hidden from players").check();
   await dm.waitForTimeout(300);
   await c.shot(dm, "final-encounters");
-  await dm.getByRole("button", { name: /^Place where I (tap|click)$/ }).click();
+  await dm.getByRole("button", { name: "Place on the map", exact: true }).click();
   await dm.waitForTimeout(800);
   await c.shot(dm, "look-place-strip");
   const strip = await dm.locator("body").innerText();

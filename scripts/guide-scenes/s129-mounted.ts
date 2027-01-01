@@ -30,7 +30,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(1000);
   await c.harness.tapCell(dm, b, { x: 6, y: 15 });
   await dm.waitForTimeout(600);
-  await dm.getByRole("button", { name: "Attach", exact: true }).first().click();
+  await (await c.harness.barControl(dm.getByRole("dialog", { name: / actions$/ }), "Attach")).click();
   await dm.waitForTimeout(600);
   await dm.getByRole("button", { name: /^Ride Warhorse \(?2\)?/ }).first().click();
   await dm.waitForTimeout(400);

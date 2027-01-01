@@ -8,7 +8,7 @@ export default async (c: any) => {
   await dm.keyboard.press("Escape");
   await dm.keyboard.press("Escape");
   const st = await roomState(c, c.state.forest);
-  const gobs = (Object.values(st.tokens).filter((t: any) => t.sceneId === c.state.forest && /^Goblin Warrior/.test(t.name)) as any[]).sort((a, z) => a.name.localeCompare(z.name));
+  const gobs = (Object.values(st.tokens).filter((t: any) => t.sceneId === c.state.forest && /^Goblin Warrior/.test(t.name)) as any[]).sort((a, z) => a.number - z.number);
   const [g1, g2] = gobs;
   const p1 = await c.harness.pagePoint(dm, b, { x: g1.x + 0.5, y: g1.y + 0.5 });
   const p2 = await c.harness.pagePoint(dm, b, { x: g2.x + 0.5, y: g2.y + 0.5 });
@@ -22,24 +22,6 @@ export default async (c: any) => {
   await c.harness.openSideTab(dm, "Dice");
   await dm.waitForTimeout(800);
   const panel = dm.getByRole("tabpanel", { name: "Dice" });
-  // A page a rerun left open is discarded first, asked once more where it asks.
-  const left = panel.getByRole("button", { name: "Discard", exact: true });
-  if (await left.count()) {
-    await left.first().click();
-    await dm.waitForTimeout(500);
-    if (await left.count()) await left.first().click();
-    await dm.waitForTimeout(600);
-  }
-  const open = panel.locator("[data-open-group-save]").getByRole("button", { name: "Open", exact: true });
-  if (await open.count()) {
-    await open.click();
-    await dm.waitForTimeout(500);
-    const discard = panel.getByRole("button", { name: "Discard", exact: true });
-    await discard.click();
-    await dm.waitForTimeout(400);
-    if (await discard.count()) await discard.first().click();
-    await dm.waitForTimeout(600);
-  }
   await panel.getByRole("button", { name: /^Set up a group save/ }).first().click();
   await dm.waitForTimeout(1200);
   const outcome = panel.getByRole("group", { name: "Outcome" });
@@ -58,7 +40,7 @@ export default async (c: any) => {
   for (let i = 0; i < 60 && !(await roll.isDisabled()); i++) await dm.waitForTimeout(500);
   await dm.waitForTimeout(800);
   await c.shot(dm, "gp6-heldsave-full");
-  await shot2x(c, dm, "gp6-heldsave", { x: 640, y: 170 });
+  await shot2x(c, dm, "gp6-heldsave", { x: 640, y: 250 });
   const text = (await panel.innerText()).slice(0, 1200);
   const menu = await dm.getByRole("menu", { name: /^Roll options for/ }).getByRole("menuitem").evaluateAll((els: any[]) => els.map((el) => [el.innerText.trim(), el.getAttribute("aria-disabled")]));
   await c.state.dmContext.setOffline(false);

@@ -5,6 +5,8 @@ export default async (c: any) => {
   // Guide pass 2: alerts.webp shows the turn's cards beside the closed row, with its Lair tag and chips.
   await dm.getByText(/^Undid /).first().waitFor({ state: "hidden", timeout: 20000 }).catch(() => {});
   await dm.mouse.move(5, 790);
+  // Next was pressed last, and keeps the keyboard's ring.
+  await dm.evaluate("document.activeElement?.blur()");
   await dm.waitForTimeout(300);
   await c.shot(dm, "final-boss-recharge");
   await panel.getByRole("button", { name: "Adult Red Dragon options" }).click();

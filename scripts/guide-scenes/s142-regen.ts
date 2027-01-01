@@ -18,6 +18,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(1000);
   // The troll is selected after its placing: add it to the running fight.
   await c.harness.openSideTab(dm, "Initiative");
+  await c.harness.trackerFold(dm, "Add creatures");
   await panel.getByRole("button", { name: /^Everyone here \(1\)/ }).first().click();
   await dm.waitForTimeout(1000);
   const { roomState } = await import(`./lib.ts?t=${Date.now()}`);
@@ -52,12 +53,12 @@ export default async (c: any) => {
   const chipName = (await chip.getAttribute("aria-label")) ?? (await chip.textContent());
   await chip.click();
   await dm.waitForTimeout(300);
-  await dm.getByRole("button", { name: "Damage", exact: true }).first().click();
+  await c.harness.applyHp(dm, "Damage");
   await dm.waitForTimeout(900);
   await dm.getByRole("button", { name: "Close", exact: true }).first().click().catch(() => {});
   await dm.waitForTimeout(300);
   // Mara's turn ends: the troll's begins.
-  await panel.getByRole("button", { name: "Next", exact: true }).click();
+  await panel.getByRole("button", { name: "Next turn", exact: true }).click();
   await dm.waitForTimeout(1500);
   await dm.mouse.move(5, 790);
   await c.shot(dm, "final-regeneration");

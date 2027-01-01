@@ -10,6 +10,12 @@ export default async (c: any) => {
   await dm.getByLabel("Room name").fill("Guide examples");
   await dm.getByLabel("Your name").fill("Dana");
   c.state.password = await dm.getByLabel("Player password").inputValue();
+  // The form for a new room, from its heading.
+  await dm.getByRole("heading", { name: "Create a room" }).evaluate((el: any) => {
+    el.scrollIntoView();
+    el.ownerDocument.defaultView.scrollBy(0, -24);
+    el.ownerDocument.activeElement?.blur();
+  });
   await c.shot(dm, "home-create");
   await dm.getByRole("button", { name: "Create room" }).click();
   await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();

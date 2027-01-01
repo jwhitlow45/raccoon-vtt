@@ -4,22 +4,20 @@ export default async (c: any) => {
   const dm = c.state.dm;
   const b = { w: 30, h: 20 };
   const next = async () => {
-    await dm.getByRole("button", { name: "Next", exact: true }).first().click();
+    await dm.getByRole("button", { name: "Next turn", exact: true }).first().click();
     await dm.waitForTimeout(700);
   };
   await next(); // Ivo
   // Ivo's Fire Bolt kills Goblin Warrior 1.
   await c.harness.tapCell(dm, b, { x: 8, y: 7 });
   await dm.waitForTimeout(500);
-  await dm.getByLabel("HP change").first().fill("12");
-  await dm.getByRole("button", { name: "Damage", exact: true }).first().click();
+  await c.harness.applyHp(dm, "Damage", 12);
   await dm.waitForTimeout(500);
   await dm.keyboard.press("Escape");
   await next(); // Thorn
   await c.harness.tapCell(dm, b, { x: 11, y: 6 });
   await dm.waitForTimeout(500);
-  await dm.getByLabel("HP change").first().fill("6");
-  await dm.getByRole("button", { name: "Damage", exact: true }).first().click();
+  await c.harness.applyHp(dm, "Damage", 6);
   await dm.waitForTimeout(500);
   await dm.keyboard.press("Escape");
   await dm.keyboard.press("Escape");

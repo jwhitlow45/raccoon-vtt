@@ -27,7 +27,7 @@ export default async (c: any) => {
   if ((await sb.getAttribute("aria-expanded")) === "false") await sb.click();
   await dm.waitForTimeout(800);
   await panelScroll(dm, null);
-  await panel.getByRole("button", { name: "Take a shape" }).click();
+  await panel.getByRole("button", { name: /^Take a shape/ }).click();
   await dm.waitForTimeout(1200);
   const dlg = dm.getByRole("dialog").last();
   const level = dlg.locator("select").first();

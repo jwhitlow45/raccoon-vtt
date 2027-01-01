@@ -9,8 +9,8 @@ export default async (c: any) => {
   await dm.waitForTimeout(300);
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await dm.waitForTimeout(500);
-  const hexKeep = dm.getByText("Hex keep", { exact: true }).first();
-  await hexKeep.click();
+  await c.harness.leaveNewScene(dm);
+  await dm.getByText("Hex keep", { exact: true }).first().click();
   await dm.waitForTimeout(1500);
   return lit;
 };

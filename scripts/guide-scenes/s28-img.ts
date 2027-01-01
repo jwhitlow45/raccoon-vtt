@@ -1,8 +1,11 @@
 // @ts-nocheck
 // Page functions in this file run in the browser, so they use DOM names the server's type setup does not have.
 // The image picker's Starter tab from the Goblin Warrior's page: a search for goblins, one tapped to show its credit. Nothing is used, so the monsters keep their default icons.
+import { openGroup } from "../../e2e/helpers/groups.ts";
+
 export default async (c: any) => {
   const dm = c.state.dm;
+  await openGroup(dm, "Token image");
   await dm.getByRole("button", { name: "Change image…" }).click();
   const dlg = dm.getByRole("dialog", { name: "Choose an image" });
   await dlg.waitFor();

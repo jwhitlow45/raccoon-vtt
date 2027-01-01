@@ -3,7 +3,7 @@
 export default async (c: any) => {
   const dm = c.state.dm;
   await dm.keyboard.press("Escape");
-  await dm.getByRole("button", { name: "Ask the party" }).click();
+  await dm.getByRole("button", { name: /^Ask the party/ }).click();
   await dm.waitForTimeout(800);
   const dlg = dm.getByRole("dialog", { name: "Request a roll" });
   const t0 = await dlg.innerText();

@@ -17,7 +17,7 @@ export default async (c: any) => {
     if ((await b.getAttribute("aria-expanded")) !== String(open)) await b.click();
     await dm.waitForTimeout(250);
   };
-  for (const g of groups) await set(g, false);
+  for (const g of [...groups, "Export"]) await set(g, false);
   await panelScroll(dm, "This scene", 8);
   await dm.mouse.move(5, 790);
   await dm.waitForTimeout(400);

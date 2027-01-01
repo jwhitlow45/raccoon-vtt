@@ -17,5 +17,7 @@ export default async (c: any) => {
     // The ambush starts with every creature hidden, however the placement left the first one.
     if (t.visibility !== "dm") await c.state.ops.send({ t: "token.update", tokenId: t.id, patch: { visibility: "dm" } });
   }
+  // The last token placed is still selected, which draws its name on a plate.
+  await c.state.dm.keyboard.press("Escape");
   return out;
 };

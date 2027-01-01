@@ -1,3 +1,5 @@
+import { previewAs } from "../../e2e/helpers/groups.ts";
+
 export default async (c: any) => {
   const dm = c.state.dm;
   await c.state.ops.send({ t: "door.set", sceneId: c.state.crypt, door: { edge: "8,9,w" }, state: "open" });
@@ -9,9 +11,7 @@ export default async (c: any) => {
   const text = await panel.innerText();
   await dm.mouse.move(5, 790);
   await c.shot(dm, "final-dm-panel");
-  const sel = panel.getByRole("combobox").first();
-  await sel.selectOption({ label: "Pat" }).catch(() => {});
-  await panel.getByRole("button", { name: "View", exact: true }).click();
+  await previewAs(panel, "Pat");
   await dm.waitForTimeout(2500);
   await dm.mouse.move(5, 790);
   await c.shot(dm, "final-crypt-player");

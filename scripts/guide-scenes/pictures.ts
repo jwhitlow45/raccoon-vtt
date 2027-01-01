@@ -4,7 +4,6 @@
  * docs/dm-guide/, the value the raw shot a step in scripts/guide-scenes/
  * takes (the step's c.shot name).
  */
-// ddb-resources.webp and resync.webp show "Last synced on" the day of the run, so a rerun differs from the committed pictures in that date alone.
 // screen-phone.webp is taken by scripts/guide-music.ts, so the DM phone shot s108 makes (final-screen-phone) has no picture here.
 export const PICTURES: Record<string, string> = {
   "home-create": "home-create",
@@ -49,7 +48,7 @@ export const PICTURES: Record<string, string> = {
   "crypt-player": "final-crypt-player",
   "heights-build": "final-heights-build",
   "heights-fireball": "final-heights-fireball",
-  "boss": "final-boss-p170",
+  "boss": "final-boss",
   "guardians": "final-guardians",
   "travel-outliner": "final-travel-outliner",
   "reveal-blackout": "look-pat-blackout",
@@ -92,11 +91,11 @@ export const PICTURES: Record<string, string> = {
 };
 
 /**
- * Pictures that show something different on every run: a room's id, a player password, a code for a TV.
+ * Pictures that show something different on every run: a room's id, a code for a TV, the evening the log was made.
  * The run leaves them out unless GUIDE_ONLY names them, so it never replaces a picture with an equal one that only
  * differs in those characters.
  */
-export const VARIES = new Set(["home-create", "pin", "table-display"]);
+export const VARIES = new Set(["home-create", "table-display", "log-export"]);
 
 /** Busy maps are encoded lower so each stays near 100 KB, and the small crops higher so their text stays sharp. */
 export const QUALITY: Record<string, number> = { "hex-find": 62, "hex-line-up": 62, "stat-block-roll-header": 88, "held-group-save": 88 };

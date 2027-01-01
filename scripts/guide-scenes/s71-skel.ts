@@ -19,5 +19,11 @@ export default async (c: any) => {
   await c.harness.tapCell(dm, b, { x: 20, y: 11 });
   await dm.waitForTimeout(1000);
   await dm.keyboard.press("Escape");
+  const { roomState } = await import(`./lib.ts?t=${Date.now()}`);
+  const st = await roomState(c, c.state.crypt);
+  const skel = Object.values(st.tokens).filter((t: any) => t.sceneId === c.state.crypt && t.name === "Skeleton") as any[];
+  const spots = [[17, 8], [21, 9], [18, 12]];
+  for (let i = 0; i < skel.length; i++) await c.state.ops.send({ t: "token.move", tokenId: skel[i].id, x: spots[i]![0], y: spots[i]![1] });
+  c.state.skeletons = skel.map((s) => s.id);
   return list.slice(0, 400);
 };

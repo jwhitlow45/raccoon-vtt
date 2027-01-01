@@ -1,3 +1,5 @@
+import { removeTwice } from "../../e2e/helpers/pressAgain.ts";
+
 // Review round 1, walking-ruler.webp as kept: back in the crypt, framed as s125 framed it, the walking ruler from Ivo
 // to the chamber's upper left, where its label covers no creature's name. Guide pass 2: run right after s129 (it was
 // s138), before s130's pit opens in the chamber and its card stands over the ruler, and it ends s129's fight first.
@@ -8,11 +10,8 @@ export default async (c: any) => {
   await dm.keyboard.press("Escape");
   await c.harness.pickTool(dm, "Select");
   await c.harness.openSideTab(dm, "Initiative");
-  const end = dm.getByRole("button", { name: /^End the fight/ }).first();
-  if (await end.count()) {
-    await end.click();
-    await dm.waitForTimeout(300);
-    await dm.getByRole("button", { name: /^(End the fight|(?:Tap|Click) again|Sure)/ }).first().click();
+  if (await dm.getByRole("button", { name: "End the fight", exact: true }).count()) {
+    await removeTwice(dm, "End the fight");
     await dm.waitForTimeout(800);
   }
   await c.harness.openSideTab(dm, "Scenes");
@@ -40,7 +39,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(500);
   await dm.mouse.up();
   await dm.waitForTimeout(900);
-  await dm.mouse.move(1000, 700);
+  await dm.mouse.move(5, 790);
   await c.shot(dm, "extra-walking-ruler2");
   return (await dm.locator("body").innerText()).slice(0, 120);
 };

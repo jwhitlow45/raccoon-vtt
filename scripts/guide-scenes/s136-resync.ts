@@ -77,7 +77,7 @@ export default async (c: any) => {
   const read = dm.getByRole("dialog", { name: "Import review" });
   await read.waitFor();
   await read.getByRole("checkbox", { name: "Keep mine", exact: true }).first().check();
-  const ac = read.getByRole("checkbox", { name: /^AC \d+, now 15/ });
+  const ac = read.getByRole("checkbox", { name: /^AC 15, becomes/ });
   if (await ac.count()) await ac.uncheck();
   await read.getByRole("button", { name: "Use it", exact: true }).click();
   await editor.getByRole("button", { name: "Save", exact: true }).click();

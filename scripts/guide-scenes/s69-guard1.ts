@@ -19,7 +19,7 @@ export default async (c: any) => {
   await c.harness.pickTool(dm, "Select");
   await c.harness.tapCell(dm, b, { x: 12, y: 7 });
   await dm.waitForTimeout(500);
-  await (await import(`./lib.ts?t=${Date.now()}`)).fromDots(dm, "Details");
+  await (await import(`./lib.ts?t=${Date.now()}`)).fromCard(c, dm, "Details");
   await dm.waitForTimeout(800);
   const panel = dm.locator('[role="tabpanel"]').first();
   await panel.getByRole("button", { name: "Add a condition", exact: true }).first().click();

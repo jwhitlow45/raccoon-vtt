@@ -11,8 +11,9 @@ export default async (c: any) => {
   await dm.waitForTimeout(500);
   await dm.getByRole("menuitem", { name: /^Move to folder/ }).click();
   await dm.waitForTimeout(400);
-  await dm.getByLabel("New folder name").fill("Drafts");
-  await dm.getByRole("button", { name: "Move", exact: true }).click();
+  const dlg = dm.getByRole("dialog").last();
+  await dlg.getByLabel("New folder").fill("Drafts");
+  await dlg.getByRole("button", { name: "Move", exact: true }).click();
   await dm.waitForTimeout(800);
   await dm.mouse.move(5, 790);
   await c.shot(dm, "look-scenes-after");

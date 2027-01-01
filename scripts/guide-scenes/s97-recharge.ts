@@ -8,6 +8,8 @@ export default async (c: any) => {
   await dm.getByRole("button", { name: "Undo", exact: true }).first().click();
   await dm.waitForTimeout(1200);
   out.push((await dm.locator("body").innerText()).match(/Undid[^\n]*/)?.[0] ?? "no undo toast");
+  const { discardSave } = await import(`./lib.ts?t=${Date.now()}`);
+  await discardSave(dm);
   // Back on the dragon: is Fire Breath marked Used?
   await dm.keyboard.press("Escape");
   await dm.getByRole("button", { name: "Done", exact: true }).click().catch(() => {});
@@ -16,12 +18,11 @@ export default async (c: any) => {
   await dm.waitForTimeout(500);
   await dm.getByRole("button", { name: "Roll", exact: true }).first().click();
   await dm.waitForTimeout(1000);
-  const used = await dm.getByRole("button", { name: /Fire Breath is used|Mark Fire Breath used/ }).first().getAttribute("aria-label");
-  out.push("used button: " + used);
+  out.push("used: " + (await dm.getByRole("switch", { name: "Fire Breath used" }).first().isChecked()));
   // Round the order back to the dragon.
   await c.harness.openSideTab(dm, "Initiative");
   for (let i = 0; i < 5; i++) {
-    await dm.getByRole("button", { name: "Next", exact: true }).first().click();
+    await dm.getByRole("button", { name: "Next turn", exact: true }).first().click();
     await dm.waitForTimeout(700);
   }
   await dm.keyboard.press("Escape");

@@ -1,3 +1,5 @@
+import { removeTwice } from "../../e2e/helpers/pressAgain.ts";
+
 // A fight with Goblin Warrior 1 first: it walks into the aura, and the picture is taken while the reminder's notice
 // shows. Then the fight ends, the aura and Bree's Concentrating go, and Bree and the goblin are put back as they were.
 export default async (c: any) => {
@@ -27,8 +29,7 @@ export default async (c: any) => {
 
   await c.harness.openSideTab(dm, "Initiative");
   const panel = dm.locator('[role="tabpanel"]').first();
-  await panel.getByRole("button", { name: "End the fight" }).click();
-  await panel.getByRole("button", { name: /(?:Tap|Click) again/ }).first().click();
+  await removeTwice(panel, "End the fight");
   await dm.waitForTimeout(500);
   st = await roomState(c, c.state.forest);
   for (const t of Object.values(st.templates) as any[]) if (t.sceneId === c.state.forest) await ops.send({ t: "template.delete", templateId: t.id });

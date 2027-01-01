@@ -19,6 +19,8 @@ export default async (c: any) => {
   }
   const t = (await dm.locator("body").innerText()).slice(0, 300);
   await dm.mouse.move(5, 790);
+  const { panelScroll } = await import(`./lib.ts?t=${Date.now()}`);
+  await panelScroll(dm, null);
   await c.shot(dm, "final-crypt-walls");
   return t;
 };

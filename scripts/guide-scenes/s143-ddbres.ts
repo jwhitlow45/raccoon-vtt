@@ -5,6 +5,7 @@
 // app's own reader, as e2e/resync.e2e.ts does. Kael is deleted at the end.
 import { uuidv7 as randomUUID } from "../../shared/ids.ts";
 import { readDdbCharacter } from "../../shared/ddb/read.ts";
+import { removeTwice } from "../../e2e/helpers/pressAgain.ts";
 const NUMBER = "23456789";
 const RAGE_ID = 6001;
 function kael(level: number, rages: number, used: number) {
@@ -43,10 +44,8 @@ export default async (c: any) => {
   });
   // The lair fight of s141 and s142 ends first, so no turn card stands behind the dialogs.
   await c.harness.openSideTab(dm, "Initiative");
-  const end = panel.getByRole("button", { name: "End the fight" });
-  if (await end.count()) {
-    await end.click();
-    await panel.getByRole("button", { name: /(?:Tap|Click) again/ }).first().click();
+  if (await panel.getByRole("button", { name: "End the fight" }).count()) {
+    await removeTwice(panel, "End the fight");
     await dm.waitForTimeout(800);
   }
   const id = randomUUID();

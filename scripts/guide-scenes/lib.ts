@@ -55,20 +55,20 @@ export async function pcToken(c: any, sceneId: string, key: string, x: number, y
   return id;
 }
 
-/** Opens the More line of a token's card where it is shut. It holds Multi-select, Attach, Light, Elevation, Size and Delete. */
-export async function openMore(page: any): Promise<void> {
-  const shut = page.locator('[role="dialog"] button[data-kind="openLine"][aria-expanded="false"]').filter({ hasText: /^More/ });
-  if ((await shut.count()) === 0) return;
-  await shut.first().click();
+/** Starts Multi-select on the one token whose card is open, and shuts the card's More line again, so the card covers less of the map. */
+export async function multiSelect(c: any, page: any): Promise<void> {
+  const bar = page.getByRole("dialog", { name: / actions$/ });
+  await c.harness.multiSelect(bar);
+  const open = bar.locator('button[data-kind="openLine"][aria-expanded="true"]').filter({ hasText: /^More/ });
+  if ((await open.count()) === 0) return;
   // A tap on what has just opened under the pointer counts half a second later.
   await page.waitForTimeout(600);
+  await open.first().click();
 }
 
-/** Goes to a token's Stat block, Details or View as from the three dots in its card's header. */
-export async function fromDots(page: any, words: string): Promise<void> {
-  await page.getByRole("button", { name: /^More for / }).last().click();
-  await page.waitForTimeout(600);
-  await page.getByRole("menuitem", { name: words, exact: true }).click();
+/** Goes to a token's Stat block, Details or View as from its card, on it or behind the three dots in its header. */
+export async function fromCard(c: any, page: any, words: string): Promise<void> {
+  await (await c.harness.barControl(page.getByRole("dialog", { name: / actions$/ }), words)).click();
 }
 
 /** Scrolls the side panel so the first element matching `selectorText` sits at its top, and puts the page itself back at 0, 0. */
@@ -108,6 +108,13 @@ export async function panelScroll(page: any, text: string | null, extra = 8): Pr
  * "Goblin Boss's turn", are skipped.
  */
 export async function rowsIntoView(page: any, pattern: string, pad = 8): Promise<string> {
+  // A page's HP entry sticks to the top only once it is scrolled there, so a second look counts it in.
+  await toRows(page, pattern, pad);
+  await page.waitForTimeout(200);
+  return toRows(page, pattern, pad);
+}
+
+function toRows(page: any, pattern: string, pad: number): Promise<string> {
   return page.evaluate(([source, pad]: [string, number]) => {
     const panel = document.querySelector('[role="tabpanel"]') as HTMLElement | null;
     if (!panel) return "no panel";
@@ -121,7 +128,9 @@ export async function rowsIntoView(page: any, pattern: string, pad = 8): Promise
     };
     let header = 0;
     for (const el of Array.from(box.querySelectorAll("*")) as HTMLElement[]) {
-      if (getComputedStyle(el).position === "sticky" && el.getBoundingClientRect().top - box.getBoundingClientRect().top < 4) header = Math.max(header, el.getBoundingClientRect().height);
+      const at = el.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      // A character's HP entry sticks 16 px down, under a strip of the panel's own padding.
+      if (getComputedStyle(el).position === "sticky" && at < 20) header = Math.max(header, at + el.getBoundingClientRect().height);
     }
     const hits = (Array.from(panel.querySelectorAll("*")) as HTMLElement[]).filter((el) => el.children.length === 0 && re.test((el.textContent ?? "").trim()) && !sticky(el));
     if (hits.length === 0) return "no match";
@@ -143,8 +152,12 @@ export async function charactersList(c: any, page: any): Promise<void> {
     const label = (await back.getAttribute("aria-label")) ?? (await back.textContent()) ?? "";
     await back.click();
     await page.waitForTimeout(400);
-    const discard = page.getByRole("button", { name: /^Discard changes\?/ });
-    if (await discard.count()) await discard.first().click();
+    const discard = page.getByRole("button", { name: "Discard", exact: true });
+    if (await discard.count()) {
+      // A question's answer takes no press for half a second after it came up.
+      await page.waitForTimeout(600);
+      await discard.first().click();
+    }
     if (/Back to Characters/.test(label)) break;
   }
   await page.waitForTimeout(300);
@@ -182,4 +195,12 @@ export async function moveBarLeft(page: any, toX = 40): Promise<void> {
   await page.mouse.move(toX + box.width / 2, y, { steps: 12 });
   await page.mouse.up();
   await page.waitForTimeout(500);
+}
+
+/** Leaves the group save page an Undo has opened again. It asks once more. */
+export async function discardSave(page: any): Promise<void> {
+  await page.getByRole("button", { name: "Discard…", exact: true }).first().click();
+  await page.waitForTimeout(600);
+  await page.getByRole("button", { name: "Discard", exact: true }).first().click();
+  await page.waitForTimeout(700);
 }

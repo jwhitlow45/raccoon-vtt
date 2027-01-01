@@ -18,7 +18,7 @@ export default async (c: any) => {
   await add("wolf", "Wolf", 2);
   await dm.getByLabel("Search monsters to add").fill("");
   await dm.waitForTimeout(500);
-  await dm.getByRole("button", { name: "Save encounter" }).click();
+  await dm.getByRole("button", { name: "Save", exact: true }).click();
   await dm.waitForTimeout(800);
   const text = await dm.locator('[role="tabpanel"]').first().innerText().catch(() => "");
   await c.shot(dm, "look-encounter");

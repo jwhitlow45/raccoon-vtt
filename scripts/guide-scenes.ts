@@ -26,7 +26,7 @@
  * GUIDE_VERBOSE when set, prints what each step returns (the start of it).
  * GUIDE_SKIP    comma list of step names (such as s22) to leave out.
  *
- * s10 and s33 may fail, as they always have. Any other failing step stops the run.
+ * A failing step stops the run.
  */
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -47,7 +47,6 @@ const WAIT = process.env.GUIDE_WAIT !== undefined;
 const SKIP = new Set((process.env.GUIDE_SKIP ?? "").split(",").filter((n) => n !== ""));
 /** Raw shots that show the turn card on purpose. A step can also hold it open with c.state.keepTurnCard. */
 const KEEP_TURN_CARD = new Set(["final-boss-recharge", "final-regeneration"]);
-const MAY_FAIL = new Set(["s10", "s33"]);
 const STEPS_DIR = path.join(harness.ROOT, "scripts", "guide-scenes");
 
 mkdirSync(RAW, { recursive: true });
@@ -82,8 +81,8 @@ const browser = new Proxy(launched, {
           try {
             localStorage.setItem("rvtt.rollAnimation", "off");
           } catch {}
-          // New ids (uuidv7: a time, then 74 random bits) take their random part from a counter, so creatures made in
-          // the same millisecond keep the order they were made in, and the table numbers them the same way every run.
+          // New ids take their random part from a counter, so creatures made in the same millisecond keep the order they
+          // were made in, and the table numbers them the same way every run.
           // The dice a device rolls draw 32-bit numbers, which come from a fixed stream, as the server's do (seed.ts).
           let counter = 0;
           let state = 0x1badb002;
@@ -114,6 +113,12 @@ const browser = new Proxy(launched, {
             if (array instanceof Uint8Array && array.length === 16) {
               array.fill(0);
               for (let n = ++counter, i = 15; n > 0 && i >= 9; i--, n >>>= 8) array[i] = n & 255;
+              return array;
+            }
+            // A sealed id's 60-bit nonce (shared/ids.ts sealedId), which ids sort by: the time, then the counter, as in an older id (uuidv7).
+            if (array instanceof Uint8Array && array.length === 8) {
+              let n = BigInt(Date.now()) * 4096n + BigInt(++counter % 4096);
+              for (let i = 7; i >= 0; i--, n >>= 8n) array[i] = Number(n & 255n);
               return array;
             }
             if (array instanceof Uint32Array) {
@@ -156,6 +161,9 @@ const ctx = {
       await card.first().click({ timeout: 2000 }).catch(() => {});
       await page.waitForTimeout(300);
     }
+    // So does the question whether the players come along to a scene only the DM is on, which stands over the map's top.
+    const stay = page.getByRole("button", { name: "Not now", exact: true });
+    if ((await stay.count()) > 0) await stay.first().click({ timeout: 1000 }).catch(() => {});
     // A notice such as "Saved. To undo it, open Setup history in the Menu." goes after a few seconds, and a picture waits for it.
     await page.locator("[data-toast]").first().waitFor({ state: "hidden", timeout: 8000 }).catch(() => {});
     const file = path.join(RAW, `${name}.png`);
@@ -185,7 +193,6 @@ try {
         break;
       } catch (err) {
         console.log(`== ${name}: ERROR ${err instanceof Error ? (err.stack ?? err.message).slice(0, 1500) : String(err)}`);
-        if (MAY_FAIL.has(name.split("-")[0]!)) break;
         if (!WAIT) {
           failed = name;
           break;

@@ -9,7 +9,8 @@ export default async (c: any) => {
   await dm.keyboard.press("Escape");
   await c.harness.tapCell(dm, b, { x: 10, y: 10 });
   await dm.waitForTimeout(500);
-  await dm.getByRole("button", { name: "Multi-select", exact: true }).first().click();
+  const { multiSelect } = await import(`./lib.ts?t=${Date.now()}`);
+  await multiSelect(c, dm);
   for (const p of [{ x: 9, y: 12 }, { x: 11, y: 13 }, { x: 7, y: 11 }]) await c.harness.tapCell(dm, b, p);
   await dm.waitForTimeout(800);
   const t1 = await panel.innerText();

@@ -1,6 +1,6 @@
-// @ts-nocheck
-// Page functions in this file run in the browser, so they use DOM names the server's type setup does not have.
-// guidepass6: This device on a phone, Sheet handle with its whole preview band above the toolbar, as sheet-handle.webp.
+import { foldPart, openGroup } from "../../e2e/helpers/groups.ts";
+
+// This device on a phone: Sheet handle open, with its choice and the strip that previews it, above the toolbar.
 export default async (c: any) => {
   const state = await c.state.dmContext.storageState();
   const ctx = await c.browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, storageState: state });
@@ -16,18 +16,14 @@ export default async (c: any) => {
     await page.waitForTimeout(800);
     await page.getByRole("button", { name: /^This device/ }).first().tap();
     await page.waitForTimeout(800);
-    const sel = page.getByLabel("Sheet handle").first();
-    const info = await sel.evaluate((el: HTMLElement) => {
-      const out: string[] = [];
-      for (let e: HTMLElement | null = el; e; e = e.parentElement) {
-        if (e.scrollHeight > e.clientHeight + 2 && /(auto|scroll)/.test(getComputedStyle(e).overflowY)) { e.scrollTop = e.scrollHeight; out.push(`${e.tagName} ${e.scrollTop}/${e.scrollHeight}/${e.clientHeight} bottom=${Math.round(e.getBoundingClientRect().bottom)}`); }
-      }
-      const prev = el.parentElement?.querySelectorAll("*");
-      return out.join(" | ") + " sel=" + JSON.stringify(el.getBoundingClientRect()) + " parentBottom=" + Math.round(el.parentElement!.getBoundingClientRect().bottom);
+    await openGroup(page, "Sheet handle");
+    await page.waitForTimeout(400);
+    await foldPart(page, "Sheet handle").evaluate((el: any) => {
+      for (let e = el; e; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 2) e.scrollTop = e.scrollHeight;
     });
     await page.waitForTimeout(500);
     await c.shot(page, "gp5-sheet-handle");
-    return info;
+    return (await page.getByRole("dialog").last().innerText().catch(() => "")).slice(-300);
   } finally {
     await ctx.close();
   }

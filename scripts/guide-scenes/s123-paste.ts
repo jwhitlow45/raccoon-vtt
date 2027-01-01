@@ -7,12 +7,9 @@ export default async (c: any) => {
   if (await dm.getByRole("dialog", { name: "Starter maps" }).count()) await dm.keyboard.press("Escape");
   await c.harness.openSideTab(dm, "Scenes");
   await dm.waitForTimeout(400);
-  await c.harness.openNewScene(dm);
-  const choice = dm.getByText("Map image", { exact: true }).nth(0);
-  await choice.scrollIntoViewIfNeeded();
-  await choice.click();
+  await (await c.harness.openNewScene(dm)).getByRole("radio", { name: "Map image", exact: true }).click();
   await dm.waitForTimeout(400);
-  await dm.getByRole("button", { name: "From starter packs" }).click();
+  await dm.getByRole("button", { name: /^From starter packs/ }).click();
   const dlg = dm.getByRole("dialog", { name: "Starter maps" });
   await dlg.waitFor();
   await dm.waitForTimeout(600);
@@ -24,6 +21,8 @@ export default async (c: any) => {
   await dlg.getByRole("button", { name: "Use", exact: true }).click();
   await dm.waitForTimeout(6000);
   const { roomState, sceneByName } = await import(`./lib.ts?t=${Date.now()}`);
+  // The question whether the players come along would stand behind the offer.
+  await dm.getByRole("button", { name: "Not now", exact: true }).click();
   c.state.cave = sceneByName(await roomState(c), "Hollow cave lair")?.id;
 
   const b = { w: 17, h: 27 };

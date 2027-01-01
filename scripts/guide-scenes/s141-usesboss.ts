@@ -1,6 +1,8 @@
 // New picture uses.webp (guide pass 2): the adult red dragon's Uses in its Token panel, back in its lair for a second
 // fight, on Mara's turn after it spent Fiery Rays and a Legendary Resistance, so the list shows Restore, an action that
 // stays off until its next turn, and the DM's pips.
+import { openGroup } from "../../e2e/helpers/groups.ts";
+
 export default async (c: any) => {
   const dm = c.state.dm;
   await dm.keyboard.press("Escape");
@@ -24,7 +26,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(500);
   await panel.getByRole("button", { name: "Start", exact: true }).click();
   await dm.waitForTimeout(1000);
-  await panel.getByRole("button", { name: "Next", exact: true }).click();
+  await panel.getByRole("button", { name: "Next turn", exact: true }).click();
   await dm.waitForTimeout(1000);
   await panel.getByRole("button", { name: "Adult Red Dragon options" }).click();
   await dm.waitForTimeout(600);
@@ -37,8 +39,11 @@ export default async (c: any) => {
   await dm.waitForTimeout(800);
   await c.harness.openSideTab(dm, "Token");
   await dm.waitForTimeout(1200);
+  await openGroup(panel, "Uses and rest");
+  // The bar's window would stand between the dragon and its panel.
+  await dm.getByRole("button", { name: "Close", exact: true }).first().click();
   const { rowsIntoView } = await import(`./lib.ts?t=${Date.now()}`);
-  const moved = await rowsIntoView(dm, "^Uses$", 8);
+  const moved = await rowsIntoView(dm, "^Uses and rest$", 8);
   await dm.waitForTimeout(400);
   await dm.mouse.move(5, 790);
   await c.shot(dm, "final-uses");

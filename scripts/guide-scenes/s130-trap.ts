@@ -1,3 +1,5 @@
+import { removeTwice } from "../../e2e/helpers/pressAgain.ts";
+
 // TR-SHOT-1, the pane: the fight on the field ends, and in the crypt, the players' scene, a Hidden Pit at levels 5–10
 // goes just inside the chamber's door, tapped at its own 2 by 2 size. Its pane opens beside the map.
 export default async (c: any) => {
@@ -6,11 +8,8 @@ export default async (c: any) => {
   const b = { w: 30, h: 20 };
   const crypt = c.state.crypt;
   await c.harness.openSideTab(dm, "Initiative");
-  const end = dm.getByRole("button", { name: /^End the fight/ }).first();
-  if (await end.count()) {
-    await end.click();
-    await dm.waitForTimeout(300);
-    await dm.getByRole("button", { name: /^(End the fight|(?:Tap|Click) again|Sure)/ }).first().click();
+  if (await dm.getByRole("button", { name: "End the fight", exact: true }).count()) {
+    await removeTwice(dm, "End the fight");
     await dm.waitForTimeout(800);
   }
   await c.harness.openSideTab(dm, "Scenes");
