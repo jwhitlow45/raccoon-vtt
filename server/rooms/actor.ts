@@ -1273,6 +1273,12 @@ export class RoomActor {
     return ids;
   }
 
+  /** Whether a member's page or a table display has a socket open. A DM's preview is nobody in the room. */
+  #anyoneHere(): boolean {
+    for (const conn of this.#connections) if (conn.previewBy === null) return true;
+    return false;
+  }
+
   /** Nothing to do and nobody listening: the manager may unload (design 16.2). */
   get idle(): boolean {
     return (
@@ -5252,11 +5258,12 @@ export class RoomActor {
    * Places the timer for the next `soundTick`: the schedule's due time, or
    * when the members rule stops the sound, held back while a refused step
    * waits out its minute. Only while a socket is open, a display's
-   * included, so an empty room keeps no timer, and never with the switch
-   * off. Called after each commit, at load and as sockets come and go.
+   * included and a DM's preview left out, so a room nobody is in keeps no
+   * timer, and never with the switch off. Called after each commit, at load
+   * and as sockets come and go.
    */
   #armSoundTick(): void {
-    if (this.#closed || this.replayFailed || !this.#opts.roomSound || this.#connections.size === 0) {
+    if (this.#closed || this.replayFailed || !this.#opts.roomSound || !this.#anyoneHere()) {
       this.#clearSoundTimer();
       return;
     }

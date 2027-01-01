@@ -4,7 +4,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { SOUND_LIMITS } from "#shared/limits.ts";
 import type { RoomState } from "#shared/model.ts";
 import { SOUND_OFF } from "#shared/permissions.ts";
-import type { ServerMessage } from "#shared/protocol.ts";
+import { PREVIEW_IDS, type ServerMessage } from "#shared/protocol.ts";
 import { LEAD_MS, type MusicRun, type Playing, type Sound } from "#shared/sound.ts";
 import { RoomActor, type ActorDeps } from "./actor.ts";
 import { SnapshotBudget } from "./budgets.ts";
@@ -223,6 +223,22 @@ describe("the members rule and the load rules (6.4)", () => {
     h.clock.now = due;
     await tickNow(h, f);
     assert.deepEqual(h.db.stored.at(-1), { t: "sys.sound", from: 4, music: null, loops: {}, effects: [] }, "with one still open");
+  });
+
+  test("a DM's preview left alone keeps no timer, and the next page or display places it again", async (t) => {
+    const f = library(playing(run()));
+    const h = await load(t, f.state);
+    const dm = await ScopeClient.open(h.actor, f.dm, "dm", () => h.clock.now);
+    const party = await scopeObserver(h.actor, { memberId: f.dm.id, role: "dm", previewOf: PREVIEW_IDS.party });
+    assert.equal(h.actor.soundTickAt, T0 + 35_000);
+    h.actor.detach(dm.conn);
+    assert.equal(h.actor.soundTickAt, null);
+    const display = await scopeObserver(h.actor, { memberId: f.player.id, role: "player", display: true });
+    assert.equal(h.actor.soundTickAt, T0 + 35_000);
+    h.actor.detach(display.conn);
+    assert.equal(h.actor.soundTickAt, null);
+    h.actor.detach(party.conn);
+    assert.equal(h.db.stored.length, 0);
   });
 
   test("a room loaded more than 15 minutes after its last commit starts silent, and one loaded sooner keeps its place", async (t) => {
