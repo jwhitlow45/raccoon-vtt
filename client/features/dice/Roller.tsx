@@ -30,6 +30,7 @@ import { againOf, useDicePanel, useLastRoll, useRollPresses } from "./useDicePan
 import { useAttackLine } from "./against.ts";
 import { ApplyTo } from "./ApplyTo.tsx";
 import { shownRollSlot } from "./chipsRoom.ts";
+import { useRollRoom } from "./resultSpace.ts";
 import { useRollBlocked } from "./useRollOption.ts";
 import { useProficiency } from "./useProficiency.ts";
 import { usePanelShown } from "../panels.ts";
@@ -50,6 +51,8 @@ export const LAST_LINE_PX = theme.touch;
 const CHIPS_ROOM = theme.space(1);
 
 const ROLLING = "Rolling…";
+/** What the newest roll's line says before the panel's first roll, which then moves nothing under it. */
+const NO_ROLL = "Your rolls show here.";
 
 /**
  * The line under the field is always this tall, empty or not, so a reading,
@@ -170,8 +173,9 @@ export function ResultTotal(props: { total: number }) {
 }
 
 /**
- * The newest panel roll, from the first roll on: "Rolling..." while it
- * waits, then its total, label, dice and Again, or the refusal's words. It
+ * The newest panel roll: "Rolling..." while it waits, then its total,
+ * label, dice and Again, or the refusal's words. Before the first roll the
+ * line says what comes there, where the panel is tall enough (`empty`). It
  * sticks to the scroller's top, as Initiative's round header does, so an
  * option rolled at the sheet's foot shows its result at the top too. A tap
  * on it opens the whole roll in Recent rolls.
@@ -186,9 +190,10 @@ export function ResultTotal(props: { total: number }) {
  * shows (QOL audit Q2, ApplyTo.tsx), in the sticky box, so they stay in
  * reach as the options scroll under them, but for a panel so short that
  * they would cover it (chipsRoom.ts). In their place an Attack button's
- * roll has the line of what it means (against.ts).
+ * roll has the line of what it means (against.ts). As all of these come and
+ * go, what stands under the box holds still (resultSpace.ts).
  */
-export function LastResult(props: { onOpen(lineId: string): void }) {
+export function LastResult(props: { onOpen(lineId: string): void; /** Whether the line stands in the panel before its first roll (resultSpace.ts useEmptyLine). */ empty?: boolean }) {
   const last = useLastRoll();
   const panel = useDicePanel();
   const throws = useThrows();
@@ -216,9 +221,13 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
     onTap: () => { if (again) panel.again(again.rolls, again.to, throws.origin(), again.attack, again.tag); },
     onRoll: (override) => { if (!again) return; const inputs = modeRepeat(rolls, override, again.to); if (inputs) panel.again(inputs, again.to, throws.origin(), again.attack, again.tag); },
   });
-  if (!last) return null;
+  const box = useRef<HTMLDivElement>(null);
+  const drawn = last !== null || props.empty === true;
+  useRollRoom(box, shown, drawn);
+  if (!drawn) return null;
   let body;
-  if ("error" in last) body = <span role="alert" style={{ color: theme.color.dangerText }}>{last.error}</span>;
+  if (!last) body = <span style={{ color: theme.color.textMuted }}>{NO_ROLL}</span>;
+  else if ("error" in last) body = <span role="alert" style={{ color: theme.color.dangerText }}>{last.error}</span>;
   // The shared delayed indicator: a quick answer never flashes "Rolling...". Not a live region: the result's own says it once it lands.
   else if (!receipt || waiting) body = <Loading text={ROLLING} active={waiting} live={false} />;
   // The dice are in the air: the line stays as it was, "Rolling…" only where the wait was long enough to say it, so at once.
@@ -245,9 +254,12 @@ export function LastResult(props: { onOpen(lineId: string): void }) {
   }
   return (
     <div
+      ref={box}
       data-dice-last=""
       style={{
         position: "sticky",
+        // As tall as what it shows, whatever room it has.
+        alignSelf: "start",
         top: `calc(-1 * ${PAD_TOP})`,
         zIndex: theme.z.stickyHeader,
         // Only the top takes the pane's padding back, so nothing scrolls past above the line. Sideways it keeps to the column, as every row does (docs/design/design-v1-dice-ui.md 3.1).

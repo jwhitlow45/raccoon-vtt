@@ -135,6 +135,17 @@ describe("the roller's frame (7.4, 7.7, 7.9)", () => {
     assert.equal(line!.replace(/<span aria-hidden="true">.*?<\/span>/, "").replace(/<[^>]*>/g, ""), "Type adv for Advantage, dis for Disadvantage");
   });
 
+  test("before the first roll the line says what comes there, with nothing to press and its live region in place, where the panel has room for it", () => {
+    const last = (props: object) => inRoom(P1, [createElement(LastResult, { key: "last", onOpen() {}, ...props })]);
+    const markup = last({ empty: true });
+    assert.match(markup, /^<div data-dice-last=""/);
+    assert.match(markup, />Your rolls show here\.</);
+    assert.match(markup, new RegExp(`min-height:${theme.touch}px`), "as tall as a result's line");
+    assert.doesNotMatch(markup, /<button/);
+    assert.match(markup, /<span role="status" aria-live="polite"[^>]*><\/span>/, "so the first result is heard");
+    for (const props of [{ empty: false }, {}]) assert.equal(last(props), "");
+  });
+
   test("the hint is the longest that fits the field whole, else the shortest", () => {
     // Measured in the app's own font: 215.2, 112.5 and 55.9 px, in fields from 437 px wide to 125.
     const widths = new Map<string, number>([[HINTS[0], 215.2], [HINTS[1], 112.5], [HINTS[2], 55.9]]);

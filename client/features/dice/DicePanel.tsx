@@ -12,7 +12,8 @@ import { diceFoldsSlot, useDiceFolds } from "./diceFolds.ts";
 import { RecentRolls } from "./RecentRolls.tsx";
 import { RollOptions, useOptionsEndOnGroup } from "./RollOptions.tsx";
 import { linePinned } from "./chipsRoom.ts";
-import { LastResult, Roller } from "./Roller.tsx";
+import { ROLL_ROOM, useEmptyLine } from "./resultSpace.ts";
+import { LAST_LINE_PX, LastResult, Roller } from "./Roller.tsx";
 import { useDicePanel } from "./useDicePanel.ts";
 import { GroupSave, OpenGroupSave } from "./groupSave/GroupSave.tsx";
 import { groupSavePanel, useRestoreGroupSave } from "./groupSave/start.ts";
@@ -82,7 +83,7 @@ function AreaGroupSave(props: { onBack(): void }) {
 
 /**
  * The Dice panel (docs/design/design-v1-dice.md 8), for everyone: the newest
- * panel roll stuck at the top, the formula field with its quick dice and
+ * panel roll stuck at the top, or the line it will stand in, the formula field with its quick dice and
  * one-roll choices, a creature's roll options, then Recent rolls. Every
  * roll happens on the server, so the panel only sends and shows.
  */
@@ -123,6 +124,7 @@ export default function DicePanel(props: PanelProps) {
   const recentOpen = folds.folds.recent;
   useEndRevealsOnClose();
   const root = throwPanel.ref;
+  const emptyLine = useEmptyLine(root, LAST_LINE_PX);
   useEffect(() => {
     const lineId = reveal.current;
     if (lineId === null || !recentOpen) return;
@@ -145,9 +147,10 @@ export default function DicePanel(props: PanelProps) {
   return (
     // One column no wider than the pane: an auto column grows to its widest row's content, so one long roll would widen the whole panel past the screen.
     // A plain box, as above: the sheet or the tab names the panel.
-    <div {...throwPanel} data-dice-panel="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
+    // The first row is the newest roll's room, which its box may leave empty (resultSpace.ts).
+    <div {...throwPanel} data-dice-panel="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: `var(${ROLL_ROOM}, auto)`, gap: theme.space(2) }}>
       <ThrowHostContext.Provider value={host}>
-        <LastResult onOpen={show} />
+        <LastResult onOpen={show} empty={emptyLine} />
       </ThrowHostContext.Provider>
       <Roller />
       {/* The roller and what it rolls for part by the panel's section line, 16 px each side, the grid's gap and this margin making the 16 above (docs/design/design-v1-dice-pass.md 7.1). */}

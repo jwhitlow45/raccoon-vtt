@@ -473,6 +473,53 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     }
   });
 
+  test("ds-1. the newest roll's line stands in the Dice sheet before the first roll, which then moves nothing, and where the next step's row leaves the smallest phone at 130% no room for it over the quick dice, it waits for a roll", async () => {
+    const sheet = player.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
+    const last = sheet.locator("[data-dice-last]");
+    const d20 = sheet.getByRole("button", { name: "Add a d20", exact: true });
+    const words = last.getByText("Your rolls show here.", { exact: true });
+    const at = async (width: number, height: number, scale: number) => {
+      await player.setViewportSize({ width, height });
+      await player.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+      await reopenRoom(player);
+      await player.getByRole("status", { name: "Connected" }).first().waitFor();
+      await openDicePhone(player);
+    };
+    const d20Whole = async (when: string) => {
+      const [box, body] = [(await d20.boundingBox())!, (await sheet.locator("[data-pane-body]").boundingBox())!];
+      assert.ok(box.y >= body.y && box.y + box.height <= body.y + body.height + 0.5, `${when}: the d20 is cut, ${box.y}-${box.y + box.height} in ${body.y}-${body.y + body.height}`);
+    };
+    try {
+      await at(390, 844, 1);
+      await words.waitFor();
+      assert.equal(await last.getByRole("button").count(), 0, "the empty line has nothing to press");
+      await last.locator('[role="status"][aria-live="polite"]').waitFor({ state: "attached" });
+      await shots.take(player, "ds-1-before-the-first-roll");
+      assert.deepEqual(alignmentLines(await measureAlignment(last), "the empty line 390x844 100%"), []);
+      const before = (await d20.boundingBox())!.y;
+      await rollWithEnter(player, playerSocket, "1d20+3");
+      await settled(player);
+      assert.equal((await d20.boundingBox())!.y, before, "the first roll moved the quick dice");
+      assert.equal(await words.count(), 0);
+      await shots.take(player, "ds-1-first-roll");
+
+      await at(320, 568, 1.3);
+      await player.locator("[data-rvtt-next-step]").waitFor();
+      await waitFor("no empty line over the quick dice", async () => ((await last.count()) === 0 ? true : null), 3_000);
+      await d20Whole("with the next step's row");
+      await shots.take(player, "ds-1-next-step-row");
+      await dismissNextStep(player);
+      await words.waitFor();
+      await d20Whole("with the line");
+      assert.deepEqual(alignmentLines(await measureAlignment(last), "the empty line 320x568 130%"), []);
+    } finally {
+      await player.setViewportSize({ width: 375, height: 667 });
+      await player.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
+      await player.goto(`${server.origin}/r/${run.roomId}`);
+      await player.getByRole("status", { name: "Connected" }).first().waitFor();
+    }
+  });
+
   test("7. with two panels, Dice rolls in the bottom pane, and Pat's roll makes no toast while Dice shows there", async () => {
     // The bottom pane counts as on screen (docs/design/design-v1-split-panel.md 3, docs/design/design-v1-dice.md 8.5).
     await openSideTab(dm, "Initiative");
@@ -1865,6 +1912,78 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await ops!.send({ t: "character.update", characterId: run.thornId, patch: { stats: THORN_STATS } });
       await ops!.send({ t: "actor.hp", target: { tokenId: qe.thorn }, change: { kind: "set", cur: full } });
     }
+  });
+
+  test("ds-3. a damage roll's chips move the field once: the rolls after it leave it where it is, and scrolled to the attacks nothing under the newest roll moves as chips come and go, in a browser that holds a scrolled panel still by itself and in one that does not", async () => {
+    const { page } = qeDesk();
+    await openSideTab(page, "Dice");
+    const pane = page.getByRole("tabpanel", { name: sideTabName("Dice") });
+    const last = pane.locator("[data-dice-last]");
+    const rolls = page.getByRole("region", { name: "Rolls for Thorn" });
+    const attack = rolls.getByRole("button", { name: /^Attack, Longsword$/ });
+    const damage = rolls.getByRole("button", { name: /^Damage, Longsword$/ });
+    await attack.waitFor();
+    // Not the attack itself, whose natural 20 would light Critical and rename Damage.
+    await rollWithEnter(page, dmSocket, "1d20 Luck");
+    const luck = pane.getByRole("button", { name: /^Roll again: 1d20 Luck/ }).first();
+    await luck.waitFor();
+    // The formula field keeps the focus from here on, scrolled out of sight too, as after a roll by Enter.
+    await field(page).focus();
+    type Scroller = { scrollTop: number; clientHeight: number; style: { overflowAnchor: string }; getBoundingClientRect(): { top: number } };
+    const places = () =>
+      last.evaluate((el) => {
+        type El = { getBoundingClientRect(): { top: number; bottom: number }; closest(s: string): El | null; querySelector(s: string): El; nextElementSibling: El };
+        const box = el as unknown as El;
+        return { foot: box.getBoundingClientRect().bottom, field: box.nextElementSibling.getBoundingClientRect().top };
+      });
+    const newLine = async (press: Locator, chips: boolean) => {
+      await waitFor("the button at rest", async () => ((await press.getAttribute("aria-busy")) === null ? true : null));
+      await pressSettled();
+      const before = diceLines(dmSocket).length;
+      // Not a click, which would scroll the button into view.
+      await press.dispatchEvent("click");
+      const line = await waitFor("the roll's line", () => diceLines(dmSocket).slice(before).at(-1)?.data ?? null);
+      await last.locator("[data-dice-open]").getByText(String(line.rolls[0]!.total), { exact: true }).first().waitFor();
+      if (chips) await last.locator("[data-apply-chips]").waitFor();
+      else await last.locator("[data-apply-chips]").waitFor({ state: "detached" });
+    };
+    const scroll = (to: "top" | "attacks") =>
+      attack.evaluate((el, where) => {
+        const body = (el as unknown as { closest(s: string): Scroller }).closest("[data-pane-body]");
+        const top = (el as unknown as Scroller).getBoundingClientRect().top - body.getBoundingClientRect().top;
+        body.scrollTop = where === "top" ? 0 : body.scrollTop + top - body.clientHeight / 2;
+      }, to);
+    for (const anchoring of ["", "none"]) {
+      const which = anchoring === "" ? "as the browser is" : "with no scroll anchoring";
+      await attack.evaluate((el, value) => ((el as unknown as { closest(s: string): Scroller }).closest("[data-pane-body]").style.overflowAnchor = value), anchoring);
+      await scroll("top");
+      await newLine(damage, true);
+      const grown = await places();
+      assert.ok(Math.abs(grown.field - grown.foot - 8) <= 1, `${which}: room was left under the chips: ${JSON.stringify(grown)}`);
+      await shots.take(page, `ds-3-top-damage${anchoring}`);
+      await newLine(luck, false);
+      const after = await places();
+      assert.ok(after.foot < grown.foot - 20, `${which}: the box is as tall as what it shows`);
+      assert.equal(after.field, grown.field, `${which}: the next roll moved the field`);
+      await shots.take(page, `ds-3-top-then-luck${anchoring}`);
+      await newLine(damage, true);
+      assert.equal((await places()).field, grown.field, `${which}: chips that had room moved the field`);
+      await newLine(luck, false);
+
+      await scroll("attacks");
+      await page.waitForTimeout(300);
+      const button = (await attack.boundingBox())!.y;
+      for (const [press, chips] of [[damage, true], [luck, false], [damage, true], [luck, false]] as const) {
+        await newLine(press, chips);
+        const now = (await attack.boundingBox())!.y;
+        assert.ok(Math.abs(now - button) <= 0.5, `${which}: ${chips ? "chips coming" : "chips going"} moved the attacks by ${now - button} px`);
+      }
+      await shots.take(page, `ds-3-scrolled${anchoring}`);
+      await scroll("top");
+      const back = await places();
+      assert.ok(Math.abs(back.field - back.foot - 8) <= 1, `${which}: back at the top an empty room still stood: ${JSON.stringify(back)}`);
+    }
+    await attack.evaluate((el) => ((el as unknown as { closest(s: string): Scroller }).closest("[data-pane-body]").style.overflowAnchor = ""));
   });
 
   test("crit-1. in a fight a critical attack's Critical waits for its damage, through the turn's later Attack, Again and shared attack and through Next, and each of them a round later takes it back", async () => {
