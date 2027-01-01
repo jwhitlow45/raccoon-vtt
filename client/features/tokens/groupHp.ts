@@ -89,6 +89,31 @@ export function leftOut(target: Pick<HpTarget, "access" | "hpLess">): boolean {
   return target.access === "none" || target.hpLess === true;
 }
 
+/**
+ * What an entry for a group says of whom it leaves out and what it may do,
+ * a sentence for each reason, and `brief`, all of them in one line for a
+ * phone's resting strip, which has room for no more. The brief names whom
+ * it leaves out while there is one for each reason, and counts them past it.
+ */
+export function groupNotes(targets: readonly HpTarget[]): { notes: string[]; brief: string | null } {
+  const names = (of: readonly HpTarget[]) => of.map((t) => t.name).join(", ");
+  const theirs = targets.filter((t) => !t.hpLess && t.access === "none");
+  const none = targets.filter((t) => t.hpLess);
+  const some = groupAccess(targets) === "relative" && targets.some((t) => !t.hpLess && t.access === "all");
+  const notes = [
+    ...(theirs.length > 0 ? [`Leaves out ${names(theirs)}: you cannot change their HP.`] : []),
+    ...(none.length > 0 ? [`Leaves out ${names(none)}: no HP.`] : []),
+    ...(some ? ["Damage and healing only, since some of them are not yours."] : []),
+  ];
+  if (notes.length <= 1) return { notes, brief: notes[0] ?? null };
+  const named = theirs.length <= 1 && none.length <= 1;
+  const left = [
+    ...(theirs.length > 0 ? [named ? `${names(theirs)} (not yours)` : `${theirs.length} not yours`] : []),
+    ...(none.length > 0 ? [named ? `${names(none)} (no HP)` : `${none.length} with no HP`] : []),
+  ];
+  return { notes, brief: [`Leaves out ${left.join(" and ")}.`, ...(some ? ["Damage and healing only."] : [])].join(" ") };
+}
+
 /** What one entry may do to all it reaches: everything only when every creature allows it, damage and healing when some allow only that. */
 export function groupAccess(targets: readonly HpTarget[]): "all" | "relative" | "none" {
   const open = hpReach(targets);

@@ -5,7 +5,7 @@ import { applyOp } from "#shared/reducer.ts";
 import { actor, customMonster, DM, P1, room, token } from "#shared/testutil.ts";
 import type { Actor } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { deadHealLine, deadLines, entryOperation, entryRefusal, groupAccess, hpOps, hpReach, hpTargets, sendHpEntry, unchangedWords, type EntryOperation, type HpTarget } from "./groupHp.ts";
+import { deadHealLine, deadLines, entryOperation, entryRefusal, groupAccess, groupNotes, hpOps, hpReach, hpTargets, sendHpEntry, unchangedWords, type EntryOperation, type HpTarget } from "./groupHp.ts";
 import { parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
 
 const target = (id: string, over: Partial<HpTarget> = {}): HpTarget => ({
@@ -57,6 +57,18 @@ describe("one HP entry for several creatures", () => {
       [{ tokenId: "own" }, { tokenId: "goblin" }],
     );
     assert.equal(hpOps(mixed, { kind: "set", cur: 1 }, false).length, 1, "a set reaches only the creature that allows it");
+  });
+
+  test("a phone's strip says every reason in its one line, with names while there is one for each, and the notes say them whole (HP-STRIP-TWO-REASONS)", () => {
+    const [mine, jess, web] = [target("Ana"), target("Jess", { access: "none" }), target("Web", { hpLess: true })];
+    assert.deepEqual(groupNotes([mine, jess, web]), { notes: ["Leaves out Jess: you cannot change their HP.", "Leaves out Web: no HP."], brief: "Leaves out Jess (not yours) and Web (no HP)." });
+    assert.equal(groupNotes([mine, jess, target("Bo", { access: "none" }), web]).brief, "Leaves out 2 not yours and 1 with no HP.");
+    assert.equal(groupNotes([mine, jess, target("Bo", { access: "none" })]).brief, "Leaves out Jess, Bo: you cannot change their HP.", "one reason reads as it did");
+    const goblin = target("Goblin", { access: "relative" });
+    assert.equal(groupNotes([mine, goblin]).brief, "Damage and healing only, since some of them are not yours.");
+    assert.equal(groupNotes([mine, goblin, web]).brief, "Leaves out Web (no HP). Damage and healing only.");
+    assert.equal(groupNotes([mine, goblin, jess, web]).brief, "Leaves out Jess (not yours) and Web (no HP). Damage and healing only.");
+    assert.deepEqual(groupNotes([mine, target("Bo")]), { notes: [], brief: null });
   });
 
   test("a creature with no HP gets no change and decides nothing for the others", () => {

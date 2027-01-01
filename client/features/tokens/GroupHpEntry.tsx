@@ -3,7 +3,7 @@ import type { Token } from "#shared/model.ts";
 import type { EntryStatus, WaysForm } from "../../canvas/barButtons.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { useRoomView } from "../../state/view.ts";
-import { groupAccess, hpTargets, leftOut, type HpTarget } from "./groupHp.ts";
+import { groupAccess, groupNotes, hpTargets, leftOut, type HpTarget } from "./groupHp.ts";
 import type { HpPlace } from "./hpDraft.ts";
 import { HpEntry, type HpRest } from "./HpSection.tsx";
 import { Note } from "./ui.tsx";
@@ -32,21 +32,14 @@ export function useGroupHp(tokens: readonly Token[]): { targets: HpTarget[]; acc
  * action bar and the initiative tracker. It names whoever this viewer may
  * not change, so a player sees why their friend's HP stayed put, and whoever
  * has no HP, such as a spell's effect. On an upright
- * phone's resting strip its notes go to the strip's status line, the
- * first of them while the field is empty, and stay the field's
+ * phone's resting strip its notes go to the strip's status line, in one
+ * line while the field is empty, and stay whole as the field's
  * description (docs/design/design-v1-bar-compact.md 3.3).
  */
 export function GroupHpEntry(props: { tokens: readonly Token[]; place: HpPlace; rest?: HpRest; ways?: WaysForm; onHolds?(holds: boolean): void }) {
   const { targets, access } = useGroupHp(props.tokens);
   const left = targets.filter(leftOut).map((t) => t.name);
-  const names = (of: readonly HpTarget[]) => of.map((t) => t.name).join(", ");
-  const none = targets.filter((t) => t.hpLess);
-  const theirs = targets.filter((t) => !t.hpLess && t.access === "none");
-  const notes = [
-    ...(theirs.length > 0 ? [`Leaves out ${names(theirs)}: you cannot change their HP.`] : []),
-    ...(none.length > 0 ? [`Leaves out ${names(none)}: no HP.`] : []),
-    ...(access === "relative" && targets.some((t) => !t.hpLess && t.access === "all") ? ["Damage and healing only, since some of them are not yours."] : []),
-  ];
+  const { notes, brief } = groupNotes(targets);
   const notesId = useId();
   const resting = props.rest?.resting === true;
   const onStatus = props.rest?.onStatus;
@@ -65,7 +58,7 @@ export function GroupHpEntry(props: { tokens: readonly Token[]; place: HpPlace; 
         rest={props.rest}
         ways={props.ways}
         onHolds={props.onHolds}
-        standing={notes[0] ?? null}
+        standing={brief}
         describedBy={resting && notes.length > 0 ? notesId : undefined}
       />
       {resting ? (
