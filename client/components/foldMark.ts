@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 /** Hears what stands inside a fold and must not be out of sight while it is shut (KeptFold.tsx). */
 export type FoldMarks = { say(key: string, words: string | null): void };
@@ -13,6 +13,30 @@ export const FoldMarksContext = createContext<FoldMarks | null>(null);
 export type FoldAround = { keep(key: symbol, holds: boolean): void; open(): void };
 
 export const FoldAroundContext = createContext<FoldAround | null>(null);
+
+const NO_FORMS: ReadonlySet<symbol> = new Set();
+
+/** A fold's part, or that of anything else that opens and shuts, such as a row's options: whether a form in it `keeps` it mounted while it is shut, and what it gives FoldAroundContext. */
+export function useKeepsForms(open: boolean, onOpen: () => void): { keeps: boolean; around: FoldAround } {
+  const outer = useContext(FoldAroundContext);
+  const [holds, setHolds] = useState(NO_FORMS);
+  const latest = useRef({ open, onOpen });
+  latest.current = { open, onOpen };
+  const around = useMemo<FoldAround>(
+    () => ({
+      keep(key, on) {
+        setHolds((was) => (was.has(key) === on ? was : new Set(on ? [...was, key] : [...was].filter((other) => other !== key))));
+        outer?.keep(key, on);
+      },
+      open() {
+        if (!latest.current.open) latest.current.onOpen();
+        outer?.open();
+      },
+    }),
+    [outer],
+  );
+  return { keeps: holds.size > 0, around };
+}
 
 /** Reports to the folds around what a form holds. Returns what opens them. */
 export function useFoldsAround(holds: boolean): () => void {

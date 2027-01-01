@@ -59,6 +59,7 @@ import { pointerWasLast } from "../lib/inputModality.ts";
 import { GAPS, KIND_SIZES } from "../lib/kindLooks.ts";
 import { nearestHome } from "../lib/opener.ts";
 import { displayName, footprint } from "../lib/scene.ts";
+import { useLeaveFirst } from "../lib/sheetSwipe.ts";
 import { theme } from "../lib/theme.ts";
 import { briefNoticesPx, passingNoticesPx } from "../components/briefNotices.ts";
 import { usePressExpect } from "../state/press.ts";
@@ -88,6 +89,8 @@ export default function TrackerPanel(props: PanelProps) {
   const running = useRoomView((s) => !!s.view?.encounter);
   const [editingValues, setEditingValues] = useState(false);
   const dm = you.role === "dm";
+  // The form takes the place of the order, and a trigger typed in a row's options would go with it.
+  const leaveFirst = useLeaveFirst();
 
   useEffect(() => {
     if (!running) setEditingValues(false);
@@ -130,7 +133,7 @@ export default function TrackerPanel(props: PanelProps) {
           {dm && editingValues ? <ValueEntryFromView onDone={() => setEditingValues(false)} /> : <EntryList close={props.close} />}
         </RoundSection>
         {dm ? (
-          <DmFolds selectedTokenId={props.selectedTokenId} editingValues={editingValues} onEditValues={() => setEditingValues(true)} />
+          <DmFolds selectedTokenId={props.selectedTokenId} editingValues={editingValues} onEditValues={() => leaveFirst(() => setEditingValues(true))} />
         ) : (
           <>
             <OrderHelp />

@@ -10,6 +10,7 @@ import { rowCharacter } from "#shared/rules/initiative.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { AcBadge } from "../../components/AcBadge.tsx";
 import { CutName } from "../../components/CutName.tsx";
+import { FoldAroundContext, useKeepsForms } from "../../components/foldMark.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { Act, ActionRow, ChooseOne, FillIn, Go, Line, Open, Remove, Together, TurnOn } from "../../components/kinds/index.ts";
 import { LOOKS } from "../../components/kinds/look.ts";
@@ -269,7 +270,7 @@ export function EntryRow(props: {
         )}
       </CreatureLine>
       {rollAt ? <RollLanding at={rollAt} indent={indent} /> : null}
-      {props.expanded ? (
+      <RowOptions open={props.expanded} onOpen={props.onExpand}>
         <RowMenu
           entry={entry}
           name={name}
@@ -284,7 +285,7 @@ export function EntryRow(props: {
           revive={offersRevive(life, token?.kind)}
           moveAfter={moveAfter}
         />
-      ) : null}
+      </RowOptions>
       {companions.length > 0 ? (
         // After the row's options, so those stay under the dots that opened them.
         <ul aria-label={`Acting on ${rowOwner ?? name}'s turn`} style={{ margin: 0, padding: `0 0 ${theme.space(1)}px`, display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
@@ -294,6 +295,17 @@ export function EntryRow(props: {
         </ul>
       ) : null}
     </li>
+  );
+}
+
+/** A row's options, which the dots open. Shut over a form that holds something, such as a Ready action's trigger, they stay out of sight with it, and open again for its question. */
+function RowOptions(props: { open: boolean; onOpen(): void; children: ReactNode }) {
+  const { keeps, around } = useKeepsForms(props.open, props.onOpen);
+  if (!props.open && !keeps) return null;
+  return (
+    <div hidden={!props.open} style={props.open ? { display: "contents" } : undefined}>
+      <FoldAroundContext.Provider value={around}>{props.children}</FoldAroundContext.Provider>
+    </div>
   );
 }
 
@@ -511,7 +523,7 @@ function CompanionRow(props: { token: Token; characterName: string; entryId: str
           )}
         </CreatureLine>
       </div>
-      {open && (dm || owner) ? (
+      <RowOptions open={open && (dm || owner)} onOpen={() => setOpen(true)}>
         <CompanionMenu
           token={token}
           entryId={props.entryId}
@@ -522,7 +534,7 @@ function CompanionRow(props: { token: Token; characterName: string; entryId: str
           dead={dead}
           statBlock={dm ? token.kind === "monster" || token.kind === "npc" : playerBlock}
         />
-      ) : null}
+      </RowOptions>
     </li>
   );
 }

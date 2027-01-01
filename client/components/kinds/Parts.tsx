@@ -1,7 +1,7 @@
-import { useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
-import { FoldAroundContext, type FoldAround } from "../foldMark.ts";
+import { FoldAroundContext, useKeepsForms } from "../foldMark.ts";
 import { useOpenedInView } from "../openedInView.ts";
 import { OpenLine } from "./Open.tsx";
 import type { OwnIcon } from "./signs.ts";
@@ -69,24 +69,8 @@ export function Part(props: { title?: string; about?: ReactNode; level?: 2 | 3 |
 export function Fold(props: { title: string; open: boolean; onToggle(): void; value?: string; cut?: boolean; icon?: OwnIcon; level?: 2 | 3 | 4; keep?: boolean; disabled?: boolean; search?: string; children: ReactNode }) {
   const { open } = props;
   const body = useId();
-  const outer = useContext(FoldAroundContext);
-  const [holds, setHolds] = useState<ReadonlySet<symbol>>(NO_FORMS);
-  const keep = props.keep || holds.size > 0;
-  const latest = useRef(props);
-  latest.current = props;
-  const around = useMemo<FoldAround>(
-    () => ({
-      keep(key, on) {
-        setHolds((was) => (was.has(key) === on ? was : new Set(on ? [...was, key] : [...was].filter((other) => other !== key))));
-        outer?.keep(key, on);
-      },
-      open() {
-        if (!latest.current.open) latest.current.onToggle();
-        outer?.open();
-      },
-    }),
-    [outer],
-  );
+  const { keeps, around } = useKeepsForms(open, props.onToggle);
+  const keep = props.keep || keeps;
   const { whole, pressing } = useOpenedInView<HTMLDivElement>(open);
   const toggle = () => {
     pressing();
@@ -106,7 +90,6 @@ export function Fold(props: { title: string; open: boolean; onToggle(): void; va
     </div>
   );
 }
-const NO_FORMS: ReadonlySet<symbol> = new Set();
 
 /**
  * Things that belong together: a list and the Add under it, a field and what

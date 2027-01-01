@@ -474,6 +474,20 @@ describe("a page turned inside its panel", () => {
     await asksOnce(() => r.tap("Reorder"), holds, () => r.has("Done"));
   });
 
+  test("a trigger typed in a row's options stays as they shut or another row's open, and Type several values asks", async () => {
+    const form = FORMS["a Ready action's trigger"]!;
+    r = await panelsPage(table({ encounter: fight }), "tracker");
+    await form.fill();
+    for (const name of ["Goblin options", "Orc options"]) {
+      await r.tap(name);
+      assert.deepEqual([r.asks(), r.held(["the door opens"])], [false, ["the door opens"]], "out of sight, and not lost");
+      await r.tap("Goblin options");
+      assert.ok(form.holds());
+    }
+    await r.tap("Orc options");
+    await asksOnce(() => r.tap("Type several values"), form.holds, () => r.field("Goblin Initiative") !== undefined);
+  });
+
   test("a folder's new name kept under New scene's page comes back into sight to ask", async () => {
     const form = FORMS["a folder's new name"]!;
     r = await panelsPage(form.state!, "scenes");
