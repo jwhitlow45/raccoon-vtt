@@ -21,7 +21,7 @@ import { recordPage } from "../search/route.ts";
 import { beginPlacing } from "../tokens/placement.ts";
 import { accessText, groupPages, pageBackTo } from "./draft.ts";
 import { JournalEditor } from "./JournalEditor.tsx";
-import { journalSlot, readCollapsedFolders, useJournalSeen, writeCollapsedFolders } from "./store.ts";
+import { journalSlot, useCollapsedFolders, useJournalSeen } from "./store.ts";
 
 const EMPTY_PAGES: Record<string, JournalPage> = {};
 const EMPTY_MEMBERS: Record<string, Member> = {};
@@ -90,20 +90,12 @@ export default function JournalPanel(props: PanelProps) {
 
 function PageList(props: { pages: Record<string, JournalPage>; deleted: string | null; dm: boolean; onOpen(id: string): void; onNew(): void }) {
   const { dm } = props;
-  const roomId = useRoomView((s) => s.roomId);
   const members = useRoomView((s) => s.view?.members ?? EMPTY_MEMBERS);
   const { unread, seen } = useJournalSeen();
-  const [collapsed, setCollapsed] = useState(() => readCollapsedFolders(roomId));
+  const { collapsed, toggle } = useCollapsedFolders();
   const list = Object.values(props.pages);
   const groups = useMemo(() => groupPages(list), [props.pages]);
   const full = list.length >= LIMITS.journalPagesPerRoom;
-
-  const toggle = (folder: string) => {
-    const next = new Set(collapsed);
-    if (!next.delete(folder)) next.add(folder);
-    setCollapsed(next);
-    writeCollapsedFolders(roomId, next);
-  };
 
   return (
     <Together>
