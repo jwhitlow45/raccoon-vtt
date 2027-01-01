@@ -81,7 +81,7 @@ import { isWritable } from "./writable.ts";
 import { inSortedOrder } from "./sortedJson.ts";
 import { autoWallBetween, autoWallsOf, paintedAt } from "./rules/autoWalls.ts";
 import { visionRules, type PartySight } from "./ruleHooks.ts";
-import { decodeTile, encodeTile, getBit, isAboveFog, isRangeFullyFogged, labelCells, tilesAcross, TILE_CELLS } from "./rules/fog.ts";
+import { decodeTile, encodeTile, getBit, isAboveFog, isRangeFullyFogged, labelCells, showsSpot, tilesAcross, TILE_CELLS } from "./rules/fog.ts";
 import { footprintRect, footprintSubcells, occupiedCells, occupiedHexes, occupiedRange, type CellRange } from "./rules/footprint.ts";
 import { classSight, fogClassOf, groundOf, holdsOwnSight, joinPieces, wallLattice, wallSpans, type CellPiece, type Ground, type Piece, type PieceKind } from "./rules/held.ts";
 import { chunkHeights, chunkMarks, encodeHeights } from "./rules/heights.ts";
@@ -93,7 +93,7 @@ import { legOnGround, pathThisTurn, seenWhole, stopsForNonOwners, stopsForOwners
 import { zoneFogged, zoneRanges } from "./rules/traps.ts";
 import { linkDir, linkHeight } from "./rules/floorLinks.ts";
 import { heldFloors, holdsRecordOn, onPlayersScene, playersSee, sameScene, unhiddenPartyMember, unseenFloor } from "./rules/floors.ts";
-import { clipFootprint, seesCreature, sightClipOf, sightRect } from "./rules/vision.ts";
+import { clipFootprint, seenFogBits, seesCreature, sightClipOf, sightRect } from "./rules/vision.ts";
 import { UNNAMED_ANCHOR } from "./rules/durations.ts";
 import type { SegmentIndex } from "./rules/segments.ts";
 import { deriveWalls, indexBuild, sceneWalls, type WallSet } from "./rules/walls.ts";
@@ -210,6 +210,14 @@ export type ProjectedFall = Fall & { away?: AwayNames };
  */
 export type ProjectedClock = Omit<RoomClock, "shown"> & { shown?: boolean };
 
+/**
+ * A scene's sight holder list as its DM gets it. `black` names the holders
+ * whose own map of the scene shows no spot, while there are any. The DM's
+ * copy joins what every holder explored and sees, so whether one of them
+ * looks at a black map cannot be read from it.
+ */
+export type ProjectedHolders = SightHolders & { black?: string[] };
+
 export type ProjectedState = Omit<RoomState, "meta" | "tokens" | "characters" | "templates" | "encounter" | "traps" | "holders" | "exploredBy" | "clock" | "floorLinks" | "falls"> & {
   meta: RoomMeta & {
     /** DM only, never stored. Retained HP undo records, including lines outside the live projection. */
@@ -248,7 +256,7 @@ export type ProjectedState = Omit<RoomState, "meta" | "tokens" | "characters" | 
   fogAll?: Record<string, FogTile>;
   exploredAny?: Record<string, FogTile>;
   /** The DM's scene's sight holder list, while it has one. No other projection holds any. */
-  holders?: Record<string, SightHolders>;
+  holders?: Record<string, ProjectedHolders>;
   /** Never in a projection: a holder's layer reaches them only merged into their fog. Here so a projection still reads as a room. */
   exploredBy?: Record<string, ExploredTile>;
   /** The room's clock, while the viewer gets one (projectClockCtx). Absent otherwise. */
@@ -413,6 +421,11 @@ export function perPlayerScene(scene: Pick<Scene, "vision"> | undefined): boolea
 export function sightHolders(state: RoomState, sceneId: string): string[] {
   const entries = ownEntry(state.holders, sceneId)?.entries ?? [];
   return entries.flatMap((e) => (e.on && ownEntry(state.members, e.memberId)?.kind === "player" ? [e.memberId] : []));
+}
+
+/** The sight holders whose own map of a scene is all black, as the DM's copy names them (ProjectedHolders). */
+export function blackHolders(view: RoomState, sceneId: string): readonly string[] {
+  return (ownEntry(view.holders, sceneId) as ProjectedHolders | undefined)?.black ?? [];
 }
 
 function holdsSight(state: RoomState, sceneId: string, memberId: string): boolean {
@@ -3068,8 +3081,36 @@ function holderTiles(state: RoomState, sceneId: string, tx: number, ty: number):
  * (perPlayerMapsCtx). The reducer never leaves one on a whole-party scene,
  * but a restored room might hold one (review PV1-O9).
  */
-function projectHoldersCtx(ctx: Ctx, list: SightHolders): SightHolders | null {
-  return ctx.viewer.role === "dm" && ctx.floors.has(list.sceneId) && perPlayerScene(ownEntry(ctx.state.scenes, list.sceneId)) ? list : null;
+function projectHoldersCtx(ctx: Ctx, list: SightHolders): ProjectedHolders | null {
+  const scene = ownEntry(ctx.state.scenes, list.sceneId);
+  if (ctx.viewer.role !== "dm" || !scene || !ctx.floors.has(list.sceneId) || !perPlayerScene(scene)) return null;
+  const black = holdersInBlack(ctx.state, scene);
+  return black.length === 0 ? list : { ...list, black };
+}
+
+/** The sight holders whose own map of a scene shows no spot: none revealed, none the party or they explored, and with vision on none they see now. */
+function holdersInBlack(state: RoomState, scene: Scene): string[] {
+  const holders = sightHolders(state, scene.id);
+  if (!scene.fogEnabled || holders.length === 0) return [];
+  const any = (bitsAt: (tx: number, ty: number) => Uint8Array | null): boolean => {
+    for (let ty = 0; ty < tilesAcross(scene.bounds.h); ty++) for (let tx = 0; tx < tilesAcross(scene.bounds.w); tx++) if (showsSpot(bitsAt(tx, ty), tx, ty, scene.bounds)) return true;
+    return false;
+  };
+  // What all of them share is asked first, and once: on most scenes a first tile of it answers for everybody.
+  if (any((tx, ty) => mergedBits(state, tileKey(scene.id, tx, ty)))) return [];
+  return holders.filter((id) => {
+    const explored = (tx: number, ty: number) => {
+      const tile = ownEntry(state.exploredBy, holderTileKey(scene.id, id, tx, ty));
+      return tile ? bitsOf(tile) : null;
+    };
+    if (any(explored)) return false;
+    if (!visionOn(scene)) return true;
+    const sight = visionRules.sightFor(state, scene.id, { holder: id }).tiles;
+    return !any((tx, ty) => {
+      const tile = sight.get(`${tx},${ty}`);
+      return tile ? seenFogBits(tile) : null;
+    });
+  });
 }
 
 /**
@@ -5854,10 +5895,11 @@ function perPlayerMapsCtx(ctx: Ctx): Pick<ProjectedState, "sightAll" | "fogAll" 
   if (ctx.viewer.role === "dm") {
     const exploredAny = tiles((sceneId, tx, ty) => projectExploredAnyCtx(ctx, sceneId, tx, ty), Object.values(ctx.state.exploredBy ?? {}));
     if (Object.keys(exploredAny).length > 0) out.exploredAny = exploredAny;
-    const holders: Record<string, SightHolders> = {};
+    const holders: Record<string, ProjectedHolders> = {};
     for (const sceneId of floors) {
       const list = ownEntry(ctx.state.holders, sceneId);
-      if (list) holders[sceneId] = list;
+      const projected = list ? projectHoldersCtx(ctx, list) : null;
+      if (projected) holders[sceneId] = projected;
     }
     if (Object.keys(holders).length > 0) out.holders = holders;
   }
@@ -6235,11 +6277,17 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
     const scene = ownEntry(state.scenes, sceneId);
     if (scene && heldHex(sceneId)) for (const { cx, cy } of readingTile(scene, tx, ty)) wallChunks.push({ sceneId, cx, cy });
   };
+  // The DM's holder list says whose own map is black (holdersInBlack), which the fog, the layers, the sight and the scene's own fields decide.
+  const holdersOn = (sceneId: string) => {
+    if (perPlayerScene(ownEntry(state.scenes, sceneId)) && ownEntry(state.holders, sceneId)) add(keys.holders(sceneId));
+  };
   soundDependents(state, touched, add);
   if (touched.includes(keys.clock)) spanDependents(state, other, add);
   for (const key of touched) {
     const parsed = parseKey(key);
     if (!parsed) continue;
+    if (parsed.kind === "scene") holdersOn(parsed.id);
+    else if (parsed.kind === "fog" || parsed.kind === "explored" || parsed.kind === "exploredBy" || parsed.kind === "sight") holdersOn(parsed.sceneId);
     if (parsed.kind === "chunk") {
       if (isHex(gridOfScene(state, parsed.sceneId))) wallChunks.push(parsed);
       if (heldScene(parsed.sceneId)) {

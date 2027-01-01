@@ -1,6 +1,6 @@
 import { chunkKey, holderChunkKey, holderTileKey, keys, parseKey, readEntity, tileKey, type EntityKey } from "#shared/keys.ts";
 import { lineAudience, MAX_ASKED } from "#shared/logRings.ts";
-import { AUTO_CHARS, CHUNK_CELLS, FALL_RIDERS_MOST, KNOWN_CHARS, UP_DIR_CHARS, type Actor, type AreaTemplate, type BuildChunk, type Character, type Effect, type Encounter, type EncounterSnapshot, type Fall, type LifeState, type LogEntry, type Token, type Trap } from "#shared/model.ts";
+import { AUTO_CHARS, CHUNK_CELLS, FALL_RIDERS_MOST, KNOWN_CHARS, UP_DIR_CHARS, type Actor, type AreaTemplate, type BuildChunk, type Character, type Effect, type Encounter, type EncounterSnapshot, type Fall, type LifeState, type LogEntry, type SightHolders, type Token, type Trap } from "#shared/model.ts";
 import { UNNAMED_ROW } from "#shared/rules/durations.ts";
 import { ZERO_HP_UNCONSCIOUS_ID } from "#shared/rules/hp.ts";
 import { DAMAGE_TYPES } from "#shared/rules/damage.ts";
@@ -1042,7 +1042,8 @@ function privateStateBytes(state: RoomState): number {
  * What a per-player scene adds to its DM projection at its widest, beyond
  * its own part (docs/design/design-v1-per-player-vision.md 6.8): the shared sight
  * beside the union, the shared fog and every holder's layer joined, every
- * tile present, and its holder list as it is, with their fields. On every
+ * tile present, and its holder list as it is with every holder on named as
+ * looking at a black map, with their fields. On every
  * scene, each list of who saw that its creatures' paths hold, as wide as
  * the roster allows.
  */
@@ -1054,7 +1055,13 @@ function perPlayerSceneReserve(state: RoomState, scene: Scene): number {
   bytes += fieldBytes("sightAll") + 3 + tilesAcross(scene.bounds.w) * tilesAcross(scene.bounds.h) * sightEntryMaxBytes(scene.id);
   bytes += fieldBytes("fogAll") + 3 + tiles + fogPastBounds(state.fogTiles, scene) + fieldBytes("exploredAny") + 3 + tiles;
   const list = state.holders?.[scene.id];
-  return bytes + fieldBytes("holders") + 3 + (list ? fieldBytes(scene.id) + valueBytes(list) : 0);
+  return bytes + fieldBytes("holders") + 3 + (list ? fieldBytes(scene.id) + valueBytes(list) + blackMarkMost(list) : 0);
+}
+
+/** The most the DM's copy of a holder list adds to name whose map is black (shared/project.ts ProjectedHolders): every holder who is on. */
+function blackMarkMost(list: SightHolders): number {
+  const on = list.entries.flatMap((e) => (e.on ? [e.memberId] : []));
+  return on.length === 0 ? 0 : 1 + fieldBytes("black") + valueBytes(on);
 }
 
 /*
@@ -1887,7 +1894,7 @@ export function growthBound(before: RoomState, after: RoomState, touched: readon
     if (parsed?.kind === "fall" || parsed?.kind === "opened") continue;
     const prev = readEntity(before, key);
     const added = prev === null || prev === undefined || sceneOf(prev) !== sceneOf(next);
-    const size = (value: unknown) => (parsed?.kind === "trap" ? trapMeasure(value as Trap) + pitGrowth(value as Trap) : serializedBytes(value) - namesOf(parsed?.kind, value) + numberingOf(parsed?.kind, value));
+    const size = (value: unknown) => (parsed?.kind === "trap" ? trapMeasure(value as Trap) + pitGrowth(value as Trap) : serializedBytes(value) + markOf(parsed?.kind, value) - namesOf(parsed?.kind, value) + numberingOf(parsed?.kind, value));
     const delta = size(next) + (added ? entryKeyBytes(key) : -size(prev));
     if (delta > 0) growth += delta;
   }
@@ -1909,6 +1916,9 @@ function namesOf(kind: string | undefined, value: unknown): number {
   if (kind === "encounterHistory") return historyLists(value as EncounterSnapshot[]).extra;
   return 0;
 }
+
+/** A holder list's black mark at its widest, which the measure of its scene counts whoever it names (perPlayerSceneReserve). */
+const markOf = (kind: string | undefined, value: unknown): number => (kind === "holders" ? blackMarkMost(value as SightHolders) : 0);
 
 /** A token or scene as the measures count its creature numbers and rev (numberingAdjust), so a meeting's writes grow nothing. */
 function numberingOf(kind: string | undefined, value: unknown): number {

@@ -1,7 +1,7 @@
 import { sightOf, viewMapsOf } from "#shared/keys.ts";
-import { FOG_SUBCELLS, type FogTile, type RoomState, type Scene } from "#shared/model.ts";
+import type { FogTile, RoomState, Scene } from "#shared/model.ts";
 import { perPlayerScene } from "#shared/project.ts";
-import { decodeTile, getBit, TILE_SUB } from "#shared/rules/fog.ts";
+import { decodeTile, showsSpot } from "#shared/rules/fog.ts";
 import { parseSenses, seenFogBits, type Senses } from "#shared/rules/vision.ts";
 import { visionOn } from "./sightMode.ts";
 
@@ -19,25 +19,14 @@ import { visionOn } from "./sightMode.ts";
  */
 export const BLACK_MS = 3_000;
 
-/**
- * Whether a map of tiles shows a spot of the scene inside its map. A tile
- * with nothing in it is never kept (shared/model.ts FogTile, SightTile), but
- * a map made smaller keeps the tiles past its new edges, whole or in part,
- * and nobody sees those. `bitsOf` reads a tile in the fog's bit layout, null
- * for one that can't be read, which draws as black.
- */
+/** Whether a map of tiles shows a spot of the scene inside its map. `bitsOf` reads a tile in the fog's bit layout, null for one that can't be read. */
 function anySpot<T>(tiles: Readonly<Record<string, T | undefined>> | undefined, scene: Pick<Scene, "id" | "bounds">, bitsOf: (tile: T) => Uint8Array | null): boolean {
   const prefix = `${scene.id}:`;
   for (const key in tiles) {
     const tile = tiles[key];
     if (!tile || !key.startsWith(prefix)) continue;
     const [tx = NaN, ty = NaN] = key.slice(prefix.length).split(",").map(Number);
-    const right = Math.min(TILE_SUB, scene.bounds.w * FOG_SUBCELLS - tx * TILE_SUB);
-    const foot = Math.min(TILE_SUB, scene.bounds.h * FOG_SUBCELLS - ty * TILE_SUB);
-    if (!(right > 0 && foot > 0)) continue;
-    const bits = bitsOf(tile);
-    if (!bits) continue;
-    for (let y = 0; y < foot; y++) for (let x = 0; x < right; x++) if (getBit(bits, x, y)) return true;
+    if (showsSpot(bitsOf(tile), tx, ty, scene.bounds)) return true;
   }
   return false;
 }

@@ -91,6 +91,13 @@ describe("the size guard's per-player reserves", () => {
     // Vision is off, so the projection holds no sight: the rest of the measure alone must hold it.
     const sight = tilesAcross(40) * tilesAcross(30) * sightEntryMaxBytes("s1");
     assert.ok(projected <= projectedSceneBytes(full, "s1") - sight, `the DM's projection ${projected} within the scene's measure less its sight, ${projectedSceneBytes(full, "s1") - sight}`);
+    // Empty, every map is black, and the DM's copy names every holder for it, which a list's own bytes do not hold.
+    const empty = perPlayerRoom("empty", PLAYERS);
+    const list = projectState(empty, DM, { sceneId: "s1" }).holders!.s1!;
+    assert.deepEqual(list.black, PLAYERS.slice(0, 6));
+    const bare = { ...empty, holders: { s1: { ...empty.holders.s1!, entries: [] } } };
+    assert.equal(projectedSceneBytes(empty, "s1") - projectedSceneBytes(bare, "s1"), serializedBytes(list) - serializedBytes(bare.holders.s1), "the measure holds the names, all of them or none");
+    assert.ok(growthBound(bare, empty, ["holders:s1"]) >= projectedSceneBytes(empty, "s1") - projectedSceneBytes(bare, "s1"), "and the growth bound covers them");
     const party = projectState(full, DM, { sceneId: "s1" });
     assert.equal(Object.keys(party.fogAll ?? {}).length, 6, "the shared fog holds every tile");
     assert.equal(Object.keys(party.exploredAny ?? {}).length, 6, "and so does every holder's layer joined");

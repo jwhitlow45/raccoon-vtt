@@ -116,6 +116,20 @@ export function tilesAcross(cells: number): number {
   return Math.max(1, Math.ceil(cells / TILE_CELLS));
 }
 
+/**
+ * Whether a tile, as its bits in the fog's layout, shows a spot inside the
+ * scene's map. A tile with nothing in it is never kept, but a map made
+ * smaller keeps the tiles past its new edges, whole or in part, and nobody
+ * sees those. Null, a tile that can't be read, draws as black.
+ */
+export function showsSpot(bits: Uint8Array | null, tx: number, ty: number, bounds: { w: number; h: number }): boolean {
+  if (!bits) return false;
+  const right = Math.min(TILE_SUB, bounds.w * FOG_SUBCELLS - tx * TILE_SUB);
+  const foot = Math.min(TILE_SUB, bounds.h * FOG_SUBCELLS - ty * TILE_SUB);
+  for (let y = 0; y < foot; y++) for (let x = 0; x < right; x++) if (getBit(bits, x, y)) return true;
+  return false;
+}
+
 export type Cell = { x: number; y: number };
 
 type TileMap = Record<string, FogTile>;

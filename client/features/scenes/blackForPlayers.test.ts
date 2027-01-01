@@ -67,6 +67,18 @@ describe("a map black for every player", () => {
     assert.equal(black(left(), newcomer), "s1", "only Thistle's player has a map, and is away");
     assert.equal(black(left()), null, "back again");
     assert.equal(black(left(), { online: ["p1", "p2"] }), null, "both here, and one sees");
+    // Thistle sees by Darkvision, which lights nothing for Bree beside him.
+    const bree = (s: RoomState) => {
+      delete s.tokens.thi!.light;
+      eyes({ senses: "Darkvision 60 ft." })(s);
+      s.holders.s1!.entries.push({ memberId: "p2", on: true });
+      s.characters.bree = character("bree", { name: "Bree", ownerIds: ["p2"] });
+      s.tokens.bre = token("bre", { name: "Bree", kind: "pc", x: 12, actor: { ref: "bree" } });
+    };
+    assert.equal(black(left(bree), newcomer), "s1", "Bree is here with a map of her own, and it is black");
+    assert.equal(black(left(bree), { online: ["p1", "p2"] }), null, "with Thistle's player back, one of them sees");
+    assert.equal(black(left((s) => (bree(s), (s.exploredBy = { ...s.exploredBy, "s1:p2:0,0": { ...revealed("s1"), memberId: "p2" } }))), newcomer), null, "ground Bree alone explored");
+    assert.equal(black(left((s) => (bree(s), (s.tokens.bre = { ...s.tokens.bre!, light: { bright: 20, dim: 20 } }))), newcomer), null, "what Bree alone sees");
     assert.equal(black(left((s) => (s.holders.s1!.entries = [{ memberId: "p1", on: false }])), { online: ["p1"] }), "s1", "one the DM took their own sight from");
     assert.equal(black(left((s) => (s.exploredTiles = { "s1:0,0": revealed("s1") })), newcomer), null, "ground all of them share");
     assert.equal(black(left((s) => (s.tokens.thi = { ...s.tokens.thi!, partyVision: true })), newcomer), null, "a creature that shares its sight with all");

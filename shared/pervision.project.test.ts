@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { holderTileKey, keys, tileKey } from "./keys.ts";
+import { holderTileKey, keys, tileKey, type EntityKey } from "./keys.ts";
 import type { ExploredTile, FogTile, RoomState, Viewer } from "./model.ts";
 import { cellVision } from "./perPlayerTestutil.ts";
-import { partySightOf, presenceOf, projectEntity, projectState, sharedGround, withheldFromViewer } from "./project.ts";
+import { changedSightKeys, keysToProject, partySightOf, presenceOf, projectEntity, projectState, sharedGround, withheldFromViewer, type ProjectedState } from "./project.ts";
 import { visionRules } from "./ruleHooks.ts";
 import { decodeTile, getBit, rasterizeFogOps } from "./rules/fog.ts";
 import { publicToken } from "./rules/walkWorld.ts";
@@ -149,6 +149,45 @@ describe("what reaches whom (6.2, security rules 3 and 7)", () => {
       assert.equal(JSON.stringify([p.sightAll, p.fogAll]), shared, `${v.memberId} gets the shared maps unchanged`);
     }
     assert.ok(!reveals(dm.fogAll![tileKey("s1", 0, 0)], 1, 1), "the shared fog holds no holder's layer");
+  });
+
+  test("the DM's list names the holders whose own map is all black, by snapshot and by key, and nobody else's does", () => {
+    const s: RoomState = { ...table(), tokens: {} };
+    const named = (state: RoomState) => {
+      const list = (view(state, DM) as unknown as ProjectedState).holders!.s1!;
+      assert.deepEqual(projectEntity(keys.holders("s1"), state, DM, ON_S1), list, "the key gives what the snapshot does");
+      for (const v of [P1, P2, P3, DISPLAY]) assert.equal(projectEntity(keys.holders("s1"), state, v, ON_S1), null);
+      return list.black;
+    };
+    assert.equal(named(s), undefined, "each explored a spot");
+    assert.deepEqual(named({ ...s, exploredBy: { [holderTileKey("s1", "p1", 0, 0)]: holderTile("p1", NORTH_WEST) } }), ["p2"]);
+    assert.deepEqual(named({ ...s, exploredBy: {} }), ["p1", "p2"]);
+    assert.equal(named({ ...s, exploredBy: {}, fogTiles: Object.fromEntries([[tileKey("s1", 0, 0), layerTile({ x: 13, y: 0, w: 2, h: 2 })]]) }), undefined, "a spot the DM revealed is on every map");
+    assert.equal(named({ ...s, scenes: { ...s.scenes, s1: { ...s.scenes.s1!, fogEnabled: false } } }), undefined, "no fog");
+    assert.deepEqual(named({ ...s, exploredBy: {}, holders: { s1: { ...s.holders.s1!, entries: [{ memberId: "p1", on: true }, { memberId: "p2", on: false }] } } }), ["p1"], "one the DM turned off reads what all share");
+    assert.deepEqual(named({ ...s, scenes: { ...s.scenes, s1: { ...s.scenes.s1!, bounds: { w: 4, h: 4 } } } }), ["p2"], "what p2 explored lies past the edge of a map made smaller");
+  });
+
+  test("whatever turns a holder's map black or clears it sends the DM the list again", () => {
+    const { thorn } = table().tokens;
+    const s: RoomState = { ...table(), exploredBy: {}, tokens: {} };
+    const spot = tileKey("s1", 0, 0);
+    const own = holderTileKey("s1", "p1", 0, 0);
+    const room = (change: Partial<RoomState>): RoomState => ({ ...s, ...change });
+    const cases: [what: string, after: RoomState, touched: EntityKey][] = [
+      ["a reveal", room({ fogTiles: { [spot]: layerTile(NORTH_WEST) } }), keys.fog("s1", 0, 0)],
+      ["what the party explored", room({ exploredTiles: { [spot]: layerTile(NORTH_WEST) } }), keys.explored("s1", 0, 0)],
+      ["what one of them explored", room({ exploredBy: { [own]: holderTile("p1", NORTH_WEST) } }), keys.exploredBy("s1", "p1", 0, 0)],
+      ["a creature that sees", room({ tokens: { thorn: thorn! } }), keys.token("thorn")],
+      ["fog off", room({ scenes: { ...s.scenes, s1: { ...s.scenes.s1!, fogEnabled: false } } }), keys.scene("s1")],
+    ];
+    const list = (state: RoomState) => JSON.stringify(projectEntity(keys.holders("s1"), state, DM, ON_S1));
+    for (const [what, after, touched] of cases) {
+      for (const [from, to] of [[s, after], [after, s]] as const) {
+        assert.notEqual(list(from), list(to), what);
+        assert.ok(keysToProject(from, to, [touched, ...changedSightKeys(from, to, ["s1"])], [DM]).has(keys.holders("s1")), what);
+      }
+    }
   });
 
   test("a list a restored room holds on a whole-party scene reaches no one, by snapshot or by key (PV1-O9)", () => {

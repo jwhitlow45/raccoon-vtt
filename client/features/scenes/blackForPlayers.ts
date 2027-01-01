@@ -1,6 +1,6 @@
 import { createStore } from "zustand/vanilla";
 import type { MemberId, RoomState, Scene } from "#shared/model.ts";
-import { sightHolders } from "#shared/project.ts";
+import { blackHolders, sightHolders } from "#shared/project.ts";
 import { ownEntry } from "#shared/records.ts";
 import { sameScene } from "#shared/rules/floors.ts";
 import { partyMember } from "#shared/rules/vision.ts";
@@ -16,8 +16,8 @@ type DmRoom = { view: RoomState | null; confirmed?: unknown; sceneId: string | n
 
 /**
  * The scene, or the floor of it, that a DM looks at while it is black for
- * every player, or null. The DM's copy joins what any player explored and
- * sees, so one player who sees a spot of it keeps it null. With floors it is
+ * every player who is connected, or null, so one of them who sees a spot of
+ * it, or explored one, keeps it null. With floors it is
  * a floor that players are shown: one the party stands on, or the floor they
  * start on while nobody of the party is on any. Each is judged by itself,
  * since a lit floor shows nothing to those who stand on a black one
@@ -30,10 +30,12 @@ export function blackForPlayers(s: DmRoom): string | null {
   if (!view || !taken || sceneId === null || start === null || !sameScene(view, start, sceneId) || view.meta.view?.blackout === true) return null;
   const here = s.online.filter((id) => ownEntry(view.members, id)?.kind === "player");
   if (here.length === 0) return null;
-  // With sight for each player, what somebody who left explored is on nobody's screen while no player here has a map of their own.
-  const holders = sightHolders(view, sceneId);
   const scene = ownEntry(view.scenes, sceneId);
-  if (!scene || !mapIsBlack(view, scene, !here.some((id) => holders.includes(id)))) return null;
+  if (!scene || !mapIsBlack(view, scene, true)) return null;
+  // With sight for each player, whoever here has a map of their own looks at that. What somebody who left explored is on nobody's screen.
+  const holders = sightHolders(view, sceneId);
+  const black = blackHolders(view, sceneId);
+  if (here.some((id) => holders.includes(id) && !black.includes(id))) return null;
   const party = partyFloors(view, sceneId);
   return (party.size === 0 ? sceneId === start : party.has(sceneId)) ? sceneId : null;
 }
