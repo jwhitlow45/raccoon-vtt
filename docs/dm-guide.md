@@ -885,7 +885,7 @@ A scene can have weather: rain, snow, fog, falling leaves, ash or blowing sand, 
 
 You set it in the **Light and weather** group of a scene's settings, under Light. Folded, the group tells you how things stand, such as "Dim · Heavy rain · Strong wind", or "Clear" with no weather. Every change reaches your players at once.
 
-![Light and weather open: the light, then Rain at its Heavy strength, a Strong wind blowing toward the left, the compass of eight directions, and the Weather rules on rolls switch on, with the rules it applies written under it.](dm-guide/weather-settings.webp)
+![A scene's weather in Light and weather: Rain at its Heavy strength, a Strong wind blowing toward the left, the compass of eight directions, and the Weather rules on rolls switch on, with the rules it applies written under it.](dm-guide/weather-settings.webp)
 
 - **Weather** is Clear, Rain, Snow, Fog, Falling leaves, Ash or Sand. **Strength** picks a light or a heavy version: Light or Heavy for most, **Patchy** or **Heavy** for fog, and **Blowing** or **Sandstorm** for sand.
 - **Wind** is Calm, Moderate or Strong, and a wind can blow on a clear day with no weather at all. Pick Clear with a wind for a breezy afternoon. Clear with Calm is no weather.
@@ -899,7 +899,7 @@ You set it in the **Light and weather** group of a scene's settings, under Light
 - You see all of this on the Dice panel before anyone rolls. A bow's Attack button shows Dis, and the line under the name of the creature's **Actions** says why ("Longbow Dis: Strong wind") along with any reminder, such as the one for a thrown Javelin. When you roll one attack for several creatures at once, the same words appear under it.
 - Patchy fog and heavy fog only remind, because seeing through fog depends on what a creature is trying to see, which is a call for you. On the Dice panel their reminder sits under the name of the Skills group, heavy fog's also sits under the name of its **Actions**, and a roll request's card lists it too. Reminders from conditions show the same way, such as Frightened's under Saves and checks and under Skills, and its Initiative reminder under the Initiative button.
 
-![A forest map in a strong wind, Goblin Warrior 3 selected with its action bar open: in the Dice panel, "Shortbow Dis: Strong wind" stands under the name of its Actions, and the Shortbow's Attack carries a Dis tag, while the Scimitar's does not.](dm-guide/weather-dice.webp)
+![A forest map in a strong wind, Goblin Warrior (4) selected with its action bar open: in the Dice panel, "Shortbow Dis: Strong wind" stands under the name of its Actions, and the Shortbow's Attack carries a Dis tag, while the Scimitar's does not.](dm-guide/weather-dice.webp)
 
 Only creatures whose token stands on that scene are in its weather, so a character with no token there rolls as usual. While the weather has rules, the **Weather rules on rolls** switch says in one sentence what rolls here will do, and under it one line for each part of the weather gives the rule in the SRD's words, so you can see what a roll will do before anyone makes one. Heavy fog's line is in the warning color. When the party is indoors on a stormy scene, turn the switch off: the weather and its lines still show, and the switch says "Rolls here ignore these rules."
 
@@ -1355,7 +1355,7 @@ With no fight running, **New fight** offers you a choice of who is in it:
 - **Selected token**, which shows the name of the token you have selected: that token alone.
 - **Nobody yet**: an empty fight to fill in later.
 
-![The Initiative panel with no fight running and Goblin Warrior 3 selected, its action bar open on the map: New fight offers Goblin Warrior 3, Everyone here (7), Visible to players (3) and Nobody yet, with Roll monsters' Initiative switched on under them.](dm-guide/initiative-start.webp)
+![The Initiative panel with no fight running and Goblin Warrior (4) selected, its action bar open on the map: New fight offers Everyone here (7), Goblin Warrior (4), Visible to players (3) and Nobody yet, with Roll monsters' Initiative switched on under them.](dm-guide/initiative-start.webp)
 
 On a scene with floors, **Floors** appears above those buttons with **This floor** and **Every floor**. This floor is the one on your screen, and Every floor changes the buttons to "Everyone on every floor (12)" and "Visible to players (7)". Each creature is judged where it stands, by that floor's own fog and sight, so a fight that spans a staircase starts in one step. The choice belongs to New fight alone.
 
