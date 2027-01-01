@@ -380,7 +380,7 @@ describe("raccoon-vtt several floors: a floor from a file or a dungeon", { timeo
     const group = await floorsGroup(dm);
     assert.equal(await group.getByRole("radio", { name: "VTT file", exact: true }).isDisabled(), true, "VTT file");
     assert.equal(await group.getByRole("radio", { name: "Dungeon", exact: true }).isDisabled(), false, "Dungeon");
-    await group.getByText("Universal VTT maps bring square walls, and Hive's floors are hexes.", { exact: true }).waitFor();
+    await group.getByText("Universal VTT maps bring square walls, and the floors of Hive are hexes.", { exact: true }).waitFor();
     assert.equal(await group.getByRole("button", { name: "Add a floor above", exact: true }).isEnabled(), true, "Blank still adds");
     await shots.take(dm, "fl3s-4-hex");
     await panel.getByRole("button", { name: /^Tower(?![A-Za-z])/ }).first().click();

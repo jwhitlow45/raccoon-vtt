@@ -210,7 +210,8 @@ describe("a floor from a file or a dungeon (docs/design/design-v1-floors.md phas
   });
 
   test("the hex reason names the scene, and a DM who went elsewhere is told where to pick the floor", () => {
-    assert.equal(fileHexReason("Tower"), "Universal VTT maps bring square walls, and Tower's floors are hexes.");
+    assert.equal(fileHexReason("Tower"), "Universal VTT maps bring square walls, and the floors of Tower are hexes.");
+    assert.equal(fileHexReason("Drazhul's Hexes"), "Universal VTT maps bring square walls, and the floors of Drazhul's Hexes are hexes.");
     assert.equal(openFloorLine("Tower", "Crypt level 2"), " Open Tower, then pick Crypt level 2 in Floors.");
   });
 });

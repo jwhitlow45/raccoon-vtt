@@ -196,9 +196,9 @@ export const FLOOR_MAP_HELP: Readonly<Record<FloorMap, string>> = {
   dungeon: "Generate a dungeon for the new floor. Stairs to other floors are yours to place.",
 };
 
-/** Why VTT file is off on a hex scene: a file's walls lie on squares (D-261110-075). */
+/** Why VTT file is off on a hex scene: a file's walls lie on squares (D-261110-075). Worded to read well after a name that ends in a possessive or an s, as "Drazhul's Hexes" does. */
 export function fileHexReason(sceneName: string): string {
-  return `Universal VTT maps bring square walls, and ${sceneName}'s floors are hexes.`;
+  return `Universal VTT maps bring square walls, and the floors of ${sceneName} are hexes.`;
 }
 
 /**
