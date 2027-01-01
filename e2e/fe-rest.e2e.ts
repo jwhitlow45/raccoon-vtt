@@ -16,7 +16,7 @@ import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/
  * a desk, Pat on a phone playing Morgan, a Wizard 3 at 15 of 24 HP. The
  * fights hold only a goblin, since any fight in Pat's copy stops the rest.
  * - fr-1: in a fight Pat's Rest is off, its line says why and describes both rests, and the Hit Point Dice count stays.
- * - fr-2: Dana's rest of Morgan goes through in the same fight, under the line that says what players cannot do, and a toast tells her the result.
+ * - fr-2: Dana's rest of Morgan goes through in the same fight, under the line that says what players cannot do, a toast tells her the result, and Pat reads that Morgan rested.
  * - fr-3: the fight over, Pat spends a die in a Short Rest and finishes it. The toast reads the HP now and before the die, and focus goes to the rest choice.
  * - fr-4: Finish with no connection is busy, the sheet closes, and the toast still comes once the server has answered.
  * - fr-5: a fight that starts closes Pat's open card and hands focus to the line.
@@ -216,7 +216,9 @@ describe("fe-rest: rests around a fight, and what a rest came to", { concurrency
     await toast(dm, "Morgan finished a Long Rest and is at 24/24 HP, up from 15.").waitFor();
     await finishOf(rest, "Long Rest").waitFor({ state: "detached" });
     await morganAt(24);
-    assert.equal(await pat.locator("[data-toast]").filter({ hasText: "finished a Long Rest" }).count(), 0, "the toast is Dana's alone");
+    // Pat did not rest Morgan, so his phone says that somebody did, without the numbers of Dana's toast.
+    await pat.locator("[data-toast]").filter({ hasText: /^Morgan finished a Long Rest\./ }).waitFor();
+    await shots.take(pat, "fr-2-player-told");
   });
 
   test("fr-3. the end of the fight gives Pat's Rest back, and a Short Rest with a die spent tells the HP now and before the die", async () => {
@@ -260,6 +262,8 @@ describe("fe-rest: rests around a fight, and what a rest came to", { concurrency
       await patContext.setOffline(false);
     }
     await toast(pat, "Morgan finished a Long Rest and is at 24/24 HP, up from 15.").waitFor({ timeout: 30_000 });
+    await pat.waitForTimeout(1_300);
+    assert.equal(await pat.locator("[data-toast]").filter({ hasText: /^Morgan finished a Long Rest\./ }).count(), 0, "his own rest is told once");
     await pat.getByRole("status", { name: "Connected" }).first().waitFor({ timeout: 30_000 });
     patConsole.expectSocketFailures = false;
     await waitFor("the rest in Dana's copy", () => (morgan(dmSocket)?.actor.hp?.cur === 24 ? true : null));

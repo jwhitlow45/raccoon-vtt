@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { LogEntry } from "#shared/model.ts";
 import { labelsOf } from "../../state/labels.ts";
-import type { OpAnswer } from "../../state/types.ts";
-import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
+import type { OpAnswer, RoomActions } from "../../state/types.ts";
+import { useRoomStore, useRoomUi, useRoomView, type RoomViewStore } from "../../state/view.ts";
 import { arrivals } from "../areas/reminders.ts";
 import { useConfirmedSeq } from "../encounter/hooks.ts";
 import { creatureName } from "../log/format.ts";
@@ -17,7 +17,7 @@ export const REST_TOGETHER_MS = 1_000;
 /** The characters each page is resting itself, whose own toast says what came of it. No line says who sent it. */
 const restingHere = new WeakMap<object, Set<string>>();
 
-/** Keeps a page's own Long Rest of the party out of its news, until each character's line is in or a moment after its answer. */
+/** Keeps a page's own Long Rest, of the party or of one character, out of its news, until each character's line is in or a moment after its answer. */
 export function restsHere(store: object, ids: readonly string[]): { answered(id: string, answer: OpAnswer): void } {
   const here = restingHere.get(store) ?? new Set();
   restingHere.set(store, here);
@@ -30,15 +30,36 @@ export function restsHere(store: object, ids: readonly string[]): { answered(id:
   };
 }
 
+/** A page's dispatch for one creature's rest, whose own toast says what came of it (restCard.ts). */
+export function dispatchRest(store: Pick<RoomViewStore, "getState">, dispatch: RoomActions["dispatch"]): RoomActions["dispatch"] {
+  return (op, opts) => {
+    if (op.t !== "actor.rest" || op.kind !== "long") return dispatch(op, opts);
+    const token = "tokenId" in op.target ? store.getState().view?.tokens[op.target.tokenId] : undefined;
+    const id = "characterId" in op.target ? op.target.characterId : token && "ref" in token.actor ? token.actor.ref : undefined;
+    if (id === undefined) return dispatch(op, opts);
+    const own = restsHere(store, [id]);
+    const sent = dispatch(op, {
+      ...opts,
+      onAnswer(answer, ...rest) {
+        own.answered(id, answer);
+        opts?.onAnswer?.(answer, ...rest);
+      },
+    });
+    if (sent === null) own.answered(id, "refused");
+    return sent;
+  };
+}
+
 /**
  * What the lines of a moment tell of the party's Long Rest, or null. No
  * line says that the whole party rested: several characters who finish at
  * once did, and so did one beside the clock's own line of a Long Rest. One
- * character alone is that player's own doing or the DM's for that sheet,
- * which the log keeps. It reads the viewer's own copy of the lines, so a
- * creature they don't see resting is not counted.
+ * character alone is the DM's for that sheet, which the log keeps, but for
+ * a player whose own it is (`mine`): this page did not rest it, so somebody
+ * else did. It reads the viewer's own copy of the lines, so a creature they
+ * don't see resting is not counted.
  */
-export function partyRestNews(lines: readonly LogEntry[], nameOf: (ref: { tokenId?: string; characterId?: string }) => string): string | null {
+export function partyRestNews(lines: readonly LogEntry[], nameOf: (ref: { tokenId?: string; characterId?: string }) => string, mine = false): string | null {
   const rested = new Map<string, string>();
   let clock = false;
   for (const { kind, data } of lines) {
@@ -46,7 +67,7 @@ export function partyRestNews(lines: readonly LogEntry[], nameOf: (ref: { tokenI
     if (data?.type === "clock" && data.why === "longRest") clock = true;
     if (data?.type === "rest" && data.kind === "long") rested.set(data.characterId ?? data.tokenId ?? "", nameOf(data));
   }
-  return rested.size > 1 || (rested.size === 1 && clock) ? restedText([...rested.values()]) : null;
+  return rested.size > 1 || (rested.size === 1 && (clock || mine)) ? restedText([...rested.values()]) : null;
 }
 
 /**
@@ -87,9 +108,10 @@ export function usePartyRestNews(hidden: boolean): void {
         const character = data?.type === "rest" && data.characterId !== undefined ? view.characters[data.characterId] : undefined;
         return character !== undefined && ownsCharacter(you.memberId, character);
       };
-      if (you.role !== "dm" && !told.some(isMine)) return;
+      const player = you.role !== "dm";
+      if (player && !told.some(isMine)) return;
       const names = { ...s.view, tokenLabels: labelsOf(s) };
-      const text = partyRestNews(told, (ref) => creatureName(names, ref));
+      const text = partyRestNews(told, (ref) => creatureName(names, ref), player);
       if (text !== null) ui.notify(text, "info", undefined, undefined, true);
     }, REST_TOGETHER_MS);
   }, [log, confirmedSeq, ui, store]);

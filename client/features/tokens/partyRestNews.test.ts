@@ -8,7 +8,7 @@ import { actor, character, DM, P1, room, token } from "#shared/testutil.ts";
 import { endPages, roomPage } from "../../components/testing/roomPage.ts";
 
 const { createElement } = await import("react");
-const { REST_TOGETHER_MS, restsHere, usePartyRestNews } = await import("./partyRestNews.ts");
+const { dispatchRest, REST_TOGETHER_MS, restsHere, usePartyRestNews } = await import("./partyRestNews.ts");
 
 /* The party's Long Rest as the real reducer writes it and the real projection hands it to a player's page. */
 
@@ -79,6 +79,30 @@ describe("a page as the DM finishes the party's Long Rest", () => {
     assert.deepEqual(t.told(), ["3 characters finished a Long Rest."]);
   });
 
+  test("tells a player whose character somebody else rested, alone too", async () => {
+    const t = await table(P1);
+    await t.takes(rest("Thistle"));
+    t.wait(REST_TOGETHER_MS);
+    assert.deepEqual(t.told(), ["Thistle finished a Long Rest."]);
+  });
+
+  test("leaves a player's own rest to its own toast, and one refused or never sent hides nobody else's", async () => {
+    const t = await table(P1);
+    let answer: ((answer: "taken" | "refused") => void) | undefined;
+    const send = dispatchRest(t.store, ((_op, opts) => ((answer = opts?.onAnswer as typeof answer), 1)) as Parameters<typeof dispatchRest>[1]);
+    send(rest("Thistle") as never);
+    await t.takes(rest("Thistle"));
+    answer!("taken");
+    t.wait(REST_TOGETHER_MS);
+    assert.deepEqual(t.told(), []);
+    send(rest("Thistle") as never);
+    answer!("refused");
+    dispatchRest(t.store, () => null)(rest("Thistle") as never);
+    await t.takes(rest("Thistle"));
+    t.wait(REST_TOGETHER_MS);
+    assert.deepEqual(t.told(), ["Thistle finished a Long Rest."]);
+  });
+
   test("says nothing to a player none of whose characters rested", async () => {
     const t = await table(P1);
     await t.takes(rest("Bree"), rest("Thorn"));
@@ -112,9 +136,10 @@ describe("a page as the DM finishes the party's Long Rest", () => {
     assert.deepEqual(alone.told(), ["Thistle finished a Long Rest."], "a party of one rests with the clock");
   });
 
-  test("stays silent for one character's own rest, Short Rests, and a page with the log on screen", async () => {
+  test("stays silent for one rest of another's character or for a DM, Short Rests, and a page with the log on screen", async () => {
     for (const [what, you, hidden, ops] of [
-      ["one rest", P1, false, [rest("Thistle")]],
+      ["one rest of another's", P1, false, [rest("Bree")]],
+      ["one rest, for a DM", DM, false, [rest("Thistle")]],
       ["Short Rests", P1, false, [rest("Thistle", "short"), rest("Bree", "short")]],
       ["a DM with the log on screen", DM, true, [rest("Thistle"), rest("Bree")]],
       ["the log on screen", P1, true, [rest("Thistle"), rest("Bree")]],
