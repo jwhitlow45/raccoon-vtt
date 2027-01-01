@@ -361,8 +361,8 @@ function PreviewDialog(props: { label: string; onExit(): void; returnFocus: RefO
   // A modal dialog (lib/modalDialog.ts), so the DM's own room behind it is inert and Escape leaves the preview.
   // It holds a whole Room page, whose chrome takes the interface size itself and whose map must not.
   const dialog = useRef<HTMLDialogElement>(null);
-  // Android's Back leaves the preview, once the previewed page has none of its own sheets open, and never closes the DM's sheet under it. It names no layer: as a "dialog" it would stand over the sheets of the page it holds.
-  useBackClose(true, props.onExit);
+  // Android's Back leaves the preview, once the previewed page has none of its own sheets open, and never closes the DM's sheet under it, one that comes up meanwhile too.
+  useBackClose(true, props.onExit, "preview");
   // A panel's sheet open in the page keeps the browser from asking this dialog, so the key is heard here (display/previewKeys.ts sheetHoldsEscape).
   const [under] = useState(openDialogs);
   const exit = useRef(props.onExit);

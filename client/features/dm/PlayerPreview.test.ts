@@ -143,7 +143,7 @@ async function open(target: ViewAsTarget, state: RoomState = table()) {
   };
   const button = (words: string) => page.querySelectorAll("button").find((b) => b.textContent === words);
   const press = (words: string) => pointer(button(words) ?? assert.fail(`no "${words}" in: ${page.body.textContent}`));
-  return { dm, viewAs, socket, act, answer, button, press, end, text: () => page.body.textContent, dialog: () => page.querySelector("dialog") };
+  return { dm, scope, viewAs, socket, act, answer, button, press, end, text: () => page.body.textContent, dialog: () => page.querySelector("dialog") };
 }
 
 const opener = {} as HTMLElement;
@@ -254,7 +254,7 @@ describe("Back on a phone", () => {
     await settled();
   };
   /** A sheet open over a room, the DM's own under a preview or one of the previewed page's over it. */
-  const sheet = async () => {
+  const sheet = async (scope = new RoomScope()) => {
     const closed = { times: 0 };
     function Sheet() {
       useBackClose(true, () => void closed.times++, "room");
@@ -262,7 +262,7 @@ describe("Back on a phone", () => {
     }
     const at = place();
     const root = createRoot(at.root as never);
-    root.render(createElement(Sheet));
+    root.render(createElement(RoomScopeProvider, { scope, children: createElement(Sheet) }));
     await settled();
     ends.add(async () => {
       root.unmount();
@@ -291,6 +291,19 @@ describe("Back on a phone", () => {
         await endAll();
         assert.deepEqual([history.state, went], [null, []], `${at}: the room's own entry is left, and nowhere gone`);
       }
+    }
+  });
+
+  test("leaves it before a sheet of the DM's own page that comes up under it, as the side panel does when a tablet turns upright", async () => {
+    for (const target of [ANA, TV]) {
+      const p = await open(target);
+      await p.answer();
+      const own = await sheet(p.scope);
+      await goBack();
+      assert.deepEqual([p.viewAs.store.getState().target, own.times], [null, 0], target.kind);
+      await goBack();
+      assert.equal(own.times, 1, "the next one closes the sheet");
+      await endAll();
     }
   });
 

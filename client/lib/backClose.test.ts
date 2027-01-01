@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, test } from "node:test";
 import fc from "fast-check";
 import { holds } from "#shared/propertyTestutil.ts";
-import { BackCloser, isOverlayEntry, stepToSamePage, withoutMark } from "./backClose.ts";
+import { BackCloser, type BackLayer, isOverlayEntry, stepToSamePage, withoutMark } from "./backClose.ts";
 import { FakeHistory, floating, type Floating } from "./backClose.testing.ts";
 
 // What an editor that asks reads the focus by.
@@ -92,6 +92,29 @@ describe("Back closes what floats over the room", () => {
     history.userBack();
     history.flush();
     assert.deepEqual(order, ["handout", "sheet"]);
+    assert.equal(history.index, 0);
+  });
+
+  test("a preview closes before what comes up in the room it covers, and after the parts of its own page and any dialog over it", () => {
+    const { history, closer } = setup();
+    const [covered, own] = [{}, {}];
+    const order: string[] = [];
+    const open = (name: string, ...at: [BackLayer, object]) => {
+      const gone: () => void = closer.open(() => {
+        order.push(name);
+        gone();
+      }, ...at);
+    };
+    open("the DM's panel", "room", covered);
+    open("the preview", "preview", covered);
+    open("the preview's panel", "room", own);
+    open("a turned tablet's panel", "room", covered);
+    open("the X-card", "dialog", covered);
+    for (let i = 0; i < 5; i++) {
+      history.userBack();
+      history.flush();
+    }
+    assert.deepEqual(order, ["the X-card", "the preview's panel", "the preview", "a turned tablet's panel", "the DM's panel"]);
     assert.equal(history.index, 0);
   });
 

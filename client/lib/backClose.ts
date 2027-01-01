@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { scopeSlot, useScopedIfAny } from "../state/scope.ts";
 
 /**
  * Android's Back gesture, and the browser's Back button, close what floats
@@ -75,13 +76,18 @@ export function stepToSamePage(navigation: NavigationLike | undefined): EntrySte
  * Where something stands. A "dialog" is modal, over the whole room. What is
  * part of the "room" stands under every open dialog, even one it came up
  * after: narrowing the window turns the side panel into a sheet, and a
- * player's roll card comes when the DM asks. Left out, it stands over what
- * was open before it, as a popover does, in the room or in a dialog.
+ * player's roll card comes when the DM asks. A "preview" covers the room it
+ * was opened from and holds a whole room of its own, whose parts stand over
+ * it. Left out, it stands over what was open before it, as a popover does,
+ * in the room or in a dialog.
  */
-export type BackLayer = "room" | "dialog";
+export type BackLayer = "room" | "dialog" | "preview";
+
+/** Which room something stands in, by identity: a preview's page is another one than the page it covers. */
+const roomSlot = scopeSlot((): object => ({}));
 
 /** Something open. `asked` from the Back that asked it to close until it unregisters or stays. */
-type Entry = { close(): void; asked: boolean; layer: BackLayer | undefined };
+type Entry = { close(): void; asked: boolean; layer: BackLayer | undefined; room: object | null };
 
 /** Unregisters something open, once it closed. */
 export type BackRegistration = {
@@ -137,9 +143,9 @@ export class BackCloser {
   }
 
   /** Registers something open. Returns the function that unregisters it once it closed. */
-  open(close: () => void, layer?: BackLayer): BackRegistration {
-    const entry: Entry = { close, asked: false, layer };
-    const over = layer === "room" ? this.#open.findIndex((other) => other.layer === "dialog") : -1;
+  open(close: () => void, layer?: BackLayer, room: object | null = null): BackRegistration {
+    const entry: Entry = { close, asked: false, layer, room };
+    const over = layer === "room" ? this.#open.findIndex((other) => other.layer === "dialog" || (other.layer === "preview" && other.room === room)) : -1;
     this.#open.splice(over === -1 ? this.#open.length : over, 0, entry);
     this.#sync();
     const unregister = () => {
@@ -226,6 +232,7 @@ export function useBackClose(open: boolean | string | null, close: () => void, l
   const closeRef = useRef(close);
   closeRef.current = close;
   const registered = useRef<BackRegistration | null>(null);
+  const room = useScopedIfAny(roomSlot);
   // Counts the Backs that asked it to close, so a render follows each and shows whether it did.
   const [asked, setAsked] = useState(0);
   useEffect(() => {
@@ -236,9 +243,9 @@ export function useBackClose(open: boolean | string | null, close: () => void, l
     registered.current = backCloser.open(() => {
       closeRef.current();
       setAsked((n) => n + 1);
-    }, layer);
+    }, layer, room);
     return registered.current;
-  }, [open, layer]);
+  }, [open, layer, room]);
   // Still open after that render, it takes its place again. This effect comes after the one above, whose cleanup has by then unregistered whatever did close, and that never comes back. React renders a Back's changes before the browser reports the next Back.
   useEffect(() => {
     if (asked > 0) registered.current?.stay();
