@@ -1956,7 +1956,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     }
   });
 
-  test("ds-3. a damage roll's chips move the field once: the rolls after it leave it where it is, and scrolled to the attacks nothing under the newest roll moves as chips come and go, in a browser that holds a scrolled panel still by itself and in one that does not", async () => {
+  test("ds-3. a damage roll's chips move the field once: the rolls after it leave it where it is, with the rolls before them in the room the chips took, and scrolled to the attacks nothing under the newest roll moves as chips come and go, in a browser that holds a scrolled panel still by itself and in one that does not", async () => {
     const { page } = qeDesk();
     await openSideTab(page, "Dice");
     const pane = page.getByRole("tabpanel", { name: sideTabName("Dice") });
@@ -2006,6 +2006,20 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await newLine(luck, false);
       const after = await places();
       assert.ok(after.foot < grown.foot - 20, `${which}: the box is as tall as what it shows`);
+      // Attack and damage so stand together, and the results end right at the field.
+      const list = pane.locator("[data-earlier-rolls]");
+      const rows = list.locator("li");
+      const labels = list.locator("[data-result-label]");
+      await waitFor("the damage under the newest roll", async () => ((await labels.first().textContent()) === "Longsword damage, Slashing" ? true : null), 3_000);
+      assert.equal(await labels.nth(1).textContent(), "Luck", `${which}: the roll before the damage is second`);
+      const held = (await list.boundingBox())!;
+      assert.ok(Math.abs(held.y - after.foot) <= 1 && Math.abs(after.field - held.y - held.height - 8) <= 1, `${which}: an empty room stands by the earlier rolls: ${JSON.stringify({ held, after })}`);
+      for (const row of await rows.all()) {
+        const box = (await row.boundingBox())!;
+        assert.ok(box.height >= 32 && box.y + box.height <= held.y + held.height + 0.5, `${which}: an earlier roll is cut: ${JSON.stringify({ box, held })}`);
+      }
+      assert.equal(await list.getAttribute("aria-hidden"), "true", "a reader hears the newest roll alone");
+      assert.deepEqual(alignmentLines(await measureAlignment(list), "the earlier rolls 1280x800 100%"), []);
       assert.equal(after.field, grown.field, `${which}: the next roll moved the field`);
       await shots.take(page, `ds-3-top-then-luck${anchoring}`);
       await newLine(damage, true);
@@ -2023,6 +2037,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await shots.take(page, `ds-3-scrolled${anchoring}`);
       await scroll("top");
       const back = await places();
+      assert.equal(await pane.locator("[data-earlier-rolls] li").count(), 0, `${which}: back at the top the earlier rolls still stood`);
       assert.ok(Math.abs(back.field - back.foot - 8) <= 1, `${which}: back at the top an empty room still stood: ${JSON.stringify(back)}`);
     }
     await attack.evaluate((el) => ((el as unknown as { closest(s: string): Scroller }).closest("[data-pane-body]").style.overflowAnchor = ""));

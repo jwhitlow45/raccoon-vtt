@@ -147,7 +147,7 @@ export default function DicePanel(props: PanelProps) {
   return (
     // One column no wider than the pane: an auto column grows to its widest row's content, so one long roll would widen the whole panel past the screen.
     // A plain box, as above: the sheet or the tab names the panel.
-    // The first row is the newest roll's room, which its box may leave empty (resultSpace.ts).
+    // The first row is the newest roll's room, which its box shares with the rolls before it (resultSpace.ts).
     <div {...throwPanel} data-dice-panel="" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: `var(${ROLL_ROOM}, auto)`, gap: theme.space(2) }}>
       <ThrowHostContext.Provider value={host}>
         <LastResult onOpen={show} empty={emptyLine} />

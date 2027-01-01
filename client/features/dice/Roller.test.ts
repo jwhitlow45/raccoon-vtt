@@ -110,7 +110,7 @@ describe("the roller's frame (7.4, 7.7, 7.9)", () => {
     const markup = inRoom(DM, [createElement(LastResult, { key: "last", onOpen() {} })], scope);
     const line = /<div data-dice-last="" style="([^"]*)"/.exec(markup);
     assert.ok(line);
-    assert.match(line[1]!, /margin:calc\(-1 \* var\(--pane-pad-top, 0px\)\) 0 0;padding:calc\(var\(--pane-pad-top, 0px\) \/ 2\) 0/);
+    assert.match(line[1]!, /margin:calc\(var\(--rvtt-roll-above, 0px\) - var\(--pane-pad-top, 0px\)\) 0 0;padding:calc\(var\(--pane-pad-top, 0px\) \/ 2\) 0/);
     assert.match(markup, new RegExp(`min-height:${theme.touch}px`), "its row one touch target tall");
   });
 
@@ -138,7 +138,7 @@ describe("the roller's frame (7.4, 7.7, 7.9)", () => {
   test("before the first roll the line says what comes there, with nothing to press and its live region in place, where the panel has room for it", () => {
     const last = (props: object) => inRoom(P1, [createElement(LastResult, { key: "last", onOpen() {}, ...props })]);
     const markup = last({ empty: true });
-    assert.match(markup, /^<div data-dice-last=""/);
+    assert.match(markup, /^<ol data-earlier-rolls="" aria-hidden="true"[^>]*><\/ol><div data-dice-last=""/, "the list for the rolls before it is empty and no reader's");
     assert.match(markup, />Your rolls show here\.</);
     assert.match(markup, new RegExp(`min-height:${theme.touch}px`), "as tall as a result's line");
     assert.doesNotMatch(markup, /<button/);

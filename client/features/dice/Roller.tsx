@@ -17,7 +17,7 @@ import { ADV_OR_DIS } from "./modeNames.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { diceFillSlot, takeDiceFill } from "./fill.ts";
-import { answerVerdict, askedRoll, headerRoll, modeRepeat, readHistory, readingOf, rollsOf, rollVerdict, stepHistory, TYPED_CHARS, typedRolls, withHistory, writeHistory, type HeaderRoll } from "./logic.ts";
+import { answerVerdict, askedRoll, headerRoll, modeRepeat, readHistory, readingOf, recentRolls, rollsOf, rollVerdict, stepHistory, TYPED_CHARS, typedRolls, withHistory, writeHistory, type HeaderRoll } from "./logic.ts";
 import { addTypedDie } from "./modePlaces.ts";
 import { acceptsRollMode, effectiveRollMode, type RollModeOverride } from "./rollMode.ts";
 import { useRollModeMenu } from "./useRollModeMenu.tsx";
@@ -30,11 +30,11 @@ import { againOf, useDicePanel, useLastRoll, useRollPresses } from "./useDicePan
 import { useAttackLine } from "./against.ts";
 import { ApplyTo } from "./ApplyTo.tsx";
 import { shownRollSlot } from "./chipsRoom.ts";
-import { useRollRoom } from "./resultSpace.ts";
+import { earlierRolls, ROLL_ABOVE, ROLL_LIST, useRollRoom, type EarlierRoll } from "./resultSpace.ts";
 import { useRollBlocked } from "./useRollOption.ts";
 import { useProficiency } from "./useProficiency.ts";
 import { usePanelShown } from "../panels.ts";
-import { useReceipt, useReceiptVoice, type ReceiptState } from "./useReceipt.ts";
+import { useReceipt, useReceipts, useReceiptVoice, type ReceiptState } from "./useReceipt.ts";
 
 /**
  * The top of the Dice panel (docs/design/design-v1-dice.md 8.2): the newest panel
@@ -214,7 +214,8 @@ export function LastResult(props: { onOpen(lineId: string): void; /** Whether th
   });
   const box = useRef<HTMLDivElement>(null);
   const drawn = last !== null || props.empty === true;
-  useRollRoom(box, shown, drawn);
+  const earlier = useEarlierRolls(receipt?.state === "committed" && !holding ? receipt.lines : null);
+  const lines = useRollRoom(box, shown, drawn, earlier.length);
   if (!drawn) return null;
   let body;
   if (!last) body = <span style={{ color: theme.color.textMuted }}>{NO_ROLL}</span>;
@@ -244,50 +245,102 @@ export function LastResult(props: { onOpen(lineId: string): void; /** Whether th
     );
   }
   return (
-    <div
-      ref={box}
-      data-dice-last=""
-      style={{
-        position: "sticky",
-        // As tall as what it shows, whatever room it has.
-        alignSelf: "start",
-        top: `calc(-1 * ${PAD_TOP})`,
-        zIndex: theme.z.stickyHeader,
-        // Only the top takes the pane's padding back, so nothing scrolls past above the line. Sideways it keeps to the column, as every row does (docs/design/design-v1-dice-ui.md 3.1).
-        // The padding taken back is given half above the row and half below it, so the row sits in the middle of the painted box, resting or stuck (docs/design/design-v1-dice-pass.md 7.4).
-        margin: `calc(-1 * ${PAD_TOP}) 0 0`,
-        padding: `calc(${PAD_TOP} / 2) 0`,
-        background: theme.color.surface,
-        borderBottom: `${theme.line.border}px solid ${theme.color.border}`,
-        // A grid item's floor is its content's width, and one line of a long label would widen the whole panel sideways. This lets it ellipsize instead.
-        minWidth: 0,
-      }}
-    >
-      {/* Apply to's room under its chips is given above the line too, while they show (globals.css --rvtt-chips-room), so the two stay in the box's middle. */}
-      <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), minHeight: LAST_LINE_PX, marginTop: meaning ? CHIPS_ROOM : "var(--rvtt-chips-room, 0px)", fontSize: theme.font.body14 }}>
-        <div style={{ display: "flex", alignItems: "center", flex: 1, minWidth: 0 }}>{body}</div>
-        {again ? (
-          <Act quiet icon="again" busy={waiting} busyWords="Rolling" {...repeat.kindProps}>
-            Again
-          </Act>
+    <>
+      <EarlierRolls rolls={earlier.slice(0, lines)} />
+      <div
+        ref={box}
+        data-dice-last=""
+        style={{
+          position: "sticky",
+          gridArea: ROOM_CELL,
+          // As tall as what it shows, whatever room it has.
+          alignSelf: "start",
+          top: `calc(-1 * ${PAD_TOP})`,
+          zIndex: theme.z.stickyHeader,
+          // Only the top takes the pane's padding back, so nothing scrolls past above the line. Sideways it keeps to the column, as every row does (docs/design/design-v1-dice-ui.md 3.1).
+          // The padding taken back is given half above the row and half below it, so the row sits in the middle of the painted box, resting or stuck (docs/design/design-v1-dice-pass.md 7.4).
+          // What the results leave of their room stands over them (resultSpace.ts shareRoom).
+          margin: `calc(var(${ROLL_ABOVE}, 0px) - ${PAD_TOP}) 0 0`,
+          padding: `calc(${PAD_TOP} / 2) 0`,
+          background: theme.color.surface,
+          borderBottom: `${theme.line.border}px solid ${theme.color.border}`,
+          // A grid item's floor is its content's width, and one line of a long label would widen the whole panel sideways. This lets it ellipsize instead.
+          minWidth: 0,
+        }}
+      >
+        {/* Apply to's room under its chips is given above the line too, while they show (globals.css --rvtt-chips-room), so the two stay in the box's middle. */}
+        <div style={{ display: "flex", alignItems: "center", gap: theme.space(2), minHeight: LAST_LINE_PX, marginTop: meaning ? CHIPS_ROOM : "var(--rvtt-chips-room, 0px)", fontSize: theme.font.body14 }}>
+          <div style={{ display: "flex", alignItems: "center", flex: 1, minWidth: 0 }}>{body}</div>
+          {again ? (
+            <Act quiet icon="again" busy={waiting} busyWords="Rolling" {...repeat.kindProps}>
+              Again
+            </Act>
+          ) : null}
+        </div>
+        {receipt?.state === "committed" && !holding && first && head ? (
+          <ApplyTo lines={receipt.lines} shown={shownRoll} style={{ paddingBottom: CHIPS_ROOM }} />
         ) : null}
+        {meaning ? (
+          <p data-attack-line="" style={{ margin: 0, paddingBottom: CHIPS_ROOM, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "anywhere" }}>
+            {meaning}
+          </p>
+        ) : null}
+        {repeat.menu}
+        <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
+          {said}
+        </span>
+        <Tray />
       </div>
-      {receipt?.state === "committed" && !holding && first && head ? (
-        <ApplyTo lines={receipt.lines} shown={shownRoll} style={{ paddingBottom: CHIPS_ROOM }} />
-      ) : null}
-      {meaning ? (
-        <p data-attack-line="" style={{ margin: 0, paddingBottom: CHIPS_ROOM, fontSize: theme.font.small, lineHeight: theme.leading.body, color: theme.color.textMuted, overflowWrap: "anywhere" }}>
-          {meaning}
-        </p>
-      ) : null}
-      {repeat.menu}
-      <span role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
-        {said}
-      </span>
-      <Tray />
-    </div>
+    </>
   );
 }
+
+const NO_LOG: LogEntry[] = [];
+/** More earlier rolls than the tallest newest roll leaves room for. */
+const EARLIER = 8;
+
+/** The viewer's rolls for the room the newest one leaves (resultSpace.ts shareRoom). `newest` is null while that one waits or its dice fly, and the roll before it then leads. */
+function useEarlierRolls(newest: readonly LogEntry[] | null): EarlierRoll[] {
+  const log = useRoomView((s) => s.view?.log ?? NO_LOG);
+  const me = useRoomView((s) => s.you?.memberId ?? null);
+  const { held } = useThrowView();
+  const receipts = useReceipts();
+  return useMemo(
+    () => earlierRolls(recentRolls(log, held), newest?.map((line) => line.id) ?? [], me, (tag) => receipts.state(tag) !== null).slice(0, EARLIER),
+    [log, held, newest, me, receipts],
+  );
+}
+
+/**
+ * The rolls before the newest one, a line each, in the room it leaves over
+ * the field, so that room is no hole, and an attack and its damage stand
+ * together. They show for the eye alone: the live region said each of them
+ * once, and Recent rolls holds them for a reader.
+ */
+function EarlierRolls(props: { rolls: readonly EarlierRoll[] }) {
+  return (
+    <ol
+      data-earlier-rolls=""
+      aria-hidden="true"
+      // A list that changes its lines is never what a browser holds the panel still by.
+      style={{ gridArea: ROOM_CELL, alignSelf: "end", height: `var(${ROLL_LIST}, 0px)`, minWidth: 0, margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", overflow: "hidden", overflowAnchor: "none" }}
+    >
+      {props.rolls.map(({ key, rolls, label, verdict }) => {
+        const head = headerRoll(rolls)!;
+        const named = label ?? (head.label === undefined ? undefined : labelText(head.label));
+        return (
+          <li key={key} style={{ flex: "1 1 0", minHeight: 0, display: "flex", alignItems: "center", gap: theme.space(2), color: theme.color.textMuted, whiteSpace: "nowrap" }}>
+            <span style={{ flex: "none", fontSize: theme.font.input, fontWeight: theme.weight.bold, fontVariantNumeric: "tabular-nums" }}>{head.total.toLocaleString("en-US")}</span>
+            <ResultRest sum={head.sums} label={named ?? askedRoll(rolls[0]!)?.formula} dice={head.dice} more={head.more} verdict={verdict} />
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** The panel's first grid cell, the newest roll's room, which it shares with the rolls before it. */
+const ROOM_CELL = "1 / 1";
 
 /** What a tap on the newest roll's line does, said after what it shows. */
 const OPEN_ROLL = "Show this roll in Recent rolls";

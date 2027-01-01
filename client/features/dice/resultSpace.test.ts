@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { emptyLineFits, rollRoom, type Standing, type Stood } from "./resultSpace.ts";
+import type { DiceRoll, LogEntry } from "#shared/model.ts";
+import { diceLine } from "#shared/testutil.ts";
+import { recentRolls, type AnswerLine } from "./logic.ts";
+import { earlierRolls, emptyLineFits, rollRoom, shareRoom, type Standing, type Stood } from "./resultSpace.ts";
 
 /** The pane's gap between the roll's room and the field. */
 const GAP = 8;
@@ -120,4 +123,58 @@ test("the line before the first roll stands only where the field, its line and t
   assert.equal(emptyLineFits(FIRST + LINE, LINE), true);
   assert.equal(emptyLineFits(FIRST + LINE - 1, LINE), false);
   assert.equal(emptyLineFits(139, LINE), false, "the same phone with the next step's row over the panel");
+});
+
+describe("the room the newest roll leaves", () => {
+  test("goes to the rolls before it, as many as fit whole, and they fill it", () => {
+    assert.deepEqual(shareRoom(133, 9), { lines: 4, list: 133, above: 0 }, "an attack after its damage at 1440 x 900");
+    assert.deepEqual(shareRoom(196, 9), { lines: 6, list: 196, above: 0 }, "a save there");
+    assert.deepEqual(shareRoom(64, 9), { lines: 2, list: 64, above: 0 });
+    assert.deepEqual(shareRoom(63, 9), { lines: 1, list: 44, above: 19 });
+  });
+
+  test("with too few of them, or no room for one, the rest stands over the newest, which then ends at the field", () => {
+    assert.deepEqual(shareRoom(133, 1), { lines: 1, list: 44, above: 89 });
+    assert.deepEqual(shareRoom(133, 3), { lines: 3, list: 132, above: 1 });
+    assert.deepEqual(shareRoom(133, 0), { lines: 0, list: 0, above: 133 });
+    assert.deepEqual(shareRoom(31, 9), { lines: 0, list: 0, above: 31 });
+    assert.deepEqual(shareRoom(0, 9), { lines: 0, list: 0, above: 0 });
+  });
+
+  test("no line is under 32 px or over 44, and the two parts are the whole room", () => {
+    for (let left = 0; left <= 300; left++)
+      for (let earlier = 0; earlier <= 9; earlier++) {
+        const { lines, list, above } = shareRoom(left, earlier);
+        assert.equal(list + above, left);
+        assert.ok(lines <= earlier && above >= 0);
+        if (lines > 0) assert.ok(list / lines >= 32 && list / lines <= 44, `${left} px for ${earlier}: ${list / lines}`);
+        if (earlier * 32 >= left && left >= 128) assert.equal(above, 0, `${left} px for ${earlier}`);
+      }
+  });
+});
+
+describe("the rolls that stand in it", () => {
+  const roll = (label: string, total: number): DiceRoll => ({ formula: "1d20", faces: [total], total, label });
+  const line = (id: string, by: string, label: string, total = 12) => diceLine(id, `tag-${id}`, [roll(label, total)], { by, batch: id });
+  const answer = (id: string, tag: string | undefined, test: AnswerLine["test"], choice?: 0 | 1): LogEntry =>
+    ({ ...line(id, "gm", ""), data: { type: "roll", test, ...(choice === undefined ? {} : { choice }), dice: { formula: "1d20+2", faces: [20], total: 22 }, result: "pass", ...(tag === undefined ? {} : { tag }) } }) as LogEntry;
+  const names = (log: LogEntry[], newest: string[], sent: string[] = []) => earlierRolls(recentRolls(log), newest, "me", (tag) => sent.includes(tag)).map((r) => r.label ?? r.rolls[0]!.label);
+
+  test("the viewer's own rolls older than the newest, newest first, and nobody else's", () => {
+    const log = [line("1", "me", "Scimitar"), line("2", "ana", "Stealth"), line("3", "me", "Scimitar damage"), line("4", "me", "Dexterity save"), line("5", "me", "Later")];
+    assert.deepEqual(names(log, ["4"]), ["Scimitar damage", "Scimitar"], "a group save's roll made after it is no earlier one");
+    assert.deepEqual(names(log, []), ["Later", "Dexterity save", "Scimitar damage", "Scimitar"], "while the newest waits the roll before it leads");
+  });
+
+  test("an answer this page sent, by its own test's name and verdict, and no other answer", () => {
+    const dex = { kind: "save", choices: [{ ability: "str" }, { ability: "dex" }] } as AnswerLine["test"];
+    const log = [answer("1", "mine", dex, 1), answer("2", "pats", dex), answer("3", undefined, dex)];
+    const found = earlierRolls(recentRolls(log), [], "me", (tag) => tag === "mine");
+    assert.deepEqual(found.map((r) => [r.label, r.verdict, r.rolls[0]!.total]), [["Dexterity save", "Natural 20, Pass", 22]]);
+  });
+
+  test("a roll's verdict is the one Recent rolls gives it", () => {
+    const [natural] = earlierRolls(recentRolls([line("1", "me", "Scimitar", 1)]), [], "me", () => false);
+    assert.equal(natural!.verdict, "Natural 1");
+  });
 });
