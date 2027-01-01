@@ -1151,7 +1151,7 @@ This part covers what you use once the dice come out: monsters and encounters, t
 
 The **Monsters** panel (DM only) holds the 330 monsters of the SRD 5.2.1, along with any your room has added. Use it to look up a stat block or to put monsters on the map. In a stat block, an outline around one of the six ability boxes means the creature is proficient in that saving throw. The boxes here stay plain, since no creature stands behind them. Once a monster is on the map, the boxes in its token's stat block roll (see [Rolling from a stat block](#rolling-from-a-stat-block)).
 
-![A monster's page in the Monsters panel: the Goblin Warrior's place card, with CR 1/4 on its first line, then How many, Hidden from players and Place 4 on the map, then its token image with Change image and 3D model, and its credit.](dm-guide/monsters.webp)
+![A monster's page in the Monsters panel: the Goblin Warrior's place card with How many on 4, Average HP (10) and Hidden from players ticked and Place 4 on the map, then Token image open with Change image, 3D model and the icon's credit, and the stat block under it.](dm-guide/monsters.webp)
 
 **Finding a monster.** Type in **Search** (`goblin`, `undead`, `huge`), and your words are matched against each monster's name, type and size. You can add a challenge rating to the search as well: `cr 5` for one rating, `cr 1-5` or `cr 1/2-3` for a range, or `cr 10-` for 10 and up. **Filters** narrows the list further by challenge rating, creature type, **Legendary**, **Has a lair**, size, immunities, resistances, vulnerabilities, movement, senses and alignment.
 
@@ -1160,7 +1160,7 @@ Filters stay on for this room on this device, and the encounter builder shares t
 **Placing monsters.** Tap a monster to open its page, then fill in its place card:
 
 1. Set **How many** (1 to 20).
-2. Keep **Average HP**, or untick it and type the **HP for each**. The app doesn't roll Hit Points for you.
+2. Keep **Average HP**, which says the number, such as "Average HP (10)", or untick it and type the **HP for each**. The app doesn't roll Hit Points for you.
 3. Tick **Hidden from players** for an ambush. Players' devices never receive hidden tokens, so nobody can find them early.
 4. For a monster with a lair, tick **In its lair** to give it the extra legendary uses and XP it has in its lair, or, for one whose stat block lists lair actions alone, the Lair tag in a fight (see [In its lair](#in-its-lair)).
 5. Press **Place on the map** (or **Place 4 on the map**), then tap the map. The copies spread out to the nearest free squares around your tap, and go past a wall only when no free square is left on your side of it.
@@ -1173,23 +1173,23 @@ The copies are numbered as the party meets them. The first one the party sees on
 - Numbers follow the name your players read: creatures whose names you hide read "Unknown creature 1" and "Unknown creature 2", and an Orc you show as a Goblin is numbered among the Goblins and reads "Orc (as Goblin 2)" on your map.
 - A number is never given twice on a scene, so after Goblin Warrior 3 is deleted, the next one the party sees is Goblin Warrior 4.
 
-**Your room's own monsters.** **New monster…** opens the editor for a monster of your own. If the monster is in a book your group owns, **Paste a stat block…** opens the editor with a box to paste its text into, and **Read the stat block** fills in the fields from it. It reads both the 2024 and 2014 layouts, and lists anything it had to guess ("No Initiative was given, so it is the Dexterity modifier."). Check the fields, then press **Save**. Room monsters stay in this room and its backups, and players never see their stat blocks. To start from an SRD monster instead, open its page and press **Copy to this room's monsters and edit…**. **Delete monster**, at the end of a room monster's page, asks first and leaves the tokens made from it on the map.
+**Your room's own monsters.** **New monster…** opens the editor for a monster of your own. If the monster is in a book your group owns, **Paste a stat block…** opens the editor with a box to paste its text into, and **Read the stat block** fills in the fields from it. It reads both the 2024 and 2014 layouts, and lists anything it had to guess ("No Initiative was given, so it is the Dexterity modifier."). Check the fields, then press **Save**. Room monsters stay in this room and its backups, and players never see their stat blocks. To start from an SRD monster instead, open its page and press **Copy to this room's monsters and edit** in the three dots. **Delete monster**, in the three dots of a room monster's page, asks first and leaves the tokens made from it on the map.
 
 If another program has saved the monster as a stat block file (its name ends in `.statblock.json`), press **Open a stat block file** in the editor, or on a computer drag the file onto the editor. The app reads the file on your device and fills in every field, just as a paste does, and keeps the token image you chose. Check the fields, then press **Save**: nothing reaches your room before that. If the app can't read the file, the fields stay as they were and it tells you why, such as a file for another game or one saved in a newer format than your server's version reads. The same button works when you or a player edit a companion's stat block.
 
 For a legendary monster, the editor looks for two names in particular. A trait named "Legendary Resistance (3/Day, or 4/Day in Lair)" sets its Legendary Resistance, and a first Legendary Action named "Legendary Action Uses: 3 (4 in Lair)" sets its Legendary Actions, so its tokens get the right number of uses. There is no separate section for lair actions.
 
-**Token image.** Every SRD monster comes with a token picture of its own: an icon from game-icons.net on a disk colored by the monster's creature type, such as a wolf's head on brown for a beast or a skeleton on black for the undead, with dragons in their own colors. A pack of wolves stands apart from a band of goblins before you have chosen a single picture. On a monster's page, **Token image** shows that default with its credit, and **Change image** sets a picture of your own for this room, which every new token of that monster then starts with (the image picker's **Starter** tab is a good place to look). **Use default icon** goes back to the default. **3D model**, beside them, gives the monster a figure to stand as in Isometric (see [3D models](#3d-models)). To give the picture and its model to the tokens already on the map too, press **Apply to N tokens on this scene**.
+**Token image.** Every SRD monster comes with a token picture of its own: an icon from game-icons.net on a disk colored by the monster's creature type, such as a wolf's head on brown for a beast or a skeleton on black for the undead, with dragons in their own colors. A pack of wolves stands apart from a band of goblins before you have chosen a single picture. On a monster's page, open **Token image** to see that default with its credit. **Change image** sets a picture of your own for this room, which every new token of that monster then starts with (the image picker's **Starter** tab is a good place to look). **Use default icon** goes back to the default. **3D model**, beside them, gives the monster a figure to stand as in Isometric (see [3D models](#3d-models)). To give the picture and its model to the tokens already on the map too, press **Apply to N tokens on this scene**.
 
 ## Encounters
 
 The **Encounters** panel (DM only) lets you prepare fights ahead of time: which monsters, how many, and how hard the fight will be for your party. Players never see your encounters, only the tokens you place from them.
 
-![The encounter editor: Placement, then the XP budget for the party, with Low outlined for this encounter.](dm-guide/encounters.webp)
+![The encounter editor for the Road ambush: Goblin Warrior, Goblin Boss and Wolf with their counts, the field that adds more, Placement and Party folded, and the XP budget with Low in color, since this encounter is 500 XP, over Place on the map and Saved.](dm-guide/encounters.webp)
 
 1. Press **New encounter…** and give it a name ("Ambush at the ford").
 2. Search under **Add** (`goblin`, `cr 1-3`) and tap a monster once for each copy you want. It stays under your finger while you tap, and shows how many the encounter holds so far, such as "×2". Each line above has a count you can change, and a trash can, which asks before it takes the line out. A monster with a lair also gets **In its lair** on its line (see [In its lair](#in-its-lair)).
-3. Read the **XP budget**. It shows the **Low**, **Moderate** and **High** budgets for your party, outlines the one your encounter falls into, and sums it up: "This encounter: 1,250 XP · Moderate, 250 XP left". The party is the room's characters at their levels. To budget for a different group, such as a party with a guest, press **Edit the party** and set rows of "Characters" at "Their level".
+3. Read the **XP budget**. It shows the **Low**, **Moderate** and **High** budgets for your party, colors the one your encounter falls into, and sums it up: "This encounter: 1,250 XP · Moderate, 250 XP left". Folded, and at the foot of the panel, it still gives that sum. The party is the room's characters at their levels. To budget for a different group, such as a party with a guest, open **Party**, press **Edit the party** and set rows of "Characters" at "Their level".
 4. Press **Save** at the foot of the panel. It reads **Saved** until you change something. **Delete encounter** is in the **⋯** at the top of the panel.
 
 You don't have to finish an encounter in one go. If you switch to another panel, say to set a level on a character's card, or close the sheet on your phone, **Encounters** shows the editor as you left it when you come back. The back button is how you leave the editor, and it asks "Discard changes?" first when you have changes you haven't saved. **Leave room** asks too, but reloading the page loses those changes, so save before you do.
@@ -1198,7 +1198,7 @@ If you run the game with another DM, you can both have the same encounter open. 
 
 **Placing an encounter.** Open the encounter, then press **Place on the map** at the foot of the panel and tap the map (or [use the marker](#monsters)). **Placement** holds the ways to do it:
 
-- Tick **Hidden from players** to place the monsters unseen.
+- Turn on **Hidden from players** to place the monsters unseen.
 - If a fight is already running, **Add them to the fight** (on to begin with) gives them rows in the Initiative tracker, with identical monsters grouped to share one Initiative.
 - Press **Place in the middle of the view** to put the monsters down at once.
 
@@ -1212,15 +1212,15 @@ Objects and markers draw under creatures, and a larger token draws under a small
 
 On a computer, a tablet or a phone held sideways, the bar opens as a window at the top right of the map, whichever token you tap, so its HP entry is always where you left it. You can drag it by its header to move it out of your way.
 
-On a phone held upright, the bar rests as a strip across the foot of the map. It shows the token's name with its AC and HP under it, and one row of the controls you use most: the HP field between **Heal** and **Damage**, with a **Use 9** chip once someone has rolled damage, then as many of **Conditions**, **Roll**, **Multi-select**, **Uses** and **Hide** as fit. Where the row is full, **Roll** moves up beside the name, and on a narrow phone **Conditions** stands there as an icon, a frowning face. A creature at 0 HP has a **Crit** button too, in the row or beside the name, for a Critical Hit that counts as two failed Death Saves. To set the HP or add Temporary HP, use **Set HP** or **Temp HP** in the expanded bar, or type `=20` or `t5` and press Enter. The strip stays where it is while you pan, so you can bring any token into view above it, and when it opens it moves the map just far enough to keep its token in sight.
+On a phone held upright, the bar rests as a strip across the foot of the map. It shows the token's name with its AC and HP under it, and the controls you use most: **Damage**, **Heal**, **Temp HP** and **Set** in one frame, the HP field with **Apply** under them, a **Use 9** chip once someone has rolled damage, and as many of **Conditions**, **Uses** and **Hide** as fit. **Roll** stands beside the name, and on a narrow phone **Conditions** stands there first, as an icon, a frowning face. Where the four ways to change HP have no room side by side, one box left of the field shows the way you picked and opens the others. A creature at 0 HP has a **Crit** button too, in the row or beside the name, for a Critical Hit that counts as two failed Death Saves. The strip stays where it is while you pan, so you can bring any token into view above it, and when it opens it moves the map just far enough to keep its token in sight.
 
 Press **Expand** (a chevron pointing up, with its name beside it where there is room) to grow the bar up the screen and show all of it, and **Collapse** to rest it again. **Conditions** and **Uses** in the strip open the whole bar with their list showing, and closing the list rests it again. On a screen too short for the bar to grow, the strip scrolls instead, and **Scroll for more** takes Expand's place.
 
-![The DM's phone held upright on the forest road, Goblin Warrior (2) tapped: its action bar rests as a strip at the foot of the map, with its name and "AC 15 · HP 4/10", Expand and Close, then the − sign, the HP field, Apply, Conditions and Roll.](dm-guide/phone-strip.webp)
+![The DM's phone held upright on the forest road, Goblin Warrior 4 tapped: its action bar rests as a strip at the foot of the map, with its name and "AC 15 · HP 4/10", Roll, Expand and Close, then Damage, Heal, Temp HP and Set, and the HP field, Apply and Conditions under them.](dm-guide/phone-strip.webp)
 
 The fight's alert cards and the app's toasts stay above the strip and leave a band of map clear over it, and the cards fold into their one row when they would leave no band. Where the map above the strip is short, a new toast shows as one row over the top bar, and the alerts' row moves into the strip's header until the toast goes. Tap the toast's words to read the whole message.
 
-![A goblin's action bar: AC, HP, Speed and PP, the HP entry with a Fireball damage slip, its saves, Stat block, Details and elevation, then Conditions, Hidden, Multi-select, All 4 Goblin Warriors, Roll, Attach and Place freely, with the Fireball's area still drawn on the map behind it.](dm-guide/action-bar.webp)
+![A goblin's action bar: AC, HP, Speed and PP, then Damage, Heal, Temp HP and Set over the HP field and Apply, and the Fireball's 29 waiting as a chip. Under them stand Stat block and Roll, Conditions and Hide, its saves, and More folded.](dm-guide/action-bar.webp)
 
 The whole bar, as the window on a wider screen or the expanded bar on a phone, holds, from top to bottom:
 
@@ -1242,7 +1242,7 @@ A word with a dotted line under it, such as **PP**, **Init** or **Elevation**, e
 
 The arrow keys move the selected tokens one square at a time, or one hex on a hex scene.
 
-**The Token panel** starts with the token's picture and name, and a line that says what it is and how big: "Monster, CR 1/4 · Small (5 ft)", say, or "Companion of Bree" for a companion, whose picture also wears a small portrait of its character. Press "Companion of Bree" to open Bree's page in **Characters**. Under that line, tags show when the token is **Hidden from players**, **Locked** (after a padlock) or has its **Name hidden**, and when it rides, carries or drags another. Under them sit its quick numbers, the ones you reach for most in a fight: AC, Speed, **PP** (Passive Perception), **Init** (its Initiative bonus), its elevation, and a link to its sheet. A creature a player owns has its **View as Ana** button in a row of its own under them (see [View as a player](#view-as-a-player)).
+**The Token panel** starts with the token's picture and name, and a line that says what it is and how big: "Monster, CR 1/4 · Small (5 ft)", say, or "Companion of Bree" for a companion, whose picture also wears a small portrait of its character. Press "Companion of Bree" to open Bree's page in **Characters**. Under that line, tags show when the token is **Hidden from players**, **Locked** (after a padlock) or has its **Name hidden**, and when it rides, carries or drags another. Under them sit its quick numbers, the ones you reach for most in a fight: AC, Speed, **PP** (Passive Perception), **Init** (its Initiative bonus), its elevation, and a link to its sheet.
 
 Next comes the creature's HP on one line, "Hit Points" and "21 / 27", with **Mark dead** at its right end and the entry to change it below. The pencil opens the creature's maximum and Temporary HP. For a character with spell slots, a button shows what is left by level, such as **Slots 4, 2**. In the middle of a fight those are the numbers you change most, so on a computer or a tablet they stay in view while you scroll through the rest of the panel. On a phone, swipe the sheet up to fill the screen and they stay there too. A character's page in **Characters** has the same row under its name.
 
@@ -1290,15 +1290,15 @@ For a pack of monsters of one kind, **More** in a monster's action bar holds **A
 
 **Changing HP.** Use the HP entry in a token's action bar, or the one under the name in the Token panel and on a character's page. Tapping a creature's tracker row opens its action bar, and the initiative strip opens the tracker.
 
-Type the number and press the button that says what it does: **Damage**, **Heal**, **Temp HP** or **Set HP**. For damage of a type, enter `10 fire` or `10 fire + 4 cold`. Each part meets the creature's resistances, immunities and vulnerabilities before Temporary HP takes the hit. The preview, a slip with a red stripe at the left, lists each part with its damage type's small icon, its amount and its type in words, and untyped damage has a placeholder icon. When a defense changes an amount, the original is struck through beside the amount the creature takes, and two or more parts end with a bold total. Only defenses that changed the hit are named below, under **Immune**, **Resists** or **Vulnerable**, each with its type's icon and any qualifier. Hidden defenses still apply when a player deals damage, but that player's preview keeps the incoming amounts and does not reveal them. Players continue to see HP according to the creature's visibility setting.
+Pick what the number does, **Damage**, **Heal**, **Temp HP** or **Set**, type it, and press **Apply**. Damage is picked to start with, so most of the time you only type. After Apply it is picked again, so a number never heals by a pick left over from before. For damage of a type, enter `10 fire` or `10 fire + 4 cold`. Each part meets the creature's resistances, immunities and vulnerabilities before Temporary HP takes the hit. The preview, a slip with a red stripe at the left, lists each part with its damage type's small icon, its amount and its type in words, and untyped damage has a placeholder icon. When a defense changes an amount, the original is struck through beside the amount the creature takes, and two or more parts end with a bold total. Only defenses that changed the hit are named below, under **Immune**, **Resists** or **Vulnerable**, each with its type's icon and any qualifier. Hidden defenses still apply when a player deals damage, but that player's preview keeps the incoming amounts and does not reveal them. Players continue to see HP according to the creature's visibility setting.
 
 Healing uses the same slip with a green stripe. Temporary HP and set HP use a muted stripe, with the change on one line.
 
 The same damage summary appears below damage chips with a type or multiple parts, and in group saves, where a successful save adds **Saved: half** or **Saved: no damage**, and Evasion is named when it applies. A negative rolled part counts as zero damage and never reduces another part. In a group save, each creature's damage override uses the same icons and amounts, compared with the original damage only once that damage is known. If no damage was entered or the roll is still pending, **Clear override** removes the override without promising a calculated amount. With several creatures selected for one HP entry, the summary shows the incoming parts, then a short line for each creature whose visible defenses change the hit.
 
-A plain `7` with **Damage** deals 7 untyped damage, **Heal** heals it, **Set HP** makes it the creature's current HP, and **Temp HP** gives it as Temporary HP. **Enter** deals damage, so in most rounds you type the number and press Enter. A sign in front changes what Enter does: `+5` heals 5, `=20` sets HP to 20, and `t5` gives 5 Temporary HP. The filled button always shows which it will be. Math still works, so `-7-3` deals 10 damage. An HP entry takes amounts, not dice, so roll in the Dice panel first and type the rolled amount with its damage type.
+A plain `7` with **Damage** deals 7 untyped damage, **Heal** heals it, **Set** makes it the creature's current HP, and **Temp HP** gives it as Temporary HP. **Enter** does what **Apply** does, so in most rounds you type the number and press Enter. A sign in front picks the way for you: `+5` heals 5, `=20` sets HP to 20, and `t5` gives 5 Temporary HP. Math still works, so `-7-3` deals 10 damage. An HP entry takes amounts, not dice, so roll in the Dice panel first and type the rolled amount with its damage type.
 
-After someone rolls damage, every HP entry offers a chip such as **Use 9 (Longsword damage)**, which the Token panel shortens to **Use 9**, or **Use Pat's 9** for a player's roll. Tap it to fill in the newest roll, whether it was yours or a player's, then press **Damage**. The chip keeps each rolled amount and its type, including mixed damage, and the preview shows the breakdown. Editing the total clears that breakdown, so include the types yourself if the corrected damage should use them.
+After someone rolls damage, every HP entry offers a chip such as **Use 9 (Longsword damage)**, which the Token panel shortens to **Use 9**, or **Use Pat's 9** for a player's roll. Tap it to fill in the newest roll, whether it was yours or a player's, then press **Apply**. The chip keeps each rolled amount and its type, including mixed damage, and the preview shows the breakdown. Editing the total clears that breakdown, so include the types yourself if the corrected damage should use them.
 
 **Where it came from.** The log says where each HP change came from, so the table never mistakes a monster's hit for a player's own roll. Damage applied from a chip names the creatures the roll was for, "Morgan takes 9 damage from a roll for Skeleton 2, 15/24 left.", and a group save names the creature acting, "Morgan takes 14 damage from Young Red Dragon". A roll for no creature names who rolled it, and an amount typed or edited by hand names who applied it: "The DM applied 7 damage to Goblin 2, 3/7 left." Your players read a creature's name only while they can see it, and only if they could when you applied the damage, so a hidden Shadow's hit reads to them as damage you applied. A creature whose name you hide goes by the name its token shows them. If you want a visible attacker left unnamed, type the number into the HP entry rather than pressing the chip.
 
@@ -1323,7 +1323,7 @@ Every HP change during a fight goes into the fight's **HP changes** list, where 
 > [!NOTE]
 > The **Hidden** status in this grid means the creature took the Hide action. It is not the same as **Hide from players** in the action bar, which hides the token itself.
 
-![The Conditions grid in the action bar of four selected characters: a Recent row of the three used last, then the 15 conditions, then the other statuses.](dm-guide/conditions.webp)
+![The Conditions grid in the action bar of the four selected characters: a Recent row with Surprised, Prone and Concentrating, the three used last, then the first of the 15 conditions.](dm-guide/conditions.webp)
 
 For more control over a condition, use **Add a condition**, at the end of the creature's conditions in the Token panel. Pick a condition to read its rules text, then set any of these:
 
@@ -1344,7 +1344,7 @@ A creature can carry up to 32 conditions and statuses your players can see, and 
 
 The **Initiative** panel runs the fight: who is in it, the order they act in, and the turns and rounds. Players see the order too, but never hidden creatures, monsters' dice or anything else they can't see. In a new room, they see a monster's place in the order only once its turn comes (see [What players see of the order](#what-players-see-of-the-order), below).
 
-![The Initiative panel during a fight: the round header with Previous and Next, and the order with HP and conditions.](dm-guide/initiative.webp)
+![The Initiative panel in round 1, on Wolf 2's turn: the round header with Previous and Next, and the order with each creature's AC, HP and conditions, a fallen goblin struck through among them.](dm-guide/initiative.webp)
 
 ### Starting a fight
 
@@ -1465,7 +1465,7 @@ On a scene where each player sees for themselves, the order also follows each pl
 
 Every roll in the app happens on the server, so everyone sees the same result and nobody can fake one. Players who prefer real dice can still roll at the table and type their totals wherever the app asks for one, unless you turn off **Players may type their roll totals** in Room settings. The **Dice** panel is open to everyone.
 
-![The Dice panel with the Goblin Boss selected: its last roll with Again, the formula field and quick dice, Adv and Dis under Next roll beside Secret, the line "Touch and hold or right-click a roll button for one-roll options. Keyboard: Shift+F10." and the boss's card above its Saves and checks.](dm-guide/dice.webp)
+![The Dice panel with the Goblin Boss selected: its last roll with Again and how it did against the AC of each character near it, the formula field and quick dice, Adv and Dis under Next roll beside Secret, and the boss's card above its Initiative and its Saves and checks.](dm-guide/dice.webp)
 
 **Typing a roll.** Type a formula in the field and press **Roll** or Enter. A few examples of what it understands:
 
@@ -1480,9 +1480,9 @@ The line under the field reads back the roll and its range before you roll it ("
 
 Under the quick dice sits the **Next roll** row. Press **Adv** or **Dis** for how the die is rolled, and **Secret**, beside them, for who sees it. The eye on **Secret** is open while everyone will see the roll and crossed out while only you will. All three apply to the next roll only, then turn themselves off. A secret roll shows in full to its roller and the DMs, while the other players read only "Dana rolled in secret." Your rolls for monsters start secret: with a monster selected, even a formula you type starts secret. With nothing selected, or a character selected, it starts in the open.
 
-**One roll, another way.** For a single roll with Advantage, or a single roll in secret, without touching Next roll, touch and hold any roll button for half a second, right-click it with a mouse, or focus it and press `Shift+F10` or the `ContextMenu` key. A short menu offers **Roll with Advantage**, **Roll with Disadvantage** and **Roll secretly**. Nothing rolls until you pick, and your pick rolls once, for that roll alone, while the Adv, Dis and Secret you pressed under Next roll stay as they were, waiting for your next ordinary roll. The menu names the roll at its top in the button's own words, such as "Perception +4", and the button keeps an accent ring while the menu is open, so you can tell which roll you opened even with your finger still over it. A plain tap, or `Enter` on the focused button, still rolls as it always did. The line under Next roll reminds everyone: "Touch and hold or right-click a roll button for one-roll options. Keyboard: Shift+F10."
+**One roll, another way.** For a single roll with Advantage, or a single roll in secret, without touching Next roll, touch and hold any roll button for half a second, right-click it with a mouse, or focus it and press `Shift+F10` or the `ContextMenu` key. A short menu offers **Roll with Advantage**, **Roll with Disadvantage** and **Roll secretly**. Nothing rolls until you pick, and your pick rolls once, for that roll alone, while the Adv, Dis and Secret you pressed under Next roll stay as they were, waiting for your next ordinary roll. The menu names the roll at its top in the button's own words, such as "Perception +4", and the button keeps an accent ring while the menu is open, so you can tell which roll you opened even with your finger still over it. A plain tap, or `Enter` on the focused button, still rolls as it always did.
 
-![The Dice panel's one-roll menu, opened by a right-click on the Goblin Boss's Scimitar Attack: the title Attack over Roll with Advantage, Roll with Disadvantage and Roll secretly, with the Attack button ringed beside Damage and Critical.](dm-guide/dice-roll-menu.webp)
+![The Dice panel's one-roll menu, opened by a right-click on the Goblin Boss's Scimitar Attack: the title Attack over Roll with Advantage, Roll with Disadvantage and Roll secretly, with the Attack button ringed beside Damage, over Critical and With Advantage.](dm-guide/dice-roll-menu.webp)
 
 - **Roll with Advantage** and **Roll with Disadvantage** replace any Advantage or Disadvantage you pressed or typed for this roll, and keep a Secret you pressed. The creature's own still count: a Restrained monster's Dexterity save picked with Advantage cancels to a normal roll, and the result says so.
 - **Roll secretly** is Secret for this roll alone, and keeps an Adv or Dis you pressed.
@@ -1550,11 +1550,11 @@ Every roll in a creature's options has the one-roll menu, from a save to a weapo
 
 For a quick check, save or skill you don't need the Dice panel at all. A stat block in a token's panel, or on a character's page, rolls for its creature wherever you may roll for it: you for any creature, and a player for their own. Tap one of the six ability boxes, the ones with a small mark in the corner, and a short list opens with that ability's check, its save and its skills, each with the bonus it rolls, and under Dexterity, Initiative. A roll the creature is proficient in has the same border as in the Dice panel. Tap one to roll it.
 
-![The DM's screen with a goblin warrior's action bar on the left and its stat block in the side panel, the Dexterity box's list open under the box: Check, Save, Acrobatics, Sleight of Hand, Stealth and Initiative, each with its bonus, Stealth +6 in the double border of Expertise.](dm-guide/stat-block-rolls.webp)
+![The DM's screen with a goblin warrior's action bar open and its stat block in the side panel, the Dexterity box's list open over the box: Check, Save, Acrobatics, Sleight of Hand, Stealth and Initiative, each with its bonus, Stealth +6 in the double border of Expertise.](dm-guide/stat-block-rolls.webp)
 
 The dice fly out of the box you tapped into a band at the top of the panel, under a line that shows the result as the Dice panel's newest roll does: the total, the roll's name, its dice and any verdict, such as "Natural 20, Pass". The line goes in without moving the box under your finger. It stays while the panel shows that creature, even if you fold the stat block, and each new roll takes its place. It has no **Again**, since the roll is also the newest roll in the Dice panel, which is where you roll it again. As in the Dice panel, a tap in the panel or any key shows the result at once. If you close the panel or select another token before the dice land, the result comes as a toast instead.
 
-![A goblin warrior's Token panel just after a Stealth roll from its Dexterity box: the result line at the top reads 14, Stealth check in the double frame of Expertise, with the die, 8, beside it, above the goblin's stat block and its ability boxes.](dm-guide/stat-block-roll-header.webp)
+![A goblin warrior's Token panel just after a Stealth roll from its Dexterity box: the result line at the top reads 14, Stealth check in the double frame of Expertise, with the die, 8, beside it, above the goblin's Hit Points.](dm-guide/stat-block-roll-header.webp)
 
 For Advantage, Disadvantage or a secret roll, touch and hold the roll for half a second, right-click it, or press `Shift+F10` on it, and pick from the choices that take its place in the list. A monster's rolls are hidden from players already, so for a monster you'll see only Advantage and Disadvantage there. `Escape`, or Back on Android, takes you back to the list. These rolls pay no attention to **Adv**, **Dis** or **Secret** under the Dice panel's **Next roll**, which stay pressed for your next roll there.
 
@@ -1580,7 +1580,7 @@ The one-roll menu works on these rolls too. On a save, a check or a shared attac
 
 **Request a roll** asks players for a saving throw or an ability check. Each player rolls it in the app, or types the total they rolled at the table while **Players may type their roll totals** is on.
 
-![Request a roll: Dexterity save picked, DC 15, the party's characters as chips under Creatures, and Send.](dm-guide/request.webp)
+![Request a roll: DEX picked in the Save row, over the rows for a Check and a Skill, Who on everyone here, Player view on the DC and pass or fail, and at the foot DC 15 with the Recent DCs 13 and 15, and Send.](dm-guide/request.webp)
 
 There are three ways to open it:
 
@@ -1590,9 +1590,9 @@ There are three ways to open it:
 
 Then set up the request:
 
-1. Under **Roll**, pick what to roll: a **Save** or **Check** by ability, or a **Skill**. A skill starts at its usual ability, and **with** changes it. **Or a second choice** lets the creature pick between two, such as Athletics or Acrobatics to escape a grapple.
+1. Pick what to roll: a **Save** or **Check** by ability, or a **Skill**. A skill starts at its usual ability, and **with** changes it. **Or a second choice** lets the creature pick between two, such as Athletics or Acrobatics to escape a grapple.
 2. Type the **DC**, or pick a typical one for a check (from 5, Very easy, to 30, Nearly impossible), or leave it empty. For a save, the DCs you sent last stand under **Recent** beside the field, such as **DC 15**, since a save's DC comes from the effect and a session asks for the same few again and again.
-3. Check **Creatures**. **Ask the party…** starts with the characters on the players' scene.
+3. Check **Who**, which says who is asked and opens to change it. **Ask the party…** starts with the characters on the players' scene.
 4. Under **Player view**, choose whether **Players see the DC** and **Players see pass or fail**, turn on **Against a spell** (for Magic Resistance) if it applies, and add a note if you like ("against the poison").
 5. Press **Send**. **Recent** keeps your last three requests, so you can send one again with one tap.
 
@@ -1603,7 +1603,7 @@ Each player gets a card with the question and rolls it with their bonus (conditi
 - Answer a player's ask, such as "Asks to reroll (Heroic Inspiration)", with **Allow** or **Keep**. With the DC hidden and pass or fail shown, a typed total is final once it passes or fails, so a player who typed it wrong asks with **Fix my total**, and **Allow** lets them type it again.
 - **Reopen for one more answer**, **Close**, or **Close all answered**.
 
-![The DM's card for a Dexterity save: Mara's and Thorn's answers, each with its roll and its pass or fail, and Bree and Ivo still waiting with Roll +0 and Roll +2, over the map with the Fireball's area that asked for it.](dm-guide/roll-card.webp)
+![The DM's card for a Dexterity save: Mara's and Thorn's answers, each with its roll and its pass or fail, and Bree and Ivo still waiting with Roll +0 and Roll +2, over the map.](dm-guide/roll-card.webp)
 
 Only you and the creature's player see an answer. Up to 20 requests can be open at once.
 
@@ -1611,7 +1611,7 @@ Only you and the creature's player see an answer. Up to 20 requests can be open 
 
 The **Area** tool (`A`) draws areas of effect: spells, breath weapons and auras. The **Areas** panel lists the ones placed on the scene. An area works out who is inside it, in three dimensions, and stops at walls.
 
-![A Fireball preview: the shaded squares and "In area (4)" naming who it catches, with Place in the options row.](dm-guide/areas.webp)
+![A Fireball preview cast by Ivo, 40 ft away: the shaded squares over four goblins, "In area (4)" naming them, and Place in the options row.](dm-guide/areas.webp)
 
 ### Placing an area
 
@@ -1698,7 +1698,7 @@ Started from an area, the page fills itself in from the spell and its caster: "F
 
 1. Check **What they roll** (**Save**, **Check** or **No save**), the **Ability** and the **DC**. **Hide the monsters' rolls from players** is on by default. **Player view** sums up on one line whether players see the DC and the pass or fail, just as it does in Request a roll. Open it to change either. **Against a spell** gives creatures with Magic Resistance their Advantage.
 2. Check the damage (`8d6 Fire`). **On a pass** is **Half** or **None**. **On a fail** can add up to three conditions, with how long they last and an optional save at the end of each turn.
-3. Check the rows. Each creature in the area has one. Monsters roll on the server. Players' creatures are asked, so the player rolls on their own device, or you can press **Roll +3** for them. To change how a single row rolls, pick **Ask**, **Server** or **Type** (you type the total), or **Fails**, which is offered when a condition such as Stunned fails the roll outright. To decide a row yourself, pick **Fail**, **Pass** or **Skip**.
+3. Check the rows. Each creature in the area has one. **Monsters roll**, over the rows, is on **Server**, which rolls for all of them, and **Type** lets you type their totals instead. Players' creatures are asked, so the player rolls on their own device, or you can press **Roll +3** for them while they wait. To change how a single row rolls, open the three dots at its end and pick **Ask**, **Server** or **Type**, or **Fails**, which is offered when a condition such as Stunned fails the roll outright. To decide a row yourself, pick **Fail**, **Pass** or **Skip**.
 4. Press the roll button ("Roll 4 saves", or "Roll 2 saves and ask 2 players"). Each row shows its roll and result ("Fail vs DC 15"), along with its defenses: resistances and immunities from its stat block, **Evasion**, and **Use Legendary Resistance (2 left)** for a legendary monster that failed. Touch and hold the button, right-click it or press `Shift+F10` on it for one roll with Advantage, Disadvantage, in secret or normally. The pick rolls the monsters this time only and never moves **Hide the monsters' rolls from players**, except on a page the pick itself just opened from **Saves for 4**, whose switch starts as the dice it sent. The players you ask still roll their own way. When no row you haven't skipped is left on **Ask** or **Server**, because each one is **Type**, **Fails** or **Skip**, nothing is left to roll or ask, so the button reads "Freeze the rows" ("Freeze the rows and roll damage" with dice in **Damage**) and moves on with the rows as they stand. Marking a row **Pass** or **Fail** does not change how it rolls, so a row still on **Ask** or **Server** keeps the button at "Roll 4 saves".
 5. In **Damage**, press **Roll** to roll the dice, type amounts such as `28 fire + 14 radiant`, or take a player's roll from **Rolled by someone else**. Once the saves are rolled, the damage folds into one line, and **Edit** opens it again. Each row shows the damage it takes after its save and defenses. The damage **Roll** has the one-roll menu with **Roll secretly**, except for a player's spell, whose damage stays in the open.
 6. Press **Apply** ("Apply: 4 take damage"). Temporary HP and Concentration saves are handled for you, and the app confirms: "Applied to 4. Undo takes it all back." Press **Done** to close the page.
@@ -1779,7 +1779,7 @@ Here is the list of an adult red dragon in its lair, which has a little of every
 
 Other creatures bring lines of their own. An ability with uses per day reads "Dominate Mind, 2/Day" with two pips, **Use** and **Restore**, and a troll's list says "Regeneration: 15 HP at the start of its turn". A character's class resources read like "Rage" with three pips, with **Use**, and a pool such as Lay on Hands asks how many points to spend. A count of more than 6 would make too long a row of pips for a phone, so it reads in words where the pips would stand, and so does a pool you spend by the point, such as Lay on Hands, at any size: "25 of 25". The spells a monster casts through its Spellcasting, such as the dragon's Fireball once a day, aren't listed, so count those yourself.
 
-![The dragon's Token panel after it took Fiery Rays and used a Legendary Resistance: Legendary Resistance 3 of 4 with Use and Restore, legendary actions 3 of 4 with Fiery Rays off and Restore, and Fire Breath reading Ready, with Use, each count as pips at its line's end.](dm-guide/uses.webp)
+![The dragon's Uses and rest in its Token panel, after it took Fiery Rays and used a Legendary Resistance: Legendary Resistance 3 of 4 with Use and Restore, legendary actions 3 of 4 with Fiery Rays off and Restore, and Fire Breath reading Ready, with Use, each count as pips at its line's end.](dm-guide/uses.webp)
 
 **Restore** gives one back, for when you tapped a Legendary Resistance too soon. On Legendary Actions, Legendary Resistance and an ability with uses per day it is always there, grayed out while the count is full, and it works during the creature's own turn too. On Legendary Actions it first gives back an action the creature can take only once a turn, such as Fiery Rays, so if you tapped Pounce by mistake after Fiery Rays, press **Undo** in the top bar instead: it takes back exactly your last use or restore. Restore is in the lists of the action bar, the tracker row and the Token panel, not on the turn card, and a used recharge comes back with **Mark ready** instead.
 
@@ -1809,7 +1809,7 @@ A few things move the mark:
 
 Moments in a fight that need an answer from you show as cards stacked at the right of the map, under the top bar: roll requests, Concentration saves, save-ends reminders, a trap that went off, and the cards a creature's turn brings. Concentration and save-ends cards come first, then the cards a creature's turn brings, then traps, falls, players' asks for saves and roll requests, then the short news, and the turn card, which lasts the whole turn, comes last. Where the screen is short, the cards fold into one row that names the most pressing one and how many more are waiting. Tap the row to see them all.
 
-![The start of the dragon's turn: the recharge card, "Fire Breath can recharge (5–6)." with Roll, Mark ready and Dismiss, above the dragon's turn card with Rend's Attack, Damage and Critical, beside its tracker row with the Lair tag, LA 4/4, LR 4/4 and a Fire Breath used chip.](dm-guide/alerts.webp)
+![The start of the dragon's turn: the recharge card, "Fire Breath can recharge (5–6)." with Roll, Mark ready and Dismiss, above the dragon's turn card with Rend's Attack, Damage and Critical, beside its tracker row, which reads "Lair · LA 4/4 · LR 4/4" and "Fire Breath used".](dm-guide/alerts.webp)
 
 The cards keep out of the way of whatever you are working on. On a phone, a pane that opens from the bottom of the screen for a label, a pin, a light or a trap folds the cards into their row on the pane's top edge, so the pane's header and **Close** stay in reach. On a wider screen these panes open beside what they edit, to the left of the cards, and where the screen is too narrow for both, the cards fold into their row at the top right with the pane just under it. Tap the row, or close the pane, to bring the cards back.
 
@@ -2078,7 +2078,7 @@ The pane holds everything about the trap, in sections that fold to one line each
 8. **Finding and disarming**: the checks that find it, such as "Wisdom (Perception) DC 15: the pressure plate", whether to hint when a creature's Passive Perception would notice it, and how it is disarmed.
 9. **DM note**: anything you want in front of you when it goes off. If your co-DM writes in it while you do, the app keeps both notes, as [with any text two people change](#when-two-people-change-the-same-text).
 
-![A Hidden Pit just inside the crypt chamber's door, hatched in red under its name, and its pane: "From Hidden Pit, levels 5–10", then each section folded to one line that sums it up, such as Targets, "The creature that set it off", and Message, "The floor gives way!"](dm-guide/trap-pane.webp)
+![A Hidden Pit just inside the crypt chamber's door, hatched in red under its name, and its pane: "From Hidden Pit, levels 5–10", then its sections folded, each summed up in a line, such as Aftermath, "Goes off once, stops the creature, opens a 30 ft pit", and Targets, "The creature that set it off".](dm-guide/trap-pane.webp)
 
 While the pane is open, the squares or the area the trap hits are drawn faintly on the map, so you can check that they cover what you meant. When a section asks for something on the map, such as **Add squares**, the squares a trap hits, or **Add an effect**, the pane steps aside and the Trap tool's options say what to tap. Drag across squares or tap one, or tap the door, light, creature or stamp, then press **Done**. Outside that, a tap on the map away from the open trap closes its pane.
 
