@@ -112,3 +112,21 @@ test("a slot spent from the quick band's menu, refused with the menu shut by the
     leave();
   }
 });
+
+describe("the next press after a refusal", () => {
+  test("leaves a list's line until its own answer", async () => {
+    const r = await drawn(createElement(SlotRows, { characterId: "pat", form: "full", label: "Slots" }));
+    await r.press("Use a level 1 spell slot");
+    await r.refuse();
+    await r.press("Use a level 1 spell slot");
+    assert.deepEqual(r.line(), [NONE]);
+  });
+
+  test("clears a turn card's line at once", async () => {
+    const r = await drawn(createElement(CardSend));
+    await r.press("Heal");
+    await r.refuse();
+    await r.press("Heal");
+    assert.deepEqual(r.line(), []);
+  });
+});

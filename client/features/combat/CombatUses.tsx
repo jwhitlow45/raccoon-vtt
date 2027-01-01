@@ -14,21 +14,19 @@ import { isComposing } from "../../lib/composing.ts";
 import { handFocusTo } from "../../lib/handFocus.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
-import type { OnAnswer } from "../../state/types.ts";
-import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
+import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { rollTrouble, useCardRoll } from "../encounter/CardRoll.tsx";
-import { useAnyPending } from "../encounter/hooks.ts";
 import { hiddenModules } from "../modules/gate.ts";
 import { useFeaturesHere, useModule } from "../modules/Gate.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { ClassResourceRows, RowButton, RowButtons } from "../resources/ResourceRows.tsx";
-import { NOT_SENT, StatusLine, useRowStatus, type RowStatus } from "../resources/rowStatus.tsx";
+import { StatusLine, useRowStatus, type RowStatus } from "../resources/rowStatus.tsx";
 import { slotCount, slotsListLabel } from "../slots/logic.ts";
 import { SlotRows } from "../slots/SlotRows.tsx";
-import { reasonText } from "../resources/logic.ts";
 import { useOption } from "../dice/optionState.ts";
 import { useReceipts } from "../dice/useReceipt.ts";
 import { useRollBlocked } from "../dice/useRollOption.ts";
+import { useSendOne } from "./send.ts";
 import { useTurnWait } from "./turnWait.ts";
 import { combatLocalSlot, promptId, rechargeRow, tellPassed, useActsNow, useCreatureUses, useListRolls } from "./state.ts";
 import {
@@ -295,7 +293,7 @@ type LineProps = {
  */
 function UseLine(props: LineProps) {
   const { row, target, form } = props;
-  const send = useUseSend(props.onStatus);
+  const send = useSendOne<string>(props.onStatus);
   const recharge = useRechargeRoll(props.holder, row.kind === "ability" ? row.use.key : "", props.turn, props.onStatus);
   const line = useRef<HTMLLIElement>(null);
   /*
@@ -443,23 +441,6 @@ function legendaryBackOp(target: ActorTarget, buttons: readonly LegendaryButton[
   const marked = buttons.find((b) => b.key !== undefined && b.off === "once");
   if (marked?.key !== undefined && actor?.uses && Object.hasOwn(actor.uses, marked.key)) return { t: "actor.use", target, use: { kind: "legendary", cost: marked.cost, key: marked.key, name: marked.name }, back: true };
   return { t: "actor.use", target, use: { kind: "legendary", cost: 1 }, back: true };
-}
-
-/** A use's op, busy until the server answers it, with a refusal sent to the list's status line. */
-function useUseSend(onStatus: LineProps["onStatus"]) {
-  const actions = useRoomActions();
-  const [sent, setSent] = useState<{ key: string; n: number } | null>(null);
-  const pending = useAnyPending(sent === null ? [] : [sent.n]);
-  return {
-    busy: pending ? (sent?.key ?? null) : null,
-    send(key: string, op: ClientOp) {
-      if (pending) return;
-      const onAnswer: OnAnswer = (answer, refusal) => onStatus(answer === "refused" ? { text: reasonText(refusal), refused: true } : null);
-      const n = actions.dispatch(op, { quiet: true, onAnswer });
-      if (n === null) onStatus(NOT_SENT);
-      else setSent({ key, n });
-    },
-  };
 }
 
 /**

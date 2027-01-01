@@ -1,17 +1,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { CharacterId } from "#shared/model.ts";
-import type { ClientOp } from "#shared/protocol.ts";
 import { CountPips, countWords } from "../../components/CountPips.tsx";
 import { Line } from "../../components/kinds/index.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
-import type { OnAnswer } from "../../state/types.ts";
-import { useRoomActions, useRoomView } from "../../state/view.ts";
-import { useAnyPending } from "../encounter/hooks.ts";
+import { useRoomView } from "../../state/view.ts";
+import { useSendOne } from "../combat/send.ts";
 import { partMark } from "../modules/gate.ts";
-import { reasonText } from "../resources/logic.ts";
 import { CountRowHead, RowButton } from "../resources/ResourceRows.tsx";
-import { NOT_SENT, StatusLine, useRowStatus, type RowStatus } from "../resources/rowStatus.tsx";
+import { StatusLine, useRowStatus, type RowStatus } from "../resources/rowStatus.tsx";
 import {
   FOLDED_NAME,
   foldedBack,
@@ -75,27 +72,10 @@ export function SlotRows(props: { characterId: CharacterId; form: SlotForm; labe
   );
 }
 
-/** One use op at a time, busy and deaf to a second tap until its answer, a refusal said in the list's status line. */
-function useSlotSend(onStatus: (status: RowStatus) => void) {
-  const actions = useRoomActions();
-  const [sent, setSent] = useState<{ n: number; key: string } | null>(null);
-  const busy = useAnyPending(sent === null ? [] : [sent.n]);
-  return {
-    busy: busy ? (sent?.key ?? null) : null,
-    send(key: string, op: ClientOp) {
-      if (busy) return;
-      const onAnswer: OnAnswer = (answer, refusal) => onStatus(answer === "refused" ? { text: reasonText(refusal), refused: true } : null);
-      const n = actions.dispatch(op, { quiet: true, onAnswer });
-      if (n === null) onStatus(NOT_SENT);
-      else setSent({ n, key });
-    },
-  };
-}
-
 /** One slot level as a class resource row (D-261127-273): "Level 3 spell slots", its pips, "Back on a Long Rest", Use and Restore. */
 function SlotRow(props: { characterId: CharacterId; slot: SlotLevel; onStatus(status: RowStatus): void }) {
   const s = props.slot;
-  const sender = useSlotSend(props.onStatus);
+  const sender = useSendOne<string>(props.onStatus);
   return (
     <li data-slot-level={s.level} style={{ display: "grid", gap: theme.space(1) }}>
       <CountRowHead
@@ -118,7 +98,7 @@ function SlotRow(props: { characterId: CharacterId; slot: SlotLevel; onStatus(st
 /** Pact Magic's one row: "Pact Magic, level 3", "Back on a Short or Long Rest", Use, and Restore off the turn card. */
 function PactRow(props: { characterId: CharacterId; pact: { slots: number; level: number; left: number }; back: boolean; onStatus(status: RowStatus): void }) {
   const p = props.pact;
-  const sender = useSlotSend(props.onStatus);
+  const sender = useSendOne<string>(props.onStatus);
   return (
     <li data-slot-pact="" style={{ display: "grid", gap: theme.space(1) }}>
       <CountRowHead
@@ -150,7 +130,7 @@ function PactRow(props: { characterId: CharacterId; pact: { slots: number; level
  */
 function FoldedRow(props: { characterId: CharacterId; levels: readonly SlotLevel[]; back: boolean; onStatus(status: RowStatus): void }) {
   const [open, setOpen] = useState<"use" | "back" | null>(null);
-  const sender = useSlotSend(props.onStatus);
+  const sender = useSendOne<string>(props.onStatus);
   const useButton = useRef<HTMLButtonElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);

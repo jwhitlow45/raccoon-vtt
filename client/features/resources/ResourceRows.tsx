@@ -1,19 +1,18 @@
 import { Children, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import type { CharacterId, ClassResource } from "#shared/model.ts";
-import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
+import type { ActorTarget } from "#shared/protocol.ts";
 import { CountPips, countWords, NameLine } from "../../components/CountPips.tsx";
 import { Act, Leave, Line, Main, TypeAlone } from "../../components/kinds/index.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { nearInScrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
-import type { OnAnswer } from "../../state/types.ts";
-import { useRoomActions, useRoomView } from "../../state/view.ts";
-import { useAnyPending } from "../encounter/hooks.ts";
+import { useRoomView } from "../../state/view.ts";
+import { useSendOne } from "../combat/send.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
-import { NOT_SENT, StatusLine, useRowStatus, type RowStatus } from "./rowStatus.tsx";
-import { amountOutcome, backLabel, emptyText, fullText, left, reasonText, RESET_WORDS, resourceOp, useLabel } from "./logic.ts";
+import { StatusLine, useRowStatus, type RowStatus } from "./rowStatus.tsx";
+import { amountOutcome, backLabel, emptyText, fullText, left, RESET_WORDS, resourceOp, useLabel } from "./logic.ts";
 
 /**
  * Where a character's class resource rows stand
@@ -96,9 +95,8 @@ export function amountFor(opened: Amount | null, r: Pick<ClassResource, "name" |
  */
 function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back: boolean; edit?(r: ClassResource, opener: HTMLElement): void; onStatus(status: RowStatus): void }) {
   const r = props.resource;
-  const actions = useRoomActions();
-  const [sent, setSent] = useState<{ n: number; back: boolean } | null>(null);
-  const busy = useAnyPending(sent === null ? [] : [sent.n]);
+  const sender = useSendOne<Amount["verb"]>(props.onStatus);
+  const busy = sender.busy !== null;
   const [opened, setAmount] = useState<Amount | null>(null);
   const { amount, gone } = amountFor(opened, r, busy);
   const shut = opened !== null && amount === null;
@@ -127,18 +125,10 @@ function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back
     setAmount(null);
     useButton.current?.focus();
   };
-  const send = (op: ClientOp, back: boolean) => {
-    if (busy) return;
-    const onAnswer: OnAnswer = (answer, refusal) => {
-      props.onStatus(answer === "refused" ? { text: reasonText(refusal), refused: true } : null);
-      if (answer === "taken" && amount) closeAmount();
-    };
-    const n = actions.dispatch(op, { quiet: true, onAnswer });
-    if (n === null) props.onStatus(NOT_SENT);
-    else setSent({ n, back });
-  };
   const use = (back: boolean, value?: number) =>
-    send(resourceOp(props.target, r.id, { back, ...(value !== undefined ? { amount: value } : {}) }), back);
+    sender.send(back ? "Restore" : "Spend", resourceOp(props.target, r.id, { back, ...(value !== undefined ? { amount: value } : {}) }), (answer) => {
+      if (answer === "taken" && amount) closeAmount();
+    });
   const submitAmount = () => {
     if (!amount) return;
     const outcome = amountOutcome(amount.text, amount.verb === "Spend" ? remaining : r.used, amount.verb);
@@ -175,7 +165,7 @@ function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back
           label={useLabel(r)}
           off={remaining === 0 ? emptyText(r) : null}
           onStatus={props.onStatus}
-          busy={busy && amount === null && sent?.back === false}
+          busy={amount === null && sender.busy === "Spend"}
           expanded={pool ? verb === "Spend" : undefined}
           onClick={() => (pool ? toggle("Spend") : use(false))}
         >
@@ -186,7 +176,7 @@ function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back
             label={backLabel(r)}
             off={r.used === 0 ? fullText(r) : null}
             onStatus={props.onStatus}
-            busy={busy && amount === null && sent?.back === true}
+            busy={amount === null && sender.busy === "Restore"}
             expanded={pool ? verb === "Restore" : undefined}
             onClick={() => (pool ? toggle("Restore") : use(true))}
           >

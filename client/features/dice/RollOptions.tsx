@@ -25,9 +25,8 @@ import { GAPS } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { abilityOp, openRecord } from "../combat/logic.ts";
+import { useSendOne } from "../combat/send.ts";
 import { useDeathSaveWaits, WAITS_FOR_REGENERATION } from "../combat/state.ts";
-import { useAnyPending } from "../encounter/hooks.ts";
-import { reasonText } from "../resources/logic.ts";
 import { takeOverPanelScroll, usePanelShown, type PanelProps } from "../panels.ts";
 import { ImagePreview } from "../images/IconDisk.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
@@ -1102,20 +1101,13 @@ function DeathSaveCell(props: { ctx: Ctx; bonus: number | null }) {
  */
 function useRowUse() {
   const actions = useRoomActions();
-  const [sent, setSent] = useState<{ what: string; n: number } | null>(null);
-  const pending = useAnyPending(sent === null ? [] : [sent.n]);
   const [status, setStatus] = useState<string | null>(null);
+  const one = useSendOne<string>((said) => setStatus(said?.text ?? null));
   return {
-    busy: pending ? (sent?.what ?? null) : null,
+    busy: one.busy,
     status,
     send(what: string, op: ClientOp) {
-      if (pending) return;
-      const n = actions.dispatch(op, { quiet: true, onAnswer: (answer, refusal) => setStatus(answer === "refused" ? reasonText(refusal) : null) });
-      if (n === null) setStatus("That could not be sent.");
-      else {
-        setSent({ what, n });
-        setStatus(null);
-      }
+      if (one.send(what, op)) setStatus(null);
     },
     /** Says in the row why a press of Use did nothing. */
     why: setStatus,
