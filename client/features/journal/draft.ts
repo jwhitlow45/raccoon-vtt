@@ -217,3 +217,15 @@ export function groupPages<P extends Pick<JournalPage, "id" | "title" | "folder"
   for (const folder of folders) groups.push({ folder, pages: sorted.filter((p) => p.folder === folder) });
   return groups;
 }
+
+/**
+ * Where focus goes as a page leaves the panel, by the `data-opener` of each
+ * place: the page's own row, then, with that gone in a delete, the rows
+ * after it, those before it from the nearest, and New page. The panel takes
+ * the first that shows, so a shut folder's rows are passed over.
+ */
+export function pageBackTo(pageId: string, pages: readonly Pick<JournalPage, "id" | "title" | "folder">[]): string[] {
+  const order = groupPages(pages).flatMap((group) => group.pages.map((page) => page.id));
+  const at = order.indexOf(pageId);
+  return [pageId, ...order.slice(at + 1), ...order.slice(0, Math.max(at, 0)).reverse()].map((id) => `journal-${id}`).concat("journal-new");
+}

@@ -5,7 +5,7 @@ import { checkLimits, LIMITS, serializedBytes } from "#shared/limits.ts";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { DM, room } from "#shared/testutil.ts";
-import { accessText, cleanBlockText, cleanTitle, draftDirty, draftOf, emptyDraft, groupPages, moveBlock, newBlockId, saveDraft, sizeNote, storedPage, type PageDraft } from "./draft.ts";
+import { accessText, cleanBlockText, cleanTitle, draftDirty, draftOf, emptyDraft, groupPages, moveBlock, newBlockId, pageBackTo, saveDraft, sizeNote, storedPage, type PageDraft } from "./draft.ts";
 
 const PAGE: JournalPage = {
   id: "pg1",
@@ -138,6 +138,14 @@ describe("journal drafts", () => {
         ["Crypt", ["Room 2", "Room 10"]],
       ],
     );
+  });
+
+  test("Back from a page finds its row, and after a delete the next row, then the nearest before, then New page", () => {
+    const pages = ([["b", "Beta"], ["a", "Alpha"], ["z", "Zoo", "Act one"], ["g", "Gamma"]] as const).map(([id, title, folder]) => ({ id, title, ...(folder ? { folder } : null) }));
+    assert.deepEqual(pageBackTo("b", pages), ["journal-b", "journal-g", "journal-z", "journal-a", "journal-new"]);
+    assert.deepEqual(pageBackTo("z", pages), ["journal-z", "journal-g", "journal-b", "journal-a", "journal-new"]);
+    assert.deepEqual(pageBackTo("gone", pages), ["journal-gone", "journal-a", "journal-b", "journal-g", "journal-z", "journal-new"]);
+    assert.deepEqual(pageBackTo("b", pages.slice(0, 1)), ["journal-b", "journal-new"]);
   });
 
   // W5-ASTRA-01: a secret takes more bytes stored than sent, so a page measured as its op could pass the protocol and fail the room's limit.

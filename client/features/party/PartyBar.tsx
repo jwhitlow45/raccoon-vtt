@@ -130,27 +130,21 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
     </button>
   ) : null;
 
-  // Folded, one line: the names scroll sideways between Party and Ask, which is "Ask…" there for the room, its name still whole.
-  if (props.dock && folded) {
-    return (
-      <section aria-label="Party" style={{ display: "flex", alignItems: "center", gap: theme.space(1), minHeight: theme.touch }}>
-        {heading}
-        <ScrollStrip edge={4} style={{ flex: 1 }}>
-          <FoldedParty entries={entries} onFrame={frame} />
-        </ScrollStrip>
-        <AskPill words="Ask…" title={ASK} onClick={ask} />
-      </section>
-    );
-  }
-
+  const shut = props.dock === true && folded;
   // As the Party panel it stands in a sheet whose own region is named Party, so it is no second region of that name inside the first.
   const Frame = props.dock ? "section" : "div";
   return (
     <Frame aria-label={props.dock ? "Party" : undefined} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
+      {/* One line for both, so a press on Party keeps its button and the focus on it. Folded, the names scroll sideways between Party and Ask, which is "Ask…" there for the room, its name still whole. */}
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(1), minHeight: theme.touch }}>
         {heading ?? <span style={{ flex: 1 }} />}
+        {shut ? (
+          <ScrollStrip edge={4} style={{ flex: 1 }}>
+            <FoldedParty entries={entries} onFrame={frame} />
+          </ScrollStrip>
+        ) : null}
         {props.dock ? (
-          <AskPill words={`${ASK}…`} onClick={ask} />
+          <AskPill words={shut ? "Ask…" : `${ASK}…`} title={shut ? ASK : undefined} onClick={ask} />
         ) : (
           <Act aria-label={ASK} onClick={ask}>
             {`${ASK}…`}
@@ -158,13 +152,15 @@ export function PartyBar(props: { dock?: boolean; short?: boolean; onLeave?(): v
         )}
       </div>
       {/* One column no wider than the bar, so a long name ends in an ellipsis rather than pushing every row's HP past the edge. */}
-      <ul style={{ listStyle: "none", margin: 0, padding: props.dock ? `0 0 ${theme.space(2)}px` : 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5), maxHeight: props.dock ? screenHeight(40) : undefined, overflowY: props.dock ? "auto" : undefined }}>
-        {entries.map((e) => (
-          <li key={e.character.id}>
-            <Entry entry={e} onFrame={() => frame(e)} onPlace={sceneId === null ? undefined : (click) => place(e, click)} />
-          </li>
-        ))}
-      </ul>
+      {shut ? null : (
+        <ul style={{ listStyle: "none", margin: 0, padding: props.dock ? `0 0 ${theme.space(2)}px` : 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5), maxHeight: props.dock ? screenHeight(40) : undefined, overflowY: props.dock ? "auto" : undefined }}>
+          {entries.map((e) => (
+            <li key={e.character.id}>
+              <Entry entry={e} onFrame={() => frame(e)} onPlace={sceneId === null ? undefined : (click) => place(e, click)} />
+            </li>
+          ))}
+        </ul>
+      )}
     </Frame>
   );
 }

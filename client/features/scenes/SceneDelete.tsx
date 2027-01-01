@@ -1,10 +1,11 @@
-import type { RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import type { Scene } from "#shared/model.ts";
 import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { aboutOf, RemoveDialog } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
+import { recordPage } from "../search/route.ts";
 import { deleteBlocked, leavesPlayers, sceneAfterDelete } from "./afterDelete.ts";
 
 /** What a delete of a scene needs: whether it can go now, what goes with it, and the delete. */
@@ -69,9 +70,30 @@ function question(scene: Scene, floors: number): string {
   return floors > 1 ? `Delete ${name} and its ${floors} floors?` : `Delete ${name}?`;
 }
 
+/** What marks a scene's row in the list (SceneList.tsx), by the search's name for the scene. */
+const ROW = `[data-search-page^="${recordPage("scene", "")}"]`;
+
+/**
+ * Where focus goes as the scene whose dots these are leaves the list: the
+ * dots of the next row, or of the one before the last, else, with every
+ * scene left in a shut folder, the first folder. All of them stand before the
+ * delete and after it.
+ */
+function besideRow(dots: HTMLElement | null): HTMLElement | null {
+  const panel = dots?.closest<HTMLElement>("dialog, [data-pane-body]");
+  const rows = [...(panel?.querySelectorAll<HTMLElement>(ROW) ?? [])];
+  const at = rows.findIndex((row) => row.contains(dots));
+  return (rows[at + 1] ?? rows[at - 1])?.querySelector<HTMLElement>("[aria-haspopup]") ?? panel?.querySelector<HTMLElement>("[aria-expanded]:not([aria-haspopup])") ?? null;
+}
+
 /** The question over the page, for the delete of a scene's menu. */
 export function SceneDeleteDialog(props: { scene: Scene; deletion: SceneDelete; opener?: RefObject<HTMLElement | null>; onClose(): void }) {
-  const { scene, deletion } = props;
+  const { scene, deletion, opener } = props;
+  // The dots go with their row, at once or as the server answers, so a delete sends focus on to a row that stays.
+  const back = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    back.current = opener?.current ?? null;
+  }, [opener]);
   return (
     <RemoveDialog
       about={deletion.about}
@@ -82,10 +104,13 @@ export function SceneDeleteDialog(props: { scene: Scene; deletion: SceneDelete; 
           <p style={{ margin: 0 }}>{lostWith(deletion.floors)}</p>
         </div>
       }
-      opener={props.opener}
+      opener={back}
       onLeave={props.onClose}
       onRemove={() => {
-        if (deletion.remove(deletion.playersHere)) props.onClose();
+        const beside = besideRow(back.current);
+        if (!deletion.remove(deletion.playersHere)) return;
+        back.current = beside;
+        props.onClose();
       }}
     >
       Delete scene

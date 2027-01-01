@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, openSideTab, OpSocket, pickOption, pickTool, readCamera, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { openGroup } from "./helpers/groups.ts";
 
 /**
@@ -37,6 +38,8 @@ import { openGroup } from "./helpers/groups.ts";
  *   focus on More until Up goes to the last.
  * - Panels by Enter starts at the list's title, and Tab goes on into the
  *   sheet. Down on the pair's second tool opens Tools.
+ * - A scene and a journal page deleted by keys give focus to the row that
+ *   took the place of theirs, and Party keeps it as it folds.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus seventy-nine, one file
  * after another. The other environment variables are the smoke run's
@@ -560,6 +563,80 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     await touchSwipe(phoneCdp, { x, y: box.y + 12 }, { x, y: box.y + box.height + 200 }, { steps: 12, everyMs: 16 });
     await log.waitFor({ state: "detached" });
     await focusIs(phone, "swipe: focus on Panels", onPanels);
+  });
+
+  /** The red answer of a question, pressed by its key once it takes one. */
+  async function answerByKeys(yes: Locator): Promise<void> {
+    await yes.waitFor();
+    await dm.waitForTimeout(PRESS_AGAIN_MS + 50);
+    await yes.focus();
+    await dm.keyboard.press("Enter");
+  }
+
+  test("pw-1. a scene deleted by keys gives focus to the dots of the scene that took its row, else of the last one, and with the rest in a shut folder to the folder", async () => {
+    const scene = (name: string, folder?: string) => ops.send({ t: "scene.create", scene: { id: uuidv7(), name, bounds: { w: 20, h: 14 }, fogEnabled: false, ...(folder ? { folder } : null) } });
+    const deleteByKeys = async (name: string) => {
+      await dm.getByRole("button", { name: `More for ${name}`, exact: true }).focus();
+      await dm.keyboard.press("Enter");
+      await dm.getByRole("menuitem", { name: /^Delete scene/ }).focus();
+      await dm.keyboard.press("Enter");
+      await answerByKeys(dm.getByRole("dialog", { name: `Delete ${name}?` }).getByRole("button", { name: "Delete scene", exact: true }));
+      await waitFor(`${name} gone`, () => !Object.values(dmSocket.state!.scenes).some((s) => s!.name === name) || null);
+    };
+    for (const name of ["Abbey", "Bridge", "Cave"]) await scene(name);
+    for (const [size, name, next] of [[DESK, "Abbey", "Bridge"], [PHONE, "Cave", "Bridge"]] as const) {
+      await openRoom(dm, size);
+      if (size === DESK) await openSideTab(dm, "Scenes");
+      else await openByKeys(dm, "Scenes");
+      await deleteByKeys(name);
+      await focusIs(dm, `${name} deleted at ${size.width}: focus on ${next}'s dots`, (f) => f.name === `More for ${next}`);
+    }
+    // The scene on screen, the only one outside a shut folder. The folder opens, as the DM's device goes on to a scene in it.
+    await scene("Dock", "Town");
+    await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { folder: "Town" } });
+    await openRoom(dm, DESK);
+    await openSideTab(dm, "Scenes");
+    await dm.getByRole("button", { name: /^Bridge/ }).first().click();
+    await waitFor("the DM on Bridge", () => dmSocket.state!.scenes[dmSocket.you!.sceneId!]?.name === "Bridge" || null);
+    const town = dm.getByRole("button", { name: /^Town/ });
+    await waitFor("Town shut", async () => {
+      if ((await town.getAttribute("aria-expanded")) === "false") return true;
+      await town.click();
+      return null;
+    });
+    await deleteByKeys("Bridge");
+    await focusIs(dm, "Bridge deleted from the screen: focus on Town", (f) => /^Town/.test(f.name));
+  });
+
+  test("pw-2. a journal page deleted by keys gives focus to the row that took its place, else the one before, else New page", async () => {
+    for (const title of ["Alpha", "Beta", "Gamma"]) await ops.send({ t: "journal.create", page: { id: uuidv7(), title, access: "dm", blocks: [] } });
+    for (const [size, title, next] of [[DESK, "Beta", /^Gamma/], [DESK, "Gamma", /^Alpha/], [PHONE, "Alpha", /^New page/]] as const) {
+      await openRoom(dm, size);
+      if (size === DESK) await openSideTab(dm, "Journal");
+      else await openByKeys(dm, "Journal");
+      await dm.getByRole("button", { name: new RegExp(`^${title}`) }).focus();
+      await dm.keyboard.press("Enter");
+      await focusIs(dm, `${title} open: focus on its title`, (f) => f.tag === "h2" && f.name === title);
+      await dm.getByRole("button", { name: "Delete page…", exact: true }).focus();
+      await dm.keyboard.press("Enter");
+      await answerByKeys(dm.getByRole("button", { name: "Delete page", exact: true }));
+      await waitFor(`${title} gone`, () => !Object.values(dmSocket.state!.journal).some((page) => page!.title === title) || null);
+      await focusIs(dm, `${title} deleted at ${size.width}: focus on the next place`, (f) => f.tag === "button" && next.test(f.name));
+    }
+  });
+
+  test("pw-3. Party keeps the focus as it folds and opens", async () => {
+    const actor = { hp: { cur: 7, max: 7, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 2, passivePerception: 9, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+    await ops.send({ t: "character.create", character: { id: uuidv7(), name: "Thorn", size: "medium", ownerIds: [], party: true, actor } });
+    await openRoom(dm, DESK);
+    const party = dm.getByRole("button", { name: "Party", exact: true });
+    await party.focus();
+    const open = await party.getAttribute("aria-expanded");
+    for (const now of [open === "true" ? "false" : "true", open]) {
+      await dm.keyboard.press("Enter");
+      await waitFor("Party turned", async () => (await party.getAttribute("aria-expanded")) === now || null);
+      await focusIs(dm, `Party ${now === "true" ? "opened" : "folded"}: focus on it`, (f) => f.name === "Party");
+    }
   });
 
   test("fe-focus. no console errors", () => {

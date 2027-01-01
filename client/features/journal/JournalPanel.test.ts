@@ -14,7 +14,7 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { folderHolds, PageRow } = await import("./JournalPanel.tsx");
 
-function opener(props: { id: string; title: string; mark: "New" | "Updated" | null }): string | undefined {
+function opener(props: { id: string; leaving?: boolean; title: string; mark: "New" | "Updated" | null }): string | undefined {
   const markup = renderToStaticMarkup(createElement(PageRow, { ...props, detail: null, onOpen: () => {} }));
   return /data-opener="([^"]*)"/.exec(markup)?.[1];
 }
@@ -26,6 +26,10 @@ describe("journal page rows as subpage openers", () => {
     assert.equal(opener({ id: "page01", title: "Rumors", mark: "New" }), read);
     assert.equal(opener({ id: "page01", title: "Rumors", mark: "Updated" }), read);
     assert.equal(opener({ id: "page01", title: "Rumors at the ford", mark: null }), read);
+  });
+
+  test("the row of a page on its way out is no opener, so focus goes to one that stays", () => {
+    assert.equal(opener({ id: "page01", leaving: true, title: "Rumors", mark: null }), undefined);
   });
 
   test("two pages with one title have two opener ids", () => {

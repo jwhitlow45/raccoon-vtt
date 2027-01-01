@@ -19,7 +19,7 @@ import { pinSlot } from "../pins/store.ts";
 import { howStarted } from "../placing/start.ts";
 import { recordPage } from "../search/route.ts";
 import { beginPlacing } from "../tokens/placement.ts";
-import { accessText, groupPages } from "./draft.ts";
+import { accessText, groupPages, pageBackTo } from "./draft.ts";
 import { JournalEditor } from "./JournalEditor.tsx";
 import { journalSlot, readCollapsedFolders, useJournalSeen, writeCollapsedFolders } from "./store.ts";
 
@@ -45,6 +45,8 @@ export default function JournalPanel(props: PanelProps) {
   const open = useScoped(journalSlot);
   const pageId = useIdsNow(useStore(open, (s) => s.pageId));
   const [editing, setEditing] = useState<{ page: JournalPage | null } | null>(null);
+  /** The page whose delete waits for its answer. Its row stands in the list until then. */
+  const [deleted, setDeleted] = useState<string | null>(null);
   const page = pageId !== null ? pages[pageId] : undefined;
   const folders = useMemo(() => [...new Set(Object.values(pages).flatMap((p) => (p.folder === undefined ? [] : [p.folder])))].sort(), [pages]);
   const dm = role === "dm";
@@ -57,6 +59,7 @@ export default function JournalPanel(props: PanelProps) {
           // The search's name for the page (features/search/route.ts), which Room reads to land a route once the page shows.
           id: recordPage("page", page.id),
           onBack: back,
+          backTo: pageBackTo(page.id, Object.values(pages)),
         }
       : null,
   );
@@ -76,16 +79,16 @@ export default function JournalPanel(props: PanelProps) {
   return (
     <>
       {page ? (
-        <PageView page={page} dm={dm} shown={props.shown} onBack={back} onEdit={() => setEditing({ page })} close={props.close} />
+        <PageView page={page} dm={dm} shown={props.shown} onBack={back} onDelete={setDeleted} onEdit={() => setEditing({ page })} close={props.close} />
       ) : (
-        <PageList pages={pages} dm={dm} onOpen={(id) => open.setState({ pageId: id })} onNew={() => setEditing({ page: null })} />
+        <PageList pages={pages} deleted={deleted} dm={dm} onOpen={(id) => open.setState({ pageId: id })} onNew={() => setEditing({ page: null })} />
       )}
       {editor}
     </>
   );
 }
 
-function PageList(props: { pages: Record<string, JournalPage>; dm: boolean; onOpen(id: string): void; onNew(): void }) {
+function PageList(props: { pages: Record<string, JournalPage>; deleted: string | null; dm: boolean; onOpen(id: string): void; onNew(): void }) {
   const { dm } = props;
   const roomId = useRoomView((s) => s.roomId);
   const members = useRoomView((s) => s.view?.members ?? EMPTY_MEMBERS);
@@ -129,6 +132,7 @@ function PageList(props: { pages: Record<string, JournalPage>; dm: boolean; onOp
               <PageRow
                 key={page.id}
                 id={page.id}
+                leaving={page.id === props.deleted}
                 title={page.title}
                 detail={dm ? accessText(page.access, members) : null}
                 mark={unread.has(page.id) ? (seen[page.id] ? "Updated" : "New") : null}
@@ -160,16 +164,18 @@ export function folderHolds(pages: number, fresh: number): string {
  * it is new or changed since this viewer read it. Back from the page finds
  * the row by the page's id, not its text: reading the page drops its Tag,
  * a rename changes its title and moves it, and two pages can share a title.
+ * The row of a page on its way out (`leaving`) is not found, so focus goes to
+ * a row that stays.
  */
-export function PageRow(props: { id: string; title: string; detail: string | null; mark: "New" | "Updated" | null; onOpen(): void }) {
+export function PageRow(props: { id: string; leaving?: boolean; title: string; detail: string | null; mark: "New" | "Updated" | null; onOpen(): void }) {
   return (
-    <GoRow detail={props.detail ?? undefined} value={props.mark ? <Tag tone="turn">{props.mark}</Tag> : undefined} opener={`journal-${props.id}`} onClick={props.onOpen}>
+    <GoRow detail={props.detail ?? undefined} value={props.mark ? <Tag tone="turn">{props.mark}</Tag> : undefined} opener={props.leaving ? undefined : `journal-${props.id}`} onClick={props.onOpen}>
       {props.title}
     </GoRow>
   );
 }
 
-function PageView(props: { page: JournalPage; dm: boolean; shown: boolean; onBack(): void; onEdit(): void; close: PanelClose }) {
+function PageView(props: { page: JournalPage; dm: boolean; shown: boolean; onBack(): void; onDelete(id: string | null): void; onEdit(): void; close: PanelClose }) {
   const { page, dm } = props;
   const actions = useRoomActions();
   const members = useRoomView((s) => s.view?.members ?? EMPTY_MEMBERS);
@@ -187,7 +193,9 @@ function PageView(props: { page: JournalPage; dm: boolean; shown: boolean; onBac
 
   const reveal = (block: JournalBlock, revealed: boolean) => actions.dispatch({ t: "journal.reveal", pageId: page.id, blockId: block.id, revealed, ...(revealed ? { expect: revealExpect(page, block.id) } : {}) });
   const remove = () => {
-    if (actions.dispatch({ t: "journal.delete", pageId: page.id }) !== null) props.onBack();
+    props.onDelete(page.id);
+    if (actions.dispatch({ t: "journal.delete", pageId: page.id }, { onAnswer: () => props.onDelete(null) }) !== null) props.onBack();
+    else props.onDelete(null);
   };
   // The phone's sheet closes first, so the map is free for the tap that places the pin (section 3.7).
   const pinToMap = (e: MouseEvent) => {
