@@ -14,6 +14,7 @@ import { crossesInterior, ownWalk, squeezeFits, walkEnd } from "./movement.ts";
 import { orient } from "./segments.ts";
 import { RAISED, sceneWalls } from "./walls.ts";
 import { compareById } from "../order.ts";
+import { actorOfToken } from "../players.ts";
 
 /*
  * Stairs and ladders between floors (docs/design/design-v1-floors.md phase
@@ -520,11 +521,6 @@ export function fullLeavesFloor(scene: Pick<Scene, "bounds" | "gridShape">, toke
   return token.x < -E || token.y < -E || token.x + w > scene.bounds.w + E || token.y + h > scene.bounds.h + E;
 }
 
-/** The token's actor: its own, or its character's. */
-function actorOf(state: Pick<RoomState, "characters">, token: Token) {
-  return "inline" in token.actor ? token.actor.inline : ownEntry(state.characters, token.actor.ref)?.actor;
-}
-
 /**
  * Whether players see the condition on the creature: one the DM hid adds
  * nothing to a climb (walkWorld.ts publicKeys reads conditions so for a
@@ -532,7 +528,7 @@ function actorOf(state: Pick<RoomState, "characters">, token: Token) {
  * reads live projections the reducer must not (project.clip.test.ts).
  */
 function shownCondition(state: Pick<RoomState, "characters">, token: Token, key: string): boolean {
-  return (actorOf(state, token)?.effects ?? []).some((e) => e.key === key && e.hiddenFromPlayers !== true);
+  return (actorOfToken(state, token)?.effects ?? []).some((e) => e.key === key && e.hiddenFromPlayers !== true);
 }
 
 /**
@@ -545,7 +541,7 @@ export function climbCost(state: RoomState, token: Token, link: Pick<FloorLink, 
   const height = linkHeight(state, link);
   // A flight through an opening costs the height alone: no ladder's doubling, and a flier is not crawling (phase 4, 5).
   if (link.kind === "opening") return { moved: height, cost: height };
-  const climbs = link.kind === "ladder" && !((actorOf(state, token)?.speeds.climb ?? 0) > 0) ? 1 : 0;
+  const climbs = link.kind === "ladder" && !((actorOfToken(state, token)?.speeds.climb ?? 0) > 0) ? 1 : 0;
   const crawls = shownCondition(state, token, "prone") ? 1 : 0;
   return { moved: height, cost: height * (1 + climbs + crawls) };
 }

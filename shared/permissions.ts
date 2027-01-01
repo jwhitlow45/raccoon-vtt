@@ -51,7 +51,7 @@ import {
 import { fileOutOfReach, legSteps, onRouteLattice, routeLattice, routePoints, routeStop, routeWalkers, type RoutePiece } from "./rules/route.ts";
 import { NO_ROOM_TO_GROW, OWNER_SIZES, resizeCandidates, resizeRefusal } from "./rules/resize.ts";
 import { creatureKey, rowCharacter, turnMovedOn } from "./rules/initiative.ts";
-import { coveredToken } from "./players.ts";
+import { actorOfTarget, actorOfToken, coveredToken } from "./players.ts";
 import { turnUnderWay } from "./rules/path.ts";
 import { entryMatchesAnchor } from "./rules/durations.ts";
 import { doorSides } from "./rules/traps.ts";
@@ -274,13 +274,7 @@ class Check {
 
   /** The target's effect with this id, whether or not players may see it. */
   effect(target: ActorTarget, effectId: string): Effect | undefined {
-    let actor: Actor | undefined;
-    if ("characterId" in target) actor = ownEntry(this.state.characters, target.characterId)?.actor;
-    else {
-      const token = ownEntry(this.state.tokens, target.tokenId);
-      actor = token && ("inline" in token.actor ? token.actor.inline : ownEntry(this.state.characters, token.actor.ref)?.actor);
-    }
-    return actor?.effects.find((e) => e.id === effectId);
+    return actorOfTarget(this.state, target)?.effects.find((e) => e.id === effectId);
   }
 
   /**
@@ -2393,8 +2387,7 @@ function shownName(token: Token): string {
 
 /** Whether the creature holds a Grappled effect players see: the DM's mark is the DM's consent to drag it (question 2). */
 function grappledShown(c: Check, token: Token): boolean {
-  const actor = "inline" in token.actor ? token.actor.inline : ownEntry(c.state.characters, token.actor.ref)?.actor;
-  return actor?.effects.some((e) => e.key === "grappled" && e.hiddenFromPlayers !== true) ?? false;
+  return actorOfToken(c.state, token)?.effects.some((e) => e.key === "grappled" && e.hiddenFromPlayers !== true) ?? false;
 }
 
 /**

@@ -1,5 +1,5 @@
-import type { Character, RoomState, Token } from "#shared/model.ts";
-import { coveredToken, partysCharacter } from "#shared/players.ts";
+import type { RoomState } from "#shared/model.ts";
+import { coveredToken, partysCharacter, playedCharacter } from "#shared/players.ts";
 import type { Op } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
 
@@ -27,12 +27,8 @@ export function olderPageJoins(op: Op, state: State): boolean {
   if (op.t === "character.update") return op.fromToken === undefined && Object.keys(op.patch).join() === "name";
   if (op.t !== "token.update" || op.fromPage) return false;
   const token = ownEntry(state.tokens, op.tokenId);
-  if (!token || !playedBy(state, token)) return false;
+  if (!token || !playedCharacter(state, token)) return false;
   return op.patch.name !== undefined || (op.patch.image !== undefined && coveredToken(state, token));
-}
-
-function playedBy(state: State, token: Pick<Token, "actor">): Character | undefined {
-  return "ref" in token.actor ? ownEntry(state.characters, token.actor.ref) : undefined;
 }
 
 /**
@@ -44,7 +40,7 @@ function playedBy(state: State, token: Pick<Token, "actor">): Character | undefi
  */
 export function olderPagePlaces(op: Op, state: State): Op {
   if (op.t !== "token.create" || !coveredToken(state, { actor: op.token.actor, nameHidden: op.token.nameHidden === true })) return op;
-  const character = playedBy(state, op.token);
+  const character = playedCharacter(state, op.token);
   const token = { ...op.token };
   if (token.hpVisibility !== "hidden") token.hpVisibility = "label";
   if (token.kind === "pc" && character && !partysCharacter(state, character)) token.kind = "npc";

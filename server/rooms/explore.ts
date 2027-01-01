@@ -9,6 +9,7 @@ import { ownEntry } from "#shared/records.ts";
 import { decodeTile, encodeTile } from "#shared/rules/fog.ts";
 import { seenFogBits, visionReport, type VisionWorld } from "#shared/rules/vision.ts";
 import { sceneWalls } from "#shared/rules/walls.ts";
+import { actorOfToken, playedCharacter } from "#shared/players.ts";
 
 /**
  * The explore step (docs/design/design-v1-maps-vision.md 4.3.3): after a batch,
@@ -187,15 +188,14 @@ function joinsOf(state: RoomState, scene: Scene): { memberId: string; on: boolea
 
 /** A token's players and its character's, each once, by id. */
 function ownersOf(state: RoomState, token: Token): string[] {
-  const character = "ref" in token.actor ? state.characters[token.actor.ref] : undefined;
-  return [...new Set([...token.ownerIds, ...(character?.ownerIds ?? [])])].sort();
+  return [...new Set([...token.ownerIds, ...(playedCharacter(state, token)?.ownerIds ?? [])])].sort();
 }
 
 /** Whether a token passes the cheap tests a source must (vision.ts candidatesOf): shown, a creature or a marked object, alive and awake. */
 function maySee(state: RoomState, token: Token): boolean {
   if (token.visibility !== "all") return false;
   if (token.kind === "object" && (token.companion !== undefined || token.partyVision !== true)) return false;
-  const actor = "inline" in token.actor ? token.actor.inline : state.characters[token.actor.ref]?.actor;
+  const actor = actorOfToken(state, token);
   return actor !== undefined && actor.life === "alive" && !actor.effects.some((e) => e.key === "unconscious");
 }
 

@@ -13,6 +13,7 @@ import { placedOnHex } from "../rules/footprint.ts";
 import type { HexGrid } from "../rules/hex.ts";
 import { ownEntry } from "../records.ts";
 import { compareById } from "../order.ts";
+import { actorOfToken } from "../players.ts";
 
 /** How near a creature must end its walk for the hint, in feet (docs/design/design-v1-traps.md 4.6). */
 export const NOTICE_FT = 10;
@@ -87,7 +88,7 @@ function perceptionDc(trap: Trap): number | null {
 }
 
 function passiveOf(state: RoomState, token: Token): number | null {
-  const actor = "inline" in token.actor ? token.actor.inline : ownEntry(state.characters, token.actor.ref)?.actor;
+  const actor = actorOfToken(state, token);
   return typeof actor?.passivePerception === "number" ? actor.passivePerception : null;
 }
 

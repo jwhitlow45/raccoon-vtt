@@ -15,6 +15,7 @@ import { hexKey } from "./hex.ts";
 import { ownEntry } from "../records.ts";
 import { unseenFloor } from "./floors.ts";
 import { compareById, compareText } from "../order.ts";
+import { actorOfToken } from "../players.ts";
 
 /**
  * The public world a route is searched in (docs/design/design-v1-movement.md 5.5):
@@ -113,13 +114,9 @@ export function publicToken(state: RoomState, token: Token, viewer: WalkViewer):
   return !withheldWhereItStands(state, above ? { ...token, fogExempt: true } : token);
 }
 
-function actorOf(state: RoomState, token: Token) {
-  return "inline" in token.actor ? token.actor.inline : ownEntry(state.characters, token.actor.ref)?.actor;
-}
-
 /** The conditions players receive on a token: none the DM hid. A player's copy has dropped those already. */
 function publicKeys(state: RoomState, token: Token): Set<Effect["key"]> {
-  return new Set((actorOf(state, token)?.effects ?? []).filter((e) => e.hiddenFromPlayers !== true).map((e) => e.key));
+  return new Set((actorOfToken(state, token)?.effects ?? []).filter((e) => e.hiddenFromPlayers !== true).map((e) => e.key));
 }
 
 /**
@@ -194,7 +191,7 @@ export function publicWorld(state: RoomState, token: Token & Walker, viewer: Wal
   if (opts.creatures !== false) {
     for (const other of [...shown.values()].sort(compareById)) {
       if (other.id === token.id || (other.kind !== "pc" && other.kind !== "npc" && other.kind !== "monster")) continue;
-      if (actorOf(state, other)?.life === "dead") continue;
+      if (actorOfToken(state, other)?.life === "dead") continue;
       const r = footprintRect(grid, other);
       const { lo, hi } = verticalExtentFt(other, fpc);
       const way = creatureWay(token, other, publicKeys(state, other), blocks);

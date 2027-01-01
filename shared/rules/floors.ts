@@ -1,7 +1,7 @@
 import { parseKey, sightOf } from "../keys.ts";
 import { LIMITS } from "../limits.ts";
 import type { RoomState, Scene, SceneId, Token, Viewer } from "../model.ts";
-import { partyMarked } from "../players.ts";
+import { partyMarked, playedCharacter } from "../players.ts";
 import type { ProjectOpts } from "../project.ts";
 import { ownEntry } from "../records.ts";
 import type { HistoryDirection } from "../undoContract.ts";
@@ -328,14 +328,14 @@ function partyFloorsOf(state: RoomState): ReadonlySet<SceneId> {
 export function unhiddenPartyMember(state: Pick<RoomState, "characters">, token: Token): boolean {
   if (token.visibility === "dm") return false;
   if (token.partyVision === true || (token.ownerIds?.length ?? 0) > 0 || partyMarked(state, token)) return true;
-  const character = "ref" in token.actor ? ownEntry(state.characters, token.actor.ref) : undefined;
+  const character = playedCharacter(state, token);
   return character !== undefined && (character.ownerIds?.length ?? 0) > 0;
 }
 
 /** Whether the member owns the token, directly or through its character. A record without owners, as older fixtures hold, has none. */
 export function ownedBy(state: Pick<RoomState, "characters">, memberId: string, token: Token): boolean {
   if (token.ownerIds?.includes(memberId) === true) return true;
-  const character = "ref" in token.actor ? ownEntry(state.characters, token.actor.ref) : undefined;
+  const character = playedCharacter(state, token);
   return character?.ownerIds?.includes(memberId) === true;
 }
 

@@ -15,6 +15,7 @@ import { legSpots, type LegSpot, type Spot } from "./path.ts";
 import { APART, AREAS, PIECE, contact, onSegment, orient } from "./segments.ts";
 import { parseSenses } from "./vision.ts";
 import { pieceTouches, sceneWalls, type WallSet } from "./walls.ts";
+import { actorOfToken } from "../players.ts";
 
 /**
  * Opportunity Attack notices (docs/design/design-v1-opportunity-attacks.md 4):
@@ -620,10 +621,6 @@ export function turnReach(input: ScanInput, legs: readonly ReachLeg[]): { id: nu
 
 const FIVE: { reaches: number[]; known: boolean } = { reaches: [5], known: false };
 
-function actorOf(view: Pick<RoomState, "characters">, token: Token): Actor | undefined {
-  return "inline" in token.actor ? token.actor.inline : view.characters[token.actor.ref]?.actor;
-}
-
 /** Alive, and no condition that includes Incapacitated: dying and stable creatures are Unconscious. */
 function standsReady(actor: Actor): boolean {
   return actor.life === "alive" && !(actor.effects ?? []).some((e) => INCAPACITATING_KEYS.has(e.key));
@@ -752,7 +749,7 @@ function candidates(view: ReachView, mover: Token): { token: Token; actor: Actor
   const out: { token: Token; actor: Actor }[] = [];
   for (const token of Object.values(view.tokens)) {
     if (token.sceneId !== mover.sceneId || token.kind === "object" || linked.has(token.id) || !opposed(mover.disposition, token.disposition)) continue;
-    const actor = actorOf(view, token);
+    const actor = actorOfToken(view, token);
     if (actor && standsReady(actor)) out.push({ token, actor });
   }
   return out;
@@ -788,7 +785,7 @@ export function reachInput(view: ReachView, moverId: string, path: TokenPath | n
   if (!mover || !path) return null;
   const scene = view.scenes[mover.sceneId];
   if (!scene) return null;
-  const moverActor = actorOf(view, mover);
+  const moverActor = actorOfToken(view, mover);
   const reactors: Reactor[] = [];
   for (const { token, actor } of candidates(view, mover)) {
     const block = blockOf(view, token, chunks);
@@ -850,7 +847,7 @@ function footprintOf(token: Token): FootprintToken {
 export function rowStands(view: ReachView, leave: ReachLeave, _viewer: Viewer): boolean {
   const token = view.tokens[leave.id];
   if (!token) return false;
-  const actor = actorOf(view, token);
+  const actor = actorOfToken(view, token);
   if (!actor || !standsReady(actor)) return false;
   return leave.extra !== undefined || !reactionUsed(view, token);
 }

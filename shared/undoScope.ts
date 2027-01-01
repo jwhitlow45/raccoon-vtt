@@ -2,6 +2,7 @@ import type { Actor, RoomState } from "./model.ts";
 import type { ActorPatch, Op, TokenGroupPatch, TokenPatch } from "./protocol.ts";
 import type { UndoScope } from "./undoContract.ts";
 import { ownEntry } from "./records.ts";
+import { actorOfToken, playedCharacter } from "./players.ts";
 
 /** Field-sensitive entries are decided against the accepted operation's before-state below. */
 export const UNDO_SCOPE_BY_OP = {
@@ -229,9 +230,8 @@ export function undoScope(op: Op, before: RoomState): UndoScope {
       if (!onlyFields(op.patch, PLAY_TOKEN_FIELDS)) return "setup";
       if (op.patch.actor === undefined) return "play";
       const token = ownEntry(before.tokens, op.tokenId);
-      const character = token && "ref" in token.actor ? ownEntry(before.characters, token.actor.ref) : undefined;
-      const actor = token && "inline" in token.actor ? token.actor.inline : character?.actor;
-      return actorScope(op.patch.actor, actor, character !== undefined && onlyField(op.patch, "actor"));
+      const character = token && playedCharacter(before, token);
+      return actorScope(op.patch.actor, token && actorOfToken(before, token), character !== undefined && onlyField(op.patch, "actor"));
     }
     case "token.updateMany":
       return onlyFields(op.patch, PLAY_TOKEN_GROUP_FIELDS) ? "play" : "setup";

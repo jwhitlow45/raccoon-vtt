@@ -99,7 +99,7 @@ import type { SegmentIndex } from "./rules/segments.ts";
 import { chunksOnScene, deriveWalls, indexBuild, sceneWalls, type WallSet } from "./rules/walls.ts";
 import { ownEntry } from "./records.ts";
 import { copyEffectId } from "./copyIds.ts";
-import { anyPlayer, coveredToken, partyMarked, partysCharacter, partysToken, playersToken } from "./players.ts";
+import { anyPlayer, coveredToken, partyMarked, partysCharacter, partysToken, playedCharacter, playersToken } from "./players.ts";
 import { tableNumber } from "./numbering.ts";
 import { compareById, compareText } from "./order.ts";
 
@@ -289,14 +289,10 @@ function paused(state: Pick<RoomState, "meta">, viewer: Viewer): boolean {
   return viewer.role === "player" && state.meta.view?.blackout === true;
 }
 
-function characterOf(state: RoomState, token: Token): Character | undefined {
-  return "ref" in token.actor ? ownEntry(state.characters, token.actor.ref) : undefined;
-}
-
 /** A missing list of owners counts as empty here and in ownsCharacter, as in playerOwned below: a player's page asks too, of what is no longer theirs. */
 export function ownsToken(state: RoomState, viewer: Viewer, token: Token): boolean {
   if (token.ownerIds?.includes(viewer.memberId)) return true;
-  const character = characterOf(state, token);
+  const character = playedCharacter(state, token);
   return character !== undefined && ownsCharacter(viewer, character);
 }
 
@@ -334,7 +330,7 @@ export function ownsEntry(state: RoomState, viewer: Viewer, entry: Pick<InitEntr
  */
 export function playerOwned(state: RoomState, token: Token): boolean {
   if ((token.ownerIds?.length ?? 0) > 0) return true;
-  const character = characterOf(state, token);
+  const character = playedCharacter(state, token);
   return character !== undefined && (character.ownerIds?.length ?? 0) > 0;
 }
 
@@ -1676,7 +1672,7 @@ function dmCopy(state: RoomState, token: Token, marked: boolean): ProjectedToken
 
 /** The character a covered token plays (players.ts coveredToken), or undefined for any other token and in an older op's read (Ctx `storedCharacters`). */
 function coveredCharacter(ctx: Ctx, token: Token): Character | undefined {
-  return !ctx.storedCharacters && coveredToken(ctx.state, token) ? characterOf(ctx.state, token) : undefined;
+  return !ctx.storedCharacters && coveredToken(ctx.state, token) ? playedCharacter(ctx.state, token) : undefined;
 }
 
 /**
@@ -3977,7 +3973,7 @@ function partysOwn(state: RoomState, token: Token): boolean {
   if (partyMarked(state, token)) return true;
   if (!playersToken(state, token)) return false;
   if (token.kind === "pc" || token.companion !== undefined) return true;
-  const character = characterOf(state, token);
+  const character = playedCharacter(state, token);
   return character !== undefined && anyPlayer(state, character.ownerIds);
 }
 
@@ -4095,7 +4091,7 @@ function projectHistoryCtx(ctx: Ctx): EncounterSnapshot[] | null {
 
 /** Everyone who plays a token, by its own owners or its character's. A projected token a player does not own has no `ownerIds`. */
 function ownersOf(state: RoomState, token: Token): string[] {
-  return [...(token.ownerIds ?? []), ...(characterOf(state, token)?.ownerIds ?? [])];
+  return [...(token.ownerIds ?? []), ...(playedCharacter(state, token)?.ownerIds ?? [])];
 }
 
 /**
@@ -4822,7 +4818,7 @@ function holderInSight(ctx: Ctx, data: { tokenId?: string; characterId?: string 
     const theirs = data.characterId !== undefined && creaturePlayers(ctx.state, data).includes(ctx.viewer.memberId);
     if (!theirs && (!token || !tokenVisibleTo(ctx, token))) return null;
     if (token) holder.token = token;
-    const character = token && characterOf(ctx.state, token);
+    const character = token && playedCharacter(ctx.state, token);
     if (character) holder.character = character;
   }
   if (data.characterId !== undefined) {
@@ -5260,7 +5256,7 @@ type CheckLine = Extract<LogEvent, { type: "concentration" }>;
 function checkStands(state: RoomState, data: CheckLine, check: CheckMarks | undefined, dm: boolean): boolean {
   if (check?.undone) return false;
   const token = data.tokenId !== undefined ? ownEntry(state.tokens, data.tokenId) : undefined;
-  const character = (token && characterOf(state, token)) ?? (data.characterId !== undefined ? ownEntry(state.characters, data.characterId) : undefined);
+  const character = (token && playedCharacter(state, token)) ?? (data.characterId !== undefined ? ownEntry(state.characters, data.characterId) : undefined);
   const actor = token && "inline" in token.actor ? token.actor.inline : character?.actor;
   return actor?.effects.some((e) => e.key === "concentrating" && (dm || !e.hiddenFromPlayers) && (check?.on?.includes(e.id) ?? true)) === true;
 }

@@ -1,7 +1,7 @@
 import { goesBy, ownModel, sameImage, wearing } from "#shared/imageRef.ts";
 import { parseKey, type EntityKey } from "#shared/keys.ts";
 import type { Character, CharacterId, ImageRef, RoomState, Token, TokenId } from "#shared/model.ts";
-import { coveredToken, partysCharacter, takesFromPage } from "#shared/players.ts";
+import { coveredToken, partysCharacter, playedCharacter, takesFromPage } from "#shared/players.ts";
 import type { Op } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
 
@@ -42,7 +42,7 @@ export class PageCopies {
     const typed = this.#typedHalf(op, client, group);
     if (!op.fromPage && !typed) return op;
     const token = ownEntry(state.tokens, op.tokenId);
-    const character = token && "ref" in token.actor ? ownEntry(state.characters, token.actor.ref) : undefined;
+    const character = token && playedCharacter(state, token);
     if (!token || !character) return op;
     if (typed) {
       // Once the character is the DM's own, the token keeps the name typed on it, as it would had that change come first.

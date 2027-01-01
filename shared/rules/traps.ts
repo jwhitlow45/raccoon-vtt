@@ -1,6 +1,6 @@
 import { CHUNK_CELLS, FOG_SUBCELLS, MIN_HEIGHT_FT, type BuildChunk, type CellRect, type FreeWall, type RoomState, type Token, type Trap, type TrapDoorRef, type TrapHow, type TrapRig, type TrapZone, type Viewer } from "../model.ts";
 import { chunkKey, wallMidpoint } from "../keys.ts";
-import { partysToken, playersToken } from "../players.ts";
+import { actorOfToken, partysToken, playersToken } from "../players.ts";
 import { gridOfScene, seenByNonOwners } from "../project.ts";
 import type { Op } from "../protocol.ts";
 import { dragsEndClear, fileStandsSnapped, followsInSingleFileOnHexes, stopsByCoveredSquares, stopsFileApart, stopsLandNamed, stopsOnPublicGround, stopsOnTrap, stopsStandClear, stopsStandFullSize, stopsStepApartInReach } from "../migrate.ts";
@@ -332,11 +332,9 @@ export function doorExists(state: Pick<RoomState, "buildChunks">, sceneId: strin
 // ---------------------------------------------------------------------------
 // Who sets a trap off (5.2)
 
-/** A creature a trap can catch or hit: not an object and not dead, which every player's projection holds. */
+/** A creature a trap or an area can catch or hit: not an object and not dead, which every player's projection holds. */
 export function trapCreature(state: Pick<RoomState, "characters">, token: Pick<Token, "kind" | "actor">): boolean {
-  if (token.kind === "object") return false;
-  const actor = "inline" in token.actor ? token.actor.inline : ownEntry(state.characters, token.actor.ref)?.actor;
-  return actor?.life !== "dead";
+  return token.kind !== "object" && actorOfToken(state, token)?.life !== "dead";
 }
 
 /**

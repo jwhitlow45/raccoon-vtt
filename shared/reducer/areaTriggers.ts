@@ -16,6 +16,7 @@ import { isHex, sceneGrid, type Grid } from "../rules/grid.ts";
 import { ownEntry } from "../records.ts";
 import { cutText } from "../storable.ts";
 import { compareById } from "../order.ts";
+import { trapCreature } from "../rules/traps.ts";
 
 /**
  * Reminders that an area hits a creature again (features section 9): the
@@ -61,13 +62,6 @@ function triggering(state: RoomState, sceneId: string, trigger: AreaTrigger): Ar
   return Object.values(state.templates)
     .filter((t) => t.sceneId === sceneId && (t.triggers?.includes(trigger) ?? false))
     .sort(compareById);
-}
-
-/** A creature an area can hit: not an object, and not dead. */
-function isCreature(state: RoomState, token: Token): boolean {
-  if (token.kind === "object") return false;
-  const actor = "inline" in token.actor ? token.actor.inline : ownEntry(state.characters, token.actor.ref)?.actor;
-  return actor?.life !== "dead";
 }
 
 function contextOf(state: RoomState, sceneId: string): AreaContext | null {
@@ -261,7 +255,7 @@ function activeCreature(state: RoomState): Token | undefined {
   const encounter = state.encounter;
   const entry = encounter?.entries.find((e) => e.id === encounter.activeEntryId);
   const token = entry?.tokenId !== undefined ? ownEntry(state.tokens, entry.tokenId) : undefined;
-  return token && isCreature(state, token) ? token : undefined;
+  return token && trapCreature(state, token) ? token : undefined;
 }
 
 function remindAtTurn(tx: Tx, trigger: "turnStart" | "turnEnd"): void {
@@ -701,7 +695,7 @@ function remindEntries(tx: Tx, before: RoomState, moved: Moved, legOf: () => Roo
       (template.attachedTo !== undefined && moved.tokens.has(template.attachedTo)) ||
       (template.casterId !== undefined && moved.tokens.has(template.casterId));
     const candidates = Object.values(after.tokens)
-      .filter((t) => t.sceneId === template.sceneId && (areaMoved || moved.tokens.has(t.id)) && isCreature(after, t))
+      .filter((t) => t.sceneId === template.sceneId && (areaMoved || moved.tokens.has(t.id)) && trapCreature(after, t))
       .sort(compareById);
     if (candidates.length === 0) continue;
     const was = ownEntry(before.templates, template.id);

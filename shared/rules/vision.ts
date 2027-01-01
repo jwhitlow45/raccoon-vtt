@@ -16,7 +16,7 @@ import {
   type Token,
   type TokenLight,
 } from "../model.ts";
-import { partyMarked, playersToken } from "../players.ts";
+import { actorOfToken, partyMarked, playersToken } from "../players.ts";
 import type { PartySight, SightProbe } from "../ruleHooks.ts";
 import { footprintSize, footprintSubcells, isSqueezed, squeezedRect, storedCenter, tokenHeightFt } from "./footprint.ts";
 import type { Bounds } from "./geom.ts";
@@ -268,9 +268,8 @@ export function parseSenses(line: unknown): Senses {
 // Party members and sources
 
 function actorOf(state: Pick<RoomState, "characters">, token: Token): Actor | undefined {
-  const a = token.actor;
-  if (!a) return undefined;
-  return "inline" in a ? a.inline : ownEntry(state.characters, a.ref)?.actor;
+  // An op stored at version 40 or lower can leave a record with no actor, which the replay reads until the load drops it.
+  return token.actor ? actorOfToken(state, token) : undefined;
 }
 
 function playerOwned(state: Pick<RoomState, "characters">, token: Token): boolean {

@@ -1,6 +1,6 @@
 import { spanText } from "#shared/calendar.ts";
 import { chunkKey, doorChunk, keys, parseKey, readEntity } from "#shared/keys.ts";
-import type { Actor, Character, LogEvent, RoomState, Token, Viewer } from "#shared/model.ts";
+import type { Character, LogEvent, RoomState, Token, Viewer } from "#shared/model.ts";
 import { PLAYERS_SEE_WORDS, playersSeeOf } from "#shared/playersSee.ts";
 import { gridOfScene, gridOfToken, projectEntity, type ProjectedToken } from "#shared/project.ts";
 import { isResizeOp, type ActorTarget, type ClientOp, type OpOf, type RestoreEntry, type TokenPatch } from "#shared/protocol.ts";
@@ -13,6 +13,7 @@ import { sizeCategory } from "#shared/rules/footprint.ts";
 import { cellWord, SQUARES, type Grid } from "#shared/rules/grid.ts";
 import { cutText } from "#shared/storable.ts";
 import { FOLLOW_STEP } from "#shared/undoContract.ts";
+import { actorOfTarget } from "#shared/players.ts";
 
 /**
  * What an undo step did, as a short phrase for the toast that says what an
@@ -512,14 +513,6 @@ function manyTokens(verb: string, tokenIds: readonly string[], token: (id: strin
   return tokenIds.length === 1 && first !== undefined ? `${verb} ${token(first)}` : `${verb} ${tokenIds.length} tokens`;
 }
 
-/** The actor behind a target as the state held it, for the names of the effects a step removed. */
-function actorOf(state: RoomState, t: ActorTarget): Actor | undefined {
-  if ("characterId" in t) return state.characters[t.characterId]?.actor;
-  const token = state.tokens[t.tokenId];
-  if (!token) return undefined;
-  return "inline" in token.actor ? token.actor.inline : state.characters[token.actor.ref]?.actor;
-}
-
 /**
  * A group's conditions (docs/design/design-v1-dm-tools.md 3.5): "adding Frightened
  * to 4 creatures", "removing Poisoned from Thorn", or "changing effects on
@@ -537,7 +530,7 @@ function effectsTally(op: OpOf<"actor.effects">, before: RoomState | undefined):
   const removes = op.remove ?? [];
   const creatures = [...adds, ...removes].map((item) => ("tokenId" in item.target ? `t:${item.target.tokenId}` : `c:${item.target.characterId}`));
   const removed = removes.map((r) => {
-    const effect = before ? actorOf(before, r.target)?.effects.find((e) => e.id === r.effectId) : undefined;
+    const effect = before ? actorOfTarget(before, r.target)?.effects.find((e) => e.id === r.effectId) : undefined;
     return effect ? effectName(effect.key, effect.label) : "an effect";
   });
   return { verb: "effects", creatures: [...new Set(creatures)], added: [...new Set(adds.map((a) => effectName(a.effect.key, a.effect.label)))], removed: [...new Set(removed)] };

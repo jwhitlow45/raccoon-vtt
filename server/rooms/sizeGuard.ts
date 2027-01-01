@@ -22,6 +22,7 @@ import { ABSENT, keptPart, markAccepted, newAccepted, releaseAccepted, roomPart,
 import { keyBytes, MEMORY_CAP, wallLargestBytes } from "./memorySize.ts";
 import { compareText } from "#shared/order.ts";
 import { chunksOnScene } from "#shared/rules/walls.ts";
+import { playedCharacter } from "#shared/players.ts";
 
 /**
  * The byte limits of design 10.5 (8 MiB of serialized state, 3 MiB per
@@ -3173,7 +3174,7 @@ export function exactCopies(state: RoomState, memberId: string, view: SeatView =
   const creature = (token: Token, copy: unknown): ExactCopy => {
     const beyond = widthsOf(FAR_WIDTHS.token, token as unknown as Record<string, unknown>, widths);
     const shown = copy as CoveredCopy;
-    const character = "ref" in token.actor ? state.characters[token.actor.ref] : undefined;
+    const character = playedCharacter(state, token);
     if (shown.actor.inline === undefined || !character) return entity("token", token.id, walkless(token), walkless(copy), atFloor(token.sceneId), beyond);
     const first = covered.get(character.id);
     if (!first || token.id < first.tokenId) covered.set(character.id, { tokenId: token.id, copy: shown });

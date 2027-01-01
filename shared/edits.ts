@@ -1,8 +1,9 @@
 import { EDIT_PARTS, sentPart, type EditOpName, type EditPart } from "./editParts.ts";
-import type { Actor, JournalAccess, JournalBlock, JournalPage, RoomState, StatBlock, Token } from "./model.ts";
+import type { Actor, JournalAccess, JournalBlock, JournalPage, RoomState, StatBlock } from "./model.ts";
 import { hash128, stableStringify } from "./project.ts";
 import type { Op, OpOf } from "./protocol.ts";
 import { ownEntry } from "./records.ts";
+import { actorOfToken } from "./players.ts";
 
 /**
  * What a part of a stored thing holds (shared/editParts.ts), and its
@@ -41,7 +42,7 @@ export function editValue(room: EditRoom, target: EditTarget, part: EditPart): u
     case "token.update": {
       const token = ownEntry(room.tokens, target.tokenId);
       if (!token) return undefined;
-      return part === "notes" ? (token.notes ?? "") : actorNote(actorOf(room, token), part);
+      return part === "notes" ? (token.notes ?? "") : actorNote(actorOfToken(room, token), part);
     }
     case "character.update":
       return actorNote(ownEntry(room.characters, target.characterId)?.actor, part);
@@ -94,10 +95,6 @@ export function revealFits(room: Pick<EditRoom, "journal">, op: OpOf<"journal.re
 /** A page's blocks as an op sends them. Whether a secret is revealed is left out, since a save keeps it as it is: readersOf has it. */
 function blocksAsSent(blocks: readonly JournalBlock[]): unknown {
   return blocks.map((b) => ({ id: b.id, text: b.text, ...(b.secret ? { secret: true } : {}) }));
-}
-
-function actorOf(room: EditRoom, token: Token): Actor | undefined {
-  return "inline" in token.actor ? token.actor.inline : ownEntry(room.characters, token.actor.ref)?.actor;
 }
 
 function actorNote(actor: Actor | undefined, part: EditPart): string | undefined {

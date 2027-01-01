@@ -1,4 +1,4 @@
-import type { Actor, DiceResult, RoomState } from "../model.ts";
+import type { DiceResult, RoomState } from "../model.ts";
 import { dieRefusal, NO_SLOTS_HERE } from "../reducer/uses.ts";
 import type { ActorTarget, OpOf, RefusalCode } from "../protocol.ts";
 import { failingCondition } from "../rules/rollReminders.ts";
@@ -7,6 +7,7 @@ import { critRuleOf, rollCritical } from "./crit.ts";
 import { formulaRange, parseExtra, parseFormula, type Formula } from "./formula.ts";
 import { CANNOT_REROLL, rerolled, rerollFace, rollFormula, withDie, withLucky, type Changed, type Draw } from "./roll.ts";
 import { ownEntry } from "../records.ts";
+import { actorOfTarget } from "../players.ts";
 
 /**
  * The resolve (docs/design/design-v1-dice.md 4.2 step 4): a dice op the actor has
@@ -114,17 +115,10 @@ function d20Roll(bonus: number, extra: string | undefined): { ok: true; formula:
   return { ok: true, formula: [...formula, ...more.formula] };
 }
 
-function actorOf(state: RoomState, target: ActorTarget): Actor | undefined {
-  if ("characterId" in target) return ownEntry(state.characters, target.characterId)?.actor;
-  const token = ownEntry(state.tokens, target.tokenId);
-  if (!token) return undefined;
-  return "inline" in token.actor ? token.actor.inline : ownEntry(state.characters, token.actor.ref)?.actor;
-}
-
 /** A rolled save that a condition its players can see fails whatever the total (4.2), judged again on every roll. */
 function withFails(result: DiceResult, state: RoomState, target: ActorTarget, test: D20Test): DiceResult {
   const { fails: _old, ...rest } = result;
-  const fails = isSave(test) ? failingCondition(actorOf(state, target)?.effects ?? [], test) : undefined;
+  const fails = isSave(test) ? failingCondition(actorOfTarget(state, target)?.effects ?? [], test) : undefined;
   return fails ? { ...rest, fails } : rest;
 }
 

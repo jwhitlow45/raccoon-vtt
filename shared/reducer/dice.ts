@@ -3,7 +3,7 @@ import { playedCreature, startsSecret } from "../dice/secret.ts";
 import { dmCharacters, healRevivesDead, keptRollsMarked, usesStamped } from "../migrate.ts";
 import type { DiceRoll, LogEvent } from "../model.ts";
 import { ANSWERED_MEANWHILE, SETTLED_MEANWHILE } from "../permissions.ts";
-import { coveredToken, partysCharacter, playersToken } from "../players.ts";
+import { coveredToken, partysCharacter, playedCharacter, playersToken } from "../players.ts";
 import { characterOnLine, initiativeHidden, perPlayerScene, projectEntityForOp, seenMark, stableStringify, type ProjectedEncounter } from "../project.ts";
 import type { ActorTarget, OpOf } from "../protocol.ts";
 import { initiativeRowOf } from "../rules/initiative.ts";
@@ -211,7 +211,7 @@ function creatureAudience(tx: Tx, target: ActorTarget): Pick<Extract<LogEvent, {
   const { state } = tx;
   if (!startsSecret(state, tx.actor.role === "dm", [target], tx.env.opVersion)) return { to: "all" };
   const token = "tokenId" in target && playedCreature(state, target) ? tx.token(target.tokenId) : undefined;
-  const character = token && "ref" in token.actor ? ownEntry(state.characters, token.actor.ref) : undefined;
+  const character = token && playedCharacter(state, token);
   const players = (character?.ownerIds ?? []).filter((id) => ownEntry(state.members, id)?.kind === "player");
   return players.length > 0 ? { to: "dm", openTo: players } : { to: "dm" };
 }

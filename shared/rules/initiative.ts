@@ -1,7 +1,7 @@
 import type { Actor, Effect, Encounter, EntryId, InitEntry, OrderReveal, RoomSettings, RoomState, Viewer } from "../model.ts";
 import { dmCharacters, storedSrdId, todaysSrdId } from "../migrate.ts";
 import { shownName } from "../numbering.ts";
-import { coveredToken, partysCharacter } from "../players.ts";
+import { actorOfTarget, coveredToken, partysCharacter } from "../players.ts";
 import { INCAPACITATING_KEYS } from "./hp.ts";
 import type { ActorTarget } from "../protocol.ts";
 import { ownEntry } from "../records.ts";
@@ -46,13 +46,8 @@ export function compareTieKeys(a: TieKey, b: TieKey): number {
 
 /** The actor behind an entry, through its token or its character. */
 export function actorOfEntry(state: RoomState, entry: InitEntry): Actor | undefined {
-  if (entry.tokenId !== undefined) {
-    const token = ownEntry(state.tokens, entry.tokenId);
-    if (!token) return undefined;
-    return "ref" in token.actor ? ownEntry(state.characters, token.actor.ref)?.actor : token.actor.inline;
-  }
-  if (entry.characterId !== undefined) return ownEntry(state.characters, entry.characterId)?.actor;
-  return undefined;
+  if (entry.tokenId !== undefined) return actorOfTarget(state, { tokenId: entry.tokenId });
+  return entry.characterId === undefined ? undefined : actorOfTarget(state, { characterId: entry.characterId });
 }
 
 /**

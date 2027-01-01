@@ -35,7 +35,7 @@ import { resourcesAfter } from "../rules/classResources.ts";
 import { spentWithin } from "../rules/spellSlots.ts";
 import { applyPcStatsPatch, EMPTY_PC_STATS, pcNumbersFromBlock, pcStatsFits, pcStatsTooBig, WILD_SHAPE_ALONE, withPcActorNumbers, withUnshaped } from "../rules/pcStats.ts";
 import { gone, invalid, Refuse, type Env, type ResolvedActor, type Tx } from "./tx.ts";
-import { coveredToken, givesToPage, partysCharacter, takesFromPage } from "../players.ts";
+import { actorOfToken, coveredToken, givesToPage, partysCharacter, takesFromPage } from "../players.ts";
 import { ownEntry } from "../records.ts";
 import { compareById, sortedById } from "../order.ts";
 
@@ -774,7 +774,7 @@ function pointsOf(trace: WalkTrace): RoutePoint[] {
 
 /** The speeds the token's actor holds: its own, or its character's. */
 export function speedsOf(state: RoomState, token: Token): Actor["speeds"] | undefined {
-  return "inline" in token.actor ? token.actor.inline.speeds : ownEntry(state.characters, token.actor.ref)?.actor.speeds;
+  return actorOfToken(state, token)?.speeds;
 }
 
 /** A path's first stop, where its turn began, with the turn start's marks of who saw it, its list included (docs/design/design-v1-per-player-vision.md 6.5). */

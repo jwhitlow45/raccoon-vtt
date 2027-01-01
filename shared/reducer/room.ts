@@ -1,7 +1,7 @@
 import { givesMoreThanWords, hpSettingIdle } from "../dmCharacters.ts";
 import { keys, parseKey } from "../keys.ts";
 import { discoversMap, dmCharacters, hpSources, playerLimitsOps } from "../migrate.ts";
-import { coveredToken, partysCharacter } from "../players.ts";
+import { coveredToken, partysCharacter, playedCharacter } from "../players.ts";
 import { sourcePruned } from "../project.ts";
 import type { Encounter, GridShape, MemberId, PathStop, RoomSettings, RoomState, Scene, TurnStart } from "../model.ts";
 import type { Op, OpOf } from "../protocol.ts";
@@ -127,7 +127,7 @@ export function kindFollows(tx: Tx): void {
   const characters = new Set(touched.flatMap((key) => (key?.kind === "character" ? [key.id] : [])));
   const marked = Object.values(tx.state.tokens).filter((t) => t.kindFollows && "ref" in t.actor && (tokens.has(t.id) || characters.has(t.actor.ref)));
   for (const token of marked.sort(compareById)) {
-    const character = "ref" in token.actor ? ownEntry(tx.state.characters, token.actor.ref) : undefined;
+    const character = playedCharacter(tx.state, token);
     if (!character) continue;
     const kind = partysCharacter(tx.state, character) ? "pc" : "npc";
     if (token.kind !== kind) tx.write(keys.token(token.id), { ...token, kind });

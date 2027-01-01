@@ -1,5 +1,5 @@
 import { sameImage } from "./imageRef.ts";
-import type { Character, ImageRef, RoomState, Token } from "./model.ts";
+import type { Actor, Character, ImageRef, RoomState, Token } from "./model.ts";
 import type { ActorTarget, TokenInput } from "./protocol.ts";
 import { ownEntry } from "./records.ts";
 
@@ -25,7 +25,7 @@ export function anyPlayer(state: Pick<RoomState, "members">, ids: readonly strin
  */
 export function playersToken(state: Pick<RoomState, "members" | "characters">, token: Pick<Token, "ownerIds" | "actor">): boolean {
   if (anyPlayer(state, token.ownerIds)) return true;
-  const character = "ref" in token.actor ? ownEntry(state.characters, token.actor.ref) : undefined;
+  const character = playedCharacter(state, token);
   return character !== undefined && anyPlayer(state, character.ownerIds);
 }
 
@@ -70,6 +70,18 @@ export function partysCharacter(state: Pick<RoomState, "members">, character: Pa
 /** The character a token plays, or undefined for one with an actor of its own. */
 export function playedCharacter(state: Pick<RoomState, "characters">, token: Pick<Token, "actor">): Character | undefined {
   return "ref" in token.actor ? ownEntry(state.characters, token.actor.ref) : undefined;
+}
+
+/** The actor a token stands for: its own, or its character's, and undefined for a character the state does not hold. */
+export function actorOfToken(state: Pick<RoomState, "characters">, token: Pick<Token, "actor">): Actor | undefined {
+  return "inline" in token.actor ? token.actor.inline : ownEntry(state.characters, token.actor.ref)?.actor;
+}
+
+/** The actor an op's target names, a token's (actorOfToken) or a character's. */
+export function actorOfTarget(state: Pick<RoomState, "characters" | "tokens">, target: ActorTarget): Actor | undefined {
+  if ("characterId" in target) return ownEntry(state.characters, target.characterId)?.actor;
+  const token = ownEntry(state.tokens, target.tokenId);
+  return token && actorOfToken(state, token);
 }
 
 /**
