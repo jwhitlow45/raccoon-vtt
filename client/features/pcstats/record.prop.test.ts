@@ -13,7 +13,7 @@ import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { resourceHash } from "#shared/rules/resourceSync.ts";
 import { DM, P1, character, room } from "#shared/testutil.ts";
 import { UndoTable } from "#server/rooms/undoTesting.ts";
-import { mergeRolls, newRoll, openDraft, type PcDraft, type SheetRecord } from "./draft.ts";
+import { editedRoll, mergeRolls, newRoll, openDraft, type PcDraft, type SheetRecord } from "./draft.ts";
 import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, sheetSave, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
 
 /*
@@ -35,6 +35,8 @@ import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, sheetSave, s
  * - a roll both sides read in from D&D Beyond is on the sheet once, as this
  *   Save has it, though it changed there between the two reads, and the
  *   record links each of D&D Beyond's rolls and class resources to one,
+ * - what the DM picked for a pass, or typed on a roll that this sheet holds
+ *   just as its read gave it, stays where the player picked nothing,
  * - a Save over a block that is gone leaves the draft as it was typed, with
  *   the record that tells its values apart,
  * - every Save lands, after the class resources were looked over again
@@ -99,6 +101,8 @@ type Step =
   | ({ t: "resync" | "read" } & Read)
   /** The player clears the level, or the DM sets or clears it beside the block. */
   | { t: "clear" }
+  /** The DM edits a roll by hand, or the player picks what a pass takes in the sheet. */
+  | { t: "hand" | "pick"; key: "sword" | "bow"; value: number }
   | { t: "level"; value: number }
   | { t: "open" | "save" | "arrive" | "undo" };
 
@@ -113,8 +117,9 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 4, arbitrary: fc.record({ t: fc.constant("resync" as const), ...read }) },
   { weight: 2, arbitrary: fc.record({ t: fc.constant("open" as const) }) },
   { weight: 5, arbitrary: fc.record({ t: fc.constantFrom("save" as const, "arrive" as const) }) },
-  { weight: 1, arbitrary: fc.record({ t: fc.constantFrom("undo" as const, "clear" as const) }) },
+  { weight: 3, arbitrary: fc.record({ t: fc.constantFrom("undo" as const, "clear" as const) }) },
   { weight: 1, arbitrary: fc.record({ t: fc.constant("level" as const), value }) },
+  { weight: 3, arbitrary: fc.record({ t: fc.constantFrom("hand" as const, "hand" as const, "pick" as const), key: fc.constantFrom("sword" as const, "bow" as const), value: fc.nat(4) }) },
 );
 
 /* The oracle: a record as one flat list of entries. */
@@ -151,7 +156,7 @@ function sheetOf({ stats, level }: PcDraft, names: ReadonlyMap<string, ReadonlyS
   const out: Flat = new Map([["level", text(level)], ["spellAbility", text(stats.spellAbility)], ["critOn", text(stats.critOn)]]);
   for (const flag of ["jack", "alert", "evasion"] as const) out.set(flag, text(stats[flag] === true));
   for (const part of KEYED) for (const name of names.get(part)!) out.set(`${part}.${name}`, text(named(part, stats[part])[name]));
-  for (const roll of stats.rolls) out.set(`rolls.${hash12(roll.id)}`, `${rollHash(roll)} ${text(roll)}`);
+  for (const roll of stats.rolls) out.set(`rolls.${hash12(roll.id)}`, rollHash(roll));
   return out;
 }
 
@@ -179,7 +184,7 @@ function expected(opened: PcDraft, draft: PcDraft, brought: Brought & { mine: Dd
     const old = (resource ? oResources : (BESIDE as readonly string[]).includes(name) ? oBeside : o).get(name);
     const [here, there] = [m.get(name), t.get(name)];
     let [sets, took] = [sheet.get(name) !== sheetWas.get(name), false];
-    if (name.startsWith("rolls.")) took = sets && here !== undefined && sheet.get(name)?.split(" ")[0] === (JSON.parse(here) as { h: string }).h;
+    if (name.startsWith("rolls.")) took = sets && here !== undefined && sheet.get(name) === (JSON.parse(here) as { h: string }).h;
     else if (resource) {
       const held = [...brought.resources].find(([id]) => `res.${hash12(id)}` === name);
       [sets, took] = [held !== undefined, held !== undefined && here !== undefined && held[1] === (JSON.parse(here) as { h: string }).h];
@@ -220,7 +225,16 @@ const hashed = (ids: ReadonlyMap<string, string>) => new Map([...ids].map(([from
 /** A record whose rolls go by other ids, each a hash as the record has it. */
 const move = (record: DdbSyncPatch, to: ReadonlyMap<string, string>): DdbSyncPatch => ({ ...record, rolls: Object.fromEntries(Object.entries(record.rolls).map(([id, e]) => [to.get(id) ?? id, e])) });
 
-const weapon = (id: string, name: string, n: number): PcRoll => ({ ...newRoll("weapon", id), name, dice: [{ formula: `1d6+${n}`, mod: true, type: "slashing" }] });
+const weapon = (id: string, name: string, n: number): PcRoll => ({ ...newRoll("weapon", id), name, save: { ability: "dex" }, dice: [{ formula: `1d6+${n}`, mod: true, type: "slashing" }] });
+const passOf = (roll: PcRoll | undefined) => roll?.save?.onPass;
+const PASSES = [undefined, "half", "none"] as const;
+/** The `n`th thing a person does to a roll by hand, as the editor does it: what a pass takes, a name of its own, a rider. */
+function byHand(roll: PcRoll, n: number): PcRoll {
+  const { onPass: _onPass, ...save } = roll.save!;
+  const picked = PASSES[n];
+  const next = n < 3 ? { ...roll, save: picked ? { ...save, onPass: picked } : save } : n === 3 ? { ...roll, name: `${roll.name} of old` } : { ...roll, dice: [...roll.dice, { formula: "1d4", type: "fire" as const, optional: true as const }].slice(0, 2) };
+  return editedRoll(roll, next);
+}
 
 function live(steps: readonly Step[], start: { block: boolean; synced: boolean }, reached: Record<string, number>): void {
   let ids = 0;
@@ -345,12 +359,27 @@ function live(steps: readonly Step[], start: { block: boolean; synced: boolean }
         if (same) pairs.set(r.id, same);
       }
     }
-    const draft = { ...flow.draft, stats: { ...flow.draft.stats, rolls: flow.draft.stats.rolls.map((r) => ({ ...r, id: pairs.get(r.id) ?? r.id })) } };
-    for (const [own, id] of pairs) {
-      const [mine, now] = [draft.stats.rolls.find((r) => r.id === id), after.stats!.rolls.filter((r) => r.id === own || r.id === id)];
-      assert.deepEqual(now, [mine], "one roll, as this Save has it");
-      reached[text(there.get(id)) === text(mine) ? "readAlike" : "readApart"]!++;
+    /** The rolls both sides read in that someone there typed on, which this sheet holds as its read gave them. */
+    const typedThere = new Set<string>();
+    for (const r of flow.draft.stats.rolls) {
+      const at = pairs.get(r.id) ?? r.id;
+      const [was, room] = [opens.get(r.id), there.get(at)];
+      if (!room) continue;
+      const rest = was !== undefined && rollHash(was) === rollHash(r);
+      if (pairs.has(r.id)) {
+        reached[rollHash(room) === rollHash(r) ? "readAlike" : "readApart"]!++;
+        if (rollHash(r) === brought.mine.rolls[hash12(r.id)]!.h && rollHash(room) !== before.ddbSync!.rolls[hash12(at)]!.h) typedThere.add(at);
+      }
+      const now = after.stats!.rolls.filter((x) => x.id === r.id || x.id === at);
+      assert.equal(now.length, 1, "one roll");
+      assert.equal(rollHash(now[0]!), rollHash(rest || typedThere.has(at) ? room : r), "as the one who changed it has it, and as this Save has it where both did");
+      const picks = passOf(r) !== passOf(was);
+      if (!picks && passOf(room) !== passOf(r)) reached[pairs.has(r.id) ? "passKept" : "passKeptById"]!++;
+      assert.equal(passOf(now[0]), passOf(picks ? r : room), "what a pass takes is the DM's pick where the player made none");
     }
+    reached.typedThere! += typedThere.size;
+    const asThere = (d: PcDraft): PcDraft => ({ ...d, stats: { ...d.stats, rolls: d.stats.rolls.map((r) => ({ ...r, id: pairs.get(r.id) ?? r.id })).filter((r) => !typedThere.has(r.id)) } });
+    const draft = asThere(flow.draft);
     const keys = [...Object.values(stored.rolls), ...Object.values(stored.res ?? {})].map((e) => e.k);
     assert.equal(new Set(keys).size, keys.length, "each of D&D Beyond's rolls and class resources is one's here");
     // A roll added on both sides is stored under the first one's id, which the record then goes by.
@@ -369,7 +398,7 @@ function live(steps: readonly Step[], start: { block: boolean; synced: boolean }
       return;
     }
     const block = brought.made.block && move(brought.made.block, hashed(pairs));
-    const want = expected(opened.draft, draft, { ...brought, mine, made: { ...brought.made, ...(block ? { block } : {}) } }, before.ddbSync, reached);
+    const want = expected(asThere(opened.draft), draft, { ...brought, mine, made: { ...brought.made, ...(block ? { block } : {}) } }, before.ddbSync, reached);
     if ("whole" in want) {
       const { at: _old, ...whole } = { at: "", ...want.whole };
       assert.deepEqual(stored, whole);
@@ -381,7 +410,11 @@ function live(steps: readonly Step[], start: { block: boolean; synced: boolean }
     else if (s.t === "resync") resync(s);
     else if (s.t === "undo") table.undo(DM, "setup");
     else if (s.t === "arrive") arrive();
-    else if (s.t === "level") play(DM, update({ level: [null, 5, 6][s.value]! }));
+    else if (s.t === "hand") {
+      const { stats } = bree();
+      const rolls = stats?.rolls.map((r) => (r.name.startsWith(ROLLS[s.key]) ? byHand(r, s.value) : r));
+      if (rolls && text(rolls) !== text(stats!.rolls)) play(DM, update({ stats: { rolls } }));
+    } else if (s.t === "level") play(DM, update({ level: [null, 5, 6][s.value]! }));
     else if (s.t === "typed") {
       const n = VALUES[s.key][s.value % VALUES[s.key].length] as number;
       const resources = bree().resources ?? [];
@@ -395,6 +428,7 @@ function live(steps: readonly Step[], start: { block: boolean; synced: boolean }
       sheet = { opened, flow: openFlow(opened.draft), recordWas: text(opened.ddbSync) };
     } else if (!sheet || sheet.flow.saving) return;
     else if (s.t === "save") tell({ t: "save" });
+    else if (s.t === "pick") tell({ t: "edit", update: (d) => ({ ...d, stats: { ...d.stats, rolls: d.stats.rolls.map((r) => (r.name.startsWith(ROLLS[s.key]) ? byHand(r, s.value % 3) : r)) } }) });
     else if (s.t === "clear") tell({ t: "edit", update: (d) => ({ ...d, level: undefined }) });
     else if (s.t === "read") review(fill(s), s.ticks, false);
     else if (s.t === "edit") tell({ t: "edit", update: (d) => typed(d, s.key, VALUES[s.key][s.value % VALUES[s.key].length], newId) });
@@ -448,10 +482,10 @@ function typed(d: PcDraft, k: Key, v: unknown, newId: () => string): PcDraft {
 
 describe("the D&D Beyond record over opened, edited and re-synced sheets", () => {
   test("each entry is the one whose value the sheet holds, whoever changed it and whatever crossed on the way", () => {
-    const reached = { merged: 0, asItIs: 0, restored: 0, linkedHere: 0, linkedThere: 0, linkedBoth: 0, linkedSame: 0, bothSet: 0, bothLeft: 0, tookTheSame: 0, cameBack: 0, joined: 0, again: 0, resources: 0, cleared: 0, readAlike: 0, readApart: 0, twoLinks: 0, twoResources: 0 };
+    const reached = { merged: 0, asItIs: 0, restored: 0, linkedHere: 0, linkedThere: 0, linkedBoth: 0, linkedSame: 0, bothSet: 0, bothLeft: 0, tookTheSame: 0, cameBack: 0, joined: 0, again: 0, resources: 0, cleared: 0, readAlike: 0, readApart: 0, twoLinks: 0, twoResources: 0, typedThere: 0, passKept: 0, passKeptById: 0 };
     holds(
       fc.property(fc.array(step, { minLength: 4, maxLength: 30, size: "max" }), fc.record({ block: fc.boolean(), synced: fc.constantFrom(true, true, false) }), (steps, start) => live(steps, start, reached)),
-      1500,
+      2500,
     );
     for (const [path, count] of Object.entries(reached)) assert.ok(count > 0, `the run reached ${path}: ${JSON.stringify(reached)}`);
   });

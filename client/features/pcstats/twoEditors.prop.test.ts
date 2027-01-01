@@ -41,7 +41,10 @@ import { openingOn } from "./open.ts";
  * - what the editor changed is there as it had it, and so is what it added,
  *   under its own id or as an equal roll that was there already,
  * - a Dagger it read in that someone else's read put there meanwhile is that
- *   one, as this editor has it, and no Dagger is linked twice,
+ *   one, as this editor has it, or as someone typed it there where this one
+ *   holds it just as it was read, and no Dagger is linked twice,
+ * - what a pass takes is the last one's who picked it, whatever else of the
+ *   roll was changed,
  * - every other roll is as it was, under its id and in its place,
  * - the sync record names each roll read here by the id it is stored under,
  *   and still names every roll it named that is there,
@@ -60,7 +63,7 @@ type Message = { room: RoomState; answer?: { out: Out; taken: boolean } };
 type Device = { viewer: Viewer; room: RoomState; pending: Out[]; online: boolean; inbox: Message[]; outbox: Out[]; editor: Editor | null };
 
 type Step =
-  | { t: "edit"; who: number; at: number; how: "add" | "addEqual" | "read" | "change" | "remove" | "reorder" }
+  | { t: "edit"; who: number; at: number; how: "add" | "addEqual" | "read" | "pass" | "change" | "remove" | "reorder" }
   | { t: "save" | "close" | "arrive" | "hear" | "connection"; who: number }
   /** The Daggers' damage changes in D&D Beyond. */
   | { t: "sheet" }
@@ -68,7 +71,7 @@ type Step =
 
 const who = fc.nat(2);
 const step: fc.Arbitrary<Step> = fc.oneof(
-  { weight: 12, arbitrary: fc.record({ t: fc.constant("edit" as const), who, at: fc.nat(5), how: fc.constantFrom("add" as const, "addEqual" as const, "read" as const, "read" as const, "change" as const, "remove" as const, "reorder" as const) }) },
+  { weight: 12, arbitrary: fc.record({ t: fc.constant("edit" as const), who, at: fc.nat(5), how: fc.constantFrom("add" as const, "addEqual" as const, "read" as const, "read" as const, "pass" as const, "change" as const, "remove" as const, "reorder" as const) }) },
   { weight: 16, arbitrary: fc.record({ t: fc.constantFrom("save" as const, "arrive" as const, "arrive" as const, "hear" as const, "hear" as const), who }) },
   { weight: 2, arbitrary: fc.record({ t: fc.constant("close" as const), who }) },
   { weight: 1, arbitrary: fc.record({ t: fc.constant("connection" as const), who }) },
@@ -144,7 +147,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
         if (s.how === "add") rolls.push(roll(`n${++made}`, `Added ${made}`));
         else if (s.how === "addEqual") rolls.push(roll(`n${++made}`, "Whip"));
         else if (s.how === "read") {
-          const dagger = { ...roll(`n${++made}`, "Read"), attack: { prof: true, bonus } };
+          const dagger = { ...roll(`n${++made}`, "Read"), attack: { prof: true, bonus }, save: { ability: "dex" as const } };
           const linked = new Set([...Object.values(opened.ddbSync?.rolls ?? {}), ...Object.values(read)].map((e) => e.k));
           let n = 1;
           while (linked.has(daggerKey(n))) n++;
@@ -152,6 +155,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
           read[hash12(dagger.id)] = { k: daggerKey(n), h: rollHash(dagger) };
         }
         else if (rolls.length === 0) return draft;
+        else if (s.how === "pass") rolls[i] = { ...rolls[i]!, save: { ability: "dex", ...rolls[i]!.save, onPass: ++made % 2 ? "half" : "none" } };
         else if (s.how === "remove") rolls.splice(i, 1);
         else if (s.how === "reorder") rolls.push(...rolls.splice(i, 1));
         else rolls[i] = { ...rolls[i]!, name: `Changed ${++made}` };
@@ -218,9 +222,20 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
       const theirs = before.find((b) => !was.has(b.id) && !mine.has(b.id) && ddbSync?.rolls[hash12(b.id)]?.k === k);
       if (theirs) same.set(r.id, theirs.id);
     }
+    /** A roll this editor and the room both have, as the Save should leave it: what a pass takes apart from the rest. */
+    const over = (id: string, as = id): PcRoll => {
+      const [w, m, t] = [was.get(id), mine.get(id)!, there.get(as)!];
+      const asRead = id !== as && rollHash(m) === recordOf(e)!.rolls[hash12(id)]!.h && rollHash(t) !== ddbSync!.rolls[hash12(as)]!.h;
+      if (asRead) reached.typedThere!++;
+      const rest = asRead || (w && rollHash(w) === rollHash(m)) ? t : m;
+      const picked = m.save?.onPass !== w?.save?.onPass;
+      if (!picked && t.save?.onPass !== m.save?.onPass) reached.passKept!++;
+      const onPass = (picked || !t.save ? m : t).save?.onPass;
+      return JSON.parse(JSON.stringify({ ...rest, id: as, ...(rest.save ? { save: { ...rest.save, onPass } } : {}) })) as PcRoll;
+    };
     for (const [id, as] of same) {
-      assert.deepEqual([now.has(id), now.get(as)], [false, { ...mine.get(id)!, id: as }], "one Dagger, as this editor has it");
-      reached[held(there.get(as)!) === held(mine.get(id)!) ? "readAlike" : "readApart"]!++;
+      assert.deepEqual([now.has(id), now.get(as)], [false, over(id, as)], "one Dagger");
+      reached[rollHash(there.get(as)!) === rollHash(mine.get(id)!) ? "readAlike" : "readApart"]!++;
     }
     const joinedAs = new Set(same.values());
     const changed = (id: string) => mine.has(id) && JSON.stringify(mine.get(id)) !== JSON.stringify(was.get(id));
@@ -238,7 +253,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
     for (const id of mine.keys()) {
       if (same.has(id)) continue;
       if (was.has(id) ? changed(id) : there.has(id)) {
-        assert.deepEqual(now.get(id), mine.get(id), "what was typed here is there");
+        assert.deepEqual(now.get(id), there.has(id) ? over(id) : mine.get(id), "what was typed here is there");
         if (!there.has(id)) reached.putBack!++;
       } else if (was.has(id) && !there.has(id)) {
         reached.staysGone!++;
@@ -314,7 +329,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
 
 describe("three editors on one stat block", () => {
   test("no roll goes that nobody took away, whatever order their Saves land in", () => {
-    const reached = { crossed: 0, removed: 0, keptAdded: 0, putBack: 0, staysGone: 0, againClosed: 0, waited: 0, unsent: 0, equalJoined: 0, equalLeft: 0, renamed: 0, recordsMerged: 0, restored: 0, readAlike: 0, readApart: 0, undone: 0, undoGaveBack: 0, undoRefused: 0 };
+    const reached = { crossed: 0, removed: 0, keptAdded: 0, putBack: 0, staysGone: 0, againClosed: 0, waited: 0, unsent: 0, equalJoined: 0, equalLeft: 0, renamed: 0, recordsMerged: 0, restored: 0, readAlike: 0, readApart: 0, typedThere: 0, passKept: 0, undone: 0, undoGaveBack: 0, undoRefused: 0 };
     holds(
       fc.property(fc.array(step, { minLength: 40, maxLength: 120, size: "max" }), fc.boolean(), (steps, had) => run(steps, had, reached)),
       400,

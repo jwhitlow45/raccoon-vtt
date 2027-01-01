@@ -4,7 +4,7 @@ import { FORMULA_ERRORS } from "#shared/dice/formula.ts";
 import { BLOCK_SAVES_TOO_FAST, LIMITS, serializedBytes } from "#shared/limits.ts";
 import type { PcRoll, PcStats } from "#shared/model.ts";
 import { pcStatsPatchSchema, type DdbSyncPatch } from "#shared/protocol.ts";
-import { hash12 } from "#shared/rules/pcSync.ts";
+import { hash12, rollHash } from "#shared/rules/pcSync.ts";
 import { applyPcStatsPatch, EMPTY_PC_STATS, pcDerived } from "#shared/rules/pcStats.ts";
 import { draftDirty, draftProblems, editedRoll, lateSaveText, mergeKeys, mergeRolls, mergeSaves, newRoll, openDraft, rollsOver, saveOutcome, savePatch, statsPatch, tidyPart, withAllBonus, withTotal, type PcDraft, type SheetRecord } from "./draft.ts";
 import { rollReading, rollTitle } from "./reading.ts";
@@ -223,6 +223,18 @@ describe("a Save's rolls over the ones there now", () => {
     assert.deepEqual(mergeRolls([sword, bow], [sharper, bow], [bow]), [bow, sharper]);
   });
 
+  test("what a pass takes goes by itself: each side's pick holds beside the other's change of the same roll", () => {
+    const ball = roll({ id: "b", name: "Fireball", kind: "spell", save: { ability: "dex" } });
+    const grown = { ...ball, dice: [{ formula: "10d6" }] };
+    const none = (r: PcRoll): PcRoll => ({ ...r, save: { ...r.save!, onPass: "none" } });
+    assert.deepEqual(mergeRolls([ball], [grown], [none(ball)]), [none(grown)], "picked there");
+    assert.deepEqual(mergeRolls([ball], [none(ball)], [grown]), [none(grown)], "picked here");
+    assert.deepEqual(mergeRolls([none(ball)], [none(grown)], [ball]), [grown], "taken back there");
+    assert.deepEqual(mergeRolls([none(ball)], [none(grown)], [{ ...ball, save: undefined }]), [none(grown)], "a roll with no save there says nothing of it");
+    const bow = roll({ id: "b", ddb: true });
+    assert.deepEqual(mergeRolls([bow], [{ ...bow, range: "ranged" }], [{ ...bow, name: "Moonbow", ddb: undefined }])[0]!.range, "ranged", "a range this read brought is a change");
+  });
+
   test("an answer that never came, its rolls there already: they are not added twice", () => {
     assert.deepEqual(named(mergeRolls([sword], [sword, bolt], [sword, bolt, dagger])), ["Longsword", "Fire Bolt", "Dagger"]);
   });
@@ -325,6 +337,48 @@ describe("a roll this Save and someone else's both read in from D&D Beyond, whic
     const { rolls, links } = saved({ draft: [thin], mine: named(link("p", sword)), live: [thick, whip], theirs: named(link("d", sword)) });
     assert.deepEqual(rolls, [{ ...thin, id: "d" }, whip]);
     assert.deepEqual(links, link("d", sword, "p"));
+  });
+
+  const fireball = (id: string, o: Partial<PcRoll> = {}) => roll({ id, name: "Fireball", kind: "spell", level: 3, attack: undefined, save: { ability: "dex" }, dice: [{ formula: "8d6", type: "fire" }], ddb: true, ...o });
+  const ball = key("fireball", "s");
+  /** This sheet read Fireball in and the room's was read in too, then each changed by hand. */
+  const twoReads = (here: Partial<PcRoll>, there: Partial<PcRoll>, grown: Partial<PcRoll> = {}) => {
+    const [mine, theirs] = [named(link("p", ball)), named(link("d", ball))].map((r, i) => ({ ...r, rolls: { [hash12(i ? "d" : "p")]: { k: ball, h: rollHash(fireball("x", i ? {} : grown)) } } })) as [DdbSyncPatch, DdbSyncPatch];
+    const { rolls, links } = saved({ draft: [fireball("p", { ...grown, ...here })], mine, live: [fireball("d", there)], theirs });
+    assert.equal(rolls.length, 1);
+    return { roll: rolls[0]!, h: links[hash12("d")]!.h, mine: mine.rolls[hash12("p")]!.h, theirs: theirs.rolls[hash12("d")]!.h };
+  };
+  const pass = (onPass: "half" | "none") => ({ save: { ability: "dex" as const, onPass }, ddb: undefined });
+
+  test("keeps what was picked there for a pass, where this sheet picked nothing and the roll still has a save", () => {
+    const grown = { dice: [{ formula: "10d6", type: "fire" as const }] };
+    assert.deepEqual(twoReads({}, pass("none")).roll, { ...fireball("d"), ...pass("none"), ddb: true });
+    assert.deepEqual(twoReads({}, pass("none"), grown).roll, { ...fireball("d", grown), ...pass("none"), ddb: true }, "beside this read's newer dice");
+    assert.deepEqual(twoReads(pass("half"), pass("none")).roll.save, pass("half").save, "picked on both sides, this Save's");
+    assert.deepEqual(twoReads(pass("half"), {}).roll.save, pass("half").save);
+    assert.equal(twoReads({ save: undefined, attack: { prof: true, bonus: 0 }, ddb: undefined }, pass("none")).roll.save, undefined, "with no save left there is no pass");
+  });
+
+  test("keeps what was typed there, its name, bonus, dice, riders and higher levels, where this sheet holds it just as it was read", () => {
+    const grown = { dice: [{ formula: "10d6", type: "fire" as const }] };
+    const typed: Partial<PcRoll>[] = [{ name: "Fireball of old" }, { save: { ability: "dex", bonus: 2 } }, { dice: [{ formula: "9d6", type: "fire" }] }, { dice: [{ formula: "8d6", type: "fire" }, { formula: "1d4", type: "cold", optional: true, name: "Rime" }] }, { dice: [{ formula: "8d6", type: "fire", upcast: "1d6" }] }, { level: 4 }];
+    for (const there of typed) {
+      for (const g of [{}, grown]) {
+        const both = twoReads({}, { ...there, ddb: undefined }, g);
+        assert.deepEqual([both.roll, both.h], [fireball("d", { ...there, ddb: undefined }), both.theirs], "and the link stays the one it was typed over");
+      }
+      const picked = twoReads(pass("half"), { ...there, ddb: undefined });
+      assert.deepEqual(picked.roll, fireball("d", { ...there, ddb: undefined, save: { ability: "dex", ...there.save, onPass: "half" } }), "with this sheet's pick for a pass");
+      const mine = twoReads({ name: "Firebolt", ddb: undefined }, { ...there, ddb: undefined });
+      assert.deepEqual([mine.roll.name, mine.h], ["Firebolt", mine.mine], "typed on both sides, this Save's");
+    }
+  });
+
+  test("a pick the sheet opened with is none of this Save's, also where the roll was brought back there and typed on", () => {
+    const [old, grown] = [fireball("o", pass("none")), fireball("o", { ...pass("none"), dice: [{ formula: "10d6", type: "fire" }] })];
+    const [was, mine] = [old, grown].map((r) => ({ ...named(), rolls: { [hash12("o")]: { k: ball, h: rollHash(r) } } })) as [DdbSyncPatch, DdbSyncPatch];
+    const typed = fireball("d", { name: "Fireball of old", ddb: undefined });
+    assert.deepEqual(saved({ opened: [old], was, draft: [grown], mine, live: [typed], theirs: named(link("d", ball)) }).rolls, [typed]);
   });
 
   test("so is a spell, and one of two Daggers, each by its own key", () => {

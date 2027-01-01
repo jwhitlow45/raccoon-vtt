@@ -1217,11 +1217,10 @@ function entriesOver(was: SyncEntries | undefined, mine: SyncEntries | undefined
   return out;
 }
 
-/** The rolls a Save adds, changes or takes away, told apart as its patch tells them (client pcstats draft.ts mergeRolls). */
+/** The rolls a Save adds, changes or takes away, told apart as its patch tells them (client pcstats draft.ts mergeRolls): a choice of what a pass takes changes nothing that an entry is about. */
 function rollsSet(opened: readonly PcRoll[], draft: readonly PcRoll[]): Map<string, string | null> {
-  const [was, now] = [opened, draft].map((rolls) => new Map(rolls.map((r) => [r.id, r]))) as [Map<string, PcRoll>, Map<string, PcRoll>];
-  const ids = [...was.keys(), ...now.keys()].filter((id) => !same(was.get(id), now.get(id)));
-  return new Map(ids.map((id) => [id, now.has(id) ? rollHash(now.get(id)!) : null]));
+  const [was, now] = [opened, draft].map((rolls) => new Map(rolls.map((r) => [r.id, rollHash(r)]))) as [Map<string, string>, Map<string, string>];
+  return new Map([...was.keys(), ...now.keys()].filter((id) => was.get(id) !== now.get(id)).map((id) => [id, now.get(id) ?? null]));
 }
 
 /**
