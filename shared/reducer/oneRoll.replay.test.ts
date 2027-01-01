@@ -290,6 +290,19 @@ describe("ops stored at change format 78 replay to the bytes they made (oneRoll)
     for (const until of [0, 1, 6, 12, 20, c.ops.length]) assert.deepEqual(byRoll(mixed(c, until)), new Set([...all].filter((at) => at >= until)), `${until} of them at 78`);
   });
 
+  test("a turn passed on to a row nobody had seen showed nothing at 78 and does at today's version, and a row hidden after its turn the other way round", () => {
+    // The ops whose turn line players read only at 78, and only at today's version, by kind.
+    const apart = (name: string) => {
+      const c = pinned.find((p) => p.name === name)!;
+      const seen = (until: number) => new Set(mixed(c, until).flatMap(({ at, line }) => (line.data?.type === "turn" && line.data.seen && !line.data.back ? [at] : [])));
+      const [then, now] = [seen(c.ops.length), seen(0)];
+      return { then: [...then].filter((at) => !now.has(at)).map((at) => c.ops[at]!.op.t), now: [...now].filter((at) => !then.has(at)).map((at) => c.ops[at]!.op.t) };
+    };
+    assert.deepEqual(apart("removals").then, []);
+    assert.ok(apart("removals").now.includes("encounter.remove") && apart("removals").now.includes("token.delete"));
+    assert.ok(apart("rows and presses").then.includes("encounter.next"));
+  });
+
   const lives = (c: Case, until: number) => mixed(c, until).flatMap(({ at, line }) => (line.data?.type === "life" && line.data.life !== "alive" ? [at] : []));
 
   test("the maxima of 0 that knocked creatures out at 78 do so at today's version no more, and a current HP of 0 does", () => {

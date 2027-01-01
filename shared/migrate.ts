@@ -1727,11 +1727,13 @@ export const opMigrations: MigrationStep[] = [
   },
   {
     // One roll lands once (ONE_ROLL_OP_VERSION, docs/design/design-v1-one-roll-once.md): `actor.hp` and `actor.outcome`
-    // may name the landings of a roll their sender was told of, and an outcome its roll, which an older schema refuses.
-    // No stored op changes shape, so the step is the identity. What a sender was told of is checked where ops arrive,
-    // never on replay. From this version an HP line keeps the roll it came from (keepsRoll), and a maximum of 0 is no
-    // wound (zeroMaxIsNoWound). The snapshot format stays: an older build copies a player's HP line field by field, so it
-    // gives none of them the new mark.
+    // may name the landings of a roll their sender was told of, an outcome its roll and the requests it closes, and five
+    // presses and the calendar what they were made on, all of which an older schema refuses. No stored op changes shape, so
+    // the step is the identity. What a sender was told of, and what a press was made on, are checked where ops arrive,
+    // never on replay. From this version an HP line keeps the roll it came from (keepsRoll), a maximum of 0 is no wound
+    // (zeroMaxIsNoWound), and a hidden row shows at its first turn, however that turn begins, and at no other
+    // (revealsAtFirstTurn). The snapshot format stays: an older build copies a player's HP line field by field, so it gives
+    // none of them the new mark.
     // Deploy: back up the database just before. Rollback needs the backup for any room with changes at this version after
     // its last snapshot, which an older build refuses.
     from: 78,
@@ -3117,5 +3119,10 @@ export function keepsRoll(opVersion: number | undefined): boolean {
 
 /** Whether a creature whose maximum is set to 0 keeps its life, conditions and concentration, and damage then changes no life (rules/hp.ts HpRules). Ops stored before knocked it out or killed it, and replay so. */
 export function zeroMaxIsNoWound(opVersion: number | undefined): boolean {
+  return !(opVersion !== undefined && opVersion < ONE_ROLL_OP_VERSION);
+}
+
+/** Whether a hidden row shows as its first turn begins, however it begins, and at no later one (reducer/encounter.ts revealRow). Ops stored before showed it at every Next and never where a removal passed the turn on, and replay so. */
+export function revealsAtFirstTurn(opVersion: number | undefined): boolean {
   return !(opVersion !== undefined && opVersion < ONE_ROLL_OP_VERSION);
 }

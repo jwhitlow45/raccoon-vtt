@@ -30,7 +30,7 @@ import {
   unbindFromEntry,
   type StoredDuration,
 } from "../rules/durations.ts";
-import { attaches, clockTicks, combatUses, dmCharacters, hiddenRowsShareNoMount, keepsLairTick, logsByAudience, marksHadTurn, mountsOnPlayerScene, playerLimitsOps, revealsRowAnew, takesBackTurnOnly, timedEnds, walksEndWithTurn } from "../migrate.ts";
+import { attaches, clockTicks, combatUses, dmCharacters, hiddenRowsShareNoMount, keepsLairTick, logsByAudience, marksHadTurn, mountsOnPlayerScene, playerLimitsOps, revealsAtFirstTurn, revealsRowAnew, takesBackTurnOnly, timedEnds, walksEndWithTurn } from "../migrate.ts";
 import { effectsFitAt } from "../rules/effects.ts";
 import { clockNow, fightSeconds } from "../calendar.ts";
 import { HISTORY_BYTES, LIMITS, serializedBytes } from "../limits.ts";
@@ -83,6 +83,27 @@ function withTurn(tx: Tx, encounter: Encounter, activeEntryId: string | null): E
     next.turnStart = start;
   }
   return next;
+}
+
+/**
+ * Shows a hidden row as its turn begins, and its creature with it, while
+ * "Show hidden creatures on their turn" is on: the rows with it shown, and
+ * what Previous puts back of the creature. Before withTurn, so the turn's
+ * spot and line are marked as players then see them, and a row that had a
+ * turn already is told by its mark. From op version 79
+ * (revealsAtFirstTurn) a row that had one stays as the DM hid it since, and
+ * a turn that a removal passes on shows its row as Next does.
+ */
+function revealRow(tx: Tx, entries: InitEntry[], entryId: string): { entries: InitEntry[]; revealed: EncounterSnapshot["revealed"] } {
+  const row = entries.find((e) => e.id === entryId)!;
+  if (!tx.state.meta.settings.revealHiddenOnTurn || !row.hidden || (row.hadTurn && revealsAtFirstTurn(tx.env.opVersion))) return { entries, revealed: [] };
+  // Older ops changed the row in place, the state's own when it kept its Reaction, and replay so (revealsRowAnew).
+  if (!revealsRowAnew(tx.env.opVersion)) row.hidden = false;
+  const shown = revealsRowAnew(tx.env.opVersion) ? entries.map((e) => (e === row ? { ...e, hidden: false } : e)) : entries;
+  const token = row.tokenId !== undefined ? ownEntry(tx.state.tokens, row.tokenId) : undefined;
+  if (!token) return { entries: shown, revealed: [] };
+  tx.write(keys.token(token.id), { ...token, visibility: "all", fogExemptAuto: true });
+  return { entries: shown, revealed: [{ tokenId: token.id, visibility: token.visibility, fogExemptAuto: token.fogExemptAuto }] };
 }
 
 /**
@@ -355,7 +376,8 @@ export function encounterAdd(tx: Tx, op: OpOf<"encounter.add">): void {
  * exemption their tokens got on reveal. When the active row goes, the turn
  * passes to the row after it without ticking anything. That turn starts as
  * any other does, with its own turn line: the line is where the turn's
- * clock starts and where the areas' once-per-turn window opens.
+ * clock starts and where the areas' once-per-turn window opens. A hidden
+ * row whose first turn that is shows, and the removal's undo hides it again.
  */
 export function removeEntries(tx: Tx, entryIds: string[]): void {
   const encounter = encounterOf(tx);
@@ -374,7 +396,9 @@ export function removeEntries(tx: Tx, entryIds: string[]): void {
       }
     }
   }
-  const kept = { ...encounter, entries: sorted.filter((e) => !removing.has(e.id)) };
+  const left = { ...encounter, entries: sorted.filter((e) => !removing.has(e.id)) };
+  const shows = activeEntryId !== null && activeEntryId !== encounter.activeEntryId && revealsAtFirstTurn(tx.env.opVersion);
+  const kept = shows ? { ...left, entries: revealRow(tx, left.entries, activeEntryId!).entries } : left;
   // A turn passed on by the removal starts where its creature stands now, with the mounts it rides (docs/design/design-v1-attach.md 7.1).
   const passed = activeEntryId === encounter.activeEntryId ? kept : withTurn(tx, kept, activeEntryId);
   writeEncounter(tx, passed !== kept && attaches(tx.env.opVersion) ? withMounts(tx, passed, false) : passed);
@@ -536,8 +560,8 @@ function ownsActiveRow(state: RoomState, viewer: Viewer): boolean {
 /**
  * Advances the turn (design 9.4): ticks durations across the boundaries the
  * step crosses, resets the per-turn resources of the row that starts, reveals
- * a hidden combatant on its first turn, and records what it changed so `prev`
- * can put it all back.
+ * a hidden combatant on its first turn (revealRow), and records what it
+ * changed so `prev` can put it all back.
  */
 export function encounterNext(tx: Tx, op: OpOf<"encounter.next">): void {
   if (pressChangesNothing(tx.state, tx.actor, op, tx.env)) return;
@@ -552,25 +576,14 @@ export function encounterNext(tx: Tx, op: OpOf<"encounter.next">): void {
   // A row that marks time this round keeps its spent Reaction: it came back on its rider's turn (docs/design/design-v1-attach.md 7.1).
   const keepsReaction = (e: InitEntry) => mounted && e.markRound === round;
   let entries = encounter.entries.map((e) => (e.id === step.landing && !keepsReaction(e) ? { ...e, reactionUsed: false } : e));
-  const reveals = settings.revealHiddenOnTurn && entries.find((e) => e.id === step.landing)!.hidden;
-  if (reveals && revealsRowAnew(tx.env.opVersion)) entries = entries.map((e) => (e.id === step.landing ? { ...e, hidden: false } : e));
-  const landing = entries.find((e) => e.id === step.landing)!;
-
   // The reveal comes before the durations tick: expiry lines are stamped
   // seen or not from the state when they are written, and a creature this
   // turn reveals has its expiries marked as its turn line is, seen where
   // players see it stand.
-  if (reveals) {
-    // Older ops changed the row in place, the state's own when it kept its Reaction, and replay so (revealsRowAnew).
-    if (!revealsRowAnew(tx.env.opVersion)) landing.hidden = false;
-    if (landing.tokenId !== undefined) {
-      const token = ownEntry(tx.state.tokens, landing.tokenId);
-      if (token) {
-        snapshot.revealed.push({ tokenId: token.id, visibility: token.visibility, fogExemptAuto: token.fogExemptAuto });
-        tx.write(keys.token(token.id), { ...token, visibility: "all", fogExemptAuto: true });
-      }
-    }
-  }
+  const shown = revealRow(tx, entries, step.landing);
+  entries = shown.entries;
+  snapshot.revealed.push(...shown.revealed);
+  const landing = entries.find((e) => e.id === step.landing)!;
 
   clearCompanionReactions(tx, landing, snapshot);
 
