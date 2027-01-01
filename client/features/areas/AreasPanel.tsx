@@ -18,7 +18,7 @@ import { caughtTokens, inAreaEntries, inAreaText } from "./coverage.ts";
 import { namesAcross } from "./through.ts";
 import { areaTitle } from "./labels.ts";
 import { triggerSummary } from "./placement.ts";
-import { canEdit, deleteTemplate, openDamage, useAreaScope, useAreaTool } from "./store.ts";
+import { canEdit, deleteAsks, deleteTemplate, openDamage, useAreaScope, useAreaTool } from "./store.ts";
 import { useAreaAsk } from "../dice/cast/AreaAsk.tsx";
 import { useLabels } from "../../state/labels.ts";
 
@@ -133,7 +133,7 @@ export default function AreasPanel(props: PanelProps) {
               }
               away={
                 editable ? (
-                  <Remove alone asks="undo" onRemove={() => deleteTemplate(env, t.id)}>
+                  <Remove alone about={t.id} {...deleteAsks(you.role)} onRemove={() => deleteTemplate(env, t.id)}>
                     {`Delete ${areaTitle(t)}`}
                   </Remove>
                 ) : undefined

@@ -300,6 +300,15 @@ export function updateTemplate(env: AreaEnv, id: string, patch: TemplatePatch): 
   env.actions.dispatch({ t: "template.update", templateId: id, patch });
 }
 
+/**
+ * What an area's Delete takes after `about`: a DM's asks nothing, since
+ * their Undo brings the area back. A player's Undo holds only their drawings
+ * and token moves (shared/protocol.ts onPlayerUndoStack), so theirs asks.
+ */
+export function deleteAsks(role: "dm" | "player"): { asks: "undo"; about: undefined } | { asks?: undefined } {
+  return role === "dm" ? { asks: "undo", about: undefined } : {};
+}
+
 export function deleteTemplate(env: AreaEnv, id: string): void {
   env.actions.dispatch({ t: "template.delete", templateId: id });
   if (env.area.store.getState().selectedId === id) select(env.area, null);

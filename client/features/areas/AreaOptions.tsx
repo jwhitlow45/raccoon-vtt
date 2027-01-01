@@ -56,6 +56,7 @@ import {
   cancelDraft,
   castsYours,
   currentTemplate,
+  deleteAsks,
   deleteTemplate,
   liveContext,
   openDamage,
@@ -753,7 +754,7 @@ function SelectedOptions(props: { env: AreaEnv; st: AreaToolState; template: Are
           priority: 3,
           compact: true,
           control: (
-            <OptRemove asks="undo" alone ends onRemove={() => deleteTemplate(env, template.id)}>
+            <OptRemove about={template.id} {...deleteAsks(env.role)} alone ends onRemove={() => deleteTemplate(env, template.id)}>
               Delete
             </OptRemove>
           ),
