@@ -11,7 +11,7 @@ import { ConsoleWatch, openSideTab, OpSocket, Shots, SocketWatch, sideTabName, s
 
 /**
  * The focus ring on an accent fill or an accent edge, and the chosen
- * option's edge (fresh-eyes batch 4, design announce.md FE-54), in both
+ * option's edge (fresh-eyes batch 4, FE-54), in both
  * schemes from computed styles: a primary button rings in the text color
  * (fc-1), a chosen option has a 2 px accent edge, a ring in the text color
  * and the same size as its neighbors (fc-2), and on the board the chosen

@@ -2424,7 +2424,7 @@ async function closeDiceSheet(page: Page): Promise<void> {
  * open as `screen`-host, whose proficiency borders and rows must hold. The
  * button keeps its box to the pixel as its menu opens, by ContextMenu and
  * again by Shift+F10, and each Escape closes the menu alone, focus back on
- * the button. Docs/design-v1-roll-mode-menu.md 6.
+ * the button. docs/design/design-v1-roll-mode-menu.md 6.
  *
  * The box is read before the measures: their hide-and-compare can let a
  * scroller at its far end fall back while marks are off, which is the
@@ -5837,7 +5837,7 @@ const FL7_BLOCK = {
   vulnerabilities: "", resistances: "", immunities: "", gear: "", senses: "", passivePerception: 10, languages: "Common", cr: "1", xp: 200,
   traits: [], actions: [], bonusActions: [], reactions: [], legendaryActions: [],
 };
-/** Panel.tsx GROUP_ROW and Roller.tsx LAST_LINE_PX, in CSS px before the interface size. */
+/** KIND_SIZES.line (client/lib/kindLooks.ts) and Roller.tsx LAST_LINE_PX, in CSS px before the interface size. */
 const FL7_GROUP_ROW = 48;
 const FL7_LAST_LINE = 44;
 
