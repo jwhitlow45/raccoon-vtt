@@ -37,7 +37,9 @@ import { FightParts, HpPart, PanelFold } from "./PanelFold.tsx";
 import { headerActions, playersPlace, type CardPartId } from "./panelOrder.ts";
 import { howStarted } from "../placing/start.ts";
 import { startPlacing } from "./placement.ts";
-import { placeMine } from "./placeMine.ts";
+import { sizeFootprint } from "./factory.ts";
+import { ownSpotRefusal } from "./ownSpot.ts";
+import { notPlacedWords, placeMine } from "./placeMine.ts";
 import { onSceneFloors, placementScene } from "./playerCharacters.ts";
 import { QuickBand, useBandWaits } from "./QuickBand.tsx";
 import { QuickNumbers } from "./QuickNumbers.tsx";
@@ -51,7 +53,6 @@ import { useFold } from "./useFold.ts";
 import { characterUsesWords } from "./usesWords.ts";
 import type { PanelClose } from "../panels.ts";
 
-export { myToken } from "./placeMine.ts";
 
 export const SIZE_OPTIONS: { value: CreatureSize; label: string }[] = [
   { value: "tiny", label: "Tiny" },
@@ -390,7 +391,8 @@ function PlaceToken(props: { character: Character; close: PanelClose }) {
 /**
  * "Place my token" for a player's own character, in the header's actions
  * row, when the room lets players place them (panelOrder.ts playersPlace).
- * Once the character is on the map, the row says so in its place.
+ * Once the character is on the map, the row says so in its place, and where
+ * no press could place a creature of its size, why.
  */
 function PlaceMine(props: { character: Character; close(): void }) {
   const { character } = props;
@@ -404,6 +406,8 @@ function PlaceMine(props: { character: Character; close(): void }) {
   const scene = view ? placementScene(view, shownId, you?.role === "dm") : undefined;
   if (!view || !you || !scene || view.meta.settings.playersCreateCharacters !== true) return null;
   if (onSceneFloors(view, character.id, scene.id)) return <Help style={{ overflowWrap: "anywhere" }}>{character.name} is on the map.</Help>;
+  const refusal = ownSpotRefusal(view, scene, sizeFootprint(character.size));
+  if (refusal) return <Help style={{ overflowWrap: "anywhere" }}>{notPlacedWords(refusal, character.name)}</Help>;
   return (
     <Act
       onClick={() => {

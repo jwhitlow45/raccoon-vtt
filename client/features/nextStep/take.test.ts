@@ -25,6 +25,7 @@ function page(state: RoomState, refuses = false) {
         room: { getState: () => s } as never,
         actions: {
           newId: () => `id${pending.length}`,
+          showFloor: (id) => void did.push(["floor", id]),
           dispatch: (op: ClientOp) => {
             did.push(op);
             return refuses ? null : pending.push({ op });

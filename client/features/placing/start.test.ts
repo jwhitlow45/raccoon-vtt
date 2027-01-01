@@ -1,13 +1,14 @@
 import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { character, room, scene } from "#shared/testutil.ts";
+import type { ClientOp } from "#shared/protocol.ts";
+import { character, P1, room, scene } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { stageKeysSlot } from "../../state/shortcuts.ts";
 import { world } from "../movement/testing.ts";
 
 const { clearMiddle, howStarted } = await import("./start.ts");
-const { myToken } = await import("../tokens/CharacterCard.tsx");
+const { placeMine } = await import("../tokens/placeMine.ts");
 
 test("a click no pointer made is keyless, as Enter's and a screen reader's are, and a mouse's or a finger's is not", () => {
   assert.equal(howStarted({ detail: 0 }).keyless, true);
@@ -35,8 +36,11 @@ test("a player's token goes down in the clear middle, not under the sheet its bu
   state.meta.settings.playersCreateCharacters = true;
   const thorn = character("thorn", { ownerIds: ["p1"] });
   state.characters.thorn = thorn;
-  const placed = myToken(scope, { notify: () => assert.fail("no room") }, { view: state, scene: s1, character: thorn, memberId: "p1", id: "t1" });
-  assert.deepEqual(placed && { x: placed.x, y: placed.y }, { x: 4, y: 6 });
+  const sent: ClientOp[] = [];
+  const actions = { newId: () => "t1", dispatch: (op: ClientOp) => sent.push(op), showFloor: () => assert.fail("the same floor") } as never;
+  assert.equal(placeMine(scope, actions, { select: () => {}, notify: () => assert.fail("no room") }, { view: state, you: P1, shownId: "s1", character: thorn }), true);
+  const [create] = sent as [Extract<ClientOp, { t: "token.create" }>];
+  assert.deepEqual([create.token.x, create.token.y], [4, 6]);
 });
 
 test("a player's token with no room on that side of the walls sends nothing and says so", () => {
@@ -50,6 +54,8 @@ test("a player's token with no room on that side of the walls sends nothing and 
   const thorn = character("thorn", { name: "Thorn", ownerIds: ["p1"], size: "huge" });
   state.characters.thorn = thorn;
   const said: string[] = [];
-  assert.equal(myToken(scope, { notify: (text) => void said.push(text) }, { view: state, scene: s1, character: thorn, memberId: "p1", id: "t1" }), null);
+  const ui = { select: () => assert.fail("nothing to select"), notify: (text: string) => void said.push(text) } as never;
+  const actions = { newId: () => "t1", dispatch: () => assert.fail("nothing to send"), showFloor: () => {} } as never;
+  assert.equal(placeMine(scope, actions, ui, { view: state, you: P1, shownId: "s1", character: thorn }), false);
   assert.deepEqual(said, ["No room here for Thorn."]);
 });

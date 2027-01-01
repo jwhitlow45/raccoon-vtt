@@ -32,18 +32,20 @@ import { partyRestNotes } from "../clock/words.ts";
 import { partyBarCharacters } from "../party/party.ts";
 import { partyRestBackText } from "../resources/logic.ts";
 import { ownsCharacter } from "./access.ts";
-import { CharacterPage, myToken, SIZE_OPTIONS } from "./CharacterCard.tsx";
+import { CharacterPage, SIZE_OPTIONS } from "./CharacterCard.tsx";
 import { characterPageSlot, DISCARD, formFields, openForm, pageBackTo, patchForm, shownPage, staleList, useKeepDraft, useKeptDraft, useLeaveForm, usePendingNumbers, type LeaveFor } from "./characterPage.ts";
 import { CharacterBlocksPage } from "./CompanionBlocks.tsx";
 import { CompanionForm } from "./CompanionsSection.tsx";
 import { CREATURE_HEADING } from "./CreatureHeader.tsx";
 import { EffectIcon } from "./EffectIcon.tsx";
-import { newCharacter } from "./factory.ts";
+import { newCharacter, sizeFootprint } from "./factory.ts";
 import { howStarted } from "../placing/start.ts";
 import { startPlacing } from "./placement.ts";
 import { dmOwners, offersParty } from "./panelDraws.ts";
 import { newCharacterState, placementScene } from "./playerCharacters.ts";
 import { LeaveRow } from "./LeaveRow.tsx";
+import { ownSpotRefusal } from "./ownSpot.ts";
+import { notPlacedWords, placeMine } from "./placeMine.ts";
 import { NumberField, Select } from "./ui.tsx";
 
 /**
@@ -472,7 +474,7 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
   const scope = useRoomScope();
   const view = useRoomView((s) => s.view);
   const shownId = useRoomView((s) => s.sceneId);
-  const role = useRoomView((s) => s.you?.role);
+  const you = useRoomView((s) => s.you);
   const members = useRoomView((s) => s.view?.members);
   const players = Object.values(members ?? {}).filter((m): m is Member => !!m && m.kind === "player");
   const { initial, start } = useKeptDraft<NewCharacterDraft>(props.formId, () => ({
@@ -509,6 +511,14 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
   const leave = useLeaveForm(props.formId, typed, JSON.stringify(typed) !== start, (to) => props.onDone(null, to), props.opened, props.since);
   usePanelHeader({ title: "New character", parent: "Characters", id: "new-character", onBack: () => leave.press("back"), armed: leave.asking === "back" ? DISCARD : null, onStay: leave.stay, backTo: ["new-character"] });
 
+  const noPlace = useMemo(() => {
+    if (!props.owner || !view) return undefined;
+    const scene = placementScene(view, shownId, you?.role === "dm");
+    if (!scene) return "No map to place it on yet.";
+    const refusal = ownSpotRefusal(view, scene, sizeFootprint(size));
+    return refusal ? notPlacedWords(refusal, "this character") : undefined;
+  }, [props.owner, view, shownId, you?.role, size]);
+
   /** `place` is the click that asked to place the character too, or null for Create alone. */
   const create = (place: MouseEvent | null) => {
     if (!name.trim()) {
@@ -534,11 +544,9 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
     });
     if (actions.dispatch({ t: "character.create", character }) === null) return;
     if (place && props.owner) {
-      const scene = view ? placementScene(view, shownId, role === "dm") : undefined;
       // The view already holds the new character, as the op is applied at once on this device.
-      const latest = view && scene ? { ...view, characters: { ...view.characters, [id]: { ...character, rev: 0 } } } : null;
-      const token = latest && scene ? myToken(scope, ui, { view: latest, scene, character, memberId: props.owner, id: actions.newId() }) : null;
-      if (token && actions.dispatch({ t: "token.create", token }) !== null) ui.select(token.id, { opens: true });
+      const made = { ...character, rev: 0 };
+      if (view && you) placeMine(scope, actions, ui, { view: { ...view, characters: { ...view.characters, [id]: made } }, you, shownId, character: made });
       props.close();
     } else if (place) {
       startPlacing(scope, ui, { kind: "character", characterId: id, name: character.name }, howStarted(place));
@@ -591,13 +599,14 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
         </Section>
       )}
       <ErrorText>{error}</ErrorText>
+      {noPlace ? <Help>{noPlace}</Help> : null}
       <LeaveRow
         leave={leave}
         main={[
           <Main key="create" onClick={() => create(null)}>
             Create
           </Main>,
-          <Main key="place" onClick={create}>
+          <Main key="place" why={noPlace} onClick={create}>
             Create and place
           </Main>,
         ]}

@@ -12,7 +12,7 @@ import { findNone, stepOf, type StepButton } from "./nextStep.ts";
 type Page = {
   scope: RoomScope;
   room: Pick<RoomViewStore, "getState">;
-  actions: Pick<RoomActions, "newId" | "dispatch">;
+  actions: Pick<RoomActions, "newId" | "dispatch" | "showFloor">;
   ui: Pick<RoomUi, "openPanel" | "select" | "notify">;
 };
 
