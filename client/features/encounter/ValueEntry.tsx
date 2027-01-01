@@ -73,10 +73,11 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
       const rows = group.entryIds.map((id) => byId.get(id)!).filter(Boolean);
       const first = rows[0];
       if (!first) continue;
-      if (rows.length > 1 && !split.has(group.key)) {
+      // One left of a group keeps the group's box, with what was typed for both.
+      if (!split.has(group.key)) {
         const shared = rows.every((r) => r.value === first.value) ? valueText(first.value) : "";
         const token = first.tokenId !== undefined ? view.tokens[first.tokenId] : undefined;
-        const base = token?.name ?? entryName(view, first, labels);
+        const base = (rows.length > 1 ? token?.name : undefined) ?? entryName(view, first, labels);
         out.push({ key: group.key, entryIds: group.entryIds, text: texts[group.key] ?? shared, label: base, first, count: rows.length });
         continue;
       }

@@ -729,6 +729,21 @@ describe("the right to a form is taken away", () => {
     assert.deepEqual(r.told(), [], "nothing was typed for it");
   });
 
+  test("a value typed for two alike stays with the one left as the other leaves the fight, and is told of once both have", async () => {
+    const pair = { id: "e1", round: 1, turnId: "b", entries: [entry("a", { tokenId: "gob", groupKey: "goblin" }), entry("c", { tokenId: "gob2", groupKey: "goblin" }), entry("b", { tokenId: "orc", value: 5 })] } as never;
+    const out = (id: string) => r.elsewhere((state) => ({ ...state, encounter: { ...state.encounter!, entries: state.encounter!.entries.filter((e) => e.id !== id) } }));
+    for (const first of ["a", "c"]) {
+      r = await panelsPage(table({ tokens: { gob, gob2: { ...gob, id: "gob2" }, orc }, encounter: pair }), "tracker");
+      await r.tap("Type several values");
+      await r.type("Goblin Initiative", "17");
+      await out(first);
+      assert.deepEqual([r.held(["17"]), r.told()], [["17"], []], `${first} left`);
+      await out(first === "a" ? "c" : "a");
+      assert.match(r.told().join("|"), /^Not saved: the initiative you typed for Goblin[^|]*\. The creature is no longer in the fight\.$/);
+      await r.leave();
+    }
+  });
+
   test("the DM seat takes what a dialog holds too, and a chat message stays", async () => {
     const player: Viewer = { memberId: "dm1", role: "player" };
     for (const [hold, said] of [
