@@ -175,6 +175,19 @@ describe("the trap under a tap", () => {
     assert.equal(trapAt(SQUARES, row, chunks, { x: 9.5, y: 9.5 }, 0.3, scale)?.id, "a", "its squares still take a press off every badge");
   });
 
+  test("a press in the empty corner beside a badge and its eye is for the trap that shows there", () => {
+    const wire = { id: "w", sceneId: "s1", zone: { wire: { a: [6, 2], b: [6, 8] } }, found: true } satisfies Pick<Trap, "id" | "sceneId" | "zone" | "found">;
+    const plate = { id: "p", sceneId: "s1", zone: { cells: [{ x: 0, y: 0, w: 12, h: 12 }] }, found: false } satisfies Pick<Trap, "id" | "sceneId" | "zone" | "found">;
+    for (const scale of [20, 50]) {
+      const at = trapBadgeAt(SQUARES, wire, chunks, scale)!;
+      const r = BADGE_PX / 2 / scale;
+      const tap = (dx: number, dy: number) => trapAt(SQUARES, [wire, plate], chunks, { x: at.x + dx * r, y: at.y + dy * r }, 0, scale)?.id;
+      // Top left, and under the eye: both inside the box that holds the disc and the eye.
+      for (const [dx, dy] of [[-0.9, -1.2], [1.6, 0.6], [-0.9, 0.9]] as const) assert.equal(tap(dx, dy), "p", `${scale} px, ${dx}, ${dy}`);
+      for (const [dx, dy] of [[-0.9, 0], [0.7, 0.7], [1.6, -0.85]] as const) assert.equal(tap(dx, dy), "w", `${scale} px, ${dx}, ${dy}`);
+    }
+  });
+
   test("is read on flat cells, since the board shows Top-down while the Trap tool is out, whatever view was picked", () => {
     for (const turn of [0, 1, 2, 3] as const) {
       const stored = { pick: "isometric" as const, turns: [["s1", turn]] as [string, typeof turn][] };

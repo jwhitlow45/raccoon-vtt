@@ -13,7 +13,7 @@ import { CONDITIONS } from "#shared/srd/conditions.ts";
 import { LEVEL_BANDS, TRAP_PRESET_IDS, trapPreset, type LevelBand } from "#shared/srd/traps.ts";
 import type { AskFill } from "../rolls/logic.ts";
 import { DECOR_MIN_PX } from "../../lib/tokenView.ts";
-import { BADGE_PX, trapBadgeBox } from "./badge.ts";
+import { BADGE_PX, onTrapBadge } from "./badge.ts";
 import { findDoor, segmentDistance, type Point } from "../doors/doors.ts";
 import { cellWord, isHex, type Grid } from "#shared/rules/grid.ts";
 import { ownEntry } from "#shared/records.ts";
@@ -344,9 +344,7 @@ function nearestTrap<T extends Pick<Trap, "id">>(traps: readonly T[], distance: 
 /** How far a point on a trap's badge, or on the eye beside it, lies from the badge's middle, in cells. Infinity off them. */
 function badgeDistance(g: Grid, trap: Pick<Trap, "zone" | "sceneId"> & Partial<Pick<Trap, "found">>, chunks: Readonly<Record<string, BuildChunk>>, p: Point, scale: number): number {
   const at = trapBadgeAt(g, trap, chunks, scale);
-  if (!at) return Infinity;
-  const box = trapBadgeBox(at, scale, trap.found === true);
-  return p.x >= box.x0 && p.x <= box.x1 && p.y >= box.y0 && p.y <= box.y1 ? Math.hypot(p.x - at.x, p.y - at.y) : Infinity;
+  return at && onTrapBadge(at, scale, trap.found === true, p) ? Math.hypot(p.x - at.x, p.y - at.y) : Infinity;
 }
 
 function trapDistance(g: Grid, trap: Pick<Trap, "zone" | "sceneId">, chunks: Readonly<Record<string, BuildChunk>>, p: Point): number {

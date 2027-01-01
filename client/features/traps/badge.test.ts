@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { rng } from "#shared/testutil.ts";
-import { BADGE_PX, trapBadgeBox } from "./badge.ts";
+import { BADGE_PX, onTrapBadge, trapBadgeBox } from "./badge.ts";
 
 describe("a trap badge's box", () => {
-  test("holds the disc, its outline and the eye as TrapLayer.tsx draws them, at any zoom", () => {
+  test("holds the disc, its outline and the eye as TrapLayer.tsx draws them, at any zoom, and a press counts on those alone", () => {
     const random = rng(4401);
     for (let i = 0; i < 300; i++) {
       const scale = 4 + random() * 120;
@@ -21,6 +21,10 @@ describe("a trap badge's box", () => {
           const x = d.x + d.r * Math.cos(a);
           const y = d.y + d.r * Math.sin(a);
           assert.ok(x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1, `scale ${scale}: a drawn point lies outside the box`);
+          const near = (by: number) => onTrapBadge(at, scale, found, { x: d.x + d.r * by * Math.cos(a), y: d.y + d.r * by * Math.sin(a) });
+          assert.ok(near(0.999), `scale ${scale}: a drawn point takes no press`);
+          const apart = discs.every((o) => Math.hypot(d.x + d.r * 1.001 * Math.cos(a) - o.x, d.y + d.r * 1.001 * Math.sin(a) - o.y) > o.r);
+          assert.equal(near(1.001), !apart, `scale ${scale}: a press just off the discs`);
         }
       }
     }
