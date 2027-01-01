@@ -3675,6 +3675,110 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     }
   });
 
+  test("cut-1. a creature's name cut short keeps its number and nothing a player may not read: in the turn strip, whose name still opens the tracker, the folded turn card, the tracker's heading, the token window's title and a player's own row (FE-32)", async () => {
+    /** What a line draws of a name: the cut beside the whole label it keeps for a reader, else the label itself. */
+    const drawn = (line: Locator) =>
+      line.evaluate((el) => {
+        type El = { textContent: string | null; querySelector(s: string): El | null };
+        const box = el as unknown as El;
+        return (box.querySelector(":scope > [aria-hidden]") ?? box).textContent;
+      });
+    const strip = (page: Page) => page.locator("header[data-rvtt-topbar] [data-rvtt-strip-name]");
+    const block = monsterActor((await loadMonsters()).find((m) => m.srdId === "goblin-warrior")!);
+    const [first, second, captain, lent, away] = [uuidv7(), uuidv7(), uuidv7(), uuidv7(), uuidv7()] as const;
+    const create = (id: string, x: number, extra: Record<string, unknown>) =>
+      ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name: "Skeleton Warrior", size: "medium", x, y: 16, visibility: "all", disposition: "hostile", actor: { inline: block }, ...extra } } as never);
+    await ops.send({ t: "encounter.end" }).catch(() => {});
+    await create(first, 4, {});
+    await create(second, 6, {});
+    await create(captain, 8, { name: "Bandit Captain", nameHidden: true, publicName: "Skeleton Warrior" });
+    await create(lent, 10, { ownerIds: [run.anaId], disposition: "ally" });
+    await create(away, 4, { sceneId: run.otherSceneId, y: 4, name: "Ogre" });
+    const numbers = await waitFor("their numbers", () => {
+      const all = [second, captain, lent].map((id) => dmSocket.state?.tokens[id]?.number);
+      return all.every((n) => n !== undefined) ? all : null;
+    });
+    const [two, four, five] = numbers as [number, number, number];
+    const ids = { second: uuidv7(), captain: uuidv7(), away: uuidv7(), lent: uuidv7() };
+    const act = async (id: string) => {
+      await ops.send({ t: "encounter.next" });
+      await waitFor("the turn", () => (dmSocket.state?.encounter?.activeEntryId === id ? true : null));
+    };
+    const off: string[] = [];
+    try {
+      await ops.send({
+        t: "encounter.start",
+        entries: [{ id: ids.second, tokenId: second, value: 20 }, { id: ids.captain, tokenId: captain, value: 15 }, { id: ids.away, tokenId: away, value: 10 }, { id: ids.lent, tokenId: lent }],
+      });
+      await act(ids.second);
+      for (const view of [{ width: 390, height: 844, scale: 1 }, { width: 320, height: 568, scale: 1.3 }]) {
+        const at = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
+        await setUp(dm, dmCdp, view);
+        assert.match((await drawn(strip(dm)))!, new RegExp(`^Sk[a-z]*… ${two}$`), `the strip at ${at}`);
+        const folded = dm.locator('[data-alert="turn"][data-turn-folded] [data-kind="openLine"]');
+        assert.match((await drawn(folded.locator("span > span").first()))!, new RegExp(`^Skel[a-z]*( W[a-z]*)?… ${two}('s turn)?:$`), `the folded turn card at ${at}`);
+        assert.match(await folded.innerText(), /2 attacks$/, `the folded turn card's count at ${at}`);
+        off.push(...alignmentLines(await measureAlignment(dm.locator("header[data-rvtt-topbar] > *:not(:first-child)").filter({ has: dm.getByRole("button", { name: "Next turn" }) })), `the turn band at ${at}`));
+        off.push(...alignmentLines(await measureAlignment(dm.locator('[data-alert="turn"]').first()), `the folded turn card at ${at}`));
+        await shots.take(dm, `cut-1-map-${view.width}`);
+        // The name lies over the strip's target, which takes the tap all the same.
+        const name = (await strip(dm).boundingBox())!;
+        await dm.mouse.click(name.x + name.width / 2, name.y + name.height / 2);
+        const whose = dm.locator("[data-whose-turn]");
+        await whose.waitFor();
+        assert.match((await drawn(whose))!, new RegExp(` ?${two}('s turn)?$`), `the tracker's heading at ${at}`);
+        assert.match((await whose.textContent())!, new RegExp(`Skeleton Warrior ${two}'s turn$`), `a reader hears the whole heading at ${at}`);
+        await shots.take(dm, `cut-1-tracker-${view.width}`);
+      }
+
+      // The token window rests as a strip on a phone.
+      await setUp(dm, dmCdp, { width: 320, height: 568, scale: 1.3 });
+      await openPanelOn(dm, "Outliner");
+      await dm.getByLabel("Search the scene").fill(`Skeleton Warrior ${two}`);
+      await outlinerRow(dm.locator('dialog[aria-label="Outliner"]'), new RegExp(`Skeleton Warrior ${two}`)).click();
+      const title = dm.locator("strong > span").filter({ hasText: "Skeleton Warrior" }).first();
+      await title.waitFor();
+      assert.match((await drawn(title))!, new RegExp(`^Skel[a-z]*… ${two}$`), "the window's resting title");
+      assert.equal(await title.getAttribute("title"), `Skeleton Warrior ${two}`);
+      await shots.take(dm, "cut-1-window-320");
+
+      // A player's own row beside its Roll.
+      await setUp(ana, await ana.context().newCDPSession(ana), { width: 1440, height: 900, scale: 1 });
+      await openTracker(ana);
+      const own = ana.locator("li[data-entry-row]").filter({ has: ana.getByRole("button", { name: `Skeleton Warrior ${five} options`, exact: true }) }).locator("[data-row-name]");
+      assert.match((await drawn(own))!, new RegExp(`^Skel[a-z]*… ${five}$`), "Ana's own row");
+      await shots.take(ana, "cut-1-own-row");
+
+      // A disguise: the DM reads both names, the number last, and Ana the shown one alone.
+      await act(ids.captain);
+      await setUp(dm, dmCdp, { width: 1440, height: 900, scale: 1 });
+      assert.match((await drawn(strip(dm)))!, new RegExp(`^Band[a-z ]*… \\(as Skel[a-z]*… ${four}\\)$`), "the DM's strip for a disguise");
+      const button = dm.getByRole("button", { name: `Initiative, round 1. Bandit Captain (as Skeleton Warrior ${four})'s turn. Open the tracker.`, exact: true });
+      await button.hover();
+      await dm.getByRole("tooltip").filter({ hasText: `Bandit Captain (as Skeleton Warrior ${four})` }).waitFor();
+      await shots.take(dm, "cut-1-disguise-dm");
+      const anaCdp = await ana.context().newCDPSession(ana);
+      for (const view of [{ width: 1440, height: 900, scale: 1 }, { width: 320, height: 568, scale: 1.3 }]) {
+        await setUp(ana, anaCdp, view);
+        await ana.getByRole("button", { name: new RegExp(`Skeleton Warrior ${four}'s turn`) }).first().waitFor();
+        assert.match((await drawn(strip(ana)))!, new RegExp(`^Skel[a-zA-Z ]*…? ${four}$`), `Ana's strip at ${view.width}`);
+        assert.doesNotMatch((await ana.locator("body").textContent())!, /Bandit/, `Ana's page at ${view.width} names the disguised creature`);
+      }
+      assert.equal(anaSocket.everSaw("Bandit Captain"), false, "Ana's copy held the real name");
+
+      // A creature on another scene, whose long words the strip has no room for.
+      await act(ids.away);
+      await dm.getByRole("button", { name: "Initiative, round 1. Creature on another scene's turn. Open the tracker.", exact: true }).waitFor();
+      assert.equal(await drawn(strip(dm)), "Another scene");
+      await shots.take(dm, "cut-1-another-scene");
+    } finally {
+      await ops.send({ t: "encounter.end" }).catch(() => {});
+      for (const id of [first, second, captain, lent]) await ops.send({ t: "token.delete", tokenId: id });
+      await ops.send({ t: "token.delete", tokenId: away }).catch(() => {});
+    }
+    assert.deepEqual(off, []);
+  });
+
   test("14. no page logged an error", () => {
     assert.deepEqual(dmConsole.errors, [], "the DM's page logged errors");
     assert.deepEqual(anaConsole.errors, [], "Ana's page logged errors");

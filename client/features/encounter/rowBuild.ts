@@ -101,14 +101,3 @@ export function rowBuild(name: string, parts: RowParts, fontPx: number, widthOf:
   const room = nameRoom(parts);
   return nameLines(name, room - ROUNDING, widthOf) === 1 || nameFits(name, room - SPARE, fontPx, widthOf) ? "beside" : "over";
 }
-
-/** A name cut to a room, with as many letters as fit before its dots and no space there, so what follows it stands right after them. */
-export function cutName(name: string, room: number, widthOf: (text: string) => number): string {
-  if (widthOf(name) <= room) return name;
-  const letters = [...name];
-  for (let n = letters.length - 1; n > 0; n--) {
-    const cut = `${letters.slice(0, n).join("").trimEnd()}…`;
-    if (widthOf(cut) <= room) return cut;
-  }
-  return "…";
-}

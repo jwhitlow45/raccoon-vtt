@@ -1,0 +1,127 @@
+import "./testing/register.ts";
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { labelParts } from "#shared/numbering.ts";
+import { labelsFor, labelText, type Label } from "../lib/labels.ts";
+import { room, token } from "#shared/testutil.ts";
+
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { CutName, cutLabel } = await import("./CutName.tsx");
+type After = import("./CutName.tsx").After;
+
+/** Ten px a letter, so a room of 100 holds ten. */
+const tens = (text: string) => [...text].length * 10;
+const cut = (label: Label, letters: number, after: After = "") => cutLabel(label, after, letters * 10, tens);
+
+describe("a cut creature's name", () => {
+  test("stays whole where it fits, with what follows it", () => {
+    assert.equal(cut({ name: "Skeleton Warrior", number: 12 }, 19), "Skeleton Warrior 12");
+    assert.equal(cut({ name: "Skeleton Warrior", number: 12 }, 26, "'s turn"), "Skeleton Warrior 12's turn");
+  });
+
+  test("gives way before its number, with the dots right after a letter", () => {
+    assert.equal(cut({ name: "Skeleton Warrior", number: 12 }, 18), "Skeleton Warri… 12");
+    // Ten letters would end on the space.
+    assert.equal(cut({ name: "Skeleton Warrior", number: 12 }, 13), "Skeleton… 12");
+    for (const n of [1, 2, 3]) assert.equal(cut({ name: "Goblin Warrior", number: n }, 12), `Goblin Wa… ${n}`);
+    assert.equal(cut({ name: "Skeleton", number: 2 }, 15, "'s turn"), "Skele… 2's turn");
+  });
+
+  test("keeps a DM's preview in its brackets", () => {
+    assert.equal(cut({ name: "Goblin Boss", preview: 1 }, 14), "Goblin Bo… (1)");
+    assert.equal(cut({ name: "Goblin Boss", preview: 2 }, 14), "Goblin Bo… (2)");
+  });
+
+  test("keeps a number typed into the name, which tells two creatures apart as the table's does", () => {
+    assert.equal(cut({ name: "Goblin Warlock 3" }, 12), "Goblin Wa… 3");
+    assert.equal(cut({ name: "Goblin Warlock 4" }, 18, "'s turn"), "Goblin W… 4's turn");
+    // The table's own number is the one that counts, and a year is no number.
+    assert.equal(cut({ name: "Goblin Warlock 3", number: 1 }, 12), "Goblin Wa… 1");
+    assert.equal(cut({ name: "Edict of 12345" }, 9), "Edict of…");
+  });
+
+  test("cuts a disguise's real name first, then the shown name, which keeps the number", () => {
+    const champion: Label = { name: "Orcish Champion", as: "Goblin", number: 2 };
+    assert.equal(cut(champion, 24), "Orcish Ch… (as Goblin 2)");
+    assert.equal(cut({ name: "Orc", as: "Goblin Warrior", number: 2 }, 15), "Orc (as Gob… 2)");
+  });
+
+  test("with less room lets go of what follows it, then of the bracket, then of its letters, and keeps its number with the last", () => {
+    const goblin: Label = { name: "Goblin Warrior", number: 12 };
+    assert.equal(cut(goblin, 15, "'s turn"), "Gobl… 12's turn");
+    assert.equal(cut(goblin, 14, "'s turn"), "Goblin War… 12");
+    assert.equal(cut(goblin, 6, "'s turn"), "Go… 12");
+    assert.equal(cut(goblin, 5, "'s turn"), "G… 12");
+    // A bare 12 beside "Round 6" would read as part of it.
+    assert.equal(cut(goblin, 4, "'s turn"), "…");
+    assert.equal(cut({ name: "Orc", number: 2 }, 11, "'s turn"), "Orc 2");
+    const champion: Label = { name: "Orcish Champion", as: "Goblin", number: 2 };
+    assert.equal(cut(champion, 24, "'s turn"), "Orci… (as Gob… 2)'s turn");
+    assert.equal(cut(champion, 23, "'s turn"), "Orcish C… (as Goblin 2)");
+    assert.equal(cut(champion, 17), "Orci… (as Gob… 2)");
+    assert.equal(cut(champion, 16), "Orcish Champi… 2");
+    assert.equal(cut({ name: "Bartholomew" }, 1), "…");
+    assert.equal(cut({ name: "Bartholomew" }, 0), "");
+    const dragon: Label = { name: "Young Dragon", number: 3 };
+    assert.equal(cut(dragon, 18, ["'s turn:", ":"]), "Young D… 3's turn:");
+    assert.equal(cut(dragon, 12, ["'s turn:", ":"]), "Young Dr… 3:");
+  });
+
+  test("at every width is a cut of the label and nothing else, no wider than the room, with its number", () => {
+    const labels: Label[] = [
+      { name: "Skeleton Warrior", number: 12 },
+      { name: "Goblin Boss", preview: 3 },
+      { name: "Orcish Champion", as: "Goblin Warrior", number: 2 },
+      { name: "Orc", as: "Goblin", preview: 4 },
+      { name: "Goblin Warlock 3" },
+      { name: "Bartholomew of the Long Marsh" },
+      { name: "Ox" },
+    ];
+    for (const label of labels) {
+      for (const after of ["", "'s turn"]) {
+        const whole = `${labelText(label)}${after}`;
+        const number = /\(\d+\)|\d+/.exec(whole)?.[0] ?? "";
+        for (let letters = 1; letters <= whole.length + 2; letters++) {
+          const drawn = cut(label, letters, after);
+          const at = `"${drawn}" of "${whole}" in ${letters}`;
+          assert.ok(drawn.length <= letters, at);
+          const least = `${label.name[0]}…${number ? ` ${number}` : ""}`.length;
+          assert.ok(drawn.includes(number) || letters < least, `${at}: its number is gone`);
+          if (letters >= whole.length) assert.equal(drawn, whole, at);
+          // Every piece between the dots, and the number, stands in the label, in its order.
+          let from = 0;
+          for (const piece of drawn.split(/…| (?=\(?\d)/)) {
+            const found = whole.indexOf(piece.trim(), from);
+            assert.ok(found >= 0, `${at}: "${piece}" is not the label's`);
+            from = found + piece.trim().length;
+          }
+        }
+      }
+    }
+  });
+});
+
+describe("who reads what of a disguise", () => {
+  const orc = { ...token("orc", { name: "Orcish Champion", number: 2 }), nameHidden: true as const, publicName: "Goblin Warrior" };
+
+  test("a player's label, cut or whole, holds the shown name alone, and the DM's both", () => {
+    const shown = labelParts(null, orc, "public");
+    for (let letters = 1; letters <= 20; letters++) assert.doesNotMatch(cut(shown, letters, "'s turn"), /Orc|\(as/);
+    assert.equal(cut(shown, 12), "Goblin Wa… 2");
+    assert.match(cut(labelParts(null, orc, "own"), 30), /^Orcish… \(as Goblin Warrior 2\)$/);
+  });
+
+  test("a player's copy, where the creature is a Goblin Warrior, gives a label with no other name", () => {
+    const copy = room();
+    copy.tokens.orc = token("orc", { name: "Goblin Warrior", number: 2 });
+    assert.deepEqual(labelsFor(copy, "player").get("orc"), { name: "Goblin Warrior", number: 2 });
+  });
+});
+
+describe("the line that draws it", () => {
+  test("holds the whole label, in the size and weight it is measured in, with the caller's own marks", () => {
+    const html = renderToStaticMarkup(createElement(CutName, { label: { name: "Goblin Warrior", number: 1 }, after: "'s turn", fontPx: 14, weight: 700, "data-whose-turn": "", style: { color: "red" } } as never));
+    assert.match(html, /^<span data-whose-turn="" style="[^"]*white-space:nowrap[^"]*font-size:14px;font-weight:700;color:red"><span>Goblin Warrior 1&#x27;s turn<\/span><\/span>$/);
+  });
+});

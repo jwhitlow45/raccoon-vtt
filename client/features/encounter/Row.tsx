@@ -9,6 +9,7 @@ import { hpLess, shownLife } from "#shared/rules/hp.ts";
 import { rowCharacter } from "#shared/rules/initiative.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { AcBadge } from "../../components/AcBadge.tsx";
+import { CutName } from "../../components/CutName.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Act, ActionRow, ChooseOne, FillIn, Go, Line, Open, Remove, Together, TurnOn } from "../../components/kinds/index.ts";
 import { LOOKS } from "../../components/kinds/look.ts";
@@ -40,7 +41,7 @@ import { openStatBlock } from "../tokens/statBlockOpen.ts";
 import { usePanelHere } from "../panels.ts";
 import { RowRollTools } from "./AutoInitiative.tsx";
 import { useSend, useSendAll } from "./hooks.ts";
-import { entryActor, entryName, hpView, nestedCompanions, parseInitiative, rollReminder, rowAc, SECRET_ROW, secretUntilItsTurn, valueText, type HpView } from "./logic.ts";
+import { entryActor, entryLabel, entryName, hpView, nestedCompanions, parseInitiative, rollReminder, rowAc, SECRET_ROW, secretUntilItsTurn, valueText, type HpView } from "./logic.ts";
 import { Chips, DescribedHp, DescribedItems, linePart, OPTION_WORDS, OptionLine, Portrait, RollBadge, Spinner, StateWord, wordsPart } from "./parts.tsx";
 import { readiedEffect, rowTarget, type ReactionTarget } from "./ready.ts";
 import { ReadyControls } from "./ReadyControls.tsx";
@@ -49,6 +50,7 @@ import { CreatureUses, useUsesPresence } from "../combat/CombatUses.tsx";
 import { markChips } from "../combat/logic.ts";
 import { offersLair, useLairCounts } from "../combat/state.ts";
 import { useLabels } from "../../state/labels.ts";
+import type { Label } from "../../lib/labels.ts";
 import { useBoardFontEpoch } from "../../canvas/boardFont.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { endPx, HANDLE_OUT, HANDLE_PX, nameFits, nameRoom, ROW_BOX, ROW_GAP, rowBuild, rowName, VALUE_BOX_PX, type RowBuild, type RowParts } from "./rowBuild.ts";
@@ -163,7 +165,7 @@ export function EntryRow(props: {
   useBoardFontEpoch();
   // Beside the box only while the row has no value: a set row's Roll waits in its options as "Roll again", so a stray tap mid-fight never reorders it (W7B-P-6).
   const rollBeside = entry.value === null && rolls && rollFitsBeside(mine ? null : name, { ...parts, end: endPx(DOTS_PX, false) });
-  // A player knows their own creature by its first letters, and looks for its Roll. The DM's own rows may differ in their last word alone.
+  // A player knows their own creature by its first letters and its number, and looks for its Roll. The DM's own rows may differ in their last word alone.
   const oneLine = rollBeside && mine;
   const build = oneLine ? "beside" : rowBuild(name, parts, theme.font.input);
   const indent = optionsIndent(drag?.handle !== undefined && build === "beside");
@@ -201,8 +203,8 @@ export function EntryRow(props: {
         }}
         picture={<Portrait entry={entry} size={build === "over" ? SMALL_PICTURE_PX : PICTURE_PX} ring={active ? theme.color.accentSoft : undefined} dim={dead || muted} />}
         name={name}
+        cut={oneLine ? entryLabel({ tokens: token ? { [token.id]: token } : {}, characters: character ? { [character.id]: character } : {} }, entry, labels) : undefined}
         nameStyle={{
-          ...(oneLine ? ONE_LINE : null),
           fontSize: theme.font.input,
           fontWeight: active ? theme.weight.bold : theme.weight.strong,
           color: dead || muted ? theme.color.textMuted : active ? theme.color.accentSoft : theme.color.text,
@@ -323,9 +325,7 @@ const OVER_PAD = theme.space(0.75);
 const BUTTON_OVER: CSSProperties = { ...ROW_BUTTON, padding: `${OVER_PAD}px ${ROW_BOX.pad}px`, display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", alignItems: "center", gap: `${theme.space(0.5)}px ${ROW_GAP}px` };
 const WORDS: CSSProperties = { flex: 1, minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(0.5) };
 
-/** Beside its Roll, a player's own name stays on one line. */
-const ONE_LINE: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
-/** A creature's name in its row, never cut but in that one place: a long one goes on in the next line, and only a word longer than the line breaks in it. */
+/** A creature's name in its row, never cut but beside a player's own Roll, where it stays on one line: a long one goes on in the next line, and only a word longer than the line breaks in it. */
 const WHOLE_NAME: CSSProperties = { overflowWrap: "anywhere", hyphens: "manual", lineHeight: theme.leading.tight };
 
 /** A row's second line, the button's description. */
@@ -350,7 +350,9 @@ function CreatureLine(props: {
   box?: CSSProperties;
   picture: ReactNode;
   name: string;
-  nameStyle: CSSProperties;
+  /** The name in parts where it stays on one line, cut before its number. */
+  cut?: Label;
+  nameStyle: CSSProperties & { fontSize: number; fontWeight: number };
   numbers: ReactNode;
   facts: readonly ReactNode[];
   children: ReactNode;
@@ -359,7 +361,9 @@ function CreatureLine(props: {
   const over = build === "over";
   const numbersId = useId();
   const factsId = useId();
-  const name = (
+  const name = props.cut ? (
+    <CutName data-row-name="" label={props.cut} fontPx={props.nameStyle.fontSize} weight={props.nameStyle.fontWeight} style={{ lineHeight: theme.leading.tight, ...props.nameStyle }} />
+  ) : (
     <span data-row-name="" style={{ ...WHOLE_NAME, ...props.nameStyle }}>
       {rowName(props.name)}
     </span>

@@ -11,13 +11,17 @@ import { DM, room } from "#shared/testutil.ts";
  * then goes on to the line that stands for the card.
  */
 
+// Nothing here is laid out: no width ever changes, and words are measured by their length.
+Object.assign(globalThis, { ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
+Object.assign(Object.getPrototypeOf(page.createElement("canvas")) as object, { getContext: () => null });
+
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { TurnCard } = await import("./TurnCard.tsx");
 
-const model = { id: "t1", name: "Skeleton 1", blocks: [], left: [], checking: false, count: 0, attacks: 2, since: 0, loading: false, failed: false, usesLoad: { loading: false, failed: false }, rollsFailed: false };
+const model = { id: "t1", name: "Skeleton 1", label: { name: "Skeleton 1" }, blocks: [], left: [], checking: false, count: 0, attacks: 2, since: 0, loading: false, failed: false, usesLoad: { loading: false, failed: false }, rollsFailed: false };
 
 async function card(run: (at: { root: PageElement; draw(folded: boolean, foldable?: boolean, attacks?: number): Promise<void>; shows: boolean[]; button(name: string): PageElement }) => Promise<void>): Promise<void> {
   const store = createStore(() => ({ view: room(), roomId: "r1", connection: "open", you: DM, sceneId: "s1", local: { selectedIds: [], multi: false } }));

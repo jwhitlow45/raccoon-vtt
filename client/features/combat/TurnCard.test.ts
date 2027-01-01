@@ -19,7 +19,7 @@ const { diceChoicesSlot } = await import("../dice/useDicePanel.ts");
 const { RollModes } = await import("../dice/Roller.tsx");
 
 function folded(count: number, attacks = 0): string {
-  const model = { id: "t1", name: "Adult Red Dragon", blocks: [], left: [], checking: false, count, attacks, since: 0, loading: false, failed: false, usesLoad: { loading: false, failed: false }, rollsFailed: false };
+  const model = { id: "t1", name: "Adult Red Dragon", label: { name: "Adult Red Dragon" }, blocks: [], left: [], checking: false, count, attacks, since: 0, loading: false, failed: false, usesLoad: { loading: false, failed: false }, rollsFailed: false };
   return renderToStaticMarkup(createElement(TurnCard, { model, folded: true, foldable: true, onShow: () => {}, onDismiss: () => {} }));
 }
 
@@ -32,7 +32,7 @@ describe("a folded turn card", () => {
       const id = /aria-describedby="([^"]+)"/.exec(button)?.[1];
       assert.ok(id, "described");
       assert.match(markup, new RegExp(`<span id="${id}"[^>]*>${words}</span>`));
-      assert.match(markup, new RegExp(`Adult Red Dragon&#x27;s turn: <span id="${id}"`), "the words read as before");
+      assert.match(markup, new RegExp(`<span>Adult Red Dragon&#x27;s turn:</span></span> <span id="${id}"`), "the words read as before");
       assert.match(markup, /<\/span><svg[^>]*>.*<\/svg><\/button>/, "the arrow is the line's last thing");
     });
   }
@@ -53,7 +53,7 @@ describe("the open card's Next roll (docs/design/design-v1-roll-clarity.md A2)",
     const choices = scope.get(diceChoicesSlot);
     if (press) choices.setState({ [press]: true });
     choices.getInitialState = choices.getState;
-    const model = { id: "t1", name: "Skeleton 1", blocks: [], left: [], checking: false, count: 0, attacks, since: 0, loading: false, failed: false, usesLoad: { loading: false, failed: false }, rollsFailed: false };
+    const model = { id: "t1", name: "Skeleton 1", label: { name: "Skeleton 1" }, blocks: [], left: [], checking: false, count: 0, attacks, since: 0, loading: false, failed: false, usesLoad: { loading: false, failed: false }, rollsFailed: false };
     const store = createStore(() => ({ view: room(), roomId: "r1", connection: "open", you: DM, sceneId: "s1", local: { selectedIds: [], multi: false } }));
     return renderToStaticMarkup(
       createElement(RoomProvider, {

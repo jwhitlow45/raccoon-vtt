@@ -116,6 +116,8 @@ import { RestRow, type RestItem } from "./RestRow.tsx";
 import type { HpRest } from "../features/tokens/HpSection.tsx";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 import { labelsOf, useLabels } from "../state/labels.ts";
+import { CutName } from "../components/CutName.tsx";
+import { labelOf, type Label } from "../lib/labels.ts";
 
 const NO_CHARACTERS = {};
 
@@ -605,6 +607,7 @@ function TokenBarBody(props: { token: ViewToken; fullAccess: boolean; drags: boo
       <BarHeader
         // Two lines of the name at most: the frame's name holds all of it, and the token's plate shows it on the map.
         title={displayName(token, labels)}
+        label={labelOf(labels, token)}
         status={resting ? status.node : undefined}
         hidden={hiding ? HIDDEN_WORDS : null}
         sentence={resting ? status.status.sentence : null}
@@ -1463,7 +1466,8 @@ type RestSentence = { text: string; error: boolean; place: "title" | "note" };
  * Sticky while it docks or is expanded.
  *
  * While the strip rests (docs/design/design-v1-bar-compact.md 3.3) the name takes
- * one line and `status`, which the content passes, the line under it. A
+ * one line, where a cut keeps the creature's number (`label` is the name in
+ * parts), and `status`, which the content passes, the line under it. A
  * `sentence` placed "title" takes both lines in their place, and one
  * placed "note" stands on the strip's top edge, its words the field's
  * description already, so the note itself is hidden from screen readers.
@@ -1473,7 +1477,7 @@ type RestSentence = { text: string; error: boolean; place: "title" | "note" };
  * (3.5), and else what the quick row had no room for (`kept`,
  * barButtons.ts restHeadButtons).
  */
-function BarHeader(props: { title: string; status?: ReactNode; hidden?: string | null; sentence?: RestSentence | null; kept?: ReactNode; actions?: ReactNode; menu?: ReactElement | null; onClose(): void; closeLabel?: string }) {
+function BarHeader(props: { title: string; label?: Label; status?: ReactNode; hidden?: string | null; sentence?: RestSentence | null; kept?: ReactNode; actions?: ReactNode; menu?: ReactElement | null; onClose(): void; closeLabel?: string }) {
   const frame = useContext(FrameContext);
   const { place, rest, strip } = frame;
   const resting = rest?.resting === true;
@@ -1566,21 +1570,20 @@ function BarHeader(props: { title: string; status?: ReactNode; hidden?: string |
   const handle = frame.handle && frame.header.grip === "dots" ? { ...frame.handle, grip: { ...frame.handle.grip, dots: true } } : frame.handle;
   const sentence = resting ? (props.sentence ?? null) : null;
   const status = resting && props.status !== undefined ? props.status : null;
+  const name = { label: props.label ?? { name: props.title }, fontPx: theme.font.input, weight: theme.weight.bold };
   const title =
     sentence?.place === "title" ? (
       <span style={{ ...SENTENCE_LINES, fontSize: theme.font.small, fontWeight: theme.weight.regular, color: sentence.error ? theme.color.dangerText : theme.color.text }}>{sentence.text}</span>
     ) : status !== null ? (
       <>
-        <span ref={nameRef} style={RESTING_LINE}>
-          {props.title}
-        </span>
-        <span style={{ ...RESTING_LINE, color: theme.color.textMuted, fontSize: theme.font.small, fontWeight: theme.weight.regular }}>{status}</span>
+        <CutName ref={nameRef} {...name} />
+        <span style={{ ...UNDER_NAME, color: theme.color.textMuted, fontSize: theme.font.small, fontWeight: theme.weight.regular }}>{status}</span>
       </>
     ) : props.hidden && !resting ? (
       // The name keeps to one line over it, so hiding a creature moves nothing under the head.
       <>
-        <span style={RESTING_LINE}>{props.title}</span>
-        <span style={{ ...RESTING_LINE, color: theme.color.textMuted, fontSize: theme.font.small, fontWeight: theme.weight.regular }}>{props.hidden}</span>
+        <CutName {...name} />
+        <span style={{ ...UNDER_NAME, color: theme.color.textMuted, fontSize: theme.font.small, fontWeight: theme.weight.regular }}>{props.hidden}</span>
       </>
     ) : (
       props.title
@@ -1612,8 +1615,8 @@ const SIZE_BUTTON: CSSProperties = { flex: "none", position: "relative", display
 /** Under the name in the card's head while players don't see the creature. */
 const HIDDEN_WORDS = "Hidden from players";
 
-/** A line of the header's title where a second one stands under it, cut with an ellipsis. */
-const RESTING_LINE: CSSProperties = { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+/** The line under the name in the header's title, cut with an ellipsis. */
+const UNDER_NAME: CSSProperties = { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 
 /** A sentence over the title's two lines, or the note's: never more than two, on the status line's 18 px lines. */
 const SENTENCE_LINES: CSSProperties = { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", whiteSpace: "normal", lineHeight: "18px", overflowWrap: "anywhere" };

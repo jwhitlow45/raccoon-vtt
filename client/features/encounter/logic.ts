@@ -10,7 +10,7 @@ import { actsOnCharacterTurn } from "#shared/reducer/companions.ts";
 import { advantageHint, compareEntries, creatureKey, rowCharacter, rowGroup } from "#shared/rules/initiative.ts";
 import { displayName } from "../../lib/scene.ts";
 import { withheldFromEveryPlayer } from "../vision/union.ts";
-import type { Labels } from "../../lib/labels.ts";
+import { labelOf, labelText, type Label, type Labels } from "../../lib/labels.ts";
 
 /**
  * The initiative tracker's decisions, kept free of React and the DOM so they
@@ -218,17 +218,22 @@ export function entryActor(view: TrackerView, entry: Pick<InitEntry, "tokenId" |
 }
 
 export function entryName(view: TrackerView, entry: Pick<InitEntry, "tokenId" | "characterId" | "label">, labels: Labels): string {
+  return labelText(entryLabel(view, entry, labels));
+}
+
+/** A row's name in parts, for a line that may cut it and keep its number (components/CutName.tsx). */
+export function entryLabel(view: TrackerView, entry: Pick<InitEntry, "tokenId" | "characterId" | "label">, labels: Labels): Label {
   if (entry.tokenId !== undefined) {
     const token = view.tokens[entry.tokenId];
-    if (token) return displayName(token, labels);
+    if (token) return labelOf(labels, token);
     // A DM's view holds one scene's tokens, so a row can point at a creature on another one.
-    return entry.label ?? "Creature on another scene";
+    return { name: entry.label ?? "Creature on another scene" };
   }
   if (entry.characterId !== undefined) {
     const character = view.characters[entry.characterId];
-    if (character) return character.name;
+    if (character) return { name: character.name };
   }
-  return entry.label ?? "Unknown creature";
+  return { name: entry.label ?? "Unknown creature" };
 }
 
 /**

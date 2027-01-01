@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Focu
 import { viewMapsOf } from "#shared/keys.ts";
 import type { RoomState } from "#shared/model.ts";
 import { gridOfScene } from "#shared/project.ts";
+import { CutName } from "../../components/CutName.tsx";
 import { Empty } from "../../components/Empty.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { ChooseOne, TypeAlone } from "../../components/kinds/index.ts";
@@ -455,7 +456,7 @@ export function WindowedList(props: { items: ListItem[]; onPick(row: OutlineRow,
               style={{ ...LINE, ...slot(i * ROW_PX), gap: theme.space(3), color: theme.color.text, paddingLeft: theme.space(8) }}
             >
               <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5), textAlign: "left", lineHeight: theme.leading.tight }}>
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.input, fontWeight: theme.weight.strong }}>{item.row.name}</span>
+                <CutName label={item.row.label ?? { name: item.row.name }} fontPx={theme.font.input} weight={theme.weight.strong} title={`Show ${item.row.name} on the map`} />
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.small, color: theme.color.textMuted }}>{item.row.detail}</span>
               </span>
               {item.row.mark ? <Mark text={item.row.mark} /> : null}

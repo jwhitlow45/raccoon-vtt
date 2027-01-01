@@ -132,7 +132,7 @@ describe("the block as it draws", () => {
     const state = fight();
     const store = createStore(() => ({ view: state, confirmed: state, you: { memberId: you.memberId, role: you.role }, roomId: "r1", connection: "open", pending: [], local: { selectedIds: [], multi: false } }));
     const block = { participant: { target: { tokenId: "bree" }, holder: "t:bree", name: "Bree", record: null, landing: true }, uses: [], count: 0, attacks: 0, reach };
-    const model = { id: "turn|eb|1", name: "Bree", blocks: [block], left: reach.rows.map((r) => r.name), checking: reach.checking, count: 0, attacks: 0, since: 0, loading: false, failed: false, usesLoad: { loading: false, failed: false }, rollsFailed: false };
+    const model = { id: "turn|eb|1", name: "Bree", label: { name: "Bree" }, blocks: [block], left: reach.rows.map((r) => r.name), checking: reach.checking, count: 0, attacks: 0, since: 0, loading: false, failed: false, usesLoad: { loading: false, failed: false }, rollsFailed: false };
     return renderToStaticMarkup(
       createElement(RoomProvider, {
         store: store as never,

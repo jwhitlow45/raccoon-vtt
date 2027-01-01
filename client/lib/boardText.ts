@@ -320,11 +320,14 @@ function balanced(units: string[], lines: string[], width: number, px: number, m
  * what follows the name ("Kobold Sc… 4", "Goblin Wa… (3)", "Bartholo…").
  * A disguise's shown name is cut only once the name is down to its least
  * (`shortestName`), keeping MIN_AS_LETTERS letters and its number
- * ("Orc (as Gob… 2)"). Null when not even that fits.
+ * ("Orc (as Gob… 2)"). Null when not even that fits. `least` is how many
+ * letters of the name stay: a board's label with fewer leaves instead, and
+ * a line of a panel, which has no badge beside it, goes lower
+ * (components/CutName.tsx).
  */
-export function cutName(name: string, tag: NameTag | undefined, width: number, px: number, measure: Measure): string | null {
+export function cutName(name: string, tag: NameTag | undefined, width: number, px: number, measure: Measure, least: number = MIN_CUT_LETTERS): string | null {
   const suffix = tag === undefined ? "" : labelSuffix(tag);
-  const outer = longestCut([...name.trim()], MIN_CUT_LETTERS, (head) => `${head}${ELLIPSIS}${suffix}`, width, px, measure);
+  const outer = longestCut([...name.trim()], least, (head) => `${head}${ELLIPSIS}${suffix}`, width, px, measure);
   if (outer !== null || tag?.as === undefined) return outer;
   const count = countText(tag);
   const lead = `${shortestName(name, px, measure)} (as `;

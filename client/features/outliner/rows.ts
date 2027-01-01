@@ -14,7 +14,7 @@ import { displayName, footprint } from "../../lib/scene.ts";
 import { shippedStamp } from "../builder/stamps/rules.ts";
 import { zoneBox } from "../traps/rules.ts";
 import { unionView } from "../vision/union.ts";
-import type { Labels } from "../../lib/labels.ts";
+import { labelOf, type Label, type Labels } from "../../lib/labels.ts";
 import { otherFloorRows, sceneFloorIds } from "./otherFloors.ts";
 
 /**
@@ -58,6 +58,8 @@ export type OutlineRow = {
   kind: OutlineKind;
   id: string;
   name: string;
+  /** A creature's name in parts, so a cut keeps its number. */
+  label?: Label;
   /** A second line: a creature's kind, a drawing's owner, a door's state. */
   detail: string;
   /** What players get of it, when that is less than all of it. */
@@ -167,7 +169,7 @@ export function playerRows(view: RoomState, sceneId: string, labels: Labels): Ou
     const name = displayName(t, labels);
     const known = t.companion ? view.characters[t.companion.of]?.name : undefined;
     const detail = tokenDetail(known !== undefined ? `Companion of ${known}` : (KIND_WORD[t.kind] ?? ""), view, sceneId, t);
-    rows.push({ key: `token:${t.id}`, group: "tokens", kind: "token", id: t.id, name, detail, mark: null, rect: rectOf(t.x, t.y, t.x + fp.w, t.y + fp.h), search: `${name} ${detail}`.toLowerCase() });
+    rows.push({ key: `token:${t.id}`, group: "tokens", kind: "token", id: t.id, name, label: labelOf(labels, t), detail, mark: null, rect: rectOf(t.x, t.y, t.x + fp.w, t.y + fp.h), search: `${name} ${detail}`.toLowerCase() });
   }
   return rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
@@ -256,6 +258,7 @@ export function outlineRows(view: RoomState, sceneId: string, labels: Labels, wh
       kind: "token",
       id: t.id,
       name: displayName(t, labels),
+      label: labelOf(labels, t),
       detail: tokenDetail(companion?.detail ?? KIND_WORD[t.kind] ?? "", view, sceneId, t),
       mark: companion?.away ?? tokenMark(t),
     });

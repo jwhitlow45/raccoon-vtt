@@ -4,6 +4,7 @@ import type { Token } from "#shared/model.ts";
 import { MAX_ENTRIES_PER_OP, type EntryInput } from "#shared/protocol.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { creatureKey, orderRevealOf } from "#shared/rules/initiative.ts";
+import { CutName } from "../components/CutName.tsx";
 import { Empty } from "../components/Empty.tsx";
 import { aboutOf, Act, Acts, ActionRow, ChooseLong, ChooseOne, Fold, Foot, Line, Main, Part, Parts, Remove, Together, TurnOn } from "../components/kinds/index.ts";
 import { QuickStartLink } from "../features/guide/GuideLink.tsx";
@@ -22,6 +23,7 @@ import {
   addCandidates,
   dropIndex,
   entryBatches,
+  entryLabel,
   entryName,
   hasStarted,
   orderHelpText,
@@ -58,10 +60,6 @@ import { GAPS, KIND_SIZES } from "../lib/kindLooks.ts";
 import { nearestHome } from "../lib/opener.ts";
 import { displayName, footprint } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
-import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
-import { useBoardFontEpoch } from "../canvas/boardFont.ts";
-import { measureWords } from "../canvas/measureText.ts";
-import { cutName } from "../features/encounter/rowBuild.ts";
 import { briefNoticesPx, passingNoticesPx } from "../components/briefNotices.ts";
 import { useRoomScope, useScoped } from "../state/scope.ts";
 import { useKeyHint, withKey } from "../state/shortcuts.ts";
@@ -70,6 +68,7 @@ import { effectiveZoom, layoutSize } from "../features/device/layout.ts";
 import { uiScale } from "../features/device/settings.ts";
 import { TURN_SOUND, TURN_SOUND_HELP } from "../features/sound/panel/words.ts";
 import { useLabels } from "../state/labels.ts";
+import type { Label } from "../lib/labels.ts";
 import { pointerWords } from "../lib/pointerWords.ts";
 
 /**
@@ -442,6 +441,7 @@ function TurnControls(props: { place: "head" | "compact" | "foot"; onCompactShow
 
   const whose = whoseTurn({ dm: you.role === "dm", started, activeName: active ? entryName(facts.view, active, labels) : null, yours: status === "yours" });
   const { line } = whose;
+  const who = active ? entryLabel(facts.view, active, labels) : { name: whose.name };
   const ends = you.role === "dm" ? (activeEntryId === null ? "start" : "next") : status === "yours" || endTurn.waiting ? `end ${endTurn.waiting}` : "none";
   // Its figures are all one width, so only its length and whether time is up change the clock's.
   const clock = timer && active ? `${timer.over} ${clockText(timer).length}` : "none";
@@ -455,8 +455,8 @@ function TurnControls(props: { place: "head" | "compact" | "foot"; onCompactShow
   useLayoutEffect(() => onContentChange(), [onContentChange, round, clock, ends]);
   const heading = compact ? (
     /*
-     * One line. Only the whose-turn words after the round and its clock end
-     * in an ellipsis: one over the whole line landed on the end of the round
+     * One line. Only the whose-turn words after the round and its clock are
+     * cut: an ellipsis over the whole line landed on the end of the round
      * or its clock wherever less than its own width was left after them
      * (FU31 review ASTRA-01). Where the round and its clock do not fit, the
      * header leaves this form (roundHeaderForm). The whole whose-turn text
@@ -471,7 +471,7 @@ function TurnControls(props: { place: "head" | "compact" | "foot"; onCompactShow
           <TimerClock state={timer} size={theme.font.body14} icon />
         </>
       ) : null}{" "}
-      <span style={{ flex: "1 1 0", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", color: theme.color.textMuted }}>{line}</span>
+      <WhoseTurn line={line} who={who} fontPx={theme.font.body14} style={{ flex: "1 1 0" }} />
     </div>
   ) : (
     // Never narrower than "Round N" or its clock, the wider of the two (its least width, as a flex item's is by default), so
@@ -482,7 +482,8 @@ function TurnControls(props: { place: "head" | "compact" | "foot"; onCompactShow
         <span style={{ fontSize: theme.font.title, fontWeight: theme.weight.bold, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>Round {round}</span>
         {timer && active ? <TimerClock state={timer} size={theme.font.body14} icon /> : null}
       </div>
-      <WhoseTurn line={place === "foot" && !started ? whose.name : line} />
+      {/* No width of its own in the heading's least width, which the round and its clock alone set: it fills the heading. */}
+      <WhoseTurn line={place === "foot" && !started ? whose.name : line} who={who} fontPx={theme.font.small} style={{ width: 0, minWidth: "100%" }} />
     </div>
   );
 
@@ -571,32 +572,20 @@ function EndTurnButton(props: { waiting: boolean; onClick(press: MouseEvent): vo
   );
 }
 
-const CUT: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
-
 const TURN_TAIL = "'s turn";
 
-/** Whose turn it is, in the line under the round: a long name ends in dots, and what says that it is a turn stays whole, right after them. */
-function WhoseTurn(props: { line: string }) {
-  const { line } = props;
-  const names = line.endsWith(TURN_TAIL);
-  const box = useRef<HTMLDivElement>(null);
-  const room = useWidth(box, names);
-  useBoardFontEpoch();
-  const widthOf = (text: string) => measureWords(text, theme.font.small, theme.weight.regular);
-  // A pixel less, for the browser's own rounding.
-  const shown = names && room > 0 ? `${cutName(line.slice(0, -TURN_TAIL.length), room - widthOf(TURN_TAIL) - 1, widthOf)}${TURN_TAIL}` : line;
+/** Whose turn it is, on one line: a long name is cut before its number, and "'s turn" stands right after both. A line that names nobody ("Your turn") is its own words. */
+function WhoseTurn(props: { line: string; who: Label; fontPx: number; style: CSSProperties }) {
+  const names = props.line.endsWith(TURN_TAIL);
   return (
-    // No width of its own in the heading's least width, which the round and its clock alone set: it fills the heading.
-    <div ref={box} data-whose-turn="" style={{ width: 0, minWidth: "100%", ...CUT, fontSize: theme.font.small, color: theme.color.textMuted }}>
-      {shown === line ? (
-        line
-      ) : (
-        <>
-          <span aria-hidden>{shown}</span>
-          <span style={VISUALLY_HIDDEN}>{line}</span>
-        </>
-      )}
-    </div>
+    <CutName
+      data-whose-turn=""
+      label={names ? props.who : { name: props.line }}
+      after={names ? TURN_TAIL : ""}
+      fontPx={props.fontPx}
+      weight={theme.weight.regular}
+      style={{ ...props.style, color: theme.color.textMuted }}
+    />
   );
 }
 

@@ -643,7 +643,9 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     assert.equal(await turn.locator('[data-use-row="legendary"] button').count(), 0, "no legendary action on the card");
     await countShows(turn, "resist", "2 of 3");
     // Its one attack, Rend, counts ahead of its uses on the folded line (QOL audit Q1).
-    await alerts(phone, "turn").getByText(`${DRAGON}'s turn: 1 attack, 3 uses`, { exact: true }).waitFor();
+    // The line cuts so long a name and keeps the whole of it for a reader.
+    await alerts(phone, "turn").getByText(`${DRAGON}'s turn:`, { exact: true }).waitFor();
+    await alerts(phone, "turn").getByText("1 attack, 3 uses", { exact: true }).waitFor();
     await shots.take(desk, "cu-b-dragon-turn-desk");
     await shots.take(phone, "cu-b-dragon-turn-phone");
     // On its own turn the dragon takes no legendary action, wherever the DM looks.

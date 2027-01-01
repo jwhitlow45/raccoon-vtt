@@ -243,6 +243,52 @@ describe("The outliner's Other floors", { concurrency: false }, () => {
     assert.deepEqual(lines, [], "Other floors out of line");
   });
 
+  test("cut-2. three creatures of one long name keep their numbers in rows too narrow for it, on this floor and another, at 320 x 568 at 130%, and a screen turned wider shows them whole (FE-32)", async () => {
+    const NAME = "Skeleton Warrior of the Sunken Keep";
+    const ids = [uuidv7(), uuidv7(), uuidv7()];
+    const setScale = (s: number) => dm.evaluate((v) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(v)), s);
+    const load = async (size: { width: number; height: number }, scale: number) => {
+      await dm.setViewportSize(size);
+      await setScale(scale);
+      await dm.reload();
+      await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+      const panel = await openOutliner(dm);
+      await panel.getByLabel("Search the scene").fill("Sunken Keep");
+      await waitFor("the three rows", async () => ((await panel.getByRole("treeitem", { name: new RegExp(NAME) }).count()) === 3 ? true : null));
+      return panel;
+    };
+    /** The rows' names as drawn: the cut beside the whole name it keeps for a reader, else the name itself. */
+    const drawn = (panel: Locator) =>
+      panel.getByRole("treeitem", { name: new RegExp(NAME) }).evaluateAll((rows) =>
+        rows.map((row) => {
+          type El = { textContent: string | null; querySelector(s: string): El | null };
+          const name = (row as unknown as El).querySelector("span > span")!;
+          return (name.querySelector(":scope > [aria-hidden]") ?? name).textContent;
+        }),
+      );
+    try {
+      for (const [i, id] of ids.entries()) await ops.send({ t: "token.create", token: { id, sceneId: i === 2 ? run.upper : run.ground, kind: "monster", name: NAME, size: "medium", x: 4 + 2 * i, y: 8, visibility: "all", disposition: "hostile", actor: { inline: actor(13) } } } as never);
+      const panel = await load({ width: 320, height: 568 }, 1.3);
+      const cut = await drawn(panel);
+      for (const n of [1, 2, 3]) assert.ok(cut.some((name) => new RegExp(`^Skeleton[a-zA-Z ]*[a-zA-Z]… \\(?${n}\\)?$`).test(name ?? "")), `no row keeps number ${n}: ${cut.join(", ")}`);
+      assert.deepEqual(alignmentLines(await measureAlignment(panel), "the outliner's cut names"), []);
+      await shots.take(dm, "cut-2-outliner-320");
+      // Widened and narrowed in place, with no reload, each row is cut anew for its new width.
+      const narrow = await drawn(await load({ width: 320, height: 568 }, 1));
+      assert.ok(narrow.every((name) => name!.includes("…")), narrow.join(", "));
+      await dm.setViewportSize({ width: 480, height: 800 });
+      await waitFor("the whole names", async () => ((await drawn(outliner(dm))).every((name) => name!.startsWith(NAME)) ? true : null), 5_000);
+      await dm.setViewportSize({ width: 320, height: 568 });
+      await waitFor("the same cuts", async () => ((await drawn(outliner(dm))).join("|") === narrow.join("|") ? true : null), 5_000);
+    } finally {
+      for (const id of ids) await ops.send({ t: "token.delete", tokenId: id }).catch(() => {});
+      await setScale(1);
+      await dm.setViewportSize(DESK);
+      await dm.reload();
+      await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+    }
+  });
+
   test("fl4l-4. no page logged an error", () => {
     assert.deepEqual(consoleWatch.errors, []);
   });

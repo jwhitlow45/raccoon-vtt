@@ -3,6 +3,7 @@ import { createPortal, flushSync } from "react-dom";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { Effect, InitEntry, LogEntry } from "#shared/model.ts";
+import { CutName } from "../../components/CutName.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Leave } from "../../components/kinds/index.ts";
 import { wear } from "../../components/kinds/look.ts";
@@ -12,6 +13,8 @@ import type { RollModeOverride } from "../dice/rollMode.ts";
 import { ProficiencyLabel } from "../../components/ProficiencyMark.tsx";
 import { coversSlot, leaveReader, shownPart, type Drawn } from "../../canvas/covers.ts";
 import { askedAlerts, barDockSlot, CARD_MAX, columnFacts, columnRoom, columnTop, DOCK_MIN_WIDTH, EDGE, placedChrome, raisedRow, SHADOW_ROOM, SUMMARY_ROW, type AskedAlerts, type ColumnFacts } from "../../canvas/barDock.ts";
+import { useBoardFontEpoch } from "../../canvas/boardFont.ts";
+import { measureWords } from "../../canvas/measureText.ts";
 import { ScrollForMore } from "../../components/ScrollForMore.tsx";
 import { risesAnew, useCardsRise, usePressGuard } from "../../components/rowsInPlace.ts";
 import { useAlertsSummaryEntry } from "../../components/sheetFocus.ts";
@@ -22,6 +25,7 @@ import { focusMap, mapFocusSlot, panelFocusSlot } from "../../pages/mapFocus.ts"
 import { useModalSlot } from "../../pages/modalSlot.tsx";
 import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import type { Label, Labels } from "../../lib/labels.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { openCardHidesMap, turnFitBy, type TurnFit } from "./turnFold.ts";
 import { backAnswersQuestion, escapeIsTaken } from "../../lib/escapeFirst.ts";
@@ -46,10 +50,12 @@ import { useConfirmedSeq, useRowFacts, useSortedEntries, useTurnTimer, useYou } 
 import {
   concentrationCheck,
   entryActor,
+  entryLabel,
   entryName,
   expiryNotice,
   hasStarted,
   lineTarget,
+  onAnotherScene,
   openChecks,
   playerOwnedEntry,
   stripRows,
@@ -59,6 +65,7 @@ import {
   trackerWords,
   whoseTurn,
   type ConcentrationPrompt,
+  type TrackerView,
   type TurnMark,
 } from "./logic.ts";
 import { EndTurnPill, NextPill, Portrait, TimerClock, TURN_PILL_PX } from "./parts.tsx";
@@ -251,8 +258,10 @@ function Strip(props: { notice: boolean; stripRef?: Ref<HTMLDivElement>; fit: St
   const onFloor = useTurnFloor(current);
   const timed = timer && current ? timer : null;
   useReportTurn(props.onTurn, { dm, round, current: current?.id ?? null, name, yours, endTurn: !dm && (yours || waiting), notice: props.notice, timer: timed, next });
-  // Once the give-way has taken the arrow, hover and keyboard focus say what it said, after the whole name where the name is cut or gone too (design-v1-qol.md 4, The give-way, step 11). The tracker button's own name keeps both for a reader.
-  const cut = props.fit.nameCap !== null;
+  const nameMax = Math.min(yours ? STRIP_NAME_YOURS_PX : STRIP_NAME_PX, props.fit.nameCap ?? Infinity);
+  useBoardFontEpoch();
+  // Once the give-way has taken the arrow, hover and keyboard focus say what it said, and the whole name where the name is cut or gone (design-v1-qol.md 4, The give-way, step 11). The tracker button's own name keeps both for a reader.
+  const cut = measureWords(name, theme.font.body14, theme.weight.bold) > nameMax;
   const tip = useTooltip(cut ? `${name}. Open the tracker` : "Open the tracker");
   if (round === null) return null;
 
@@ -261,7 +270,7 @@ function Strip(props: { notice: boolean; stripRef?: Ref<HTMLDivElement>; fit: St
     // The room name beside it gives way instead, so the strip never cuts a picture in half.
     <div ref={props.stripRef} style={{ flex: "none", display: "flex", alignItems: "center", gap: theme.space(2) }}>
       <div {...chip(yours)}>
-        <TrackerTarget {...trackerWords({ round, line, onFloor, dm, started })} reach={(theme.touch - TURN_PILL_PX) / 2} tip={props.fit.arrow ? undefined : tip} />
+        <TrackerTarget {...trackerWords({ round, line, onFloor, dm, started })} reach={(theme.touch - TURN_PILL_PX) / 2} tip={props.fit.arrow && !cut ? undefined : tip} />
         <span aria-hidden style={roundStyle}>
           R{round}
         </span>
@@ -273,11 +282,13 @@ function Strip(props: { notice: boolean; stripRef?: Ref<HTMLDivElement>; fit: St
           </span>
         ) : null}
         {props.fit.nameCap === 0 ? null : (
-          <span
+          <CutName
             aria-hidden
             data-rvtt-strip-name=""
+            label={stripLabel(facts.view, current, labels) ?? { name }}
+            fontPx={theme.font.body14}
+            weight={theme.weight.bold}
             style={{
-              minWidth: 0,
               /*
                * Narrower on the player's turn, to leave room for "Your turn"
                * and End Turn on a small laptop. A phone's bar gets the same
@@ -285,17 +296,10 @@ function Strip(props: { notice: boolean; stripRef?: Ref<HTMLDivElement>; fit: St
                * read "Another cre…", while a name that does not fit makes the
                * row overflow and hands the strip to the band (band.ts).
                */
-              maxWidth: Math.min(yours ? STRIP_NAME_YOURS_PX : STRIP_NAME_PX, props.fit.nameCap ?? Infinity),
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-              fontSize: theme.font.body14,
-              fontWeight: theme.weight.bold,
+              maxWidth: nameMax,
               color: current ? theme.color.accentSoft : theme.color.textMuted,
             }}
-          >
-            {name}
-          </span>
+          />
         )}
         {yours ? <YourTurn notice={props.notice} fontSize={theme.font.small} inline slot={turnSlot} unseen={!props.fit.yourTurn} /> : null}
         {timed ? <TimerClock state={timed} short={props.fit.timerShort} /> : null}
@@ -398,20 +402,14 @@ function Band(props: { notice: boolean; onTurn?(turn: TurnFacts): void }) {
           padding: `0 ${PILL_PAD}px`,
         }}
       >
-        <span
+        <CutName
           aria-hidden
           data-rvtt-strip-name=""
-          style={{
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-            fontSize: theme.font.input,
-            fontWeight: theme.weight.bold,
-            color: current ? theme.color.accentSoft : theme.color.textMuted,
-          }}
-        >
-          {current ? name : line}
-        </span>
+          label={stripLabel(facts.view, current, labels) ?? { name: line }}
+          fontPx={theme.font.input}
+          weight={theme.weight.bold}
+          style={{ color: current ? theme.color.accentSoft : theme.color.textMuted }}
+        />
         {current && yours ? <YourTurn notice={props.notice} fontSize={theme.font.small} slot={turnSlot} /> : null}
       </span>
       {timer && current ? <TimerClock state={timer} size={theme.font.body14} stack /> : null}
@@ -426,6 +424,12 @@ function Band(props: { notice: boolean; onTurn?(turn: TurnFacts): void }) {
       {dm ? <NextButton solid={!trackerShown} start={activeEntryId === null} empty={entries.length === 0} /> : <EndTurnButton stack={fit.stackEnd} />}
     </div>
   );
+}
+
+/** Who acts, in the strip's own words: a creature this copy does not hold is "Another scene" here, where the tracker's longer words have no room. Null with nobody acting. */
+function stripLabel(view: TrackerView, current: InitEntry | null, labels: Labels): Label | null {
+  if (!current) return null;
+  return onAnotherScene(view, current) ? { name: "Another scene" } : entryLabel(view, current, labels);
 }
 
 /**

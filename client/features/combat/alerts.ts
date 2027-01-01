@@ -11,7 +11,7 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { creatureBlock, creatureRolls } from "../dice/creature.ts";
 import { useDiceView } from "../dice/useDiceView.ts";
-import { entryName, playerOwnedEntry } from "../encounter/logic.ts";
+import { entryLabel, entryName, playerOwnedEntry } from "../encounter/logic.ts";
 import { reactionFor } from "../encounter/ReactionSection.tsx";
 import type { ReactionTarget } from "../encounter/ready.ts";
 import { hiddenModules } from "../modules/gate.ts";
@@ -36,7 +36,7 @@ import { slotCount } from "../slots/logic.ts";
 import { useTurnReach, type MoverOut, type TurnReach } from "./opportunity.ts";
 import { isDismissed, resultMark, TURN_MARK, type Marks } from "./dismissals.ts";
 import { combatLocalSlot, changeDismissals, promptId, rekeyDismissals, regenerationIn, turnId, useCreaturesUses, useDismissed } from "./state.ts";
-import type { Labels } from "../../lib/labels.ts";
+import type { Label, Labels } from "../../lib/labels.ts";
 import { useLabels } from "../../state/labels.ts";
 
 /*
@@ -82,6 +82,8 @@ export type TurnCardModel = {
   id: string;
   /** Whose turn it is: the landing row's creature, or its row's name when only other creatures of the turn are this viewer's. */
   name: string;
+  /** That name in parts, for the folded row, which cuts it and keeps its number. */
+  label: Label;
   /** Each creature of the turn this viewer answers for: its uses, their count, how many attacks it lists (cardAttacks), and its Opportunity Attacks. */
   blocks: { participant: Participant; uses: readonly LimitedUse[] | null; count: number; attacks: number; reach: BlockReach }[];
   /** The names of every block's Opportunity Attack rows, for the folded row's words. */
@@ -367,9 +369,10 @@ export function combatAlerts(input: {
       const landing = input.participants.find((p) => p.landing);
       const entry = encounter.entries.find((e) => e.id === encounter.activeEntryId);
       const name = landing?.name ?? (entry ? entryName(view, entry, input.labels) : "This");
+      const label: Label = entry ? entryLabel(view, entry, input.labels) : { name };
       const since = turnSince(view, input.participants) ?? Number.POSITIVE_INFINITY;
       const left = blocks.flatMap((b) => b.reach.rows.map((r) => r.name));
-      out.turn = { id, name, blocks, left, checking: blocks.some((b) => b.reach.checking), count: blocks.reduce((n, b) => n + b.count, 0), attacks: blocks.reduce((n, b) => n + b.attacks, 0), since, loading: input.loading, failed: input.failed, usesLoad: input.usesLoad ?? { loading: input.loading, failed: input.failed }, rollsFailed: input.rollsFailed ?? false };
+      out.turn = { id, name, label, blocks, left, checking: blocks.some((b) => b.reach.checking), count: blocks.reduce((n, b) => n + b.count, 0), attacks: blocks.reduce((n, b) => n + b.attacks, 0), since, loading: input.loading, failed: input.failed, usesLoad: input.usesLoad ?? { loading: input.loading, failed: input.failed }, rollsFailed: input.rollsFailed ?? false };
     }
   }
   return out;

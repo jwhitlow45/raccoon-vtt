@@ -1,7 +1,7 @@
 import type { RoomState, SceneId } from "#shared/model.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
-import type { Labels } from "../../lib/labels.ts";
+import { labelOf, type Labels } from "../../lib/labels.ts";
 import { positionWords } from "../../lib/cellWords.ts";
 import { displayName, footprint } from "../../lib/scene.ts";
 import type { OutlineRow } from "./rows.ts";
@@ -48,6 +48,7 @@ export function otherFloorRows(whole: RoomState, sceneId: SceneId, labels: Label
       kind: "token",
       id: t.id,
       name,
+      label: labelOf(labels, t),
       detail,
       // The DM's own hidden ones are the one mark the whole copy answers without projecting a floor the DM is not on.
       mark: t.visibility === "dm" ? "Hidden" : null,

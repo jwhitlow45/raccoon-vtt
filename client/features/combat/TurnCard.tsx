@@ -1,11 +1,15 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from "react";
 import type { ClientOp } from "#shared/protocol.ts";
 import { reachWords } from "#shared/rules/opportunity.ts";
+import { CutName } from "../../components/CutName.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Act, Leave } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { sectionLabelLook } from "../../components/Panel.tsx";
+import { useBoardFontEpoch } from "../../canvas/boardFont.ts";
+import { measureWords } from "../../canvas/measureText.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { AttackRows } from "../dice/RollOptions.tsx";
 import { ModePair, NEXT_ROLL_GROUP, NextRollLabel } from "../dice/Roller.tsx";
@@ -26,8 +30,9 @@ export function turnAlertId(model: TurnCardModel): string {
 
 /** "Adult Red Dragon's turn". */
 export function turnTitle(model: Pick<TurnCardModel, "name">): string {
-  return `${model.name}'s turn`;
+  return `${model.name}${TURN_TAIL}`;
 }
+const TURN_TAIL = "'s turn";
 
 /**
  * "3 uses", the count after the title in the folded row's words, "Adult
@@ -125,9 +130,7 @@ export function TurnCard(props: { model: TurnCardModel; folded: boolean; foldabl
           // One button either way, so it keeps the focus. Its name says Show or Collapse, which its words do not, and the count that the name would hide is its description.
           <CardFold buttonRef={fold} open={!folded} onToggle={() => props.onShow(folded)} name={`${folded ? "Show" : "Collapse"} ${title}`} describedBy={folded ? usesId : undefined} last={folded}>
             {folded ? (
-              <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {title}: <span id={usesId} style={COUNT}>{turnUsesText(model)}</span>
-              </span>
+              <FoldedWords model={model} usesId={usesId} />
             ) : (
               <span style={TITLE}>{title}</span>
             )}
@@ -152,6 +155,29 @@ const LABEL = sectionLabelLook();
 
 /** What stands after a fold's name, as quiet as an OpenLine's value. It shares the name's line of text, so it keeps that line's size: smaller letters on the same baseline stand below the arrow's middle. */
 const COUNT: CSSProperties = { fontWeight: theme.weight.regular, color: theme.color.textMuted };
+
+/** The type of the folded row, an OpenLine's (rolls/parts.tsx CardFold). */
+const FOLDED = { fontPx: KIND_SIZES.name, weight: theme.weight.strong };
+
+/**
+ * The folded row's words, "Skeleton Warrior 12's turn: 2 attacks", on one
+ * line. Short of room the name gives way to the count, down to half the
+ * line, and past that the count ends in dots: a name cut to its number still
+ * says whose turn it is, and the count is what the row is there to say.
+ */
+function FoldedWords(props: { model: TurnCardModel; usesId: string }) {
+  const { model } = props;
+  const uses = turnUsesText(model);
+  useBoardFontEpoch();
+  const beside = Math.ceil(measureWords(" ", FOLDED.fontPx, FOLDED.weight) + measureWords(uses, FOLDED.fontPx, theme.weight.regular)) + 1;
+  return (
+    <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      {/* In the line of text, not a flex item, so the row still reads as one sentence. */}
+      <CutName label={model.label} after={[`${TURN_TAIL}:`, ":"]} {...FOLDED} inline style={{ maxWidth: `max(50%, calc(100% - ${beside}px))` }} />{" "}
+      <span id={props.usesId} style={COUNT}>{uses}</span>
+    </span>
+  );
+}
 
 function TurnBody(props: { model: TurnCardModel }) {
   const { model } = props;
