@@ -1,4 +1,4 @@
-import { advantageFields, applyMode, parseFormula, type AdvantageSource } from "#shared/dice/formula.ts";
+import { advantageFields, applyMode, formatFormula, parseFormula, type AdvantageSource, type Formula } from "#shared/dice/formula.ts";
 
 /** An invocation value. Never store this in panel choices or card chips. */
 export type RollModeOverride = "adv" | "dis" | "secret" | "normal";
@@ -30,6 +30,11 @@ export const FIXED_VISIBILITY = {
 export function acceptsRollMode(formula: string): boolean {
   const parsed = parseFormula(formula);
   return parsed.ok && applyMode(parsed.formula, "adv").ok;
+}
+
+/** Whether dice are a d20 test, also as "2d20 keep highest", where the words say the advantage. */
+export function isTest(terms: Formula): boolean {
+  return acceptsRollMode(formatFormula(terms.map((term) => (term.kind === "dice" && term.sides === 20 && term.keep?.n === 1 ? { ...term, count: 1, keep: undefined } : term))));
 }
 
 export function hasRollModeMenu(capability: RollModeCapability): boolean {

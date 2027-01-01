@@ -1,6 +1,6 @@
-import { acceptsRollMode, type RollModeOverride } from "./rollMode.ts";
+import { acceptsRollMode, isTest, type RollModeOverride } from "./rollMode.ts";
 import { askedCritical } from "#shared/dice/crit.ts";
-import { advantageFields, applyMode, diceCount, FORMULA_ERRORS, formatFormula, formulaRange, parseFormula, scan, splitRollText, type AdvantageMode, type AdvantageSource, type Formula } from "#shared/dice/formula.ts";
+import { advantageFields, applyMode, diceCount, FORMULA_ERRORS, formatFormula, formulaRange, parseFormula, scan, splitRollText, unclearModes, type AdvantageMode, type AdvantageSource, type Formula } from "#shared/dice/formula.ts";
 import { hitOf, naturalOf } from "#shared/dice/roll.ts";
 import { creatureName, critSumText, labelText, oneDamage, type LogNames } from "#shared/logText.ts";
 import { ABILITY_KEYS, type DiceResult, type DiceRoll, type LogEntry, type LogEvent } from "#shared/model.ts";
@@ -11,6 +11,7 @@ import { ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
 import { parseParts } from "#shared/rules/typedDamage.ts";
 import { cutText } from "#shared/storable.ts";
 import { distance } from "../search/match.ts";
+import { corrected, termsOf, without } from "./amounts.ts";
 import { keepWords, NUMBER_WORD } from "./keepWords.ts";
 import { DAMAGE_WORD } from "./options.ts";
 import { modesAhead, modesApart, modesSaid, signsRead, splitTyped } from "./modePlaces.ts";
@@ -340,6 +341,9 @@ const NAME_LETTER = 0xa000;
 const NAME_LETTERS = /([\ua000-\ua0ff])\1*/g;
 const REMARK_LETTER = 0xa100;
 const REMARK_LETTERS = /([\ua100-\ua1ff])\1*/g;
+/** The same for an amount that is settled already (amounts.ts). No word is made of these. */
+const AMOUNT_LETTER = 0xe000;
+const AMOUNT_LETTERS = /([\ue000-\ue0ff])\1*/g;
 
 type ReadText = { text: string; write?: string; apart?: ReturnType<typeof modesSaid> };
 
@@ -425,14 +429,33 @@ function explains(before: string, noted: string): boolean {
  * (spacedDice.ts), and `ask` the words that ask which is meant.
  */
 export function typedText(typed: string): ReadText & { either?: ReadText & { ask: string }; shown(words: string): string } {
+  const { text, noted, shown } = maskedText(typed);
+  return { ...readText(noted(text)), shown };
+}
+
+/**
+ * A typed text with letters for its names, and what puts words back. `noted`
+ * gives it letters for its remarks too, and `hide` for an amount that is
+ * settled (amounts.ts).
+ */
+function maskedText(typed: string): { text: string; noted(text: string): string; hide(words: string): string; shown(words: string): string } {
   const names: string[] = [];
   const remarks: string[] = [];
-  const taken = typed.search(/[\ua000-\ua1ff]/) >= 0;
+  const amounts: string[] = [];
+  const taken = typed.search(/[\ua000-\ua1ff\ue000-\ue0ff]/) >= 0;
   const mask = (of: string[], letter: number, words: string) => (taken || of.length > 0xff ? words : String.fromCharCode(letter + of.push(words) - 1).repeat(words.length));
-  const quoted = typed.replace(QUOTED, (quote) => (typeWord(quote.slice(1, -1).trim()) !== undefined ? quote : mask(names, NAME_LETTER, quote)));
-  const masked = quoted.replace(BRACKETS, (words, at: number) => (explains(quoted.slice(0, at), words.slice(1, -1)) ? words[0] + mask(remarks, REMARK_LETTER, words.slice(1, -1)) + words.at(-1) : words));
   const unmask = (of: string[], first: number, letters: RegExp, words: string) => (of.length === 0 ? words : words.replace(letters, (run, letter: string) => of[letter.charCodeAt(0) - first]?.slice(0, run.length) ?? run));
-  return { ...readText(masked), shown: (words) => unmask(names, NAME_LETTER, NAME_LETTERS, unmask(remarks, REMARK_LETTER, REMARK_LETTERS, words)) };
+  return {
+    text: typed.replace(QUOTED, (quote) => (typeWord(quote.slice(1, -1).trim()) !== undefined ? quote : mask(names, NAME_LETTER, quote))),
+    noted: (text) => withRemarks(text, (words) => mask(remarks, REMARK_LETTER, words)),
+    hide: (words) => mask(amounts, AMOUNT_LETTER, words),
+    shown: (words) => unmask(names, NAME_LETTER, NAME_LETTERS, unmask(remarks, REMARK_LETTER, REMARK_LETTERS, unmask(amounts, AMOUNT_LETTER, AMOUNT_LETTERS, words))),
+  };
+}
+
+/** A text with what `mask` gives for the inside of each pair of brackets that only explains the number in front. */
+function withRemarks(text: string, mask: (words: string) => string): string {
+  return text.replace(BRACKETS, (words, at: number) => (explains(text.slice(0, at), words.slice(1, -1)) ? words[0] + mask(words.slice(1, -1)) + words.at(-1) : words));
 }
 
 /** The same without its names and remarks, which are masked by now. */
@@ -457,7 +480,7 @@ function signedWords(words: string): string {
 const PART_IN_REMARK = new RegExp(`^\\(+\\s*(?:(?:[+\\-\\u2212]|${SUM_WORD}\\b)\\s*)?(?:(?:an?|the|my|another)\\s+)?(?:\\d*d(?:\\d|%)|\\d+(?![\\p{L}\\d]))`, "iu");
 const OPERATOR_BEFORE = new RegExp(`(?:\\+|${DASH}|\\b${SUM_WORD})\\s*$`, "i");
 /** One remark that typedText masked, with its brackets. */
-const MASKED_REMARK = /[[{<][\ua100-\ua1ff]+[\]}>]/g;
+const MASKED_REMARK = /[[{<](?:[\ua100-\ua1ff]+|[\ue000-\ue0ff]+)[\]}>]/g;
 /** Words with what stands in parentheses, and the remarks in other brackets, blanked, so every place in them stays. */
 function noRemarks(words: string): string {
   const said = words.replace(MASKED_REMARK, (remark) => " ".repeat(remark.length));
@@ -620,11 +643,6 @@ function refused(why: string, from: string): TypedRolls & { ok: false } {
   return { ok: false, error: `${why}: ${from.trim().length > 16 ? `${cutText(from.trim(), 15)}…` : from.trim()}` };
 }
 const unread = (from: string) => refused("Not understood", from);
-
-/** Whether dice are a d20 test, also as "2d20 keep highest", where the words say the advantage. */
-function isTest(terms: Formula): boolean {
-  return acceptsRollMode(formatFormula(terms.map((term) => (term.kind === "dice" && term.sides === 20 && term.keep?.n === 1 ? { ...term, count: 1, keep: undefined } : term))));
-}
 
 /** An attack and its damage in one text, "1d20+5 to hit, 2d6+3 slashing": they are two rolls, and a damage takes no d20. */
 const D20_FIRST = { ok: false, error: "Two rolls. Roll the d20 first." } as const;
@@ -799,7 +817,40 @@ function rollSlip(typed: string, read: TypedRolls): string | undefined {
 
 /** What typedRolls reads, before it looks for slips. */
 function rollsAsTyped(typed: string): TypedRolls {
-  const { either, shown, ...text } = typedText(typed);
+  const masked = maskedText(typed);
+  const read = rollsAsRead(masked.noted(masked.text), masked.shown);
+  return rollsCorrected(masked, read) ?? read;
+}
+
+/**
+ * What a text rolls in which the reader loses amounts or counts them twice
+ * (amounts.ts), or undefined where it does not and where it refuses the text
+ * as well. What counts is held against the rolls, and so is what the reader
+ * had, but for the remarks: a text that would lose one of them is refused.
+ */
+function rollsCorrected({ text, noted, hide, shown }: ReturnType<typeof maskedText>, read: TypedRolls): TypedRolls | undefined {
+  const held = (of: TypedRolls) => (of.ok ? of.rolls : []).map(({ formula }) => {
+    const parsed = parseFormula(formula);
+    return parsed.ok ? { terms: termsOf(parsed.formula), test: isTest(parsed.formula) } : { terms: [], test: false };
+  });
+  const termsOfAll = (of: TypedRolls) => held(of).flatMap(({ terms }) => terms);
+  const asked = unclearModes(text);
+  const meant = asked !== undefined ? { unclear: asked } : corrected(text, hide, (words) => {
+    const rolls = held(words === text ? read : rollsAsRead(withRemarks(words, (said) => String.fromCharCode(REMARK_LETTER).repeat(said.length)), (said) => said));
+    return rolls.length > 0 ? rolls : undefined;
+  });
+  if (!meant) return undefined;
+  const rolls = "unclear" in meant ? unread(shown(meant.unclear)) : rollsAsRead(noted(meant.text), shown);
+  if ("unclear" in meant || !rolls.ok) return read.ok ? rolls : undefined;
+  const [terms, had] = [termsOfAll(rolls), termsOfAll(read)];
+  const [lost] = [...without([...termsOfAll(rollsAsRead(noted(meant.plain), shown)), ...meant.counted], terms), ...without(without(had, terms), meant.remarks)];
+  if (lost !== undefined) return read.ok ? unread(lost) : undefined;
+  return had.length === terms.length && without(had, terms).length === 0 ? undefined : rolls;
+}
+
+/** What the reader takes from a text without its names and remarks. */
+function rollsAsRead(masked: string, shown: (words: string) => string): TypedRolls {
+  const { either, ...text } = readText(masked);
   const read = rollsFrom(text, shown);
   // Only its writer knows which is meant, and either way the total looks right.
   return either && !sameDice(read, rollsFrom(either, shown)) ? { ok: false, error: either.ask } : read;
