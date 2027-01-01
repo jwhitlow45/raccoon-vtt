@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import fc from "fast-check";
 import type { ReactElement } from "react";
 import type { Handout, HandoutDoc, Member, Scene } from "#shared/model.ts";
+import { PRESS_CHANGED } from "#shared/presses.ts";
 import { PREVIEW_IDS, type ClientOp } from "#shared/protocol.ts";
 import type { Playlist, Sound } from "#shared/sound.ts";
 import { scene as sceneOf } from "#shared/testutil.ts";
@@ -82,7 +83,7 @@ type Sent = { op: ClientOp; group?: string; quiet?: boolean; onAnswer?: OnAnswer
 
 const sounds: Record<string, Sound> = { m1: { id: "m1", rev: 0, name: "Harbor", assetId: "file-m1", ms: 60_000, use: "music" } };
 const playlists: Record<string, Playlist> = { night: { id: "night", rev: 0, name: "Night", sounds: ["m1"], repeat: "all", fade: 5 } };
-const moveRoom: MoveRoom = { viewingId: "crypt", sight: undefined, serverSound: "on", playlists, sounds, confirmed: () => null };
+const moveRoom: MoveRoom = { viewingId: "crypt", sight: undefined, serverSound: "on", playlists, sounds, confirmed: () => null, pressedOn: () => ({ expect: "drawn" }) };
 
 /** The confirmed room the words after Follow me read, with the DM where the players are. */
 const followAt = (follow: boolean): FollowAt => ({ follow, blackout: false, playersScene: "Citadel gate", away: false, unreached: null });
@@ -313,29 +314,24 @@ describe("the blackout's items (design-v1-qol.md 4, C2)", () => {
     assert.deepEqual(room.sent.map((s) => s.op), [{ t: "view.blackout", blackout: false }]);
   });
 
-  test("on another scene, Show players <scene> moves the players and lifts the blackout guarded by that scene, as one undo group and quiet", async () => {
+  test("on another scene, Show players <scene> moves the players and lifts the blackout in one op, with what it was pressed on and quiet", async () => {
     const sections = dmMenuSections(viewOf({ blackout: true, viewing: crypt }));
     assert.deepEqual(titles(sections)[0], ["(blackout)", ["End the blackout", "Show players Crypt of Belak"]]);
     const room = fakeEnv();
     const result = item(sections, "showPlayers").run(room.env);
     assert.equal(result.t, "wait");
-    assert.deepEqual(room.sent.map((s) => s.op), [
-      { t: "room.setPlayerScene", sceneId: "crypt" },
-      { t: "view.blackout", blackout: false, whilePlayersOn: "crypt" },
-    ]);
-    assert.ok(room.sent.every((s) => s.group === "id1" && s.quiet === true));
+    assert.deepEqual(room.sent.map((s) => [s.op, s.quiet]), [[{ t: "room.setPlayerScene", sceneId: "crypt", lift: true, expect: "drawn" }, true]]);
     room.sent[0]!.onAnswer!("taken");
-    room.sent[1]!.onAnswer!("taken");
     if (result.t === "wait") assert.deepEqual(await result.answer, { t: "taken" });
   });
 
-  test("a scene with sound sends its sound once, outside the undo group, with onMove", () => {
+  test("a scene with sound sends its sound once the move changed something, with onMove", () => {
     const withSound: Scene = { ...crypt, sound: { music: { playlistId: "night", repeat: "all", fade: 5 }, loops: [] } };
     const room = fakeEnv();
     item(dmMenuSections(viewOf({ blackout: true, viewing: withSound })), "showPlayers").run(room.env);
-    const sound = room.sent.filter((s) => s.op.t === "sound.scene");
-    assert.equal(sound.length, 1);
-    assert.deepEqual(sound[0], { op: { t: "sound.scene", sceneId: "crypt", run: "id2", order: ["m1"], onMove: true } });
+    assert.equal(room.sent.length, 1);
+    room.sent[0]!.onAnswer!("taken");
+    assert.deepEqual(room.sent.slice(1), [{ op: { t: "sound.scene", sceneId: "crypt", run: "id1", order: ["m1"], onMove: true } }]);
   });
 
   test("while the reveal is out the items stay, busy, though the view already shows it done, and say Moving players… past the delay", () => {
@@ -344,8 +340,6 @@ describe("the blackout's items (design-v1-qol.md 4, C2)", () => {
     assert.equal(reveal.busy, true);
     assert.equal(reveal.under, undefined, "nothing said before the delay");
     assert.deepEqual(item(dmMenuSections({ ...out, outShown: true }), "showPlayers").under, { text: "Moving players…", tone: "busy" });
-    // The move answered, the lift not yet: still busy, still there.
-    assert.equal(item(dmMenuSections({ ...out, movingTo: null }), "showPlayers").busy, true);
     assert.ok(!itemsOf(dmMenuSections(out)).some((i) => i.id === "blackout"), "no Black out while players still see black");
   });
 });
@@ -368,7 +362,7 @@ describe("a move from the menu (design-v1-qol.md 4, C2's move)", () => {
     assert.deepEqual([anyway.description, anyway.under], [asked.warning, { text: asked.warning, tone: "warning" }]);
     assert.equal(item(drawn, cancelId("showPlayers")).kind, "cancel");
     assert.equal(anyway.run(room.env).t, "wait");
-    assert.deepEqual(room.sent.map((s) => s.op.t), ["room.setPlayerScene", "view.blackout"]);
+    assert.deepEqual(room.sent.map((s) => s.op.t), ["room.setPlayerScene"]);
   });
 
   test("Move players here asks with its own anyway words", () => {
@@ -376,14 +370,15 @@ describe("a move from the menu (design-v1-qol.md 4, C2's move)", () => {
     assert.equal(asked.t === "ask" && asked.anyway, CHIP_WORDS.moveAnyway);
   });
 
-  test("a refusal reads as the item's words: the move's reason, a deleted scene, or the lift overtaken", () => {
+  test("a refusal reads as the item's words: the move's reason, a deleted scene, or the press that came too late, whose sentence says all of it", () => {
     const refused = (code: OpRefusal["code"], message: string): OpRefusal => ({ code, message, text: `Not saved. ${message}` });
-    assert.deepEqual(moveWords({ t: "refused", step: "move", refusal: refused("invalid", "The room is too full for the party to explore that scene.") }), {
+    assert.deepEqual(moveWords({ t: "refused", refusal: refused("invalid", "The room is too full for the party to explore that scene.") }), {
       t: "refused",
       words: "Players not moved. The room is too full for the party to explore that scene.",
     });
-    assert.deepEqual(moveWords({ t: "refused", step: "move", refusal: refused("gone", "scene is not here") }), { t: "refused", words: `Players not moved. ${SCENE_GONE}` });
-    assert.deepEqual(moveWords({ t: "refused", step: "lift", refusal: refused("invalid", "the players are on another scene now") }), { t: "refused", words: CHIP_WORDS.liftRefused });
+    assert.deepEqual(moveWords({ t: "refused", refusal: refused("gone", "scene is not here") }), { t: "refused", words: `Players not moved. ${SCENE_GONE}` });
+    assert.deepEqual(moveWords({ t: "refused", refusal: refused("invalid", PRESS_CHANGED["room.setPlayerScene"]) }), { t: "refused", words: "The players or that map changed as you pressed. Nobody was moved." });
+    assert.deepEqual(moveWords({ t: "notShown" }), { t: "refused", words: CHIP_WORDS.notShown });
     assert.deepEqual(moveWords({ t: "unknown" }), { t: "taken" });
     assert.deepEqual(moveWords({ t: "taken" }), { t: "taken" });
   });
@@ -701,21 +696,6 @@ describe("the DM menu on a floor (design-v1-floors.md 18.6, 7.3)", () => {
   test("Show players names the floor during a blackout", () => {
     const view = viewOf({ viewing: upper, playerScene: players, blackout: true, playersHoldHere: false, playersSceneHere: true });
     assert.equal(item(dmMenuSections(view), "showPlayers").title, "Show players Tower · Upper floor");
-  });
-
-  test("a reveal overtaken by another DM's move to another floor of the scene says floor, to another scene says scene", async () => {
-    const view = viewOf({ viewing: ground, playerScene: { id: "upper", name: "Tower · Upper floor" }, blackout: true, playersHoldHere: true, playersSceneHere: true });
-    const refuse = (playersOn: string) => {
-      const scenes = { ground, upper, crypt };
-      const room = fakeEnv("ground", () => ({ meta: { playerSceneId: playersOn }, scenes }) as never);
-      const result = item(dmMenuSections(view), "showPlayers").run(room.env, { confirmed: true });
-      if (result.t !== "wait") return assert.fail("waits");
-      for (const s of room.sent) if (s.op.t === "view.blackout") s.onAnswer?.("refused", { code: "invalid", message: "the players are on another scene now", text: "Not saved." });
-      return result.answer;
-    };
-    assert.deepEqual(await refuse("upper"), { t: "refused", words: "Not shown: the players are on another floor now. The blackout stays on." });
-    assert.deepEqual(await refuse("crypt"), { t: "refused", words: CHIP_WORDS.liftRefused });
-    assert.deepEqual(moveWords({ t: "refused", step: "lift", refusal: undefined }), { t: "refused", words: CHIP_WORDS.liftRefused }, "no room to read: the older words");
   });
 });
 

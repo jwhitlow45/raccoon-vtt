@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Scene } from "#shared/model.ts";
+import { PRESS_CHANGED, pressValue } from "#shared/presses.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import type { Playlist, Sound } from "#shared/sound.ts";
 import { DM, room as roomOf, scene as sceneOf } from "#shared/testutil.ts";
@@ -9,7 +10,7 @@ import { moveWords, SCENE_GONE } from "../../pages/chipMenus.ts";
 import { createRoomStore } from "../../state/store.ts";
 import { FakeClock, FakeOutbox } from "../../state/testing.ts";
 import type { OnAnswer, OpRefusal } from "../../state/types.ts";
-import { moveQuestion, movePlayers, movingPlayersTo, type ConfirmedRoom, type MoveAnswer, type MoveRoom } from "./movePlayers.ts";
+import { moveQuestion, movePlayers, movingPlayersTo, revealingPlayersTo, type ConfirmedRoom, type MoveAnswer, type MoveRoom } from "./movePlayers.ts";
 
 /** The one move helper behind the Scenes list's Move players and the DM menu's moves (docs/design/design-v1-qol.md 4, C2's move and 6). */
 
@@ -18,7 +19,11 @@ const playlists: Record<string, Playlist> = { night: { id: "night", rev: 0, name
 const fogged: Scene = sceneOf("crypt", { fogEnabled: true });
 const open: Scene = sceneOf("hall");
 const withSound: Scene = { ...fogged, sound: { music: { playlistId: "night", repeat: "all", fade: 5 }, loops: [] } };
-const room: MoveRoom = { viewingId: "start", sight: undefined, serverSound: "on", playlists, sounds, confirmed: () => null };
+const room: MoveRoom = { viewingId: "start", sight: undefined, serverSound: "on", playlists, sounds, confirmed: () => null, pressedOn: () => ({}) };
+/** The answer to a move that found the players there already. */
+const IDLE: Parameters<OnAnswer> = ["taken", undefined, undefined, undefined, undefined, true];
+
+const LATE = PRESS_CHANGED["room.setPlayerScene"];
 
 type Sent = { op: ClientOp; group?: string; quiet?: boolean; onAnswer?: OnAnswer };
 
@@ -39,7 +44,7 @@ function fakeActions(refuseAt: readonly number[] = []) {
   };
 }
 
-const refusal: OpRefusal = { code: "invalid", message: "the players are on another scene now", text: "Not saved. The players are on another scene now." };
+const refusal: OpRefusal = { code: "invalid", message: LATE, text: LATE };
 
 async function settled(answer: Promise<MoveAnswer>): Promise<MoveAnswer | "waiting"> {
   return Promise.race([answer, new Promise<"waiting">((r) => setTimeout(() => r("waiting"), 5))]);
@@ -64,55 +69,59 @@ describe("a move of the players", () => {
     assert.match(elsewhere ?? "", /only what their characters on this scene see/);
   });
 
-  test("sends the move alone, then the scene's own sound, with no undo group, and is taken when the move is", async () => {
+  test("sends the move alone with what it was pressed on, and the scene's own sound once the room says it changed something", async () => {
     const actions = fakeActions();
-    const step = movePlayers(actions, withSound, room);
+    const step = movePlayers(actions, withSound, { ...room, pressedOn: (sceneId) => ({ expect: `${sceneId} as drawn` }) });
     assert.equal(step.t, "sent");
-    assert.deepEqual(actions.sent.map((s) => s.op.t), ["room.setPlayerScene", "sound.scene"]);
-    assert.deepEqual(actions.sent[1]!.op, { t: "sound.scene", sceneId: "crypt", run: "id1", order: ["m1"], onMove: true });
-    assert.ok(actions.sent.every((s) => s.group === undefined && s.quiet === undefined));
+    assert.deepEqual(actions.sent.map((s) => s.op), [{ t: "room.setPlayerScene", sceneId: "crypt", expect: "crypt as drawn" }]);
     if (step.t !== "sent") return;
     assert.equal(await settled(step.answer), "waiting");
     actions.sent[0]!.onAnswer!("taken");
     assert.deepEqual(await step.answer, { t: "taken" });
+    assert.deepEqual(actions.sent.slice(1).map((s) => s.op), [{ t: "sound.scene", sceneId: "crypt", run: "id1", order: ["m1"], onMove: true }]);
+    assert.ok(actions.sent.every((s) => s.group === undefined && s.quiet === undefined));
   });
 
-  test("says which op the server refused, or that the answer was lost", async () => {
-    for (const [answer, expected] of [
-      ["refused", { t: "refused", step: "move", refusal }],
-      ["unknown", { t: "unknown" }],
+  test("sends no sound for a move that is refused, finds the players there, or whose answer is lost with them elsewhere or unread", async () => {
+    for (const [what, end, on, expected] of [
+      ["refused", ["refused", refusal], null, { t: "refused", refusal }],
+      ["there already", IDLE, null, { t: "taken" }],
+      ["lost, elsewhere", ["unknown", undefined, "snapshot"], held("start", { crypt: "Crypt" }), { t: "notMoved", sceneGone: false, playersOn: null }],
+      ["too old to send", ["unknown", undefined, "expired"], held("crypt", { crypt: "Crypt" }), { t: "unknown" }],
     ] as const) {
       const actions = fakeActions();
-      const step = movePlayers(actions, fogged, room);
-      assert.equal(step.t, "sent");
-      if (step.t !== "sent") return;
-      actions.sent[0]!.onAnswer!(answer, answer === "refused" ? refusal : undefined);
-      assert.deepEqual(await step.answer, expected);
+      const step = movePlayers(actions, withSound, { ...room, confirmed: () => on });
+      if (step.t !== "sent") return assert.fail("sent");
+      actions.sent[0]!.onAnswer!(...(end as Parameters<OnAnswer>));
+      assert.deepEqual(await step.answer, expected, what);
+      assert.deepEqual(actions.sent.map((s) => s.op.t), ["room.setPlayerScene"], what);
     }
   });
 
-  test("a move the store would not queue is refused at once, and the sound goes as it always did", async () => {
+  test("whose answer is lost with the players there plays the scene's sound, as the move that brought them", async () => {
+    const actions = fakeActions();
+    movePlayers(actions, withSound, { ...room, confirmed: () => held("crypt", { crypt: "Crypt" }) });
+    actions.sent[0]!.onAnswer!("unknown", undefined, "snapshot");
+    assert.deepEqual(actions.sent.map((s) => s.op.t), ["room.setPlayerScene", "sound.scene"]);
+  });
+
+  test("a move the store would not queue is refused at once, with no sound", async () => {
     const actions = fakeActions([1]);
     const step = movePlayers(actions, withSound, room);
     assert.equal(step.t, "sent");
     if (step.t !== "sent") return;
-    assert.deepEqual(await step.answer, { t: "refused", step: "move", refusal: undefined });
-    assert.deepEqual(actions.sent.map((s) => s.op.t), ["sound.scene"]);
+    assert.deepEqual(await step.answer, { t: "refused", refusal: undefined });
+    assert.deepEqual(actions.sent, []);
   });
 });
 
 describe("a reveal (Show players <scene>)", () => {
-  test("sends the move, then the lift guarded by the scene, under one group, then the sound outside it", () => {
+  test("is one op that moves the players and lifts the blackout, and the sound after it", () => {
     const actions = fakeActions();
-    movePlayers(actions, withSound, room, { reveal: true });
-    assert.deepEqual(actions.sent.map((s) => s.op), [
-      { t: "room.setPlayerScene", sceneId: "crypt" },
-      { t: "view.blackout", blackout: false, whilePlayersOn: "crypt" },
-      { t: "sound.scene", sceneId: "crypt", run: "id2", order: ["m1"], onMove: true },
-    ]);
-    assert.equal(actions.sent[0]!.group, "id1");
-    assert.equal(actions.sent[1]!.group, "id1", "one Undo takes the move and the lift back");
-    assert.equal(actions.sent[2]!.group, undefined);
+    movePlayers(actions, withSound, { ...room, pressedOn: () => ({ expect: "drawn" }) }, { reveal: true });
+    assert.deepEqual(actions.sent.map((s) => s.op), [{ t: "room.setPlayerScene", sceneId: "crypt", lift: true, expect: "drawn" }]);
+    actions.sent[0]!.onAnswer!("taken");
+    assert.deepEqual(actions.sent.slice(1).map((s) => s.op.t), ["sound.scene"]);
   });
 
   test("asks first as a move does, and is quiet when the caller says the refusal in place", () => {
@@ -120,41 +129,21 @@ describe("a reveal (Show players <scene>)", () => {
     assert.equal(movePlayers(actions, open, room, { reveal: true }).t, "ask");
     assert.equal(actions.sent.length, 0);
     movePlayers(actions, open, room, { reveal: true, confirmed: true, quiet: true });
-    assert.deepEqual(actions.sent.map((s) => [s.op.t, s.quiet]), [["room.setPlayerScene", true], ["view.blackout", true]]);
+    assert.deepEqual(actions.sent.map((s) => [s.op.t, s.quiet]), [["room.setPlayerScene", true]]);
   });
 
-  test("is taken only once the lift is, and a refused lift is named as the lift's", async () => {
-    const actions = fakeActions();
-    const step = movePlayers(actions, fogged, room, { reveal: true });
-    if (step.t !== "sent") return assert.fail("sent");
-    actions.sent[0]!.onAnswer!("taken");
-    assert.equal(await settled(step.answer), "waiting", "the move alone does not settle a reveal");
-    actions.sent[1]!.onAnswer!("refused", refusal);
-    assert.deepEqual(await step.answer, { t: "refused", step: "lift", refusal });
-
-    const both = fakeActions();
-    const ok = movePlayers(both, fogged, room, { reveal: true });
-    if (ok.t !== "sent") return assert.fail("sent");
-    both.sent[0]!.onAnswer!("taken");
-    both.sent[1]!.onAnswer!("taken");
-    assert.deepEqual(await ok.answer, { t: "taken" });
-  });
-
-  test("a refused move is the answer, whatever the lift's refusal after it says", async () => {
-    const actions = fakeActions();
-    const step = movePlayers(actions, fogged, room, { reveal: true });
-    if (step.t !== "sent") return assert.fail("sent");
-    const gone: OpRefusal = { code: "gone", message: "scene is not here", text: "Not saved. Scene is not here." };
-    actions.sent[0]!.onAnswer!("refused", gone);
-    actions.sent[1]!.onAnswer!("refused", refusal);
-    assert.deepEqual(await step.answer, { t: "refused", step: "move", refusal: gone });
-  });
-
-  test("a lift the store would not queue leaves the answer to the lift", async () => {
-    const actions = fakeActions([2]);
-    const step = movePlayers(actions, fogged, room, { reveal: true });
-    if (step.t !== "sent") return assert.fail("sent");
-    assert.deepEqual(await step.answer, { t: "refused", step: "lift", refusal: undefined });
+  test("with its answer lost is done only where the players are there and see it", async () => {
+    for (const [blackout, expected, sounds] of [[false, { t: "taken" }, 1], [true, { t: "notShown" }, 0]] as const) {
+      for (const reveal of [true, false]) {
+        const actions = fakeActions();
+        const snapshot: ConfirmedRoom = { meta: { playerSceneId: "crypt", view: { blackout } }, scenes: { crypt: { name: "Crypt" } } };
+        const step = movePlayers(actions, withSound, { ...room, confirmed: () => snapshot }, { reveal });
+        if (step.t !== "sent") return assert.fail("sent");
+        actions.sent[0]!.onAnswer!("unknown", undefined, "snapshot");
+        assert.deepEqual(await step.answer, reveal ? expected : { t: "taken" }, "a plain move leaves the blackout to whoever set it");
+        assert.equal(actions.sent.length - 1, reveal ? sounds : 1);
+      }
+    }
   });
 });
 
@@ -220,31 +209,6 @@ describe("a move whose answer a snapshot lost (a reconnect, or the resync a co-D
     none.sent[0]!.onAnswer!("unknown", undefined, "snapshot");
     assert.deepEqual(await unread.answer, { t: "unknown" });
   });
-
-  test("a reveal whose move a snapshot settled with the players on the scene waits on its lift, and one with them elsewhere ends there", async () => {
-    const actions = fakeActions();
-    const step = movePlayers(actions, fogged, { ...room, confirmed: () => held("crypt", { crypt: "Crypt" }) }, { reveal: true });
-    if (step.t !== "sent") return assert.fail("sent");
-    actions.sent[0]!.onAnswer!("unknown", undefined, "snapshot");
-    assert.equal(await settled(step.answer), "waiting", "the lift, still pending, is resent and answered");
-    actions.sent[1]!.onAnswer!("refused", refusal);
-    assert.deepEqual(await step.answer, { t: "refused", step: "lift", refusal });
-
-    const elsewhere = fakeActions();
-    const lost = movePlayers(elsewhere, fogged, { ...room, confirmed: () => held("start", { start: "Battle mat" }) }, { reveal: true });
-    if (lost.t !== "sent") return assert.fail("sent");
-    elsewhere.sent[0]!.onAnswer!("unknown", undefined, "snapshot");
-    elsewhere.sent[1]!.onAnswer!("unknown", undefined, "snapshot");
-    assert.deepEqual(await lost.answer, { t: "notMoved", sceneGone: true, playersOn: "Battle mat" });
-
-    // The move was taken, so a snapshot that has the players elsewhere by the lift's lost answer says only that someone moved them since.
-    const moved = fakeActions();
-    const lift = movePlayers(moved, fogged, { ...room, confirmed: () => held("start", { start: "Battle mat", crypt: "Crypt" }) }, { reveal: true });
-    if (lift.t !== "sent") return assert.fail("sent");
-    moved.sent[0]!.onAnswer!("taken");
-    moved.sent[1]!.onAnswer!("unknown", undefined, "snapshot");
-    assert.deepEqual(await lift.answer, { t: "unknown" });
-  });
 });
 
 describe("who hears that the players came", () => {
@@ -252,8 +216,10 @@ describe("who hears that the players came", () => {
   const lost: Parameters<OnAnswer> = ["unknown", undefined, "snapshot"];
   for (const [what, end, there, on] of [
     ["taken", ["taken"], true, null],
+    ["taken that found them there", IDLE, true, null],
     ["refused", refused, false, null],
     ["lost, with the players there", lost, true, held("crypt", { crypt: "Crypt" })],
+    ["lost, with the players there in the dark", lost, true, { ...held("crypt", { crypt: "Crypt" }), meta: { playerSceneId: "crypt", view: { blackout: true } } }],
     ["lost, with them elsewhere", lost, false, held("start", { start: "Battle mat", crypt: "Crypt" })],
     ["too old to send", ["unknown", undefined, "expired"], false, held("crypt", { crypt: "Crypt" })],
     ["never sent", null, false, null],
@@ -268,8 +234,6 @@ describe("who hears that the players came", () => {
         };
         movePlayers(actions, fogged, { ...room, confirmed: () => on, pressed }, { reveal });
         if (end !== null) actions.sent[0]!.onAnswer!(...(end as Parameters<OnAnswer>));
-        // A reveal's lift ends the press, and says nothing of where the players are.
-        if (reveal && end !== null) actions.sent[1]!.onAnswer!("refused", refusal);
         assert.deepEqual(heard, ["crypt pressed, 0 sent", there ? "there" : "not there"]);
       }
     });
@@ -324,7 +288,7 @@ describe("a move the server refuses while it resyncs the DM's socket", () => {
       outbox.sent = [];
       return ops;
     };
-    const dmRoom: MoveRoom = { viewingId: "doomed", sight: undefined, serverSound: "off", playlists: {}, sounds: {}, confirmed: () => store.store.getState().confirmed };
+    const dmRoom: MoveRoom = { viewingId: "doomed", sight: undefined, serverSound: "off", playlists: {}, sounds: {}, confirmed: () => store.store.getState().confirmed, pressedOn: (sceneId) => ({ expect: pressValue(store.store.getState().view!, { t: "room.setPlayerScene", sceneId })! }) };
     const actions = { dispatch: store.dispatch, newId: () => "g1" };
     // The co-DM's delete: its frames to the DM's page wait behind the press.
     const deleteEv = order.deleted ? server.external({ t: "scene.delete", sceneId: "doomed" }, DM) : null;
@@ -378,7 +342,9 @@ describe("a move the server refuses while it resyncs the DM's socket", () => {
 });
 
 describe("the move waiting on the server", () => {
-  test("is the first move of the players among the pending ops", () => {
+  test("is the first move of the players among the pending ops, and a reveal the first that lifts the blackout", () => {
+    const show = { op: { t: "room.setPlayerScene", sceneId: "hall", lift: true } } as const;
+    assert.deepEqual([revealingPlayersTo([]), revealingPlayersTo([{ op: { t: "room.setPlayerScene", sceneId: "crypt" } }, show]), movingPlayersTo([show])], [null, "hall", "hall"]);
     assert.equal(movingPlayersTo([]), null);
     assert.equal(movingPlayersTo([{ op: { t: "view.follow", follow: true } }]), null);
     assert.equal(movingPlayersTo([{ op: { t: "view.follow", follow: true } }, { op: { t: "room.setPlayerScene", sceneId: "crypt" } }]), "crypt");

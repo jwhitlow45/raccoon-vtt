@@ -80,9 +80,8 @@ export const CHIP_WORDS = {
   showAnyway: "Show players anyway",
   cancel: "Cancel",
   moving: MOVING_PLAYERS,
-  liftRefused: "Not shown: the players are on another scene now. The blackout stays on.",
-  // Within one scene a move overtaken by another DM's names a floor (docs/design/design-v1-floors.md 18.6).
-  liftRefusedFloor: "Not shown: the players are on another floor now. The blackout stays on.",
+  /** A reveal whose answer was lost, with the players on its scene and the blackout on. */
+  notShown: "The players are on that map and still see black.",
   playersSeeBlack: "Players see black",
   blackoutMenuName: "Blackout",
   endBlackout: "End the blackout",

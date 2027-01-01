@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import type { RoomState } from "#shared/model.ts";
+import { pressValue } from "#shared/presses.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { member, room, scene } from "#shared/testutil.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
@@ -23,6 +24,9 @@ const SCENES = {
   attic: scene("attic", { name: "Crypt", floor: { of: "crypt", level: 1, name: "Attic", height: 10 } }),
   hall: scene("hall", { name: "Hall", order: 1 }),
 };
+
+/** The floors the question counted, as the delete names them. */
+const expect = pressValue(room({ scenes: SCENES }), { t: "scene.delete", sceneId: "crypt" });
 
 /** What the Crypt's three dots do with its Delete, without their menu. */
 function Deletes(props: { scenes: readonly (typeof SCENES.crypt)[] }) {
@@ -91,7 +95,7 @@ describe("a scene's delete and the players' map", () => {
     assert.ok(!m.words().includes(LEAVE_PLAYERS_ASK));
     assert.ok(m.words().includes("Delete Crypt and its 2 floors?") && m.words().includes("Removes every floor with its tokens, drawings, build and fog too."));
     await m.answer();
-    assert.deepEqual([m.sent, m.views], [[{ t: "scene.delete", sceneId: "crypt" }], ["hall"]]);
+    assert.deepEqual([m.sent, m.views], [[{ t: "scene.delete", sceneId: "crypt", expect }], ["hall"]]);
     m.leave();
   });
 
@@ -103,7 +107,7 @@ describe("a scene's delete and the players' map", () => {
       assert.deepEqual([m.sent, m.views], [[], []], "nothing goes, and the DM's view stays");
       assert.ok(m.words().includes(LEAVE_PLAYERS_ASK), "the question names them now");
       await m.answer();
-      assert.deepEqual(m.sent, [{ t: "scene.delete", sceneId: "crypt", leavePlayers: true }]);
+      assert.deepEqual(m.sent, [{ t: "scene.delete", sceneId: "crypt", leavePlayers: true, expect }]);
       m.leave();
     });
   }
@@ -113,7 +117,7 @@ describe("a scene's delete and the players' map", () => {
     await m.arrive("crypt");
     await m.ask();
     await m.answer("hall");
-    assert.deepEqual(m.sent, [{ t: "scene.delete", sceneId: "crypt" }]);
+    assert.deepEqual(m.sent, [{ t: "scene.delete", sceneId: "crypt", expect }]);
     m.leave();
   });
 

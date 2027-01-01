@@ -758,13 +758,15 @@ describe("the room search", { concurrency: false }, () => {
       await page.keyboard.press("Enter");
       await r.getByText("Moving players…").waitFor();
       await waitFor("the players on the cave", () => (dmSocket.state?.meta.playerSceneId === run.cave ? true : null));
-      await waitFor("the cave's music", () => (dmSocket.state?.playing?.music?.playlistId === run.drums ? true : null));
       assert.equal(await sheet(page).count(), 1, "open while the answer waits");
       await page.keyboard.press("Enter");
       await settle(page);
       assert.equal(sentOpsOf(routed, "room.setPlayerScene").length, 1, "a second Enter while it waits sends nothing more");
+      // The scene's sound follows once the page hears that its move changed something (scenes/movePlayers.ts).
+      assert.notEqual(dmSocket.state?.playing?.music?.playlistId, run.drums);
       routed.release();
       await sheet(page).waitFor({ state: "detached" });
+      await waitFor("the cave's music", () => (dmSocket.state?.playing?.music?.playlistId === run.drums ? true : null));
 
       await movePlayersTo(run.mat);
       await pick(page, "move players", "item:movePlayers", true);

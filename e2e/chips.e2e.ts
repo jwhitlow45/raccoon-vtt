@@ -174,6 +174,14 @@ function sentOps(from: number, t: string): Record<string, unknown>[] {
   return [...found.values()];
 }
 
+/** The moves of the players since `from`, each with whether it lifts the blackout itself. Each says what it was pressed on, and no lift goes apart. */
+function reveals(from: number): [unknown, boolean][] {
+  const moves = sentOps(from, "room.setPlayerScene");
+  for (const op of moves) assert.match(String(op.expect), /^[0-9a-f]{12}$/);
+  assert.deepEqual(sentOps(from, "view.blackout"), []);
+  return moves.map((op) => [op.sceneId, op.lift === true]);
+}
+
 /** Each state Pat's socket held from frame `from` on, as the players' scene and whether the blackout is on, replayed from `start`. */
 function patSaw(from: number, start: RoomState): { scene: string | null; blackout: boolean }[] {
   let state = structuredClone(start) as unknown as ProjectedState;
@@ -717,12 +725,12 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
     await item(menu, "showPlayers").click();
     await show.click();
     await playersOn(run.field, false);
-    assert.deepEqual(sentOps(from, "view.blackout"), [{ t: "view.blackout", blackout: false, whilePlayersOn: run.field }]);
+    assert.deepEqual(reveals(from), [[run.field, true]]);
     await menu.waitFor({ state: "detached" });
     await focusIs(dm, "chip:dm", "the reveal accepted");
   });
 
-  test("qc-3. Show players Crypt of Belak moves the players and ends the blackout in one step: the chip stays while the lift is out, Pat's socket never sees Citadel gate lit, and one Undo takes both back", async () => {
+  test("qc-3. Show players Crypt of Belak moves the players and ends the blackout in one step: the chip stays while it is out, Pat's socket never sees Citadel gate lit, and one Undo takes both back", async () => {
     await setTable(run.citadel, true);
     await dmViews(run.crypt);
     const menu = await openMenu(dm, "blackout");
@@ -733,13 +741,12 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
 
     const mark = patMark();
     const from = wire.out.length;
-    wire.hold = (frame) => frame.includes('"whilePlayersOn"');
+    wire.hold = (frame) => frame.includes('"room.setPlayerScene"');
     try {
       await show.click();
-      // The move lands while the lift waits: the players are on the crypt, still in the dark.
-      await playersOn(run.crypt, true);
       await dm.waitForTimeout(300);
-      assert.equal(await chip(dm, "blackout").isVisible(), true, "Players see black stays while the lift is out");
+      assert.deepEqual([dmSocket.state?.meta.playerSceneId, dmSocket.state?.meta.view.blackout], [run.citadel, true]);
+      assert.equal(await chip(dm, "blackout").isVisible(), true, "Players see black stays while the reveal is out");
       assert.equal(await show.getAttribute("aria-busy"), "true");
       await show.getByText("Moving players…").first().waitFor();
       await shots.take(dm, "qc-3-reveal-waiting");
@@ -750,9 +757,7 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
     await chip(dm, "blackout").waitFor({ state: "detached" });
     await menu.waitFor({ state: "detached" });
     await focusIs(dm, "chip:dm", "Players see black gone with the blackout");
-    const moves = sentOps(from, "room.setPlayerScene");
-    const lifts = sentOps(from, "view.blackout");
-    assert.deepEqual([moves, lifts], [[{ t: "room.setPlayerScene", sceneId: run.crypt }], [{ t: "view.blackout", blackout: false, whilePlayersOn: run.crypt }]]);
+    assert.deepEqual(reveals(from), [[run.crypt, true]]);
 
     await topBar(dm).getByRole("button", { name: "Undo", exact: true }).click();
     await playersOn(run.citadel, true);
@@ -791,8 +796,8 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
       await closeMenu(dm, menu);
       wire.answer = null;
 
-      // Escape before the answer: the words come as a toast. The lift waits with the move, so the server takes them in order.
-      wire.hold = (frame) => frame.includes('"room.setPlayerScene"') || frame.includes('"whilePlayersOn"');
+      // Escape before the answer: the words come as a toast.
+      wire.hold = (frame) => frame.includes('"room.setPlayerScene"');
       menu = await openMenu(dm, "blackout");
       await item(menu, "showPlayers").click();
       await dm.keyboard.press("Escape");
@@ -808,7 +813,7 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
     await ops.send({ t: "scene.create", scene: { id: run.chamber, name: "Side chamber", bounds: { w: 8, h: 8 }, fogEnabled: true, vision: { on: false, light: "bright" } } });
     await waitFor("the side chamber", () => dmSocket.state?.scenes[run.chamber]);
     await dmViews(run.chamber);
-    wire.hold = (frame) => frame.includes('"room.setPlayerScene"') || frame.includes('"whilePlayersOn"');
+    wire.hold = (frame) => frame.includes('"room.setPlayerScene"');
     try {
       const menu = await openMenu(dm, "blackout");
       await item(menu, "showPlayers").click();
@@ -825,34 +830,28 @@ describe("The top bar's chips and their menus", { concurrency: false }, () => {
     await dm.keyboard.press("Escape");
   });
 
-  test("qc-3d. Sam moves the players between the reveal's move and its lift: the lift is refused, the blackout stays on, the item says why, and the DM's Undo is refused as changed since", async () => {
+  test("qc-3d. Sam moves the players as the DM's reveal is on its way: nobody is moved by it, the blackout stays on, the item says why, and the next press shows the map as it is now", async () => {
     await setTable(run.citadel, true);
     await dmViews(run.crypt);
-    wire.hold = (frame) => frame.includes('"whilePlayersOn"');
+    wire.hold = (frame) => frame.includes('"room.setPlayerScene"');
     const menu = await openMenu(dm, "blackout");
     const show = item(menu, "showPlayers");
     try {
       await show.click();
-      await playersOn(run.crypt, true);
       await coOps.send({ t: "room.setPlayerScene", sceneId: run.field });
       await playersOn(run.field, true);
     } finally {
       release();
     }
-    const words = "Not shown: the players are on another scene now. The blackout stays on.";
+    const words = "The players or that map changed as you pressed. Nobody was moved.";
     await show.getByText(words).first().waitFor();
     assert.equal(await describedBy(show), words);
-    await focusIs(dm, "showPlayers", "a refused lift");
-    assert.equal(dmSocket.state?.meta.view.blackout, true);
-    await shots.take(dm, "qc-3d-lift-refused");
-    await closeMenu(dm, menu);
-
-    // Sam changed the players' scene since, so the reveal's step cannot be taken back (Q0's finding).
-    await topBar(dm).getByRole("button", { name: "Undo", exact: true }).click();
-    await dm.locator("[data-toast]").filter({ hasText: /it was changed since/ }).first().waitFor();
-    await dm.waitForTimeout(300);
-    assert.equal(dmSocket.state?.meta.playerSceneId, run.field);
-    assert.equal(dmSocket.state?.meta.view.blackout, true);
+    await focusIs(dm, "showPlayers", "a refused reveal");
+    await playersOn(run.field, true);
+    await shots.take(dm, "qc-3d-reveal-too-late");
+    await show.click();
+    await playersOn(run.crypt, false);
+    await menu.waitFor({ state: "detached" });
   });
 
   test("qc-5. at 390 x 844 in a blackout the DM chip is the crossed eye, which opens the DM menu with End the blackout first", async (t) => {

@@ -4,6 +4,7 @@ import { heldUnopened, onPlayersScene, openFloor } from "#shared/rules/floors.ts
 import { cellWord, isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { useShallow } from "zustand/react/shallow";
 import { Icon, type IconName } from "../../components/Icon.tsx";
+import { usePressExpect } from "../../state/press.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { ChoiceTiles, OptionsStrip, PickCloses, ValueChip } from "../measure/controls.tsx";
@@ -131,6 +132,7 @@ export default function FogOptions() {
   // Read only while a receipt stands, since the ground of one takes in every creature, light and wall.
   const said = useRoomView((v) => (s.said ? saidOn(s.said, fogGround(v)) : null));
   const online = useRoomView((v) => v.connection === "open");
+  const pressed = usePressExpect({ t: "fog.publish", sceneId: sceneId ?? "" });
   const store = useRoomStore();
   const actions = useRoomActions();
   if (!scene || !sceneId) return null;
@@ -249,7 +251,7 @@ export default function FogOptions() {
           priority: 1,
           compact: true,
           control: (
-            <OptMain short={publishShort(ops)} ends onClick={() => actions.dispatch({ t: "fog.publish", sceneId }, answered("publish"))}>
+            <OptMain short={publishShort(ops)} ends onClick={() => actions.dispatch({ t: "fog.publish", sceneId, ...pressed }, answered("publish"))}>
               {publishLabel(ops)}
             </OptMain>
           ),

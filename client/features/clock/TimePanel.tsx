@@ -7,6 +7,7 @@ import { Help } from "../../components/Panel.tsx";
 import { Act, Line, Part, Parts, Remove, Together, TurnOn } from "../../components/kinds/index.ts";
 import { startInScrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
+import { usePressExpect } from "../../state/press.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { EndRow } from "../dm/EndRow.tsx";
 import { takeOverPanelScroll, type PanelProps } from "../panels.ts";
@@ -105,6 +106,7 @@ export function landOnOwnStart(startedHere: { current: string | null }, clockId:
 function RunningClock(props: { clock: RoomClock; now: number; fight: boolean }) {
   const { clock } = props;
   const actions = useRoomActions();
+  const pressed = usePressExpect({ t: "clock.stop" });
   const [dialog, setDialog] = useState<"set" | "calendar" | null>(null);
   const setButton = useRef<HTMLButtonElement>(null);
   const calendarButton = useRef<HTMLButtonElement>(null);
@@ -144,7 +146,7 @@ function RunningClock(props: { clock: RoomClock; now: number; fight: boolean }) 
       <DaylightRow clock={clock} />
       <div style={{ paddingTop: theme.space(4), borderTop: `${theme.line.border}px solid ${theme.color.border}` }}>
         <LossRow lost={STOP_HELP}>
-          <Remove about={clock.id} search="time.stop" onRemove={() => actions.dispatch({ t: "clock.stop" })}>
+          <Remove about={clock.id} search="time.stop" onRemove={() => actions.dispatch({ t: "clock.stop", ...pressed })}>
             Stop the clock
           </Remove>
         </LossRow>

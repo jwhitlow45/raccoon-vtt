@@ -430,8 +430,8 @@ describe("a receipt", () => {
     assert.equal(publish([], [theirs(3)]), "Players have your changes.");
     assert.equal(publish([theirs(1)], []), "Players have your changes.", "theirs came first");
     assert.equal(publish([], [theirs(1)]), DRAFT);
-    // Another DM took the edit out of the draft before it went to the players.
-    assert.equal(publish([fogAll, { t: "fog.draft", sceneId: "s1", add: [{ id: "f2", mode: "hide", shape: RECT.shape }], remove: ["f1"] }], []), DRAFT);
+    // Another DM changed the draft before it went to the players, so nothing did, and it stands as they left it.
+    assert.equal(publish([fogAll, { t: "fog.draft", sceneId: "s1", add: [{ id: "f2", mode: "hide", shape: RECT.shape }], remove: ["f1"] }], []), `Players don't see your draft. ${DRAG}`);
   });
 
   test("goes when the scene's size changes, whichever came first, since new ground is hidden", () => {

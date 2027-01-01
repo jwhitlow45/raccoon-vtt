@@ -4,6 +4,7 @@ import { LEAVE_PLAYERS_ASK } from "#shared/limits.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { aboutOf, RemoveDialog } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
+import { usePressExpect } from "../../state/press.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { recordPage } from "../search/route.ts";
 import { deleteBlocked, leavesPlayers, sceneAfterDelete } from "./afterDelete.ts";
@@ -32,7 +33,9 @@ export type SceneDelete = {
  * arrive while a menu or a question is open, sent from another DM device, so
  * both read `playersHere` as they draw, a question about the scene
  * without them starts anew (`about`), and the delete reads the room again as
- * it goes. Undo brings all of it back, with the players on it.
+ * it goes. The floors can change too, so it names those its question counted
+ * (docs/design/design-v1-one-roll-once.md 2). Undo brings all of it back,
+ * with the players on it.
  */
 export function useSceneDelete(scene: Scene, scenes: readonly Scene[], viewing: boolean): SceneDelete {
   const actions = useRoomActions();
@@ -40,6 +43,7 @@ export function useSceneDelete(scene: Scene, scenes: readonly Scene[], viewing: 
   const playerSceneId = useRoomView((s) => s.view?.meta.playerSceneId ?? null);
   const floorKey = useRoomView((s) => (s.view ? floorsOf(s.view, scene.id).map((f) => f.id) : [scene.id]).join(","));
   const floorIds = floorKey.split(",");
+  const pressed = usePressExpect({ t: "scene.delete", sceneId: scene.id });
   const playersHere = leavesPlayers(scene.id, playerSceneId, floorIds);
   return {
     blocked: deleteBlocked(scenes, scene.id),
@@ -53,7 +57,7 @@ export function useSceneDelete(scene: Scene, scenes: readonly Scene[], viewing: 
       if (!next || !now) return false;
       const theyLose = leavesPlayers(scene.id, now.meta.playerSceneId, floorsOf(now, scene.id).map((f) => f.id));
       if (theyLose && !named) return false;
-      actions.dispatch(theyLose ? { t: "scene.delete", sceneId: scene.id, leavePlayers: true } : { t: "scene.delete", sceneId: scene.id });
+      actions.dispatch({ t: "scene.delete", sceneId: scene.id, ...(theyLose ? { leavePlayers: true as const } : {}), ...pressed });
       if (viewing) actions.switchScene(next.id, "floor");
       return true;
     },

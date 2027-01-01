@@ -24,7 +24,7 @@ import { HandoutViewer } from "../features/handouts/HandoutViewer.tsx";
 import { JobBlock } from "../features/handouts/pdf/JobBlock.tsx";
 import { loadRecent, recentHandoutsSlot, rememberShow } from "../features/handouts/recent.ts";
 import { useLibrary } from "../features/images/library.ts";
-import { moveQuestion, movingPlayersTo } from "../features/scenes/movePlayers.ts";
+import { moveQuestion, movingPlayersTo, revealingPlayersTo } from "../features/scenes/movePlayers.ts";
 import { stepOf } from "../features/nextStep/nextStep.ts";
 import { useMovePlayers } from "../features/scenes/useMovePlayers.ts";
 import { FloorsSheetDialog } from "../features/floors/FloorsMenu.tsx";
@@ -43,7 +43,6 @@ import { barDockSlot } from "../canvas/barDock.ts";
 import { useUiScale } from "../features/device/settings.ts";
 import { useRoomScope, useScoped } from "../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
-import type { ClientOp } from "#shared/protocol.ts";
 import { onPlayersScene, openFloor } from "#shared/rules/floors.ts";
 import { placeName } from "../features/floors/words.ts";
 import {
@@ -627,15 +626,9 @@ export function ChipMenuBody(props: { host: ChipHost; env: ChipEnv; label: strin
 
 // ---------------------------------------------------------------- the DM's chips
 
-/** A guarded lift this page sent and the server has not answered: the reveal's (movePlayers.ts), which leaves the blackout on until it lands. */
-function revealingTo(pending: readonly { op: ClientOp }[]): string | null {
-  for (const p of pending) if (p.op.t === "view.blackout" && p.op.whilePlayersOn !== undefined) return p.op.whilePlayersOn;
-  return null;
-}
-
-/** Whether the players still see black: the blackout, or a reveal's lift that is still out. The top bar keeps Players see black that long. */
+/** Whether the players still see black: the blackout, or a reveal that is still out. The top bar keeps Players see black that long. */
 export function useBlackoutShown(): boolean {
-  return useRoomView((s) => s.view?.meta.view.blackout === true || revealingTo(s.pending) !== null);
+  return useRoomView((s) => s.view?.meta.view.blackout === true || revealingPlayersTo(s.pending) !== null);
 }
 
 /**
@@ -664,7 +657,7 @@ export function useDmMenuView(timeGaveWay: boolean, nowPlayingGaveWay: boolean, 
   // A string too: the party's sight changes at every step of a token, and what a move warns of rarely.
   const moveAsks = useRoomView((s) => (s.view && viewing ? moveQuestion(viewing, { viewingId: s.sceneId, sight: sightOf(s.view) }) : null));
   const movingTo = useRoomView((s) => movingPlayersTo(s.pending));
-  const revealing = useRoomView((s) => revealingTo(s.pending));
+  const revealing = useRoomView((s) => revealingPlayersTo(s.pending));
   const outShown = useDelayed(movingTo !== null || revealing !== null);
   const recentStore = useScoped(recentHandoutsSlot);
   // This device's list for the room, read once, as the Handouts panel reads it.

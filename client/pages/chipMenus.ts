@@ -1,4 +1,5 @@
 import type { Character, Handout, HandoutDoc, Member, RoomState, Scene } from "#shared/model.ts";
+import { PRESS_CHANGED } from "#shared/presses.ts";
 import type { OpRefusal, RoomActions, Toast } from "../state/types.ts";
 import { aboutOf } from "../components/kinds/asking.ts";
 import type { ModuleId } from "../features/modules/registry.ts";
@@ -8,7 +9,7 @@ import { showHandoutOp } from "../features/handouts/handouts.ts";
 import { offerable, reshowInput, type RecentHandout, type RecentRoom, type RecentShow } from "../features/handouts/recent.ts";
 import { entryKey, reshowProblem, shownOf } from "../features/handouts/recentList.ts";
 import { reasonText } from "../features/resources/logic.ts";
-import { placeKind, placeName } from "../features/floors/words.ts";
+import { placeName } from "../features/floors/words.ts";
 import { MOVING_PLAYERS, movePlayers, type MoveAnswer, type MoveRoom } from "../features/scenes/movePlayers.ts";
 import {
   audienceDescription,
@@ -202,7 +203,7 @@ export type DmMenuView = BarRows & {
   moveAsks: string | null;
   /** The scene a move this page sent is going to, before the server answers (movePlayers.ts movingPlayersTo). */
   movingTo: string | null;
-  /** The scene a reveal's guarded lift names while it is out. Until it is answered the players still see black, so the blackout's items stay. */
+  /** The scene a reveal is going to while it is out. Until it is answered the players still see black, so the blackout's items stay. */
   revealing: string | null;
   /** A move or a reveal has been out past the shared indicator's delay, when its item says "Moving players…". */
   outShown: boolean;
@@ -238,28 +239,17 @@ export function playerSceneOf(state: Pick<RoomState, "meta" | "scenes">): DmMenu
 
 /**
  * A move's answer in the item's words (design-v1-qol.md 4, C2's move). A
- * lost answer whose snapshot has the players elsewhere says so as a refusal
- * would, and any other lost answer is the snapshot's, which the view
- * already shows.
+ * lost answer whose snapshot has the players elsewhere, or after a reveal
+ * still in the dark, says so as a refusal would, and any other lost answer
+ * is the snapshot's, which the view already shows. A press that came too
+ * late has a sentence of its own, known by its words (shared/presses.ts).
  */
-export function moveWords(answer: MoveAnswer, overtaken: "floor" | "scene" = "scene"): ChipAnswer {
+export function moveWords(answer: MoveAnswer): ChipAnswer {
   if (answer.t === "notMoved") return { t: "refused", words: moveRefused(answer.sceneGone ? SCENE_GONE : answer.playersOn !== null ? playersOn(answer.playersOn) : reasonText(undefined)) };
+  if (answer.t === "notShown") return { t: "refused", words: CHIP_WORDS.notShown };
   if (answer.t !== "refused") return { t: "taken" };
-  if (answer.step === "lift") return { t: "refused", words: overtaken === "floor" ? CHIP_WORDS.liftRefusedFloor : CHIP_WORDS.liftRefused };
-  return { t: "refused", words: moveRefused(refusalWords(answer.refusal)) };
-}
-
-/**
- * Whether the players, where the server's room has them now, are on another
- * floor of the scene the move named or on another scene, for a reveal's
- * refusal. Read at the answer, since the overtaking move came between the tap
- * and the server. Without a room to read it says scene, the older words.
- */
-function overtakenBy(room: MoveRoom, targetId: string): "floor" | "scene" {
-  const confirmed = room.confirmed();
-  const now = confirmed?.meta.playerSceneId ?? null;
-  // The store's confirmed room is a whole projection, so its scenes carry `floor` though ConfirmedRoom's type names only their name.
-  return confirmed && now !== null ? placeKind(confirmed as unknown as Pick<RoomState, "scenes">, targetId, now) : "scene";
+  const late = PRESS_CHANGED["room.setPlayerScene"];
+  return { t: "refused", words: answer.refusal?.message === late ? late : moveRefused(refusalWords(answer.refusal)) };
 }
 
 /** Move players here, or for a reveal Show players <scene>: through the one move helper, asking first where it warns, and quiet, since the item says the refusal itself. */
@@ -267,7 +257,7 @@ function moveRun(scene: Scene, reveal: boolean): ChipRun {
   return (env, opts) => {
     const step = movePlayers(env.actions, scene, env.moveRoom, { confirmed: opts?.confirmed === true, reveal, quiet: true });
     if (step.t === "ask") return { t: "ask", about: aboutOf(scene.id, step.warning), warning: step.warning, anyway: reveal ? CHIP_WORDS.showAnyway : CHIP_WORDS.moveAnyway };
-    return { t: "wait", answer: step.answer.then((answer) => moveWords(answer, overtakenBy(env.moveRoom, scene.id))) };
+    return { t: "wait", answer: step.answer.then(moveWords) };
   };
 }
 
@@ -281,11 +271,6 @@ function send(op: Parameters<ChipEnv["actions"]["dispatch"]>[0]): ChipRun {
 /** Whether a move of the players to the scene the DM looks at is still out, so its item stays, busy, though the view already shows them there. */
 function moveOut(view: DmMenuView): boolean {
   return view.viewing !== null && view.movingTo === view.viewing.id;
-}
-
-/** Whether a reveal of the scene the DM looks at is still out: the move, or the lift after it. */
-function revealOut(view: DmMenuView): boolean {
-  return moveOut(view) || (view.viewing !== null && view.revealing === view.viewing.id);
 }
 
 /** The DM is on another scene than the players, or a move there is still out. */
@@ -308,8 +293,8 @@ export function blackoutItems(view: DmMenuView): ChipItem[] {
   if (!view.blackout && view.revealing === null) return [];
   const items: ChipItem[] = [{ id: "endBlackout", kind: "endBlackout", title: CHIP_WORDS.endBlackout, role: "action", description: CHIP_WORDS.endBlackoutDescription, run: send({ t: "view.blackout", blackout: false }) }];
   const scene = view.viewing;
-  if (scene && (elsewhere(view) || revealOut(view))) {
-    items.push({ id: "showPlayers", kind: "showPlayers", title: showPlayers(placeOf(scene)), role: "action", description: CHIP_WORDS.showPlayersDescription, ...moving(view, revealOut(view)), about: aboutOf(scene.id, view.moveAsks), run: moveRun(scene, true) });
+  if (scene && elsewhere(view)) {
+    items.push({ id: "showPlayers", kind: "showPlayers", title: showPlayers(placeOf(scene)), role: "action", description: CHIP_WORDS.showPlayersDescription, ...moving(view, moveOut(view)), about: aboutOf(scene.id, view.moveAsks), run: moveRun(scene, true) });
   }
   return items;
 }

@@ -337,7 +337,7 @@ describe("Escape with the focus on the button that asked", () => {
     for (const name of ["Vault", "Crypt", "Crypt"]) await r.move(name);
     assert.deepEqual(r.sent, []);
     await press(r.button("Move anyway"));
-    assert.deepEqual(r.sent, [{ t: "room.setPlayerScene", sceneId: "crypt" }]);
+    assert.partialDeepStrictEqual(r.sent, [{ t: "room.setPlayerScene", sceneId: "crypt" }]);
     assert.ok((await r.firstLine("Hall")).textContent.startsWith("Duplicate\u2026"));
   });
 
@@ -394,7 +394,7 @@ describe("the room changes under a question", () => {
     await pointer(r.button("Delete scene"), { at: asked + LATER });
     assert.deepEqual(r.sent, [], "the DM has not read that yet");
     await press(r.button("Delete scene"));
-    assert.deepEqual(r.sent, [{ t: "scene.delete", sceneId: "s1", leavePlayers: true }]);
+    assert.partialDeepStrictEqual(r.sent, [{ t: "scene.delete", sceneId: "s1", leavePlayers: true }]);
   });
 
   test("a scene's floors that only change places leave the question about them, and one swapped for another closes it", async () => {
@@ -414,7 +414,7 @@ describe("the room changes under a question", () => {
     await press(r.button(/^Delete scene/), 2 * LATER);
     await r.room(at("loft", "roof"));
     await press(r.button("Delete scene"), 3 * LATER);
-    assert.deepEqual(r.sent, [{ t: "scene.delete", sceneId: "s1" }]);
+    assert.partialDeepStrictEqual(r.sent, [{ t: "scene.delete", sceneId: "s1" }]);
   });
 
   test("so does the map image's Remove as its phases change places", async () => {
@@ -495,7 +495,7 @@ describe("the room changes under a question", () => {
     await press(r.button(/^Move players anyway/), 100);
     assert.deepEqual(r.sent, [], "nobody has read it yet");
     await press(r.button(/^Move players anyway/), 2 * LATER);
-    assert.deepEqual(r.sent, [{ t: "room.setPlayerScene", sceneId: "s1" }]);
+    assert.partialDeepStrictEqual(r.sent, [{ t: "room.setPlayerScene", sceneId: "s1" }]);
   });
 
   /** The DM menu. It stands in a popover, as the Line above does, so its lines are drawn as plain buttons. */
@@ -543,7 +543,7 @@ describe("the room changes under a question", () => {
       await press(line(anyway)!, 100);
       assert.deepEqual(r.sent, [], "nobody has read the new warning yet");
       await press(line(anyway)!);
-      assert.deepEqual(r.sent[0], { t: "room.setPlayerScene", sceneId: "s1" });
+      assert.partialDeepStrictEqual(r.sent[0], { t: "room.setPlayerScene", sceneId: "s1" });
     });
   }
 

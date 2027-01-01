@@ -61,6 +61,7 @@ import { nearestHome } from "../lib/opener.ts";
 import { displayName, footprint } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
 import { briefNoticesPx, passingNoticesPx } from "../components/briefNotices.ts";
+import { usePressExpect } from "../state/press.ts";
 import { useRoomScope, useScoped } from "../state/scope.ts";
 import { useKeyHint, withKey } from "../state/shortcuts.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
@@ -1160,6 +1161,7 @@ export function EndFight(props: { onPress(ops: readonly number[] | null): void }
   const actions = useRoomActions();
   const turnWait = useTurnWait();
   const startSeq = useRoomView((s) => s.view?.encounter?.startSeq);
+  const pressed = usePressExpect({ t: "encounter.end" });
   return (
     <ActionRow
       away={
@@ -1173,7 +1175,7 @@ export function EndFight(props: { onPress(ops: readonly number[] | null): void }
           aria-busy={turnWait.waits || undefined}
           onRemove={() => {
             if (turnWait.waits) return;
-            const sent = actions.dispatch({ t: "encounter.end" });
+            const sent = actions.dispatch({ t: "encounter.end", ...pressed });
             props.onPress(sent === null ? null : [sent]);
           }}
         >

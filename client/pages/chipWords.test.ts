@@ -33,7 +33,6 @@ describe("the chips' words (docs/design/design-v1-qol.md 4, Words)", () => {
 
   test("the words that name a floor (design-v1-floors.md 18.6)", () => {
     assert.equal(notReached("Attic"), "Players haven't reached Attic, so their maps stay.");
-    assert.equal(CHIP_WORDS.liftRefusedFloor, "Not shown: the players are on another floor now. The blackout stays on.");
     assert.equal(playersOn("another floor"), "They are on another floor.");
     assert.equal(playersOn("Tower · Ground floor"), "They are on Tower · Ground floor.");
   });

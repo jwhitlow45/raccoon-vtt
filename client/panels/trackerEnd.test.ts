@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { RoomState, Viewer } from "#shared/model.ts";
+import { pressValue } from "#shared/presses.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { DM, entry, P1, room, token } from "#shared/testutil.ts";
 import { INITIAL_LOCAL } from "../state/types.ts";
@@ -72,7 +73,7 @@ test("End the fight is a Remove with a flag that asks again, and tells the panel
   const { asks, sign, onRemove } = remove!;
   assert.deepEqual([asks, sign], [undefined, "flag"], "it asks again, the kind's own way");
   onRemove();
-  assert.deepEqual(sent, [{ t: "encounter.end" }]);
+  assert.deepEqual(sent, [{ t: "encounter.end", expect: pressValue(fight(), { t: "encounter.end" }) }], "with the fight it was pressed on");
   assert.deepEqual(told, [[1]]);
 });
 

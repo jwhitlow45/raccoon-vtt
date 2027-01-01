@@ -309,10 +309,10 @@ describe("The DM menu and the search on a scene of several floors", { concurrenc
     assert.equal(dmSocket.state?.meta.playerSceneId, run.ground, "Bring everyone here moves no one");
   });
 
-  test("flrm-4. Sam moves the players to Ground between a reveal's move and its lift: the lift is refused with the words for a floor", async () => {
+  test("flrm-4. Sam puts fog on Attic as the DM's reveal of Upper is on its way: it is refused, since players see Tower's other floors too, and the screens stay black", async () => {
     await setTable(run.ground, true);
     await dmShows(run.upper, "upper floor");
-    wire.hold = (frame) => frame.includes('"whilePlayersOn"');
+    wire.hold = (frame) => frame.includes('"room.setPlayerScene"');
     const menu = await openMenu(dm, "blackout");
     const show = item(menu, "showPlayers");
     assert.match(await show.innerText(), /Show players Tower · Upper floor/);
@@ -320,17 +320,16 @@ describe("The DM menu and the search on a scene of several floors", { concurrenc
       await show.click();
       // Upper has no fog, so the reveal asks first, as on a plain scene without fog.
       await menu.getByText("Show players anyway", { exact: true }).click();
-      await playersOn(run.upper, true);
-      await coOps.send({ t: "room.setPlayerScene", sceneId: run.ground });
-      await playersOn(run.ground, true);
+      await coOps.send({ t: "scene.update", sceneId: run.attic, patch: { fogEnabled: true } });
+      await waitFor("Attic's fog", () => (dmSocket.state?.scenes[run.attic]?.fogEnabled ? true : null));
     } finally {
       release();
     }
-    const words = "Not shown: the players are on another floor now. The blackout stays on.";
-    await show.getByText(words).first().waitFor();
-    assert.equal(dmSocket.state?.meta.view.blackout, true);
-    await shots.take(dm, "flrm-4-lift-refused-floor");
+    await show.getByText("The players or that map changed as you pressed. Nobody was moved.").first().waitFor();
+    await playersOn(run.ground, true);
+    await shots.take(dm, "flrm-4-reveal-too-late");
     await closeMenu(dm, menu);
+    await coOps.send({ t: "scene.update", sceneId: run.attic, patch: { fogEnabled: false } });
     await setTable(run.ground, false);
   });
 
