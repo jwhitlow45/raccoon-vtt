@@ -70,6 +70,8 @@ export const APPLY_UNSENT = "That could not be sent.";
 export const APPLY_BUSY = "Already applying this roll.";
 /** What an entry and a group save say of a roll the room can no longer check. */
 export const APPLY_OLD = "That roll is too old to check, so nothing changed.";
+/** The same of some of an entry's creatures alone. */
+const oldOn = (names: readonly string[]) => `That roll is too old to check, so nothing changed for ${whom(names)}.`;
 
 /** What applying needs, none of it a component's, so a toast's button, which outlives every surface, applies the same way. */
 export type ApplyEnv = {
@@ -263,8 +265,8 @@ export function onTheWay(env: Pick<ApplyEnv, "room" | "applies">, key: string, h
   };
 }
 
-/** What became of one press: whom it was taken for, whom the room said the roll had hit already, whose answer was lost, and every refusal. */
-type Heard = { taken: string[]; met: string[]; lost: string[]; refusals: OpRefusal[]; answers: HpAnswers };
+/** What became of one press: whom it was taken for, whom the room said the roll had hit already, on whom it could no longer check it, whose answer was lost, and every other refusal. */
+type Heard = { taken: string[]; met: string[]; old: string[]; lost: string[]; refusals: OpRefusal[]; answers: HpAnswers };
 
 /**
  * Sends a roll's change to creatures it is free to go to, one op each, and
@@ -280,8 +282,9 @@ function sendRoll(env: ApplyEnv, key: string, line: string, targets: readonly Hp
     roll: { line, landed: (holder) => told.ids.filter((id) => on.get(holder)?.includes(id)) },
     quiet: true,
     done: (answers) => {
-      const met = holders.filter((holder) => answers.get(holder)!.refusal?.message === ALREADY_APPLIED);
-      done({ ...settle((holder) => answers.get(holder)!.answer), met, refusals: [...answers.values()].flatMap(({ refusal }) => refusal ?? []), answers });
+      const refusedFor = (words: string) => holders.filter((holder) => answers.get(holder)!.refusal?.message === words);
+      const refusals = [...answers.values()].flatMap(({ refusal }) => (refusal && refusal.message !== ALREADY_APPLIED && refusal.message !== ROLL_TOO_OLD ? [refusal] : []));
+      done({ ...settle((holder) => answers.get(holder)!.answer), met: refusedFor(ALREADY_APPLIED), old: refusedFor(ROLL_TOO_OLD), refusals, answers });
     },
   });
   if (queued.length === 0) settle(() => "refused");
@@ -328,12 +331,12 @@ export function sendFilledEntry(env: ApplyEnv, targets: readonly HpTarget[], cha
   const nameOf = (holder: string) => all.find((t) => t.holder === holder)!.name;
   const claimed = standing(env, key, all.map((t) => t.holder), told ?? undefined);
   if (claimed.free.length === 0) return askAbout(appliedNow(env, key), claimed, nameOf) ?? "unsent";
-  const sent = sendRoll(env, key, line, all.filter((t) => claimed.free.includes(t.holder)), change, crit, "apply", told ?? TOLD_NOTHING, ({ taken, met, lost, refusals, answers }) => {
-    const old = refusals.some((r) => r.message === ROLL_TOO_OLD);
+  const sent = sendRoll(env, key, line, all.filter((t) => claimed.free.includes(t.holder)), change, crit, "apply", told ?? TOLD_NOTHING, ({ taken, met, old, lost, refusals, answers }) => {
     const ask = askAbout(appliedNow(env, key), { landed: [...claimed.landed, ...met], going: claimed.going, lost: [...claimed.lost, ...lost] }, nameOf);
-    const others = refusals.filter((r) => r.message !== ALREADY_APPLIED && r.message !== ROLL_TOO_OLD);
-    if (taken.length > 0) done({ taken: true, ask: ask && { words: `${ask.words} Sent to the others only.`, told: null }, unchanged: nobodyChanged(env, targets, change, answers), refusals: others });
-    else done({ taken: false, ask: old ? { words: APPLY_OLD, told: TOLD_OLD } : ask, unchanged: null, refusals: others });
+    if (taken.length === 0) return done({ taken: false, ask: old.length > 0 ? { words: APPLY_OLD, told: TOLD_OLD } : ask, unchanged: null, refusals });
+    // One hit can push the roll itself out of a full log, and the next one is then refused.
+    const left = [...(ask ? [`${ask.words} Sent to the others only.`] : []), ...(old.length > 0 ? [`${oldOn(old.map(nameOf))} Type the amount to apply it.`] : [])];
+    done({ taken: true, ask: left.length > 0 ? { words: left.join(" "), told: null } : null, unchanged: nobodyChanged(env, targets, change, answers), refusals });
   });
   return sent ? "sent" : "unsent";
 }
@@ -382,9 +385,10 @@ export function applyNow(env: ApplyEnv, chip: HpChip, to: ApplyTarget): Promise<
   const targets = hpTargets([token], { role: you.role, memberId: you.memberId, characters: view.characters, playersApplyDamage: view.meta.settings.playersApplyDamage, labels: labelsOf({ view, you }) });
   if (hpOps(targets, parsed.change, chip.critical).length === 0) return Promise.resolve(say(APPLY_UNSENT));
   return new Promise((resolve) => {
-    const sent = sendRoll(env, key, line, targets, parsed.change, chip.critical, "chip", TOLD_NOTHING, ({ taken, met, lost: unknown, refusals }) => {
+    const sent = sendRoll(env, key, line, targets, parsed.change, chip.critical, "chip", TOLD_NOTHING, ({ taken, met, old, lost: unknown, refusals }) => {
       if (taken.length > 0) return resolve(null);
       if (unknown.length > 0) return resolve(APPLY_UNKNOWN);
+      if (old.length > 0) return resolve(say(ROLL_TOO_OLD));
       if (met.length === 0) return resolve(say(reasonText(refusals[0])));
       // An Undo can come in the same message, and then the chip is free and the room's own words tell what the press met.
       if (standing(env, key, met).landed.length > 0) patchRoll(env.applies, key, { again: to.holder, said: null });

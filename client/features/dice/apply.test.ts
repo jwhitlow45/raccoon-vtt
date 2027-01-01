@@ -87,7 +87,7 @@ function surfaces(page: RollPage, lines = () => diceOf(page)) {
         apply(at: number) {
           now = at;
           const next = applyEntry(state, { env: page.env, targets: targets(...ids), access: "all", key: ids.join(), at, heard: (press, heard) => {
-            toasts.push(...heard.refusals.map((r) => r.text));
+            toasts.push(...heard.refusals.map((r) => r.text), ...(heard.ask && state.waits !== press ? [heard.ask.words] : []));
             state = answerEntry(state, press, heard, now);
           } });
           state = next.state;
@@ -350,6 +350,22 @@ describe("a roll too old to check", () => {
       assert.deepEqual([sent.roll, sent.landed, sent.change], [undefined, undefined, { kind: "damage", amount: 6, parts: [{ amount: 6, type: "slashing" }] }], "its types go along, and the tie to the roll is gone");
       assert.equal(page.take(), null);
       assert.deepEqual([hp("g1"), hp("g2")], [10, 4]);
+    }
+  });
+
+  test("the first hit pushes the roll out of a full log and the second is refused: the entry clears and names whom it left out, and a toast does where the entry is gone (A123-02)", () => {
+    for (const gone of [false, true]) {
+      const { t, on, hp } = table();
+      const dm = on(DM);
+      const entry = dm.entry("g1", "g2");
+      for (let i = 0; i < 199; i++) assert.equal(t.take(DM, { t: "log.chat", text: `c${i}` } as Op), null);
+      t.tell();
+      assert.ok(entry.apply(1_000) === false && dm.page.sent.length === 2, "the case under test: the roll is the oldest line there is");
+      if (gone) entry.edit("");
+      assert.deepEqual([dm.page.take(), dm.page.take()], [null, ROLL_TOO_OLD]);
+      assert.deepEqual([hp("g1"), hp("g2"), entry.state().text], [4, 10, ""]);
+      const words = "That roll is too old to check, so nothing changed for Skeleton. Type the amount to apply it.";
+      assert.deepEqual([entry.words(), entry.toasts], gone ? [null, [words]] : [words, []]);
     }
   });
 

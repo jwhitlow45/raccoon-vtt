@@ -21,7 +21,7 @@ const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { DeathSaves, HpEntry, HpSection, oneTarget } = await import("./HpSection.tsx");
 const { actor, character, customMonster, diceLine, DM, entry, room, token } = await import("#shared/testutil.ts");
 const { projectState } = await import("#shared/project.ts");
-const { ALREADY_APPLIED } = await import("#shared/landings.ts");
+const { ALREADY_APPLIED, ROLL_TOO_OLD } = await import("#shared/landings.ts");
 const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
 const { hpDraftKey, hpDraftSlot } = await import("./hpDraft.ts");
 const { hpTargets } = await import("./groupHp.ts");
@@ -375,6 +375,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
       refused: (i: number) => device.answer(i, "refused", refusalOf("no")),
       lost: (i: number) => device.lose(i),
       crossed: (i: number) => assert.equal(device.take(i), ALREADY_APPLIED),
+      old: (i: number) => assert.equal(device.take(i), ROLL_TOO_OLD),
       /** Another DM's device applies the roll. */
       elsewhere: (tokenId: string) => {
         assert.equal(table.take({ memberId: "dm2", role: "dm" }, { t: "actor.hp", target: { tokenId }, change: { kind: "damage", amount: 7 }, roll: lines[0]!.id, landed: [] } as Op), null);
@@ -644,6 +645,20 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.entry().apply();
     t.taken(1);
     assert.deepEqual([t.entry().said(), t.toasts], ["", []]);
+  });
+
+  test("a roll that its first hit pushed out of a full log leaves the second creature out: a toast says so where the entry has closed (A123-02)", () => {
+    const t = mount([{ ids: ["Thistle", "Morgan"], place: "bar" }]);
+    for (let i = 0; i < 199; i++) assert.equal(t.room.take(DM, { t: "log.chat", text: `c${i}` } as Op), null);
+    t.page.settled(() => t.room.tell());
+    t.entry().fill();
+    t.entry().apply();
+    assert.equal(t.sent.length, 2);
+    t.show([{ ids: ["Bree"], place: "bar" }]);
+    t.taken(0);
+    t.old(1);
+    assert.deepEqual(t.toasts, ["That roll is too old to check, so nothing changed for Morgan. Type the amount to apply it."]);
+    assert.equal(t.entry().said(), "", "the entry of another creature says nothing of it");
   });
 
   test("a healing roll in two entries lands once", () => {
