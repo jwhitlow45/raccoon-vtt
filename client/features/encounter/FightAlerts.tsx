@@ -5,7 +5,7 @@ import { Icon } from "../../components/Icon.tsx";
 import { Leave } from "../../components/kinds/index.ts";
 import { RollResultLine } from "../rolls/card.ts";
 import { coversSlot, leaveReader, shownPart, type Drawn } from "../../canvas/covers.ts";
-import { askedAlerts, barDockSlot, CARD_MAX, columnFacts, columnRoom, columnTop, DOCK_MIN_WIDTH, EDGE, placedChrome, raisedRow, SHADOW_ROOM, SUMMARY_ROW, type AskedAlerts, type ColumnFacts } from "../../canvas/barDock.ts";
+import { askedAlerts, barDockSlot, CARD_MAX, columnFacts, columnRoom, columnTop, DOCK_MIN_WIDTH, EDGE, placedChrome, raisedRow, SHADOW_ROOM, SUMMARY_ROW, type AskedAlerts, type Box, type ColumnFacts } from "../../canvas/barDock.ts";
 import { ScrollForMore } from "../../components/ScrollForMore.tsx";
 import { risesAnew, useCardsRise, usePressGuard } from "../../components/rowsInPlace.ts";
 import { useAlertsSummaryEntry } from "../../components/sheetFocus.ts";
@@ -232,6 +232,10 @@ function FightAlerts() {
    * row's options and the bar. Its unfolded height is the last one drawn,
    * measured while it shows unfolded.
    *
+   * A map pane drawn as a card has its place the same way, since the card
+   * would cover its foot or its Close. Opened with Show while the pane
+   * stands, the card stays open over it until the pane is gone.
+   *
    * It folds too while a card asks this player for a roll, so the answer is
    * the one thing to do in the column. Shown meanwhile, it stays open for as
    * long as a card asks, and after it the card is as it was before.
@@ -257,8 +261,12 @@ function FightAlerts() {
   const asking = useAskCardOpen();
   const [shownBesideAsk, setShownBesideAsk] = useState(false);
   if (shownBesideAsk && !asking) setShownBesideAsk(false);
-  const turnFolded = asking ? !shownBesideAsk : !turnShown && (narrow || foldedForMap || turnFit !== "open");
-  const turnHidden = turnFit === "hidden";
+  const [paneFit, setPaneFit] = useState<TurnFit>("open");
+  const [shownOverPane, setShownOverPane] = useState(false);
+  const paneMeets = paneFit !== "open";
+  if (shownOverPane && !paneMeets) setShownOverPane(false);
+  const turnFolded = asking ? !shownBesideAsk : paneMeets ? !shownOverPane : !turnShown && (narrow || foldedForMap || turnFit !== "open");
+  const turnHidden = turnFit === "hidden" || paneFit === "hidden";
   // A roll card folded at the screen's foot, for a compact bar or a screen too short for it, needs the row to stand for it, room or not (PlayerRolls.tsx).
   const forFootCard = !folded && footYields && barSummary !== null;
   // The first card's height as last drawn, which the row standing in for the cards keeps: measured afresh whenever what waits changes.
@@ -566,7 +574,7 @@ function FightAlerts() {
   useLayoutEffect(columnMeasured.effect, columnMeasured.deps);
   useLayoutEffect(() => () => dock.setState({ column: null }), [dock]);
 
-  useLayoutEffect(() => {
+  const settleTurn = () => {
     const cards = cardsRef.current;
     if (!combat.turn || !cards || summarized || folded || overlay) return;
     const el = turnRef.current;
@@ -575,16 +583,31 @@ function FightAlerts() {
     if (at && !turnFolded) turnOpenHeight.current = at.height / zoom;
     const top = (at ? at.top : all.top) / zoom;
     const alone = top - all.top / zoom < 1;
-    const box = bar?.box;
-    const across = box !== undefined && box.left < all.right / zoom && box.left + box.width > all.left / zoom;
-    const next = turnFitBy({ top, alone, open: turnOpenHeight.current, bar: across ? box : null });
-    setTurnFit((prev) => (prev === next ? prev : next));
+    const against = (box: Box | null | undefined) => {
+      const across = !!box && box.left < all.right / zoom && box.left + box.width > all.left / zoom;
+      return turnFitBy({ top, alone, open: turnOpenHeight.current, bar: across ? box : null });
+    };
+    setTurnFit(against(bar?.box));
+    setPaneFit(against(alertsDock.getState().paneBox));
     const map = boxRef.current?.offsetParent?.getBoundingClientRect();
     if (at && !turnFolded && !narrow && chrome && colTop !== null && map && !combat.turn.loading && mapFold?.id !== combat.turn.id) {
       const card = { left: all.left / zoom, top: colTop, width: all.width / zoom, height: at.height / zoom };
       setMapFold({ id: combat.turn.id, folds: openCardHidesMap({ map: { width: map.width / zoom, height }, chrome, window: bar, card }) });
     }
+  };
+  const settle = useRef(settleTurn);
+  useLayoutEffect(() => {
+    settle.current = settleTurn;
+    settleTurn();
   });
+  // A pane by its thing moves with every pan of the map, so its box is heard here and the column is drawn again only where the card's fit changes.
+  useLayoutEffect(
+    () =>
+      alertsDock.subscribe((s, was) => {
+        if (s.paneBox !== was.paneBox) settle.current();
+      }),
+    [alertsDock],
+  );
 
   // Up to 8 px hides no more than the last card's own foot, and the words of a card's row lie clear of it, so nothing is said over them.
   const clip = () => {
@@ -632,6 +655,7 @@ function FightAlerts() {
   const putBarAside = usePutBarAside();
   const showTurn = (on: boolean) => {
     if (asking) setShownBesideAsk(on);
+    else if (paneMeets) setShownOverPane(on);
     else if (combat.turn) local.show(combat.turn.id, on);
   };
   /** Asks for what a summary named. A turn card opens with it, before the cards are measured, or the tap would bring back a folded line that wants a second one. */
@@ -880,7 +904,7 @@ function FightAlerts() {
             cardRef={turnRef}
             model={combat.turn}
             folded={turnFolded}
-            foldable={!turnHidden && (asking || narrow || foldedForMap || turnFit !== "open")}
+            foldable={!turnHidden && (asking || paneMeets || narrow || foldedForMap || turnFit !== "open")}
             onShow={showTurn}
             onDismiss={() => combat.turn && dismissCard(combat.turn.id, TURN_MARK)}
           />

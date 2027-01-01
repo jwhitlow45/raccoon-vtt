@@ -5,7 +5,7 @@ import type { Insets, Size } from "../../lib/camera.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { DraftScope, useDraftRegistry, useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
-import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
+import { paneDockFits, useAlertsLane, usePublishPaneBox, usePublishPaneLane } from "../../pages/fold.ts";
 import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
 import { useRoomScope } from "../../state/scope.ts";
 import { requestPan } from "../encounter/pan.ts";
@@ -53,13 +53,14 @@ export function MapPane(props: {
   const height = usePaneHeight(paneRef);
 
   // As a bottom sheet it folds the alerts column, so its header and Close stay in reach, and their summary row docks on its top edge in room kept free under the top bars, and a toast that shows meanwhile starts under its header (pages/RoomDock.tsx usePaneDock).
-  // As a card it keeps left of the column's cards, or under the summary row it has the column show where the lane leaves it no room (labelEdit.ts panePlacement).
+  // As a card it keeps left of the column's cards, or under the summary row it has the column show where the lane leaves it no room (labelEdit.ts panePlacement). A lone turn card makes way for it.
   const sheet = viewport.width < SHEET_BELOW_PX;
   const dock = usePaneDock(sheet && !hidden, paneDockFits({ viewport, insets: props.insets }), paneRef);
   const insets = dock.reserve > 0 ? { ...props.insets, top: props.insets.top + dock.reserve } : props.insets;
   const lane = useAlertsLane(viewport);
   const place = panePlacement({ viewport, insets, box, height: height ?? PANE_HEIGHT_UNMEASURED, lane });
   usePublishPaneLane(place.kind === "card" && !hidden ? (place.lane ?? null) : null, onClose);
+  usePublishPaneBox(hidden ? null : place, height ?? PANE_HEIGHT_UNMEASURED);
 
   // A bottom sheet brings its thing into view above it, once for each, so a later pan away is the DM's to keep.
   const scope = useRoomScope();

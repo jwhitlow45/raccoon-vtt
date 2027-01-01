@@ -5,7 +5,7 @@ import { theme } from "../../lib/theme.ts";
 import { useFrameLane } from "../../pages/fold.ts";
 import { RoomLoadNotice } from "../../panels/Panels.tsx";
 import type { PanePlacement } from "./labelEdit.ts";
-import { labelPaneFrame } from "./labelPaneFrame.ts";
+import { labelPaneFrame, PANE_HEIGHT_UNMEASURED } from "./labelPaneFrame.ts";
 
 /**
  * A map pane as its host draws it (a label's, stairs', wing's, pin's, light's
@@ -36,12 +36,12 @@ export function MapPaneHost(props: { what: string; place: PanePlacement; tool: s
 }
 
 function LoadingFrame(props: { text: string; place: PanePlacement; close(): void }) {
-  useFrameLane(props.place, props.close);
+  useFrameLane(props.place, PANE_HEIGHT_UNMEASURED, props.close);
   // Even padding: the pane's slight top padding is for its header, which a loading notice does not have.
   return <Loading text={props.text} style={{ ...labelPaneFrame(props.place), padding: theme.space(3) }} />;
 }
 
 function FailedFrame(props: { place: PanePlacement; close(): void; children: ReactNode }) {
-  useFrameLane(props.place, props.close);
+  useFrameLane(props.place, PANE_HEIGHT_UNMEASURED, props.close);
   return <div style={{ ...labelPaneFrame(props.place), padding: theme.space(3), color: theme.color.text }}>{props.children}</div>;
 }

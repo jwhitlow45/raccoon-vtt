@@ -12,7 +12,7 @@ import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { theme } from "../../lib/theme.ts";
 import type { ViewBox } from "../../lib/view.ts";
-import { useAlertsLane } from "../../pages/fold.ts";
+import { useAlertsLane, usePublishPaneBox } from "../../pages/fold.ts";
 import { LIMITS } from "#shared/limits.ts";
 import type { RoomActions } from "../../state/types.ts";
 import { useRoomScope } from "../../state/scope.ts";
@@ -312,6 +312,7 @@ export default function WingPane(props: {
   const [opened] = useState(() => wingPlace({ scene, area: picks.area, camera: props.camera, viewport: props.viewport, insets: props.insets, lane }));
   const side = opened.kind === "card" ? opened.side : "right";
   const place = wingPanePlacement({ viewport: props.viewport, insets: props.insets, areaX: side === "left" ? props.viewport.width : 0, lane });
+  usePublishPaneBox(place, place.height);
 
   usePaneEscape(paneRef, () => {
     // As the stairs pane does (LinkPane.tsx), so the keys go to the room.

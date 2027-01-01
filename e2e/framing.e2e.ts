@@ -382,6 +382,55 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     assert.ok(next.bottom - next.top > 200, `open: ${JSON.stringify(next)}`);
   });
 
+  test("7b. fd125-1: an open turn card makes way for a map pane drawn as a card, so its Close takes a tap, and comes back as the pane goes", async () => {
+    for (const at of [{ width: 844, height: 390 }, { width: 620, height: 700 }, { width: 1000, height: 640 }]) {
+      const size = `${at.width} x ${at.height}`;
+      await setUp(dm, { ...at, scale: 1 });
+      if (at.width === 844) await fight([goblins[0]!.id]);
+      const card = dm.locator('[data-alert="turn"]').first();
+      await card.waitFor();
+      await fit(dm);
+      const open = await rectOf(card);
+      assert.ok(open.bottom - open.top > 200, `${size}: open: ${JSON.stringify(open)}`);
+      await pickTool(dm, "Pin");
+      const pane = dm.getByRole("dialog", { name: "Edit pin" });
+      /** Opens the pin's pane where the map shows, and waits for it to stand still. */
+      const pin = async (cell: Cell) => {
+        const p = await spot(dm, cell);
+        await dm.mouse.click(p.x, p.y);
+        await pane.waitFor();
+        await dm.waitForTimeout(400);
+      };
+      await pin({ x: 15, y: 9 });
+      const box = await rectOf(pane);
+      assert.ok(box.right > open.left && box.bottom > open.top, `${size}: the pane stands where the card stood: ${JSON.stringify({ box, open })}`);
+      if (await card.isVisible()) {
+        const row = await rectOf(card);
+        assert.ok(row.bottom <= box.top || row.right <= box.left, `${size}: the card's row clears the pane: ${JSON.stringify({ box, row })}`);
+      }
+      await shots.take(dm, `framing-pane-beside-turn-card-${at.width}`);
+      await pane.getByRole("button", { name: /^Close/ }).click();
+      await pane.waitFor({ state: "detached" });
+      await card.waitFor();
+      near((await rectOf(card)).bottom, open.bottom, 1, `${size}: open as it was`);
+      if (at.width === 620) {
+        // Low enough on the map, the pane leaves the card's row its room, and Show opens the card over the pane until the pane goes.
+        await pin({ x: 15, y: 17 });
+        assert.ok((await rectOf(card)).bottom <= (await rectOf(pane)).top, "the row over the pane");
+        await card.getByRole("button", { name: /^Show / }).click();
+        near((await rectOf(card)).bottom, open.bottom, 1, "Show opens it");
+        await dm.keyboard.press("Escape");
+        await pane.waitFor({ state: "detached" });
+        near((await rectOf(card)).bottom, open.bottom, 1, "still open");
+        await pin({ x: 15, y: 17 });
+        assert.ok((await rectOf(card)).bottom <= (await rectOf(pane)).top, "the next pane finds the row again");
+        await dm.keyboard.press("Escape");
+        await pane.waitFor({ state: "detached" });
+      }
+      await pickTool(dm, "Select");
+    }
+  });
+
   test("8. Fit keeps clear of the cards, a card that goes moves nothing, and a turned screen with a sheet open fits again", async () => {
     await setUp(dm, { width: 1180, height: 820, scale: 1 });
     await fight([goblins[0]!.id]);
