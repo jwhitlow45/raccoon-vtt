@@ -46,6 +46,8 @@ export type MapUpload = {
   place: Place | null;
   /** Whether the room still has a place for it. `waits` is for one that waits for its still, which needs a row that asks for it. One under way says at its end why it is not on the scene. */
   readonly stands: Stands;
+  /** What to say once nothing has a place for it any more, as its scene is deleted, or null where that is no news. */
+  gone: string | null;
   /** With its form gone: resolves once the form is back, or is known to stay away. */
   away: { over: Promise<void>; end(): void } | null;
   /** Ends what follows the upload for as long as the Room lasts (`watch`). */
@@ -70,13 +72,16 @@ function stop(upload: MapUpload, roomId: string): void {
 /** What the page's own reload waits for while a video waits for its still, whose row may be out of sight. */
 export const STILL_HOLD = { until: "pick or cancel the still image for your map video" } as const;
 
-/** Ends the upload once its scene is gone or a DM is made a player, as no row with its Cancel would ever show again. Holds the page's own reload until it is over. Hands back its end. */
-function watch(upload: MapUpload, roomId: string, room: Pick<RoomViewStore, "getState" | "subscribe">, ui: Pick<RoomUi, "holdReload">): () => void {
+/** Ends the upload once its scene is gone, which it says over the page, or a DM is made a player, as no row with its Cancel would ever show again. Holds the page's own reload until it is over. Hands back its end. */
+function watch(upload: MapUpload, roomId: string, room: Pick<RoomViewStore, "getState" | "subscribe">, ui: Pick<RoomUi, "holdReload" | "notify">): () => void {
   const check = () => {
     const { view, you } = room.getState();
     const { now, pending } = upload.store.getState();
     if (!view || !you || !(now.busy || pending)) return;
-    if (you.role !== "dm" || !upload.stands(view, pending !== null)) stop(upload, roomId);
+    if (you.role !== "dm") return stop(upload, roomId);
+    if (upload.stands(view, pending !== null)) return;
+    stop(upload, roomId);
+    if (upload.gone !== null && !upload.stands(view, false)) ui.notify(upload.gone, "error");
   };
   const ends = [
     room.subscribe(check),
@@ -120,8 +125,8 @@ type Bring<F> = {
   pasted?: boolean;
   /** The DM's own image for a video whose first frame this device could not read. */
   still?: File;
-  /** What a failure over the page is about, and what it says there of a video that needs a still. */
-  words: { of: string; still: string };
+  /** What a failure over the page is about, and what it says there of a video that needs a still and of a scene that was deleted meanwhile. */
+  words: { of: string; still: string; gone?: string };
   /** What has to be known about the image before it lands. */
   find?(brought: Brought, go: { signal: AbortSignal; step(patch: Partial<UploadNow>): void }): Promise<F>;
   /** Puts it on its scene. Nothing is awaited between here and the op, so the scene it reads is the one the op meets. */
@@ -154,6 +159,7 @@ export function useMapUpload(key: string, roomId: string, place: Place, { stops 
       search: null,
       place: null,
       stands,
+      gone: null,
       away: null,
       letGo: null,
     };
@@ -219,6 +225,7 @@ export function useMapUpload(key: string, roomId: string, place: Place, { stops 
       async bring<F>(file: File, how: Bring<F>): Promise<void> {
         const { store, hold } = upload;
         const { pasted = false, still } = how;
+        upload.gone = how.words.gone ?? null;
         const abort = new AbortController();
         const { signal } = abort;
         upload.abort = abort;

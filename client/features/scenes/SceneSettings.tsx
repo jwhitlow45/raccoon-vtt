@@ -506,7 +506,7 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     return row.bring<ImportWait>(file, {
       pasted,
       still,
-      words: { of: scene.name, still: `${scene.name}'s map video needs a still image. Scene settings asks for it.` },
+      words: { of: scene.name, still: `${scene.name}'s map video needs a still image. Scene settings asks for it.`, gone: `${scene.name || "Untitled"} was deleted, so its map image was not added.` },
       async find({ asset, image }, { signal, step }) {
         const at = sceneNow();
         if (!at || !replacement(at.map, asset, at.gridShape).search) {

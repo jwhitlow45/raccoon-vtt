@@ -294,7 +294,9 @@ describe("a map image's upload", () => {
         if (first === "the question") change();
         await settled();
         assert.deepEqual([upload.store.getState().pending === null, upload.store.getState().now.busy, r.holds.size], [ends, false, ends ? 0 : 1], `${what}, after ${first}`);
-        assert.equal(r.said.length, ends && first === "the change" ? 0 : 1, "nobody is sent to a row that is gone");
+        const asked = ends && first === "the change" ? [] : ["Crypt's new map phase needs a still image. Scene settings asks for it."];
+        const gone = what === "the scene is deleted" ? ["Crypt was deleted, so its new map phase was not added."] : [];
+        assert.deepEqual(r.said, [...asked, ...gone], `${what}, after ${first}: nobody is sent to a row that is gone, and a deleted scene is said once`);
         leave();
       }
     }

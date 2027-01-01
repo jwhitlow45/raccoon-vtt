@@ -68,7 +68,7 @@ export function PhasesSection(props: { scene: Scene }) {
     row.bring(file, {
       pasted,
       still,
-      words: { of: scene.name, still: `${scene.name}'s new map phase needs a still image. Scene settings asks for it.` },
+      words: { of: scene.name, still: `${scene.name}'s new map phase needs a still image. Scene settings asks for it.`, gone: `${scene.name || "Untitled"} was deleted, so its new map phase was not added.` },
       land({ asset }) {
         // The scene as it is now: the DM may have changed its grid or phases during the upload.
         const latest = store.getState().view?.scenes[scene.id];

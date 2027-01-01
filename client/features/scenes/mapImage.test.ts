@@ -166,7 +166,7 @@ describe("a new map image", () => {
     }
   });
 
-  test("on its way ends with its scene, and goes on without the map it takes the place of", async () => {
+  test("on its way ends with its scene and says so, and goes on without the map it takes the place of", async () => {
     for (const [op, goesOn] of [
       [{ t: "scene.delete", sceneId: "s1" }, false],
       [{ t: "scene.setMap", sceneId: "s1", map: null }, true],
@@ -174,6 +174,7 @@ describe("a new map image", () => {
       const r = await picked({ map: MAP });
       await r.other(op);
       assert.equal(r.busy(), goesOn, op.t);
+      assert.deepEqual(r.said, goesOn ? [] : ["Crypt was deleted, so its map image was not added."]);
       leave();
     }
   });
