@@ -12,14 +12,16 @@ export type InviteCountdown = { expired: boolean; msLeft: number; text: string }
 /**
  * What an invite card says about its expiry, such as "Expires in 9:42".
  * The server's `expiresAt` is the truth, so a device whose clock runs fast
- * shows the invite as expired early rather than offering a dead link.
+ * shows the invite as expired early rather than offering a dead link. One
+ * whose clock runs slow never shows more than the whole life, which a part
+ * of a second would already round up to "Expires in 10:01".
  */
 export function inviteCountdown(expiresAt: string, now: number): InviteCountdown {
   const at = Date.parse(expiresAt);
   if (Number.isNaN(at)) return { expired: true, msLeft: 0, text: "Expired" };
   const msLeft = Math.max(0, at - now);
   if (msLeft === 0) return { expired: true, msLeft: 0, text: "Expired" };
-  const seconds = Math.ceil(msLeft / 1000);
+  const seconds = Math.min(INVITE_MINUTES * 60, Math.ceil(msLeft / 1000));
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   return { expired: false, msLeft, text: `Expires in ${m}:${String(s).padStart(2, "0")}` };

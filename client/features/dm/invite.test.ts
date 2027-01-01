@@ -12,6 +12,10 @@ describe("invite expiry", () => {
     assert.equal(inviteCountdown(expiresAt, minted + 599_001).text, "Expires in 0:01");
   });
 
+  test("never says more than the ten minutes it has, on a clock that runs behind the server's", () => {
+    for (const behind of [1, 400, 90_000]) assert.equal(inviteCountdown(expiresAt, minted - behind).text, "Expires in 10:00", `${behind} ms behind`);
+  });
+
   test("is expired at the deadline and after it", () => {
     assert.deepEqual(inviteCountdown(expiresAt, minted + 600_000), { expired: true, msLeft: 0, text: "Expired" });
     assert.equal(inviteCountdown(expiresAt, minted + 3_600_000).expired, true);
