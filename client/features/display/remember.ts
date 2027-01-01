@@ -38,7 +38,11 @@ export function rememberDisplayRoom(roomId: string): void {
 }
 
 export function rememberedDisplayRoom(): string | null {
-  return kept(KEY);
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
 }
 
 /** Forgets this room, and only this one: another tab or window may have paired this device with another room since. */
@@ -50,80 +54,52 @@ export function forgetDisplayRoom(roomId: string): void {
   }
 }
 
-/**
+const onOff = (on: boolean): string => (on ? "on" : "off");
+
+/** What a TV that never chose shows, which View as the TV starts at whatever this device keeps. */
+export const NEW_DISPLAY = { mode: "fit", turn: true, date: false } as const;
+
+/*
  * The display's own choices on this device: its camera mode, and whether it
  * shows whose turn it is and the date and time. Each is written by a pick in
  * the display's menu alone, so what a TV shows at first can change for every
  * TV where nobody has picked.
  */
-const MODE_KEY = "rvtt.display.mode";
-const TURN_KEY = "rvtt.display.turnShown";
-const DATE_KEY = "rvtt.display.date";
-/** Where the turn stood while it started off. Every display wrote "off" here on its first visit, so it holds no pick. */
+const modeSetting = setting<"follow" | "fit">("rvtt.display.mode", (raw) => (raw === "follow" || raw === "fit" ? raw : NEW_DISPLAY.mode), String);
+const turnSetting = setting<boolean>("rvtt.display.turnShown", (raw) => (raw === null ? NEW_DISPLAY.turn : raw === "on"), onOff);
+const dateSetting = setting<boolean>("rvtt.display.date", (raw) => (raw === null ? NEW_DISPLAY.date : raw === "on"), onOff);
+
+/**
+ * Where the turn stood while it started off. Every display wrote "off" here
+ * on its first visit, so it holds no pick, and nothing reads it. Delete this
+ * and its removal below with the first release after v0.7.0: on a TV not
+ * opened by then the old key stays behind and does nothing.
+ */
 const OLD_TURN_KEY = "rvtt.display.turn";
 
-/** What a TV that never chose shows, which View as the TV starts at whatever this device keeps. */
-export const NEW_DISPLAY = { mode: "fit", turn: true, date: false } as const;
-
-/** What this device keeps under a display's key, or null where it keeps nothing. */
-function kept(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function keep(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // The choice lasts until the page closes.
-  }
-}
-
-/** A choice of on or off as this device keeps it, else a new TV's. */
-function keptOn(key: string, otherwise: boolean): boolean {
-  const raw = kept(key);
-  return raw === null ? otherwise : raw === "on";
-}
-
-export function readDisplayMode(): "follow" | "fit" {
-  const raw = kept(MODE_KEY);
-  return raw === null ? NEW_DISPLAY.mode : raw === "follow" ? "follow" : "fit";
-}
-
+export const readDisplayMode = modeSetting.fresh;
+export const readDisplayDate = dateSetting.fresh;
 export function readDisplayTurn(): boolean {
   try {
     localStorage.removeItem(OLD_TURN_KEY);
   } catch {
     // Nothing is kept here, the old one neither.
   }
-  return keptOn(TURN_KEY, NEW_DISPLAY.turn);
+  return turnSetting.fresh();
 }
 
-export const readDisplayDate = (): boolean => keptOn(DATE_KEY, NEW_DISPLAY.date);
-
-export const keepDisplayMode = (mode: "follow" | "fit"): void => keep(MODE_KEY, mode);
-export const keepDisplayTurn = (on: boolean): void => keep(TURN_KEY, on ? "on" : "off");
-export const keepDisplayDate = (on: boolean): void => keep(DATE_KEY, on ? "on" : "off");
+export const keepDisplayMode = modeSetting.set;
+export const keepDisplayTurn = turnSetting.set;
+export const keepDisplayDate = dateSetting.set;
 
 /**
  * The display's text size, apart from the device's interface size
  * (`rvtt.uiScale`): with "Open on this device" the display is a window of
  * the DM's own browser, and the two must not resize each other. Only a pick
- * in the display's menu writes it, so a size kept here was chosen.
+ * in the display's menu writes it, so null is a display where nobody has
+ * picked.
  */
-const SCALE_KEY = "rvtt.displayUiScale";
-
-/** The size picked on this page, which holds until it closes where the browser stores nothing. */
-let pickedScale: UiScale | null = null;
-
-/** The size somebody picked on this display, or null where nobody has. */
-function displayScalePick(): UiScale | null {
-  const raw = kept(SCALE_KEY);
-  return pickedScale ?? UI_SCALES.find((scale) => String(scale) === raw) ?? null;
-}
+const sizePick = setting<UiScale | null>("rvtt.displayUiScale", (raw) => UI_SCALES.find((scale) => String(scale) === raw) ?? null, String);
 
 /**
  * The text size of a display in a window of this height until somebody picks
@@ -137,7 +113,7 @@ export function newDisplayUiScale(height: number): UiScale {
 
 /** The text size this display shows in a window of this height. */
 export function displayUiScale(height: number): UiScale {
-  return displayScalePick() ?? newDisplayUiScale(height);
+  return sizePick.fresh() ?? newDisplayUiScale(height);
 }
 
 /**
@@ -147,8 +123,7 @@ export function displayUiScale(height: number): UiScale {
  * takes no fit (device/settings.ts applyUiScale).
  */
 export function chooseDisplayUiScale(scale: UiScale): void {
-  pickedScale = scale;
-  keep(SCALE_KEY, String(scale));
+  sizePick.set(scale);
   applyUiScale(scale);
 }
 
@@ -182,19 +157,13 @@ export function useDisplayTextSize(): void {
  * apart from the device's own `rvtt.weather` for the same reason as the
  * text size: the display may be a window of a member's own browser.
  */
-const WEATHER_KEY = "rvtt.displayWeather";
+const weatherSetting = setting<WeatherMode>("rvtt.displayWeather", parseWeatherMode, String);
 
-export function readDisplayWeather(): WeatherMode {
-  try {
-    return parseWeatherMode(localStorage.getItem(WEATHER_KEY));
-  } catch {
-    return "moving";
-  }
-}
+export const readDisplayWeather = weatherSetting.fresh;
 
 /** The display menu's Weather: kept under the display's own key, and taken on this page only. */
 export function chooseDisplayWeather(mode: WeatherMode): void {
-  keep(WEATHER_KEY, mode);
+  weatherSetting.set(mode);
   applyWeatherMode(mode);
 }
 
@@ -211,19 +180,13 @@ export function useDisplayWeather(): void {
  * 4.4), kept apart from the device's own `rvtt.animatedMaps` for the same
  * reason as its weather.
  */
-const ANIMATED_MAPS_KEY = "rvtt.displayAnimatedMaps";
+const animatedMapsSetting = setting<AnimatedMapsChoice>("rvtt.displayAnimatedMaps", parseAnimatedMaps, String);
 
-export function readDisplayAnimatedMaps(): AnimatedMapsChoice {
-  try {
-    return parseAnimatedMaps(localStorage.getItem(ANIMATED_MAPS_KEY));
-  } catch {
-    return "moving";
-  }
-}
+export const readDisplayAnimatedMaps = animatedMapsSetting.fresh;
 
 /** The display menu's Animated maps: kept under the display's own key, and taken on this page only. */
 export function chooseDisplayAnimatedMaps(choice: AnimatedMapsChoice): void {
-  keep(ANIMATED_MAPS_KEY, choice);
+  animatedMapsSetting.set(choice);
   applyAnimatedMaps(choice);
 }
 
@@ -247,7 +210,7 @@ export function parseDisplaySound(raw: string | null): boolean {
   return raw !== "off";
 }
 
-const displaySoundSetting = setting<boolean>(DISPLAY_SOUND_KEY, parseDisplaySound, (on) => (on ? "on" : "off"));
+const displaySoundSetting = setting<boolean>(DISPLAY_SOUND_KEY, parseDisplaySound, onOff);
 
 export const displaySound = displaySoundSetting.get;
 export const chooseDisplaySound = displaySoundSetting.set;
