@@ -1,6 +1,7 @@
 import type { D20Test } from "#shared/dice/bonus.ts";
 import { advantageFields, type AdvantageSource } from "#shared/dice/formula.ts";
-import type { Effect, RollChange, RollTarget, RoomState } from "#shared/model.ts";
+import { lineNumber } from "#shared/logRings.ts";
+import type { Effect, LogEntry, RollChange, RollTarget, RoomState } from "#shared/model.ts";
 import { anyPlayer, playersToken } from "#shared/project.ts";
 import { onPlayersScene } from "#shared/rules/floors.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
@@ -15,7 +16,7 @@ import { asSave, d20Roll, holderTarget, presetLine, signedText, testLabel } from
 import type { PanelRoll } from "../dice/useDicePanel.ts";
 import { d20Text } from "../rolls/card.ts";
 import { askOp, targetRef, type AskCheck } from "../rolls/logic.ts";
-import { entryName } from "./logic.ts";
+import { entryName, type ConcentrationPrompt } from "./logic.ts";
 import type { Labels } from "../../lib/labels.ts";
 
 /**
@@ -356,18 +357,61 @@ export function landedWords(pending: PendingSave, name: string, total: number, l
 }
 
 /**
- * Of the save cards' rows in `up`, which are settled now that `now` are up,
- * and which to go on watching. The DM's copy holds the tokens of the scene
+ * A save card that is up, by the row that keeps its roll, with what tells an
+ * answer that an Undo took back from none: `answered`, the room seq of the
+ * newest answer the log shows (checkAnswered), or `writes`, how often the
+ * room wrote the creature (writesTo). `look` counts the snapshots the page
+ * had by then.
+ */
+export type CardUp = { row: string; look: number; answered?: number; writes?: number };
+
+/**
+ * Of the save cards in `up`, the rows settled now that `now` are up, and
+ * the cards to go on watching. The DM's copy holds the tokens of the scene
  * on screen alone, so a save-ends card whose creature left it went by a look
  * at another scene: its save still waits, and so does what it rolled.
+ *
+ * A card that stayed up is settled too where its answer and the answer's
+ * Undo both came while the page was away, offline or at another scene
+ * (SVT-11). Accept failure and Dismiss leave no line in the log, so there
+ * two writes of the creature in one look count as both. Two hits or moves
+ * read the same: the card then asks anew once too often, where a roll kept
+ * in error would answer the save again by itself.
  */
-export function settledRows(up: readonly string[], now: readonly string[], tokens: RoomState["tokens"]): { settled: string[]; up: string[] } {
-  const went = up.filter((row) => !now.includes(row));
-  const elsewhere = (row: string) => {
+export function settledRows(up: readonly CardUp[], now: readonly CardUp[], tokens: RoomState["tokens"]): { settled: string[]; up: CardUp[] } {
+  const went = up.filter((was) => !now.some((card) => card.row === was.row));
+  const elsewhere = ({ row }: CardUp) => {
     const creature = holderTarget(row.slice(0, row.indexOf("|")));
     return creature !== null && "tokenId" in creature && !tokens[creature.tokenId];
   };
-  return { settled: went.filter((row) => !elsewhere(row)), up: [...now, ...went.filter(elsewhere)] };
+  const reopened = now.filter((card) => {
+    const was = up.find((old) => old.row === card.row);
+    if (!was) return false;
+    return (card.answered ?? 0) > (was.answered ?? 0) || (card.look !== was.look && (card.writes ?? 0) - (was.writes ?? 0) >= 2);
+  });
+  return { settled: [...went.filter((card) => !elsewhere(card)), ...reopened].map((card) => card.row), up: [...now, ...went.filter(elsewhere)] };
+}
+
+/** How often the room wrote a creature, on the DM's copy alone: a player's says 0. */
+export function writesTo(view: Pick<RoomState, "tokens" | "characters">, target: ActorTarget): number {
+  return ("characterId" in target ? view.characters[target.characterId] : view.tokens[target.tokenId])?.rev ?? 0;
+}
+
+/**
+ * The room seq of the newest answer to a concentration check that the log
+ * shows, whether or not it stands, or 0. Passed and Legendary Resistance
+ * stay marked on the check's line, on the DM's copy alone. Failed wrote
+ * that the concentration ended, and its Undo leaves that line.
+ */
+export function checkAnswered(log: readonly LogEntry[], check: Pick<ConcentrationPrompt, "logId" | "about">): number {
+  let newest = 0;
+  for (const { id, data, parts } of log) {
+    if (id === check.logId) newest = Math.max(newest, parts?.check?.passed?.op ?? 0);
+    if (data?.type !== "effect" || data.action !== "remove" || data.key !== "concentrating") continue;
+    const { tokenId, characterId } = check.about;
+    if ((tokenId !== undefined && data.tokenId === tokenId) || (characterId !== undefined && data.characterId === characterId)) newest = Math.max(newest, lineNumber(id));
+  }
+  return newest;
 }
 
 // ------------------------------------------------------------ concentration

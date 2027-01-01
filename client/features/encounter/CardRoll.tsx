@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import type { RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { Act, ActionRow, ChooseOne, Leave, Line, Main, TypeAlone } from "../../components/kinds/index.ts";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { refitOn } from "../../components/WholeParts.tsx";
 import { theme } from "../../lib/theme.ts";
-import { useRoomActions, useRoomStore } from "../../state/view.ts";
+import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { forgotten, logSeq, remembered, useOptionStore } from "../dice/optionState.ts";
 import { effectiveZoom } from "../device/layout.ts";
 import { sendRoll, underWay, useRollSender, type TaggedOp } from "../dice/send.ts";
@@ -15,7 +15,7 @@ import { useRowResult } from "../dice/useRollOption.ts";
 import { useRollModeMenu, type UseRollModeMenuOptions } from "../dice/useRollModeMenu.tsx";
 import type { RollModeOverride } from "../dice/rollMode.ts";
 import { returnedRollMode } from "../rolls/card.ts";
-import { settledRows, type CardButton, type CardChip } from "./saveCards.ts";
+import { settledRows, type CardButton, type CardChip, type CardUp } from "./saveCards.ts";
 
 /*
  * What the fight alerts' cards that roll share (docs/design/design-v1-roll-options.md
@@ -59,16 +59,18 @@ export function useCardRoll(row: string, after?: number) {
  * Lets go of the roll of each save card whose save was answered, however
  * and on whichever device (saveCards.ts settledRows). A card that an Undo
  * or a refusal brings back asks anew then: by its old roll it would show
- * that result with nothing to tap, or answer again on its own. `rows` are
- * the cards up now, and `tokens` is undefined while the page holds no room.
+ * that result with nothing to tap, or answer again on its own. `cards` are
+ * those up now, and `tokens` is undefined while the page holds no room.
  */
-export function useSettledCardRolls(rows: readonly string[], tokens: RoomState["tokens"] | undefined): void {
+export function useSettledCardRolls(cards: readonly Omit<CardUp, "look">[], tokens: RoomState["tokens"] | undefined): void {
   const store = useOptionStore();
-  const up = useRef<readonly string[]>([]);
-  const now = JSON.stringify(rows);
-  useEffect(() => {
+  const look = useRoomView((s) => s.snapshots ?? 0);
+  const up = useRef<readonly CardUp[]>([]);
+  const now = JSON.stringify(cards.map((card): CardUp => ({ ...card, look })));
+  // Before the cards' own effects, one of which acts on a roll that landed with this same look (useRollOption.ts useActOnce).
+  useLayoutEffect(() => {
     if (!tokens) return;
-    const next = settledRows(up.current, JSON.parse(now) as string[], tokens);
+    const next = settledRows(up.current, JSON.parse(now) as CardUp[], tokens);
     up.current = next.up;
     for (const row of next.settled) store.setState((s) => forgotten(s, row));
   }, [now, tokens, store]);

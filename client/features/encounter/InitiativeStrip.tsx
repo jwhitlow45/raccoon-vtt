@@ -92,6 +92,7 @@ import { rechargeWords } from "../combat/logic.ts";
 import { SaveEndsCard, saveAlertId, saveEndsRow, usePendingSaves } from "./SaveEndsCard.tsx";
 import {
   cardRoll,
+  checkAnswered,
   CONCENTRATION_TEST,
   concentrationCard,
   concentrationResistOp,
@@ -101,6 +102,7 @@ import {
   passConcentrationOp,
   legendaryLeft,
   saveEndsWords,
+  writesTo,
   type CardChip,
   type ConcentrationAction,
 } from "./saveCards.ts";
@@ -700,7 +702,12 @@ function FightAlerts() {
   const timeUp = useTimeUp();
   const view = useRowFacts().view;
   const saves = usePendingSaves();
-  useSettledCardRolls(view ? [...prompts.map(concentrationRow), ...saves.map((p) => saveEndsRow(view, p))] : [], view?.tokens);
+  const log = useRoomView((s) => s.view?.log);
+  // No log is no room yet, which settles nothing.
+  useSettledCardRolls(
+    [...prompts.map((p) => ({ row: concentrationRow(p), answered: checkAnswered(log ?? [], p) })), ...saves.map((p) => ({ row: saveEndsRow(view, p), writes: writesTo(view, p.target) }))],
+    log ? view.tokens : undefined,
+  );
   const combat = useCombatAlerts();
   const local = useDismissed();
   // Keyed on the names, not the view, which changes with every op: the dock and Room read what this publishes.
