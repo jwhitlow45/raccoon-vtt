@@ -213,6 +213,7 @@ export function SaveEndsCard(props: { pending: PendingSave; onResult(text: strin
         rollBusy={card.waiting || model.rollLoading}
         blocked={typedRoll.blocked}
         rollOpens={typedRoll.closed}
+        asked={pending.request !== undefined}
         onTap={tap}
         rollMenu={{
           source: JSON.stringify([pending, test, bonus, bonusText, chip, preset, model, typedRoll.closed, saveEndsRollTo(view, pending)]),

@@ -6,7 +6,7 @@ import { createStore } from "zustand/vanilla";
 import type { ReactNode } from "react";
 import type { PcStats, RoomState } from "#shared/model.ts";
 import { pendingSaves } from "#shared/rules/saveEnds.ts";
-import { actor, character, DM, effect, room } from "#shared/testutil.ts";
+import { actor, AT, character, DM, effect, member, room } from "#shared/testutil.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
@@ -54,6 +54,23 @@ test("fl7: a save-ends card keeps its words and marks the creature's save, never
   assert.doesNotMatch(markup, /white-space:nowrap">Wisdom/, "no unit added around the save");
   state.characters.hero!.stats = { ...STATS, saves: ["con"] };
   assert.doesNotMatch(render(state, createElement(SaveEndsCard, { pending, onResult() {} })), /aria-label="Proficient"/);
+});
+
+test("once the player is asked, nothing on the card is lit where Ask was pressed until an answer leaves the DM a choice (LP3-D7)", () => {
+  const state = fixture();
+  state.members.p1 = member("p1");
+  state.characters.hero!.ownerIds = ["p1"];
+  const solid = (rolls: RoomState["rolls"]) => {
+    const now = { ...state, rolls };
+    const markup = render(now, createElement(SaveEndsCard, { pending: pendingSaves(now)[0]!, onResult() {} }));
+    const words = (button: string) => button.replace(/<[^>]*data-kept.*?<\/span>/g, "").replace(/<[^>]*>/g, "");
+    return { lit: [...markup.matchAll(/<button[^>]*data-kind="main"[^>]*>.*?<\/button>/g)].map(([button]) => words(button)), roll: /Roll \+6/.test(markup) };
+  };
+  const ask = (answer: object): RoomState["rolls"] => ({ r: { id: "r", rev: 1, test: { kind: "save", choices: [{ ability: "wis" }], cause: "saveEnds" }, dc: 15, dcShown: false, resultShown: true, at: AT, ends: { effect: "fear", occurrence: "5:0" }, targets: [{ characterId: "hero", ...answer }] } }) as RoomState["rolls"];
+  assert.deepEqual(solid({}), { lit: ["Ask Hero"], roll: true });
+  assert.deepEqual(solid(ask({})), { lit: [], roll: true }, "the DM can still roll it");
+  state.characters.hero!.actor.legendary = { actionsMax: 0, actionsUsed: 0, resistMax: 1, resistUsed: 0 };
+  assert.deepEqual(solid(ask({ total: 4, result: "fail" })).lit, ["Use Legendary Resistance (1 left)"]);
 });
 
 test("fl7: concentration reads Constitution save proficiency, not a skill flag", () => {

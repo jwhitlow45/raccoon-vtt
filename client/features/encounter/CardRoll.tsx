@@ -236,6 +236,8 @@ export function CardButtons<A extends string>(props: {
   turnWait?: { waits: boolean; shown: boolean };
   /** Roll opens the bonus field first, as a disclosure (useTypedRoll). */
   rollOpens?: boolean;
+  /** The creature's player was asked and rolls next, so the DM's own Roll is no more than the other answers, and never lit where Ask was pressed (LP3-D7). */
+  asked?: boolean;
   onTap(action: A): void;
   rollMenu?: UseRollModeMenuOptions;
 }) {
@@ -266,7 +268,7 @@ export function CardButtons<A extends string>(props: {
       ...(roll && opens ? { "aria-expanded": false } : null),
     };
     const words = short && opens && roll ? { "aria-label": b.text, children: b.text.replace(/^Roll /, "") } : { children: b.text };
-    if (main === undefined && MAIN.has(b.action)) main = <Main {...shared} {...words} />;
+    if (main === undefined && MAIN.has(b.action) && !(roll && props.asked)) main = <Main {...shared} {...words} />;
     else acts.push(<Act key={b.action} {...shared} {...words} />);
   }
   return (
