@@ -2,7 +2,7 @@ import { clientMessageSchema, outboundEph, type ClientOp, type EphEvent } from "
 import { moveOps } from "../lib/group.ts";
 import { loneDrag, type RoomSocket } from "./socket.ts";
 import type { RoomStore } from "./store.ts";
-import type { RoomActions } from "./types.ts";
+import type { OpAnswer, RoomActions } from "./types.ts";
 
 /**
  * Whether the server would take this event. The server drops an invalid
@@ -19,15 +19,18 @@ export function validEph(e: EphEvent): boolean {
  * Sends the ops of one gesture as one undo step (design 7.7): a room too
  * big for one op goes out in bands, and one undo should take the whole room
  * back, not the last band. Returns the numbers of the ops it queued, so a
- * button can wait for the server's answer to all of them.
+ * button can wait for the server's answer to all of them. `onAnswer` hears
+ * the answer to each.
  */
-export function dispatchGesture(actions: Pick<RoomActions, "dispatch" | "newId">, ops: readonly ClientOp[], opts: { alwaysGroup?: boolean; groupScope?: "setup" } = {}): number[] {
+export function dispatchGesture(actions: Pick<RoomActions, "dispatch" | "newId">, ops: readonly ClientOp[], opts: { alwaysGroup?: boolean; groupScope?: "setup"; onAnswer?(op: ClientOp, answer: OpAnswer): void } = {}): number[] {
   // A lone op is one step anyway. A gesture the server names as a whole, such as a folder rename, keeps its group
   // even then, so its step reads as the gesture and not as its one op.
   const group = ops.length > 1 || opts.alwaysGroup || opts.groupScope ? actions.newId() : undefined;
   const sent: number[] = [];
   for (const op of ops) {
-    const n = actions.dispatch(op, group === undefined ? undefined : { group, ...(opts.groupScope ? { groupScope: opts.groupScope } : {}) });
+    const { onAnswer } = opts;
+    const heard = onAnswer ? { onAnswer: (answer: OpAnswer) => onAnswer(op, answer) } : undefined;
+    const n = actions.dispatch(op, group === undefined ? heard : { group, ...(opts.groupScope ? { groupScope: opts.groupScope } : {}), ...heard });
     if (n !== null) sent.push(n);
   }
   return sent;

@@ -296,7 +296,8 @@ export function CompanionForm(props: {
   const where = !placement?.ok ? placement?.reason : dm && !besideHere ? "Goes in the middle of your view." : `Goes next to ${name} on the map.`;
 
   const add = () => {
-    const problem = draftError(draft);
+    // With a number still being typed, whose field Safari on an iPhone leaves in focus as Add is tapped.
+    const problem = draftError(typed);
     if (problem) {
       setError(problem);
       return;
@@ -304,7 +305,7 @@ export function CompanionForm(props: {
     const spot = spotNow();
     if (!spot?.ok || waiting) return;
     const id = actions.newId();
-    const op: ClientOp = { t: "token.create", token: companionInput(draft, { id, sceneId: spot.sceneId, x: spot.x, y: spot.y, elevation: spot.elevation }, character) };
+    const op: ClientOp = { t: "token.create", token: companionInput(typed, { id, sceneId: spot.sceneId, x: spot.x, y: spot.y, elevation: spot.elevation }, character) };
     const sentName = op.token.name;
     const onAnswer = (answer: OpAnswer, refusal?: OpRefusal) => {
       if (!mounted.current || !inSight.current) {

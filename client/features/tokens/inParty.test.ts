@@ -158,9 +158,9 @@ describe("a character's row in the Characters list", () => {
     assert.doesNotMatch(row({ party: true, ownerIds: ["ana"] }), /in the party/);
   });
 
-  test("a DM who owns it is nobody playing it, as on its page", () => {
-    assert.match(row({ party: true, ownerIds: ["dm1"] }), /no player yet · in the party/);
-    assert.match(row({ ownerIds: ["dm1"] }), /no player yet/);
+  test("a DM who owns it is named, as on its page, and keeps it in the party without the mark", () => {
+    for (const party of [{ party: true }, {}]) assert.match(row({ ...party, ownerIds: ["dm1"] }), /owned by dm1 \(DM\) · in the party/);
+    assert.doesNotMatch(row({ ownerIds: ["dm1"] }), /no player yet/);
     assert.match(row({ party: true, ownerIds: ["dm1", "ana"] }), /played by Ana(?!,)/, "a player who shares it plays it");
     assert.doesNotMatch(row({ ownerIds: ["dm1", "ana"] }), /dm1/, "and is the one named");
   });

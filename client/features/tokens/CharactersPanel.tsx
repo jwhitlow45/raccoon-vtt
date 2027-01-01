@@ -3,6 +3,8 @@ import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { clockNow } from "#shared/calendar.ts";
 import type { Character, CreatureSize, Member } from "#shared/model.ts";
+import { partysCharacter } from "#shared/players.ts";
+import type { ClientOp } from "#shared/protocol.ts";
 import { usePanelHeader, type PanelClose, type PanelProps } from "../panels.ts";
 import { Empty } from "../../components/Empty.tsx";
 import { ErrorText, FieldRow } from "../../components/Field.tsx";
@@ -39,7 +41,7 @@ import { EffectIcon } from "./EffectIcon.tsx";
 import { newCharacter } from "./factory.ts";
 import { howStarted } from "../placing/start.ts";
 import { startPlacing } from "./placement.ts";
-import { offersParty } from "./panelDraws.ts";
+import { dmOwners, offersParty } from "./panelDraws.ts";
 import { newCharacterState, placementScene } from "./playerCharacters.ts";
 import { LeaveRow } from "./LeaveRow.tsx";
 import { NumberField, Select } from "./ui.tsx";
@@ -280,6 +282,7 @@ function useDeleteHandOff(root: RefObject<HTMLDivElement | null>, mine: readonly
  */
 export function PartyLongRest() {
   const actions = useRoomActions();
+  const ui = useRoomUi();
   /** Who would rest and how many, as last drawn, or null while the card is shut. */
   const [asked, setAsked] = useState<{ who: string; count: number } | null>(null);
   const asking = asked !== null;
@@ -366,7 +369,15 @@ export function PartyLongRest() {
             ref={finish}
             onClick={(e) => {
               if (!answers(e.timeStamp)) return;
-              dispatchGesture(actions, partyRestOps(resting.map((c) => c.id), moveClock, randomTag()));
+              const ops = partyRestOps(resting.map((c) => c.id), moveClock, randomTag());
+              const heard: { op: ClientOp; answer: OpAnswer }[] = [];
+              dispatchGesture(actions, ops, {
+                onAnswer(op, answer) {
+                  heard.push({ op, answer });
+                  const said = heard.length === ops.length ? partyRestText(heard, resting) : null;
+                  if (said) ui.notify(said, "info");
+                },
+              });
               close();
             }}
           >
@@ -377,6 +388,22 @@ export function PartyLongRest() {
       />
     </div>
   );
+}
+
+/**
+ * What the party's Long Rest came to, said over the page as one creature's
+ * is (restCard.ts), since the card closes at the press and the list shows
+ * only new HP. Null where the server refused all of it, which the store
+ * has said.
+ */
+export function partyRestText(answers: readonly { op: ClientOp; answer: OpAnswer }[], resting: readonly Pick<Character, "id" | "name">[]): string | null {
+  const ended = (how: OpAnswer) => answers.filter((a) => a.answer === how);
+  if (ended("unknown").length > 0) return "The connection dropped before the server answered, so the party's Long Rest may not have finished. Check their HP.";
+  const taken = ended("taken").map(({ op }) => op);
+  const rested = resting.filter((c) => taken.some((op) => op.t === "actor.rest" && "characterId" in op.target && op.target.characterId === c.id));
+  if (rested.length === 0) return null;
+  const who = rested.length === 1 ? rested[0]!.name : `${rested.length} characters`;
+  return `${who} finished a Long Rest.${taken.some((op) => op.t === "clock.advance") ? " The clock moved on 8 hours." : ""}`;
 }
 
 /** A character's disk in the panel: its portrait, or its initials as the board and the tracker draw them (lib/tokenView.ts). */
@@ -394,8 +421,9 @@ function CharacterRow(props: { character: Character; onOpen(): void }) {
   // Its page's own rule, so the two agree on a character only a DM owns, which nobody plays.
   const unplayed = offersParty(members, character);
   const players = (character.ownerIds ?? []).flatMap((id) => (members?.[id]?.kind === "player" ? [members[id].name] : [])).join(", ");
-  // Only a DM is told that no player plays a character, and whether it is in the party without one.
-  const plays = !unplayed ? `played by ${players}` : role !== "dm" ? null : character.party ? "no player yet · in the party" : "no player yet";
+  const dms = dmOwners(members, character).map((m) => `${m.name} (DM)`);
+  // Only a DM is told that no player plays a character, whose it is then, and whether it is in the party without one, as a DM's own always is.
+  const plays = !unplayed ? `played by ${players}` : role !== "dm" ? null : [dms.length > 0 ? `owned by ${dms.join(", ")}` : "no player yet", ...(partysCharacter({ members: members ?? {} }, character) ? ["in the party"] : [])].join(" · ");
   return (
     <GoRow onClick={props.onOpen} opener={`character:${character.id}`} leading={<Portrait character={character} size={32} />} detail={[hpText(hp) ? `HP ${hpText(hp)}` : null, plays].filter(Boolean).join(" · ")}>
       {character.name}
@@ -493,12 +521,13 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
       name: name.trim(),
       ownerIds: owners,
       size,
-      level: level ?? undefined,
-      hpMax,
-      ac,
-      walk,
-      initBonus,
-      passivePerception: pp,
+      // A number still being typed counts: Safari on an iPhone leaves the focus in its field as Create is tapped.
+      level: typed.level ?? undefined,
+      hpMax: typed.hpMax,
+      ac: typed.ac,
+      walk: typed.walk,
+      initBonus: typed.initBonus,
+      passivePerception: typed.pp,
       ...(image ? { defaultImage: image } : {}),
       // The mark is the DM's alone, so a player's own character never carries it.
       party: party && !props.owner,
@@ -522,7 +551,7 @@ function NewCharacter(props: { formId: string; since: number; onDone(id: string 
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2), fontSize: theme.font.body14 }}>
       <ImageField about={props.formId} value={image ?? undefined} onChange={setImage} shape="circle" aspect={1} canEdit ring={theme.color.ally} />
       <FieldRow label="Name" fill>
-        <TypeAlone aria-label="Name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} error={error !== null} />
+        <TypeAlone aria-label="Name" value={name} maxLength={80} onChange={(e) => (setName(e.target.value), setError(null))} error={error !== null} />
       </FieldRow>
       <FieldRow label="Size" fill>
         <Select<CreatureSize> label="Size" value={size} options={SIZE_OPTIONS} onChange={setSize} />
