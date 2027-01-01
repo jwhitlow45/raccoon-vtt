@@ -12,11 +12,18 @@ import { SURFACES } from "./surfaces.ts";
  * added where no drawing looks would escape it, and a gate is no help in
  * finding the controls nobody gated. So the source is scanned for every
  * control site, gates unread (D-261127-420), and surfaces.ts must place each
- * file that holds one, with its count: a new control anywhere, in any
+ * file that holds one, with its count: a control added to a file, in any
  * branch, fails here until someone decides where it is checked. The
  * primitives are computed, so a new wrapper around a control counts the day
  * it is written (D-261127-426), and each use of it changes the count of the
  * file that holds it.
+ *
+ * The count is all this holds of a file. A control that moves from one
+ * component of a file to another, or that takes the place of one taken out
+ * in the same change, leaves the count as it was and passes. Two other tests
+ * hold part of that: parts.markup.test.ts names each control its drawings
+ * show, and rawControls.scan.test.ts each control drawn by hand, with its
+ * component.
  */
 
 const scan = scanControlSites(clientSources());
