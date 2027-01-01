@@ -5,19 +5,17 @@ import { createStore } from "zustand/vanilla";
 import { Act } from "../../components/kinds/index.ts";
 import { LoadBoundary, LoadFailureNotice, type FallbackProps } from "../../components/LoadBoundary.tsx";
 import { Notice } from "../../components/Notice.tsx";
-import { popoverTakesEscape } from "../../components/Popover.tsx";
 import { StatusBand } from "../../components/StatusBand.tsx";
 import { useBackClose } from "../../lib/backClose.ts";
 import { accentFor, boardAccentVars } from "../../lib/accent.ts";
 import { holdBoardScale, type BoardScaleHold } from "../../lib/boardScale.ts";
-import { isComposing } from "../../lib/composing.ts";
-import { escapeIsTaken } from "../../lib/escapeFirst.ts";
 import { ROOM_PREVIEW } from "../../lib/handBack.ts";
 import { useModalDialog } from "../../lib/modalDialog.ts";
 import { retryableLazy } from "../../lib/retryableLazy.ts";
 import { useUiScale } from "../device/settings.ts";
 import { BOARD_SCOPE, theme } from "../../lib/theme.ts";
 import { Room } from "../../pages/Room.tsx";
+import { takeFreeEscape } from "../../pages/toastEscape.ts";
 import { browserEnv, createRoomSocket, previewSocketUrl, type RoomSocket } from "../../state/socket.ts";
 import { createRoomStore, type RoomStore } from "../../state/store.ts";
 import { useRoomReload } from "../../state/roomReload.ts";
@@ -371,13 +369,10 @@ function PreviewDialog(props: { label: string; onExit(): void; returnFocus: RefO
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = dialog.current;
-      if (!el || e.key !== "Escape" || e.defaultPrevented || isComposing(e) || !sheetHoldsEscape(el) || dialogAbove(el, under)) return;
-      // A menu or a question in the page takes the key for itself.
-      if (popoverTakesEscape(e.target) || escapeIsTaken(e.target)) return;
-      // So does the TV's menu, in a listener of its page that hears the key after this one.
+      if (!el || e.key !== "Escape" || !sheetHoldsEscape(el) || dialogAbove(el, under)) return;
+      // The TV's menu takes the key, in a listener of its page that hears it after this one.
       if (el.querySelector("[data-preview-tv]")?.querySelector('[role="menu"]')) return;
-      e.preventDefault();
-      exit.current();
+      takeFreeEscape(e, e.target, () => exit.current());
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
