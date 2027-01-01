@@ -199,11 +199,11 @@ describe("each preview over its own socket", () => {
     assert.ok(p.text().includes("Viewing as the party on Crypt of Bones. What every player sees. Here each also sees through their own creatures. Nothing here is saved."), p.text());
   });
 
-  test("the TV's page gets the preview's rules, a new TV's size and the TV's own floor following", async () => {
+  test("the TV's page gets the preview's rules and the TV's own floor following", async () => {
     const p = await open(TV);
     await p.answer();
     const { kind, under, props } = drawn.at(-1)!;
-    assert.deepEqual([kind, under, props["size"], props["roomId"], typeof props["followDm"]], ["tv", new Set(), 1, "ROOM", "function"]);
+    assert.deepEqual([kind, under, props["roomId"], typeof props["followDm"]], ["tv", new Set(), "ROOM", "function"]);
     assert.ok(p.text().includes("Viewing as the TV on Crypt of Bones. Framed for this screen, not the TV's. Nothing here is saved."), p.text());
   });
 });

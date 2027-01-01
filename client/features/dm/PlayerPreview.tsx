@@ -231,7 +231,7 @@ export function TvPreview(props: PreviewProps) {
                 <Suspense fallback={wait(false, retry)}>
                   <RoomProvider store={live.preview.store} actions={live.preview.actions} ui={live.preview.ui} assets={assets} display>
                     <div style={{ ...TV_SCOPE, position: "absolute", inset: 0 }}>
-                      <DisplayScreen roomId={live.preview.store.getState().roomId} followDm={live.room.followDm} size={size} />
+                      <DisplayScreen roomId={live.preview.store.getState().roomId} followDm={live.room.followDm} />
                     </div>
                   </RoomProvider>
                 </Suspense>

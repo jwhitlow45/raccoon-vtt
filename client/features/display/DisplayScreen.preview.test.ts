@@ -100,7 +100,7 @@ async function tv(options: { preview?: false; handout?: Handout; fight?: true } 
     ui: from.ui,
     assets: { url: (asset: string) => `/asset/${asset}` },
     display: true,
-    children: createElement(DisplayScreen, { roomId: "ROOM", followDm: source.followDm, ...(preview ? { size: 1 as const } : {}) }),
+    children: createElement(DisplayScreen, { roomId: "ROOM", followDm: source.followDm }),
   });
   const at = place();
   const root = createRoot(at.root as never);

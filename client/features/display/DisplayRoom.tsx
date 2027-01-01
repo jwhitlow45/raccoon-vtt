@@ -35,7 +35,7 @@ import { usePreview } from "../dm/previewContext.ts";
 import { closedSlot, closedStorageKey, closeHandout, loadClosed } from "../handouts/closed.ts";
 import { nextPopup, pageName, showingKey } from "../handouts/handouts.ts";
 import { useXCard, XCardHost } from "../xcard/XCardHost.tsx";
-import { UI_SCALES, uiScaleLabel, type UiScale, useAnimatedMaps, useUiScale, useWeatherMode, WEATHER_MODE_WORDS, WEATHER_MODES } from "../device/settings.ts";
+import { UI_SCALES, uiScaleLabel, useAnimatedMaps, useUiScale, useWeatherMode, WEATHER_MODE_WORDS, WEATHER_MODES } from "../device/settings.ts";
 import { useServerAnimatedMaps } from "../animmap/status.ts";
 import { ANIMATED_MAPS_CHOICES, ANIMATED_MAPS_LABEL, ANIMATED_MAPS_WORDS } from "../animmap/words.ts";
 import { choiceOf, choiceWords, isoOffered, pickOf, previewViewSlot, TURN_LEFT, TURN_LEFT_DESCRIPTION, TURN_RIGHT, TURN_RIGHT_DESCRIPTION, VIEW_CHOICES, VIEW_GROUP } from "../view/choice.ts";
@@ -159,8 +159,6 @@ export default function DisplayRoom(props: { roomId: string; memberId: string })
 export type DisplayScreenProps = {
   roomId: string;
   followDm(on: boolean): void;
-  /** The size the preview draws at, a new TV's for its window. Nothing on the page reads one yet: its type has fixed sizes (tvType.ts), and the map's text follows lib/boardScale.ts. */
-  size?: UiScale;
 };
 
 export function DisplayScreen(props: DisplayScreenProps) {
