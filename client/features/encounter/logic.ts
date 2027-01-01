@@ -11,6 +11,7 @@ import { advantageHint, compareEntries, creatureKey, rowCharacter, rowGroup } fr
 import { displayName } from "../../lib/scene.ts";
 import { withheldFromEveryPlayer } from "../vision/union.ts";
 import { labelOf, labelText, type Label, type Labels } from "../../lib/labels.ts";
+import type { HpLabel } from "../../lib/tokenView.ts";
 
 /**
  * The initiative tracker's decisions, kept free of React and the DOM so they
@@ -269,7 +270,7 @@ export type HpView =
   | { kind: "none" }
   | { kind: "exact"; cur: number; max: number; temp: number }
   | { kind: "bar"; fraction: number }
-  | { kind: "label"; label: string };
+  | { kind: "label"; label: HpLabel };
 
 /**
  * A row's HP from whatever the projection sent: numbers for the DM, owners

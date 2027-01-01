@@ -1,4 +1,4 @@
-import type { Actor, Effect, HpVisibility, Token } from "#shared/model.ts";
+import type { Actor, ConditionKey, Effect, HpVisibility, StatusKey, Token } from "#shared/model.ts";
 import { cutText } from "#shared/storable.ts";
 import { badgeNumber, isPreview, type Label } from "./labels.ts";
 import { boardTheme, theme } from "./theme.ts";
@@ -131,7 +131,7 @@ const OTHER_CHIP_COLOR = "#4b5563";
  * statuses. Either way the chip carries a shape as well as a color, so it
  * works for colorblind players.
  */
-const CHIPS: Record<string, { glyph: string; color: string; label: string }> = {
+const CHIPS: Record<ConditionKey | StatusKey, { glyph: string; color: string; label: string }> = {
   blinded: { glyph: "Bl", color: "#6b7280", label: "Blinded" },
   charmed: { glyph: "Ch", color: "#d946ef", label: "Charmed" },
   deafened: { glyph: "Df", color: "#6b7280", label: "Deafened" },

@@ -11,7 +11,7 @@ import { theme } from "../../lib/theme.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { ChipFace } from "../tokens/EffectIcon.tsx";
 import { labelOf } from "../../lib/labels.ts";
-import { DISPOSITION_RING, effectChip, initials, initialsLook, initialsOf } from "../../lib/tokenView.ts";
+import { DISPOSITION_RING, effectChip, initials, initialsLook, initialsOf, type HpLabel } from "../../lib/tokenView.ts";
 import { useKeyHint, withKey } from "../../state/shortcuts.ts";
 import { useAssets, useRoomView } from "../../state/view.ts";
 import { useAskedFirst } from "../rolls/askCard.ts";
@@ -148,7 +148,7 @@ export function Chips(props: { effects: readonly Effect[]; max?: number }) {
 }
 
 /** The health states in the tones of docs/design/design-v1-visual.md 2.3, the same colors as the Token panel's. */
-const LABEL_TONES: Record<string, TagTone> = {
+const LABEL_TONES: Record<HpLabel, TagTone> = {
   Healthy: "success",
   Bloodied: "warning",
   Dying: "danger",
