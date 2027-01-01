@@ -12,7 +12,7 @@ import { Server, Window } from "../edits/testing.ts";
 /** The Calendar dialog over a room that another DM changes while it is open (docs/design/design-v1-one-roll-once.md 3, edits/testing.ts). */
 
 const { createElement } = await import("react");
-const { button, clear, draw, words, write } = await import("../edits/drawing.testing.ts");
+const { button, clear, draw, field, figures, words, write } = await import("../edits/drawing.testing.ts");
 const { default: TimePanel } = await import("./TimePanel.tsx");
 
 // The test page has no layout.
@@ -29,9 +29,7 @@ function table(calendar: Calendar = months("Frost", "Thaw"), over: Partial<RoomS
   server.state = { ...server.state, clock: { id: "c1", rev: 1, t: 8 * 3_600, shown: true, calendar }, ...over };
   return new Window(server);
 }
-const field = (label: string) => page.querySelectorAll("input").find((i) => i.getAttribute("aria-label") === label || page.querySelectorAll("label").some((l) => l.textContent === label && l.getAttribute("for") === i.getAttribute("id"))) as PageInput;
 const dialog = () => page.querySelectorAll("dialog").length > 0;
-const figures = () => page.querySelectorAll("figure").map((f) => f.textContent);
 const says = () => page.querySelectorAll("p").map((p) => p.textContent);
 const clock = (w: Window) => w.server.state.clock!;
 const updates = (w: Window) => w.sent.filter((op): op is OpOf<"clock.update"> => op.t === "clock.update");

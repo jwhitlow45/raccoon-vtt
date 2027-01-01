@@ -10,7 +10,7 @@ import { Server, START, Window } from "./testing.ts";
 /** The editors that take a dialog of their own and save through the edits this device keeps, over a room someone else changes while they are open (testing.ts). */
 
 const { createElement } = await import("react");
-const { button, clear, draw, words, write } = await import("./drawing.testing.ts");
+const { button, clear, draw, field, figures, words, write } = await import("./drawing.testing.ts");
 const { MonsterEditor } = await import("../monsters/MonsterEditor.tsx");
 const { JournalEditor } = await import("../journal/JournalEditor.tsx");
 const { default: MakerDialog } = await import("../sound/music/MakerDialog.tsx");
@@ -19,14 +19,8 @@ const { draftOf, makerSlot, openMaker } = await import("../sound/music/open.ts")
 afterEach(clear);
 Object.assign(PageElement.prototype, { scrollIntoView() {} });
 
-/** The field its label names, by the label's `for`. */
-const field = (label: string) => {
-  const id = page.querySelectorAll("label").find((l) => l.textContent === label)?.getAttribute("for");
-  return [...page.querySelectorAll("input"), ...page.querySelectorAll("textarea")].find((i) => (id ? i.getAttribute("id") === id : i.getAttribute("aria-label") === label)) as PageInput;
-};
 const buttonNamed = (label: string) => page.querySelectorAll("button").find((b) => b.getAttribute("aria-label")?.startsWith(label))!;
 const alerts = () => page.querySelectorAll('[role="alert"]').map((e) => e.textContent).filter((t) => t !== "");
-const figures = () => page.querySelectorAll("figure").map((f) => f.textContent);
 
 describe("a stat block's editor", () => {
   /** The room's Dire Wolf or Bree's Owl in its editor, and whether the editor is still open. */

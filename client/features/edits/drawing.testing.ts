@@ -37,6 +37,11 @@ export async function draw(w: Window, what: FunctionComponent): Promise<() => Pr
 }
 
 export const button = (words: string) => page.querySelectorAll("button").find((b) => b.textContent.startsWith(words)) as PageElement | undefined;
+/** The field its label names, by the label's `for`. */
+export const field = (label: string) => {
+  const id = page.querySelectorAll("label").find((l) => l.textContent === label)?.getAttribute("for");
+  return [...page.querySelectorAll("input"), ...page.querySelectorAll("textarea")].find((i) => (id ? i.getAttribute("id") === id : i.getAttribute("aria-label") === label)) as PageInput;
+};
 /** Puts `text` in a field in place of all it holds, as a person does who selects it first. */
 export async function write(field: PageInput, text: string): Promise<void> {
   field.focus();
@@ -44,5 +49,7 @@ export async function write(field: PageInput, text: string): Promise<void> {
   field.typed(text);
   await settled();
 }
+/** The versions shown to choose from. */
+export const figures = () => page.querySelectorAll("figure").map((f) => f.textContent);
 /** What the page's status lines say. */
 export const words = () => page.querySelectorAll('[role="status"]').map((e) => e.textContent).filter((t) => t !== "");
