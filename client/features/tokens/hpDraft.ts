@@ -9,7 +9,7 @@ import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { critSent } from "../../canvas/barButtons.ts";
 import { sendFilledEntry, type ApplyEnv, type Told } from "../dice/apply.ts";
 import type { HpChip } from "../dice/options.ts";
-import { entryRefusal, groupAccess, hpReach, hpTargets, leftOut, sendHpEntry, type HpTarget } from "./groupHp.ts";
+import { entryRefusal, groupAccess, hpReach, hpTargets, leftOut, sendHpEntry, unchangedWords, type HpTarget, type Unchanged } from "./groupHp.ts";
 import { bareNumber, parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
 
 /**
@@ -28,7 +28,8 @@ export type HpDraft = { mode: HpMode; text: string; crit: boolean; typed?: strin
  * was not free to land on (dice/apply.ts claim): when, for which creatures
  * the entry then held (`key`), and what the words said of each, for which the
  * next press is a go-ahead (Told). Null `covers` means the press sent to the
- * others and the entry is clear, so there is nothing to go ahead with.
+ * others, or changed nobody (groupHp.ts unchangedWords), and the entry is
+ * clear, so there is nothing to go ahead with.
  */
 export type HpEntryState = HpDraft & { pickedFor: readonly string[]; error: string | null; told: { words: string; at: number; key: string; covers: Told | null } | null };
 
@@ -143,7 +144,7 @@ export function fillByChip(entry: HpEntryState, chip: HpChip, targets: readonly 
 }
 
 /** What an Apply needs. `key` names the entry's creatures (hpDraftKey), and `at` is the press's time on the page's clock (Event.timeStamp). */
-export type EntryApply = { env: Pick<ApplyEnv, "actions" | "applies" | "markApplied">; targets: readonly HpTarget[]; access: "all" | "relative"; key: string; at: number };
+export type EntryApply = { env: Pick<ApplyEnv, "actions" | "applies" | "markApplied">; targets: readonly HpTarget[]; access: "all" | "relative"; key: string; at: number; /** The room as it stands at the press, for what an entry that changes nothing says (groupHp.ts). */ room?: Unchanged };
 
 /**
  * A press on Apply, or Enter in the field. It sends a typed amount as it
@@ -156,7 +157,8 @@ export type EntryApply = { env: Pick<ApplyEnv, "actions" | "applies" | "markAppl
  * done with what was typed, and the pick is back on damage, healing too: a
  * way left standing would turn the next hit into healing. A press that
  * queued nothing, as under "view as a player", is not done: the entry keeps
- * everything, any go-ahead included.
+ * everything, any go-ahead included. One that left everyone as they were
+ * says so, in the place of those words.
  */
 export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryState; applied: boolean } {
   const entry = entryFor(now, by.key);
@@ -169,11 +171,13 @@ export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryS
   const crit = critSent({ crit: entry.crit, atZero: by.targets.some((t) => t.atZero), mode: way, preview: parsed });
   const clear: HpEntryState = { mode: "damage", pickedFor: [], text: "", crit: false, error: null, told: null };
   const unsent = { state: { ...entry, error: null }, applied: false };
-  if (!chip) return sendHpEntry(by.env.actions, by.targets, parsed.change, crit).length > 0 ? { state: clear, applied: true } : unsent;
+  const told = (words: string | null, covers: Told | null) => (words === null ? null : { words, at: by.at, key: by.key, covers });
+  // Worked out before it is sent, since this page shows the change at once.
+  const same = by.room ? unchangedWords(by.targets, parsed.change, by.room) : null;
+  if (!chip) return sendHpEntry(by.env.actions, by.targets, parsed.change, crit).length > 0 ? { state: { ...clear, told: told(same, null) }, applied: true } : unsent;
   const { sent, kept, words } = sendFilledEntry(by.env, by.targets, parsed.change, crit, chip, entry.told?.covers ?? undefined);
-  const told = (covers: Told | null) => (words === null ? null : { words, at: by.at, key: by.key, covers });
-  if (sent.length === 0) return words === null ? unsent : { state: { ...entry, error: null, told: told(kept) }, applied: false };
-  return { state: { ...clear, told: told(null) }, applied: true };
+  if (sent.length === 0) return words === null ? unsent : { state: { ...entry, error: null, told: told(words, kept) }, applied: false };
+  return { state: { ...clear, told: told([words, same].filter((w) => w !== null).join(" ") || null, null) }, applied: true };
 }
 
 /**

@@ -152,6 +152,7 @@ export function HpEntry(props: {
   onHolds?(holds: boolean): void;
 }) {
   const actions = useRoomActions();
+  const room = useRoomStore();
   // What was typed before a blackout unmounted the entry comes back with it (hpDraft.ts).
   const key = hpDraftKey(props.place, props.targets);
   const kept = useKeptHpDraft(key);
@@ -218,14 +219,15 @@ export function HpEntry(props: {
       markApplied(lineIds);
       props.brief?.onUsed();
     };
-    const next = applyEntry(entry, { env: { actions, applies, markApplied: used }, targets: props.targets, access: props.access, key, at });
+    const view = room.getState().view;
+    const next = applyEntry(entry, { env: { actions, applies, markApplied: used }, targets: props.targets, access: props.access, key, at, ...(view ? { room: { actorOf: (of) => actorOf(view, of), settings: view.meta.settings, revives } } : {}) });
     setEntry(next.state);
     if (!next.applied) return;
     // Apply goes quiet with the field empty again. The field is where the next amount goes, as after Enter in it.
     if (pressed && keyboardFocus(pressed)) field.current?.focus();
     props.onApplied?.();
   };
-  // Why nothing went, or whom the last press left out, where the entry's errors stand.
+  // Why nothing went, whom the last press left out, or that it changed nothing, where the entry's errors stand.
   const why = entry.error ?? refusal ?? entry.told?.words ?? null;
 
   /*

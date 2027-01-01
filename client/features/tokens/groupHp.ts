@@ -1,6 +1,6 @@
-import type { Character, MemberId, Token } from "#shared/model.ts";
+import type { Actor, Character, MemberId, RoomSettings, Token } from "#shared/model.ts";
 import type { ActorTarget, ClientOp, HpChange } from "#shared/protocol.ts";
-import { hpLess, shownLife } from "#shared/rules/hp.ts";
+import { applyHeal, applyHpSet, applyTemp, hpLess, shownLife } from "#shared/rules/hp.ts";
 import { rowDamage } from "#shared/rules/typedDamage.ts";
 import { displayName } from "../../lib/scene.ts";
 import { dispatchGesture } from "../../state/actions.ts";
@@ -131,6 +131,30 @@ export function sendHpEntry(
 ): number[] {
   const answered: Pick<RoomActions, "dispatch" | "newId"> = answer ? { newId: () => actions.newId(), dispatch: (op, opts) => actions.dispatch(op, { ...opts, ...answer }) } : actions;
   return dispatchGesture(answered, hpOps(targets, change, crit, roll));
+}
+
+/** What an entry reads of the room to say that it changed nothing: a creature as this viewer has it, and the rules for HP. */
+export type Unchanged = { actorOf(target: ActorTarget): Partial<Actor> | undefined; settings: RoomSettings; revives: boolean };
+
+/**
+ * What an entry says after a press that left every creature as it was, such
+ * as healing at full HP. Such a change makes no step for Undo, so without
+ * the words the next Undo would take back what came before it unawares.
+ * Null where it changes anyone, and where this viewer lacks a creature's
+ * HP, which the words must not give away.
+ */
+export function unchangedWords(targets: readonly HpTarget[], change: HpChange, room: Unchanged): string | null {
+  if (change.kind === "damage") return null;
+  const reached = hpReach(targets);
+  const actors = reached.map((t) => room.actorOf(t.target));
+  if (actors.length === 0 || !actors.every((a): a is Actor => a?.hp?.cur !== undefined && a.hp.temp !== undefined && a.life !== undefined)) return null;
+  const after = (a: Actor) => (change.kind === "heal" ? applyHeal(a, change.amount, room.revives) : change.kind === "temp" ? applyTemp(a, change.amount) : applyHpSet(a, change, "npc", room.settings, room.revives)).actor;
+  const same = (a: Actor, b: Actor) => a.hp.cur === b.hp.cur && a.hp.max === b.hp.max && a.hp.temp === b.hp.temp && a.life === b.life && a.unshaped === b.unshaped;
+  if (!actors.every((a) => same(a, after(a)))) return null;
+  const who = reached.length === 1 ? reached[0]!.name : "each of them";
+  const dead = actors.filter((a) => a.life === "dead").length;
+  if (change.kind === "heal" && dead > 0) return `Nothing changed: ${reached.length === 1 ? `${who} is dead` : "healing did nothing for any of them"}.`;
+  return `Nothing changed: ${who} ${change.kind === "heal" ? "was at full HP" : `had that ${change.kind === "temp" ? "Temporary HP" : "HP"} already`}.`;
 }
 
 /** Only the viewer's permitted defenses explain the preview. The server calculates the hit from the full actor. */

@@ -3,8 +3,9 @@ import { describe, test } from "node:test";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { actor, customMonster, DM, P1, room, token } from "#shared/testutil.ts";
+import type { Actor } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { deadHealLine, deadLines, entryOperation, entryRefusal, groupAccess, hpOps, hpReach, hpTargets, sendHpEntry, type EntryOperation, type HpTarget } from "./groupHp.ts";
+import { deadHealLine, deadLines, entryOperation, entryRefusal, groupAccess, hpOps, hpReach, hpTargets, sendHpEntry, unchangedWords, type EntryOperation, type HpTarget } from "./groupHp.ts";
 import { parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
 
 const target = (id: string, over: Partial<HpTarget> = {}): HpTarget => ({
@@ -307,5 +308,60 @@ describe("sendHpEntry's numbers and answers (QOL audit Q2)", () => {
   test("an op the store would not queue is left out of the numbers", () => {
     const actions = { dispatch: () => null, newId: () => "g" };
     assert.deepEqual(sendHpEntry(actions, [target("a")], { kind: "damage", amount: 6 }, false, { onAnswer() {} }), []);
+  });
+});
+
+describe("an entry that changes nobody says so (HEAL-FULL-UNDO)", () => {
+  const state = room({
+    tokens: {
+      full: token("full", { actor: { inline: actor() } }),
+      temp: token("temp", { actor: { inline: actor({ hp: { cur: 20, max: 20, temp: 5 } }) } }),
+      hurt: token("hurt", { actor: { inline: actor({ hp: { cur: 12, max: 20, temp: 0 } }) } }),
+      dead: token("dead", { actor: { inline: actor({ hp: { cur: 0, max: 20, temp: 0 }, life: "dead" }) } }),
+      risen: token("risen", { actor: { inline: actor({ hp: { cur: 20, max: 20, temp: 0 }, life: "dead" }) } }),
+      shaped: token("shaped", { actor: { inline: actor({ hp: { cur: 20, max: 20, temp: 5 }, unshaped: { shapeTemp: 5 } as never }) } }),
+      hidden: token("hidden", { actor: { inline: { ...actor(), hp: undefined } as never } }),
+    },
+  });
+  const said = (ids: readonly string[], text: string, revives = true) => {
+    const parsed = parseHpInput(text, "damage");
+    assert.ok(parsed.ok);
+    const actorOf = (t: HpTarget["target"]) => ("tokenId" in t && "inline" in state.tokens[t.tokenId]!.actor ? (state.tokens[t.tokenId]!.actor as { inline: Actor }).inline : undefined);
+    const words = unchangedWords(ids.map((id) => target(id)), parsed.change, { actorOf, settings: { ...state.meta.settings, healRevives: revives }, revives });
+    if (ids.includes("hidden")) return words;
+    // The words and the server's own rule agree: what makes no change to the creature gives Undo no step.
+    const changes = ids.some((id) => {
+      const before = state.tokens[id]!.actor;
+      const done = applyOp({ ...state, meta: { ...state.meta, settings: { ...state.meta.settings, healRevives: revives } } }, { t: "actor.hp", target: { tokenId: id }, change: parsed.change }, DM, { seq: 1, at: new Date(0).toISOString() });
+      assert.ok(done.ok);
+      return JSON.stringify(done.state.tokens[id]!.actor) !== JSON.stringify(before);
+    });
+    assert.equal(words === null, changes, `${ids.join(", ")} ${text}`);
+    return words;
+  };
+
+  test("healing at full HP, a set to the HP it has, and the Temporary HP it has", () => {
+    assert.equal(said(["full"], "+5"), "Nothing changed: full was at full HP.");
+    assert.equal(said(["full", "temp"], "+5"), "Nothing changed: each of them was at full HP.");
+    assert.equal(said(["hurt"], "=12"), "Nothing changed: hurt had that HP already.");
+    assert.equal(said(["full", "temp"], "=25"), "Nothing changed: each of them had that HP already.");
+    assert.equal(said(["temp"], "t5"), "Nothing changed: temp had that Temporary HP already.");
+  });
+
+  test("a dead one that healing does not bring back", () => {
+    assert.equal(said(["dead"], "+5", false), "Nothing changed: dead is dead.");
+    assert.equal(said(["dead", "full"], "+5", false), "Nothing changed: healing did nothing for any of them.");
+    assert.equal(said(["dead"], "+5"), null);
+    assert.equal(said(["risen"], "+5"), null, "dead at full HP, which healing brings back");
+  });
+
+  test("nothing once one of them changes, for damage, and where this viewer lacks the HP", () => {
+    assert.equal(said(["full", "hurt"], "+5"), null);
+    assert.equal(said(["hurt"], "=13"), null);
+    assert.equal(said(["temp"], "t4"), null);
+    assert.equal(said(["shaped"], "t5"), null, "the pool is the druid's own now, which Undo takes back");
+    assert.equal(said(["full"], "-5"), null);
+    assert.equal(said(["hidden"], "+5"), null);
+    assert.equal(said(["full", "hidden"], "+5"), null);
   });
 });

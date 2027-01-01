@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
+import { actor } from "#shared/testutil.ts";
 import type { HpTarget } from "./groupHp.ts";
 import { applyEntry, behindBlackout, editEntry, entryWay, fillByChip, fillByUse, fillWaits, hpDraftKey, keptDraft, leaveHpDraft, linkedChip, pickedWay, pickTargets, pickWay, settlePick, startEntry, takeHpDraft, type HpDraft } from "./hpDraft.ts";
 
@@ -101,6 +102,17 @@ describe("which way an entry goes", () => {
       assert.deepEqual([done.applied, ways(done.state)], [true, ["damage", "damage", ""]], mode);
     }
     assert.deepEqual(sent.map((op) => (op as { change: { kind: string } }).change.kind), ["damage", "heal", "temp", "set"]);
+  });
+
+  test("a press that changed nobody says so until something is typed, and is still sent", () => {
+    const sent: unknown[] = [];
+    const env = { actions: { dispatch: (op: unknown) => sent.push(op), newId: () => "g" }, applies: null, markApplied() {} } as never;
+    const press = (cur: number) => applyEntry(editEntry(pickWay(startEntry(), "heal", targets), "4"), { env, targets, access: "all", key: "bar:token:t1", at: 0, room: { actorOf: () => actor({ hp: { cur, max: 20, temp: 0 } }), settings: {} as never, revives: true } });
+    const full = press(20);
+    assert.deepEqual([full.applied, full.state.text, full.state.told?.words], [true, "", `Nothing changed: ${targets[0]!.name} was at full HP.`]);
+    assert.equal(editEntry(full.state, "7").told, null);
+    assert.equal(press(19).state.told, null);
+    assert.equal(sent.length, 2);
   });
 
   /** By their letters, and what this viewer may do to each. */

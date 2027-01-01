@@ -24,6 +24,7 @@ const { applyNow, applySlot, APPLY_BUSY, APPLY_GONE, APPLY_UNKNOWN, claim, keptC
 const { createRoomStore } = await import("../../state/store.ts");
 const { labelsOf } = await import("../../state/labels.ts");
 const { rollChip, rollKey, tagKey } = await import("./targets.ts");
+const { hpChips } = await import("./options.ts");
 const { applyEntry, editEntry, fillByUse, hpDraftKey, startEntry } = await import("../tokens/hpDraft.ts");
 
 function table(playersApplyDamage = false): RoomState {
@@ -428,6 +429,20 @@ describe("once per creature", () => {
     assert.match(next.state.told!.words, /^Already applied to Goblin Warrior 1\./);
   });
 
+  test("a rolled healing for somebody at full HP goes out and says that it changed nothing, beside whom the roll had reached before", () => {
+    const cure = diceLine("9:0", "tag", [{ formula: "1d8+3", faces: [2], total: 5, label: "Cure Wounds healing" }], { by: "p1" });
+    const chip = hpChips([cure], "p1", "heal", { applied: new Set(), nameOf: () => "" })[0]!;
+    const t = play();
+    const target = [{ holder: "token:g1", target: { tokenId: "g1" }, name: "Goblin Warrior 1", access: "all" as const, atZero: false, dead: false, max: 7 }];
+    const room = { actorOf: () => ({ hp: { cur: 7, max: 7, temp: 0 }, life: "alive" as const }), settings: {} as never, revives: true };
+    const press = (targets: typeof target, at: number) => applyEntry(fillByUse(startEntry(), chip, targets, "heal"), { env: t.env, targets, access: "all", key: "k", at, room }).state.told?.words;
+    assert.equal(press(target, 1_000), "Nothing changed: Goblin Warrior 1 was at full HP.");
+    t.sent[0]!.onAnswer!("taken");
+    const both = [...target, { ...target[0]!, holder: "token:g2", target: { tokenId: "g2" }, name: "Goblin Warrior 2" }];
+    assert.match(press(both, 3_000) ?? "", /^Already applied to Goblin Warrior 1\. .* Nothing changed: each of them was at full HP\.$/);
+    assert.equal(t.sent.length, 2);
+  });
+
   test("an Apply that queues nothing, as under View as a player, keeps the entry and its go-ahead, and leaves the roll free", () => {
     const t = play();
     const queues = t.env.actions.dispatch;
@@ -605,7 +620,6 @@ describe("an applied roll cites its first line, so the HP line can say where it 
   test("Use on a healing roll cites it, and an entry sent without a chip, as an edited amount is, cites nothing", async () => {
     const { hpTargets, sendHpEntry } = await import("../tokens/groupHp.ts");
     const { parseHpInput } = await import("../tokens/hpInput.ts");
-    const { hpChips } = await import("./options.ts");
     const view = table();
     const { env, sent } = harness(view);
     const cure = diceLine("8:0", "tag", [{ formula: "1d8+3", faces: [6], total: 9, label: "Cure Wounds healing" }], { by: "p2" });
