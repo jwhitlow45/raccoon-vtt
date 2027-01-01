@@ -142,3 +142,28 @@ export function namedBeside(room: RoomState, me: string, page: Page, rows: Page[
   const landed = rollHits(room, batch).flatMap((on) => (rows.some((row) => row.holder === on.holder) ? on.ids : []));
   return { ...(line !== undefined ? { roll: line, landed } : {}), ...(closes.length > 0 ? { closes } : {}) };
 }
+
+/**
+ * The page with what its Apply did to each creature's HP, read from the
+ * lines its op left: the amounts a row shows from then on. They are kept
+ * with the page and its checkpoint, since the log lets the lines go after a
+ * while, and an Undo's Redo writes none. Only an answer this page can still
+ * read whole is taken: the op it sent, and a log that reaches back past it.
+ */
+export function withTook(session: SaveSession, room: Pick<RoomState, "log" | "tokens" | "saveOutcomes">): SaveSession {
+  const { page, reopen } = session;
+  const record = reopen?.tracking ? room.saveOutcomes?.[reopen.tracking.id] : undefined;
+  const sent = page.plan?.page;
+  if (page.phase !== "applied" || page.took || !reopen?.beforeApply || !sent || record?.revision !== sent.expectRevision + 1) return session;
+  if (room.log[0] === undefined || lineNumber(room.log[0].id) >= record.seq) return session;
+  const took: Record<string, number> = {};
+  for (const { id, data } of room.log) {
+    if (lineNumber(id) !== record.seq || data?.type !== "hp" || !data.amount) continue;
+    const row = page.rows.find((r) => r.tokenId === data.tokenId || r.holder === creatureSeen(room.tokens, data));
+    if (row) took[row.holder] = data.amount;
+  }
+  return {
+    page: { ...page, took, ...(page.hurt === undefined ? {} : { hurt: Object.keys(took).length }) },
+    reopen: { ...reopen, beforeApply: { ...reopen.beforeApply, choices: { ...reopen.beforeApply.choices, took } } },
+  };
+}

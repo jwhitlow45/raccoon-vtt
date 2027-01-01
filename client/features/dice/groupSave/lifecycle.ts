@@ -10,7 +10,7 @@ import type { ReceiptTracker } from "../useReceipt.ts";
 import { creatureKey } from "../options.ts";
 import { askAnswered, holdsPageScene, markGone, rowPresent, syncRequests, type Page } from "./chain.ts";
 import { writeSaveDraft } from "./draftStorage.ts";
-import { refusedOutcome } from "./landings.ts";
+import { refusedOutcome, withTook } from "./landings.ts";
 import { SAVE_ANNOUNCED, type SaveDraft } from "./reopenContract.ts";
 import { draftOf, reconcileSave, SAVE_MEMORY_ONLY, type SaveAuthority, type SaveHistory, type SaveReceipt, type SaveReopen, type SaveSession } from "./reopen.ts";
 import type { GroupSaveState } from "./store.ts";
@@ -76,7 +76,7 @@ function sameReceipt(a: SaveReceipt | undefined, b: SaveReceipt): boolean {
 
 /** What a taken Apply did. A trap's or a fall's settles its card even where it names no creature (plan.ts SETTLE_WORDS). A draft from before the page kept the words has none. */
 function appliedWords(page: Page): string {
-  const did = page.did === undefined ? "applied" : page.did || "it changed no one";
+  const did = page.did === undefined ? "applied" : [page.hurt ? `${page.hurt} took damage` : "", page.did].filter(Boolean).join(", ") || "it changed no one";
   return `${did}. ${page.plan?.targets.length === 0 ? "Undo brings its card back." : "Undo takes it all back."}`;
 }
 
@@ -155,6 +155,7 @@ export function bindSaveLifecycle(options: SaveLifecycleOptions): () => void {
           const authority = authorityOf(view, current.page);
           const receipt = current.reopen?.receipt;
           current = reconcileSave(current, authority);
+          if (authority.ready) current = withTook(current, view.confirmed as RoomState);
           if (authority.ready && authority.sceneAvailable && (current.page.phase === "setup" || current.page.phase === "rolled") && (!current.reopen?.tracking || current.reopen.check === "undone")) {
             const confirmed = view.confirmed as RoomState;
             let page = syncRequests(current.page, confirmed.rolls, (target) => creatureKey(confirmed, target));

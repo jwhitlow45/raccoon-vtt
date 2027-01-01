@@ -34,6 +34,7 @@ export type SaveChoices = {
   named?: string[];
   missed?: string[];
   stood?: Page["stood"];
+  took?: Page["took"];
   outcome: Page["outcome"];
   rolls: { tag: string; holders: string[] }[];
   requests: { rollId: string; holders: string[] }[];
@@ -261,6 +262,7 @@ const commonFields = {
   named: holders.optional(),
   missed: holders.optional(),
   stood: z.record(holder, stood).optional(),
+  took: z.record(holder, counter).optional(),
   outcome,
   rolledAt: iso.optional(),
   castNote: text.optional(),
@@ -318,6 +320,7 @@ const page = z.strictObject({
   plan: outcomePlan.nullable(),
   apply: z.enum(["idle", "sending", "unknown", "refused", "taken"]),
   applySays: text.optional(),
+  hurt: counter.optional(),
   did: text.optional(),
   touched: z.literal(true).optional(),
   rollNow: z.strictObject({ sources: z.array(z.strictObject({ kind: z.enum(["adv", "dis"]), from: text })).max(SAVE_DRAFT_BYTES) }).optional(),

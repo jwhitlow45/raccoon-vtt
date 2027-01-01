@@ -119,6 +119,7 @@ export function rowOutcome(page: Page, row: RowBase, dice: DiceView, amounts: Pa
   const evasionApplies = page.test.kind === "save" && page.test.ability === "dex" && page.outcome.onPass === "half";
   const evasion = state.evasion ?? rolls?.evasion ?? false;
   const away = awayWords(page, row, dice.view);
+  const took = pressed(page) && page.took ? (page.took[row.holder] ?? 0) : undefined;
   const out: RowOutcome = { result, resisted, away, amount: 0, computed: null, words: "", conditions: [], skips: [], legendaryLeft, qualified, evasionApplies, evasion, types: [] };
   if (away !== null) return { ...out, result: result === "skip" ? result : null, resisted: false, legendaryLeft: 0, qualified: [], evasionApplies: false };
   if (result === null || result === "skip" || state.gone) return out;
@@ -174,6 +175,12 @@ export function rowOutcome(page: Page, row: RowBase, dice: DiceView, amounts: Pa
       const save = saveOf(page);
       out.conditions.push({ key, ...(duration ? { duration } : {}), ...(save ? { save } : {}) });
     }
+  }
+  // The room works the damage out from the creature as it stood then, which another device can have changed in the same moment (A-SAVE-01).
+  // What it took stands, with the breakdown only where that adds up to it. The conditions are those the outcome was sent with.
+  if (took !== undefined && took !== out.amount) {
+    const { summary: _summary, damage: _damage, ...rest } = out;
+    return { ...rest, amount: took, computed: null, words: "", types: took > 0 ? out.types : [] };
   }
   return out;
 }
@@ -354,7 +361,7 @@ function against(page: Page, row: RowBase, dice: DiceView, amounts: PartAmount[]
 /** The page as an Apply pressed now leaves it, with the creatures it does not reach and how the others stand. It reads them where the plan does (buildPlan), so the two agree. */
 export function asPressed(page: Page, dice: DiceView): Page {
   const { view } = dice;
-  const { missed: _last, ...rest } = page;
+  const { missed: _missed, took: _took, ...rest } = page;
   const amounts = amountsOf(page, page.fill?.damageType);
   const missed: string[] = [];
   const stood: Record<string, Stood> = {};
@@ -486,29 +493,33 @@ export function openSaveState(page: Pick<Page, "phase" | "outcome" | "damage" | 
   return amountsOf(page, page.fill?.damageType) === null ? "all answered" : "ready to apply";
 }
 
-/** How many creatures an outcome hurts, gives each condition and has use Legendary Resistance, or did once it is `done`. */
-function countedWords(outcomes: readonly RowOutcome[], conditions: readonly string[], done: boolean): string {
-  const hurt = outcomes.filter((o) => o.amount > 0).length;
+/** How many creatures an outcome hurts. */
+export function hurtBy(outcomes: readonly RowOutcome[]): number {
+  return outcomes.filter((o) => o.amount > 0).length;
+}
+
+/** How many creatures an outcome gives each condition and has use Legendary Resistance, or did once it is `done`. */
+function countedWords(outcomes: readonly RowOutcome[], conditions: readonly string[], done: boolean): string[] {
   const parts: string[] = [];
-  if (hurt > 0) parts.push(`${hurt} ${done ? "took" : hurt === 1 ? "takes" : "take"} damage`);
   for (const key of conditions) {
     const n = outcomes.filter((o) => o.conditions.some((c) => c.key === key)).length;
     if (n > 0) parts.push(`${n} ${done ? "gained " : ""}${key.charAt(0).toUpperCase()}${key.slice(1)}`);
   }
   const resisted = outcomes.filter((o) => o.resisted).length;
   if (resisted > 0) parts.push(`${resisted} ${done ? "used" : "use"} Legendary Resistance`);
-  return parts.join(", ");
+  return parts;
 }
 
 /** "Apply: 5 take damage, 3 Frightened". */
 export function applyWords(outcomes: readonly RowOutcome[], conditions: readonly string[]): string {
-  const words = countedWords(outcomes, conditions, false);
-  return words ? `Apply: ${words}` : NOTHING_TO_APPLY;
+  const hurt = hurtBy(outcomes);
+  const words = [...(hurt > 0 ? [`${hurt} ${hurt === 1 ? "takes" : "take"} damage`] : []), ...countedWords(outcomes, conditions, false)];
+  return words.length > 0 ? `Apply: ${words.join(", ")}` : NOTHING_TO_APPLY;
 }
 
-/** "5 took damage, 3 gained Frightened", for the notice once that Apply is taken. */
+/** "3 gained Frightened", for the notice once that Apply is taken. How many it hurt is the room's to say (landings.ts withTook). */
 export function didWords(outcomes: readonly RowOutcome[], conditions: readonly string[]): string {
-  return countedWords(outcomes, conditions, true);
+  return countedWords(outcomes, conditions, true).join(", ");
 }
 
 /** Apply's words when nothing would change, which a page holding a player's ask reads as Close the ask, and a trap's or a fall's as SETTLE_WORDS. */

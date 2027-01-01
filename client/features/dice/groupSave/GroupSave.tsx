@@ -91,7 +91,7 @@ import {
   type Step as SaveStep,
 } from "./chain.ts";
 import { parseParts } from "./outcome.ts";
-import { amountsOf, applyWaits, applyWords, ASK_REFUSED, askNow, asPressed, awayWords, buildPlan, damageTo, didWords, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, seated, SETTLE_WORDS } from "./plan.ts";
+import { amountsOf, applyWaits, applyWords, ASK_REFUSED, askNow, asPressed, awayWords, buildPlan, damageTo, didWords, hurtBy, nobodyWords, NOTHING_TO_APPLY, openSaveState, pageBound, rowOutcome, rowWords, seated, SETTLE_WORDS } from "./plan.ts";
 import { countWords, creatureCount, distinctCreatures, d20Of, listRows, listWay, neverRolled, rowBonus, type GroupTest, type HeldRow, type ListWay, type Mark, type RowBase, type RowState, type Way } from "./rows.ts";
 import { askOf, useGroupSave, useGroupSaveStore } from "./store.ts";
 import { actionFill, areaFill, casterActions } from "./fills.ts";
@@ -563,7 +563,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     const recharge = spend ? saveRechargeSpendSchema.safeParse({ target: spend.target, use: { kind: "ability", key: spend.use.key, name: spend.use.name, limit: "recharge", max: 1, min: spend.use.min, ifReady: true }, ...(damageTo(current, confirmed) === "dm" ? { quiet: true } : {}) }) : null;
     if (recharge && !recharge.success) return setError("This recharge ability could not be checked.");
     const outcomes = current.rows.map((row) => rowOutcome(current, row, currentDice, currentAmounts));
-    const page = { ...asPressed(current, currentDice), did: didWords(outcomes, current.outcome.conditions) };
+    const page = { ...asPressed(current, currentDice), hurt: hurtBy(outcomes), did: didWords(outcomes, current.outcome.conditions) };
     // One roll changes a creature's HP once, unless the press that sends it was told of the first (docs/design/design-v1-one-roll-once.md 1.6).
     const step = pressApply(env, confirmed, me, { ...active, page }, recharge ? { ...plan, recharge: recharge.data } : plan, authority, last?.told ?? null);
     if ("error" in step) return setError(step.error);

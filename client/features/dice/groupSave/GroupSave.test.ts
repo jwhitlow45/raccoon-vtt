@@ -6,7 +6,7 @@ import { theme } from "../../../lib/theme.ts";
 import { damageSummary } from "../damageSummaryLines.ts";
 import { createStore } from "zustand/vanilla";
 import { ALREADY_APPLIED, ROLL_TOO_OLD } from "#shared/landings.ts";
-import type { RollRequest, RoomState } from "#shared/model.ts";
+import type { Actor, RollRequest, RoomState } from "#shared/model.ts";
 import { actor, apply, AT, character, customMonster, DM, diceLine, member, room, scene, template, token } from "#shared/testutil.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { clientOpSchema, type OpOf } from "#shared/protocol.ts";
@@ -1083,6 +1083,52 @@ describe("an outcome whose answer was lost", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.deepEqual(t.chips(), { landed: ["token:g1", "token:g2", "token:g3"], going: [], lost: [] });
       assert.equal(t.page().phase, "applied");
+    }, {}, []));
+});
+
+describe("an applied row tells what the room did (A-SAVE-01)", () => {
+  /** What each row shows: its amount, and whether a breakdown stands with it. */
+  const rows = (t: ReturnType<typeof drawSave>) => {
+    const dice = { view: t.device.held as unknown as RoomState, you: DM, srd: { monsters: [], rolls: {} } };
+    return t.page().rows.map((row) => {
+      const out = rowOutcome(t.page(), row, dice, amountsOf(t.page()));
+      return [out.amount, out.summary !== undefined];
+    });
+  };
+  const crossed = (t: ReturnType<typeof drawSave>) => t.table.set((state) => ({ ...state, tokens: { ...state.tokens, g1: { ...state.tokens.g1!, actor: { inline: { ...(state.tokens.g1!.actor as { inline: Actor }).inline, monsterId: "salamander" } } } } }));
+  const SALAMANDER = { salamander: customMonster("salamander", { immunities: "Fire" }) };
+
+  test("another device makes one immune in the same moment: its row shows 0 and no breakdown that says 28, the notice counts two, and the same after the lines left the log, and after an Undo and a Redo", () =>
+    rolledSave((t) => {
+      // A change that came before, which its row says nothing of.
+      t.other.dispatch({ t: "actor.hp", target: { tokenId: "g1" }, change: { kind: "damage", amount: 7 } });
+      t.other.take();
+      t.apply();
+      crossed(t);
+      assert.deepEqual(rows(t).map(([amount]) => amount), [28, 28, 28], "as it was pressed, until the answer");
+      assert.equal(t.device.take(), null);
+      const shown = [[0, false], [28, true], [28, true]];
+      assert.deepEqual([rows(t), hpOf(t.table.state, "g1")], [shown, 83]);
+      assert.deepEqual(t.notices, ["Group save: 2 took damage, 3 gained Prone. Undo takes it all back."]);
+      t.table.set((state) => ({ ...state, log: [] }));
+      assert.deepEqual(rows(t), shown);
+      assert.equal(t.table.undo(DM), "ok");
+      assert.equal(t.page().phase, "rolled");
+      assert.equal(t.table.redo(DM), "ok");
+      assert.deepEqual([t.page().phase, rows(t)], ["applied", shown]);
+    }, {}, [], SALAMANDER));
+
+  test("one that took all that was worked out keeps its breakdown, and one applied again shows the new amounts", () =>
+    rolledSave((t) => {
+      t.apply();
+      assert.equal(t.device.take(), null);
+      assert.deepEqual(rows(t), [[28, true], [28, true], [28, true]]);
+      t.table.undo(DM);
+      t.setPage({ states: { "token:g1": { way: "type", amount: 5 } } });
+      t.apply();
+      assert.deepEqual(rows(t)[0], [5, true], "the old amounts are gone with the press");
+      assert.equal(t.device.take(), null);
+      assert.deepEqual(rows(t)[0], [5, true]);
     }, {}, []));
 });
 

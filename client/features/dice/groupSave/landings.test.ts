@@ -15,9 +15,9 @@ import { RollTable, type Rolled, type RollPage } from "../rollTable.testutil.ts"
 import { rollChip, rollKey, tagKey } from "../targets.ts";
 import { ReceiptTracker } from "../useReceipt.ts";
 import { castSeen, newPage, type Page } from "./chain.ts";
-import { damageRoll, namedBeside, pressApply, refusedOutcome, sendOutcome, type SaveAsk } from "./landings.ts";
+import { damageRoll, namedBeside, pressApply, refusedOutcome, sendOutcome, withTook, type SaveAsk } from "./landings.ts";
 import { amountsOf, asPressed, buildPlan, pageBound } from "./plan.ts";
-import { captureChoices, restoreChoices, type SaveAuthority } from "./reopen.ts";
+import { captureChoices, restoreChoices, type SaveAuthority, type SaveReopen } from "./reopen.ts";
 import { groupRows } from "./rows.ts";
 
 /*
@@ -236,6 +236,37 @@ describe("an outcome that does not go", () => {
     const page = { rows: [], damage: { tag: "damage", state: "committed", amounts: [28] }, plan: sent } as unknown as Page;
     const on = rollHits(t.device.held, t.chip().batch);
     assert.deepEqual(refusedOutcome(t.t.state, "dm1", page, false, undefined)?.told?.ids, on.find((hit) => hit.holder === "token:g1")!.ids);
+  });
+});
+
+describe("the amounts an applied page keeps of its answer", () => {
+  const applied = (over: Partial<SaveReopen["tracking"] & object> = {}) => {
+    const t = table();
+    const save = t.save("g1", "g2");
+    assert.equal(save(), null);
+    const op = t.device.sent[0]!.op;
+    assert.ok(op.t === "actor.outcome");
+    const before: Page = { ...newPage({ id: "save", sceneId: "s1", source: { kind: "selection", tokenIds: ["g1", "g2"] }, test: { kind: "none" }, dc: null, secret: false, spell: false, switches: { dcShown: false, resultShown: false } }), rows: groupRows({ view: t.t.state, you: DM, srd: { monsters: [], rolls: {} } }, ["g1", "g2"], { kind: "none" }, false, new Map()) };
+    const session = { page: { ...before, phase: "applied" as const, apply: "taken" as const, plan: op as Page["plan"], hurt: 2, did: "" }, reopen: { check: "applied" as const, tracking: { id: op.plan, plan: op.plan, revision: 1, ...over }, beforeApply: { version: 1 as const, pageId: "save", plan: op.plan, choices: captureChoices(before) } } };
+    assert.equal(t.device.take(), null);
+    return { t, session };
+  };
+
+  test("come from the lines its op left, for the page and its checkpoint, once", () => {
+    const { t, session } = applied();
+    const kept = withTook(session, t.t.state);
+    assert.deepEqual([kept.page.took, kept.reopen!.beforeApply!.choices.took, kept.page.hurt], [{ "token:g1": 28, "token:g2": 28 }, { "token:g1": 28, "token:g2": 28 }, 2]);
+    assert.equal(withTook(kept, t.t.state), kept);
+  });
+
+  test("are left as worked out where this page can no longer read the whole of the answer: the log starts at its op, its own record is gone or is another one's, or an Undo came first", () => {
+    const { t, session } = applied();
+    const seq = t.t.t.seq;
+    assert.equal(withTook(session, { ...t.t.state, log: t.t.state.log.filter((l) => Number(l.id.split(":")[0]) >= seq) }), session);
+    assert.equal(withTook(session, { ...t.t.state, saveOutcomes: {} }), session);
+    const plan = session.page.plan!.plan;
+    const record = t.t.state.saveOutcomes![plan]!;
+    for (const other of [{ ...record, state: "undone" as const, revision: 2 }, { ...record, revision: 3 }]) assert.equal(withTook(session, { ...t.t.state, saveOutcomes: { [plan]: other } }), session);
   });
 });
 
