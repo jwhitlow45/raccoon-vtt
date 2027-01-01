@@ -265,7 +265,7 @@ The docked window stays as it is. Measured at 844 x 390 (a phone on its side) an
 - `keepsOpening(before, now)`: whether an opening's intent counts (3.6), from what the bar showed at the commit before and shows now, each null, a token's id or "group": true where it shows now and showed nothing before, or showed one token before and another one now.
 - The dock store's `larger`, `largerFor` and `largerMoved` become `expanded`, `expandedHeight`, `heldMode` (2) and `clearRequest: { tokenId } | null` (3.6), set by Stage from an intent that counts and from the drop, and cleared as the frame consumes it or a cancel drops it. `heldMode` is set as a strip shows and cleared as the selection is let go, the screen turns or the interface size changes (BC-OPUS-33). New is `cardAt: "foot" | "toolbar" | "screen" | null`, where a player's roll card stands (BAR-ASTRA-10, 9.3).
 
-### 9.2 The frame (TokenActionBar.tsx `FrameControls`, `BarHeader`, `BarFrame`)
+### 9.2 The frame (BarFrame.tsx `FrameControls`, `BarHeader`, `BarFrame`)
 
 - `FrameControls.rest: { resting: boolean; scrolls: boolean; expand(): void; collapse(): void } | null`, null where the bar docks or opens compact. `scrolls` is the scrolling strip. `size` goes.
 - `BarHeader` draws Expand or Collapse in Larger's place ("Scroll for more", with the new `scrollMore` icon, in the scrolling strip, 5.4), and while resting the name and, under it, the `status` node the content passes, with the note (3.3) on the frame's top edge where the status needs more than two lines. It is not sticky in the scrolling strip, and draws the summary row's button where 3.5 puts it there.
