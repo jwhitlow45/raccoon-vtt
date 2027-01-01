@@ -14,7 +14,7 @@ import { hexAt, type HexGrid } from "../shared/rules/hex.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressScene, pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
-import { mapCanvasBox, ConsoleWatch, leaveNewScene, openSideTab, OpSocket, pagePoint, pickTool, readCamera, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, leaveNewScene, openSideTab, OpSocket, pagePoint, pickTool, readCamera, Shots, sideTabName, SocketWatch, startServer, waitFor, wholeInReach, openNewScene, type Server } from "./harness.ts";
 
 /**
  * The dungeon generator end to end (docs/design/design-v1-dungeon-generator.md
@@ -1274,8 +1274,19 @@ describe("dungeon generator", { concurrency: false }, () => {
     await edited.waitFor();
     // A choice change drops the edits, and Bring them back restores the choices and the edits.
     await dialog.getByRole("radiogroup", { name: "Density", exact: true }).getByRole("radio", { name: "Dense", exact: true }).check();
-    await dialog.getByText("Room edits dropped.", { exact: true }).waitFor();
+    const dropped = dialog.getByText("Room edits dropped.", { exact: true });
+    await dropped.waitFor();
     assert.equal(await edited.count(), 0);
+    // Rerolled twice from the foot of the choices, the line and its way back are still there and in sight.
+    await (await seedField(dialog)).scrollIntoViewIfNeeded();
+    for (let i = 0; i < 2; i++) {
+      await pressSettled();
+      await dialog.getByRole("button", { name: "Reroll", exact: true }).click();
+      await statusText(dialog);
+    }
+    assert.ok(await wholeInReach(dialog.getByRole("button", { name: "Bring them back", exact: true })));
+    lines.push(...alignmentLines(await measureAlignment(dialog.locator("[data-edits-dropped]")), "DG3-3 the dropped edits' line"));
+    await shots.take(dm, "DG3-3-edits-dropped-desktop");
     await dialog.getByRole("button", { name: "Bring them back", exact: true }).click();
     await edited.waitFor();
     assert.equal(await dialog.getByRole("radiogroup", { name: "Density", exact: true }).getByRole("radio", { name: "Normal", exact: true }).isChecked(), true, "the choices before the change");

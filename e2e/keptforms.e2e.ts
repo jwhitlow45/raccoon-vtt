@@ -1,0 +1,313 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import sharp from "sharp";
+import { uuidv7 } from "#shared/ids.ts";
+import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
+import { ConsoleWatch, mapCanvasBox, openPage, openSceneGroup, openSideTab, OpSocket, pickOption, pickTool, pressOption, reopenRoom, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+
+/**
+ * Forms that keep what was typed, on the real server serving the production
+ * build: Dana, the DM, at a desk and on a tablet, and Pat, who plays Thorn,
+ * on a phone. Each step leaves a form half filled the way a table does, with
+ * the wrong button, another tool, another DM or a turn of the screen.
+ *
+ * It runs with `pnpm test:e2e` on E2E_PORT plus 31, one file after another.
+ * The other environment variables are the smoke run's (smoke.e2e.ts).
+ */
+
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 31;
+const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
+const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
+
+const work = mkdtempSync(path.join(tmpdir(), "raccoon-e2e-keptforms-"));
+const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
+
+let server: Server;
+let browser: Browser;
+let dmContext: BrowserContext;
+let patContext: BrowserContext;
+let dm: Page;
+let pat: Page;
+let ops: OpSocket;
+const dmSocket = new SocketWatch("dm");
+const patSocket = new SocketWatch("pat");
+const dmConsole = new ConsoleWatch("dm");
+const patConsole = new ConsoleWatch("pat");
+
+const run = { roomId: "", roomName: `E2E kept forms ${new Date().toISOString().slice(0, 19)}`, password: "", patId: "", sceneId: "", thorn: uuidv7(), pit: uuidv7() };
+
+const actor = { hp: { cur: 20, max: 45, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+const thorn = () => dmSocket.state?.characters[run.thorn];
+
+/** The phones a form is looked at on. */
+const PHONES = [
+  { width: 390, height: 844, scale: 1 },
+  { width: 320, height: 568, scale: 1.3 },
+] as const;
+async function setUp(page: Page, at: { width: number; height: number; scale: number }): Promise<string> {
+  await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), at.scale);
+  await page.setViewportSize({ width: at.width, height: at.height });
+  await reopenRoom(page);
+  return `${at.width}${at.scale > 1 ? "-130" : ""}`;
+}
+
+/** Opens a panel: the side panel's tab on a wide screen, else its sheet from the tool bar's Panels list. */
+async function panel(page: Page, name: string): Promise<Locator> {
+  const tabs = page.getByRole("tablist", { name: "Panels" });
+  if ((await tabs.count()) > 0 && (await tabs.first().isVisible())) {
+    await openSideTab(page, name);
+    return page.getByRole("tabpanel", { name });
+  }
+  const sheet = page.locator(`dialog[data-rvtt-sheet][aria-label="${name}"]`);
+  if (await sheet.isVisible()) return sheet;
+  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+  await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  await sheet.waitFor();
+  return sheet;
+}
+
+const toast = (page: Page, words: string) => page.locator("[data-toast]").filter({ hasText: words });
+const off: string[] = [];
+const measure = async (root: Locator, screen: string) => void off.push(...alignmentLines(await measureAlignment(root), screen));
+
+describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, () => {
+  before(async () => {
+    server = await startServer({ port: PORT, assetDir: path.join(work, "assets"), databaseUrl: DATABASE_URL });
+    browser = await chromium.launch({ channel: "chrome", headless: process.env.E2E_HEADED !== "1" });
+    dmContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    patContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    dm = await dmContext.newPage();
+    dmConsole.attach(dm);
+    await dmSocket.attach(dmContext, dm);
+  });
+
+  after(async () => {
+    if (process.env.E2E_DEBUG === "1") for (const c of [dmConsole, patConsole]) console.error(`[${c.label}] errors`, c.errors, "warnings", c.warnings);
+    ops?.close();
+    if (run.roomId && dmContext) {
+      const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: dmSocket.state?.meta.name ?? run.roomName } }).catch(() => null);
+      if (!res?.ok()) console.error(`Deleting room ${run.roomId} answered ${res?.status()}`);
+    }
+    await browser?.close();
+    await server?.stop();
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test("kf-1. a room with Pat's Thorn, a Fighter with Hit Point Dice to spend", async () => {
+    await dm.goto(`${server.origin}/`);
+    await dm.getByLabel("Room name").fill(run.roomName);
+    await dm.getByLabel("Your name").fill("Dana the DM");
+    run.password = await dm.getByLabel("Player password").inputValue();
+    await dm.getByRole("button", { name: "Create room" }).click();
+    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
+    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec((await dm.locator("code").first().textContent()) ?? "");
+    assert.ok(match);
+    run.roomId = match[1]!.replace("-", "");
+    await dm.getByLabel("I saved my DM link").check();
+    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    await waitFor("the DM's snapshot", () => dmSocket.state);
+    run.sceneId = dmSocket.state!.meta.playerSceneId!;
+    const headers = { Origin: server.origin, "content-type": "application/json" };
+    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
+    const { ticket } = (await joined.json()) as { ticket: string };
+    const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
+    run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+    await ops.send({ t: "character.create", character: { id: run.thorn, name: "Thorn", size: "medium", ownerIds: [run.patId], actor, level: 5 } });
+    await ops.send({ t: "character.update", characterId: run.thorn, patch: { classes: [{ id: "fighter", level: 5 }] } });
+    pat = await patContext.newPage();
+    patConsole.attach(pat);
+    await patSocket.attach(patContext, pat);
+    await openPage(pat, `${server.origin}/r/${run.roomId}`);
+    await pat.getByRole("status", { name: "Connected" }).first().waitFor({ timeout: 30_000 });
+  });
+
+  test("kf-2. Finish on a Short Rest stops at a Hit Point Die roll that was typed and not spent, with its words under the field", async () => {
+    for (const at of PHONES) {
+      const size = await setUp(pat, at);
+      const sheet = await panel(pat, "Characters");
+      await sheet.locator("[data-creature-heading]").filter({ hasText: "Thorn" }).waitFor();
+      await openGroup(sheet, "Uses and rest");
+      const hp = thorn()!.actor.hp.cur;
+      await sheet.getByRole("button", { name: "Short Rest…" }).tap();
+      await sheet.getByRole("button", { name: "Type a roll for a d10 Hit Point Die" }).tap();
+      const field = sheet.locator('[data-hit-die="10"] input');
+      await field.fill("6");
+      await pressSettled();
+      await sheet.getByRole("button", { name: "Finish the Short Rest" }).tap();
+      const why = sheet.getByText("This roll is not spent yet. Spend it, or clear it to finish without it.");
+      await why.waitFor();
+      assert.equal(await field.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement), true, "the focus is in the field");
+      assert.ok(await why.evaluate((el) => {
+        const box = (el as unknown as { getBoundingClientRect(): { top: number; bottom: number } }).getBoundingClientRect();
+        return box.top >= 0 && box.bottom <= (globalThis as unknown as { innerHeight: number }).innerHeight;
+      }), "and its words are in sight");
+      await measure(sheet.locator("[data-rest-card]"), `kf-2 the rest card at ${size}`);
+      await shots.take(pat, `kf-2-typed-roll-${size}`);
+      assert.equal(thorn()!.actor.hp.cur, hp, "nothing was sent");
+      await pressSettled();
+      await sheet.getByRole("button", { name: "Spend", exact: true }).tap();
+      await waitFor("the die spent", () => (thorn()!.actor.hp.cur === hp + 6 ? true : null));
+      await pressSettled();
+      await sheet.getByRole("button", { name: "Finish the Short Rest" }).tap();
+      await toast(pat, "Thorn finished a Short Rest").first().waitFor();
+    }
+  });
+
+  test("kf-3. Back on a condition's page asks before it throws a chosen Duration away", async () => {
+    for (const at of PHONES) {
+      const size = await setUp(pat, at);
+      const sheet = await panel(pat, "Characters");
+      await sheet.getByRole("button", { name: "Add a condition" }).tap();
+      await sheet.locator('[data-effect-tile="poisoned"]').tap();
+      await sheet.getByRole("combobox", { name: "Duration", exact: true }).selectOption("rounds");
+      await pressSettled();
+      await sheet.getByRole("button", { name: "Back", exact: true }).tap();
+      const question = sheet.getByText("Throw away your changes?");
+      await question.waitFor();
+      await measure(question.locator('xpath=ancestor::*[@role="group"][1]'), `kf-3 the question at ${size}`);
+      await shots.take(pat, `kf-3-condition-back-${size}`);
+      await pressSettled();
+      await sheet.getByRole("button", { name: "Keep editing" }).tap();
+      await question.waitFor({ state: "detached" });
+      assert.equal(await sheet.getByRole("combobox", { name: "Duration", exact: true }).inputValue(), "rounds");
+      await pressSettled();
+      await sheet.getByRole("button", { name: "Back", exact: true }).tap();
+      await pressSettled();
+      await sheet.getByRole("button", { name: "Discard", exact: true }).tap();
+      await sheet.locator('[data-effect-tile="poisoned"]').waitFor();
+      assert.deepEqual(thorn()!.actor.effects, []);
+    }
+  });
+
+  test("kf-4. a room name typed in Room settings is there again after Back, and Save sends it", async () => {
+    const menu = await panel(dm, "Menu");
+    const open = async () => {
+      await menu.getByRole("button", { name: /^Room settings/ }).click();
+      await menu.getByRole("textbox", { name: "Room name" }).waitFor();
+    };
+    await open();
+    await menu.getByRole("textbox", { name: "Room name" }).fill("The Drowned Abbey");
+    await dm.getByRole("button", { name: "Back to Menu" }).click();
+    await pressSettled();
+    await panel(dm, "Scenes");
+    await panel(dm, "Menu");
+    await open();
+    assert.equal(await menu.getByRole("textbox", { name: "Room name" }).inputValue(), "The Drowned Abbey");
+    assert.equal(dmSocket.state!.meta.name, run.roomName);
+    await shots.take(dm, "kf-4-room-name");
+    await menu.getByRole("button", { name: "Save the room name" }).click();
+    await waitFor("the room's new name", () => (dmSocket.state!.meta.name === "The Drowned Abbey" ? true : null));
+  });
+
+  test("kf-5. words typed with Draw's Text wait through another tool and another shape, and go on the map with Add", async () => {
+    await pickTool(dm, "Draw");
+    await pickOption(dm, "Draw", "Drawing tool", "Text");
+    const canvas = await mapCanvasBox(dm);
+    await dm.mouse.click(canvas.x + 300, canvas.y + 300);
+    const field = dm.getByRole("toolbar", { name: "Draw options" }).getByRole("textbox", { name: "Text on the map" });
+    await field.fill("Trapdoor here");
+    await pickTool(dm, "Select");
+    await toast(dm, "Your text is not on the map yet. Draw keeps it under Text.").waitFor();
+    await shots.take(dm, "kf-5-text-kept");
+    await pickTool(dm, "Draw");
+    assert.equal(await field.inputValue(), "Trapdoor here");
+    await pickOption(dm, "Draw", "Drawing tool", "Line");
+    await dm.getByText("Text still holds what you typed.").first().waitFor();
+    await measure(dm.getByRole("toolbar", { name: "Draw options" }), "kf-5 Draw's options");
+    await shots.take(dm, "kf-5-other-shape");
+    await pickOption(dm, "Draw", "Drawing tool", "Text");
+    await field.waitFor();
+    await pressOption(dm, "Draw", "Add");
+    await waitFor("the text on the map", () => Object.values(dmSocket.state!.drawings).find((d) => d?.text === "Trapdoor here") ?? null);
+    await pickTool(dm, "Select");
+  });
+
+  test("kf-6. a trap's message typed as the other DM deletes the trap is under Unsaved writing", async () => {
+    const rig = { on: ["enter"], who: "party", floor: true, stops: true, resets: "never", hits: "trigger", find: [], actions: [], foundOnSpring: true, notice: false };
+    await ops.send({ t: "trap.create", trap: { id: run.pit, sceneId: run.sceneId, name: "Hidden Pit", zone: { cells: [{ x: 8, y: 6, w: 3, h: 3 }] }, rig } });
+    await waitFor("the trap on the DM's copy", () => dmSocket.state?.traps[run.pit] ?? null);
+    await pickTool(dm, "Trap");
+    // A tap on any of its squares opens its pane, wherever the camera has the map.
+    const at = await dm.evaluate(() => {
+      const { Konva } = globalThis as unknown as { Konva: { stages: { scaleX(): number; x(): number; y(): number; getLayers(): { scaleX(): number; x(): number; y(): number }[] }[] } };
+      const s = Konva.stages[0]!;
+      const layer = s.getLayers()[0]!;
+      const scale = s.scaleX() * layer.scaleX();
+      return { x: s.x() + layer.x() + 9.5 * scale, y: s.y() + layer.y() + 7.5 * scale };
+    });
+    const canvas = await mapCanvasBox(dm);
+    await dm.mouse.click(canvas.x + at.x, canvas.y + at.y);
+    const pane = dm.getByRole("dialog", { name: "Edit trap" });
+    await pane.waitFor();
+    await openGroup(pane, "Message");
+    await pane.getByRole("textbox", { name: "What players read" }).fill("The floor gives way!");
+    await ops.send({ t: "trap.delete", trapId: run.pit });
+    await pane.waitFor({ state: "detached" });
+    const note = toast(dm, "Not saved: Message of Hidden Pit. Your version is still here.");
+    await note.waitFor();
+    await note.getByRole("button", { name: /^Show/ }).click();
+    const dialog = dm.getByRole("dialog", { name: "Unsaved writing", exact: true });
+    assert.match((await dialog.getByRole("group", { name: "Yours" }).textContent()) ?? "", /The floor gives way!/);
+    await shots.take(dm, "kf-6-trap-message");
+    await pressSettled();
+    await dialog.getByRole("button", { name: "Discard yours" }).click();
+    await pressSettled();
+    await dialog.getByRole("button", { name: /^Discard yours/ }).click();
+    await dialog.waitFor({ state: "detached" });
+    await pickTool(dm, "Select");
+  });
+
+  test("kf-7. a map image on its way goes on as a tablet is turned, and with the panel closed it says that it is in", async () => {
+    await dm.setViewportSize({ width: 1180, height: 820 });
+    /** Held until `go`. */
+    let go: () => void = () => {};
+    await dmContext.route(/\/assets\?kind=map/, async (route) => {
+      await new Promise<void>((done) => (go = done));
+      await route.continue();
+    });
+    const image = (shade: number) => sharp({ create: { width: 1500, height: 1000, channels: 3, background: { r: shade, g: 90, b: 70 } } }).png().toBuffer();
+    const pick = async (scenes: Locator, name: string, shade: number) => {
+      const group = await openSceneGroup(scenes, "Map image");
+      const opens = group.getByRole("button", { name: /^(Add a|Replace) map image…$/ });
+      if ((await opens.count()) > 0) await opens.click();
+      await group.locator('input[type="file"]').first().setInputFiles({ name, mimeType: "image/png", buffer: await image(shade) });
+      await group.getByText("Uploading…").first().waitFor();
+      return group;
+    };
+    await pick(await panel(dm, "Scenes"), "crypt_30x20.png", 40);
+    await dm.setViewportSize({ width: 820, height: 1180 });
+    await dm.getByRole("tablist", { name: "Panels" }).waitFor({ state: "detached" });
+    const sheet = await panel(dm, "Scenes");
+    await (await openSceneGroup(sheet, "Map image")).getByText("Uploading…").first().waitFor();
+    await shots.take(dm, "kf-7-turned");
+    const held = dmSocket.state!.scenes[run.sceneId]!.map?.assetId;
+    go();
+    const first = await waitFor("the image on the scene", () => {
+      const now = dmSocket.state!.scenes[run.sceneId]!.map?.assetId;
+      return now !== undefined && now !== held ? now : null;
+    });
+    await pressSettled();
+    const again = await panel(dm, "Scenes");
+    await pick(again, "crypt_30x20.png", 160);
+    await again.getByRole("button", { name: "Close Scenes" }).click();
+    await again.waitFor({ state: "hidden" });
+    go();
+    await waitFor("the second image on the scene", () => (dmSocket.state!.scenes[run.sceneId]!.map?.assetId !== first ? true : null));
+    await toast(dm, "has its map image.").waitFor();
+    await shots.take(dm, "kf-7-in-with-the-panel-shut");
+    await dmContext.unroute(/\/assets\?kind=map/);
+  });
+
+  test("kf-8. everything measured stands within 1 px, and no page logged an error", () => {
+    assert.deepEqual(off, []);
+    assert.deepEqual([...dmConsole.errors, ...patConsole.errors], []);
+  });
+});
