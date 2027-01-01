@@ -61,10 +61,11 @@ export default function AreasPanel(props: PanelProps) {
   // The rows name creatures across an opening too, which the floor's own tokens lack.
   const named = namesAcross(caught.tokens, across);
 
+  // Before the open save: the area's options on the map can start another one over it, whose question would wait unseen behind it (LP119-1).
+  const damaged = damageId ? templates[damageId] : undefined;
+  if (you.role === "dm" && damaged && damaged.sceneId === scene.id) return <AreaSaveStart key={damaged.id} template={damaged} onDone={closeDamage} />;
   // The rows of an area's group save follow its caught creatures as they move, until the roll.
   if (you.role === "dm" && group) return <GroupSave parent="Areas" onBack={() => groupStore.setState({ shownIn: null })} areaIds={caught.caught} />;
-  const damaged = damageId ? templates[damageId] : undefined;
-  if (you.role === "dm" && damaged && damaged.sceneId === scene.id) return <AreaSaveStart template={damaged} onDone={closeDamage} />;
   const env = { actions, view, labels, scene, role: you.role, youId: you.memberId, area };
 
   if (list.length === 0) {

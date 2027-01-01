@@ -17,6 +17,7 @@ import { applySlot } from "../apply.ts";
 import { followOutcomes } from "./landings.ts";
 import type { GroupTest } from "./rows.ts";
 import { useGroupSaveStore } from "./store.ts";
+import { areaSlot } from "../../areas/store.ts";
 import { pageFloors } from "../../areas/through.ts";
 import { claimShown } from "../../modules/gate.ts";
 import type { Role } from "../../modules/registry.ts";
@@ -181,6 +182,8 @@ export function useStartGroupSave(): (input: StartInput, opts?: { replace?: bool
         ...(input.damage ? { damage: input.damage } : {}),
       });
       store.setState({ page, reopen: null, shownIn: input.panel, restored: false });
+      // An area's start still asking about the old page would stand over this one (AreasPanel.tsx).
+      scope.get(areaSlot).store.setState({ damageId: null });
       ui.openPanel(input.panel);
       // Started from a card in the alerts over the screen, the panel would open behind them, out of reach.
       closeAlertsOverlay(scope, input.panel);
