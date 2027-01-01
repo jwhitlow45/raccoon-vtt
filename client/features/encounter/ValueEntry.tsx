@@ -49,7 +49,11 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   // A number whose creatures have all left the order stands for nobody, and not for another of their kind that joins under the same key.
   const texts = useMemo(() => Object.fromEntries(Object.entries(typed).flatMap(([key, { text, entryIds }]) => (entryIds.some((id) => byId.has(id)) ? [[key, text] as const] : []))), [typed, byId]);
-  const type = (field: { key: string; group: readonly string[] }, text: string) => setTyped({ ...typed, [field.key]: { text, entryIds: field.group } });
+  const type = (field: { key: string; group: readonly string[] }, text: string) => {
+    setTyped({ ...typed, [field.key]: { text, entryIds: field.group } });
+    // What was wrong with the text before says nothing of this one, nor of a creature that took the place of the one it was typed for.
+    setErrors(({ [field.key]: _, ...others }) => others);
+  };
   const formRef = useRef<HTMLFormElement>(null);
   /*
    * Type several values opens this above itself and turns itself off, so
@@ -137,7 +141,7 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
                       <span style={{ flex: "1 1 0", minWidth: "min-content" }}>
                         <span style={{ display: "block", fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, ...wholeWords(field.label) }}>
                           {rowName(field.label)}
-                          {field.count > 1 ? <span style={{ color: theme.color.textMuted, fontWeight: theme.weight.regular }}> ({field.count} share one roll)</span> : null}
+                          {field.entryIds.length > 1 ? <span style={{ color: theme.color.textMuted, fontWeight: theme.weight.regular }}> ({field.entryIds.length} share one roll)</span> : null}
                         </span>
                         {error ? (
                           <span role="alert" style={{ display: "block", color: theme.color.dangerText, fontSize: theme.font.small }}>

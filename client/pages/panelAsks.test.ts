@@ -753,6 +753,21 @@ describe("the right to a form is taken away", () => {
     assert.deepEqual(r.told(), [], "saved");
   });
 
+  test("a box of several says how many its number goes to, and a mistake's words go as another text is typed", async () => {
+    const entries = (...rest: InitEntry[]) => ({ id: "e1", round: 1, turnId: "b", entries: [entry("a", { tokenId: "gob", groupKey: "goblin", value: null }), ...rest, entry("b", { tokenId: "orc", value: 5 })] }) as never;
+    r = await panelsPage(table({ tokens: { gob, orc }, encounter: entries() }), "tracker");
+    await r.tap("Type several values");
+    await r.type("Goblin Initiative", "1x");
+    await r.act(() => void r.button("Save values").closest("form")!.dispatchEvent(new PageEvent("submit")));
+    assert.equal(r.field("Goblin Initiative")?.getAttribute("aria-invalid"), "true");
+    await r.type("Goblin Initiative", "1");
+    assert.notEqual(r.field("Goblin Initiative")?.getAttribute("aria-invalid"), "true");
+    await r.elsewhere((state) => ({ ...state, encounter: entries(entry("d", { tokenId: "gob", groupKey: "goblin", value: 12 })) }));
+    assert.doesNotMatch(r.text(), /\(\d+ share one roll\)/, "the other has a value of its own");
+    await r.elsewhere((state) => ({ ...state, encounter: entries(entry("d", { tokenId: "gob", groupKey: "goblin", value: null })) }));
+    assert.match(r.text(), /\(2 share one roll\)/);
+  });
+
   test("a value typed for two alike stays with the one left as the other leaves the fight, and is told of once both have", async () => {
     const pair = { id: "e1", round: 1, turnId: "b", entries: [entry("a", { tokenId: "gob", groupKey: "goblin" }), entry("c", { tokenId: "gob2", groupKey: "goblin" }), entry("b", { tokenId: "orc", value: 5 })] } as never;
     const out = (id: string) => r.elsewhere((state) => ({ ...state, encounter: { ...state.encounter!, entries: state.encounter!.entries.filter((e) => e.id !== id) } }));
