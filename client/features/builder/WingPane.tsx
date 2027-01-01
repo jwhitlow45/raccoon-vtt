@@ -9,7 +9,6 @@ import { useDelayed } from "../../components/Loading.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
-import { isComposing } from "../../lib/composing.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { theme } from "../../lib/theme.ts";
 import type { ViewBox } from "../../lib/view.ts";
@@ -39,7 +38,6 @@ import type { WingProblem } from "../dungeon/wing.ts";
 import { BUILD_ASKING } from "./ask.ts";
 import { bandLines, BRING_BACK, DROP_EDITS, EDIT_OVER_WALLS, editedLine, EDITS_DROPPED, EDITS_GONE, MONSTERS_LOADING, statusLine } from "../dungeon/words.ts";
 import { requestPan } from "../encounter/pan.ts";
-import { paneEscape } from "./labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { labelPaneFrame } from "./labelPaneFrame.ts";
 import { NO_WING, useBuilderStore, type WingPicks } from "./store.ts";
@@ -49,6 +47,7 @@ import { areaLine, fnv, JOIN_WORDS, judgeJoin, tokenCellsOf, wingBaseOf, wingWar
 import { JOIN_CHANGED, WING_MOVED } from "#shared/rules/wingClear.ts";
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { usePaneBack } from "./usePaneBack.ts";
+import { usePaneEscape } from "./usePaneEscape.ts";
 
 /*
  * The wing pane (docs/design: dungeon generator phase 3, 3.3, D-261110-161,
@@ -314,19 +313,11 @@ export default function WingPane(props: {
   const side = opened.kind === "card" ? opened.side : "right";
   const place = wingPanePlacement({ viewport: props.viewport, insets: props.insets, areaX: side === "left" ? props.viewport.width : 0, lane });
 
-  // Escape closes the pane, as it closes the other map panes, unless a dialog or a field elsewhere has it.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target instanceof HTMLElement ? e.target : null;
-      const editing = target !== null && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-      if (!paneEscape({ key: e.key, handled: e.defaultPrevented, dialogOpen: document.querySelector('[aria-modal="true"]') !== null, editingElsewhere: editing && !paneRef.current?.contains(target), composing: isComposing(e) })) return;
-      e.preventDefault();
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      closeRef.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  usePaneEscape(paneRef, () => {
+    // As the stairs pane does (LinkPane.tsx), so the keys go to the room.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    closeRef.current();
+  });
 
   // The camera fits the area and the way to the join into the map beside the pane, once, as it opens (D-261110-236): never again on a plan, or the map would jump while the DM changes choices.
   useEffect(() => {

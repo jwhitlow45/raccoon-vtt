@@ -1,4 +1,4 @@
-import { fakeWindow, page, PageInput, place, pointer, press, settled } from "../../components/testing/dom.ts";
+import { assertFocus, fakeWindow, page, PageInput, place, pointer, press, settled } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, test } from "node:test";
@@ -33,16 +33,18 @@ const pit = newTrapInput({ grid: sceneGrid({}), id: "x", sceneId: "s1", start: "
 
 const TORCH = { ...at, id: "x", bright: 20, dim: 20, on: true, walls: true, label: "Torch" } as Light;
 
+const trapPane = (onClose: () => void, hidden = false) => createElement(TrapPane, { ...map, onClose, hidden, trap: { rev: 0, state: "armed", found: false, ...pit } as Trap });
+
 /** Map panes with a deed that asks at their foot, drawn whole. `field` is the text a person can type as the pane opens. */
 const PANES = {
   label: { field: "Label text", draw: (onClose: () => void) => createElement(LabelPane, { ...map, onClose, label: { ...at, id: "x", text: "Crypt", size: 1 } as never as Label }) },
   pin: { field: "Pin label", draw: (onClose: () => void) => createElement(PinPane, { ...map, onClose, pin: { ...at, id: "x", label: "Altar", color: "#0f766e", dmOnly: true, pageId: null } as never as Pin }) },
   light: { field: "Name", draw: (onClose: () => void) => createElement(LightPane, { ...map, onClose, light: TORCH }) },
-  trap: { field: null, draw: (onClose: () => void) => createElement(TrapPane, { ...map, onClose, hidden: false, trap: { rev: 0, state: "armed", found: false, ...pit } as Trap }) },
+  trap: { field: null, draw: (onClose: () => void) => trapPane(onClose) },
   stairs: { field: null, draw: (onClose: () => void) => createElement(LinkPane, { ...map, onClose, link: { rev: 0, sceneId: "s1", to: "s2", id: "x", pair: "y", kind: "stairs", rect: { x: 5, y: 5, w: 1, h: 1 } } as FloorLink }) },
 };
 
-describe("Back on a map pane", () => {
+describe("Back and Escape on a map pane", () => {
   let leave = () => {};
   afterEach(() => leave());
 
@@ -93,6 +95,40 @@ describe("Back on a map pane", () => {
       assert.equal(pane.closed(), 1);
     });
   }
+
+  for (const [name, { draw }] of Object.entries(PANES)) {
+    test(`Escape closes the ${name} pane, and ${name === "stairs" ? "lets go of its control" : "leaves the focus where it was"}`, async () => {
+      const pane = await drawn(draw);
+      pane.remove().focus();
+      await press("Escape");
+      assert.equal(pane.closed(), 1);
+      assertFocus(name === "stairs" ? page.body : pane.remove());
+    });
+
+    test(`an Escape that is a dialog's or another field's leaves the ${name} pane open`, async () => {
+      const pane = await drawn(draw);
+      const field = page.createElement("input");
+      page.body.appendChild(field);
+      field.focus();
+      await press("Escape");
+      page.body.removeChild(field);
+      const dialog = page.createElement("div");
+      dialog.setAttribute("aria-modal", "true");
+      page.body.appendChild(dialog);
+      await press("Escape");
+      assert.equal(pane.closed(), 0);
+      page.body.removeChild(dialog);
+      await press("Escape");
+      assert.equal(pane.closed(), 1);
+    });
+  }
+
+  test("leave a trap's pane that hides while the map picks for it", async () => {
+    const pane = await drawn((onClose) => trapPane(onClose, true));
+    await press("Escape");
+    await pane.back();
+    assert.equal(pane.closed(), 0);
+  });
 
   test("goes through usePaneBack in every pane with something that asks", () => {
     const files = namesUnder("client/features").filter((f) => f.endsWith(".tsx"));

@@ -7,7 +7,6 @@ import { Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { DraftScope, useDraftRegistry, useSheetSwipe, useUnsavedSince, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
-import { isComposing } from "../../lib/composing.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { theme } from "../../lib/theme.ts";
 import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
@@ -15,12 +14,13 @@ import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { requestPan } from "../encounter/pan.ts";
-import { commitDraft, paneEscape, panePlacement, paneSizes, SHEET_BELOW_PX, sheetPanAnchor, type LabelDraft } from "./labelEdit.ts";
+import { commitDraft, panePlacement, paneSizes, SHEET_BELOW_PX, sheetPanAnchor, type LabelDraft } from "./labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, labelScreenBox, PANE_HEIGHT_UNMEASURED, type LabelLook } from "./labelPaneFrame.ts";
 import { scrollingPaneFrame } from "./PaneFrames.tsx";
 import { useBuilderStore } from "./store.ts";
 import { usePaneBack } from "./usePaneBack.ts";
+import { usePaneEscape } from "./usePaneEscape.ts";
 import { usePaneHeight } from "./usePaneHeight.ts";
 
 /**
@@ -42,26 +42,7 @@ export default function LabelPane(props: { label: Label; camera: Camera; look?: 
   closeRef.current = props.onClose;
   usePaneBack(paneRef, () => closeRef.current());
 
-  // The room's own Escape handler runs first, since it listened first, and
-  // marks an Escape it used, so one press closes one thing (labelEdit.ts paneEscape).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target instanceof HTMLElement ? e.target : null;
-      const editing = target !== null && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-      const escape = paneEscape({
-        key: e.key,
-        handled: e.defaultPrevented,
-        dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
-        editingElsewhere: editing && !paneRef.current?.contains(target),
-        composing: isComposing(e),
-      });
-      if (!escape) return;
-      e.preventDefault();
-      closeRef.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  usePaneEscape(paneRef, () => closeRef.current());
 
   /** The pane's height once laid out, which placing it and panning to its label wait for. */
   const height = usePaneHeight(paneRef);

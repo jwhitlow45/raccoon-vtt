@@ -16,7 +16,7 @@ import { localDragSlot } from "../../state/localDrags.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { cardPlace } from "../movement/anchor.ts";
-import { paneEscape } from "../builder/labelEdit.ts";
+import { usePaneEscape } from "../builder/usePaneEscape.ts";
 import { ownsToken } from "../tokens/access.ts";
 import { doorActions, doorName, pillOpener, seenDoor, type DoorOnMap } from "./doors.ts";
 import { doorPillSlot } from "./store.ts";
@@ -99,26 +99,7 @@ function Pill(props: { door: DoorOnMap; selected: string | undefined; takeFocus:
     askedAgain();
     focusTwice(buttonsRef.current?.querySelector("button") ?? null, () => focusedRef.current());
   }, [takeFocus, askedAgain]);
-  const closeRef = useRef(props.onClose);
-  closeRef.current = props.onClose;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target instanceof HTMLElement ? e.target : null;
-      const editing = target !== null && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-      const escape = paneEscape({
-        key: e.key,
-        handled: e.defaultPrevented,
-        dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
-        editingElsewhere: editing && !paneRef.current?.contains(target),
-        composing: e.isComposing,
-      });
-      if (!escape) return;
-      e.preventDefault();
-      closeRef.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  usePaneEscape(paneRef, props.onClose);
 
   /*
    * A player's door must be within reach of a token of theirs, which the

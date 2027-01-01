@@ -26,11 +26,12 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { aimTrapArea } from "../areas/AreaTool.tsx";
 import { draftFromTemplate, newDraft, type AreaDraft, type AreaTokens } from "../areas/placement.ts";
-import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
+import { panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
 import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
 import { usePaneBack } from "../builder/usePaneBack.ts";
+import { usePaneEscape } from "../builder/usePaneEscape.ts";
 import { usePaneHeight } from "../builder/usePaneHeight.ts";
 import { findDoor } from "../doors/doors.ts";
 import { NoteField } from "../edits/NoteField.tsx";
@@ -109,25 +110,7 @@ export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: C
   const grid = sceneGrid({ gridShape: shape });
   useReturnOnClose(paneRef, !hidden);
 
-  useEffect(() => {
-    if (hidden) return;
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target instanceof HTMLElement ? e.target : null;
-      const editing = target !== null && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-      const escape = paneEscape({
-        key: e.key,
-        handled: e.defaultPrevented,
-        dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
-        editingElsewhere: editing && !paneRef.current?.contains(target),
-        composing: isComposing(e),
-      });
-      if (!escape) return;
-      e.preventDefault();
-      closeRef.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [hidden]);
+  usePaneEscape(paneRef, () => closeRef.current(), !hidden);
 
   const height = usePaneHeight(paneRef);
 

@@ -9,7 +9,6 @@ import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { Swatches } from "../../components/Swatches.tsx";
 import { DraftScope, useDraftRegistry, useSheetSwipe, useUnsavedSince, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
-import { isComposing } from "../../lib/composing.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { MEMBER_COLORS, theme } from "../../lib/theme.ts";
 import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
@@ -18,11 +17,12 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { placementSlot } from "../tokens/placement.ts";
-import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
+import { panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
 import { scrollingPaneFrame } from "../builder/PaneFrames.tsx";
 import { usePaneBack } from "../builder/usePaneBack.ts";
+import { usePaneEscape } from "../builder/usePaneEscape.ts";
 import { usePaneHeight } from "../builder/usePaneHeight.ts";
 import { accessText, groupPages } from "../journal/draft.ts";
 import { journalSlot } from "../journal/store.ts";
@@ -53,24 +53,7 @@ export default function PinPane(props: { pin: Pin; camera: Camera; viewport: Siz
   const dismissRef = useRef(props.onClose);
   usePaneBack(paneRef, () => dismissRef.current());
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target instanceof HTMLElement ? e.target : null;
-      const editing = target !== null && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-      const escape = paneEscape({
-        key: e.key,
-        handled: e.defaultPrevented,
-        dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
-        editingElsewhere: editing && !paneRef.current?.contains(target),
-        composing: isComposing(e),
-      });
-      if (!escape) return;
-      e.preventDefault();
-      dismissRef.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  usePaneEscape(paneRef, () => dismissRef.current());
 
   const height = usePaneHeight(paneRef);
 

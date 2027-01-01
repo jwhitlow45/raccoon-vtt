@@ -6,7 +6,6 @@ import { Help } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { openlyLinked } from "../../canvas/firstSight.ts";
-import { isComposing } from "../../lib/composing.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { sameRect, sceneGrid } from "#shared/rules/grid.ts";
 import { theme } from "../../lib/theme.ts";
@@ -22,13 +21,14 @@ import { goToFloor, HIDDEN_SWITCH, hiddenHelp, KIND_GROUP, KIND_NAMES, LOCKED_SW
 import { playersAt } from "../scenes/floorWords.ts";
 import { trapScreenBox } from "../traps/paneBox.ts";
 import { boxCenter, zoneBox } from "../traps/rules.ts";
-import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "./labelEdit.ts";
+import { panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "./labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "./labelPaneFrame.ts";
 import { scrollingPaneFrame } from "./PaneFrames.tsx";
 import { HANDLE_PX, judgeChange, lineUpWords, otherSquaresLine } from "./linkTap.ts";
 import { linkPaneSlot } from "./store.ts";
 import { usePaneBack } from "./usePaneBack.ts";
+import { usePaneEscape } from "./usePaneEscape.ts";
 import { usePaneHeight } from "./usePaneHeight.ts";
 
 const KINDS = PANE_KINDS.map((value) => ({ value, label: KIND_NAMES[value] }));
@@ -59,26 +59,11 @@ export default function LinkPane(props: { link: FloorLink; camera: Camera; viewp
   const scene = useRoomView((s) => s.view?.scenes[link.sceneId]);
   const chunks = useRoomView((s) => s.view?.buildChunks);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target instanceof HTMLElement ? e.target : null;
-      const editing = target !== null && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-      const escape = paneEscape({
-        key: e.key,
-        handled: e.defaultPrevented,
-        dialogOpen: document.querySelector('[aria-modal="true"]') !== null,
-        editingElsewhere: editing && !paneRef.current?.contains(target),
-        composing: isComposing(e),
-      });
-      if (!escape) return;
-      e.preventDefault();
-      // The board takes no focus of its own, so closing lets go of the pane's control and leaves the keys to the room.
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      closeRef.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  usePaneEscape(paneRef, () => {
+    // The board takes no focus of its own, so closing lets go of the pane's control and leaves the keys to the room.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    closeRef.current();
+  });
 
   /** The pane's height once laid out, which placing it and panning to its squares wait for. */
   const height = usePaneHeight(paneRef);
