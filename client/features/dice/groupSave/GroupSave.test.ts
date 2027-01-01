@@ -501,9 +501,12 @@ test("a reopened row waiting on its ask keeps the typed bonus with its roll, and
 
 test("a page that can no longer be checked drops a refused request's note, which asks for steps the page no longer offers", () => {
   const says = "Not saved. The roll request changed. Check its answers and ask again.";
-  const page: Page = { ...damagePage("9 fire"), phase: "rolled", test: { kind: "save", ability: "dex" }, requests: [{ rollId: "again", holders: ["token:g1"], state: "refused", says, selected: ["token:g1"] }] };
-  assert.ok(drawPage(page, [], "open", { check: "undone", notice: OUTCOME_UNDONE }).includes(says), "a reopened page still says why its request was not saved");
-  assert.ok(!drawPage(page, [], "open", { check: "unavailable", notice: OUTCOME_UNAVAILABLE }).includes(says));
+  const base = damagePage("9 fire");
+  const asked = (selected: string[]): Page => ({ ...base, phase: "rolled", test: { kind: "save", ability: "dex" }, rows: base.rows.map((row) => ({ ...row, ways: ["ask", "type"], askRef: { tokenId: "g1" } })), requests: [{ rollId: "again", holders: selected, state: "refused", says, selected }] });
+  for (const page of [asked(["token:g1"]), asked(["token:g1", "token:g2"])]) {
+    assert.ok(drawPage(page, [], "open", { check: "undone", notice: OUTCOME_UNDONE }).includes(says), "a reopened page still says why its request was not saved");
+    assert.ok(!drawPage(page, [], "open", { check: "unavailable", notice: OUTCOME_UNAVAILABLE }).includes(says));
+  }
 });
 
 test("with nobody on the page the roll button, All fail and All pass are off, and the reason stands in the foot beside that button", () => {

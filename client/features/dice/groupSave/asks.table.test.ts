@@ -1,8 +1,9 @@
 import { fakeWindow, PageElement, PageInput, place, pointer, settled, type } from "../../../components/testing/dom.ts";
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import { isDiceOp, resolveDiceOp } from "#shared/dice/resolve.ts";
+import { LIMITS } from "#shared/limits.ts";
 import type { RoomState, Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { clientOpSchema, type ActorTarget, type ClientOp, type Op } from "#shared/protocol.ts";
@@ -132,8 +133,14 @@ async function opened(kind: Kind, over: Partial<Page> = {}) {
   const sent: ClientOp[] = [];
   const refusals: string[] = [];
   let ids = 0;
+  let refusing: string | null = null;
   /** As the server: the op's shape, its dice, then the reducer. */
   const taken = (op: ClientOp): string | null => {
+    if (refusing !== null) {
+      const words = refusing;
+      refusing = null;
+      return words;
+    }
     const shape = clientOpSchema.safeParse(op);
     if (!shape.success) return shape.error.message;
     const rolled = isDiceOp(op) ? resolveDiceOp(op, state, { draw: () => 12, batch: "AbCdEfGhIjKlMnOp" }) : { ok: true as const, op: op as Op };
@@ -180,6 +187,8 @@ async function opened(kind: Kind, over: Partial<Page> = {}) {
     page,
     sent,
     refusals,
+    /** Has the room refuse the next op, as it does where another device was first. */
+    refuse: (words: string) => void (refusing = words),
     /** The row's state, or none once the page is closed or started over. */
     held: () => {
       const saved = saves.getState().page;
@@ -196,6 +205,8 @@ async function opened(kind: Kind, over: Partial<Page> = {}) {
       return true;
     },
     alert: () => at.root.querySelectorAll('[role="alert"]')[0]?.textContent,
+    alerts: (within: PageElement = at.root) => within.querySelectorAll('[role="alert"]').map((el) => el.textContent),
+    shows: (words: string) => at.root.textContent.split(words).length - 1,
     button: (words: RegExp, within: PageElement = at.root) => within.querySelectorAll("button").find((el) => words.test(el.textContent)),
     buttons: (words: RegExp) => at.root.querySelectorAll("button").filter((el) => words.test(el.textContent)),
     row: (name: string) => list().children.find((el) => el.textContent.startsWith(name)),
@@ -408,4 +419,36 @@ test("whatever became of a creature since the last ask, the room takes what a gr
   }
   const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
   assert.equal(`\n${rows.map((r) => r.map((c, i) => c.padEnd(widths[i]!)).join(" | ").trimEnd()).join("\n")}\n`, EXPECTED);
+});
+
+describe("why a press of one row's own button did nothing stands over that button (SVT-7)", () => {
+  const PC = KINDS["a player's character"]!;
+  const inRow = (save: Opened, name: string) => save.alerts(save.row(name)!);
+
+  test("the page's own refusal, until what it waits on is mended", async () => {
+    const save = await opened(PC, { states: { "character:rook": { mark: "skip" } } });
+    await firstRoll(save);
+    const others = Array.from({ length: LIMITS.openRollsPerRoom - 1 }, (_, i): Op => ({ t: "roll.ask", request: { id: `other${i}`, test: { kind: "save", choices: [{ ability: "wis" }] }, dcShown: true, resultShown: true, targets: [{ characterId: "bree" }] } }) as Op);
+    await save.change(others);
+    await save.turn({ states: { ...save.page().states, [save.rook]: { mark: null } } });
+    await save.press(row(save, "Rook", /^Ask/)!);
+    assert.deepEqual([inRow(save, "Rook"), save.alerts().length], [["Close 1 request first."], 1], "at the row, and nowhere else");
+    await save.change([{ t: "roll.close", rollIds: ["other0"] } as Op]);
+    assert.deepEqual(save.alerts(), []);
+  });
+
+  test("the room's refusal, until the row is asked anew, and one of Roll saves again stays the page's", async () => {
+    const save = await opened(PC);
+    await firstRoll(save);
+    await save.undone();
+    const words = "This request changed. Try again.";
+    save.refuse(words);
+    await save.press(row(save, "Rook", /^Ask again/)!);
+    assert.deepEqual([inRow(save, "Rook"), inRow(save, "Bree"), save.shows(words)], [[words], [], 1]);
+    await save.press(row(save, "Rook", /^Ask again/)!);
+    assert.deepEqual([save.alerts(), save.shows(words)], [[], 0]);
+    save.refuse(words);
+    await save.press(save.button(/^Roll saves again/)!);
+    assert.deepEqual([save.alerts(), save.shows(words)], [[], 1]);
+  });
 });

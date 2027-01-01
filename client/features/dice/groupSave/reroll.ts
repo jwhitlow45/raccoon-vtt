@@ -172,6 +172,13 @@ export function askAgain(page: Page, input: { holders: readonly string[]; reques
   return { page: { ...page, requests: [...page.requests, ...pending] }, send };
 }
 
+/** Why the room refused a row's own last ask, until the row is asked anew or takes its result another way. One that asked for several rows is the page's to say. */
+export function refusedAsk(page: Page, row: RowBase): string | null {
+  const last = page.requests.findLast((ask) => ask.holders.includes(row.holder)) as RequestRef | undefined;
+  const own = last?.state === "refused" && last.selected?.length === 1 && last.selected[0] === row.holder;
+  return own && stateOf(page, row).way === "ask" ? (last.says ?? null) : null;
+}
+
 export function settleAskAgain(page: Page, rollId: string, answer: { ok: true } | { ok: false; message: string }): Page {
   const request = page.requests.find(ask => ask.rollId === rollId) as RequestRef | undefined;
   if (!request?.selected || request.state !== "sending") return page;

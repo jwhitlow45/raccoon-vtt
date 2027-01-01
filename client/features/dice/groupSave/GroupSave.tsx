@@ -101,7 +101,7 @@ import { saveRechargeSpendSchema } from "#shared/saveOutcomeContract.ts";
 import { LIMITS, serializedBytes } from "#shared/limits.ts";
 import { noticeWords, prepareSave, reconcileSave, resumeSaveEdits, saveEditable, startedOver, SAVE_MEMORY_ONLY, OUTCOME_UNAVAILABLE, type SaveHistory, type SaveSession } from "./reopen.ts";
 import { authorityOf, knownSaveHistory, serverTime } from "./lifecycle.ts";
-import { askAgain, rerollSaves } from "./reroll.ts";
+import { askAgain, refusedAsk, rerollSaves } from "./reroll.ts";
 import { useLabels } from "../../../state/labels.ts";
 import { cutText } from "#shared/storable.ts";
 
@@ -266,8 +266,8 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const presses = useRollPresses();
   const sender = useRollSender();
   const blocked = useRollBlocked();
-  /** Why the last press did nothing, and the page it was pressed on. */
-  const [refused, setRefused] = useState<{ words: string; about: string } | null>(null);
+  /** Why the last press did nothing, the page it was pressed on, and the row whose own button it was. */
+  const [refused, setRefused] = useState<{ words: string; about: string; holder?: string | undefined } | null>(null);
   const applies = useScoped(applySlot);
   // What the last Apply said of creatures the damage roll already landed on.
   const [asked, setAsked] = useState<SaveAsk | null>(null);
@@ -404,15 +404,15 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
 
   /** All that can mend what a press was refused for: the page's choices, its creatures as they stand and the room's open requests. A refused quick roll drops `rollNow` alone, which mends nothing. */
   const pressedOn = ({ rollNow: _once, ...held }: Page) => JSON.stringify([held, rows, Object.keys(view.rolls)]);
-  const setError = (words: string | null) => setRefused(words === null ? null : { words, about: pressedOn(pageRef.current) });
-  const error = refused !== null && refused.about === pressedOn(page) ? refused.words : null;
+  const setError = (words: string | null, holder?: string) => setRefused(words === null ? null : { words, about: pressedOn(pageRef.current), holder });
+  const error = refused !== null && refused.about === pressedOn(page) ? refused : null;
   // The words go for good, since a change back is no press.
   if (refused !== null && error === null) setRefused(null);
 
-  /** Takes a step of the page and sends its commands. True when something went. */
-  const run = (step: SaveStep): boolean => {
+  /** Takes a step of the page and sends its commands. True when something went. `holder` is the row whose own button it was, which then says why it was refused. */
+  const run = (step: SaveStep, holder?: string): boolean => {
     if (step.error) {
-      setError(step.error);
+      setError(step.error, holder);
       return false;
     }
     setError(null);
@@ -639,18 +639,19 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
           : null
       : null;
 
-  const doReroll = (holders: string[]) => {
+  /** `row` is the one row whose own Ask again it is, else Roll saves again's. */
+  const doReroll = (holders: string[], row?: string) => {
     if (!editableNow() || blocked || offScene) return;
     const confirmed = confirmedRoom();
     if (!confirmed) return;
     const current = pageRef.current;
     const ask = askAgain(current, { holders, requests: confirmed.rolls, requestIds: actions.newId, askNow: (row) => askNow(current, row, confirmed) });
-    if (ask.error) { setError(ask.error); return; }
+    if (ask.error) { setError(ask.error, row); return; }
     const saves = rerollSaves(ask.page, { holders, server: serverRolls(rows), tag: uuidv7() });
-    if (saves.error) { setError(saves.error); return; }
+    if (saves.error) { setError(saves.error, row); return; }
     // One that nobody can be asked for keeps what it had, and its row says so. Where that is all of them, the press would seem to do nothing.
     const refused = current.rows.some((row) => holders.includes(row.holder) && stateOf(current, row).way === "ask" && askNow(current, row, confirmed) === null);
-    if (!run({ page: saves.page, send: [...ask.send, ...saves.send] }) && refused) setError(`${ASK_REFUSED}.`);
+    if (!run({ page: saves.page, send: [...ask.send, ...saves.send] }) && refused) setError(`${ASK_REFUSED}.`, row);
   };
 
   const startOver = () => {
@@ -841,19 +842,20 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
               ...(bonus !== undefined ? { bonus } : {}),
               ...resolveRollMode(preset.sources, [], override),
             };
-            run(dmRoll(pageRef.current, row.holder, op));
+            run(dmRoll(pageRef.current, row.holder, op), row.holder);
           }}
           reopened={reopen?.check === "undone"}
           askable={askNow(page, row, view) !== null}
           onRoll={(override) => {
             if (!editableNow() || blocked || offScene) return;
-            run(rollAgain(pageRef.current, { holders: [row.holder], server: serverRolls([row]), tag: uuidv7(), ...(override ? { override } : {}) }));
+            run(rollAgain(pageRef.current, { holders: [row.holder], server: serverRolls([row]), tag: uuidv7(), ...(override ? { override } : {}) }), row.holder);
           }}
-          onAskAgain={() => doReroll([row.holder])}
+          onAskAgain={() => doReroll([row.holder], row.holder)}
           onRollAgain={(override) => {
             if (!editableNow() || blocked || offScene) return;
-            run((reopen?.check === "undone" ? rerollSaves : rollAgain)(pageRef.current, { holders: [row.holder], server: serverRolls([row]), tag: uuidv7(), ...(override ? { override } : {}) }));
+            run((reopen?.check === "undone" ? rerollSaves : rollAgain)(pageRef.current, { holders: [row.holder], server: serverRolls([row]), tag: uuidv7(), ...(override ? { override } : {}) }), row.holder);
           }}
+          refused={error?.holder === row.holder ? error.words : refusedAsk(page, row)}
         />
       ))}
     </div>
@@ -897,7 +899,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     );
   };
   /** What the page's end says over its buttons, in view where they were pressed. A page Redo locked again has no plan of its own to name. */
-  const alert = error ?? (lost ? null : ask?.words);
+  const alert = error ? (error.holder === undefined ? error.words : null) : lost ? null : ask?.words;
   const says = settled ? doneWords : alert ? (
     <span role="alert" style={{ color: theme.color.dangerText }}>
       {alert}
@@ -913,7 +915,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       {notice ? <Note tone={reopen?.check === "unavailable" ? "error" : "info"}>{notice}</Note> : null}
       {reopen?.memoryOnly ? <Note tone="info">{SAVE_MEMORY_ONLY}</Note> : null}
       {/* A page that can no longer be checked offers none of the steps a refused request asks for. */}
-      {reopen?.check !== "unavailable" ? page.requests.filter(request => request.state === "refused" && request.selected && request.says).map(request => <Note key={request.rollId} tone="error">{request.says}</Note>) : null}
+      {reopen?.check !== "unavailable" ? page.requests.filter(request => request.state === "refused" && request.selected && request.selected.length !== 1 && request.says).map(request => <Note key={request.rollId} tone="error">{request.says}</Note>) : null}
       {page.requests.some(request => request.state === "sending" && request.selected) ? <Loading text={page.requests.some(request => request.state === "sending" && request.replaces?.length) ? "Asking again…" : "Asking…"} /> : null}
       {reopen?.check === "undone" && reopen.redoHeld ? <Act disabled={frozen || offScene} onClick={() => { const active = currentSession(); const next = resumeSaveEdits(active, authorityOf(roomStore.getState(), active.page)); pageRef.current = next.page; groupStore.setState(next); }}>Resume your edits</Act> : null}
       {page.fill ? <Note tone="info">{page.fill.from}</Note> : null}
@@ -1274,6 +1276,8 @@ function GroupRow(props: {
   onRoll(override?: RollModeOverride): void;
   reopened?: boolean;
   onAskAgain(): void;
+  /** Why the last press of one of the row's own buttons did nothing. */
+  refused: string | null;
 }) {
   const { page, row, outcome } = props;
   const s = stateOf(page, row);
@@ -1288,7 +1292,8 @@ function GroupRow(props: {
   // The slip explains typed parts and defenses. A plain override still needs its comparison in words.
   const slipSaysIt = outcome.summary !== undefined && (s.amount === undefined || outcome.damage !== undefined);
   const offersAsk = !setup && !frozen && !s.gone && outcome.away === null && s.way === "ask" && (unrolled || props.reopened === true && s.mark !== "skip");
-  if (offersAsk && !props.askable) details.push(ASK_REFUSED);
+  // The same words as a refused press says, which then stand under its button alone.
+  if (offersAsk && !props.askable && props.refused === null) details.push(ASK_REFUSED);
   const rollsAgain = !setup && !frozen && !s.gone && outcome.away === null && (s.status === "notRolled" || s.status === "unknown" || props.reopened === true && s.way === "server" && s.mark !== "skip");
   details.push(...words.notes.filter((note) => !slipSaysIt || note !== outcome.words));
   if (s.amount !== undefined && outcome.damage && outcome.computed !== null) details.push(`Typed override, worked out ${outcome.computed}`);
@@ -1361,6 +1366,12 @@ function GroupRow(props: {
       )}
       {outcome.summary && !(takes && editing) ? <DamageSummary summary={outcome.summary} /> : null}
       {details.length > 0 ? <div style={{ fontSize: theme.font.small, color: theme.color.textMuted, display: "grid", gap: theme.space(1) }}>{details.map((d, i) => <span key={i}>{d}</span>)}</div> : null}
+      {/* Over the row's buttons, in view where one of them was pressed. */}
+      {props.refused !== null && !frozen ? (
+        <div role="alert" style={{ fontSize: theme.font.small, color: theme.color.dangerText }}>
+          {props.refused}
+        </div>
+      ) : null}
       {!setup && !frozen && !s.gone && outcome.away === null ? (
         <div style={{ display: "flex", flexWrap: "wrap", gap: theme.space(1), alignItems: "center" }}>
           {waitingAsk && (row.bonus !== null || typed.typing) ? (
