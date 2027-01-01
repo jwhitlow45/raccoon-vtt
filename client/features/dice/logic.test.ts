@@ -460,7 +460,9 @@ describe("the field", () => {
       assert.deepEqual(typedRolls(text), { ok: false, error: "Roll it whole, then enter half." }, text);
       assert.deepEqual(readingOf(text), typedRolls(text), text);
     }
-    assert.deepEqual(typedRolls("10d6 / 4"), { ok: false, error: "Not understood: / 4" });
+    for (const divisor of ["4", "-2", "\u22122", "- 2", "+2", "2.5", "2,5", ".5", "0.5"]) for (const sign of ["/", "\u00f7"]) for (const text of [`2d6 ${sign} ${divisor}`, `2d6 fire ${sign} ${divisor}`, `2d6 ${sign}${divisor} fire`]) {
+      assert.deepEqual(typedRolls(text), { ok: false, error: `Not understood: ${text.includes(`${sign} `) ? `${sign} ${divisor}` : `${sign}${divisor}`}` }, text);
+    }
     for (const [text, label] of [["1d8 / 2 goblins", "/ 2 goblins"], ["2d6 1/2 cover", "1/2 cover"], ['2d6 "cut / 2"', '"cut / 2"']] as const) assert.deepEqual(sentFor(text), { formula: text.slice(0, 3), label, sources: [] }, text);
   });
 
