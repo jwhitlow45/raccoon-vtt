@@ -615,10 +615,10 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
       {videos ? <Help>{VIDEO_PICK_HELP}</Help> : null}
       {/* The button over it says that it uploads, so a screen reader hears that once and no percents. */}
       {upload.busy ? <Loading small delay={0} live={false} text={busyText(upload)} /> : null}
-      {pending ? <StillPick pending={pending} busy={upload.busy} onStill={(still) => void choose(pending.file, false, still)} onRetry={() => void choose(pending.file)} /> : null}
+      {pending ? <StillPick says={mapUpload.says} pending={pending} busy={upload.busy} onStill={(still) => void choose(pending.file, false, still)} onRetry={() => void choose(pending.file)} /> : null}
       <PasteStatus paste={paste} />
       <Loading text="Waiting for the server…" active={upload.waiting} />
-      <ErrorText>{upload.error}</ErrorText>
+      <ErrorText ref={mapUpload.says}>{upload.error}</ErrorText>
       {parts.cancel ? (
         <Line>
           <Leave onClick={cancel}>Cancel</Leave>

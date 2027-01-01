@@ -294,11 +294,11 @@ export function Card(props: { title?: string; titleRef?: Ref<HTMLHeadingElement>
   );
 }
 
-export function ErrorText(props: { children: ReactNode }) {
+export function ErrorText(props: { children: ReactNode; ref?: Ref<HTMLParagraphElement> }) {
   useFoldMark(typeof props.children === "string" && props.children !== "" ? props.children : null);
   if (!props.children) return null;
   return (
-    <p role="alert" style={{ margin: 0, color: theme.color.dangerText, fontSize: theme.font.body14 }}>
+    <p ref={props.ref} role="alert" style={{ margin: 0, color: theme.color.dangerText, fontSize: theme.font.body14 }}>
       {props.children}
     </p>
   );

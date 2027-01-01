@@ -455,7 +455,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
       <Together>
         {fileRow(true)}
         <PasteStatus paste={paste} />
-        {pending ? <StillPick pending={pending} busy={status.busy} onStill={(still) => void upload(still)} onRetry={() => void upload()} /> : null}
+        {pending ? <StillPick says={kept.says} pending={pending} busy={status.busy} onStill={(still) => void upload(still)} onRetry={() => void upload()} /> : null}
       </Together>
     );
   };
@@ -484,7 +484,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
 
   /** What the upload is at, or why it failed, over the button that started it. */
   const said = () => {
-    if (status.error) return <ErrorText>{status.error}</ErrorText>;
+    if (status.error) return <ErrorText ref={kept.says}>{status.error}</ErrorText>;
     if (status.waiting) return <Loading small delay={0} text="Waiting for the server…" />;
     // The button says it once to a screen reader, and the count of an upload would be read at every step.
     if (status.busy) return <Loading small delay={0} live={false} text={status.finding ? "Looking for a grid…" : (status.step ?? "Uploading…")} />;

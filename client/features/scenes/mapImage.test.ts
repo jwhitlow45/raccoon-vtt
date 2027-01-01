@@ -115,9 +115,21 @@ async function picked(own: Partial<Scene>, hidden = false, video?: RunOutcome[])
     closed,
     busy: () => w.scope.get(mapUploadsSlot).get("map:s1")!.upload.store.getState().now.busy,
     sent: w.sent,
-    /** The DM scrolls the settings, which show 400 px at a time, until the row starts `top` px under their edge. The row is 200 px tall. */
+    /** The DM scrolls the settings, which show 400 px at a time, until the row starts `top` px under their edge. The row is 200 px tall, and a line on what came of the image is drawn under that, 20 px tall. */
     scrolled: (top: number) => {
-      const row = w.scope.get(mapUploadsSlot).get("map:s1")!.upload.host.current!.parentElement as unknown as PageElement;
+      const { upload } = w.scope.get(mapUploadsSlot).get("map:s1")!;
+      const row = upload.host.current!.parentElement as unknown as PageElement;
+      let line: PageElement | null = null;
+      Object.assign(upload, {
+        says: {
+          get current() {
+            return line;
+          },
+          set current(drawn: PageElement | null) {
+            line = drawn && Object.assign(drawn, { getBoundingClientRect: () => ({ top: 300 + top, bottom: 320 + top, left: 0, right: 400, width: 400 }) });
+          },
+        },
+      });
       const box = at.root.querySelector("[data-scrolls]")!;
       Object.assign(box, { scrollHeight: 2_000, clientHeight: 400, getBoundingClientRect: () => ({ top: 100, bottom: 500, left: 0, right: 400, width: 400 }) });
       Object.assign(row, { getBoundingClientRect: () => ({ top: 100 + top, bottom: 300 + top, left: 0, right: 400, width: 400 }) });
@@ -279,7 +291,8 @@ describe("a new map image whose row is out of sight in Scene settings as it land
   });
 
   test("says over the page why it failed or what its video needs, also where the page moved the row", async () => {
-    for (const top of [40, -150, 420]) {
+    // At 190 the row was whole in view, and its line comes up under the panel's foot.
+    for (const top of [40, -250, 190, 420]) {
       const r = await picked({});
       await r.uploaded();
       await r.found(SQUARES(0.3));

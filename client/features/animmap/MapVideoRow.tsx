@@ -1,5 +1,5 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import type { CSSProperties, RefObject } from "react";
+import type { CSSProperties, Ref, RefObject } from "react";
 import type { MapVideo, Scene, SceneMap } from "#shared/model.ts";
 import { Act, ActFile, Acts } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
@@ -66,11 +66,11 @@ const PROBE_HOST: CSSProperties = { position: "absolute", left: 0, top: 0, width
  * still image, and, after iOS Low Power Mode refused `play()`, Try again,
  * whose tap allows `play()`. A still of the wrong shape says so here too.
  */
-export function StillPick(props: { pending: PendingStill; busy: boolean; onStill(file: File): void; onRetry(): void }) {
+export function StillPick(props: { pending: PendingStill; busy: boolean; /** Its words. */ says?: Ref<HTMLParagraphElement>; onStill(file: File): void; onRetry(): void }) {
   const { pending } = props;
   return (
     <div style={{ display: "grid", gap: theme.space(2), justifyItems: "start" }}>
-      <p role="alert" style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body, color: theme.color.text, overflowWrap: "anywhere" }}>
+      <p ref={props.says} role="alert" style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body, color: theme.color.text, overflowWrap: "anywhere" }}>
         {pending.problem ?? (pending.lowPower ? pointerWords(LOW_POWER_STOPPED) : NO_FIRST_FRAME)}
       </p>
       <Acts>

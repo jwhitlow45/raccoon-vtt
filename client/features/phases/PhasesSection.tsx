@@ -137,7 +137,7 @@ export function PhasesSection(props: { scene: Scene }) {
               </Acts>
               {/* The button over it says that it uploads, so a screen reader hears that once and no percents. */}
               {upload.busy ? <Loading small delay={0} live={false} text={upload.step ?? "Uploading…"} /> : null}
-              {pending ? <StillPick pending={pending} busy={upload.busy} onStill={(still) => void add(pending.file, false, still)} onRetry={() => void add(pending.file)} /> : null}
+              {pending ? <StillPick says={kept.says} pending={pending} busy={upload.busy} onStill={(still) => void add(pending.file, false, still)} onRetry={() => void add(pending.file)} /> : null}
               {upload.busy || pending ? (
                 <Line>
                   <Leave onClick={row.cancel}>Cancel</Leave>
@@ -150,7 +150,7 @@ export function PhasesSection(props: { scene: Scene }) {
           </div>
         ) : null}
         <Loading text="Waiting for the server…" active={upload.waiting} />
-        <ErrorText>{upload.error}</ErrorText>
+        <ErrorText ref={kept.says}>{upload.error}</ErrorText>
       </Together>
     </Part>
   );

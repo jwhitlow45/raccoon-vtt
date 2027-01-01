@@ -38,6 +38,8 @@ export type MapUpload = {
   readonly store: StoreApi<{ now: UploadNow; pending: PendingStill | null; asks: string | null; fogIt: boolean }>;
   /** Where a video's first frame is read: in the row, so it tells too whether the row is in sight. */
   readonly host: RefObject<HTMLDivElement | null>;
+  /** The line that tells why it failed or asks for a still, while one is drawn. */
+  readonly says: RefObject<HTMLParagraphElement | null>;
   /** What ends the newest go at it, until that is over. An older one that is still on its way out touches nothing here. */
   abort: AbortController | null;
   /** The video a go made, which the next one goes on from after a still was asked for. A stopped go keeps its own, so its late end cannot let go of the next one's. */
@@ -106,7 +108,7 @@ export const mapUploadsSlot = scopeSlot(
 );
 
 /** Whether the row is on the screen with its words where the person can read them. It stays drawn in a hidden sheet, in a folded group and under New scene's page, and may be scrolled out of its panel. */
-const readable = (upload: MapUpload): boolean => shows(upload) && readableInScrollBox(rowOf(upload.host.current!));
+const readable = (upload: MapUpload, line: HTMLElement | null = null): boolean => shows(upload) && readableInScrollBox(line ?? rowOf(upload.host.current!));
 
 const shows = ({ place, host: { current: host } }: MapUpload): boolean => place !== null && !place.away && host !== null && inSight(host);
 
@@ -182,6 +184,7 @@ export function useMapUpload(key: string, roomId: string, place: Place, { stops 
     const made: MapUpload = {
       store: createStore(() => ({ now: REST, pending: null, asks: null, fogIt: true })),
       host: createRef<HTMLDivElement>(),
+      says: createRef<HTMLParagraphElement>(),
       abort: null,
       hold: new VideoHold(() => roomId),
       search: null,
@@ -262,9 +265,11 @@ export function useMapUpload(key: string, roomId: string, place: Place, { stops 
           if (upload.abort === abort) store.setState((s) => ({ now: { ...s.now, ...patch } }));
         };
         const onWaiting = (waiting: boolean) => step({ waiting });
-        const say = (text: string, kind?: "error") => {
-          if (!readable(upload)) ui.notify(text, kind);
-        };
+        // Once the line is drawn: it makes the row longer, and may itself stand under the foot of a phone's sheet.
+        const say = (text: string, kind?: "error") =>
+          void requestAnimationFrame(() => {
+            if (!readable(upload, upload.says.current)) ui.notify(text, kind);
+          });
         const fail = (error: string) => {
           store.setState({ now: { ...REST, error } });
           say(`${how.words.of}: ${error}`, "error");

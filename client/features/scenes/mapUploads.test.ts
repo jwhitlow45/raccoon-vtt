@@ -243,6 +243,7 @@ describe("a map image's upload", () => {
       const r = await drawn(() => createElement("div", { hidden }, f.Form()));
       f.seen.now!.upload.hold.run = async () => ({ t: "ask", lowPower: false, problem: null });
       await f.seen.now!.bring(new File([], "Sea.webm", { type: "video/webm" }), { words: { of: "Crypt", still: "It needs a still." }, land: () => ({ kept: true }) });
+      await settled();
       assert.deepEqual(r.said, hidden ? ["It needs a still."] : []);
       leave();
     }
