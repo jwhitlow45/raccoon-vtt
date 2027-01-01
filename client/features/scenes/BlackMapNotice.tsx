@@ -14,6 +14,7 @@ import { announcerSlot } from "../announce/service.ts";
 import { useLayoutSize } from "../device/layout.ts";
 import { usePreview } from "../dm/previewContext.ts";
 import { SHORT_LANDSCAPE_MAX } from "../encounter/band.ts";
+import { placeName } from "../floors/words.ts";
 import { openAt } from "../search/route.ts";
 import { focusOnceDrawn } from "../tokens/placement.ts";
 import { BLACK_MS } from "../vision/blackMap.ts";
@@ -91,7 +92,9 @@ function Told(props: { scene: Scene; reason: BlackReason; times: number }) {
   const announcer = useScoped(announcerSlot);
   const slot = useModalSlot("quiet");
   const { width, height } = useLayoutSize();
-  const words = blackMapWords(reason, scene);
+  // With its floor: another floor of the scene may well show something.
+  const name = useRoomView((s) => (s.view ? placeName(s.view, sceneId) : ""));
+  const words = blackMapWords(reason, { name });
   const line = `${words.lead}${words.name}${words.rest}`;
   const now = useRef<string | null>(null);
   useLayoutEffect(() => {

@@ -56,3 +56,18 @@ test("the same black coming back is spoken again, and a tool picked and put away
   await light(false);
   assert.deepEqual(said, [line, line]);
 });
+
+test("on a scene with floors it names the floor, since another one may show something", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const state = crypt(false);
+  const floor = (id: string, name: string, level: number, over: object = {}) => scene(id, { ...state.scenes.s1!, id, ...over, floor: { of: "s1", name, level } as never });
+  state.scenes = { s1: floor("s1", "Cellar", 0), up: floor("up", "Nave", 1, { fogEnabled: false }) };
+  const at = roomPage(state, DM);
+  at.store.store.setState({ online: ["dm1", "p1"] });
+  const said: string[] = [];
+  at.scope.get(announcerSlot).say = (items) => said.push(...items.map((item) => item.text));
+  await at.draw(h(BlackMapNotice));
+  t.mock.timers.tick(BLACK_MS);
+  await settled();
+  assert.deepEqual(said, ["Players can't see any of Crypt · Cellar: it's dark, and nobody there has a light or Darkvision."]);
+});
