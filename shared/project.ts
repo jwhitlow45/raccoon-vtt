@@ -3189,7 +3189,8 @@ const rememberedIndex = keptPer((all: Record<string, MemoryChunk>) => {
  * where none does (server/rooms/fanout.ts, MD2-O-1).
  */
 export function namedByMemory(state: RoomState, sceneId: string, field: "labels" | "stamps", id: string): boolean {
-  return [state.memory, state.memoryBy].some((all) => all !== undefined && namesIn(all).has(partsKey([sceneId, field, id])));
+  // A stored snapshot can hold null in place of a collection, which names nothing, as a missing one does.
+  return [state.memory, state.memoryBy].some((all) => !!all && namesIn(all).has(partsKey([sceneId, field, id])));
 }
 
 const namesIn = keptPer((all: Record<string, MemoryChunk>): ReadonlySet<string> => {

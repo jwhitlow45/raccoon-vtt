@@ -822,6 +822,16 @@ describe("memory's indexes of labels and stamps, by ids that hold the old separa
     assert.equal(namedByMemory(state, "s1", "labels", "labels|a"), false);
   });
 
+  test("a stored null in place of a memory collection names nothing and is remembered as nothing", () => {
+    const state = fogRoom({ vision: true });
+    state.labels.L = { id: "L", rev: 1, sceneId: "s1", x: 2.5, y: 2.5, text: "New", size: 1 };
+    for (const field of ["memory", "memoryBy"] as const) {
+      const stored = { ...state, [field]: null } as unknown as RoomState;
+      assert.equal(namedByMemory(stored, "s1", "labels", "L"), false, field);
+      assert.deepEqual(projectEntity(keys.label("L"), stored, P1, { sceneId: "s1" }), projectEntity(keys.label("L"), state, P1, { sceneId: "s1" }), field);
+    }
+  });
+
   test("a holder reads only their own memory of a label, not another holder's on another scene", () => {
     const state = fogRoom({ vision: true, perPlayer: true });
     state.members["p1|x"] = { ...state.members.p1!, id: "p1|x" };
