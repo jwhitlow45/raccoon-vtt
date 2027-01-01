@@ -5,6 +5,8 @@ import Konva from "konva";
 import { createStore } from "zustand/vanilla";
 import type { BuildChunk, GridShape, Scene } from "#shared/model.ts";
 import { member, room, scene } from "#shared/testutil.ts";
+import { setBoardInterfaceScale } from "../../lib/boardScale.ts";
+import { boardTheme } from "../../lib/theme.ts";
 
 /*
  * Line up grid hides the app's own lines: while the DM's tool is open the
@@ -39,8 +41,8 @@ type Board = { root: Konva.Group; setTool(tool: string): void; dispatched: unkno
 const mounted: (() => void)[] = [];
 afterEach(() => mounted.splice(0).forEach((unmount) => unmount()));
 
-/** Renders `part` for a DM whose tool is `tool`, in a room holding `s` and a two-square floor. */
-function board(s: Scene, tool: string, part: (s: Scene) => ReturnType<typeof createElement>): Board {
+/** Renders `part` for a DM whose tool is `tool`, or as a table display's page draws it, in a room holding `s` and a two-square floor. */
+function board(s: Scene, tool: string, part: (s: Scene) => ReturnType<typeof createElement>, display = false): Board {
   const view = room({ members: { dm1: member("dm1", "dm") } });
   view.scenes[s.id] = s;
   const floor: BuildChunk = { sceneId: s.id, cx: 0, cy: 0, rev: 1, cells: { "1,1": "stone", "2,1": "stone" }, edges: {} };
@@ -57,6 +59,7 @@ function board(s: Scene, tool: string, part: (s: Scene) => ReturnType<typeof cre
     actions: actions as never,
     ui: {} as never,
     assets: { url: () => "" },
+    display,
     children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: part(s) }),
   });
   KonvaRenderer.updateContainerSync(tree, container, null, null);
@@ -194,5 +197,38 @@ describe("the grid's path across camera moves (FU52PERF-LEFT)", () => {
     const far = draw(b);
     assert.notEqual(far.path, first.path);
     assert.deepEqual([far.dx, far.dy], [0, 0]);
+  });
+});
+
+describe("the map's edge", () => {
+  test("a table display draws it over the grid, inside the bounds, 3 px wide at 100%", () => {
+    const b = board(lined(), "select", mapContent, true);
+    const edges = b.root.find(".mapEdge") as Konva.Rect[];
+    assert.equal(edges.length, 1);
+    const edge = edges[0]!;
+    const { w, h } = lined().bounds;
+    assert.deepEqual([edge.x(), edge.y(), edge.width(), edge.height()], [0, 0, w, h]);
+    assert.equal(edge.stroke(), boardTheme.color.controlBorder);
+    assert.equal(edge.fill(), undefined, "the edge filled the map in");
+    const clip = edge.getParent() as Konva.Group;
+    assert.deepEqual([clip.clipX(), clip.clipY(), clip.clipWidth(), clip.clipHeight()], [0, 0, w, h], "the half of the line past the bounds is cut off");
+    assert.equal(edge.strokeWidth() / 2, 3);
+    assert.equal(edge.strokeScaleEnabled(), false, "one width at every zoom");
+    const order = (b.root.find((n: Konva.Node) => n.name() === "sceneGrid" || n.name() === "mapEdge") as Konva.Node[]).map((n) => n.name());
+    assert.deepEqual(order, ["sceneGrid", "mapEdge"]);
+  });
+
+  test("grows with the display's text size", () => {
+    setBoardInterfaceScale(1.5);
+    try {
+      const edge = board(lined(), "select", mapContent, true).root.findOne(".mapEdge") as Konva.Rect;
+      assert.equal(edge.strokeWidth() / 2, 4.5);
+    } finally {
+      setBoardInterfaceScale(1);
+    }
+  });
+
+  test("no member's board draws it", () => {
+    assert.equal(board(lined(), "select", mapContent).root.find(".mapEdge").length, 0);
   });
 });

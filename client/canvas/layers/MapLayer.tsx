@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Image as KImage, Layer, Rect, Shape } from "react-konva";
+import { Group, Image as KImage, Layer, Rect, Shape } from "react-konva";
 import type Konva from "konva";
 import type { Scene } from "#shared/model.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
@@ -8,10 +8,12 @@ import { videoPlacement } from "../../features/animmap/turn.ts";
 import { phasePreloads, usePhasePreload } from "../../features/phases/preload.ts";
 import { mapSwap, sameShown, type ShownMap } from "../../features/phases/swap.ts";
 import type { AssetVariant } from "../../lib/api.ts";
+import { screenPx } from "../../lib/boardScale.ts";
 import type { Rect as WorldRect } from "../../lib/camera.ts";
 import { mapWorldRect } from "../../lib/scene.ts";
+import { boardTheme } from "../../lib/theme.ts";
 import { mapFailureText, mapName } from "../../state/sceneLoad.ts";
-import { useAssets, useRoomUi, useRoomView } from "../../state/view.ts";
+import { useAssets, useIsDisplay, useRoomUi, useRoomView } from "../../state/view.ts";
 import { useMapProgressStore } from "../mapProgress.ts";
 import { mapReadable, useMapImage, type MapSource } from "../useImage.ts";
 import { hexLineTiles, squareLines, type HexLineTiles, type TileSet } from "./gridTiles.ts";
@@ -107,11 +109,13 @@ export const MapContent = memo(function MapContent(props: { scene: Scene; varian
   // the app's lines over them hide those. Only the DM has the tool. The
   // scene's setting is left alone, so the lines come back when it closes.
   const aligning = useRoomView((s) => s.local.tool === "grid");
+  const display = useIsDisplay();
   return (
     <>
       <Rect x={0} y={0} width={w} height={h} fill={scene.background || "#2b2b31"} />
       {scene.map ? <MapImage sceneId={scene.id} map={scene.map} phases={scene.phases} variant={variant} sceneName={mapName(scene)} report={props.report} video={props.video} onDrawn={props.onDrawn} /> : null}
       {scene.grid?.show && !aligning ? <Grid scene={scene} /> : null}
+      {display ? <MapEdge w={w} h={h} /> : null}
     </>
   );
 }, (a, b) => a.report === b.report && a.video === b.video && a.onDrawn === b.onDrawn && sameMapInputs(a, b));
@@ -207,6 +211,26 @@ function MapImage(props: {
   // canvas limits. It is the same Konva node as the video's, so the still
   // takes back a plain placement's turn and scale too.
   return <KImage name={MAP_IMAGE} ref={moving.ref} image={drawn.image} {...videoPlacement(drawn.rect, PLAIN)} />;
+}
+
+/** The edge's width on screen, at the display's text size. */
+const EDGE_PX = 3;
+
+/**
+ * The line just inside the scene's bounds that tells the map from the black
+ * around it across a room (D-261222-530). Only a table display draws it. It
+ * lies under the fog, which covers a scene's bounds and all past them
+ * (FogShape.tsx), so it shows only where the players see ground and never
+ * outlines a hidden scene. The clip keeps the inner half of a line twice as
+ * wide, so it is as wide on a scene without fog as beside revealed ground.
+ */
+function MapEdge(props: { w: number; h: number }) {
+  const { w, h } = props;
+  return (
+    <Group clipX={0} clipY={0} clipWidth={w} clipHeight={h} listening={false}>
+      <Rect name="mapEdge" width={w} height={h} stroke={boardTheme.color.controlBorder} strokeWidth={2 * screenPx(EDGE_PX)} strokeScaleEnabled={false} perfectDrawEnabled={false} listening={false} />
+    </Group>
+  );
 }
 
 /** The map picture's Konva name, which a browser check finds it by (e2e/alignmentRoom.ts mapDrawn) in place of any image of the same shape. */
