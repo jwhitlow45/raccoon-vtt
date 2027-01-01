@@ -1,5 +1,4 @@
 import type { Actor, Character, MemberId, RoomState, Token } from "#shared/model.ts";
-import { stableStringify } from "#shared/project.ts";
 import type { ActorTarget, ClientOp, HpChange } from "#shared/protocol.ts";
 import { hpLess, shownLife } from "#shared/rules/hp.ts";
 import { rowDamage } from "#shared/rules/typedDamage.ts";
@@ -150,8 +149,9 @@ function hpSends(targets: readonly HpTarget[], change: HpChange, crit: boolean, 
   return sends;
 }
 
-/** What became of an entry's change to each creature it went to. One the store would not queue counts as refused. */
-export type HpAnswers = ReadonlyMap<string, { answer: OpAnswer; refusal?: OpRefusal | undefined }>;
+/** What became of an entry's change to each creature it went to. One the store would not queue counts as refused. `idle`: the room took it, and it left the creature as it was. */
+export type HpAnswer = { answer: OpAnswer; refusal?: OpRefusal | undefined; idle?: true | undefined };
+export type HpAnswers = ReadonlyMap<string, HpAnswer>;
 
 /**
  * Sends one entry's ops as one gesture, so one undo takes the whole entry
@@ -163,7 +163,7 @@ export type HpAnswers = ReadonlyMap<string, { answer: OpAnswer; refusal?: OpRefu
  */
 export function sendHpEntry(actions: Pick<RoomActions, "dispatch" | "newId">, targets: readonly HpTarget[], change: HpChange, crit: boolean, opts: { roll?: RollCited; quiet?: true; done?(answers: HpAnswers): void } = {}): number[] {
   const sends = hpSends(targets, change, crit, opts.roll);
-  const answers = new Map<string, { answer: OpAnswer; refusal?: OpRefusal | undefined }>();
+  const answers = new Map<string, HpAnswer>();
   let out = false;
   const finish = () => {
     if (out && answers.size === sends.length) opts.done?.(answers);
@@ -174,8 +174,8 @@ export function sendHpEntry(actions: Pick<RoomActions, "dispatch" | "newId">, ta
     const n = actions.dispatch(op, {
       ...how,
       ...(opts.quiet ? { quiet: true } : {}),
-      onAnswer: (answer, refusal) => {
-        answers.set(holder, { answer, refusal });
+      onAnswer: (answer, refusal, _unknown, _stamped, _blocked, idle) => {
+        answers.set(holder, { answer, refusal, idle });
         finish();
       },
     });
@@ -191,39 +191,37 @@ export function sendHpEntry(actions: Pick<RoomActions, "dispatch" | "newId">, ta
 /** The room's creatures as it last told this page of them, without what the page shows ahead of its answers. */
 export type RoomCreatures = Pick<RoomState, "tokens" | "characters">;
 
-/** What holds a target's HP: a creature's own token, or its character. */
-function holderIn(room: RoomCreatures, target: ActorTarget): { rev: number; actor: Actor } | undefined {
-  const token = "tokenId" in target ? room.tokens[target.tokenId] : undefined;
-  if (token && "inline" in token.actor) return { rev: token.rev, actor: token.actor.inline };
-  const id = "characterId" in target ? target.characterId : token && "ref" in token.actor ? token.actor.ref : undefined;
-  return id === undefined ? undefined : room.characters[id];
+/** A target's creature: its own token's, or its character's. */
+function actorIn(room: RoomCreatures, target: ActorTarget): Actor | undefined {
+  const worn = "tokenId" in target ? room.tokens[target.tokenId]?.actor : { ref: target.characterId };
+  return worn && ("inline" in worn ? worn.inline : room.characters[worn.ref]?.actor);
 }
 
 /**
- * What an entry says once the room has taken every change it sent and left
- * every creature as it was, such as healing at full HP. Such a change makes
- * no step for Undo, so without the words the next Undo would take back what
- * came before it unawares. `before` is the room at the press and `after` at
- * the last answer. A creature written to more than once between the two was
- * changed by somebody else as well, so what this entry did to it is not
- * known, and nothing is said. Nor is it where this viewer lacks a creature's
- * HP, which the words must not give away.
+ * What an entry says once the room has taken every change it sent and each
+ * left its creature as it was, such as healing at full HP. Such a change
+ * makes no step for Undo, so without the words the next Undo would take back
+ * what came before it unawares. The room's answer to each op says that it
+ * changed nothing, since a page cannot tell its own change from another
+ * device's beside it. Why is read from the room as it stands then, so
+ * nothing is said where that no longer shows it. Nor is it where this viewer
+ * lacks a creature's HP, which the words must not give away.
  */
-export function unchangedWords(targets: readonly HpTarget[], change: HpChange, before: RoomCreatures, after: RoomCreatures): string | null {
-  if (change.kind === "damage") return null;
-  const reached = hpReach(targets);
-  const stood = reached.flatMap((t) => {
-    const [was, is] = [holderIn(before, t.target), holderIn(after, t.target)];
-    return was?.actor.hp !== undefined && is !== undefined && is.rev - was.rev <= 1 && vitalsOf(was.actor) === vitalsOf(is.actor) ? [was.actor] : [];
-  });
-  if (stood.length === 0 || stood.length < reached.length) return null;
+export function unchangedWords(targets: readonly HpTarget[], change: HpChange, answers: HpAnswers, room: RoomCreatures): string | null {
+  if (change.kind === "damage" || ![...answers.values()].every(({ idle }) => idle)) return null;
+  const reached = hpReach(targets).filter((t) => answers.has(t.holder));
+  const actors = reached.map((t) => actorIn(room, t.target));
+  if (actors.length === 0 || !actors.every((a): a is Actor => a?.hp !== undefined && showsWhy(a, change))) return null;
   const who = reached.length === 1 ? reached[0]!.name : "each of them";
-  if (change.kind === "heal" && stood.some((a) => a.life === "dead")) return `Nothing changed: ${reached.length === 1 ? `${who} is dead` : "healing did nothing for any of them"}.`;
+  if (change.kind === "heal" && actors.some((a) => a.life === "dead")) return `Nothing changed: ${reached.length === 1 ? `${who} is dead` : "healing did nothing for any of them"}.`;
   return `Nothing changed: ${who} ${change.kind === "heal" ? "was at full HP" : `had that ${change.kind === "temp" ? "Temporary HP" : "HP"} already`}.`;
 }
 
-/** All that an HP entry can change. A shape's Temporary HP stop being the shape's once the same number is set, which Undo takes back. */
-const vitalsOf = (actor: Actor): string => stableStringify([actor.hp, actor.life, actor.unshaped]);
+/** Whether a creature stands so that the change would do nothing to its numbers. */
+function showsWhy({ hp, life }: Actor, change: Exclude<HpChange, { kind: "damage" }>): boolean {
+  if (change.kind === "heal") return life === "dead" || hp.cur >= hp.max;
+  return change.kind === "temp" ? hp.temp === change.amount : change.cur === undefined || hp.cur === Math.min(hp.max, change.cur);
+}
 
 /** Only the viewer's permitted defenses explain the preview. The server calculates the hit from the full actor. */
 export function damagePreview(targets: readonly HpTarget[], change: HpChange, dice: DiceView | null): DamageSummaryLines | null {

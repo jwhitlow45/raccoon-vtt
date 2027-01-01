@@ -2,6 +2,7 @@ import type { HistoryMessage, OpAcknowledgment } from "#shared/undoContract.ts";
 import { undoScope } from "#shared/undoScope.ts";
 import { isDiceOp, resolveDiceOp } from "#shared/dice/resolve.ts";
 import { serverDraw } from "#shared/dice/roll.ts";
+import { changedFor } from "#shared/changedFor.ts";
 import { allKeys, diffProjection, hash128, heldOf, keysToProject, projectEntity, projectState } from "#shared/project.ts";
 import { canApply, landingsMet } from "#shared/permissions.ts";
 import type { EntityKey } from "#shared/keys.ts";
@@ -83,7 +84,7 @@ export class LocalServer {
     const acks: number[] = [];
     const rejects: { n: number; code: RefusalCode; message: string; ids?: string[] }[] = [];
     const stamped: { n: number; at: string }[] = [];
-    // Whether a press that names what it was pressed on changed anything, which its page asks of its answer. The fixture keeps no stacks to record it on.
+    // Whether an HP change, or a press that names what it was pressed on, changed anything, which its page asks of its answer. The fixture keeps no stacks to record it on.
     const ackDetails: OpAcknowledgment[] = [];
     const touched: EntityKey[] = [];
     let global = false;
@@ -116,11 +117,11 @@ export class LocalServer {
         rejects.push({ n, code: "invalid", message: "nothing to undo here" });
         continue;
       }
-      const pressed = (changed: boolean): void => {
-        if (isPress(next)) ackDetails.push({ n, scope: undoScope(next, this.state), changed, recorded: false });
+      const answered = (changed: boolean): void => {
+        if (isPress(next) || next.t === "actor.hp") ackDetails.push({ n, scope: undoScope(next, this.state), changed, recorded: false });
       };
       if (this.viewer.role === "dm" && pressStands(this.state, next)) {
-        pressed(false);
+        answered(false);
         acks.push(n);
         continue;
       }
@@ -149,7 +150,7 @@ export class LocalServer {
         rejects.push({ n, code: "invalid", message: ALREADY_APPLIED, ids: met });
         continue;
       }
-      pressed(true);
+      answered(changedFor(this.viewer, next, this.state, result.state, result.touched));
       this.seq++;
       this.state = result.state;
       touched.push(...result.touched);

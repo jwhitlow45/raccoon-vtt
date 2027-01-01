@@ -230,8 +230,8 @@ export function HpEntry(props: {
       // The number was changed meanwhile, or the entry is gone with the selection, so nothing else says what its press came to.
       if (!mine && answer.ask) ui.notify(answer.ask.words, "info");
       if (mine) setEntry((now) => answerEntry(now, press, answer, performance.now()));
-      if (!answer.taken || !press.holds) return;
-      if (mine) cleared();
+      if (!answer.taken) return;
+      if (mine && press.holds) cleared();
       latest.current?.used?.();
     };
     const next = applyEntry(entry, { env, targets: props.targets, access: props.access, key, at, heard });

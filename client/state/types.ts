@@ -214,7 +214,7 @@ export type UnknownCause = "snapshot" | "expired";
  * taken as a walk the real build stopped short, `blocked`
  * (docs/design/design-v1-map-discovery.md 6): it landed at its last clear spot.
  * `idle`: it was taken and changed nothing, since the room stood that way
- * already, as by the same press on another device.
+ * already, as by the same press on another device, or a heal at full HP.
  */
 export type OnAnswer = (answer: OpAnswer, refusal?: OpRefusal, unknown?: UnknownCause, stamped?: string, blocked?: true, idle?: true) => void;
 

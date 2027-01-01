@@ -170,19 +170,19 @@ function toldBy(ask: Ask | null, unchanged: string | null, at: number, key: stri
  * answers are in (answerEntry). Where there are none the entry keeps
  * everything and says so, and the next press is a go-ahead for exactly what
  * those words told. A press just after such words is the press that asked
- * for them, and one while that number waits does nothing. A rolled amount
- * sent as something else, such as rolled damage healed, is a number like any
- * other, and so is one whose roll the words called too old to check.
- * `applied` says the entry is done with what was typed, and the pick is back
- * on damage, healing too: a way left standing would turn the next hit into
- * healing. A press that queued nothing, as under "view as a player", is not
- * done: the entry keeps everything, any go-ahead included. One that left
- * everyone as they were says so beside those words, once the room has taken
- * it for all of them.
+ * for them, and one before the answers are in does nothing, so a held Enter
+ * never puts "Type a number." over them. A rolled amount sent as something
+ * else, such as rolled damage healed, is a number like any other, and so is
+ * one whose roll the words called too old to check. `applied` says the entry
+ * is done with what was typed, and the pick is back on damage, healing too:
+ * a way left standing would turn the next hit into healing. A press that
+ * queued nothing, as under "view as a player", is not done: the entry keeps
+ * everything, any go-ahead included. One that left everyone as they were
+ * says so beside those words, once the room has taken it for all of them.
  */
 export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryState; applied: boolean } {
   const entry = entryFor(now, by.key);
-  if (entry.waits?.holds || (entry.told !== null && by.at - entry.told.at < PRESS_AGAIN_MS)) return { state: entry, applied: false };
+  if (entry.waits !== null || (entry.told !== null && by.at - entry.told.at < PRESS_AGAIN_MS)) return { state: entry, applied: false };
   const way = entryWay(entry, by.access);
   const chip = linkedChip(entry, way);
   const parsed = parseHpInput(entry.text, way, chip ?? null);

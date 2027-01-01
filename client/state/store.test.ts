@@ -866,6 +866,19 @@ describe("reconnect", () => {
     assert.deepEqual(refusals[2]?.ids, [hit.id]);
   });
 
+  test("an HP change's sender hears whether it left the creature as it was", () => {
+    const s = setup(room({ tokens: { goblin: token("goblin", { actor: { inline: actor({ hp: { cur: 7, max: 7, temp: 0 } }) } }) } }));
+    s.connect();
+    const heard: [OpAnswer, true | undefined][] = [];
+    for (const kind of ["heal", "damage", "heal"] as const) {
+      s.room.dispatch({ t: "actor.hp", target: { tokenId: "goblin" }, change: { kind, amount: 3 } }, { onAnswer: (answer, _refusal, _unknown, _stamped, _blocked, idle) => heard.push([answer, idle]) });
+      const sent = s.outbox.sent.flatMap((m) => (m.t === "op" ? [{ n: m.n, op: m.op }] : []));
+      s.outbox.sent = [];
+      for (const m of s.server.batch(sent)) if (m.t === "ev") s.room.applyEv(m);
+    }
+    assert.deepEqual(heard, [["taken", true], ["taken", undefined], ["taken", undefined]]);
+  });
+
   test("the development server answers a press that names what it was pressed on as the room does, and its sender hears whether it changed anything", () => {
     const s = setup(room({ scenes: { s1: scene("s1"), s2: scene("s2", { order: 1 }) } }));
     s.connect();

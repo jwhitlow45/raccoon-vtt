@@ -247,6 +247,35 @@ test("hello opt-in is per connection and legacy strict events and command queues
   assert.equal((await modern.apply({ t: "room.update", name: "No opt-in on resync" })).ackDetails, undefined);
 });
 
+test("an HP change's answer says whether the creature is another than before, its own Log line aside", async (t) => {
+  const f = scopeFixture();
+  const goblin = f.state.tokens[f.goblin]!;
+  assert.ok("inline" in goblin.actor);
+  goblin.actor.inline.hp = { cur: 10, max: 10, temp: 0 };
+  f.state.meta.settings = { ...f.state.meta.settings, playersApplyDamage: true };
+  const h = await ackActor(t, f.state);
+  const dm = await h.connect(f.dm);
+  const player = await h.connect(f.player);
+  const hp = (tokenId: string, kind: "damage" | "heal", amount: number) => ({ t: "actor.hp", target: { tokenId }, change: { kind, amount } });
+  const lines = () => h.actor.committed.state.log.filter((line) => line.data?.type === "hp").length;
+  details(await dm.apply(hp(f.goblin, "heal", 5)), [{ n: 1, scope: "play", changed: false }]);
+  assert.equal(lines(), 1, "the Log keeps the healing that did nothing");
+  details(await dm.apply(hp(f.goblin, "damage", 5)), [{ n: 2, scope: "play", changed: true }]);
+  details(await dm.apply(hp(f.goblin, "heal", 5)), [{ n: 3, scope: "play", changed: true }]);
+  // A player's copy keeps no revision, and the room's answer tells their healing from one that did nothing all the same.
+  const mine = () => h.actor.committed.state.characters[f.bree]!.actor.hp;
+  const { cur, max } = mine();
+  details(await dm.apply(hp(f.pc, "heal", max)), [{ n: 4, scope: "play", changed: cur < max }]);
+  details(await dm.apply(hp(f.pc, "damage", 5)), [{ n: 5, scope: "play", changed: true }]);
+  details(await player.apply(hp(f.pc, "heal", 5)), [{ n: 1, scope: "play", changed: true, recorded: false }]);
+  details(await player.apply(hp(f.pc, "heal", 5)), [{ n: 2, scope: "play", changed: false }]);
+  assert.equal(mine().cur, max);
+  // Theirs is no clue to HP they read in words alone: the goblin is Healthy to them before and after.
+  details(await player.apply(hp(f.goblin, "damage", 1)), [{ n: 3, scope: "play", changed: false }]);
+  assert.equal(lines(), 8);
+  details(await player.apply(hp(f.goblin, "damage", 5)), [{ n: 4, scope: "play", changed: true, recorded: false }]);
+});
+
 test("equal player projections yield equal metadata despite hidden trap and private Log effects", async (t) => {
   const f = scopeFixture();
   f.state.tokens[f.goblin]!.visibility = "dm";

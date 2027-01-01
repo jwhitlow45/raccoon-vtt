@@ -634,6 +634,19 @@ describe("an amount a roll filled in lands on a creature once", () => {
     }
   });
 
+  test("a typed amount leaves Apply free while its answer is out, and one that changed nobody says so then", () => {
+    const t = mount([T]);
+    t.entry().type("+4");
+    t.entry().apply();
+    assert.deepEqual([t.waiting(), t.entry().value(), t.entry().said()], [false, "", ""]);
+    t.taken(0);
+    assert.equal(t.entry().said(), "Nothing changed: Thistle was at full HP.");
+    t.entry().type("-4");
+    t.entry().apply();
+    t.taken(1);
+    assert.deepEqual([t.entry().said(), t.toasts], ["", []]);
+  });
+
   test("a healing roll in two entries lands once", () => {
     const t = mount([T, T2], { rolled: [roll(DM, { total: 9, label: "Cure Wounds healing", type: undefined })] });
     for (const i of [0, 1]) t.entry(i).fill();

@@ -5,7 +5,7 @@ import { actor, token } from "#shared/testutil.ts";
 import type { OnAnswer, OpAnswer } from "../../state/types.ts";
 import type { EntryHeard } from "../dice/apply.ts";
 import type { HpTarget } from "./groupHp.ts";
-import { answerEntry, applyEntry, behindBlackout, editEntry, entryWay, fillByChip, fillByUse, fillWaits, hpDraftKey, keptDraft, leaveHpDraft, linkedChip, pickedWay, pickTargets, pickWay, settlePick, startEntry, takeHpDraft, type HpDraft } from "./hpDraft.ts";
+import { answerEntry, applyEntry, behindBlackout, editEntry, entryWay, fillByChip, fillByUse, fillWaits, hpDraftKey, keptDraft, leaveHpDraft, linkedChip, pickedWay, pickTargets, pickWay, settlePick, startEntry, takeHpDraft, type HpDraft, type HpEntryState } from "./hpDraft.ts";
 
 describe("HP drafts through a blackout (LPD-PLAYER-7)", () => {
   test("one draft per place and set of creatures, whatever order they were selected in", () => {
@@ -108,24 +108,27 @@ describe("which way an entry goes", () => {
 
   describe("a press that changed nobody", () => {
     const two = ["t1", "t2"].map((id) => ({ ...targets[0]!, holder: `token:${id}`, target: { tokenId: id }, name: id }));
-    const at = (cur: number, rev: number) => ({ characters: {}, tokens: Object.fromEntries(two.map((t) => [t.name, token(t.name, { rev, actor: { inline: actor({ hp: { cur, max: 20, temp: 0 } }) } })])) });
+    const at = (cur: number) => ({ characters: {}, tokens: Object.fromEntries(two.map((t) => [t.name, token(t.name, { actor: { inline: actor({ hp: { cur, max: 20, temp: 0 } }) } })])) });
     /** 4 healed for these in a room that has them at 20, and the answers as the test gives them. `to` is the HP the room then has. */
     function heal(of: readonly HpTarget[], to = 20) {
       const answers: OnAnswer[] = [];
-      let now = at(20, 1);
+      let now = at(20);
       const env = { room: () => ({ view: now, confirmed: now }), actions: { dispatch: (_op: unknown, opts?: { onAnswer?: OnAnswer }) => answers.push(opts!.onAnswer!), newId: () => "g" }, applies: null } as never;
-      const press = applyEntry(editEntry(pickWay(startEntry(), "heal", of), "4"), { env, targets: of, access: "all", key: "k", at: 5_000, heard: (press, heard) => void (entry = answerEntry(entry, press, heard, 6_000)) });
+      const apply = (now: HpEntryState, at: number) => applyEntry(now, { env, targets: of, access: "all", key: "k", at, heard: (press, heard) => void (entry = answerEntry(entry, press, heard, 6_000)) });
+      const press = apply(editEntry(pickWay(startEntry(), "heal", of), "4"), 5_000);
       let entry = press.state;
       return {
         applied: press.applied,
         entry: () => entry,
         says: () => entry.told?.words ?? null,
         type: (text: string) => void (entry = editEntry(entry, text)),
+        again: () => void (entry = apply(entry, 5_030).state),
+        crit: () => void (entry = { ...entry, crit: true }),
         /** A later press left these words. */
         told: (words: string) => void (entry = { ...entry, told: { words, at: 9_000, key: "k", covers: null }, waits: null }),
         answer(i: number, answer: OpAnswer) {
-          now = at(to, 2);
-          answers[i]!(answer);
+          now = at(to);
+          answers[i]!(answer, undefined, undefined, undefined, undefined, answer === "taken" && to === 20 ? true : undefined);
         },
       };
     }
@@ -167,8 +170,33 @@ describe("which way an entry goes", () => {
       assert.equal(again.says(), "Already applied to t2.");
     });
 
+    test("an answer to an older press says nothing in a newer one, whichever comes first (A-HP-R2-02)", () => {
+      for (const order of [[0, 1], [1, 0]]) {
+        const answers: OnAnswer[] = [];
+        const room = { characters: {}, tokens: { t1: token("t1", { actor: { inline: actor({ hp: { cur: 15, max: 20, temp: 0 } }) } }) } };
+        const env = { room: () => ({ view: room, confirmed: room }), actions: { dispatch: (_op: unknown, opts?: { onAnswer?: OnAnswer }) => answers.push(opts!.onAnswer!), newId: () => "g" }, applies: null } as never;
+        let entry = startEntry();
+        const press = (text: string, at: number) => void (entry = applyEntry(editEntry(entry, text), { env, targets: two.slice(0, 1), access: "all", key: "k", at, heard: (press, heard) => void (entry = answerEntry(entry, press, heard, 9_000)) }).state);
+        press("t0", 1_000);
+        press("+5", 5_000);
+        const said = order.map((i) => {
+          answers[i]!("taken", undefined, undefined, undefined, undefined, i === 0 ? true : undefined);
+          return entry.told?.words;
+        });
+        assert.deepEqual(said, [undefined, undefined]);
+      }
+    });
+
+    test("a held Enter and a tick of Crit meanwhile take nothing from it, and the tick stays", () => {
+      const t = heal(two.slice(0, 1));
+      t.again();
+      t.crit();
+      t.answer(0, "taken");
+      assert.deepEqual([t.entry().error, t.says(), t.entry().crit], [null, "Nothing changed: t1 was at full HP.", true]);
+    });
+
     test("nor where one of them was never sent", () => {
-      const env = { room: () => ({ confirmed: at(20, 1) }), actions: { dispatch: (() => { let n = 0; return (_op: unknown, opts?: { onAnswer?: OnAnswer }) => (++n === 1 ? (opts!.onAnswer!("taken"), n) : null); })(), newId: () => "g" }, applies: null } as never;
+      const env = { room: () => ({ confirmed: at(20) }), actions: { dispatch: (() => { let n = 0; return (_op: unknown, opts?: { onAnswer?: OnAnswer }) => (++n === 1 ? (opts!.onAnswer!("taken"), n) : null); })(), newId: () => "g" }, applies: null } as never;
       const heard: EntryHeard[] = [];
       applyEntry(editEntry(pickWay(startEntry(), "heal", two), "4"), { env, targets: two, access: "all", key: "k", at: 5_000, heard: (_press, answer) => void heard.push(answer) });
       assert.deepEqual(heard, [{ taken: true, ask: null, unchanged: null, refusals: [] }]);

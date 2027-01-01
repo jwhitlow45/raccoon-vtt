@@ -288,15 +288,11 @@ function sendRoll(env: ApplyEnv, ref: RollRef, line: string, targets: readonly H
     quiet: true,
     done: (answers) => {
       const met = holders.filter((holder) => answers.get(holder)!.refusal?.message === ALREADY_APPLIED);
-      done({ ...settle((holder) => answers.get(holder)!.answer), met, refusals: refusalsOf(answers), answers });
+      done({ ...settle((holder) => answers.get(holder)!.answer), met, refusals: [...answers.values()].flatMap(({ refusal }) => refusal ?? []), answers });
     },
   });
   if (queued.length === 0) settle(() => "refused");
   return queued.length > 0;
-}
-
-function refusalsOf(answers: HpAnswers): OpRefusal[] {
-  return [...answers.values()].flatMap(({ refusal }) => refusal ?? []);
 }
 
 /**
@@ -307,20 +303,18 @@ function refusalsOf(answers: HpAnswers): OpRefusal[] {
  */
 export type EntryHeard = { taken: boolean; ask: Ask | null; unchanged: string | null; refusals: OpRefusal[] };
 
-/** Reads the room as a press goes out, and returns what the entry says once it is answered, where the room took all of it and nobody is changed. */
-function nobodyChanged(env: ApplyEnv, targets: readonly HpTarget[], change: HpChange): (answers: HpAnswers) => string | null {
-  const before = env.room().confirmed;
-  return (answers) => {
-    const after = env.room().confirmed;
-    if (!before || !after || ![...answers.values()].every(({ answer }) => answer === "taken")) return null;
-    return unchangedWords(targets.filter((t) => answers.has(t.holder)), change, before as RoomCreatures, after as RoomCreatures);
-  };
+/** What an entry says where its change left everyone it went to as they were, by the room as it stands at the answers. */
+function nobodyChanged(env: ApplyEnv, targets: readonly HpTarget[], change: HpChange, answers: HpAnswers): string | null {
+  const room = env.room().confirmed as RoomCreatures | null;
+  return room && unchangedWords(targets, change, answers, room);
 }
 
 /** An HP entry's amount that no roll is linked to, sent as it stands. The store says why one was refused. False where it queues nothing. */
 export function sendTypedEntry(env: ApplyEnv, targets: readonly HpTarget[], change: HpChange, crit: boolean, done: (heard: EntryHeard) => void): boolean {
-  const unchanged = nobodyChanged(env, targets, change);
-  return sendHpEntry(env.actions, targets, change, crit, { done: (answers) => done({ taken: [...answers.values()].some(({ answer }) => answer === "taken"), ask: null, unchanged: unchanged(answers), refusals: [] }) }).length > 0;
+  const queued = sendHpEntry(env.actions, targets, change, crit, {
+    done: (answers) => done({ taken: [...answers.values()].some(({ answer }) => answer === "taken"), ask: null, unchanged: nobodyChanged(env, targets, change, answers), refusals: [] }),
+  });
+  return queued.length > 0;
 }
 
 /**
@@ -341,12 +335,11 @@ export function sendFilledEntry(env: ApplyEnv, targets: readonly HpTarget[], cha
   const nameOf = (holder: string) => all.find((t) => t.holder === holder)!.name;
   const claimed = standing(env, ref, all.map((t) => t.holder), told ?? undefined);
   if (claimed.free.length === 0) return askAbout(appliedNow(env, ref), claimed, nameOf) ?? "unsent";
-  const unchanged = nobodyChanged(env, targets, change);
   const sent = sendRoll(env, ref, line, all.filter((t) => claimed.free.includes(t.holder)), change, crit, "entry", told ?? TOLD_NOTHING, ({ taken, met, lost, refusals, answers }) => {
     const old = refusals.some((r) => r.message === ROLL_TOO_OLD);
     const ask = askAbout(appliedNow(env, ref), { landed: [...claimed.landed, ...met], going: claimed.going, lost: [...claimed.lost, ...lost] }, nameOf);
     const others = refusals.filter((r) => r.message !== ALREADY_APPLIED && r.message !== ROLL_TOO_OLD);
-    if (taken.length > 0) done({ taken: true, ask: ask && { words: `${ask.words} Sent to the others only.`, told: null }, unchanged: unchanged(answers), refusals: others });
+    if (taken.length > 0) done({ taken: true, ask: ask && { words: `${ask.words} Sent to the others only.`, told: null }, unchanged: nobodyChanged(env, targets, change, answers), refusals: others });
     else done({ taken: false, ask: old ? { words: APPLY_OLD, told: TOLD_OLD } : ask, unchanged: null, refusals: others });
   });
   return sent ? "sent" : "unsent";

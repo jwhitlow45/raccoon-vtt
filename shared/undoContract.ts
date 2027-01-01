@@ -9,7 +9,7 @@ export type HistoryDirection = "undo" | "redo";
 export type OpAcknowledgment = {
   n: number;
   scope: UndoScope;
-  /** A semantic state change the sender may read. Revisions and geometry cache versions alone do not count. */
+  /** A semantic state change the sender may read (changedFor.ts). Revisions, geometry cache versions and an HP change's own Log line alone do not count. */
   changed: boolean;
   /** Whether this accepted command created or merged a fresh history step. Older servers omit it. */
   recorded?: boolean;

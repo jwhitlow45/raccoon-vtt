@@ -2,6 +2,7 @@
 import type {} from "@fastify/cookie";
 import assert from "node:assert/strict";
 import { createStore } from "zustand/vanilla";
+import { changedFor } from "#shared/changedFor.ts";
 import { ALREADY_APPLIED } from "#shared/landings.ts";
 import type { RoomState, Viewer } from "#shared/model.ts";
 import { canApply, landingsMet } from "#shared/permissions.ts";
@@ -47,6 +48,8 @@ export class RollTable {
   readonly pages: RollPage[] = [];
   /** What the server keeps of each outcome it answered, by plan. */
   readonly receipts = new Map<string, ReceiptLookup["parts"][number]>();
+  /** Whether the last op it took changed nothing for its sender, as the room's answer says. */
+  idle = false;
 
   constructor(state: RoomState, rolled: readonly Rolled[] = []) {
     this.t = new UndoTable(state);
@@ -102,6 +105,7 @@ export class RollTable {
     const met = dry.ok ? landingsMet(before, who, op, dry.log) : [];
     if (met.length > 0) return refusalOf(ALREADY_APPLIED, met);
     const said = this.t.play(who, op);
+    this.idle = said === "ok" && dry.ok && !changedFor(who, op, before, this.t.state, dry.touched);
     return said === "ok" ? null : refusalOf(said);
   }
 
@@ -168,21 +172,22 @@ export class RollPage {
   }
 
   /** Answers a press with no word from the room. */
-  answer(i: number, answer: OpAnswer, refusal?: OpRefusal): void {
+  answer(i: number, answer: OpAnswer, refusal?: OpRefusal, idle?: true): void {
     const sent = this.sent[i]!;
     assert.ok(sent.waits, "a press is answered once");
     sent.waits = false;
     this.settled(() => {
       this.hear();
-      sent.answer(answer, refusal);
+      sent.answer(answer, refusal, undefined, undefined, undefined, idle);
     });
   }
 
   /** The room takes a press and answers it, `meanwhile` coming in the same message. Why it refused, or null. */
   take(i: number = this.sent.findIndex((s) => s.waits), meanwhile?: () => void): string | null {
     const refusal = this.table.take(this.who, this.sent[i]!.op as Op);
+    const idle = refusal === null && this.table.idle ? true : undefined;
     meanwhile?.();
-    this.answer(i, refusal ? "refused" : "taken", refusal ?? undefined);
+    this.answer(i, refusal ? "refused" : "taken", refusal ?? undefined, idle);
     for (const page of this.table.pages) if (page !== this) page.hear();
     return refusal?.message ?? null;
   }

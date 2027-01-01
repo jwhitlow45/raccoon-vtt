@@ -886,6 +886,21 @@ describe("where focus is after the button that sends an amount", () => {
 });
 
 describe("HP in the band is the same HP", () => {
+  test("an entry that changed nobody says so once the room answers, and the focus stays where it went meanwhile", async () => {
+    const p = await panel({ token: "t1" });
+    p.field("HP change")!.focus();
+    await type("=21");
+    await press("Tab");
+    await press("Enter");
+    await press("Tab");
+    assertFocus(p.button("Apply")!);
+    const words = () => p.band()!.textContent.match(/Nothing changed: [^.]*\./)?.[0];
+    assert.equal(words(), undefined, "not before the answer");
+    await p.deliver();
+    assert.match(words() ?? "", /had that HP already\.$/);
+    assertFocus(p.button("Apply")!);
+  });
+
   test("what is typed in it goes out once, and the band and the fields under it read the answer", async () => {
     const p = await panel({ token: "t1" });
     await p.edit();

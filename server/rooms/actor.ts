@@ -1,4 +1,5 @@
 import type { FastifyBaseLogger } from "fastify";
+import { acknowledgmentValueHash, changedFor } from "#shared/changedFor.ts";
 import { keys, parseKey, readEntity, type EntityKey } from "#shared/keys.ts";
 import { ALREADY_APPLIED } from "#shared/landings.ts";
 import { pressStands } from "#shared/presses.ts";
@@ -16,7 +17,7 @@ import { placedToken } from "#shared/players.ts";
 import { carriedGroup, holderOf, linkHolds, onHolder } from "#shared/rules/attach.ts";
 import { footprintGround } from "#shared/rules/heights.ts";
 import { landedElevation } from "#shared/rules/movement.ts";
-import { eventReach, gridOfToken, hashValue, inSightOfNonOwners, projectEntity, seatView, seenByNonOwners, stableStringify, visibleAssetIds, type ProjectedState } from "#shared/project.ts";
+import { eventReach, gridOfToken, inSightOfNonOwners, projectEntity, seatView, seenByNonOwners, stableStringify, visibleAssetIds, type ProjectedState } from "#shared/project.ts";
 import { ASK_LOST, clientOpSchema, FORGET_ASK, isGroupFrame, isPoseOp, isPreviewId, isResizeOp, MAX_REFUSED_IDS, mintedIds, recordedIds, serverOnlyOpSchema, type EphEvent, type GroupFrame, type Op, type OpOf, type RefusalCode, type RestoreEntry, type ServerMessage, type ServerOnlyOp } from "#shared/protocol.ts";
 import { addsReservedEntryId } from "#shared/reservedIds.ts";
 import { RESERVED_ID } from "#shared/reducer/tx.ts";
@@ -3601,11 +3602,7 @@ export class RoomActor {
         return result.inverse;
       },
       get changed() {
-        return result.touched.some((key) => {
-          // A player's result cannot disclose hidden trap writes or private log lines.
-          const value = (state: RoomState) => viewer.role === "dm" ? readEntity(state, key) : projectEntity(key, state, viewer, { sceneId: null });
-          return acknowledgmentValueHash(key, value(before)) !== acknowledgmentValueHash(key, value(result.state));
-        });
+        return changedFor(viewer, op, before, result.state, result.touched);
       },
       ...(result.trapped ? { trapped: true as const } : {}),
       ...(result.trapWrote ? { trapWrote: result.trapWrote } : {}),
@@ -5376,14 +5373,6 @@ function soundOf(state: RoomState): Playing | null {
 
 function soundsOfState(state: RoomState): NonNullable<RoomState["sounds"]> {
   return state.sounds ?? {};
-}
-
-/** Revision and geometry cache bumps alone do not make a save effective. Thumbnail changes still count. */
-function acknowledgmentValueHash(key: EntityKey, value: unknown): string {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return hashValue(value);
-  const { rev: _rev, ...fields } = value as Record<string, unknown>;
-  if (parseKey(key)?.kind === "scene") delete fields.wallsVersion;
-  return hashValue(fields);
 }
 
 /**

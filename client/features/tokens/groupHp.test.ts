@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { changedFor } from "#shared/changedFor.ts";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { actor, customMonster, DM, P1, room, token } from "#shared/testutil.ts";
 import type { RoomState, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp, HpChange } from "#shared/protocol.ts";
-import { deadHealLine, deadLines, entryOperation, entryRefusal, groupAccess, groupNotes, hpOps, hpReach, hpTargets, sendHpEntry, unchangedWords, type EntryOperation, type HpAnswers, type HpTarget } from "./groupHp.ts";
+import { deadHealLine, deadLines, entryOperation, entryRefusal, groupAccess, groupNotes, hpOps, hpReach, hpTargets, sendHpEntry, unchangedWords, type EntryOperation, type HpAnswer, type HpAnswers, type HpTarget } from "./groupHp.ts";
 import type { OnAnswer } from "../../state/types.ts";
 import { parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
 
@@ -344,20 +345,26 @@ describe("an entry that changes nobody says so (HEAL-FULL-UNDO)", () => {
     },
   });
   const hp = (id: string, change: HpChange): ClientOp => ({ t: "actor.hp", target: { tokenId: id }, change });
-  /** What the entry says of `text` sent to these, once the room has taken `meanwhile` from somebody else and then its own ops, in the copies that `read` has of the room. */
-  const said = (ids: readonly string[], text: string, opts: { revives?: boolean; meanwhile?: ClientOp[]; read?(room: RoomState): RoomState } = {}) => {
+  /** What the entry of `by` says of `text` sent to these, once the room has taken `meanwhile` from somebody else and then its own ops, in their copy of the room. For a player the room holds these alone, as P1's. */
+  const said = (ids: readonly string[], text: string, opts: { revives?: boolean; meanwhile?: ClientOp[]; after?: ClientOp[]; by?: Viewer } = {}) => {
     const parsed = parseHpInput(text, "damage");
     assert.ok(parsed.ok);
-    const read = opts.read ?? ((at) => at);
-    const before: RoomState = { ...state, meta: { ...state.meta, settings: { ...state.meta.settings, healRevives: opts.revives ?? true } } };
-    const own = ids.filter((id) => id !== "hidden").map((id) => hp(id, parsed.change));
+    const { by = DM } = opts;
+    let now: RoomState = { ...state, meta: { ...state.meta, settings: { ...state.meta.settings, healRevives: opts.revives ?? true } } };
+    if (by.role === "player") now = { ...now, tokens: Object.fromEntries(ids.map((id) => [id, { ...now.tokens[id]!, ownerIds: [P1.memberId] }])) };
     let seq = 0;
-    const after = [...(opts.meanwhile ?? []), ...own].reduce<RoomState>((at, op) => {
-      const done = applyOp(at, op, DM, { seq: ++seq, at: new Date(0).toISOString() });
+    const take = (op: ClientOp): HpAnswer => {
+      const done = applyOp(now, op, DM, { seq: ++seq, at: new Date(0).toISOString() });
       assert.ok(done.ok);
-      return done.state;
-    }, before);
-    return unchangedWords(ids.map((id) => target(id)), parsed.change, read(before), read(after));
+      const idle = changedFor(by, op, now, done.state, done.touched) ? undefined : true;
+      now = done.state;
+      return { answer: "taken", idle };
+    };
+    opts.meanwhile?.forEach(take);
+    // One with no HP in this copy takes no op here, as if the room had left it as it was.
+    const answers = new Map(ids.map((id) => [`token:${id}`, id === "hidden" ? { answer: "taken", idle: true } satisfies HpAnswer : take(hp(id, parsed.change))]));
+    opts.after?.forEach(take);
+    return unchangedWords(ids.map((id) => target(id)), parsed.change, answers, by.role === "dm" ? now : (projectState(now, by, { sceneId: "s1" }) as unknown as RoomState));
   };
 
   test("healing at full HP, a set to the HP it has, and the Temporary HP it has", () => {
@@ -394,9 +401,20 @@ describe("an entry that changes nobody says so (HEAL-FULL-UNDO)", () => {
     assert.equal(said(["full"], "+5", { meanwhile: [hp("temp", { kind: "damage", amount: 8 })] }), "Nothing changed: full was at full HP.", "another creature's change is no matter");
   });
 
+  test("nor where the room no longer shows why, as somebody else changed the creature right after", () => {
+    assert.equal(said(["full"], "+5", { after: [hp("full", { kind: "damage", amount: 8 })] }), null);
+    assert.equal(said(["hurt"], "=12", { after: [hp("hurt", { kind: "heal", amount: 8 })] }), null);
+    assert.equal(said(["temp"], "t5", { after: [hp("temp", { kind: "damage", amount: 1 })] }), null);
+  });
+
   test("a player who reads the HP hears it as the DM does, and one who reads only how it is doing hears nothing", () => {
-    const read = (viewer: Viewer) => (at: RoomState) => projectState({ ...at, tokens: { full: { ...at.tokens.full!, ownerIds: ["p1"] } } }, viewer, { sceneId: "s1" }) as unknown as RoomState;
-    assert.equal(said(["full"], "+5", { read: read(P1) }), "Nothing changed: full was at full HP.");
-    assert.equal(said(["full"], "+5", { read: read({ memberId: "p2", role: "player" }) }), null);
+    assert.equal(said(["full"], "+5", { by: P1 }), "Nothing changed: full was at full HP.");
+    assert.equal(said(["full"], "+5", { by: { memberId: "p2", role: "player" } }), null);
+  });
+
+  test("a player's healing that made up for a DM's damage in the same moment is no such case, though their page showed the same HP before and after (A-HP-R2-01)", () => {
+    assert.equal(said(["hurt"], "+5", { by: P1, meanwhile: [hp("hurt", { kind: "damage", amount: 5 })] }), null, "12, then 7, then 12");
+    assert.equal(said(["full"], "+5", { by: P1, meanwhile: [hp("full", { kind: "damage", amount: 5 })] }), null, "20, then 15, then 20");
+    assert.equal(said(["full"], "+5", { by: P1, meanwhile: [hp("full", { kind: "temp", amount: 5 })] }), "Nothing changed: full was at full HP.", "a change beside it that left the healing nothing to do");
   });
 });
