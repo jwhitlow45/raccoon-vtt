@@ -155,14 +155,14 @@ const BAR_FRAME = '[role="dialog"][data-bar-mode]';
 const DUPLICATE_FOCUS_IN_BAR: DuplicateFocus = { scope: "body", to: [BAR_FRAME] };
 
 /**
- * The card of a tapped token, in the order a turn uses it
- * (docs/design/controls-layout.md): the header, whose menu holds Details and
- * View as, the stat summary's vitals (AC, HP, speed, Passive Perception),
- * the HP entry right after them, death saves, a line with Stat block and
- * Roll, a row with Conditions, Uses and Hide, what the creature has on it,
- * the answers to the move just made while they show, a linked block's saves
- * and defenses, what it rides or carries, and then behind More what a night
- * needs a few times, with Delete on its last line.
+ * The card of a tapped token, in the order a turn uses it: the header,
+ * whose menu holds Details and View as, the stat summary's vitals (AC, HP,
+ * speed, Passive Perception), the HP entry right after them, death saves, a
+ * line with Stat block and Roll, a row with Conditions, Uses and Hide, what
+ * the creature has on it, the answers to the move just made while they
+ * show, a linked block's saves and defenses, what it rides or carries, and
+ * then behind More what a night needs a few times, with Delete on its last
+ * line.
  *
  * The vitals and the HP rows never move while the card stands: whatever
  * opens does so under them, and they stay at the top while the rest scrolls

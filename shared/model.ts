@@ -654,7 +654,7 @@ export type Scene = {
   thumb?: AssetId;
   /**
    * DM only. The images the map can switch between, the active one included,
-   * at most MAX_PHASES. `map` is always the active phase's image, so
+   * at most LIMITS.phasesPerScene. `map` is always the active phase's image, so
    * everything that draws or projects the map reads `map` alone.
    */
   phases?: MapPhase[];

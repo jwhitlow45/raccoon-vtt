@@ -12,10 +12,11 @@ import { applyOp } from "#shared/reducer.ts";
  * The room actor (design section 7.2) is the single writer of a loaded room.
  * If a route wrote the snapshot row behind its back, the actor's next
  * snapshot would silently undo it, and a kicked member's socket would stay
- * open. So the access routes never touch room state directly: when the actor
- * exists it implements this interface and applies each change through its
- * queue. Until then, DirectGateway below reads and writes the snapshot row,
- * which is correct while nothing else holds the room in memory.
+ * open. So the access routes never touch room state directly: ActorGateway
+ * (server/rooms/actorGateway.ts) hands each change to the room's actor, which
+ * applies it through its queue. DirectGateway below is the tests' own. It
+ * reads and writes the snapshot row, which is correct while nothing else
+ * holds the room in memory.
  */
 export type RosterEntry = { id: MemberId; name: string; color: string };
 

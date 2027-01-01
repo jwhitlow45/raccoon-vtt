@@ -7,8 +7,8 @@ import { dragKey, gestureKey, MOST_PREVIEWS_SENT } from "./ephemeral.ts";
  * gesture's rosters as immutable versions, and its frames in a compact form
  * while they wait for their tick (RoomActor.ephemeral). Everything is
  * charged by its parsed shape (ephCaps.charges), never by the bytes it was
- * sent in, and the store stores meaning, not text: ids in an array, numbers
- * in Float64Arrays.
+ * sent in, and the store stores meaning, not text: a roster's ids in one
+ * array and its starts in another.
  */
 
 /** How long a gesture with no frame keeps its rosters, as a preview with no frame keeps its last one (ephemeral.ts PREVIEW_STALE_MS). */

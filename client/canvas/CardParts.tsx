@@ -14,7 +14,7 @@ import { useScoped } from "../state/scope.ts";
 
 /*
  * What a card over the map draws around its rows: the menu in its header,
- * and the part that folds (docs/design/controls-layout.md).
+ * and the part that folds.
  */
 
 /** The gap between two groups of a card, which its sides have too. In a group it is 4 px. */

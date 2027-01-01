@@ -77,7 +77,7 @@ function replay(start: RoomState, from: number, opVersion: number | undefined, c
   return { state, states, hashes, logs, refusals };
 }
 
-/** A log line as a member reads it from the archive, projected as the actor projects stored rows (actor.ts projectLog). */
+/** A log line as a member reads it from the archive, projected with the log holding it alone, as the server projects stored rows (shared/project.ts projectArchivedLog). */
 function archived(state: RoomState, entry: LogEntry, who: Viewer): LogEntry | null {
   return projectEntity(keys.log(entry.id), { ...state, log: [entry] }, who, { sceneId: "s1" }) as LogEntry | null;
 }

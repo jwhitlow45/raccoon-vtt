@@ -435,7 +435,7 @@ export class SlowLimits {
   async #window(key: string, seconds: number, q: Queryable = this.#pool): Promise<WindowState> {
     // Ages are computed by Postgres against its own clock, the same clock
     // that stamped the rows, so app and database clock skew cannot matter
-    // (a turn away's too, see recordTurnAway).
+    // (a turn away's too, see recordTurnAways).
     const { rows } = await q.query<{ n: number; oldest_expires_in: number | null; since_newest: number | null }>(
       `select count(*)::int as n,
          extract(epoch from min(at) + make_interval(secs => $2) - now())::float8 as oldest_expires_in,

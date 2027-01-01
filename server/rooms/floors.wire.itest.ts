@@ -1439,7 +1439,7 @@ describe("floors phase 3 over the wire: the privacy twins (phase 3, 6)", () => {
     const shade = await create(r, cellar, { kind: "pc", name: "Shade", ownerIds: [r.anaId], visibility: "dm", x: 2, y: 2 });
     const wren = await create(r, r.ground, { kind: "pc", name: "Wren", ownerIds: [r.breeId], x: 8, y: 8 });
     const { link: down, far: up } = await stairs(r, cellar, r.ground, { x: 2, y: 2, w: 1, h: 1 });
-    // Shade is Ana's own, so only Bree's and the display's frames are scanned for it (`unseenShade`).
+    // Shade is Ana's own, so only Bree's and the display's frames are scanned for it, as each test ends.
     const x = await seated(r, r.ground, [[r.ground, "ground"], [cellar, "cellar"], [wren, "wren"], [down, "down"], [up, "up"], [shade, "shade"]], [...PROVENANCE]);
     return { ...x, cellar, shade, down, up };
   }

@@ -142,7 +142,7 @@ export function dragSpotBase<T extends ViewToken>(
     spots: Readonly<Record<string, DragSpot | undefined>>;
     /** Whether a token keeps its seat with its corner at a spot (movement/drop.ts seenSeat). */
     keepsSeat: (token: T, spot: DragSpot) => boolean;
-    /** The elevation in feet the drop would land a token at, at a spot (movement/drop.ts previewLanding). */
+    /** The elevation in feet the drop would land a token at, at a spot (seenChunks.ts previewLanding). */
     landing: (token: T, spot: DragSpot) => number;
   },
   token: T,

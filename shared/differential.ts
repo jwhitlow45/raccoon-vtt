@@ -167,7 +167,7 @@ export function dragged(state: RoomState, drag: Drag): { route: unknown; op: Op;
   return { route, op, inputs };
 }
 
-/** The drag frame a player receives (server/rooms/ephemeral.ts forPlayer): corners only where the scene has no fog or vision, and no cost. */
+/** The drag frame a player receives (server/rooms/ephemeral.ts playerForm): corners only where the scene has no fog or vision, and no cost. */
 function frameFor(state: RoomState, op: Op): unknown {
   if (op.t !== "token.move") return null;
   const token = state.tokens[op.tokenId];

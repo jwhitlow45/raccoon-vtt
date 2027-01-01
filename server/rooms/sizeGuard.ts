@@ -75,7 +75,7 @@ import { keyBytes, MEMORY_CAP, wallLargestBytes } from "./memorySize.ts";
  * Traps (docs/design/design-v1-traps.md 6.7) are counted so that a springing
  * never moves a measure: a trap's own fields exactly and, in place of what
  * the reducer writes on it and around it, fixed reserves from the complete
- * serialized writes (trapReserve, Appendix B), and the room's occurrences
+ * serialized writes (TRAP_RESERVE, Appendix B), and the room's occurrences
  * and both trap logs at their bounds once it has a trap. So the measure is
  * the same whether or not, and however often, a trap went off, and the
  * actor measures a springing op without its trap step's writes, which the

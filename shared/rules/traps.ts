@@ -1469,7 +1469,7 @@ export function trapLandings(op: Op, before: TrapRoom, actor: Viewer, env: { opV
   const parts = trapMoveParts(op, before, actor, env);
   if (!parts) return out;
   const pose = (t: Token) => out.set(t.id, { x: t.x, y: t.y, elevation: t.elevation });
-  // Where a stop leaves each walk of its group, before a dragged one settles onto a spot it can end on (`settledStop`).
+  // Where a stop leaves each walk of its group, before a dragged one settles onto a spot it can end on (`landedAt`).
   const stopPoseOf = (walk: Walk, stop: Stop): Token => stop.at?.get(walk) ?? stoppedAt(walk, stopIndex(walk, stop), readOf(stop));
   // A drag a stop leaves where it cannot end, and what it takes along, land where the cut op's walks take them (moveLeg.ts dragEnd).
   let cutPlan: Map<string, MovedToken> | null = null;

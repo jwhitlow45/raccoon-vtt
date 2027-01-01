@@ -8,10 +8,9 @@ import { TooBusyError } from "./errors.ts";
 import type { RoomManager } from "./manager.ts";
 
 /**
- * The RoomGateway the HTTP routes use once the room engine exists: every
- * roster change becomes a server op through the room's actor queue, so the
- * actor stays the single writer of a loaded room, and socket closes reach
- * real sockets.
+ * The RoomGateway the HTTP routes use: every roster change becomes a server
+ * op through the room's actor queue, so the actor stays the single writer
+ * of a loaded room, and socket closes reach real sockets.
  */
 export class ActorGateway implements RoomGateway {
   #manager: RoomManager;

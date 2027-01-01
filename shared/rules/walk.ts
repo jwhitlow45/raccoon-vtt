@@ -1969,8 +1969,8 @@ export function openLeg(world: WalkWorld, to: Point): boolean {
 /**
  * The whole answer for one spot, searched to the end with no time slices:
  * null when the plain straight leg is the route, else the route, or
- * `"none"` when no route reaches it within the cap. Tests, the walking
- * ruler and redo use it. A drag runs `WalkSearch` itself, a slice a frame.
+ * `"none"` when no route reaches it within the cap. Only tests use it: a
+ * drag runs `WalkSearch` itself, a slice a frame.
  */
 export function findRoute(input: WalkInput, to: Point, search?: WalkSearch): WalkRoute | null | "none" {
   const world = search?.world ?? new WalkWorld(input);

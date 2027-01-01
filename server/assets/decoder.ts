@@ -143,7 +143,7 @@ export const DECODER = {
   exitMs: 2_000,
   /**
    * What a job's memory leaves the rest of the container, beside what the
-   * kernel could not reclaim in it as the job starts (readMemory). The
+   * kernel could not reclaim in it as the job starts (memoryReader). The
    * child's limit counts its private writable memory from what it holds
    * once libvips is loaded (decoder.child.ts), so this covers what is
    * charged beside the job's own growth: the child's resident memory then

@@ -81,8 +81,7 @@ export type BarButtonInput = {
 };
 
 /**
- * What the card holds under its hit points, in the order it stands
- * (docs/design/controls-layout.md):
+ * What the card holds under its hit points, in the order it stands:
  *
  * - `passing`: the answers to the move just made or a door just reached.
  *   They come and go with it.
