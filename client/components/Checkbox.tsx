@@ -32,8 +32,6 @@ export function Checkbox(props: {
   disabled?: boolean;
   "aria-disabled"?: boolean;
   onChange(checked: boolean): void;
-  name?: string;
-  value?: string;
   /** The room search's anchor id (features/search/entry.ts), set as `data-search` on the whole row, whose box the search focuses. */
   search?: string;
 }) {
@@ -67,8 +65,6 @@ export function Checkbox(props: {
       ref={setRef}
       id={id}
       type="checkbox"
-      name={props.name}
-      value={props.value}
       checked={props.checked}
       disabled={disabled}
       aria-disabled={kept ? true : undefined}

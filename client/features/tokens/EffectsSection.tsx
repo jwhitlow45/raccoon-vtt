@@ -101,7 +101,6 @@ export function EffectsSection(props: {
   self: SelfRef;
   selfLabel: string;
   canEdit: boolean;
-  title?: string;
   /** The room search's anchor id (features/search/entry.ts) on its heading, in both of its looks: the token panel's or a character page's. */
   search?: string;
 }) {
@@ -161,7 +160,7 @@ export function EffectsSection(props: {
     return (
       // No box of its own: a hold for the focus hand-off above and the presses it follows, around the section in both of its looks.
       <div ref={box} {...held} style={{ display: "contents" }}>
-        <Section title={props.title ?? "Conditions"} search={props.search}>
+        <Section title="Conditions" search={props.search}>
           <EffectDetail
             key={detail.mode === "add" ? `add:${detail.key}` : `edit:${detail.effectId}`}
             effectKey={detail.mode === "add" ? detail.key : editing!.key}
@@ -187,7 +186,7 @@ export function EffectsSection(props: {
 
   return (
     <div ref={box} {...held} style={{ display: "contents" }}>
-      <Section title={props.title ?? "Conditions"} search={props.search}>
+      <Section title="Conditions" search={props.search}>
         {props.effects.length === 0 && !props.canEdit ? <Note>None.</Note> : null}
         {props.effects.length > 0 || props.canEdit ? (
           // The role, since Safari drops a list with no markers from what VoiceOver reads.

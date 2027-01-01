@@ -1,4 +1,4 @@
-import { Children, createContext, useContext, useId, type CSSProperties, type ReactNode, type Ref } from "react";
+import { Children, createContext, useContext, type CSSProperties, type ReactNode } from "react";
 import { pointerWords } from "../lib/pointerWords.ts";
 import { theme } from "../lib/theme.ts";
 import { useFoldMark } from "./foldMark.ts";
@@ -21,8 +21,6 @@ import { useOpenedInView } from "./openedInView.ts";
 
 /**
  * A section's label, in the look every section's title has (`titleLook`).
- * The danger tone is for a section about something that cannot be undone
- * (the DM link, deleting the room), in `dangerText`, 5.9:1 on a surface.
  * `action` sits at the right, such as "Reorder" beside "All scenes".
  *
  * `data-section-label` marks the label for the spacing check
@@ -33,7 +31,6 @@ import { useOpenedInView } from "./openedInView.ts";
 export function SectionLabel(props: {
   children: ReactNode;
   id?: string;
-  tone?: "danger";
   action?: ReactNode;
   level?: 2 | 3 | 4;
   /** -1 for a label that takes focus when what had it went away, as a re-sync's sections do (docs/design/design-v1-resync.md 3.6). */
@@ -52,7 +49,7 @@ export function SectionLabel(props: {
       aria-describedby={props.describedBy}
       data-search={props.search}
       data-section-label={props.action ? undefined : ""}
-      style={{ flex: "1 1 auto", minWidth: 0, margin: 0, ...titleLook(props.tone) }}
+      style={{ flex: "1 1 auto", minWidth: 0, margin: 0, ...titleLook() }}
     >
       {props.children}
     </Heading>
@@ -68,13 +65,13 @@ export function SectionLabel(props: {
 }
 
 /** The one look of a section's title: 16 px, weight 600, as a Part draws it (kinds/Parts.tsx), so a page of the older parts and one of the kinds head their sections alike. */
-export function titleLook(tone?: "danger"): CSSProperties {
+export function titleLook(): CSSProperties {
   return {
     fontSize: theme.font.input,
     fontWeight: theme.weight.strong,
     lineHeight: theme.leading.tight,
     overflowWrap: "break-word",
-    color: tone === "danger" ? theme.color.dangerText : theme.color.text,
+    color: theme.color.text,
   };
 }
 
@@ -84,12 +81,12 @@ export function titleLook(tone?: "danger"): CSSProperties {
  * (components/Popover.tsx, components/Menu.tsx), where a heading would
  * break the menu's roles, and the words beside a row of choices.
  */
-export function sectionLabelLook(tone?: "danger"): CSSProperties {
+export function sectionLabelLook(): CSSProperties {
   return {
     fontSize: theme.font.small,
     fontWeight: theme.weight.bold,
     lineHeight: theme.leading.tight,
-    color: tone === "danger" ? theme.color.dangerText : theme.color.textMuted,
+    color: theme.color.textMuted,
   };
 }
 
@@ -99,30 +96,19 @@ export function sectionLabelLook(tone?: "danger"): CSSProperties {
  * panel passes `divider={false}`, since nothing sits above it.
  *
  * A screen reader moves between sections by their labels, which are
- * headings. A section is a named region (a landmark) only with `region`:
- * a sheet that is itself a region, holding five more for the DM tab's
- * sections, made a landmark list too long to use.
+ * headings. No section is a named region (a landmark): a sheet that is
+ * itself a region, holding five more for the DM tab's sections, made a
+ * landmark list too long to use.
  */
 export function Section(props: {
   label?: ReactNode;
-  tone?: "danger";
   action?: ReactNode;
   divider?: boolean;
-  /** Makes the section a region named by its label. Rare: for a part a reader would jump to from the landmark list. */
-  region?: boolean;
   /**
    * Makes the label a disclosure (docs/design/design-v1-token-panel.md 3.5):
-   * folded, the section's content is not drawn. `summary` sits after the
-   * disclosure, outside it, on the label's row, such as the owners' names.
-   * `foldRef` is the disclosure button, for a caller that moves focus there.
-   * With `keep`, folded content stays mounted and hidden instead, in one
-   * column of its own, so work under way in it lasts through a fold: an
-   * upload a fold would otherwise abort, or counts typed and not applied
-   * (the scene settings' groups, docs/design/design-v1-map-discovery.md 8.4).
-   * `describedBy` names the summary's id where the summary describes the
-   * fold, such as Up next's next track (docs/design/design-v1-sound-layout.md 9).
+   * folded, the section's content is not drawn.
    */
-  fold?: { open: boolean; onToggle(): void; summary?: ReactNode; foldRef?: Ref<HTMLButtonElement>; keep?: boolean; describedBy?: string };
+  fold?: { open: boolean; onToggle(): void };
   /**
    * The room search's anchor id for the section (features/search/entry.ts),
    * on its label's heading: the search lands on a section's header, so a
@@ -134,7 +120,6 @@ export function Section(props: {
   children: ReactNode;
   style?: CSSProperties;
 }) {
-  const id = useId();
   // Inside a fold the sections part by space alone: the fold's own line already heads them (docs/design/design-v1-dice-ui.md 3.2). The fold's body
   // spaces them by space(4), so none adds its own bottom padding, and their labels are a level under the fold's heading.
   const inGroup = useContext(InGroup);
@@ -149,7 +134,6 @@ export function Section(props: {
     return (
       <section
         ref={opened.whole}
-        aria-labelledby={props.region ? id : undefined}
         style={{
           display: "grid",
           gridTemplateColumns: "minmax(0, 1fr)",
@@ -160,20 +144,13 @@ export function Section(props: {
           ...props.style,
         }}
       >
-        <FoldLabel id={id} label={props.label} tone={props.tone} fold={{ ...fold, onToggle: toggle }} level={inGroup ? 4 : 3} search={props.search} />
-        {fold.keep ? (
-          <div hidden={!fold.open} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-            {props.children}
-          </div>
-        ) : fold.open ? (
-          props.children
-        ) : null}
+        <FoldLabel label={props.label} fold={{ ...fold, onToggle: toggle }} level={inGroup ? 4 : 3} search={props.search} />
+        {fold.open ? props.children : null}
       </section>
     );
   }
   return (
     <section
-      aria-labelledby={props.region && props.label ? id : undefined}
       style={{
         display: "grid",
         // One column no wider than the panel: an auto column grows to its widest unbreakable child, such as a stat block's ability table, and the whole panel then scrolls sideways.
@@ -186,7 +163,7 @@ export function Section(props: {
       }}
     >
       {props.label ? (
-        <SectionLabel id={id} tone={props.tone} action={props.action} level={inGroup ? 4 : 3} search={props.search} describedBy={props.describedBy}>
+        <SectionLabel action={props.action} level={inGroup ? 4 : 3} search={props.search} describedBy={props.describedBy}>
           {props.label}
         </SectionLabel>
       ) : null}
@@ -199,21 +176,18 @@ export function Section(props: {
  * A foldable section's label: a heading holding one full-width 44 px
  * button with a chevron and the label, `aria-expanded`, named by the label
  * alone so its name never changes with its state. The look
- * is the section label's (`titleLook`), its chevron muted. Whatever a
- * caller adds after it, a summary, stays outside the button.
+ * is the section label's (`titleLook`), its chevron muted.
  */
-function FoldLabel(props: { id: string; label: ReactNode; tone?: "danger"; fold: NonNullable<Parameters<typeof Section>[0]["fold"]>; level: 3 | 4; search?: string }) {
+function FoldLabel(props: { label: ReactNode; fold: NonNullable<Parameters<typeof Section>[0]["fold"]>; level: 3 | 4; search?: string }) {
   const { fold } = props;
   const Heading = props.level === 4 ? "h4" : "h3";
   const held = useHeld();
   return (
     <div data-section-label="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2) }}>
-      <Heading id={props.id} data-search={props.search} style={{ flex: "1 1 auto", minWidth: 0, margin: 0, display: "flex" }}>
+      <Heading data-search={props.search} style={{ flex: "1 1 auto", minWidth: 0, margin: 0, display: "flex" }}>
         <button
-          ref={fold.foldRef}
           type="button"
           aria-expanded={fold.open}
-          aria-describedby={fold.describedBy}
           disabled={held || undefined}
           onClick={(e) => {
             // Focus first, so a field being typed in blurs and commits before the fold hides or unmounts it, even when the press moved no focus (an assistive technology's click, or Safari, whose buttons take no focus on a click).
@@ -229,18 +203,17 @@ function FoldLabel(props: { id: string; label: ReactNode; tone?: "danger"; fold:
             padding: 0,
             background: "transparent",
             border: "none",
-            ...titleLook(props.tone),
+            ...titleLook(),
             ...(held ? { color: theme.color.textDisabled } : null),
             fontFamily: theme.font.body,
             textAlign: "left",
             cursor: held ? "default" : "pointer",
           }}
         >
-          <Icon name={fold.open ? SIGNS.opened : SIGNS.opens} size="sm" style={held || props.tone === "danger" ? undefined : { color: theme.color.textMuted }} />
+          <Icon name={fold.open ? SIGNS.opened : SIGNS.opens} size="sm" style={held ? undefined : { color: theme.color.textMuted }} />
           {props.label}
         </button>
       </Heading>
-      {fold.summary}
     </div>
   );
 }

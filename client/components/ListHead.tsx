@@ -11,11 +11,10 @@ import { titleLook } from "./Panel.tsx";
  * `search` is the room search's anchor id (features/search/entry.ts), and
  * lets the heading take focus from script, where the search lands.
  */
-export function ListHead(props: { children: ReactNode; detail?: ReactNode; action?: ReactNode; id?: string; search?: string }) {
+export function ListHead(props: { children: ReactNode; detail?: ReactNode; action?: ReactNode; search?: string }) {
   return (
     <div data-list-head="" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(2), rowGap: theme.space(1), minHeight: theme.touch, minWidth: 0 }}>
       <h3
-        id={props.id}
         data-search={props.search}
         tabIndex={props.search ? -1 : undefined}
         style={{ margin: 0, flex: "1 1 auto", minWidth: 0, ...titleLook(), overflowWrap: "anywhere" }}

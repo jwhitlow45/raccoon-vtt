@@ -1317,13 +1317,12 @@ export function PopoverSwatches(props: { label: string; value: string | null; op
  * its slot says so: it fits at its least and is cut with an ellipsis.
  * In ⋯ it is a muted row.
  */
-export function StripText(props: { children: ReactNode; title?: string; tabular?: boolean; all?: readonly ReactNode[] }) {
+export function StripText(props: { children: ReactNode; tabular?: boolean; all?: readonly ReactNode[] }) {
   const place = useSlotPlace();
   const content = props.all ? <StableWords current={props.children} all={props.all} /> : props.children;
   if (inPopover(place)) return <div style={{ fontSize: theme.font.body14, color: theme.color.textMuted, padding: `${theme.space(1)}px 0` }}>{content}</div>;
   return (
     <span
-      title={props.title}
       style={{
         display: "block",
         minWidth: 0,

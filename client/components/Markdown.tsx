@@ -1,4 +1,4 @@
-import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { theme } from "../lib/theme.ts";
 import { Loading } from "./Loading.tsx";
 import { keyChord, parseMarkdown, type Block, type GuideAlert, type Inline } from "./markdown.ts";
@@ -20,48 +20,33 @@ export type MarkdownImage = { url: string; width: number; height: number; phone?
  * `journal` turns on the journal's additions (markdown.ts): line breaks,
  * numbered lists, quotes, a `# ` heading and https links, which open in a
  * new tab with no opener and no referrer.
- *
- * `guide` turns on the DM guide's (markdown.ts) too, and its look, a
- * printed guide's rather than a note's (docs/design/design-v1-guide-look.md):
- * body text kept to a reading measure, numbered lists drawn as steps, keys
- * as keycaps, screenshots framed as figures with their captions, alerts as
- * callouts, and a paragraph of bold alone as a label. `image` maps an
- * image's relative path to a file the build bundled, and an image it does
- * not know is left out. A link to a heading stays on the page, and one to
- * another doc opens that doc in the same tab.
  */
-export function Markdown(props: { text: string; style?: CSSProperties; journal?: boolean; guide?: boolean; image?(src: string): MarkdownImage | null; texts?: MarkdownTexts }) {
+export function Markdown(props: { text: string; style?: CSSProperties; journal?: boolean }) {
   const journal = props.journal === true;
-  const guide = props.guide === true;
-  const blocks = useMemo(() => parseMarkdown(props.text, { journal, guide }), [props.text, journal, guide]);
+  const blocks = useMemo(() => parseMarkdown(props.text, { journal }), [props.text, journal]);
   return (
     <div style={{ fontSize: theme.font.body14, lineHeight: 1.45, overflowWrap: "anywhere", ...props.style }}>
-      <TextsContext.Provider value={props.texts ?? null}>
-        <MarkdownBlocks blocks={blocks} guide={guide} {...(props.image ? { image: props.image } : {})} />
-      </TextsContext.Provider>
+      <MarkdownBlocks blocks={blocks} />
     </div>
   );
 }
 
 /**
- * Draws a run of plain text in place of its words alone, for a page that
- * decorates a block's words (no caller marks proficiency since FL-13). `lead` is the bold words before the run in
- * its paragraph, such as "Skills", or null. Without it every run is its
- * words, so the markup is the same as ever.
- */
-export type MarkdownTexts = (text: string, lead: string | null) => ReactNode;
-
-const TextsContext = createContext<MarkdownTexts | null>(null);
-
-function boldWords(node: Inline | undefined): string | null {
-  return node?.kind === "bold" ? node.children.map((child) => (child.kind === "text" ? child.text : "")).join("") : null;
-}
-
-/**
  * Blocks already parsed, for a page that lays out the parts of a document
- * itself, as the DM guide's page does. `subheading` is the element a
- * guide's `###` takes: one level under the heading the page drew for the
- * blocks' section, so a screen reader's outline nests them under it.
+ * itself, as the DM guide's page does.
+ *
+ * `guide` draws the DM guide's look, a printed guide's rather than a note's
+ * (docs/design/design-v1-guide-look.md), for blocks parsed with the guide's
+ * additions (markdown.ts): body text kept to a reading measure, numbered
+ * lists drawn as steps, keys as keycaps, screenshots framed as figures with
+ * their captions, alerts as callouts, and a paragraph of bold alone as a
+ * label. `image` maps an image's relative path to a file the build bundled,
+ * and an image it does not know is left out. A link to a heading stays on
+ * the page, and one to another doc opens that doc in the same tab.
+ *
+ * `subheading` is the element a guide's `###` takes: one level under the
+ * heading the page drew for the blocks' section, so a screen reader's
+ * outline nests them under it.
  */
 export function MarkdownBlocks(props: { blocks: Block[]; guide?: boolean; image?(src: string): MarkdownImage | null; subheading?: SubheadingTag }) {
   const image = props.image ?? noImage;
@@ -518,9 +503,8 @@ function cellStyle(head: boolean): CSSProperties {
 }
 
 export function Inlines(props: { content: Inline[] }): ReactNode {
-  const texts = useContext(TextsContext);
   return props.content.map((node, i) => {
-    if (node.kind === "text") return texts ? <Fragment key={i}>{texts(node.text, boldWords(props.content[i - 1]))}</Fragment> : node.text;
+    if (node.kind === "text") return node.text;
     if (node.kind === "break") return <br key={i} />;
     if (node.kind === "code") {
       const keys = keyChord(node.text);

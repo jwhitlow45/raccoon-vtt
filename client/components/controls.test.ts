@@ -392,15 +392,11 @@ describe("SettingRow", () => {
 });
 
 describe("panel sections", () => {
-  test("a labelled section is no landmark unless asked, and its label is a heading either way", async () => {
+  test("a labelled section is no landmark, and its label is a heading", async () => {
     const { Section } = await import("./Panel.tsx");
     const plain = html(createElement(Section, { label: "Undo", children: "x" }));
     assert.doesNotMatch(plain, /aria-labelledby/);
     assert.match(plain, /<h3[^>]*>Undo<\/h3>/);
-    const region = html(createElement(Section, { label: "Delete this room", region: true, children: "x" }));
-    const id = /<section aria-labelledby="([^"]+)"/.exec(region)?.[1];
-    assert.ok(id);
-    assert.match(region, new RegExp(`<h3 id="${id}"[^>]*>Delete this room</h3>`));
   });
 });
 

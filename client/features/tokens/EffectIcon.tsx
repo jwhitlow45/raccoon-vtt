@@ -121,7 +121,7 @@ export function ChipFace(props: { effect: Pick<Effect, "key" | "label" | "glyph"
  * 4). Null where the effect has no art (`effectHasArt`): a custom status,
  * whose glyph is its own words, or a key the app does not know.
  */
-export function EffectArt(props: { effectKey: Effect["key"]; size: number; color?: string }) {
+export function EffectArt(props: { effectKey: Effect["key"]; size: number }) {
   const url = artUrl(props.effectKey);
   if (url === null) return null;
   return (
@@ -132,7 +132,7 @@ export function EffectArt(props: { effectKey: Effect["key"]; size: number; color
         display: "inline-block",
         width: props.size,
         height: props.size,
-        background: props.color ?? "currentColor",
+        background: "currentColor",
         WebkitMaskImage: `url(${url})`,
         maskImage: `url(${url})`,
         WebkitMaskRepeat: "no-repeat",

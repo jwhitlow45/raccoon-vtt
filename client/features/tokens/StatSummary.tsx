@@ -120,8 +120,7 @@ function Unit(props: { unit: VitalUnit }) {
  * panel's quick numbers (QuickNumbers.tsx), the footprints with "30 ft"
  * and "PP 9", so a creature's numbers read alike in both places. HP keeps
  * its words, since it leads the HP entry under it, whose name `id` gives it
- * where no line "Hit Points" does. `afterTag` follows the
- * life tag, where the DM's Revive goes, and `end` the last item, where a
+ * where no line "Hit Points" does. `end` follows the last item, where a
  * narrow token window's elevation badge goes.
  *
  * So no unit stands alone on a line, AC and HP make one part of the line
@@ -134,7 +133,7 @@ function Unit(props: { unit: VitalUnit }) {
  * where it alone is wider than the box. The second part takes every item
  * that is not AC or HP, so an item of a new kind still shows.
  */
-export function VitalsLine(props: { items: readonly VitalItem[]; id?: string; afterTag?: ReactNode; end?: ReactNode; style?: CSSProperties }) {
+export function VitalsLine(props: { items: readonly VitalItem[]; id?: string; end?: ReactNode; style?: CSSProperties }) {
   if (props.items.length === 0 && props.end == null) return null;
   const indexed = props.items.map((item, i) => ({ item, i }));
   const numbers = indexed.filter(({ item }) => item.key === "ac" || item.key === "hp");
@@ -163,7 +162,7 @@ export function VitalsLine(props: { items: readonly VitalItem[]; id?: string; af
           <Unit unit={unit} />
         </span>
       );
-      return unit.kind === "tag" && props.afterTag ? [shown, <span key={`${item.key}:after`} style={{ display: "inline-flex", ...OVER_REACH }}>{props.afterTag}</span>] : [shown];
+      return [shown];
     });
   };
   const quick: ReactNode[] = [];

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement } from "react";
 import { useStore } from "zustand";
-import type { SoundId, SoundUse } from "#shared/sound.ts";
+import type { SoundUse } from "#shared/sound.ts";
 import { ActFile, Leave, Line } from "../../../components/kinds/index.ts";
 import { Spinner, useDelayed } from "../../../components/Loading.tsx";
 import { api } from "../../../lib/api.ts";
@@ -24,8 +24,6 @@ import { ADD_LABEL, addedWords, cancelLabel, dismissLabel, filesLabel, PICK_CAPP
 export type AddSoundsProps = {
   /** The section's use: every file added becomes a sound of this use, and its length caps apply. */
   use: SoundUse;
-  /** After a file's `sound.create` was sent, with the new sound's id. */
-  onAdded?: (soundId: SoundId) => void;
   /** After an upload settles, added, refused or cancelled, so the storage line checks again (4.1 item 6). */
   onStorageChanged?: () => void;
 };
@@ -51,7 +49,6 @@ function liveDeps(roomId: string, actions: RoomActions, store: RoomViewStore, pr
       const timer = setTimeout(run, ms);
       return () => clearTimeout(timer);
     },
-    onAdded: props.onAdded,
     onStorageChanged: props.onStorageChanged,
   };
 }

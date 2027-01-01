@@ -1,4 +1,3 @@
-import type { CSSProperties } from "react";
 import type { AssetCredit } from "#shared/protocol.ts";
 import { GoLink } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
@@ -14,11 +13,10 @@ export function CreditLine(props: {
   credit: AssetCredit;
   stored: { width: number; height: number };
   crop?: { crop: { cx: number; cy: number; zoom: number }; aspect: number };
-  style?: CSSProperties;
 }) {
   const parts = creditParts(props.credit, props.stored, props.crop);
   return (
-    <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.small, overflowWrap: "anywhere", wordBreak: "break-word", ...props.style }}>
+    <p style={{ margin: 0, color: theme.color.textMuted, fontSize: theme.font.small, overflowWrap: "anywhere", wordBreak: "break-word" }}>
       <GoLink out href={parts.workUrl}>
         {parts.work}
       </GoLink>

@@ -93,11 +93,11 @@ export function StillPick(props: { pending: PendingStill; busy: boolean; onStill
  * copy of its own (D-261102-456). The Library's tile and the viewer's page
  * under Still both draw it.
  */
-export function FilmStrip(props: { style?: CSSProperties }) {
+export function FilmStrip() {
   const holes = `repeating-linear-gradient(90deg, ${theme.color.border} 0 6px, transparent 6px 12px)`;
   const band: CSSProperties = { flex: "none", height: 8, margin: "4px 6px", background: holes, borderRadius: theme.radius.sm };
   return (
-    <span aria-hidden style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: theme.color.surfaceRaised, ...props.style }}>
+    <span aria-hidden style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: theme.color.surfaceRaised }}>
       <span style={band} />
       <span style={{ flex: 1, margin: "0 6px", border: `${theme.line.border}px solid ${theme.color.border}`, borderRadius: theme.radius.sm }} />
       <span style={band} />

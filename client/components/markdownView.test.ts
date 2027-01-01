@@ -22,6 +22,10 @@ const GOLDEN = JSON.parse(readFileSync(new URL("markdown.golden.json", import.me
 
 const html = (props: Parameters<typeof Markdown>[0]) => renderToStaticMarkup(createElement(Markdown, props));
 
+/** Text in the guide's look, drawn as the guide's page draws it. */
+const guided = (text: string, image?: Parameters<typeof MarkdownBlocks>[0]["image"]) =>
+  renderToStaticMarkup(createElement(MarkdownBlocks, { blocks: parseMarkdown(text, { guide: true }), guide: true, ...(image ? { image } : {}) }));
+
 /** What only the guide's look draws: steps, keycaps, figures and callouts. */
 const GUIDE_ONLY = ['role="list"', "<kbd", "<figure", 'role="note"'];
 
@@ -43,7 +47,7 @@ describe("the Markdown renderer", () => {
   });
 
   test("the guide draws numbered lists as steps that keep their numbers and list role", () => {
-    const markup = html({ text: "3. Pick **Fog**.\n4. Press `F`.", guide: true });
+    const markup = guided("3. Pick **Fog**.\n4. Press `F`.");
     assert.match(markup, /<ol role="list" start="3"/);
     assert.deepEqual([...markup.matchAll(/<span style="width:26px;[^"]*">(\d+)<\/span>/g)].map((m) => m[1]), ["3", "4"]);
     // The line between the discs is decoration.
@@ -51,7 +55,7 @@ describe("the Markdown renderer", () => {
   });
 
   test("the guide draws keys as keycaps, a chord as keys inside one key, and other code as code", () => {
-    const markup = html({ text: "Press `N`, `Ctrl+Shift+Z` or type `goblin`.", guide: true });
+    const markup = guided("Press `N`, `Ctrl+Shift+Z` or type `goblin`.");
     assert.match(markup, /<kbd style="[^"]*">N<\/kbd>/);
     assert.match(markup, /<kbd style="font-family:inherit;white-space:nowrap"><span><kbd [^>]*>Ctrl<\/kbd><\/span><span>\+<kbd [^>]*>Shift<\/kbd><\/span><span>\+<kbd [^>]*>Z<\/kbd><\/span><\/kbd>/);
     assert.match(markup, /<code [^>]*>goblin<\/code>/);
@@ -59,7 +63,7 @@ describe("the Markdown renderer", () => {
 
   test("the guide frames a known image as a figure with its size and a caption for the eye", () => {
     const image = (src: string) => (src === "dm-guide/fog.webp" ? { url: "/assets/fog-1.webp", width: 1280, height: 800 } : null);
-    const markup = html({ text: "![The Fog tool.](dm-guide/fog.webp)\n\n![Unknown.](dm-guide/nope.webp)", guide: true, image });
+    const markup = guided("![The Fog tool.](dm-guide/fog.webp)\n\n![Unknown.](dm-guide/nope.webp)", image);
     assert.match(markup, /<figure /);
     assert.match(markup, /<img src="\/assets\/fog-1.webp" alt="The Fog tool." width="1280" height="800" loading="lazy"/);
     assert.match(markup, /<figcaption aria-hidden="true"[^>]*>The Fog tool.<\/figcaption>/);
@@ -73,7 +77,7 @@ describe("the Markdown renderer", () => {
 
   test("a picture of part of a phone's screen is drawn as wide as a phone, and loads with the page where the page asks", () => {
     const part = { url: "/assets/part-1.webp", width: 780, height: 760 };
-    const draw = (image: typeof part & { phone?: boolean; eager?: boolean }) => html({ text: "![Part of a phone.](a.webp)", guide: true, image: () => image });
+    const draw = (image: typeof part & { phone?: boolean; eager?: boolean }) => guided("![Part of a phone.](a.webp)", () => image);
     assert.match(draw({ ...part, phone: true, eager: true }), /width="780" height="760" loading="eager"[^>]*max-width:300px/);
     assert.match(draw(part), /loading="lazy"[^>]*max-width:780px/);
   });
@@ -93,7 +97,7 @@ describe("the Markdown renderer", () => {
   });
 
   test("the guide draws an alert as a labelled note, and a bold line alone as a label", () => {
-    const markup = html({ text: "> [!TIP]\n> Undo takes it back.\n\n> [!NOTE]\n> Hidden means two things.\n\n**Building it**\n\n**Bold** then text.", guide: true });
+    const markup = guided("> [!TIP]\n> Undo takes it back.\n\n> [!NOTE]\n> Hidden means two things.\n\n**Building it**\n\n**Bold** then text.");
     const notes = [...markup.matchAll(/<div role="note"[^>]*><p [^>]*>(\w+)<\/p><p [^>]*>([^<]*)<\/p><\/div>/g)].map((m) => [m[1], m[2]]);
     assert.deepEqual(notes, [
       ["Tip", "Undo takes it back."],

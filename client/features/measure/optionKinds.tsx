@@ -254,17 +254,16 @@ export type OptChoice<V extends string | number> = Choice<V> & { short?: string 
  * says them finds it (WCAG 2.5.3): "Measure: Walking" for "Walk", "Measure:
  * Line (Straight)" for "Line". In ⋯ it is a labelled group.
  */
-export function OptChoose<V extends string | number>(props: { label: string; value: V | null; choices: readonly OptChoice<V>[]; onChange(value: NoInfer<V>): void; disabled?: boolean }) {
-  const { label, value, choices, onChange, disabled } = props;
+export function OptChoose<V extends string | number>(props: { label: string; value: V | null; choices: readonly OptChoice<V>[]; onChange(value: NoInfer<V>): void }) {
+  const { label, value, choices, onChange } = props;
   const place = useSlotPlace();
-  const choice = <ChooseOne label={label} value={value} choices={choices} onChange={onChange} disabled={disabled} />;
+  const choice = <ChooseOne label={label} value={value} choices={choices} onChange={onChange} />;
   if (inPopover(place)) return <Labelled label={label}>{choice}</Labelled>;
   if (place?.form !== "compact") return choice;
   return (
     <ValueChip
       label={label}
       kind="choice"
-      disabled={disabled}
       value={String(value)}
       options={choices.map((c) => ({ key: String(c.value), words: c.alone && c.icon ? <Icon name={c.icon} size="sm" /> : (c.short ?? c.label) }))}
       valueName={shortName(choices.find((c) => c.value === value))}

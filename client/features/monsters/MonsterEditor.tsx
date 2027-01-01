@@ -553,7 +553,7 @@ function Num(props: NumberProps & { hint?: ReactNode }) {
   return <Type label={props.label} hint={props.hint} data-number="" {...useNumberText(props)} />;
 }
 
-function NumberAlone(props: NumberProps) {
+function NumberAlone(props: Omit<NumberProps, "optional">) {
   return <TypeAlone aria-label={props.label} data-number="" {...useNumberText(props)} />;
 }
 

@@ -263,7 +263,7 @@ function Settings() {
         <Help>Help explains a setting in one sentence.</Help>
         <Note>A note warns what a change will cost.</Note>
       </Section>
-      <Section label="Delete this room" tone="danger">
+      <Section label="Delete this room">
         <Help>Everything in the room goes for good.</Help>
       </Section>
     </Card>

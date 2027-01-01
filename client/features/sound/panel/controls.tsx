@@ -73,9 +73,9 @@ export function SoundRows(props: { label: string; sounds: readonly Sound[]; onOp
 }
 
 /** A subheading inside a section: Playlists, Tracks. */
-export function Subhead(props: { children: ReactNode; id?: string }) {
+export function Subhead(props: { children: ReactNode }) {
   return (
-    <h4 id={props.id} style={{ margin: 0, fontSize: theme.font.body14, fontWeight: theme.weight.strong, color: theme.color.textMuted }}>
+    <h4 style={{ margin: 0, fontSize: theme.font.body14, fontWeight: theme.weight.strong, color: theme.color.textMuted }}>
       {props.children}
     </h4>
   );

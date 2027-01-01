@@ -82,8 +82,6 @@ export function SheetHeader(props: {
   title: ReactNode;
   /** For `aria-labelledby` on the sheet or dialog. */
   titleId?: string;
-  /** The heading's level, 2 unless the header sits inside another titled region. */
-  level?: 2 | 3;
   back?: HeaderBack | null;
   actions?: ReactNode;
   /** The page's own menu, from HeaderDots.tsx pageDots. */
@@ -155,12 +153,11 @@ export function SheetHeader(props: {
    */
   compact?: boolean;
 }) {
-  const { back, level = 2 } = props;
+  const { back } = props;
   const grab = grabProps(props.grab);
   const controls = props.grab ? props.controls : null;
   const room = useGrabberRoom(controls);
   const arrows = useSheetArrows(controls);
-  const Heading = level === 2 ? "h2" : "h3";
   const asking = !!back?.armed;
   const below = !!props.actionsBelow && !props.stacked;
   const actions = asking && !below ? null : props.actions;
@@ -192,7 +189,7 @@ export function SheetHeader(props: {
     </>
   );
   const heading = (stacked: boolean) => (
-    <Heading
+    <h2
       ref={props.titleRef}
       id={props.titleId}
       tabIndex={-1}
@@ -208,7 +205,7 @@ export function SheetHeader(props: {
       }}
     >
       {props.title}
-    </Heading>
+    </h2>
   );
   const divider = props.divider ? `${theme.line.border}px solid ${theme.color.border}` : undefined;
   // A grab area's grabber wants more room above the buttons than a row or a stacked header keeps, so it grows its top padding by the difference, which the chosen design sets (SheetGrabber).
@@ -461,7 +458,6 @@ export const STICKY_HEADER_ATTR = "data-sticky-header";
  */
 export function PaneHeader(props: {
   title: ReactNode;
-  titleId?: string;
   onClose?(): void;
   closeLabel?: string;
   closeRef?: Ref<HTMLButtonElement>;
@@ -505,7 +501,6 @@ export function PaneHeader(props: {
   ) : null;
   const title = (
     <strong
-      id={props.titleId}
       style={{
         ...TITLE_STYLE,
         fontSize: theme.font.input,

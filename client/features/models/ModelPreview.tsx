@@ -99,7 +99,7 @@ function useSheet(sheet: PreviewSheet): Drawable | null | "failed" {
   return loaded && loaded.key === key ? loaded.drawable : null;
 }
 
-export function ModelPreview(props: { sheet: PreviewSheet; model: Pick<ModelRef, "side" | "anchorY" | "boxes">; ring?: string; id?: string; autoFocus?: boolean }) {
+export function ModelPreview(props: { sheet: PreviewSheet; model: Pick<ModelRef, "side" | "anchorY" | "boxes">; ring?: string; autoFocus?: boolean }) {
   const layout = useLayoutSize();
   const scale = useUiScale();
   // 240 px, or 200 under 360 px wide and at larger interface sizes, so the options still fit beside it.
@@ -178,7 +178,6 @@ export function ModelPreview(props: { sheet: PreviewSheet; model: Pick<ModelRef,
     <div style={{ display: "grid", justifyItems: "start", gap: theme.space(2) }}>
       <canvas
         ref={canvas}
-        id={props.id}
         role="img"
         tabIndex={0}
         data-model-preview=""
