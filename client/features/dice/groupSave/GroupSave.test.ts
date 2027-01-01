@@ -890,6 +890,25 @@ describe("the words of an Apply that asked are about everything it would send", 
     });
   }
 
+  test("and are no go-ahead for another save with the same roll in its place, also where the first was refused (FE103-48)", () => {
+    hitBefore(({ drawn, sent, apply, said, setPage, words }) => {
+      drawn.click(apply(), 1_000);
+      setPage({ id: "next" });
+      assert.deepEqual(said(), []);
+      drawn.click(apply(), 2_000);
+      assert.deepEqual([said(), sent.length], [[words], 0]);
+      // Confirmed, sent and refused: the same save asks again, and so does one after it.
+      drawn.click(apply(), 3_000);
+      assert.equal(sent.length, 1);
+      drawn.settled(() => sent[0]!.answer("refused", { code: "invalid", message: "No.", text: "No." }));
+      for (const [id, at] of [["next", 4_000], ["third", 6_000]] as const) {
+        setPage({ id, phase: "rolled", apply: "idle", plan: null });
+        drawn.click(apply(), at);
+        assert.deepEqual([said(), sent.length], [[words], 1], id);
+      }
+    }, SAVE);
+  });
+
   test("and stay through a change that sends nothing else, so the next Apply is still the go-ahead", () => {
     hitBefore(({ drawn, sent, apply, said, setPage, words }) => {
       drawn.click(apply(), 1_000);

@@ -51,13 +51,14 @@ export function damagedBy(page: Pick<Page, "rows">, plan: NonNullable<Page["plan
 export type SaveAsk = { words: string; at: number; about: string; covers: Told };
 
 /**
- * An outcome's choices as one string, for the words about them: the whole
+ * An outcome's choices as one string, for the words about them: the save
+ * itself, since another one with the same roll never hears them, the whole
  * op as Apply would send it, so a choice added to the op later is in it
  * too, the damage roll it came from, and the marks, which can change with
  * nothing in the op, as with a pass that a typed amount overrides.
  */
-export function choicesOf(page: Pick<Page, "damage" | "rows" | "states">, op: NonNullable<Page["plan"]> | null): string {
-  return JSON.stringify([page.damage?.tag ?? null, page.rows.map((r) => [r.holder, page.states[r.holder]?.mark ?? null]), op]);
+export function choicesOf(page: Pick<Page, "id" | "damage" | "rows" | "states">, op: NonNullable<Page["plan"]> | null): string {
+  return JSON.stringify([page.id, page.damage?.tag ?? null, page.rows.map((r) => [r.holder, page.states[r.holder]?.mark ?? null]), op]);
 }
 
 /** The words for these choices now: once any of them changes, they go for good, and the go-ahead with them. */
