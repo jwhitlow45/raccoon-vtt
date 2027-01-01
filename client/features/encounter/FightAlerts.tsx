@@ -41,7 +41,7 @@ import { RollAlerts } from "../rolls/RollAlerts.tsx";
 import { CARD_MIN_WIDTH } from "../rolls/logic.ts";
 import { focusFree } from "../rolls/rollFocus.ts";
 import { dropOldRechargeMarks } from "../dice/options.ts";
-import { alertCard as card } from "./alertCard.ts";
+import { alertCard as card } from "./alertCard.tsx";
 import { useSettledCardRolls } from "./CardRoll.tsx";
 import { RechargeCard, rechargeAlertId } from "./RechargeCard.tsx";
 import { useCombatAlerts } from "../combat/alerts.ts";

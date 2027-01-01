@@ -4,7 +4,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { RollResultLine } from "../rolls/card.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomStore, useRoomView } from "../../state/view.ts";
-import { alertCard } from "../encounter/alertCard.ts";
+import { AlertCard, CardStatus } from "../encounter/alertCard.tsx";
 import { CardButtons, rollTrouble, useCardRoll } from "../encounter/CardRoll.tsx";
 import type { CardButton } from "../encounter/saveCards.ts";
 import { presetFor } from "../dice/presets.ts";
@@ -82,28 +82,16 @@ export function DeathSaveCard(props: { card: PromptCard<DeathSavePrompt>; waits:
   const trouble = rollTrouble(roll.receipt, roll.unsent) ?? send.refusal;
   const status = settled ? deathSaveResult(participant.name, settled) : props.waits ? WAITS_FOR_REGENERATION : null;
   return (
-    // Focusable from script, not by Tab, so the dock's summary can show it (pages/fold.ts focusAlert).
-    <section
+    <AlertCard
       ref={root}
-      role="group"
-      aria-label={`Death save for ${participant.name}`}
-      tabIndex={-1}
-      data-focus-home=""
-      data-alert="deathSave"
-      data-alert-id={deathSaveAlertId(card)}
-      style={{ ...alertCard, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}
+      kind="deathSave"
+      id={deathSaveAlertId(card)}
+      label={`Death save for ${participant.name}`}
+      title="Death save"
+      line={settled ? null : deathSaveWords(participant.name, saves)}
     >
-      <div>
-        <div style={{ fontWeight: theme.weight.bold }}>Death save</div>
-        {settled ? null : <div style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>{deathSaveWords(participant.name, saves)}</div>}
-      </div>
       {saves && !settled ? <Pips ok={saves.ok} fail={saves.fail} /> : null}
-      {status || trouble ? (
-        <div role="status" style={{ display: "grid", gap: theme.space(1), fontSize: theme.font.body14 }}>
-          {status ? <RollResultLine text={status} suffix={settled && roll.mode ? ` ${roll.mode}.` : ""} /> : null}
-          {trouble ? <span style={{ color: theme.color.dangerText }}>{trouble}</span> : null}
-        </div>
-      ) : null}
+      <CardStatus result={status ? <RollResultLine text={status} suffix={settled && roll.mode ? ` ${roll.mode}.` : ""} /> : null} trouble={trouble} />
       <CardButtons buttons={buttons} busy={send.busy} rollBusy={roll.waiting} blocked={props.waits ? WAITS_FOR_REGENERATION : blocked} turnWait={turnWait} onTap={tap} rollMenu={{
         source: JSON.stringify([card, target, props.waits, dice && actorOf(dice.view, target), dice && openRecord(dice.view.encounter, actorOf(dice.view, target), "deathSave", turnWait.waits), blocked]),
         name: `Death Save for ${participant.name}`, capability: { d20: !settled, visibility: "creature" }, dm,
@@ -113,7 +101,7 @@ export function DeathSaveCard(props: { card: PromptCard<DeathSavePrompt>; waits:
       }} />
       {/* Under the buttons, which a small phone then shows whole with no scroll. */}
       {settled ? null : <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{SKIP_HELP}</div>}
-    </section>
+    </AlertCard>
   );
 }
 

@@ -15,7 +15,7 @@ import { theme } from "../../lib/theme.ts";
 import { AttackRows } from "../dice/RollOptions.tsx";
 import { ModePair, NEXT_ROLL_GROUP, NextRollLabel } from "../dice/Roller.tsx";
 import { useDicePanel } from "../dice/useDicePanel.ts";
-import { alertCard } from "../encounter/alertCard.ts";
+import { alertCard } from "../encounter/alertCard.tsx";
 import { useSend } from "../encounter/hooks.ts";
 import type { ReactionTarget } from "../encounter/ready.ts";
 import { Module } from "../modules/Gate.tsx";

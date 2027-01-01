@@ -17,7 +17,7 @@ import { creatureProficiency, creatureRolls } from "../dice/creature.ts";
 import { presetFor } from "../dice/presets.ts";
 import { useDiceView } from "../dice/useDiceView.ts";
 import { useActOnce, useRollBlocked } from "../dice/useRollOption.ts";
-import { alertCard as card } from "./alertCard.ts";
+import { AlertCard, CardStatus } from "./alertCard.tsx";
 import { CardBonus, CardButtons, CardChips, rollTrouble, useCardRoll, useCardSend, useTypedRoll } from "./CardRoll.tsx";
 import {
   cardRoll,
@@ -129,33 +129,21 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onResult
     }
   };
   return (
-    // Focusable from script, not by Tab, so the dock's summary can show it (pages/fold.ts focusAlert).
-    <section
-      role="group"
+    <AlertCard
       ref={root}
-      aria-label={`Concentration save for ${name}`}
-      tabIndex={-1}
-      data-focus-home=""
-      data-alert="concentration"
-      data-alert-id={prompt.logId}
-      style={{ ...card, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}
-    >
-      <div>
-        <div style={{ fontWeight: theme.weight.bold }}>
-          <ProficiencyLabel level={dice ? creatureProficiency(dice, target, CONCENTRATION_TEST) : "none"}>Concentration save</ProficiencyLabel>
-        </div>
-        <div style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>
+      kind="concentration"
+      id={prompt.logId}
+      label={`Concentration save for ${name}`}
+      title={<ProficiencyLabel level={dice ? creatureProficiency(dice, target, CONCENTRATION_TEST) : "none"}>Concentration save</ProficiencyLabel>}
+      line={
+        <>
           {name}
           {spell ? ` (${spell})` : ""} took damage.
           {prompt.dc !== undefined ? ` Constitution save, DC ${prompt.dc}.` : " Constitution save."}
-        </div>
-      </div>
-      {model.status || trouble ? (
-        <div role="status" style={{ display: "grid", gap: theme.space(1), fontSize: theme.font.body14 }}>
-          {model.status ? <RollResultLine text={model.status} suffix={own.mode ? ` ${own.mode}.` : ""} /> : null}
-          {trouble ? <span style={{ color: own.receipt?.state === "refused" ? theme.color.dangerText : theme.color.textMuted }}>{trouble}</span> : null}
-        </div>
-      ) : null}
+        </>
+      }
+    >
+      <CardStatus result={model.status ? <RollResultLine text={model.status} suffix={own.mode ? ` ${own.mode}.` : ""} /> : null} trouble={trouble} muted={own.receipt?.state !== "refused"} />
       {model.rollNote ? <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{model.rollNote}</div> : null}
       {model.buttons.some((b) => b.action === "roll") && !typedRoll.closed ? (
         <CardChips chip={chip} onChange={setChip} name={name} bonus={typed.typing ? <CardBonus name={name} value={bonusText} error={typed.error} onChange={setBonusText} /> : null} />
@@ -167,6 +155,6 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onResult
         valid: () => send.busy === null && valid(), fallbackFocus: () => root.current,
         onTap: () => tap("roll"), onRoll: (override) => tap("roll", override),
       }} />
-    </section>
+    </AlertCard>
   );
 }

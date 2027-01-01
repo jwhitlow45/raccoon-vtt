@@ -16,10 +16,13 @@ const { EDGE } = await import("../../canvas/barDock.ts");
 
 /* Escape leaves a field for the nearest home around it, so a card that names none sends the focus from its bonus or its total to the map (ALERT-HOME). */
 test("every card of the alerts column is its own focus home", () => {
-  for (const file of ["./ConcentrationCard.tsx", "./RechargeCard.tsx", "./SaveEndsCard.tsx", "../combat/DeathSaveCard.tsx", "../combat/RegenerationCard.tsx", "../combat/TurnCard.tsx"]) {
+  for (const file of ["./alertCard.tsx", "../combat/TurnCard.tsx"]) {
     const cards = [...readFileSync(new URL(file, import.meta.url), "utf8").matchAll(/<section\n(?:(?!>\n)[\s\S])*?data-alert=(?:(?!>\n)[\s\S])*/g)];
     assert.ok(cards.length > 0, `no card in ${file}`);
     for (const [card] of cards) assert.match(card, /tabIndex=\{-1\}\s+data-focus-home=""/, file);
+  }
+  for (const file of ["./ConcentrationCard.tsx", "./RechargeCard.tsx", "./SaveEndsCard.tsx", "../combat/DeathSaveCard.tsx", "../combat/RegenerationCard.tsx"]) {
+    assert.match(readFileSync(new URL(file, import.meta.url), "utf8"), /<AlertCard\b/, `${file} draws its card with the shared frame`);
   }
   assert.match(readFileSync(new URL("../rolls/DmDesk.tsx", import.meta.url), "utf8"), /Roll request: \$\{title\}`\} tabIndex=\{-1\} data-focus-home=""/);
 });

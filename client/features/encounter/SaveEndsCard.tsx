@@ -13,7 +13,7 @@ import { presetFor } from "../dice/presets.ts";
 import { findMarks } from "../dice/proficiencyPresentation.ts";
 import { useDiceView } from "../dice/useDiceView.ts";
 import { useActOnce, useRollBlocked } from "../dice/useRollOption.ts";
-import { alertCard } from "./alertCard.ts";
+import { AlertCard, CardStatus } from "./alertCard.tsx";
 import { CardBonus, CardButtons, CardChips, rollTrouble, useCardRoll, useCardSend, useTypedRoll } from "./CardRoll.tsx";
 import { AskRow } from "../rolls/AskRow.tsx";
 import { knownOrTyped, RollResultLine } from "../rolls/card.ts";
@@ -170,30 +170,16 @@ export function SaveEndsCard(props: { pending: PendingSave; onResult(text: strin
   };
 
   return (
-    // Focusable from script, not by Tab, so the dock's summary can show it (pages/fold.ts focusAlert).
-    <section
+    <AlertCard
       ref={root}
-      role="group"
-      aria-label={`${model.head} ${model.save}`}
-      tabIndex={-1}
-      data-focus-home=""
-      data-alert="notice"
-      data-alert-id={saveAlertId(pending)}
-      style={{ ...alertCard, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}
+      kind="notice"
+      id={saveAlertId(pending)}
+      label={`${model.head} ${model.save}`}
+      title={model.head}
+      // "Wisdom save, DC 15, ends it.": the save carries the mark, never its DC (FL7-R1-13).
+      line={<MarkedText text={model.save} marks={findMarks(model.save, [{ label: `${ABILITY_NAMES[pending.effect.save.ability]} save`, level: dice ? creatureProficiency(dice, pending.target, test) : "none" }])} />}
     >
-      <div>
-        <div style={{ fontWeight: theme.weight.bold }}>{model.head}</div>
-        <div style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>
-          {/* "Wisdom save, DC 15, ends it.": the save carries the mark, never its DC (FL7-R1-13). */}
-          <MarkedText text={model.save} marks={findMarks(model.save, [{ label: `${ABILITY_NAMES[pending.effect.save.ability]} save`, level: dice ? creatureProficiency(dice, pending.target, test) : "none" }])} />
-        </div>
-      </div>
-      {model.status || trouble ? (
-        <div role="status" style={{ display: "grid", gap: theme.space(1), fontSize: theme.font.body14 }}>
-          {model.status ? <RollResultLine text={model.status} suffix={card.mode ? ` ${card.mode}.` : ""} /> : null}
-          {trouble ? <span style={{ color: error || card.receipt?.state === "refused" ? theme.color.dangerText : theme.color.textMuted }}>{trouble}</span> : null}
-        </div>
-      ) : null}
+      <CardStatus result={model.status ? <RollResultLine text={model.status} suffix={card.mode ? ` ${card.mode}.` : ""} /> : null} trouble={trouble} muted={!error && card.receipt?.state !== "refused"} />
       {/* A player's ask on the linked request's answer, with the live card's Allow and Keep, so it is settled here too (docs/design/design-v1-roll-request.md 1.1). */}
       {pending.request && pending.request.targets[0]?.change ? (
         <AskRow request={pending.request} target={pending.request.targets[0]} change={pending.request.targets[0].change} name={facts.name} words={false} />
@@ -225,6 +211,6 @@ export function SaveEndsCard(props: { pending: PendingSave; onResult(text: strin
           onTap: () => tap("roll"), onRoll: (override) => tap("roll", override),
         }}
       />
-    </section>
+    </AlertCard>
   );
 }

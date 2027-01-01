@@ -1,10 +1,9 @@
 import { uuidv7 } from "#shared/ids.ts";
-import { theme } from "../../lib/theme.ts";
 import type { PromptCard } from "../combat/alerts.ts";
 import { abilityOp, rechargeResult, rechargeRollOp, rechargeWords, type RechargePromptState } from "../combat/logic.ts";
 import { useAnsweredSend } from "../combat/send.ts";
 import { useRollBlocked } from "../dice/useRollOption.ts";
-import { alertCard } from "./alertCard.ts";
+import { AlertCard, CardStatus } from "./alertCard.tsx";
 import { CardButtons, rollTrouble, useCardRoll } from "./CardRoll.tsx";
 import type { CardButton } from "./saveCards.ts";
 
@@ -51,27 +50,9 @@ export function RechargeCard(props: { card: PromptCard<RechargePromptState>; onD
   };
   const trouble = rollTrouble(roll.receipt, roll.unsent) ?? send.refusal;
   return (
-    // Focusable from script, not by Tab, so the dock's summary can show it (pages/fold.ts focusAlert).
-    <section
-      role="group"
-      aria-label={`${text} ${participant.name}`}
-      tabIndex={-1}
-      data-focus-home=""
-      data-alert="notice"
-      data-alert-id={rechargeAlertId(card)}
-      style={{ ...alertCard, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}
-    >
-      <div>
-        <div style={{ fontWeight: theme.weight.bold }}>{text}</div>
-        <div style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>{participant.name}</div>
-      </div>
-      {settled || trouble ? (
-        <div role="status" style={{ display: "grid", gap: theme.space(1), fontSize: theme.font.body14 }}>
-          {settled ? <span>{rechargeResult(prompt.name, settled)}</span> : null}
-          {trouble ? <span style={{ color: theme.color.dangerText }}>{trouble}</span> : null}
-        </div>
-      ) : null}
+    <AlertCard kind="notice" id={rechargeAlertId(card)} label={`${text} ${participant.name}`} title={text} line={participant.name}>
+      <CardStatus result={settled ? <span>{rechargeResult(prompt.name, settled)}</span> : null} trouble={trouble} />
       <CardButtons buttons={buttons} busy={send.busy} rollBusy={roll.waiting} blocked={blocked} onTap={tap} />
-    </section>
+    </AlertCard>
   );
 }

@@ -1,5 +1,5 @@
 import { theme } from "../../lib/theme.ts";
-import { alertCard } from "../encounter/alertCard.ts";
+import { AlertCard } from "../encounter/alertCard.tsx";
 import { CardButtons } from "../encounter/CardRoll.tsx";
 import type { CardButton } from "../encounter/saveCards.ts";
 import type { PromptCard } from "./alerts.ts";
@@ -49,20 +49,7 @@ export function RegenerationCard(props: { card: PromptCard<RegenerationPrompt>; 
     else props.onDismiss();
   };
   return (
-    // Focusable from script, not by Tab, so the dock's summary can show it (pages/fold.ts focusAlert).
-    <section
-      role="group"
-      aria-label={`Regeneration for ${participant.name}`}
-      tabIndex={-1}
-      data-focus-home=""
-      data-alert="notice"
-      data-alert-id={regenerationAlertId(card)}
-      style={{ ...alertCard, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}
-    >
-      <div>
-        <div style={{ fontWeight: theme.weight.bold }}>Regeneration</div>
-        <div style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>{words.text}</div>
-      </div>
+    <AlertCard kind="notice" id={regenerationAlertId(card)} label={`Regeneration for ${participant.name}`} title="Regeneration" line={words.text}>
       {settled ? (
         <div role="status" style={{ fontSize: theme.font.body14 }}>
           {regeneratedWords(settled)}
@@ -82,6 +69,6 @@ export function RegenerationCard(props: { card: PromptCard<RegenerationPrompt>; 
       <CardButtons buttons={buttons} busy={send.busy} rollBusy={false} blocked={null} turnWait={turnWait} onTap={tap} />
       {/* Under the buttons, which a small phone then shows whole with no scroll. */}
       {settled ? null : <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{SKIP_HELP}</div>}
-    </section>
+    </AlertCard>
   );
 }
