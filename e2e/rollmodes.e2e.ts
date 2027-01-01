@@ -950,8 +950,8 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
         await touches.start([at]);
         await sleep(100);
         await nudgeScroll(roll, 30);
-        await sleep(HELD_MS);
-        await touches.end([], 16);
+        // The lift carries the time of the hold, by which the press is judged.
+        await touches.end([], HELD_MS);
         await nudgeScroll(roll, -30);
       }],
       ["a second finger", async () => {
@@ -982,17 +982,26 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     const sheet = await patDice();
     await sheet.getByLabel("Dice formula", { exact: true }).fill("1d20+5");
     const roll = sheet.getByRole("button", { name: "Roll", exact: true });
-    for (const speed of [300, 1_500]) {
+    const touches = new Touches(patCdp);
+    // Moves one by one, which the browser scrolls by itself. Its own made-up gesture (Input.synthesizeScrollGesture) sends no move on Linux.
+    for (const [how, px, everyMs] of [["slow", 3, 16], ["quick", 15, 10]] as const) {
       const at = await middle(roll);
       const before = await scrollTopAround(roll);
       const from = patSent.ops.length;
-      // The browser's own gesture: the sheet scrolls by the finger, not by a script.
-      await patCdp.send("Input.synthesizeScrollGesture", { x: at.x, y: at.y, yDistance: -90, speed, gestureSourceType: "touch", preventFling: false });
-      await waitFor(`the sheet scrolled at ${speed} px a second`, async () => ((await scrollTopAround(roll)) > before + 20 ? true : null));
-      await noRoll(patSent, from, `a scroll at ${speed} px a second`);
+      await touches.start([at]);
+      for (let y = px; y <= 90; y += px) await touches.move([{ x: at.x, y: at.y - y }], everyMs);
+      await touches.end([], 16);
+      // At rest, since a tap on a sheet that runs on only stops it.
+      let last = before;
+      await waitFor(`the sheet scrolled by a ${how} finger, and at rest`, async () => {
+        const was = last;
+        last = await scrollTopAround(roll);
+        return last > before + 20 && last === was ? true : null;
+      });
+      await noRoll(patSent, from, `a ${how} scroll`);
       assert.equal(await rollMenu(pat, "Dice formula").count(), 0, "it opened no menu");
-      await nudgeScroll(roll, before - (await scrollTopAround(roll)));
     }
+    await middle(roll);
     const from = patSent.ops.length;
     await roll.tap();
     await oneRoll(patSent, from, "the tap after them");
