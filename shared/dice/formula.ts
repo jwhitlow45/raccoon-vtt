@@ -1,4 +1,5 @@
 import { LIMITS } from "../limits.ts";
+import { ABILITY_NAMES, SKILLS } from "../rules/skills.ts";
 
 /**
  * The dice grammar (docs/design/design-v1-dice.md 3), one module for the client and
@@ -90,13 +91,18 @@ const APART = `(?!${BLANK}(?:[([{]|[)\\]}]${BLANK}${MODE}))`;
 export const MODES_JOINED = new RegExp(`${MODE}(?:${APART}(?:${BLANK}[)\\]}](?<=${HELD}))?${JOIN}(?:(?=${HELD})[([{]${BLANK})?${MODE})*`, "giu");
 /** Marks between a mode and the words about it. */
 const OPENED = "[\\s([{*_~<>|#=]";
-/** What stands before a mode that is refused: "no", "without any (", "no longer at a". In "no, adv" and "No Man's Land adv" nothing refuses it. */
-const REFUSED = new RegExp(`(?<![\\p{L}\\p{N}])(?:non?|not|never|without|w/o|(?:is|do|does|did|has|had|have|ca)n['\\u2019]?t)(?:${OPENED}+(?:any|longer|more|an?|the|my|had|has|have|with|at)){0,3}(?:${OPENED}|(?<=\\p{L})-)*$`, "iu");
+/** What stands before a mode that is refused: "no", "without any (", "no longer at a", "ignore the". In "no, adv" and "No Man's Land adv" nothing refuses it. */
+const REFUSING = `(?<![\\p{L}\\p{N}])(?:non?|not|never|without|w/o|ignor(?:es?|ing)|(?:is|do|does|did|has|had|have|ca)n['\\u2019]?t)(?:${OPENED}+(?:any|longer|more|an?|the|my|had|has|have|with|at)){0,3}(?:${OPENED}|(?<=\\p{L})-)*`;
+const REFUSED = new RegExp(`${REFUSING}$`, "iu");
 /** "doesn't" and "doesnt", but no "giant" or "silent". */
 const NT = "(?:\\p{L}+n['\\u2019]t|(?:do|does|did|is|are|was|were|has|have|had|ca|wo|would|could|should|ai)nt)";
 /** Says of a mode for certain that it is not in force, whatever follows: "doesn't apply here", "no longer counts". */
 const DENIED = `(?:${NT}|cannot|no\\s+longer|(?:(?:do|does|did|can|will|would)\\s+)?not)\\s+(?:appl(?:y|ies|ied|icable)|(?:count|work|help)(?:s|ed|ing)?)(?!\\p{L})`;
-const GONE = "cancel(?:s|l?ed)?|removed|lost|gone|negated|ignored|used\\s+up";
+const GONE = "cancel(?:s|l?ed)?|removed|lost|gone|negated|ignored|dropped|expired|ended|used\\s+up|(?<=(?:is|are|was|were|now|already)\\s+)over";
+/** What a mode comes from, up to what may end it: "from help" in "adv from help expired". */
+const COMES_FROM = `(?:\\s+(?:from|due\\s+to|thanks\\s+to|by)(?:\\s+(?!(?:${MODES}|because|since|if|unless|when|while|where|as|until|once|before|after|so|and|or|but)(?!\\p{L}))[\\p{L}'\\u2019-]+){1,4}?)?`;
+/** When a mode ended: "last turn", "two rounds ago". */
+const WHEN = "(?:last|this|an?|one|two|three|\\d+)\\s+(?:turn|round|minute)s?";
 /**
  * What stands behind a mode that is gone: "canceled", ") is lost", "doesn't
  * apply". The words but DENIED have to end there or give their reason, since
@@ -104,7 +110,7 @@ const GONE = "cancel(?:s|l?ed)?|removed|lost|gone|negated|ignored|used\\s+up";
  * gives none.
  */
 const UNDONE = new RegExp(
-  `^[\\s()[\\]{}*_~<>|#=.,;:\\-\\u2013\\u2014]*(?:(?:is|are|was|were|has|been|now|already)\\s+){0,3}(?:${DENIED}|(?:${GONE})(?!(?:${OPENED}+(?:by|the|my)){0,3}${OPENED}+${MODE})(?=\\s*(?:$|[()[\\]{}*_~.,;:!?+\\u2212\\u2013\\u2014]|-(?!\\p{L})|(?:by|from|due|because|since|for|now|out|each|this)\\b)))`,
+  `^${COMES_FROM}[\\s()[\\]{}*_~<>|#=.,;:\\-\\u2013\\u2014]*(?:(?:is|are|was|were|has|been|now|already)\\s+){0,3}(?:${DENIED}|(?:${GONE})(?!(?:${OPENED}+(?:by|the|my)){0,3}${OPENED}+${MODE})(?=\\s*(?:$|[()[\\]{}*_~.,;:!?+\\u2212\\u2013\\u2014\\ue000-\\uefff]|-(?!\\p{L})|(?:by|from|due|because|since|so|but|for|now|out|each|this|already|early)\\b|${WHEN}(?!\\p{L}))))`,
   "iu",
 );
 /** Words that refuse or end a mode in the same parentheses, wherever they stand there. */
@@ -123,6 +129,13 @@ const ENDED = new RegExp(
   `(?<![\\p{L}\\p{N}])(?:${DENIED}|(?:cancel(?:s|l?ed)|used\\s+up|(?:${NT}|cannot|not|never)\\s+(?:used?|allowed|any\\s?more|this\\s+(?:time|turn|round)))(?!\\p{L})|(?:expired|ended|ignored?|dropped|removed|negated|lost|gone|over(?!\\s+(?:it|that)(?!\\p{L}))|no(?:\\s+(?:more|longer))?|not)(?:\\s+(?:it|that|now|already|here|early|(?:(?:last|this|an?|one|two|three|\\d+)\\s+)?(?:turn|round|minute)s?(?:\\s+ago)?))*[\\s.!?)\\]}*_]*$)`,
   "iu",
 );
+
+/** A mode with a word of its own that leads to it, "with adv". */
+const LED = /^(?:(?:with|at)\s|w\/)/iu;
+/** A refused mode with nothing but a space behind it. */
+const ALONE_REFUSED = new RegExp(`${REFUSING}${MODE}${BLANK}$`, "iu");
+/** The first of two modes side by side whose second one is led to, "dis" in "without dis with adv". */
+const FIRST_APART = new RegExp(`^${MODE}${BLANK}(?=(?:with|at)\\s|w/)`, "iu");
 
 /**
  * Whether the parentheses or brackets around a mode, from `at` to `end`,
@@ -148,7 +161,8 @@ function refusedInside(text: string, at: number, end: number): boolean {
     if (/[([{]/.test(text[close]!)) depth++;
     else if (/[)\]}]/.test(text[close]!) && --depth === 0) break;
   }
-  const before = text.slice(open, at).split(/[,;]/).at(-1)!;
+  const part = text.slice(open, at).split(/[,;]/).at(-1)!;
+  const before = LED.test(text.slice(at, end)) && ALONE_REFUSED.test(part) ? "" : part;
   const [after] = text.slice(end, close).split(/[,;](?!\s*but(?!\p{L}))/iu);
   const [given, against = ""] = after!.split(BUT);
   const other = [...before.matchAll(MODE_WORD)].at(-1);
@@ -161,17 +175,24 @@ function refusedInside(text: string, at: number, end: number): boolean {
     || gone(given!);
 }
 
+const ABILITY_OR_SENSE = `(?:${[...Object.values(SKILLS).map(({ name }) => name), ...Object.entries(ABILITY_NAMES).flat(), "hearing", "sight", "smell", "taste", "touch", "scent", "sound", "vision"].join("|")})(?:\\s+(?:checks?|saves?))?`;
+const ON_WHAT = `(?:on\\s+)?${ABILITY_OR_SENSE}(?:(?:\\s*[,/]\\s*|\\s+(?:and|or)\\s+)${ABILITY_OR_SENSE})*`;
 /** What somebody cannot do or sense, which says nothing of a mode. */
 const CANNOT = "(?:(?:I|he|she|they|we)\\s+)?can(?:['\\u2019]?t|\\s?not)\\s+(?:sneak\\s+attack|see|hear|hit|attack|crit|move|hide|dash|fly|speak)";
+const WHOM = "(?:\\s+(?:me|him|her|them|it|the\\s+\\p{L}+))?";
+/** Nothing to see by, which is why a mode is given. "no cover" or "no help" may be why it is not. */
+const DARK = "no\\s+(?:lights?|sight|line\\s+of\\s+sight|vision|darkvision|view)";
 /**
- * The two asides that a mode stands beside: "(can't see him but adv)" and
- * "(adv from Help, but can't Sneak Attack)". There are only two, and all of
+ * The four asides that a mode stands beside: "(can't see him but adv)",
+ * "(adv from Help, but can't Sneak Attack)", right behind it why it is
+ * given, "(dis no light)" and "(dis can't see)", and what it does not go
+ * with, "(adv on hearing, but not sight)". There are only four, and all of
  * their words are listed, since a mode may be taken back in any words: "adv
  * vs a sleeping foe but he isn't asleep", "not entirely sure but adv". A
  * missing Advantage does less harm than a wrong one.
  */
-const ASIDE_AHEAD = new RegExp(`(?<=[([{,;]\\s*)${CANNOT}(?:\\s+(?:me|him|her|them|it|the\\s+\\p{L}+))?\\s+but\\s*$`, "iu");
-const ASIDE_BEHIND = new RegExp(`(?<=^(?:\\s+from\\s+help)?,?\\s+)but\\s+${CANNOT}(?=\\s*(?:$|[)\\]}]))`, "iu");
+const ASIDE_AHEAD = new RegExp(`(?<=[([{,;]\\s*)${CANNOT}${WHOM}\\s+but\\s*$`, "iu");
+const ASIDE_BEHIND = new RegExp(`(?<=^(?:\\s+from\\s+help)?,?\\s+)but\\s+${CANNOT}(?=\\s*(?:$|[)\\]}]))|(?<=^\\s+${ON_WHAT})\\s*,?\\s+but\\s+not\\s+${ON_WHAT}(?=\\s*(?:$|[)\\]},;]))|(?<=^\\s+)(?:${CANNOT}${WHOM}|${DARK})(?=\\s*(?:$|[)\\]},;]))`, "iu");
 
 /**
  * Whether nothing in the parentheses refuses the mode once such an aside is
@@ -281,8 +302,41 @@ export function parseFormula(text: string): Parsed {
   return checkWhole(s.terms, true);
 }
 
+/** Two modes with nothing but a space between. */
+const SIDE_BY_SIDE = new RegExp(`^${MODE}${BLANK}${MODE}$`, "iu");
+/** Which modes joined words say, in their order. */
+const kindsOf = (said: string) => said.match(MODE_WORD)!.map((mode): AdvantageMode => (/dis/i.test(mode) ? "dis" : "adv"));
+
+/** Words with each mode left blank, and with it what refuses or ends it. Every other word keeps its place. */
+export function withoutModes(words: string): string {
+  let said = words;
+  for (const { 0: mode, index } of words.matchAll(MODES_JOINED)) {
+    const from = index - (REFUSED.exec(words.slice(0, index))?.[0].length ?? 0);
+    const end = index + mode.length;
+    const to = end + (UNDONE.exec(words.slice(end))?.[0].length ?? 0);
+    said = said.slice(0, from) + " ".repeat(to - from) + said.slice(to);
+  }
+  return said;
+}
+
+/**
+ * The words that refuse one of two modes side by side and may refuse both,
+ * or undefined: "no dis adv" is "no dis, adv" or "no dis or adv", and only
+ * its writer knows.
+ */
+export function unclearModes(words: string): string | undefined {
+  for (const { 0: said, index } of words.matchAll(MODES_JOINED)) {
+    const refused = REFUSED.exec(words.slice(0, index))?.[0];
+    if (refused && SIDE_BY_SIDE.test(said) && !FIRST_APART.test(said) && new Set(kindsOf(said)).size > 1 && !UNDONE.test(words.slice(index + said.length))) return refused + said;
+  }
+  return undefined;
+}
+
 /** Stands for a mode word until the marks around it are gone. No text holds one (CONTROL). */
 const GAP = "\0";
+
+/** The gap that a mode leaves. A "w" leads to it, "w adv", and the "W" of "Goblin W adv" is part of the name. */
+const inTheGap = (mode: string) => (mode.startsWith("W ") ? `W ${GAP}` : GAP);
 
 /** What stands between two of them goes with them, but for a bracket, whose other half may stay: "adv (dis from fog)". */
 const BETWEEN_GAPS = "[^\\p{L}\\p{N}\\0()[\\]{}]*";
@@ -326,16 +380,21 @@ export function splitRollText(text: string): { ok: true; formula: Formula; sourc
   const whole = checkWhole(s.terms, true);
   if (!whole.ok) return whole;
   const sources: AdvantageSource[] = [];
-  const rest = s.rest.replace(MODES_JOINED, (said: string, at: number, all: string) => {
-    const kinds = said.match(MODE_WORD)!.map((mode): AdvantageMode => (/dis/i.test(mode) ? "dis" : "adv"));
-    if ((refusedInside(all, at, at + said.length) && !onlyAside(all, at, at + said.length)) || REFUSED.test(all.slice(0, at))) return said;
+  const read = (said: string, at: number, all: string): string => {
+    const refused = REFUSED.test(all.slice(0, at));
+    // "without dis with adv" speaks of each on its own.
+    const first = refused ? FIRST_APART.exec(said)?.[0] : undefined;
+    if (first) return first + read(said.slice(first.length), at + first.length, all);
+    const kinds = kindsOf(said);
+    if (refused || (refusedInside(all, at, at + said.length) && !onlyAside(all, at, at + said.length))) return said;
     const undone = UNDONE.exec(all.slice(at + said.length))?.[0];
     // "adv and dis canceled", "adv and Restrained's dis cancel": the two together give none.
     const together = new Set(kinds).size > 1 || (/cancels?$/i.test(undone ?? "") && sources.some((source) => source.kind !== kinds[0]));
     if (undone && !together) return said;
     for (const kind of kinds) sources.push({ kind, from: "typed" });
-    return said.replace(MODE_WORD, GAP);
-  });
+    return said.replace(MODE_WORD, inTheGap);
+  };
+  const rest = s.rest.replace(MODES_JOINED, read);
   const words = closeGaps(rest).split(/[ \t]+/).filter(Boolean).join(" ");
   return { ok: true, formula: whole.formula, sources, words };
 }

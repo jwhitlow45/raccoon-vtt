@@ -14,6 +14,7 @@ import {
   parseFormula,
   parseRollText,
   resolveAdvantage,
+  unclearModes,
   type AdvantageSource,
   type Formula,
 } from "./formula.ts";
@@ -131,7 +132,7 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
       read(`Stealth (hurried, ${said})`, "Stealth (hurried)");
       read(`Stealth (${said} hurried)`, "Stealth (hurried)");
     }
-    for (const [text, label] of [["adv - Stealth", "Stealth"], ["adv-Stealth", "Stealth"], ["Stealth-adv", "Stealth"], ["Stealth-adv hurried", "Stealth hurried"], ["Stealth(adv)hurried", "Stealth hurried"], ["adv/Stealth", "Stealth"], ["adv and guidance", "guidance"], ["adv -2 cover", "-2 cover"], ["adv -d4 bane", "-d4 bane"], ["Stealth with adv on hearing", "Stealth on hearing"], ["adv Dr. Who (left)", "Dr. Who (left)"]] as const) {
+    for (const [text, label] of [["adv - Stealth", "Stealth"], ["adv-Stealth", "Stealth"], ["Stealth-adv", "Stealth"], ["Stealth-adv hurried", "Stealth hurried"], ["Stealth(adv)hurried", "Stealth hurried"], ["adv/Stealth", "Stealth"], ["adv and guidance", "guidance"], ["adv -2 cover", "-2 cover"], ["adv -d4 bane", "-d4 bane"], ["Stealth with adv on hearing", "Stealth on hearing"], ["adv Dr. Who (left)", "Dr. Who (left)"], ["Goblin W adv", "Goblin W"], ["Goblin W (adv)", "Goblin W"], ["Goblin w adv", "Goblin"], ["Goblin W w/ adv", "Goblin W"]] as const) {
       const typed = parseRollText(`1d20+5 ${text}`);
       assert.ok(typed.ok);
       assert.deepEqual([typed.sources.length, typed.label], [1, label], text);
@@ -211,6 +212,20 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
     assert.equal(modes("(can't see the disk but adv)"), "adv", "a disk is no Disadvantage");
     // Two modes, and only one stands beside it.
     assert.equal(modes("(can't see but dis) adv"), "dis adv");
+  });
+
+  test("a mode in parentheses counts where nothing but what cannot be seen or done stands behind it", () => {
+    for (const why of ["no light", "no lights", "no sight", "no line of sight", "no vision", "no darkvision", "can't see", "cannot see", "cant see", "can\u2019t see him", "can't see the goblin", "can't hear", "he can't move"]) for (const [mode, kind] of [["dis", "dis"], ["adv", "adv"], ["with disadvantage", "dis"]] as const) {
+      for (const [open, close] of [["(", ")"], ["[", "]"], ["( ", " )"], ["(cover, ", ")"], ["(", ", cover)"]] as const) assert.equal(modes(`${open}${mode} ${why}${close}`), kind, `${open}${mode} ${why}${close}`);
+      assert.equal(modes(`(${mode} ${why}, no adv)`), kind, why);
+    }
+    // More words, or others, may take it back.
+    for (const words of ["dis no", "dis no cover", "dis no light here now", "adv no help", "adv no longer", "dis can't", "dis can't see but it expired", "adv can't use it", "no dis no light", "not dis can't see", "dis no light canceled", "adv no light but dis"]) assert.equal(modes(`(${words})`), "", words);
+  });
+
+  test("a mode in parentheses counts where it goes with one sense or skill and not with another", () => {
+    for (const words of ["with adv on hearing, but not sight", "adv on hearing but not sight", "adv on Perception but not on Stealth", "adv on STR and DEX checks, but not WIS saves", "adv on smell, but not sight or hearing"]) for (const [open, close] of [["(", ")"], ["[", "]"], ["(", ", cover)"]] as const) assert.equal(modes(`${open}${words}${close}`), "adv", words);
+    for (const words of ["adv on hearing, but not now", "adv on hearing but not this time", "adv on hearing but not anymore", "no adv on hearing, but not sight"]) assert.equal(modes(`(${words})`), "", words);
   });
 
   test("a mode in parentheses stays gone where the words fit neither shape", () => {
@@ -433,6 +448,38 @@ describe("the dice grammar (docs/design/design-v1-dice.md 3.1)", () => {
       assert.ok(typed.ok);
       assert.deepEqual([typed.sources.map((source) => source.kind).join(" "), typed.label], [kinds, label], text);
     }
+  });
+
+  test("a mode is gone that the words say to ignore, or that ended, whatever it came from", () => {
+    for (const [words, kinds, label] of [
+      ["ignore dis, adv", "adv", "ignore dis"],
+      ["adv, ignoring the dis", "adv", "ignoring the dis"],
+      ["adv ignores dis", "adv", "ignores dis"],
+      ["ignore adv", "", "ignore adv"],
+      ["adv ignoring cover", "adv", "ignoring cover"],
+      ["adv expired", "", "adv expired"],
+      ["adv ended last turn", "", "adv ended last turn"],
+      ["adv dropped, dis", "dis", "adv dropped"],
+      ["dis is over", "", "dis is over"],
+      ["adv from help lost", "", "adv from help lost"],
+      ["adv from the cleric's bless doesn't apply", "", "adv from the cleric's bless doesn't apply"],
+      ["adv from help canceled by dis", "adv dis", "from help canceled by"],
+      ["adv from help dis lost", "adv", "from help dis lost"],
+      // Names with such words.
+      ["adv expired potions", "adv", "expired potions"],
+      ["adv over the wall", "adv", "over the wall"],
+      ["adv from Lost Mine check", "adv", "from Lost Mine check"],
+      ["adv from help since the fog is gone", "adv", "from help since the fog is gone"],
+    ] as const) {
+      const typed = parseRollText(`1d20+5 ${words}`);
+      assert.deepEqual(typed.ok && [typed.sources.map((source) => source.kind).join(" "), typed.label], [kinds, label], words);
+    }
+  });
+
+  test("of two modes side by side, one with a word that leads to it stands on its own beside a refused one", () => {
+    for (const [words, kinds] of [["without dis with adv", "adv"], ["no adv at dis", "dis"], ["no dis w/ adv", "adv"], ["(without dis with adv)", "adv"], ["(no dis) with adv", "adv"], ["without dis with adv canceled", ""], ["with adv with dis canceled", "adv dis"], ["no dis or with adv", ""]] as const) assert.equal(modes(words), kinds, words);
+    // With nothing to tell, the reader that can ask does.
+    for (const [words, unclear] of [["no dis adv", "no dis adv"], ["Stealth, no adv dis", "no adv dis"], ["(without any adv disadvantage)", "without any adv disadvantage"], ["no dis, adv", undefined], ["no dis or adv", undefined], ["no dis with adv", undefined], ["adv dis", undefined], ["no adv dis canceled", undefined], ["no adv adv", undefined], ["no dis-adv", undefined]] as const) assert.equal(unclearModes(words), unclear, words);
   });
 
   test("an extra needs no die, and a bare first term adds", () => {
