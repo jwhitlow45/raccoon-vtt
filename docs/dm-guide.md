@@ -4,12 +4,12 @@ This guide is for the DM who runs RaccoonVTT for their table. It walks you throu
 
 You can read this guide inside the app as well. Open the **Menu** and choose **DM guide** to open it in a new tab. Each panel the guide covers also ends with a small **Guide** link that takes you straight to the section about that panel.
 
-You don't need most of the app on day one. Read the [Quick start](#quick-start), run a session with those tools, and come back for the rest when you want it.
+You don't need most of the app on day one. Read the [DM quick start](dm-quick-start.md), run a session with it, and come back for the rest when you want it.
 
 ## Contents
 
-- [Where things are](#where-things-are)
 - [Quick start](#quick-start)
+- [Where things are](#where-things-are)
 - [Use what helps your table](#use-what-helps-your-table)
 - Making maps
   - [Scenes](#scenes)
@@ -73,6 +73,35 @@ You don't need most of the app on day one. Read the [Quick start](#quick-start),
 - Reference
   - [Shortcuts](#shortcuts)
 
+## Quick start
+
+The [DM quick start](dm-quick-start.md) is a page of its own: five steps from an empty room to the end of a first fight. The [player guide](player-guide.md) takes your players from the link you send them to the end of a first turn. The notes here add to the DM's steps.
+
+### Before the session
+
+![The Home page's form for a new room: Room name, Your name and the suggested Player password.](dm-guide/home-create.webp)
+
+- **The player password** the app suggests is three words, which you can read out to your players: it works with spaces for its hyphens and with capital letters. One of your own has 8 characters or more, and players have to type it exactly as you wrote it, unless it is three of the app's own words written the same way. You can change it later in **Members**.
+- **The DM link** is your way back into the room as the DM from a new device, and this browser stays signed in without it. If you lose it, a device still signed in as the DM can make a new one in the **Menu**, under **Members**.
+- **A map's file name** can set its scale. Name it with the map's size, such as `crypt_30x20.jpg`, and there is no grid to line up (see [Lining up the grid](#lining-up-the-grid)). The maps under **From starter packs** know theirs (see [Starter art](#starter-art)).
+- **Turn alerts** reach a player whose phone is locked. If your server sends them, each player can turn them on for their own phone (see [Turn alerts](#turn-alerts)).
+
+### At the table
+
+- **A token that a player places** under fog goes on ground they have seen, or with the party, so it never opens a room nobody has reached. On an **Explore** map that still shows nothing, you place the first character yourself.
+- **Players here**, in **Scenes**, marks the scene your players are on. To take them to another one later, open the three dots beside it and press **Move players here**.
+- **Hidden monsters** show themselves on their turn, on ground your players can see, because of the room setting "Reveal hidden combatants on their turn", which is on by default.
+
+Your players get some help of their own, so you can keep your eyes on the scene. A player who has just joined sees a notice over the map that says what to do next, with a button that does it: **Make your character** first, then **Place Thistle** once Thistle exists, and **Join the fight** if you started one without Thistle. Should Thistle die, it offers a place for the player's next character in the same way. Someone who would rather look around first can press **Dismiss**. In a room where only you make characters or place tokens, the notice sends the player to you instead, so expect to be asked. A player whose map stays all black is told why too, such as "It's too dark for Thistle to see. To carry a light, open Thistle's action bar in full and choose Light."
+
+If you make a mistake along the way, **Undo** takes back what you did at the table or on the board, even a whole encounter you dropped on the map. Changes to a saved stat block, a scene's settings or the room's settings are taken back in **Setup history** instead, in the Menu (see [Undo, Redo and Setup history](#undo-redo-and-setup-history)).
+
+If the server updates while you play, a page on older code reloads itself once. It shows "RaccoonVTT was updated. Reloading…", waits until your changes are saved and no new creature is still waiting on the server's answer, and then reloads. While you have [View as a player](#view-as-a-player) open, it waits until you leave the view, so a screen you share with your players doesn't switch to your own map.
+
+It also waits while you are in the middle of something it would throw away, such as a map pin you are writing or a PDF that is still uploading. A notice then says "RaccoonVTT was updated. This page reloads once you send or clear what you typed." Some work waits in its panel while you look at another one, such as an encounter with changes you haven't saved, a message you have typed in **Chat** but not sent, a handout you have picked but not shown, or a new scene or character you have started to fill in. The notice then says what it is waiting for, as in "once you save or discard your encounter." After you make a scene, the page waits until you have finished lining up its grid and either moved the players there or pressed Not now, since a reload takes you back to the scene your players are on. Finish what you were doing, or press Reload now if you don't need to keep it. Your players see the same notice on their own pages.
+
+A change a page on older code tries to add in the meantime may read "Not saved. This page is out of date. Reload it and try again."
+
 ## Where things are
 
 The screen has three main parts: the **map** in the middle, the **toolbar** under it, and the **panels**, where most of the app's controls live. Where the panels appear depends on the size of your screen.
@@ -130,7 +159,7 @@ The speech bubble at the end of the bar is **Chat**. It is there on every screen
 
 Beside the room's name sit the **DM** chip, which opens a menu of the things you reach for during play (see [The DM menu](#the-dm-menu)), and **Players see black** while the screens are dark. As the bar fills, it gives up parts in a fixed order and gets them back as soon as there is room, and nothing it gives up is lost. On a computer the words beside **View**, **Fit the map** and a player's **Find my token** go first, and their icons stay. On a phone held sideways, or a laptop at 200%, a fight's turn strip first moves to a band of its own under the bar while the screen has the height for it. **Search**, **Now playing** and **Floor** shrink to their icons, the **DM** chip to its dot, and a fight's next faces drop. The clock chip and then **Now playing** move into the DM menu, the **Phase** menu leaves for the DM menu's **Map phase**, and **Full screen** for its switch in **This device**. **View** and **Floor** go next and then the speaker, and all three lead the DM menu under **This device**. In a fight the turn chip then cuts the acting creature's name, and last of all **Redo** moves to the top of the DM menu, as it does on a small phone at a large interface size. On your phone, parts also make way for the room's name when it would be cut to a few letters. While the screens are dark, **Players see black** becomes a crossed eye in the **DM** chip's place, which opens the DM menu with **End the blackout** at its top.
 
-**The Menu** panel starts with the X-card. Under it come three groups. **You** holds **This device**, **This room** holds **Copy player link**, **Members**, **Room settings** and **Setup history**, with the **View** and **Floor** rows once the top bar has folded them in and **Unsaved writing** while something you wrote hasn't been saved (see [When two people change the same text](#when-two-people-change-the-same-text)), and **Help** holds the **DM guide** and **About**. **Leave room** stands last, and asks first when leaving would lose something, such as a new character you haven't created yet or a file still uploading.
+**The Menu** panel starts with the X-card. Under it come three groups. **You** holds **This device**, **This room** holds **Copy player link**, **Members**, **Room settings** and **Setup history**, with the **View** and **Floor** rows once the top bar has folded them in and **Unsaved writing** while something you wrote hasn't been saved (see [When two people change the same text](#when-two-people-change-the-same-text)), and **Help** holds the **DM quick start**, the **DM guide** and **About** (a player's has the **Player guide** in place of both). **Leave room** stands last, and asks first when leaving would lose something, such as a new character you haven't created yet or a file still uploading.
 
 These are the panels a DM uses most for maps and fights:
 
@@ -165,40 +194,6 @@ Type a few words in any order, such as `rest long` or `black out`, and the list 
 A row that names a place takes you there. The panel opens, the fold that holds the setting opens for now, and the control takes focus with a ring around it, so you see which one it is. A row that names an action does it through the same button you would have pressed, so its confirmation and its Undo are that button's own. **Shift+Enter** only goes there, which is how you look at a setting before you change it. Type a formula such as `2d6+3` and the first row rolls it.
 
 Your players have the search too. It finds only what their own screens already hold, such as their character, the Dice panel and the tokens they can see, so a hidden monster or one of your settings never turns up in it.
-
-## Quick start
-
-These steps run a first session with one map, a few monsters and one fight, and only the tools they need.
-
-### Before the session
-
-![The Home page's form for a new room: Room name, Your name and the suggested Player password.](dm-guide/home-create.webp)
-
-1. On the Home page, under **Create a room**, fill in **Room name** and **Your name**. The app suggests a **Player password** of three words, which you can read out to your players: it works with spaces for its hyphens and with capital letters. You can also replace it with your own (8 characters or more), which players then have to type exactly as you wrote it, unless it is three of the app's own words written the same way. Then press **Create room**.
-2. The app now shows your DM link. This browser stays signed in as the DM without it, but save it somewhere safe, because it is your way back into the room as the DM from a new device. If you lose it, a device still signed in as the DM can make a new one in the **Menu**, under **Members**. Tick **I saved my DM link** and press **Continue to the room**.
-3. Open **Scenes** to add your map. Under **New scene**, pick **Map image**, then **Choose a map image**, then **Upload and create**. A file name that includes the map's size, such as `crypt_30x20.jpg`, sets its scale. Without that size, the app opens the **Line up grid** tool (`G`) so you can match its grid to the one on the map (see [Lining up the grid](#lining-up-the-grid)). No map of your own yet? Press **From starter packs** instead and pick one of the maps that come with the app (see [Starter art](#starter-art)).
-4. Open **Monsters** and search for a monster, such as `goblin`. Tap it, set **How many**, and tick **Hidden from players** if the monsters are lying in wait. Press **Place on the map**, then tap the map where they go, or [place them by keyboard](#monsters).
-5. Send your players the link: open the **Menu** and choose **Copy player link**. The link carries the password, so players join without typing it. Players can make their own characters in the **Characters** panel (new rooms allow this), or you can make them yourself with **New character…** there. If your server sends turn alerts, each player can also turn them on for their own phone (see [Turn alerts](#turn-alerts)).
-
-### At the table
-
-1. Put the party on the map. In **Characters**, open a character, press **Place a token**, and tap the map. Players can also place their own tokens on the scene they are on, with **Place my token** on their character's page. Under fog the token goes on ground they have seen, or with the party, so it never opens a room nobody has reached. On an **Explore** map that still shows nothing, you place the first character yourself.
-2. A map image starts covered in fog, so at first your players see nothing. Pick the **Fog** tool and reveal what the party can see (see [Fog](#fog)).
-3. If the players aren't on your scene already, open the three dots beside it in **Scenes** and press **Move players here**. The scene the players are on is marked **Players here**.
-4. When the fight begins, open **Initiative** and, under **New fight**, press **Everyone here**. The monsters roll their Initiative as the fight starts, and players set their own. Then press **Start**.
-5. Press **Next** (or the `N` key) at the end of each turn. When a creature takes damage, tap its token to open its action bar, type the damage in its HP entry, such as `7`, and press **Damage**. **Conditions**, in the same bar, adds Prone, Frightened and the rest.
-6. You can reveal a hidden monster yourself with **Show to players** in its action bar. Or you can leave it to the app: the room setting "Reveal hidden combatants on their turn", which is on by default, makes a hidden monster appear on its own when its turn comes.
-7. When the fight is over, press **End the fight**, under the order in Initiative, and tap it again to confirm.
-
-Your players get some help of their own, so you can keep your eyes on the scene. A player who has just joined sees a notice over the map that says what to do next, with a button that does it: **Make your character** first, then **Place Thistle** once Thistle exists, and **Join the fight** if you started one without Thistle. Should Thistle die, it offers a place for the player's next character in the same way. Someone who would rather look around first can press **Dismiss**. In a room where only you make characters or place tokens, the notice sends the player to you instead, so expect to be asked. A player whose map stays all black is told why too, such as "It's too dark for Thistle to see. To carry a light, open Thistle's action bar in full and choose Light."
-
-If you make a mistake along the way, **Undo** takes back what you did at the table or on the board, even a whole encounter you dropped on the map. Changes to a saved stat block, a scene's settings or the room's settings are taken back in **Setup history** instead, in the Menu (see [Undo, Redo and Setup history](#undo-redo-and-setup-history)).
-
-If the server updates while you play, a page on older code reloads itself once. It shows "RaccoonVTT was updated. Reloading…", waits until your changes are saved and no new creature is still waiting on the server's answer, and then reloads. While you have [View as a player](#view-as-a-player) open, it waits until you leave the view, so a screen you share with your players doesn't switch to your own map.
-
-It also waits while you are in the middle of something it would throw away, such as a map pin you are writing or a PDF that is still uploading. A notice then says "RaccoonVTT was updated. This page reloads once you send or clear what you typed." Some work waits in its panel while you look at another one, such as an encounter with changes you haven't saved, a message you have typed in **Chat** but not sent, a handout you have picked but not shown, or a new scene or character you have started to fill in. The notice then says what it is waiting for, as in "once you save or discard your encounter." After you make a scene, the page waits until you have finished lining up its grid and either moved the players there or pressed Not now, since a reload takes you back to the scene your players are on. Finish what you were doing, or press Reload now if you don't need to keep it. Your players see the same notice on their own pages.
-
-A change a page on older code tries to add in the meantime may read "Not saved. This page is out of date. Reload it and try again."
 
 ## Use what helps your table
 

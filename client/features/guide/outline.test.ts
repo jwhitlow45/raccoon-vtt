@@ -47,8 +47,8 @@ describe("the guide's outline (outline.ts)", () => {
     assert.deepEqual(
       OUTLINE.opening.map((s) => [s.id, s.number]),
       [
-        ["where-things-are", null],
         ["quick-start", null],
+        ["where-things-are", null],
         ["use-what-helps-your-table", null],
       ],
     );
