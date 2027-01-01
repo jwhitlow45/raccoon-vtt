@@ -3128,8 +3128,6 @@ export function linesHeld(state: RoomState, memberId: string, view: SeatView = s
   return out;
 }
 
-/** A creature without its walk, kept per stored creature, which is replaced and never changed. */
-
 /**
  * A creature as a player's exact part counts it: without its walk. The walk
  * pool holds every walk of the turn under way, and a walk of another turn
@@ -3140,6 +3138,7 @@ function walkless(token: unknown): unknown {
   return isRecord(token) && token.path !== undefined ? withoutPath(token) : token;
 }
 
+/** A creature without its walk, kept per stored creature, which is replaced and never changed. */
 const withoutPath = keptPer(({ path: _path, ...rest }: Record<string, unknown>) => rest);
 
 /**
