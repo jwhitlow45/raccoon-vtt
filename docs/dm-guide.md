@@ -182,7 +182,7 @@ These steps run a first session with one map, a few monsters and one fight, and 
 
 ### At the table
 
-1. Put the party on the map. In **Characters**, open a character, press **Place a token**, and tap the map. Players can also place their own tokens on the scene they are on, with **Place my token** on their character's page.
+1. Put the party on the map. In **Characters**, open a character, press **Place a token**, and tap the map. Players can also place their own tokens on the scene they are on, with **Place my token** on their character's page. Under fog the token goes on ground they have seen, or with the party, so it never opens a room nobody has reached. On an **Explore** map that still shows nothing, you place the first character yourself.
 2. A map image starts covered in fog, so at first your players see nothing. Pick the **Fog** tool and reveal what the party can see (see [Fog](#fog)).
 3. If the players aren't on your scene already, open the three dots beside it in **Scenes** and press **Move players here**. The scene the players are on is marked **Players here**.
 4. When the fight begins, open **Initiative** and, under **New fight**, press **Everyone here**. The monsters roll their Initiative as the fight starts, and players set their own. Then press **Start**.
@@ -2443,7 +2443,7 @@ The app remembers what the last sync brought in, so it can tell a change made in
 
 ![Re-sync review for Wren after a level-up in D&D Beyond: Wisdom 18, a stronger Shillelagh and Moonbeam come in, Level 6, Max HP 45 and Classes: Druid 6 are ticked under Other fields while the name is not, and her Charisma spellcasting and AC 15, changed here, are kept, each with Overwrite.](dm-guide/resync.webp)
 
-Class resources come in the same way, each on a line of its own, such as "Updates Rage: 4 uses, now 3" after a level-up. One changed here is kept, with **Overwrite**, like any other change. Spending them, though, is play rather than the sheet. If a player spent a use here that D&D Beyond still shows as unspent, the review lists it unticked under **Other fields**, such as "Rage 4 of 4 left, now 3 of 4", so a re-sync never hands back a use spent in a fight. Tick it to take D&D Beyond's count.
+Class resources come in the same way, each on a line of its own, such as "Updates Rage: 3 uses, becomes 4" after a level-up. One changed here is kept, with **Overwrite**, like any other change. Spending them, though, is play rather than the sheet. If a player spent a use here that D&D Beyond still shows as unspent, the review lists it unticked under **Other fields**, such as "Rage 3 of 4 left, becomes 4 of 4", so a re-sync never hands back a use spent in a fight. Tick it to take D&D Beyond's count.
 
 ![Re-sync review for Kael, a barbarian who spent a Rage here and then reached level 6 in D&D Beyond: "Updates Rage: 4 uses, now 3" comes in, and under Other fields, Level 6, Max HP 78 and Classes: Barbarian 6 are ticked while "Rage 4 of 4 left, now 3 of 4" is not, so the Rage spent here stays spent.](dm-guide/ddb-resources.webp)
 

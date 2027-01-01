@@ -37,9 +37,9 @@ The outline was written before C1 was built. What shipped since, and what change
 
 ### 3.1 Picking a time span
 
-The effect form (EffectsSection.tsx `EffectDetail`, the Token panel's and a character page's effects) keeps its **Duration** select. While the viewer's room view holds a clock, it lists after today's four choices: **1 minute**, **10 minutes**, **1 hour**, **8 hours**, **24 hours** and **Other length of time**. Other opens a row in place: a number field and a unit (Minutes, Hours, Days), from 1 minute to 365 days ("Pick a length from 1 minute to 365 days."). A time span has no "X is" field: it counts the clock, not a creature's turns.
+The effect form (EffectsSection.tsx `EffectDetail`, the Token panel's and a character page's effects) keeps its **Duration** select. While the viewer's room view holds a clock, it lists after today's four choices: **1 minute**, **10 minutes**, **1 hour**, **8 hours**, **24 hours** and **Other length of time**. Other opens a row in place: a number field and a unit (Minutes, Hours, Days), from 1 minute to 365 days ("Pick a length from 1 minute to 365 days."). A time span has no "Whose turn" field: it counts the clock, not a creature's turns.
 
-- During a fight the select's help adds: "A length of time ends at the start of the round it reaches. N rounds ends on a creature's turn."
+- During a fight the select's help adds: "A length of time ends at the start of the round it reaches. A number of rounds ends on a creature's turn."
 - For the DM while the clock is hidden: "Players don't see the date and time, but they see how long this lasts and when it ends."
 - For the DM with no clock, the time choices are not listed and the help reads: "Start the clock in Time to count minutes and hours."
 - A player gets the time choices only while the DM shares the clock and no blackout is on. Otherwise their picker is today's.
