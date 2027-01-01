@@ -3826,6 +3826,39 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     }
   });
 
+  test("cut-4. on a phone, one tap on a sheet's turn chip closes the sheet and opens the turn card it names, over the sheet and in its header (LPL-C8)", async () => {
+    const warrior = uuidv7();
+    await ops.send({ t: "encounter.end" }).catch(() => {});
+    const block = monsterActor((await loadMonsters()).find((m) => m.srdId === "goblin-warrior")!);
+    await ops.send({ t: "token.create", token: { id: warrior, sceneId: run.sceneId, kind: "monster", name: "Chip Goblin", size: "medium", x: 4, y: 16, visibility: "all", disposition: "hostile", actor: { inline: block } } });
+    try {
+      await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: warrior, value: 12 }] });
+      await ops.send({ t: "encounter.next" });
+      for (const filled of [false, true]) {
+        const label = filled ? "a sheet that fills the screen" : "a sheet";
+        await setUp(dm, dmCdp, { width: 390, height: 844, scale: 1 });
+        const card = dm.locator('[data-alert="turn"]');
+        await card.and(dm.locator("[data-turn-folded]")).waitFor();
+        await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+        const sheet = dm.locator("dialog[data-rvtt-sheet]");
+        await sheet.waitFor();
+        if (filled) await sheet.getByRole("button", { name: "Expand sheet" }).click();
+        await pressSettled();
+        const chip = dm.locator(filled ? "[data-rvtt-dock-action]" : "[data-rvtt-dock] button").filter({ hasText: "Chip Goblin" });
+        await chip.click();
+        await sheet.waitFor({ state: "detached" });
+        await card.getByRole("group", { name: "Chip Goblin's attacks" }).waitFor({ timeout: 3_000 });
+        assert.equal(await card.getAttribute("data-turn-folded"), null, `${label}: the card came back folded`);
+        await waitFor(`${label}: focus on the card`, async () => ((await card.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement)) ? true : null), 3_000);
+        await shots.take(dm, `cut-4-${filled ? "filled" : "sheet"}`);
+        await card.getByRole("button", { name: "Collapse Chip Goblin's turn" }).click();
+      }
+    } finally {
+      await ops.send({ t: "encounter.end" }).catch(() => {});
+      await ops.send({ t: "token.delete", tokenId: warrior });
+    }
+  });
+
   test("14. no page logged an error", () => {
     assert.deepEqual(dmConsole.errors, [], "the DM's page logged errors");
     assert.deepEqual(anaConsole.errors, [], "Ana's page logged errors");

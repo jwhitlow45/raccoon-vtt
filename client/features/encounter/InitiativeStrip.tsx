@@ -1175,6 +1175,15 @@ function FightAlerts() {
    */
   const showAsk = useStore(alertsDock, (s) => s.showAsk);
   const putBarAside = usePutBarAside();
+  const showTurn = (on: boolean) => {
+    if (asking) setShownBesideAsk(on);
+    else if (combat.turn) local.show(combat.turn.id, on);
+  };
+  /** Asks for what a summary named. A turn card opens with it, before the cards are measured, or the tap would bring back a folded line that wants a second one. */
+  const showNamed = (ask: ShowAsk & { barAway?: boolean }) => {
+    if (ask.kind === "alert" && ask.first.kind === "turn") showTurn(true);
+    setShowAfter(ask);
+  };
   useLayoutEffect(() => {
     if (!showAsk || folded) return;
     alertsDock.setState({ showAsk: null });
@@ -1184,7 +1193,7 @@ function FightAlerts() {
       rolls?.open({ barAway: true });
       return;
     }
-    setShowAfter({ ...showAsk, barAway: barLane });
+    showNamed({ ...showAsk, barAway: barLane });
   }, [showAsk, folded, alertsDock, bar, putBarAside, forFootCard, rolls]);
 
   // Where the cards show once asked for (barDock.ts askedAlerts), from the first card's height and the room the bars leave.
@@ -1361,7 +1370,7 @@ function FightAlerts() {
               return;
             }
             if (forRoom) setAsked(askedWhere());
-            setShowAfter(rolls?.waiting ? { kind: "rolls" } : { kind: "alert", first: summary.first });
+            showNamed(rolls?.waiting ? { kind: "rolls" } : { kind: "alert", first: summary.first });
           }}
           style={{ minHeight: SUMMARY_ROW, marginLeft: rowPlace.insetLeft, marginRight: rowPlace.insetRight }}
         />
@@ -1417,10 +1426,7 @@ function FightAlerts() {
             model={combat.turn}
             folded={turnFolded}
             foldable={!turnHidden && (asking || narrow || foldedForMap || turnFit !== "open")}
-            onShow={(on) => {
-              if (asking) setShownBesideAsk(on);
-              else if (combat.turn) local.show(combat.turn.id, on);
-            }}
+            onShow={showTurn}
             onDismiss={() => combat.turn && dismissCard(combat.turn.id, TURN_MARK)}
           />
         ) : null}
