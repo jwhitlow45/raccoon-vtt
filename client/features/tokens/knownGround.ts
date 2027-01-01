@@ -21,6 +21,8 @@ export type KnownGround = {
    * the nearest first, and none past the best spot found.
    */
   nearest(to: Point, size: Bounds, spots: (box: Box) => Iterable<Point>, takes: (p: Point) => boolean): Point | null;
+  /** Whether there is any such spot, from the first one found. */
+  any(size: Bounds, spots: (box: Box) => Iterable<Point>, takes: (p: Point) => boolean): boolean;
 };
 
 export type Box = Point & Bounds;
@@ -82,6 +84,10 @@ function groundOf(bounds: Bounds, at: KnownGround["at"], tiles: () => number[][]
         if (found) ({ spot: best, away: least } = found);
       }
       return best;
+    },
+    any(size, spots, takes) {
+      for (const box of boxes()) for (const spot of spots(box)) if (at({ x: spot.x + size.w / 2, y: spot.y + size.h / 2 }) && takes(spot)) return true;
+      return false;
     },
   };
 }

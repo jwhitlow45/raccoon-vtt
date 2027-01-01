@@ -17,17 +17,41 @@ import { standsClear, type SpotsScene } from "./spots.ts";
  * off the grid, over any part that shows.
  */
 export function knownSpot(view: RoomState, scene: SpotsScene, ground: KnownGround, to: Point, size: Bounds): Point | null {
-  const grid = sceneGrid(scene);
-  const clear = standsClear(view, scene, size);
-  const inside = (p: Point) => standsInScene(grid, scene.bounds, { size: "custom", ...size, ...p });
-  const free = freeAt(grid, size, occupiedBoxes(Object.values(view.tokens), scene.id));
-  const onGrid = gridSpots(grid, size);
+  const { inside, clear, onGrid, overSquares, overParts } = spotKinds(view, scene, size);
+  const free = freeAt(sceneGrid(scene), size, occupiedBoxes(Object.values(view.tokens), scene.id));
   return (
     ground.nearest(to, size, onGrid, (p) => inside(p) && free(p) && clear.body(p)) ??
     ground.nearest(to, size, onGrid, (p) => inside(p) && clear.body(p)) ??
-    ground.nearest(to, size, middleSpots(grid, size), (p) => inside(p) && clear.foot(p)) ??
-    ground.nearest(to, size, latticeSpots(PART, overMiddle({ x: PART / 2, y: PART / 2 }, size), size), (p) => inside(p) && clear.beside(p))
+    ground.nearest(to, size, overSquares, (p) => inside(p) && clear.foot(p)) ??
+    ground.nearest(to, size, overParts, (p) => inside(p) && clear.beside(p))
   );
+}
+
+/**
+ * Whether `knownSpot` finds any, without looking for the nearest. A space
+ * with somebody on it counts there, so no token matters here. The spots over
+ * the middles of squares read no wall and are there on nearly every map, so
+ * they are asked first.
+ */
+export function holdsSpot(view: Pick<RoomState, "tokens" | "buildChunks">, scene: SpotsScene, ground: KnownGround, size: Bounds): boolean {
+  const { inside, clear, onGrid, overSquares, overParts } = spotKinds(view, scene, size);
+  return (
+    ground.any(size, overSquares, (p) => inside(p) && clear.foot(p)) ||
+    ground.any(size, onGrid, (p) => inside(p) && clear.body(p)) ||
+    ground.any(size, overParts, (p) => inside(p) && clear.beside(p))
+  );
+}
+
+/** The spots a creature this size may stand on, by kind, and what each has to pass. */
+function spotKinds(view: Pick<RoomState, "tokens" | "buildChunks">, scene: SpotsScene, size: Bounds) {
+  const grid = sceneGrid(scene);
+  return {
+    clear: standsClear(view, scene, size),
+    inside: (p: Point) => standsInScene(grid, scene.bounds, { size: "custom", ...size, ...p }),
+    onGrid: gridSpots(grid, size),
+    overSquares: middleSpots(grid, size),
+    overParts: latticeSpots(PART, overMiddle({ x: PART / 2, y: PART / 2 }, size), size),
+  };
 }
 
 /** The fog's sub-cell, the smallest part of a map that shows. */

@@ -8,10 +8,11 @@ import { decodeTile, encodeTile, fullTileBits, rasterizeFogOps, TILE_SUB } from 
 import { placedOnHex } from "#shared/rules/footprint.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
 import { standsInScene } from "#shared/rules/sceneEdge.ts";
-import { chance, character, int, pick, reveal, rng, room, scene, token } from "#shared/testutil.ts";
+import { chance, character, int, P1, pick, reveal, rng, room, scene, token } from "#shared/testutil.ts";
 import { world } from "../movement/testing.ts";
 import { freeAt, occupiedBoxes, sizeFootprint, type Bounds, type Point } from "./factory.ts";
 import { mapIsBlack } from "../vision/blackMap.ts";
+import { stepOf } from "../nextStep/nextStep.ts";
 import { knownGround } from "./knownGround.ts";
 import { ownSpot, ownSpotRefusal } from "./ownSpot.ts";
 import { NO_GROUND, NO_ROOM, placementScene, playerToken } from "./playerCharacters.ts";
@@ -466,6 +467,44 @@ describe("the rule as a whole", () => {
     const counted = { ...copy, fogTiles: new Proxy(copy.fogTiles, { get: (tiles, key) => (read++, Reflect.get(tiles, key) as never) }) };
     assert.equal(ownSpotRefusal(counted, counted.scenes.s1!, MEDIUM), NO_GROUND);
     assert.equal(read, 0);
+  });
+
+  test("a map full of walls is asked once for each size, and again only when its build, fog, sight or bounds change", () => {
+    const edges = Object.fromEntries(Array.from({ length: 99 }, (_, row) => Array.from({ length: 200 }, (_, x) => [`${x},${2 * (row + 1)},n`, WALL] as const)).flat());
+    const state = world({ edges });
+    state.scenes.s1 = { ...state.scenes.s1!, bounds: { w: 200, h: 200 } };
+    state.meta.settings = { ...state.meta.settings, playersCreateCharacters: true };
+    for (const id of ["ash", "bree", "cale"]) state.characters[id] = character(id, { name: id, ownerIds: ["p1"], size: "gargantuan" });
+    let reads = 0;
+    const build = new Proxy(state.buildChunks, { get: (chunks, key) => (reads++, Reflect.get(chunks, key) as never), ownKeys: (chunks) => (reads++, Reflect.ownKeys(chunks)) });
+    const readsOf = (view: RoomState) => {
+      reads = 0;
+      assert.equal(stepOf({ view, you: P1, sceneId: "s1" }, false)?.buttons.length, 3);
+      return reads;
+    };
+    const live: RoomState = { ...state, buildChunks: build };
+    const first = readsOf(live);
+    assert.ok(first > 0 && first < 10, `${first} reads, where a search of every spot takes tens of thousands`);
+    assert.equal(readsOf({ ...live, tokens: { ox: token("ox", { x: 50, y: 50 }) } }), 0, "a token that moved, and the confirmed room beside the live one");
+    assert.ok(readsOf({ ...live, buildChunks: new Proxy(build, {}) }) > 0, "another build");
+  });
+
+  test("an answer kept for one map never stands for the map after a change", () => {
+    const view = copyOf(table(DARK));
+    const s1 = view.scenes.s1!;
+    const shows = (r: Rect) => ({ ...view, fogTiles: explored(r) });
+    const ask = (v: RoomState, scene = s1, size: Bounds = MEDIUM) => ownSpotRefusal(v, scene, size);
+    const square = { x: 20, y: 20, w: 1, h: 1 };
+    assert.equal(ask(view), NO_GROUND);
+    const shown = shows(square);
+    assert.equal(ask(shown), null, "fog");
+    const edge = { ...s1, bounds: { w: 21, h: 21 } };
+    assert.deepEqual([ask(shown, edge), ask(shown, edge, { w: 3, h: 3 }), ask(shown, s1, { w: 3, h: 3 })], [null, NO_ROOM, null], "size and bounds");
+    const pillar = { ...shown.buildChunks, "s1:1,1": { sceneId: "s1", cx: 1, cy: 1, rev: 1, edges: {}, cells: { "20,20": "pillar" } } } as RoomState["buildChunks"];
+    assert.equal(ask({ ...shown, buildChunks: pillar }), NO_ROOM, "build");
+    assert.equal(ask(shown), null, "and the one from before it again");
+    assert.equal(ask({ ...view, sight: { "s1:0,0": { f: 3 } } } as RoomState), null, "sight");
+    assert.equal(ask(view), NO_GROUND);
   });
 
   test("on a map explored by half the search stops at the tiles round the nearest spot", () => {

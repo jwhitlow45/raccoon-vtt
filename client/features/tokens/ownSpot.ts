@@ -1,3 +1,4 @@
+import { sightOf } from "#shared/keys.ts";
 import type { RoomState, Scene, Token } from "#shared/model.ts";
 import { partysToken } from "#shared/players.ts";
 import type { ProjectedToken } from "#shared/project.ts";
@@ -9,7 +10,7 @@ import { mapIsBlack } from "../vision/blackMap.ts";
 import { visionOn } from "../vision/sightMode.ts";
 import type { Bounds, Point } from "./factory.ts";
 import { knownGround, wholeGround, type KnownGround } from "./knownGround.ts";
-import { knownSpot } from "./knownSpot.ts";
+import { holdsSpot, knownSpot } from "./knownSpot.ts";
 import { spotsRound } from "./spots.ts";
 
 /**
@@ -44,46 +45,82 @@ export type OwnSpot = { sceneId: string; at: Point } | "noRoom" | "noGround";
 export type OwnSpotScene = Pick<Scene, "id" | "bounds" | "gridShape" | "autoWalls" | "fogEnabled" | "vision">;
 
 export function ownSpot(view: RoomState, scene: OwnSpotScene, center: Point, size: Bounds): OwnSpot {
-  const black = mapIsBlack(view, scene);
-  const floors = [scene, ...(black ? otherFloors(view, scene.id) : [])];
-  for (const floor of floors) {
-    const at = spotOnFloor(view, floor, center, size);
-    if (at) return { sceneId: floor.id, at };
-  }
-  // A token on a map the DM reveals by hand shows no ground, so a black one is as good as open.
-  const blind = black && !visionOn(scene) ? spotOnGround(view, scene, wholeGround(scene.bounds), center, size) : null;
-  if (blind) return { sceneId: scene.id, at: blind };
-  return floors.every((floor) => mapIsBlack(view, floor)) ? "noGround" : "noRoom";
+  return onFirstFloor(view, scene, size, (floor, ground) => {
+    const at = ground ? spotOnGround(view, floor, ground, center, size) : withParty(view, floor, center, size);
+    return at && { sceneId: floor.id, at };
+  });
 }
 
 /**
  * Why no press can place a creature this size, or null where one can, for
- * whatever offers a button. It is the press's own search, from the map's
- * middle: where the player looks changes the spot and never whether there is
- * one (spotOnGround).
+ * whatever offers a button. It goes the press's own way over the floors and
+ * asks only whether each has a spot, which `groundHolds` keeps, so a page
+ * may ask at every change of the room. Where the player looks changes the
+ * spot and never whether there is one.
  */
 export function ownSpotRefusal(view: RoomState, scene: OwnSpotScene, size: Bounds): "noRoom" | "noGround" | null {
-  const spot = ownSpot(view, scene, { x: scene.bounds.w / 2, y: scene.bounds.h / 2 }, size);
+  const middle = { x: scene.bounds.w / 2, y: scene.bounds.h / 2 };
+  // The ground was asked for its spot by then, so there is one.
+  const spot = onFirstFloor(view, scene, size, (floor, ground) => ground !== null || withParty(view, floor, middle, size) !== null || null);
   return typeof spot === "string" ? spot : null;
 }
 
-function spotOnFloor(view: RoomState, floor: OwnSpotScene, center: Point, size: Bounds): Point | null {
-  const ground = knownGround(view, floor);
-  if (!ground) return spotOnGround(view, floor, wholeGround(floor.bounds), center, size);
-  return spotOnGround(view, floor, ground, center, size) ?? withParty(view, floor, center, size);
+/**
+ * The first answer `place` gives, asked floor by floor: for a ground that
+ * holds the creature, then, with null, for the party there.
+ */
+function onFirstFloor<T>(view: RoomState, scene: OwnSpotScene, size: Bounds, place: (floor: OwnSpotScene, ground: KnownGround | null) => T | null): T | "noRoom" | "noGround" {
+  const black = mapIsBlack(view, scene);
+  const floors = [scene, ...(black ? otherFloors(view, scene.id) : [])];
+  for (const floor of floors) {
+    const ground = knownGround(view, floor);
+    const at = (groundHolds(view, floor, ground, size) ? place(floor, ground ?? wholeGround(floor.bounds)) : null) ?? (ground ? place(floor, null) : null);
+    if (at !== null) return at;
+  }
+  // A token on a map the DM reveals by hand shows no ground, so a black one is as good as open.
+  const blind = black && !visionOn(scene) && groundHolds(view, scene, null, size) ? place(scene, wholeGround(scene.bounds)) : null;
+  return blind ?? (floors.every((floor) => mapIsBlack(view, floor)) ? "noGround" : "noRoom");
+}
+
+const heldBy = new WeakMap<object, WeakMap<object, WeakMap<object, WeakMap<object, Map<string, boolean>>>>>();
+const NOTHING = {};
+
+/**
+ * Whether a floor's ground holds a creature this size anywhere, or with
+ * `ground` null the whole floor does. It is kept by all that it reads: the
+ * scene, its build, and the fog and sight that `ground` was read from. The
+ * live room and the confirmed one share those but for a change still on its
+ * way, and a token that moves changes none of them but what its eyes see.
+ */
+function groundHolds(view: RoomState, floor: OwnSpotScene, ground: KnownGround | null, size: Bounds): boolean {
+  const byBuild = kept(heldBy, floor, () => new WeakMap());
+  const byFog = kept(byBuild, view.buildChunks, () => new WeakMap());
+  const bySight = kept(byFog, ground ? view.fogTiles : NOTHING, () => new WeakMap());
+  const bySize = kept(bySight, (ground && visionOn(floor) && sightOf(view)) || NOTHING, () => new Map<string, boolean>());
+  const key = `${size.w}x${size.h}`;
+  const known = bySize.get(key);
+  if (known !== undefined) return known;
+  const holds = holdsSpot(view, floor, ground ?? wholeGround(floor.bounds), size);
+  bySize.set(key, holds);
+  return holds;
+}
+
+function kept<V>(map: WeakMap<object, V>, key: object, make: () => V): V {
+  let value = map.get(key);
+  if (value === undefined) map.set(key, (value = make()));
+  return value;
 }
 
 /**
  * The spot on a floor's ground for the middle the player looks at: on its
  * side of the walls where that side holds the creature, else the nearest
- * there is. Whether there is one is knownSpot's to say, which asks the whole
- * floor. The side of a wall, or a spot off the grid right under that middle,
- * would answer one view and not another.
+ * there is. Whether there is one was asked of the whole floor before. The
+ * side of a wall, or a spot off the grid right under that middle, would
+ * answer one view and not another.
  */
 function spotOnGround(view: RoomState, floor: OwnSpotScene, ground: KnownGround, center: Point, size: Bounds): Point | null {
-  const anywhere = knownSpot(view, floor, ground, center, size);
-  if (!anywhere || !ground.at(center)) return anywhere;
-  return spotsRound(view, floor, { center, footprint: size, ground: ground.at })[0] ?? anywhere;
+  const [beside] = ground.at(center) ? spotsRound(view, floor, { center, footprint: size, ground: ground.at }) : [];
+  return beside ?? knownSpot(view, floor, ground, center, size);
 }
 
 /** A floor held only through a creature the DM hid is left out, since a token everyone sees would open it to them. */
