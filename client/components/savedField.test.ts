@@ -170,6 +170,21 @@ describe("a name or number typed as another DM takes away what it is of", () => 
     assert.equal(r.w.sent.length, 1);
   });
 
+  test("saves a light's name that was being typed as its DM turned to another floor", async () => {
+    const { LightEditor } = await import("../features/lights/LightPane.tsx");
+    const torch = { id: "l1", rev: 0, sceneId: "s1", x: 2, y: 2, bright: 20, dim: 20, on: true, walls: true } as unknown as Light;
+    const floor = (level: number) => ({ of: "s1", level, name: `Floor ${level}`, height: 10 });
+    const r = await window({ lights: { l1: torch }, scenes: { s1: scene("s1", { floor: floor(0) }), s2: scene("s2", { floor: floor(1) }) } }, () => {
+      const light = useRoomView((s) => s.floorView?.lights.l1);
+      return light ? createElement(LightEditor, { light, onClose() {}, sheet: false, controls: null }) : null;
+    });
+    await write(r.field("Name"), "Brazier");
+    r.w.store.showFloor("s2");
+    await settled();
+    assert.ok(r.field("Name") === undefined);
+    assert.deepEqual(r.w.sent.map((op) => (op as { put: Partial<Light>[] }).put.map((l) => l.label)), [["Brazier"]]);
+  });
+
   test("brings no check, damage or save back to a trap, and all of them are saved as the pane closes", async () => {
     const { default: TrapPane } = await import("../features/traps/TrapPane.tsx");
     const frame = { hidden: false, camera: { x: 0, y: 0, scale: 1 }, viewport: { width: 1280, height: 800 }, insets: { top: 0, right: 0, bottom: 0, left: 0 }, onClose() {} };

@@ -49,7 +49,7 @@ describe("Back on a map pane", () => {
     const on = place();
     const root = createRoot(on.root as never);
     let closed = 0;
-    const store = createStore(() => ({ view, floorView: { ...view, lights: { x: TORCH } }, connection: "open", you: { role: "dm" }, local: { selectedIds: [], multi: false } }));
+    const store = createStore(() => ({ view: { ...view, lights: { x: TORCH } }, floorView: { ...view, lights: { x: TORCH } }, connection: "open", you: { role: "dm" }, local: { selectedIds: [], multi: false } }));
     const sent: unknown[] = [];
     const actions = { dispatch: (op: unknown) => sent.push(op) };
     root.render(createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(RoomProvider, { store: store as never, actions: actions as never, ui: { holdReload() {} } as never, assets: {} as never, children: draw(() => (closed += 1)) }) }));

@@ -114,8 +114,9 @@ export function LightEditor(props: { light: Light; onClose(): void; sheet: boole
   const feetPerCell = useRoomView((s) => s.floorView?.meta.settings.feetPerCell ?? 5);
   const room = useRoomStore();
   // The whole light goes each time. A field left as the pane goes may save after another DM moved the light, or deleted it, and would undo that.
+  // From the whole room, not the floor in view: the pane goes, and saves its name, as the DM turns to another floor.
   const put = (patch: Partial<Omit<LightInput, "id">>) => {
-    const now = room.getState().floorView?.lights[light.id];
+    const now = room.getState().view?.lights[light.id];
     if (now) actions.dispatch({ t: "build.lights", sceneId: now.sceneId, put: [patched(now, patch)] });
   };
   const { field: name } = useSavedField(light.label ?? "", (typed) => {
