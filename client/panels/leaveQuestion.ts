@@ -25,8 +25,8 @@ const listed = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? ""
  * What Leave room asks first, for what leaving would cut short or lose, or
  * null to leave at once. A chat message half typed asks nothing: it is
  * soon typed again, and asking over every word in the box would teach the
- * hand to press Leave anyway unread. Nor does a hold that is only about
- * where the DM is, whose scene is saved.
+ * hand to press Leave anyway unread. Nor does a hold that leaving the room
+ * loses nothing of, as where the DM is, whose scene is saved.
  */
 export function leaveQuestion(on: Leaving): string | null {
   const waiting = toAsk(on.holds).filter((h) => typeof h === "object");
@@ -60,7 +60,7 @@ export function leaveQuestion(on: Leaving): string | null {
   return `${said[0]!.toUpperCase()}${said.slice(1)}. Leave anyway? ${after}`;
 }
 
-/** What a person still has to do here, which Leave room asks about: neither a chat message nor where the DM is. */
+/** What a person still has to do here that Leave room asks about: no chat message, and nothing that leaving loses nothing of. */
 const toAsk = (holds: readonly ReloadHold[]) => holds.filter((h) => typeof h !== "object" || (!h.place && !h.chat));
 
 /**

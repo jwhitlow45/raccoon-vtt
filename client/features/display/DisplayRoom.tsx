@@ -44,6 +44,7 @@ import { useWeatherVoice } from "../weather/WeatherVoice.ts";
 import { useFloorVoice } from "../floors/useFloors.ts";
 import { SoundHost } from "../sound/engine/SoundHost.tsx";
 import { somethingToHear, useSoundHere } from "../sound/engine/store.ts";
+import { NewDmLinkHold } from "../dm/newDmLink.ts";
 import { usePreview } from "../dm/previewContext.ts";
 import {
   BAR_BUTTONS,
@@ -184,7 +185,12 @@ export function DisplayScreen(props: DisplayScreenProps) {
 function OnTheTv() {
   useWakeLock();
   // The room's sound, as a player who owns nothing hears it (docs/design/design-v1-music.md 4.5).
-  return <SoundHost />;
+  return (
+    <>
+      <NewDmLinkHold />
+      <SoundHost />
+    </>
+  );
 }
 
 const NOTHING_UNDER: ReadonlySet<Element> = new Set();

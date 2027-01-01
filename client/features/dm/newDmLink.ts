@@ -8,6 +8,8 @@ import { usePreview } from "./previewContext.ts";
 
 /** What the page's reload for an update waits for, and what Leave room asks about, until the link is saved. */
 const HOLD = { until: "save the new DM link", loses: "the link" } as const;
+/** The same for a link of a room this tab left by Back. Leaving the room it is in now loses nothing of it, so Leave room asks nothing. */
+const HOLD_ELSEWHERE = { until: "go back to your other room and save its new DM link", place: true } as const;
 
 /** A replacement of a room's DM link: asked for, refused with why, or made, by its path. */
 export type NewDmLink = { at: "asked" } | { at: "refused"; why: string } | { at: "made"; path: string };
@@ -72,15 +74,17 @@ export const forgetDmLink = (roomId: string): void => put(roomId, null);
 export const useNewDmLink = (roomId: string): NewDmLink | null => useStore(links, (s) => s[roomId] ?? null);
 export const useUnsavedDmLink = (roomId: string): boolean => unsaved(useNewDmLink(roomId));
 
-/** Holds the page's reload for an update until the room's new link is saved. Mounted once by the Room page, since the panel that shows the link may be shut. Lets it go once this DM is made a player, who can neither see nor save it. In a preview the viewer is a player only to look at, and the link is the DM's behind it. */
+/** Holds the page's reload for an update until every new link this tab keeps is saved, this room's or another's. Mounted once by the Room page, since the panel that shows the link may be shut, and by a table display's page, which the tab may show next. Lets it go once this DM is made a player, who can neither see nor save it. In a preview the viewer is a player only to look at, and the link is the DM's behind it. */
 export function NewDmLinkHold(): null {
   const roomId = useRoomView((s) => s.roomId);
   const own = usePreview() === null;
   const held = useUnsavedDmLink(roomId) && own;
+  const elsewhere = useStore(links, (s) => Object.entries(s).some(([id, link]) => id !== roomId && unsaved(link))) && own;
   const player = useRoomView((s) => s.you?.role === "player") && own;
   useEffect(() => {
     if (player) forgetDmLink(roomId);
   }, [player, roomId]);
   useReloadHold(held, HOLD);
+  useReloadHold(elsewhere, HOLD_ELSEWHERE);
   return null;
 }

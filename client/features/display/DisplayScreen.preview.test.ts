@@ -63,6 +63,7 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { PreviewContext } = await import("../dm/previewContext.ts");
 const { createPreview } = await import("../dm/preview.ts");
 const { DisplayScreen } = await import("./DisplayRoom.tsx");
+const { forgetDmLink, replaceDmLink } = await import("../dm/newDmLink.ts");
 const settings = await import("../device/settings.ts");
 for (const [name, subscribe] of [["uiScale", settings.subscribeUiScale], ["weather", settings.subscribeWeatherMode], ["animatedMaps", settings.subscribeAnimatedMaps]] as const) subscribe(() => did.applied.push(name));
 
@@ -71,7 +72,7 @@ const handoutOf = (id: string, title: string, pages = 1): Handout => ({ id, rev:
 /** The words on an element that show: a control holds its widest words beside them, unseen (components/kinds/Press.tsx). */
 const words = (at: PageNode): string => (at instanceof PageElement ? (at.style["visibility"] === "hidden" ? "" : at.childNodes.map(words).join("")) : at.textContent);
 
-type Tv = { root: PageElement; dialog: PageElement; exit: PageElement; drop(): void; end(): Promise<void> };
+type Tv = { root: PageElement; dialog: PageElement; exit: PageElement; drop(): void; held(): unknown; end(): Promise<void> };
 
 /** What a failed test left up, whose listeners would take the next one's keys. */
 const ends = new Set<() => Promise<void>>();
@@ -115,7 +116,7 @@ async function tv(options: { preview?: false; handout?: Handout; fight?: true } 
   };
   ends.add(end);
   const dialog = at.root.querySelector("dialog")!;
-  return { root: at.root, dialog, exit: dialog.querySelector("[data-exit]")!, drop: () => source.setConnection("reconnecting"), end };
+  return { root: at.root, dialog, exit: dialog.querySelector("[data-exit]")!, drop: () => source.setConnection("reconnecting"), held: () => source.store.getState().reloadHeld ?? null, end };
 }
 
 /** Presses a key on an element, or where focus stands, and says whether the page took it from the browser. */
@@ -267,6 +268,15 @@ describe("what the preview does not run", () => {
     const real = await tv({ preview: false });
     assert.deepEqual([style(real)["position"], style(real)["height"]], ["fixed", "100dvh"]);
   });
+});
+
+test("a tab turned into a table display waits with its update for a new DM link that is not saved yet", async () => {
+  await replaceDmLink("OTHER", async () => "/r/OTHER#dm=new", String);
+  const real = await tv({ preview: false });
+  assert.deepEqual(real.held(), { until: "go back to your other room and save its new DM link", place: true });
+  forgetDmLink("OTHER");
+  await settled();
+  assert.equal(real.held(), null);
 });
 
 describe("handouts in the preview", () => {

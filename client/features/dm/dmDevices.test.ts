@@ -372,6 +372,20 @@ describe("a new DM link", () => {
     assert.equal(r.asksToClose(), false, "gone with the answer that knew of it");
   });
 
+  test("of another room this tab left holds the page's reload in the room it is in now, and Leave room there asks nothing", async () => {
+    const r = await linked();
+    await pointer(r.button("I saved it"));
+    await replaceDmLink("r2", async () => PATH, String);
+    await r.draw(false, createElement(MenuPanel, { key: "menu", close() {} } as never));
+    assert.deepEqual(r.holds(), [{ until: "go back to your other room and save its new DM link", place: true }]);
+    await pointer(page.querySelector('[data-opener="menu-leave"]')!);
+    assert.doesNotMatch(r.words(), /Leave anyway/);
+    assert.equal(r.asksToClose(), true, "and the link is still there to go back to");
+    forgetDmLink("r2");
+    await settled();
+    assert.deepEqual(r.holds(), []);
+  });
+
   test("goes with the DM's seat, so it holds nothing for a player who can't save it", async () => {
     const r = await linked();
     await r.draw(false);
