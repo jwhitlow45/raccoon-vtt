@@ -8,11 +8,12 @@
  * half a second only stops that fling: its press reaches the page and its
  * click never does, on whatever button it lands. So Reveal did nothing right
  * after a quick drag over the fog. A browser makes no fling of a move the
- * page has prevented.
+ * page has prevented. A move that began on a button over `el` stays the
+ * browser's, which may take a prevented one for no tap when a finger trembles.
  */
 export function ownMoves(el: EventTarget): () => void {
   const own = (e: Event) => {
-    if (e.cancelable) e.preventDefault();
+    if (e.cancelable && !(e.target as Element | null)?.closest?.("button, a")) e.preventDefault();
   };
   // Not passive, or the browser takes no notice of the prevented move.
   const options = { passive: false };
