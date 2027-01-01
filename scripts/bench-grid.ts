@@ -49,16 +49,12 @@ import { sceneWalls } from "../shared/rules/walls.ts";
 import { capRoom } from "./bench-vision.ts";
 import { hexLinesInView } from "../client/canvas/layers/hexSpans.ts";
 import { ringShape } from "../client/features/measure/rings.ts";
+import { stats } from "./benchStats.ts";
 
 const RUNS = 21;
 const BUDGET_MS = 8;
 
 type Row = { row: string; median: number; max: number; covered: number };
-
-function stats(times: number[]): { median: number; max: number } {
-  const sorted = [...times].sort((a, b) => a - b);
-  return { median: sorted[Math.floor(sorted.length / 2)]!, max: sorted[sorted.length - 1]! };
-}
 
 /** A 1,000 ft line, 5 ft wide, at an angle across the scene: from near a corner on an open scene, from the dungeon spot where walls let it reach farthest on a walled one. */
 function line(rev: number, walled: boolean): AreaTemplateInput {

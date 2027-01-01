@@ -76,6 +76,7 @@ import { chunkCharge, layerCharge, MEMORY_CAP } from "../server/rooms/memorySize
 import { snapshotJson, snapshotSlices, type Pool } from "../server/rooms/persistence.ts";
 import { actor as testActor, room as testRoom, scene as testScene, token as testToken } from "../shared/testutil.ts";
 import { capRoom, lightReachesEveryHolder, lightScene } from "./bench-vision.ts";
+import { stats, type Ms } from "./benchStats.ts";
 
 const SCENE = "bench";
 const PLAYERS = 6;
@@ -457,13 +458,7 @@ export async function send(table: Table, conn: Connection, op: Op, refusalOk = f
   return { total: table.sent.last - t0, fanout: table.db.commitAt > 0 ? table.sent.last - table.db.commitAt : 0, drawn: table.db.drawn, read: table.db.read };
 }
 
-type Ms = { median: number; max: number };
 type Row = { row: string; budget: number; ms: Ms; covers: string };
-
-function stats(times: number[]): Ms {
-  const sorted = [...times].sort((a, b) => a - b);
-  return { median: sorted[Math.floor(sorted.length / 2)]!, max: sorted[sorted.length - 1]! };
-}
 
 /** Runs `step` two times to warm up and then RUNS times, keeping each timed run's timings, its fan-out split into the rasters drawn and the rest. */
 async function timed(step: (run: number) => Promise<Timing>): Promise<{ total: Ms; fanout: Ms; drawn: Ms; rest: Ms }> {

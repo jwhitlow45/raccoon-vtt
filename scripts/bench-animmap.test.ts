@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { gateFailures, quantile, type Row } from "./bench-animmap.ts";
+import { gateFailures, type Row } from "./bench-animmap.ts";
+import { quantile } from "./benchStats.ts";
 
 /*
  * The animated maps bench's gates (docs/design/design-v1-animated-maps.md

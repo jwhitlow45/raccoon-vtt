@@ -26,6 +26,7 @@ import { AREAS, SIGHT } from "../shared/rules/segments.ts";
 import { countChunksSplit, sceneWalls, splitCheck } from "../shared/rules/walls.ts";
 import { dropView, planOne } from "../client/features/movement/drop.ts";
 import { room } from "../shared/testutil.ts";
+import { stats, type Ms } from "./benchStats.ts";
 
 const SIZE = 200;
 const CHUNK = 16;
@@ -281,13 +282,7 @@ function scenarios(): Scenario[] {
   ];
 }
 
-type Ms = { median: number; max: number };
 export type BenchRow = { scenario: string; pairs: number; pieces: number; refused: boolean; countMs: Ms; deriveMs: Ms; moveMs: Ms; coldMs: Ms };
-
-function stats(times: number[]): Ms {
-  const sorted = [...times].sort((a, b) => a - b);
-  return { median: sorted[Math.floor(sorted.length / 2)]!, max: sorted[sorted.length - 1]! };
-}
 
 /** A room holding only the scene, for the limits step's per-scene counts. */
 function roomOf(scene: Scene, chunks: Record<string, BuildChunk>): RoomState {

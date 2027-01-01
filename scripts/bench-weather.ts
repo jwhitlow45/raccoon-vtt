@@ -61,6 +61,7 @@ import { chromium, type CDPSession, type Page } from "playwright-core";
 import sharp from "sharp";
 import { OpSocket, ROOT, sleep, SocketWatch, startServer, Touches, waitFor } from "../e2e/harness.ts";
 import { WARMUP_MS, WINDOW_MS } from "../client/features/weather/mode.ts";
+import { quantile } from "./benchStats.ts";
 
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
 const CPU_SLOWDOWN = 4;
@@ -92,10 +93,7 @@ export type Row = { row: string; view: View; value: number; unit: "ms/s" | "ms p
 /** The step-down's level as a row's value: 0 all the particles, 1 half, 2 still. */
 export const LEVELS = ["full", "half", "still"] as const;
 
-export function p95(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0;
-}
+export const p95 = (values: readonly number[]): number => quantile(values, 0.95);
 
 /**
  * Whether the step-down has settled, from the levels read since the page

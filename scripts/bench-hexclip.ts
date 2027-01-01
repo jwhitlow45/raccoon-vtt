@@ -22,6 +22,7 @@ import { gridOfShape } from "../shared/rules/grid.ts";
 import { placedOnHex } from "../shared/rules/footprint.ts";
 import { actor, room, scene, token } from "../shared/testutil.ts";
 import { send, sitDown } from "./bench-server4.ts";
+import { stats } from "./benchStats.ts";
 
 const SCENE = "bench";
 const PLAYERS = 6;
@@ -99,11 +100,6 @@ function benchRoom(): RoomState {
     state.buildChunks[key] = { ...chunk, walls: [...(chunk.walls ?? []), w] };
   }
   return state;
-}
-
-function stats(times: number[]): { median: number; max: number } {
-  const sorted = [...times].sort((a, b) => a - b);
-  return { median: sorted[Math.floor(sorted.length / 2)]!, max: sorted[sorted.length - 1]! };
 }
 
 const table = await sitDown(benchRoom());

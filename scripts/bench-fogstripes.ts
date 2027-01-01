@@ -35,6 +35,7 @@ import { chromium, type CDPSession, type Page } from "playwright-core";
 import { OpSocket, sleep, SocketWatch, startServer, Touches, waitFor } from "../e2e/harness.ts";
 import { uuidv7 } from "../shared/ids.ts";
 import { p95 } from "./bench-weather.ts";
+import { quantile } from "./benchStats.ts";
 
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
 const CPU_SLOWDOWN = 4;
@@ -54,10 +55,7 @@ export type Gesture = "Top-down pan" | "Top-down drag" | "Isometric pan";
 /** One gesture's frames in ms, a list a turn. */
 export type Row = { gesture: Gesture; slowed: boolean; withStripes: readonly (readonly number[])[]; without: readonly (readonly number[])[] };
 
-export function median(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] ?? 0;
-}
+export const median = (values: readonly number[]): number => quantile(values, 0.5);
 
 /** What the stripes add to a row's median and 95th percentile frame, in ms. */
 export function added(row: Row): { median: number; p95: number } {

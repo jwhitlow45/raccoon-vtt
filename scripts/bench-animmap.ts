@@ -52,6 +52,7 @@ import pg from "pg";
 import { chromium, type CDPSession, type Page } from "playwright-core";
 import sharp from "sharp";
 import { OpSocket, sleep, SocketWatch, startServer, Touches, waitFor } from "../e2e/harness.ts";
+import { quantile } from "./benchStats.ts";
 
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
 const CPU_SLOWDOWN = 4;
@@ -65,11 +66,6 @@ export const DRIFT = 0.05;
 
 export type Scene = "square" | "hex" | "turned" | "session";
 export type Row = { row: string; scene: Scene; value: number; unit: "ms p95" | "ms" | "draws" | "share" | "bytes" | "nodes" };
-
-export function quantile(values: readonly number[], q: number): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] ?? 0;
-}
 
 /** The gates' failures over a run's rows, in words. */
 export function gateFailures(rows: readonly Row[]): string[] {

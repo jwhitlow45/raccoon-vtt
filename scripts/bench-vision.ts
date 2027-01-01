@@ -28,6 +28,7 @@ import { encodeHeights } from "../shared/rules/heights.ts";
 import { clearVisionCache, holderSight, partySight, seenFogBits, sightTileLevels, type VisionWorld } from "../shared/rules/vision.ts";
 import { sceneWalls } from "../shared/rules/walls.ts";
 import { SQUARES } from "../shared/rules/grid.ts";
+import { stats, type Ms } from "./benchStats.ts";
 
 const SIZE = 200;
 const CHUNK = 16;
@@ -263,13 +264,7 @@ function everyRaster(holders: readonly string[]): (s: RoomState) => void {
   };
 }
 
-type Ms = { median: number; max: number };
 export type BenchRow = { row: string; where: "server" | "phone"; budget: number; ms: Ms; note?: string };
-
-function stats(times: number[]): Ms {
-  const sorted = [...times].sort((a, b) => a - b);
-  return { median: sorted[Math.floor(sorted.length / 2)]!, max: sorted[sorted.length - 1]! };
-}
 
 function withToken(s: RoomState, t: Token): RoomState {
   return { ...s, tokens: { ...s.tokens, [t.id]: t } };

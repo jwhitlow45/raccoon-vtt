@@ -57,16 +57,11 @@ import { hexCenter, hexSubcells, sceneHexes } from "../shared/rules/hex.ts";
 import { onHex, ROWS } from "../shared/rules/hexWalls.testkit.ts";
 import { planTrapMove, type TrapRoom } from "../shared/rules/traps.ts";
 import { actor, member, rng, room, scene, token, trap } from "../shared/testutil.ts";
+import { stats, type Ms } from "./benchStats.ts";
 
-type Ms = { median: number; max: number };
 
 const DM = { memberId: "dm1", role: "dm" as const };
 const ENV = { seq: 1000, at: "2026-10-22T20:00:00.000Z" };
-
-function stats(times: number[]): Ms {
-  const sorted = [...times].sort((a, b) => a - b);
-  return { median: sorted[Math.floor(sorted.length / 2)]!, max: sorted[sorted.length - 1]! };
-}
 
 /** The same room with fresh records, so nothing cached per record (the trap index, the children index) carries over. */
 function fresh(state: RoomState): RoomState {

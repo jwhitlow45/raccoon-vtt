@@ -100,6 +100,7 @@ import WebSocket from "ws";
 import { pickOption, pickTool, ROOT, startServer, waitFor } from "../e2e/harness.ts";
 import { uuidv7 } from "../shared/ids.ts";
 import { hexCenter, sceneHexes } from "../shared/rules/hex.ts";
+import { quantile } from "./benchStats.ts";
 
 /** A low-zoom diagonal tether across the largest map. This CPU row needs no browser or database. */
 export async function tetherWork(length = 200): Promise<{ candidates: number; visited: number }> {
@@ -2164,8 +2165,7 @@ async function select(page: Page, ids: readonly string[]): Promise<void> {
  */
 export function largestGate(row: string, iso: Ms, topDown: Ms | undefined): string {
   if (!iso.rounds) return "";
-  const median = (v: readonly number[]) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)] ?? 0;
-  const raw = `largest moves ${iso.rounds.map((v) => v.toFixed(1)).join(", ")} (median ${median(iso.rounds).toFixed(1)}, worst ${iso.max.toFixed(1)})`;
+  const raw = `largest moves ${iso.rounds.map((v) => v.toFixed(1)).join(", ")} (median ${quantile(iso.rounds, 0.5).toFixed(1)}, worst ${iso.max.toFixed(1)})`;
   if (!topDown?.rounds) return `${raw}, no Top-down match`;
   const tds = topDown.rounds;
   const budgets = iso.rounds.map((v, i) => Math.max(16, 1.75 * (tds[i] ?? 0)));

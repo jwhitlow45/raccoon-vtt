@@ -9,6 +9,7 @@ import { ownWalk } from "../shared/rules/movement.ts";
 import { publicWorld } from "../shared/rules/walkWorld.ts";
 import { reveal, room, scene, template, token } from "../shared/testutil.ts";
 import type { RouteRow } from "./bench-route.ts";
+import { stats } from "./benchStats.ts";
 
 /**
  * Building the public world a drag starts from (5.5, review MV-O-13): a
@@ -60,11 +61,6 @@ function closedRoom(): RoomState {
 }
 
 const WALL: EdgeFeature = { kind: "wall" };
-
-function stats(times: number[]): { median: number; max: number } {
-  const sorted = [...times].sort((a, b) => a - b);
-  return { median: sorted[Math.floor(sorted.length / 2)]!, max: sorted[sorted.length - 1]! };
-}
 
 export function runRulerRows(runs = 15): RouteRow[] {
   const whole: number[] = [];

@@ -40,6 +40,7 @@ import { forgetStepCaches, MAX_SETTLED, WalkSearch, WalkWorld, type WalkInput } 
 import { seenAtEvery } from "../shared/project.ts";
 import { atCap, chunksOf, mulberry32, randomWalls, type Build } from "./bench-walls.ts";
 import { capRoom } from "./bench-vision.ts";
+import { stats, type Ms } from "./benchStats.ts";
 
 const SIZE = 200;
 
@@ -73,14 +74,8 @@ function stairs(rise: number): Build {
   return { cells: new Map(), edges: new Map(), walls: [], heights };
 }
 
-type Ms = { median: number; max: number };
 /** A row's search, and for an outcome gate (`gives up`) what the search ended with: given up at MAX_SETTLED or finished. */
 export type RouteRow = { row: string; budget?: number; settled: number; ms: Ms; givesUp?: true; outcome?: "capped" | "done" };
-
-function stats(times: number[]): Ms {
-  const sorted = [...times].sort((a, b) => a - b);
-  return { median: sorted[Math.floor(sorted.length / 2)]!, max: sorted[sorted.length - 1]! };
-}
 
 function stateOf(build: Build, sceneId: string, blockMovement = true): Pick<RoomState, "scenes" | "buildChunks"> {
   const chunks: Record<string, BuildChunk> = chunksOf(build, sceneId);

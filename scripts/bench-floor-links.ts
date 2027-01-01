@@ -25,6 +25,7 @@ import { MAX_BUILD_EDGES, opSchema } from "../shared/protocol.ts";
 import { applyOp } from "../shared/reducer.ts";
 import { floorProblem } from "../shared/rules/floors.ts";
 import { DM, env } from "../shared/testutil.ts";
+import { stats } from "./benchStats.ts";
 
 const FLOORS = [GROUND, UPPER, ATTIC];
 const GATE_MS = 3;
@@ -78,7 +79,7 @@ function time(state: RoomState): number {
     floorProblem(state, GROUND);
     samples.push(performance.now() - t0);
   }
-  return samples.sort((a, b) => a - b)[samples.length >> 1]!;
+  return stats(samples).median;
 }
 
 export function runFloorLinkRows(): Row[] {
