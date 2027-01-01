@@ -160,16 +160,23 @@ describe("which roll a hit came from, over the wire", () => {
     const x = await table("Shown inside one batch");
     await x.ok(x.show("dm"));
     await x.settled();
-    const roll = await x.roll();
-    const batch = roll.data?.type === "dice" ? roll.data.batch! : "";
-    await x.settled();
-    const from = [x.page.pip.frames.length, x.page.asPip.frames.length];
-    // Sent at once, they land in one batch, which the DM's own answers show.
-    const ns = [x.show("all"), x.press(roll.id), x.show("dm")].map((op) => x.page.dm.socket.op(op));
-    const answer = await x.page.dm.socket.next("ev", (m) => m.acks?.includes(ns[2]!) ?? false);
-    assert.deepEqual(answer.acks, ns, "one batch");
-    await x.settled();
-    assert.equal(x.page.pip.hp().length, 1);
+    let batch = "";
+    let from: number[] = [];
+    let hits = 0;
+    // Sent at once, they land in one batch, which the DM's own answers show, unless a tick of the server's clock falls between them. Then players rightly see the attacker for that while, so another roll tries again.
+    for (let tries = 1, one = false; !one; tries++) {
+      assert.ok(tries <= 20, "20 tries and never one batch");
+      const roll = await x.roll();
+      batch = roll.data?.type === "dice" ? roll.data.batch! : "";
+      await x.settled();
+      from = [x.page.pip.frames.length, x.page.asPip.frames.length];
+      hits = x.page.pip.hp().length;
+      const ns = [x.show("all"), x.press(roll.id), x.show("dm")].map((op) => x.page.dm.socket.op(op));
+      const answer = await x.page.dm.socket.next("ev", (m) => m.acks?.includes(ns[2]!) ?? false);
+      one = answer.acks?.length === ns.length;
+      await x.settled();
+    }
+    assert.equal(x.page.pip.hp().length, hits + 1);
     for (const [i, page] of [x.page.pip, x.page.asPip].entries()) assert.ok(!page.frames.slice(from[i]).some((f) => f.includes(batch)));
     assert.ok(!JSON.stringify(await x.logPage(x.pip)).includes(batch));
     const fresh = await open(x.roomId, x.pip);
