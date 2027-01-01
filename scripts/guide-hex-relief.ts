@@ -3,46 +3,57 @@
  * (docs/dm-guide.md, "Hex scenes", docs/design/design-v1-iso-hex-relief.md):
  * hex-relief.webp.
  *
- * The scene, "Hex terrace", is hex rows over a map of colored stripes drawn
- * here in code: a terrace of 10 ft hexes round a 20 ft one with a wall on
+ * The scene, "Hex terrace", is hex rows over a map laid here from the
+ * builder's own ground textures (public/textures): a meadow with a stone
+ * outcrop under the terrace, a dirt track up to its stair and a stream that
+ * runs through the hollow, so each sunken hex shows its own piece of the map.
+ * It has a terrace of 10 ft hexes round a 20 ft one with a wall on
  * its east side, a stair up to the terrace, a hollow of hexes 10 ft down
  * with one at 5 ft down, a scout and a goblin on the terrace, an ogre
  * across its ledge and a 10 ft sphere at the ledge. Run as
  * scripts/guideRoom.ts says.
  */
 import assert from "node:assert/strict";
+import path from "node:path";
 import sharp from "sharp";
 import { uuidv7 } from "../shared/ids.ts";
 import { placedOnHex } from "../shared/rules/footprint.ts";
 import { cornerAt, hexCenter, hexCorners, hexNeighbors, type Hex, type HexGrid } from "../shared/rules/hex.ts";
-import { waitFor } from "../e2e/harness.ts";
+import { ROOT, waitFor } from "../e2e/harness.ts";
 import { actor, guideRoom, isometric, picture, reload } from "./guideRoom.ts";
 
 const BOUNDS = { w: 16, h: 16 };
 const G: HexGrid = { shape: "hex", orient: "rows" };
-const CELL_PX = 25;
+const CELL_PX = 70;
+const SIZE = { width: BOUNDS.w * CELL_PX, height: BOUNDS.h * CELL_PX };
 
-/** The map's stripes, one color a cell wide each, so a sunken floor's own pixels read at a glance. */
-const STRIPES: readonly [number, number, number][] = [
-  [200, 60, 60],
-  [60, 170, 70],
-  [60, 90, 200],
-  [210, 190, 60],
-  [160, 70, 180],
-  [60, 180, 190],
+/** The grounds laid over the meadow, each in the shape of an SVG path in cells, the later over the earlier. */
+const GROUNDS: readonly { texture: string; shape: string }[] = [
+  { texture: "dirt", shape: '<path d="M1.5 18 C4 13 3 11 4.5 9 S5 7 5 6" stroke="#fff" stroke-width="1.5" fill="none"/>' },
+  { texture: "stone", shape: '<ellipse cx="5" cy="4" rx="2.7" ry="2.5" fill="#fff"/>' },
+  { texture: "rubble", shape: '<path d="M18 2 C14 3 13 5 11 6.5 S9 11 9 18" stroke="#fff" stroke-width="3.4" fill="none"/>' },
+  { texture: "water", shape: '<path d="M18 2 C14 3 13 5 11 6.5 S9 11 9 18" stroke="#fff" stroke-width="2" fill="none"/>' },
 ];
 
+/** The map's image: the meadow, and each ground over it with a soft edge. */
+async function meadow(): Promise<Buffer> {
+  const ground = (name: string) => sharp({ create: { ...SIZE, channels: 3, background: "#000" } }).composite([{ input: path.join(ROOT, "public", "textures", `${name}.webp`), tile: true }]).png().toBuffer();
+  const laid = await Promise.all(
+    GROUNDS.map(async ({ texture, shape }) => {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE.width}" height="${SIZE.height}" viewBox="0 0 ${BOUNDS.w} ${BOUNDS.h}">${shape}</svg>`;
+      const edge = await sharp(Buffer.from(svg)).blur(6).png().toBuffer();
+      return { input: await sharp(await ground(texture)).ensureAlpha().composite([{ input: edge, blend: "dest-in" }]).png().toBuffer() };
+    }),
+  );
+  return sharp(await ground("grass")).composite(laid).png().toBuffer();
+}
+
 await guideRoom("hex", {}, async ({ dm, dmContext, dmId, dmSocket, ops, origin, roomId, sceneId }) => {
-  const width = BOUNDS.w * CELL_PX;
-  const height = BOUNDS.h * CELL_PX;
-  const raw = Buffer.alloc(width * height * 3);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) raw.set(STRIPES[Math.floor(x / CELL_PX) % STRIPES.length]!, (y * width + x) * 3);
-  const png = await sharp(raw, { raw: { width, height, channels: 3 } }).png().toBuffer();
-  const res = await dmContext.request.put(`${origin}/api/rooms/${roomId}/assets?kind=map`, { headers: { Origin: origin, "content-type": "image/png" }, data: png });
+  const res = await dmContext.request.put(`${origin}/api/rooms/${roomId}/assets?kind=map`, { headers: { Origin: origin, "content-type": "image/png" }, data: await meadow() });
   assert.ok(res.ok(), `the upload answered ${res.status()}`);
   const asset = (await res.json()) as { id: string; width: number; height: number };
 
-  await ops.send({ t: "scene.update", sceneId, patch: { name: "Hex terrace", bounds: BOUNDS, fogEnabled: false, gridShape: "hexRows", defaultView: { x: 8, y: 8, zoom: 46 } } });
+  await ops.send({ t: "scene.update", sceneId, patch: { name: "Hex terrace", bounds: BOUNDS, fogEnabled: false, gridShape: "hexRows", defaultView: { x: 7, y: 5, zoom: 66 } } });
   await ops.send({ t: "scene.setMap", sceneId, map: { assetId: asset.id, widthPx: asset.width, heightPx: asset.height, cellPx: CELL_PX, originPx: { x: 0, y: 0 } } });
   const key = (h: Hex) => `${h.col},${h.row}`;
   const hex = (col: number, row: number): Hex => ({ col, row });
