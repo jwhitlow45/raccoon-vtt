@@ -132,3 +132,26 @@ export function untilAborted<T>(pending: Promise<T>, signal: AbortSignal, discar
     );
   });
 }
+
+/**
+ * An answer's body as JSON with its size, counted while it streams, or null
+ * once it runs past `maxBytes`, when the rest is not read. A body that is
+ * not JSON reads as null inside.
+ */
+export async function readJson(res: Dispatcher.ResponseData, maxBytes: number): Promise<{ json: unknown; bytes: number } | null> {
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  for await (const chunk of res.body) {
+    bytes += (chunk as Buffer).length;
+    if (bytes > maxBytes) {
+      res.body.destroy();
+      return null;
+    }
+    chunks.push(chunk as Buffer);
+  }
+  try {
+    return { json: JSON.parse(Buffer.concat(chunks).toString("utf8")), bytes };
+  } catch {
+    return { json: null, bytes };
+  }
+}

@@ -1,9 +1,9 @@
 import type pg from "pg";
 import { request, type Dispatcher } from "undici";
-import type { ApiErrorCode } from "#shared/apiErrors.ts";
 import type { SearchResult } from "#shared/protocol.ts";
-import { untilAborted } from "./egress.ts";
+import { readJson, untilAborted } from "./egress.ts";
 import { AssetError } from "./errors.ts";
+import { CACHE_DAYS, MAX_SEARCH_ANSWER, SearchCache, type UsageCheck } from "./searchCache.ts";
 import { isThumbnailUrl } from "#shared/searchThumbnails.ts";
 import { cutText, wellFormed } from "#shared/storable.ts";
 
@@ -26,7 +26,6 @@ export type HttpJson = (url: string) => Promise<{ status: number; body: unknown 
 
 export const MAX_RESULTS = 40;
 export const MAX_QUERY_LENGTH = 100;
-const CACHE_DAYS = 7;
 const ACCOUNT_TTL_MS = 60_000;
 const MIN_SEARCHES_LEFT = 10;
 const MAX_THIS_HOUR = 45;
@@ -164,108 +163,65 @@ export class SerpApiAccount {
 export type SearchContext = { roomId: string; roomCreatedAt: Date; ip: string };
 
 export class ImageSearch {
-  #pool: pg.Pool;
   #http: HttpJson;
   #apiKey: string;
   #account: SerpApiAccount;
   #now: () => number;
-  #inFlight = new Map<string, Promise<SearchResult[]>>();
-  #lastCleanup = 0;
+  #cache: SearchCache;
 
   constructor(opts: { pool: pg.Pool; apiKey: string; http: HttpJson; now?: () => number }) {
-    this.#pool = opts.pool;
     this.#apiKey = opts.apiKey;
     this.#http = opts.http;
     this.#now = opts.now ?? Date.now;
     this.#account = new SerpApiAccount(opts.apiKey, opts.http, this.#now);
+    this.#cache = new SearchCache({
+      pool: opts.pool,
+      now: this.#now,
+      dropPastUsage: (now) =>
+        opts.pool.query(
+          `delete from search_usage
+           where (bucket like 'r:%' and right(bucket, 7) <> $1) or (bucket like 'ip:%' and right(bucket, 10) <> $2)`,
+          [now.toISOString().slice(0, 7), now.toISOString().slice(0, 10)],
+        ),
+    });
   }
 
   async search(rawQuery: string, ctx: SearchContext): Promise<SearchResult[]> {
     const q = normalizeQuery(rawQuery);
     if (q.length === 0 || q.length > MAX_QUERY_LENGTH) throw new AssetError(400, "bad_query");
 
-    const cached = await this.#cached(q);
-    if (cached) return cached;
-    // Two people searching the same new words at once share one search and
-    // one charge, which goes to whoever asked first. If that search is
-    // refused (the first asker's room or IP budget is not this caller's),
-    // this caller runs its own.
-    const pending = this.#inFlight.get(q);
-    if (pending) {
-      const shared = await pending.catch(() => undefined);
-      if (shared) return shared;
-    }
-    const run: Promise<SearchResult[]> = this.#searchUncached(q, ctx).finally(() => {
-      if (this.#inFlight.get(q) === run) this.#inFlight.delete(q);
-    });
-    this.#inFlight.set(q, run);
-    return run;
+    const cached = (await this.#cache.stored(q)) as SearchResult[] | undefined;
+    return cached || this.#cache.once(q, () => this.#searchUncached(q, ctx));
   }
 
   async #searchUncached(q: string, ctx: SearchContext): Promise<SearchResult[]> {
-    const buckets = await this.#reserveUsage(ctx);
+    const checks = this.#checks(ctx);
+    await this.#cache.reserve(checks);
     try {
       if (!(await this.#account.reserve())) throw new AssetError(429, "quota_global");
       const results = await this.#callSerpApi(q);
-      await this.#store(q, results);
+      await this.#cache.store(q, results);
       return results;
     } catch (err) {
       // The room and IP get their search back when nothing usable came of
       // it. The global count is not refunded locally: SerpApi may have
       // counted the call, and the next account read a minute later corrects
       // the local count either way.
-      await this.#pool
-        .query(`update search_usage set count = greatest(count - 1, 0) where bucket = any($1)`, [buckets])
-        .catch(() => undefined);
+      await this.#cache.refund(checks.map((check) => check.bucket));
       throw err;
     }
   }
 
-  async #cached(q: string): Promise<SearchResult[] | null> {
-    const { rows } = await this.#pool.query<{ results: SearchResult[] }>(
-      `select results from search_cache where q = $1 and fetched_at > now() - make_interval(days => $2)`,
-      [q, CACHE_DAYS],
-    );
-    return rows[0]?.results ?? null;
-  }
-
-  /**
-   * Reserves the room's monthly and the IP's daily count in one transaction,
-   * each with a conditional increment, so concurrent searches cannot both
-   * take the last one.
-   */
-  async #reserveUsage(ctx: SearchContext): Promise<string[]> {
+  /** The room's month and the IP's day. */
+  #checks(ctx: SearchContext): UsageCheck[] {
     const now = new Date(this.#now());
     const month = now.toISOString().slice(0, 7);
     const day = now.toISOString().slice(0, 10);
     const young = now.getTime() - ctx.roomCreatedAt.getTime() < 24 * 3600_000;
-    const checks: Array<[bucket: string, limit: number, code: ApiErrorCode]> = [
-      [`r:${ctx.roomId}:${month}`, young ? YOUNG_ROOM_PER_MONTH : ROOM_PER_MONTH, "quota_room"],
-      [`ip:${ctx.ip}:${day}`, IP_PER_DAY, "quota_ip"],
+    return [
+      { bucket: `r:${ctx.roomId}:${month}`, limit: young ? YOUNG_ROOM_PER_MONTH : ROOM_PER_MONTH, over: () => new AssetError(429, "quota_room") },
+      { bucket: `ip:${ctx.ip}:${day}`, limit: IP_PER_DAY, over: () => new AssetError(429, "quota_ip") },
     ];
-    const client = await this.#pool.connect();
-    try {
-      await client.query("begin");
-      for (const [bucket, limit, code] of checks) {
-        const { rowCount } = await client.query(
-          `insert into search_usage (bucket, count) values ($1, 1)
-           on conflict (bucket) do update set count = search_usage.count + 1 where search_usage.count < $2
-           returning count`,
-          [bucket, limit],
-        );
-        if (!rowCount) {
-          await client.query("rollback");
-          throw new AssetError(429, code);
-        }
-      }
-      await client.query("commit");
-      return checks.map(([bucket]) => bucket);
-    } catch (err) {
-      if (!(err instanceof AssetError)) await client.query("rollback").catch(() => undefined);
-      throw err;
-    } finally {
-      client.release();
-    }
   }
 
   async #callSerpApi(q: string): Promise<SearchResult[]> {
@@ -285,29 +241,6 @@ export class ImageSearch {
     }
     if (res.status !== 200) throw new AssetError(502, "search_failed");
     return sanitizeResults(res.body);
-  }
-
-  async #store(q: string, results: SearchResult[]): Promise<void> {
-    await this.#pool.query(
-      `insert into search_cache (q, results, fetched_at) values ($1, $2, now())
-       on conflict (q) do update set results = excluded.results, fetched_at = excluded.fetched_at`,
-      [q, JSON.stringify(results)],
-    );
-    await this.#cleanup();
-  }
-
-  /** At most hourly: drop expired cache rows and usage buckets from past days and months. */
-  async #cleanup(): Promise<void> {
-    const now = this.#now();
-    if (now - this.#lastCleanup < 3600_000) return;
-    this.#lastCleanup = now;
-    const iso = new Date(now).toISOString();
-    await this.#pool.query(`delete from search_cache where fetched_at < now() - make_interval(days => $1)`, [CACHE_DAYS]);
-    await this.#pool.query(
-      `delete from search_usage
-       where (bucket like 'r:%' and right(bucket, 7) <> $1) or (bucket like 'ip:%' and right(bucket, 10) <> $2)`,
-      [iso.slice(0, 7), iso.slice(0, 10)],
-    );
   }
 }
 
@@ -342,22 +275,8 @@ export function httpJson(dispatcher: Dispatcher, timeoutMs = 30_000): HttpJson {
       bodyTimeout: timeoutMs,
     });
     const res = await untilAborted(pending, signal, (late) => late.body.destroy());
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const chunk of res.body) {
-      size += (chunk as Buffer).length;
-      if (size > 2 * 1024 * 1024) {
-        res.body.destroy();
-        throw new Error("response too large");
-      }
-      chunks.push(chunk as Buffer);
-    }
-    let body: unknown = null;
-    try {
-      body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    } catch {
-      body = null;
-    }
-    return { status: res.statusCode, body };
+    const read = await readJson(res, MAX_SEARCH_ANSWER);
+    if (!read) throw new Error("response too large");
+    return { status: res.statusCode, body: read.json };
   };
 }

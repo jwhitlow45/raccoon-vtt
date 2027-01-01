@@ -5,7 +5,7 @@ import { ddbCharacterId, ddbCharacterUrl } from "#core/rules/dnd5e/ddbLink.ts";
 import { readDdbCharacter } from "#shared/ddb/read.ts";
 import { sealedId } from "#shared/ids.ts";
 import { checkedFill } from "#shared/rules/pcFill.ts";
-import { untilAborted } from "../assets/egress.ts";
+import { readJson, untilAborted } from "../assets/egress.ts";
 import { WindowLimiter } from "../assets/limits.ts";
 import { Semaphore } from "../assets/slots.ts";
 import { accessErrors, HttpError, parseBody, roomParam } from "../auth/http.ts";
@@ -66,23 +66,8 @@ async function fetchCharacter(dispatcher: Dispatcher, url: string, signal: Abort
       bodyTimeout: timeoutMs,
     });
     const res = await untilAborted(pending, signal, (late) => late.body.destroy());
-    const chunks: Buffer[] = [];
-    let bytes = 0;
-    for await (const chunk of res.body) {
-      bytes += (chunk as Buffer).length;
-      if (bytes > maxBytes) {
-        res.body.destroy();
-        return { kind: "failed" };
-      }
-      chunks.push(chunk as Buffer);
-    }
-    let json: unknown = null;
-    try {
-      json = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    } catch {
-      json = null;
-    }
-    return { kind: "body", status: res.statusCode, json, bytes };
+    const read = await readJson(res, maxBytes);
+    return read ? { kind: "body", status: res.statusCode, ...read } : { kind: "failed" };
   } catch {
     // A timeout, an abort, a refused connection or a TLS failure: one answer, so none says more about the network.
     return { kind: "failed" };

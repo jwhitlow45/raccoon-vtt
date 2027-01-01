@@ -1,12 +1,12 @@
 import type pg from "pg";
 import { request, type Dispatcher } from "undici";
-import type { ApiErrorCode } from "#shared/apiErrors.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { assetCreditSchema, imageCreditSchema, type AssetCredit, type ImageCredit, type SearchResult } from "#shared/protocol.ts";
 import { isOpenverseThumbnail } from "#shared/searchThumbnails.ts";
-import { untilAborted } from "./egress.ts";
+import { readJson, untilAborted } from "./egress.ts";
 import { AssetError } from "./errors.ts";
 import { WindowLimiter } from "./limits.ts";
+import { CACHE_DAYS, MAX_SEARCH_ANSWER, SearchCache, type UsageCheck } from "./searchCache.ts";
 import { MAX_QUERY_LENGTH, normalizeQuery } from "./serpapi.ts";
 
 /**
@@ -39,7 +39,6 @@ import { MAX_QUERY_LENGTH, normalizeQuery } from "./serpapi.ts";
 
 const API = "https://api.openverse.org/v1";
 const CACHE_PREFIX = "openverse:";
-const CACHE_DAYS = 7;
 /** Openverse answers in well under a second when it is healthy. */
 const TIMEOUT_MS = 15_000;
 const TOKEN_MARGIN_MS = 5 * 60_000;
@@ -188,7 +187,6 @@ function failed(why: string): AssetError {
 }
 
 export class OpenverseSearch {
-  #pool: pg.Pool;
   #http: OpenverseHttp;
   #now: () => number;
   #credentials: { id: string; secret: string } | undefined;
@@ -196,15 +194,18 @@ export class OpenverseSearch {
   #token: { value: string; refreshAt: number } | undefined;
   #tokenLoading: Promise<string> | undefined;
   #busyUntil = 0;
-  #inFlight = new Map<string, Promise<SearchResult[]>>();
-  #lastCleanup = 0;
+  #cache: SearchCache;
 
   constructor(opts: { pool: pg.Pool; http: OpenverseHttp; clientId?: string; clientSecret?: string; now?: () => number }) {
-    this.#pool = opts.pool;
     this.#http = opts.http;
     this.#now = opts.now ?? Date.now;
     this.#credentials = opts.clientId && opts.clientSecret ? { id: opts.clientId, secret: opts.clientSecret } : undefined;
     this.#minute = new WindowLimiter(60_000, this.#now);
+    this.#cache = new SearchCache({
+      pool: opts.pool,
+      now: this.#now,
+      dropPastUsage: (now) => opts.pool.query(`delete from search_usage where bucket like 'ov:%' and right(bucket, 10) <> $1`, [now.toISOString().slice(0, 10)]),
+    });
   }
 
   get registered(): boolean {
@@ -220,27 +221,14 @@ export class OpenverseSearch {
     if (q.length === 0 || q.length > MAX_QUERY_LENGTH) throw new AssetError(400, "bad_query");
     const key = CACHE_PREFIX + q;
 
-    const cached = await this.#cached(key);
-    if (cached) return cached;
-    // As with SerpApi: the same new words at once share one search and one
-    // charge, the first asker's. If that one is refused for a budget that is
-    // not this caller's, this caller runs its own.
-    const pending = this.#inFlight.get(key);
-    if (pending) {
-      const shared = await pending.catch(() => undefined);
-      if (shared) return shared;
-    }
-    const run: Promise<SearchResult[]> = this.#searchUncached(q, key, ctx).finally(() => {
-      if (this.#inFlight.get(key) === run) this.#inFlight.delete(key);
-    });
-    this.#inFlight.set(key, run);
-    return run;
+    return (await this.#cached(key)) ?? this.#cache.once(key, () => this.#searchUncached(q, key, ctx));
   }
 
   async #searchUncached(q: string, key: string, ctx: OpenverseContext): Promise<SearchResult[]> {
     const busy = this.#busyUntil - this.#now();
     if (busy > 0) throw new AssetError(429, "quota_global", { retryAfter: Math.ceil(busy / 1000) });
-    const { personal, site } = await this.#reserveUsage(ctx);
+    const { personal, site } = this.#checks(ctx);
+    await this.#cache.reserve([...personal, site]);
     let refund = [...personal, site];
     try {
       const perMinute = [{ key: "site", limit: this.registered ? LIMITS.openverseRegisteredPerMinute : LIMITS.openverseAnonPerMinute }];
@@ -252,22 +240,16 @@ export class OpenverseSearch {
       // when nothing usable came of it.
       refund = personal;
       const results = await this.#call(q);
-      await this.#store(key, results);
+      await this.#cache.store(key, results);
       return results;
     } catch (err) {
-      await this.#pool
-        .query(`update search_usage set count = greatest(count - 1, 0) where bucket = any($1)`, [refund])
-        .catch(() => undefined);
+      await this.#cache.refund(refund.map((check) => check.bucket));
       throw err;
     }
   }
 
   async #cached(key: string): Promise<SearchResult[] | null> {
-    const { rows } = await this.#pool.query<{ results: unknown }>(
-      `select results from search_cache where q = $1 and fetched_at > now() - make_interval(days => $2)`,
-      [key, CACHE_DAYS],
-    );
-    const results = rows[0]?.results;
+    const results = await this.#cache.stored(key);
     if (!Array.isArray(results)) return null;
     // SerpApi caches under the bare query, so a Google search for the words
     // "openverse:goblin" writes this row. Only rows that read as Openverse's
@@ -278,46 +260,23 @@ export class OpenverseSearch {
     return own ? (results as SearchResult[]) : null;
   }
 
-  /**
-   * Reserves the member's, the room's and the address's day and the
-   * server's day in one transaction, each a conditional increment, so
-   * concurrent searches cannot both take the last one.
-   */
-  async #reserveUsage(ctx: OpenverseContext): Promise<{ personal: string[]; site: string }> {
+  /** The member's, the room's and the address's day, and the server's. */
+  #checks(ctx: OpenverseContext): { personal: UsageCheck[]; site: UsageCheck } {
     const now = this.#now();
     const day = new Date(now).toISOString().slice(0, 10);
-    const site = `ov:site:${day}`;
-    const checks: Array<[bucket: string, limit: number, code: ApiErrorCode]> = [
-      [`ov:m:${ctx.roomId}:${ctx.memberId}:${day}`, LIMITS.openverseMemberPerDay, "quota_member"],
-      [`ov:r:${ctx.roomId}:${day}`, LIMITS.openverseRoomPerDay, "quota_room"],
-      [`ov:ip:${ctx.ip}:${day}`, LIMITS.openverseIpPerDay, "quota_ip"],
-      [site, this.registered ? LIMITS.openverseRegisteredPerDay : LIMITS.openverseAnonPerDay, "quota_global"],
-    ];
-    const client = await this.#pool.connect();
-    try {
-      await client.query("begin");
-      for (const [bucket, limit, code] of checks) {
-        const { rowCount } = await client.query(
-          `insert into search_usage (bucket, count) values ($1, 1)
-           on conflict (bucket) do update set count = search_usage.count + 1 where search_usage.count < $2
-           returning count`,
-          [bucket, limit],
-        );
-        if (!rowCount) {
-          await client.query("rollback");
-          // The server's day is spent until midnight UTC, when the buckets turn over.
-          const retryAfter = code === "quota_global" ? Math.ceil((Date.parse(`${day}T00:00:00Z`) + 86_400_000 - now) / 1000) : undefined;
-          throw new AssetError(429, code, { retryAfter });
-        }
-      }
-      await client.query("commit");
-      return { personal: checks.slice(0, 3).map(([bucket]) => bucket), site };
-    } catch (err) {
-      if (!(err instanceof AssetError)) await client.query("rollback").catch(() => undefined);
-      throw err;
-    } finally {
-      client.release();
-    }
+    return {
+      personal: [
+        { bucket: `ov:m:${ctx.roomId}:${ctx.memberId}:${day}`, limit: LIMITS.openverseMemberPerDay, over: () => new AssetError(429, "quota_member") },
+        { bucket: `ov:r:${ctx.roomId}:${day}`, limit: LIMITS.openverseRoomPerDay, over: () => new AssetError(429, "quota_room") },
+        { bucket: `ov:ip:${ctx.ip}:${day}`, limit: LIMITS.openverseIpPerDay, over: () => new AssetError(429, "quota_ip") },
+      ],
+      site: {
+        bucket: `ov:site:${day}`,
+        limit: this.registered ? LIMITS.openverseRegisteredPerDay : LIMITS.openverseAnonPerDay,
+        // The server's day is spent until midnight UTC, when the buckets turn over.
+        over: () => new AssetError(429, "quota_global", { retryAfter: Math.ceil((Date.parse(`${day}T00:00:00Z`) + 86_400_000 - now) / 1000) }),
+      },
+    };
   }
 
   async #call(q: string): Promise<SearchResult[]> {
@@ -378,30 +337,6 @@ export class OpenverseSearch {
     // Kept until 5 minutes before it ends, or half its life when that is shorter.
     this.#token = { value: token, refreshAt: this.#now() + Math.max(lifetime - TOKEN_MARGIN_MS, lifetime / 2) };
     return token;
-  }
-
-  async #store(key: string, results: SearchResult[]): Promise<void> {
-    await this.#pool.query(
-      `insert into search_cache (q, results, fetched_at) values ($1, $2, now())
-       on conflict (q) do update set results = excluded.results, fetched_at = excluded.fetched_at`,
-      [key, JSON.stringify(results)],
-    );
-    await this.#cleanup();
-  }
-
-  /**
-   * At most hourly: drop expired cache rows and Openverse's buckets from past
-   * days. SerpApi's own cleanup does the same for its buckets, and a server
-   * without a SerpApi key has only this one.
-   */
-  async #cleanup(): Promise<void> {
-    const now = this.#now();
-    if (now - this.#lastCleanup < 3600_000) return;
-    this.#lastCleanup = now;
-    await this.#pool.query(`delete from search_cache where fetched_at < now() - make_interval(days => $1)`, [CACHE_DAYS]);
-    await this.#pool.query(`delete from search_usage where bucket like 'ov:%' and right(bucket, 10) <> $1`, [
-      new Date(now).toISOString().slice(0, 10),
-    ]);
   }
 }
 
@@ -467,23 +402,9 @@ export function openverseHttp(dispatcher: Dispatcher, timeoutMs = TIMEOUT_MS): O
       bodyTimeout: timeoutMs,
     });
     const res = await untilAborted(pending, signal, (late) => late.body.destroy());
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const chunk of res.body) {
-      size += (chunk as Buffer).length;
-      if (size > 2 * 1024 * 1024) {
-        res.body.destroy();
-        throw new Error("response too large");
-      }
-      chunks.push(chunk as Buffer);
-    }
-    let body: unknown = null;
-    try {
-      body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    } catch {
-      body = null;
-    }
+    const read = await readJson(res, MAX_SEARCH_ANSWER);
+    if (!read) throw new Error("response too large");
     const retryAfter = res.headers["retry-after"];
-    return { status: res.statusCode, retryAfter: typeof retryAfter === "string" ? retryAfter : undefined, body };
+    return { status: res.statusCode, retryAfter: typeof retryAfter === "string" ? retryAfter : undefined, body: read.json };
   };
 }
