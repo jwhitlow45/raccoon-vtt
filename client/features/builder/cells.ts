@@ -1,6 +1,6 @@
 import type { BuildChunk, EdgeFeature, FreeWall, TerrainId } from "#shared/model.ts";
 import { MAX_BUILD_CELLS, MAX_BUILD_EDGES, MAX_POLY_VERTICES, type ClientOp, type FreeWallInput } from "#shared/protocol.ts";
-import { pointInPolygonFixed } from "#shared/rules/fog.ts";
+import { polygonCells as cellsInPolygon } from "#shared/rules/fog.ts";
 
 /**
  * Turning the builder's gestures into build ops (design section 12). Every
@@ -153,35 +153,9 @@ export function rectOps(sceneId: string, rect: CellRect, terrain: TerrainId | nu
   return ops;
 }
 
-/**
- * The cells whose centers lie inside a polygon (flat `[x0, y0, x1, y1, ...]`
- * in cells), clipped to the scene. Fixed point in eighths of a cell, the
- * same as the reducer's `build.poly` and the fog, so the preview, the
- * fallback ops and the server always pick the same cells.
- */
+/** The keys of the cells whose centers lie inside a polygon, clipped to the scene: the cells the server picks for a `build.poly` (rules/fog.ts polygonCells). */
 export function polygonCells(points: readonly number[], bounds: Bounds): string[] {
-  const pts = points.map((v) => Math.round(v * 8));
-  const n = Math.floor(pts.length / 2);
-  if (n < 3) return [];
-  let minX = Number.POSITIVE_INFINITY;
-  let minY = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let maxY = Number.NEGATIVE_INFINITY;
-  for (let i = 0; i < n; i++) {
-    minX = Math.min(minX, pts[2 * i]!);
-    maxX = Math.max(maxX, pts[2 * i]!);
-    minY = Math.min(minY, pts[2 * i + 1]!);
-    maxY = Math.max(maxY, pts[2 * i + 1]!);
-  }
-  const x0 = Math.max(0, Math.floor(minX / 8));
-  const y0 = Math.max(0, Math.floor(minY / 8));
-  const x1 = Math.min(bounds.w, Math.ceil(maxX / 8));
-  const y1 = Math.min(bounds.h, Math.ceil(maxY / 8));
-  const out: string[] = [];
-  for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) if (pointInPolygonFixed(pts, n, x * 8 + 4, y * 8 + 4)) out.push(cellKey(x, y));
-  }
-  return out;
+  return cellsInPolygon(points, bounds).map(({ x, y }) => cellKey(x, y));
 }
 
 /**

@@ -338,16 +338,7 @@ function rasterOf(shape: FogShape, bounds: Bounds, grid: Grid): Raster | null {
       const pts: number[] = shape.points.map(fp);
       const n = Math.floor(pts.length / 2);
       if (n < 3) return null;
-      let minX = Number.POSITIVE_INFINITY;
-      let minY = Number.POSITIVE_INFINITY;
-      let maxX = Number.NEGATIVE_INFINITY;
-      let maxY = Number.NEGATIVE_INFINITY;
-      for (let i = 0; i < n; i++) {
-        minX = Math.min(minX, pts[2 * i]!);
-        maxX = Math.max(maxX, pts[2 * i]!);
-        minY = Math.min(minY, pts[2 * i + 1]!);
-        maxY = Math.max(maxY, pts[2 * i + 1]!);
-      }
+      const { minX, minY, maxX, maxY } = boxOfPoints(pts, n);
       const [sx0, sx1] = clampRange(Math.floor(minX / FP) * FOG_SUBCELLS, Math.ceil(maxX / FP) * FOG_SUBCELLS, maxSx);
       const [sy0, sy1] = clampRange(Math.floor(minY / FP) * FOG_SUBCELLS, Math.ceil(maxY / FP) * FOG_SUBCELLS, maxSy);
       return { sx0, sy0, sx1, sy1, inside: (px, py) => pointInPolygonFixed(pts, n, px, py) };
@@ -412,8 +403,50 @@ function segmentDist2(px: number, py: number, ax: number, ay: number, bx: number
   return (cross * cross) / den;
 }
 
+/** The box around the first `n` points of a flat list, in the list's own units. */
+function boxOfPoints(pts: readonly number[], n: number): { minX: number; minY: number; maxX: number; maxY: number } {
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < n; i++) {
+    minX = Math.min(minX, pts[2 * i]!);
+    maxX = Math.max(maxX, pts[2 * i]!);
+    minY = Math.min(minY, pts[2 * i + 1]!);
+    maxY = Math.max(maxY, pts[2 * i + 1]!);
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+/**
+ * The cells of a board whose centers lie inside a polygon (flat
+ * `[x0, y0, x1, y1, ...]` in cells), row by row, in the same fixed point as
+ * the fog so both agree on edges. The builder's preview, the ops it falls
+ * back to and the reducer's `build.poly` all read this, so they always pick
+ * the same cells. It stops one cell past `most`, so a caller with a cap
+ * refuses a huge polygon without walking all of it.
+ */
+export function polygonCells(points: readonly number[], bounds: { w: number; h: number }, most = Number.POSITIVE_INFINITY): { x: number; y: number }[] {
+  const pts = points.map(fp);
+  const n = Math.floor(pts.length / 2);
+  const cells: { x: number; y: number }[] = [];
+  if (n < 3) return cells;
+  const box = boxOfPoints(pts, n);
+  const x0 = Math.max(0, Math.floor(box.minX / FP));
+  const y0 = Math.max(0, Math.floor(box.minY / FP));
+  const x1 = Math.min(bounds.w, Math.ceil(box.maxX / FP));
+  const y1 = Math.min(bounds.h, Math.ceil(box.maxY / FP));
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      if (pointInPolygonFixed(pts, n, x * FP + FP / 2, y * FP + FP / 2)) cells.push({ x, y });
+      if (cells.length > most) return cells;
+    }
+  }
+  return cells;
+}
+
 /** Even-odd rule on fixed-point coordinates. Centers lie on odd eighths, so they never sit exactly on an integer vertex. */
-export function pointInPolygonFixed(pts: number[], n: number, px: number, py: number): boolean {
+function pointInPolygonFixed(pts: number[], n: number, px: number, py: number): boolean {
   let inside = false;
   for (let i = 0, j = n - 1; i < n; j = i++) {
     const xi = pts[2 * i]!;

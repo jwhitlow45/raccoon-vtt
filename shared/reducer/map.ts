@@ -3,7 +3,7 @@ import { cellOf, chunkKey, doorChunk, holderTileKey, keys, tileKey, wallChunk, w
 import { CHUNK_CELLS, type BuildChunk, type EdgeFeature, type ExploredTile, type FogDraft, type FogOp, type FogTile, type FreeWall, type Label, type Light, type RoomState, type Scene, type SightHolders, type Stamp, type TerrainId, type Token, type WallFeature } from "../model.ts";
 import { MOST_SIGHT_HOLDERS, SIGHT_HOLDERS_FULL } from "../limits.ts";
 import { MAX_BUILD_CELLS, MAX_FOG_DRAFT_OPS, type OpOf } from "../protocol.ts";
-import { allRevealedTiles, decodeTile, encodeTile, isEmptyBits, pointInPolygonFixed, rasterizeFogOps, tilesAcross } from "../rules/fog.ts";
+import { allRevealedTiles, decodeTile, encodeTile, isEmptyBits, polygonCells, rasterizeFogOps, tilesAcross } from "../rules/fog.ts";
 import { occupiedCells, occupiedHexes } from "../rules/footprint.ts";
 import { footprintGround } from "../rules/heights.ts";
 import { boxTouchesCell, labelBox } from "../rules/labels.ts";
@@ -872,32 +872,10 @@ export function buildRect(tx: Tx, op: OpOf<"build.rect">): void {
   bumpWalls(tx, scene.id);
 }
 
-/** Cells whose centers lie inside the polygon, in the same fixed point as the fog so both agree on edges. */
 export function buildPoly(tx: Tx, op: OpOf<"build.poly">): void {
   const scene = tx.scene(op.sceneId);
-  const pts = op.points.map((v) => Math.round(v * 8));
-  const n = Math.floor(pts.length / 2);
-  let minX = Number.POSITIVE_INFINITY;
-  let minY = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let maxY = Number.NEGATIVE_INFINITY;
-  for (let i = 0; i < n; i++) {
-    minX = Math.min(minX, pts[2 * i]!);
-    maxX = Math.max(maxX, pts[2 * i]!);
-    minY = Math.min(minY, pts[2 * i + 1]!);
-    maxY = Math.max(maxY, pts[2 * i + 1]!);
-  }
-  const x0 = Math.max(0, Math.floor(minX / 8));
-  const y0 = Math.max(0, Math.floor(minY / 8));
-  const x1 = Math.min(scene.bounds.w, Math.ceil(maxX / 8));
-  const y1 = Math.min(scene.bounds.h, Math.ceil(maxY / 8));
-  const cells: Cell[] = [];
-  for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) {
-      if (pointInPolygonFixed(pts, n, x * 8 + 4, y * 8 + 4)) cells.push({ x, y });
-      if (cells.length > MAX_BUILD_CELLS) throw new Refuse("quota", `at most ${MAX_BUILD_CELLS} cells per op`);
-    }
-  }
+  const cells = polygonCells(op.points, scene.bounds, MAX_BUILD_CELLS);
+  if (cells.length > MAX_BUILD_CELLS) throw new Refuse("quota", `at most ${MAX_BUILD_CELLS} cells per op`);
   setCells(tx, scene, cells, op.terrain);
   bumpWalls(tx, scene.id);
 }
