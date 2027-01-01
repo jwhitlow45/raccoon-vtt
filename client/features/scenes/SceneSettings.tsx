@@ -13,8 +13,8 @@ import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { useArmed } from "../../components/useArmed.ts";
-import { useEscapeDiscard } from "../../lib/escape.ts";
-import { SAVED_VALUE_ATTR, useUnsavedInput } from "../../lib/sheetSwipe.ts";
+import { useSavedField } from "../../components/useSavedField.ts";
+import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import type { ViewKind } from "../../lib/view.ts";
 import { useRoomScope } from "../../state/scope.ts";
@@ -251,42 +251,11 @@ const AUTO_WALLS_NOTE: Record<AutoWalls, string> = {
 };
 
 function NameField(props: { name: string; onSave(name: string): void }) {
-  const [text, setText] = useState(props.name);
-  // Enter saves, and the blur that follows must not save the same name again.
-  const saved = useRef(props.name);
-  useEffect(() => {
-    setText(props.name);
-    saved.current = props.name;
-  }, [props.name]);
-  const save = () => {
-    const trimmed = text.trim();
-    if (trimmed && trimmed !== saved.current) {
-      saved.current = trimmed;
-      props.onSave(trimmed);
-    } else if (!trimmed) {
-      setText(props.name);
-    }
-  };
-  const drop = useEscapeDiscard(() => setText(props.name));
-  return (
-    <Type
-      label="Scene name"
-      search="scenes.name"
-      {...{ [SAVED_VALUE_ATTR]: props.name }}
-      value={text}
-      maxLength={80}
-      onChange={(e) => {
-        drop.onType();
-        setText(e.target.value);
-      }}
-      onFocus={drop.onFocus}
-      onBlur={() => (drop.blurSaves() ? save() : undefined)}
-      onKeyDown={(e) => {
-        drop.onKeyDown(e);
-        if (e.key === "Enter") save();
-      }}
-    />
-  );
+  const { field } = useSavedField(props.name, (typed) => {
+    const name = typed.trim();
+    if (name !== "" && name !== props.name) props.onSave(name);
+  });
+  return <Type label="Scene name" search="scenes.name" maxLength={80} {...field} />;
 }
 
 /** The grid lines' look, and for a map image, how its squares line up with the scene's. */

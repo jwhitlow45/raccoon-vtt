@@ -9,8 +9,7 @@ import { Loading } from "../../components/Loading.tsx";
 import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
 import { Help } from "../../components/Panel.tsx";
 import { Tag } from "../../components/Tag.tsx";
-import { useEscapeDiscard } from "../../lib/escape.ts";
-import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
+import { useSavedField } from "../../components/useSavedField.ts";
 import { theme } from "../../lib/theme.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
@@ -67,6 +66,11 @@ export function PhasesSection(props: { scene: Scene }) {
   useFoldMark(upload.busy ? "Uploading a phase…" : video.pending ? (video.pending.problem ?? "A phase needs a still image") : null);
   if (!scene.map) return null;
   const active = activePhaseId(scene, phases);
+  /** A name's row may be gone with its phase by the time it saves, and all phases go in one list, which would bring that phase back. */
+  const rename = (phaseId: string, name: string) => {
+    const now = store.getState().view?.scenes[scene.id];
+    if (now) send(renamePhase(now, phaseId, name, actions.newId));
+  };
   const send = (list: MapPhase[] | null) => {
     if (list) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { phases: list } });
   };
@@ -143,7 +147,7 @@ export function PhasesSection(props: { scene: Scene }) {
             last={i === phases.length - 1}
             canRemove={phases.length > 1}
             switchesTo={removingSwitchesTo(phases, phase.id, phase.id === active)}
-            onRename={(name) => send(renamePhase(scene, phase.id, name, actions.newId))}
+            onRename={(name) => rename(phase.id, name)}
             onMove={(delta) => {
               moveFocus();
               send(movePhase(scene, phase.id, delta));
@@ -288,41 +292,13 @@ function Thumb(props: { assetId: string }) {
 }
 
 function PhaseName(props: { name: string; onSave(name: string): void }) {
-  const [text, setText] = useState(props.name);
-  // Enter saves, and the blur that follows must not save the same name again.
-  const saved = useRef(props.name);
-  useEffect(() => {
-    setText(props.name);
-    saved.current = props.name;
-  }, [props.name]);
-  const save = () => {
-    const trimmed = text.trim();
-    if (trimmed && trimmed !== saved.current) {
-      saved.current = trimmed;
-      props.onSave(trimmed);
-    } else if (!trimmed) {
-      setText(props.name);
-    }
-  };
-  const drop = useEscapeDiscard(() => setText(props.name));
+  const { field } = useSavedField(props.name, (typed) => {
+    const name = typed.trim();
+    if (name !== "" && name !== props.name) props.onSave(name);
+  });
   return (
     <div style={{ flex: "1 1 0", minWidth: 0, display: "flex" }}>
-      <TypeAlone
-        aria-label="Phase name"
-        value={text}
-        {...{ [SAVED_VALUE_ATTR]: props.name }}
-        maxLength={80}
-        onChange={(e) => {
-          drop.onType();
-          setText(e.target.value);
-        }}
-        onFocus={drop.onFocus}
-        onBlur={() => (drop.blurSaves() ? save() : undefined)}
-        onKeyDown={(e) => {
-          drop.onKeyDown(e);
-          if (e.key === "Enter") save();
-        }}
-      />
+      <TypeAlone aria-label="Phase name" maxLength={80} {...field} />
     </div>
   );
 }

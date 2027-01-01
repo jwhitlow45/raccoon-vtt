@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { LIMITS } from "#shared/limits.ts";
 import { cellWord, isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { ABILITY_KEYS, CONDITION_KEYS, MIN_HEIGHT_FT, type AbilityKey, type BuildChunk, type ConditionKey, type SkillKey, type Trap, type TrapAction, type TrapArea, type TrapCheck, type TrapRig, type TrapSound } from "#shared/model.ts";
@@ -11,6 +11,7 @@ import { CONDITIONS } from "#shared/srd/conditions.ts";
 import { ErrorText, FieldRow } from "../../components/Field.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
+import { useSavedField } from "../../components/useSavedField.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { displayName } from "../../lib/scene.ts";
@@ -151,6 +152,9 @@ export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: C
     if (anchor && world) requestPan(scope, { sceneId: trap.sceneId, how: "anchor", ...boxCenter(world), anchor });
   });
 
+  const room = useRoomStore();
+  const asDrawn = () => room.getState().view?.traps[trap.id]?.rig === trap.rig;
+
   // As a bottom sheet it swipes down to close. Each choice is sent as it is made and text when its field is left, so the focus rule alone holds it.
   const swipe = useSheetSwipe(paneRef, { enabled: sheet && !hidden, onClose: () => closeRef.current(), item: trap.id, clip: "foot", riders: dock.riders });
 
@@ -166,7 +170,9 @@ export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: C
         style={{ ...scrollingPaneFrame(place), ...(hidden ? { display: "none" } : null) }}
       >
         {/* Keyed by trap, so a half-typed field or a Delete that asks never carries over to the next trap tapped. */}
-        <TrapEditor key={trap.id} trap={trap} sheet={sheet} onClose={props.onClose} controls={swipe.controls} />
+        <AsDrawn value={asDrawn}>
+          <TrapEditor key={trap.id} trap={trap} sheet={sheet} onClose={props.onClose} controls={swipe.controls} />
+        </AsDrawn>
       </div>
       {dock.summary && place.kind === "sheet" && !hidden ? <PaneDockRow ref={dock.row} pane={paneRef} bottom={place.bottom} summary={dock.summary} onClose={() => closeRef.current()} /> : null}
     </>
@@ -174,6 +180,18 @@ export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: C
 }
 
 type RigPatch = NonNullable<TrapPatch["rig"]>;
+
+/**
+ * Whether the trap is as the pane last drew it. A field that goes with the
+ * pane or its fold saves what is typed in it, but one that goes as another DM
+ * took its check, its damage or the whole trap away would put that back.
+ */
+const AsDrawn = createContext<() => boolean>(() => true);
+
+/** A number of the trap's. */
+function TrapNumber(props: Omit<ComponentProps<typeof NumberInput>, "stands">) {
+  return <NumberInput {...props} stands={useContext(AsDrawn)} />;
+}
 type Part = "name" | "when" | "after" | "hits" | "save" | "read" | "also" | "find" | "note";
 
 function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; controls: SheetControls | null }) {
@@ -354,7 +372,7 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
             {squares && pitDepth !== null ? (
               <PartRow>
                 <Pair>
-                  <NumberInput label="Pit depth, feet" value={pitDepth} min={1} max={ground - MIN_HEIGHT_FT} onChange={(depth) => setRig({ pit: { floor: pitFloor(ground, depth) } })} />
+                  <TrapNumber label="Pit depth, feet" value={pitDepth} min={1} max={ground - MIN_HEIGHT_FT} onChange={(depth) => setRig({ pit: { floor: pitFloor(ground, depth) } })} />
                   <Words>ft deep</Words>
                 </Pair>
               </PartRow>
@@ -376,7 +394,7 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
 
         <Fold title="Message" value={readSummary(rig)} {...fold("read")}>
           <Together>
-            <TextField label="What players read" placeholder="The floor gives way!" value={rig.message ?? ""} max={LIMITS.trapMessageChars} onSave={(message) => edits.save({ name: `Message of ${trap.name}`, target: { t: "trap.update", trapId: trap.id }, parts: { "rig.message": { base: rig.message ?? "", mine: message ?? "" } } })} />
+            <TextField label="What players read" placeholder="The floor gives way!" value={rig.message ?? ""} max={LIMITS.trapMessageChars} keeps onSave={(message) => edits.save({ name: `Message of ${trap.name}`, target: { t: "trap.update", trapId: trap.id }, parts: { "rig.message": { base: rig.message ?? "", mine: message ?? "" } } })} />
             {/* Play acts on the sound it follows, so it stands beside it rather than at the row's end, where a remove stands. */}
             <PartRow>
               <ChooseLong aria-label="Sound" value={rig.sound ?? ""} onChange={(e) => setRig({ sound: e.target.value === "" ? null : (e.target.value as TrapSound) })}>
@@ -499,9 +517,11 @@ const SOUND_NAMES: Record<TrapSound, string> = { click: "Click", rumble: "Rumble
  * does, once typing rests or on Enter, never on the blur (fieldNote.ts).
  *
  * What is typed stays as someone else changes the same line, and a field that
- * goes with the pane or its fold saves it (ui.tsx useDraft).
+ * goes with the pane or its fold saves it (ui.tsx useDraft). With `keeps` it
+ * saves as its trap goes too, for an `onSave` that finds its words a place.
  */
-function TextField(props: { label: string; value: string; max: number; placeholder?: string; required?: string; onSave(value: string | null): void }) {
+function TextField(props: { label: string; value: string; max: number; placeholder?: string; required?: string; keeps?: true; onSave(value: string | null): void }) {
+  const asDrawn = useContext(AsDrawn);
   const [text, setText, focus, leave, box] = useDraft(props.value);
   const [refused, setRefused] = useState(false);
   const noteId = useId();
@@ -518,7 +538,9 @@ function TextField(props: { label: string; value: string; max: number; placehold
     show(next.state);
     if (next.send !== undefined) props.onSave(next.send);
   };
-  leave.current = () => save(false);
+  leave.current = () => {
+    if (props.keeps || asDrawn()) save(false);
+  };
   return (
     <>
       <TypeAlone
@@ -556,36 +578,21 @@ function TextField(props: { label: string; value: string; max: number; placehold
 /** Its uses left, the word the summary and the prompt use: empty is no limit. Each springing spends one, so it reads what is left. */
 function UsesField(props: { value: number | null; onChange(value: number | null): void }) {
   const id = useId();
-  const shown = props.value === null ? "" : String(props.value);
-  const [text, setText] = useState(shown);
-  useEffect(() => setText(shown), [shown]);
-  const commit = () => {
-    const raw = text.trim();
-    if (raw === "") {
-      if (props.value !== null) props.onChange(null);
-      return;
-    }
-    const n = Math.round(Number(raw));
-    if (!Number.isFinite(n)) return setText(shown);
-    const clamped = Math.max(1, Math.min(99, n));
-    setText(String(clamped));
-    if (clamped !== props.value) props.onChange(clamped);
-  };
+  const { field } = useSavedField(
+    props.value === null ? "" : String(props.value),
+    (typed) => {
+      const raw = typed.trim();
+      const n = raw === "" ? null : Math.round(Number(raw));
+      if (Number.isNaN(n) || n === Infinity) return;
+      const next = n === null ? null : Math.max(1, Math.min(99, n));
+      if (next !== props.value) props.onChange(next);
+    },
+    { number: true, stands: useContext(AsDrawn) },
+  );
   return (
     <FieldRow label="Uses left" htmlFor={id} hint="Each time it goes off spends one. Empty for no limit.">
       <div style={SHORT_FIELD}>
-        <TypeAlone
-          id={id}
-          inputMode="numeric"
-          placeholder="No limit"
-          value={text}
-          {...{ [SAVED_VALUE_ATTR]: shown }}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commit();
-          }}
-        />
+        <TypeAlone id={id} inputMode="numeric" placeholder="No limit" {...field} />
       </div>
     </FieldRow>
   );
@@ -753,7 +760,7 @@ function SaveFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
       {/* The group save's own rows, which these fields fill (features/dice/groupSave/GroupSave.tsx). */}
       {rig.save ? (
         <FieldRow label="DC">
-          <NumberInput label="Save DC" value={rig.save.dc} min={LIMITS.rollDcMin} max={LIMITS.rollDcMax} onChange={(dc) => setRig({ save: { ...rig.save!, dc } })} />
+          <TrapNumber label="Save DC" value={rig.save.dc} min={LIMITS.rollDcMin} max={LIMITS.rollDcMax} onChange={(dc) => setRig({ save: { ...rig.save!, dc } })} />
         </FieldRow>
       ) : null}
       {rig.save && damage.length > 0 ? (
@@ -826,7 +833,7 @@ function SaveFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
           </ChooseLong>
           {rig.lasts?.mode === "rounds" ? (
             <Pair>
-              <NumberInput label="Rounds" value={rig.lasts.rounds ?? 1} min={1} max={1000} onChange={(rounds) => setRig({ lasts: { mode: "rounds", rounds } })} />
+              <TrapNumber label="Rounds" value={rig.lasts.rounds ?? 1} min={1} max={1000} onChange={(rounds) => setRig({ lasts: { mode: "rounds", rounds } })} />
               <Words>rounds</Words>
             </Pair>
           ) : null}
@@ -844,18 +851,26 @@ function SaveFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
  * outline and a title.
  */
 function DamagePart(props: { part: { formula: string; type: DamageType }; onFormula(formula: string): void; onType(type: DamageType): void; onRemove(): void }) {
-  const [field, setField] = useState<DiceState>({ text: props.part.formula, bad: false });
-  const { text, bad } = field;
+  const [text, setText, focus, leave, box] = useDraft(props.part.formula);
+  const [bad, setBad] = useState(false);
   const errorId = useId();
   const rest = useRest();
-  // Dice saved from here or elsewhere replace what was typed, and any error with it.
-  useEffect(() => setField({ text: props.part.formula, bad: false }), [props.part.formula]);
+  const show = (next: DiceState) => {
+    setText(next.text);
+    setBad(next.bad);
+  };
   // Enter keeps the field focused, so it may say why at once: no press waits below it.
   const save = (entered: boolean) => {
     rest.stop();
-    const next = diceLeft(entered ? diceRested(field) : field, props.part.formula);
-    setField(next.state);
+    const next = diceLeft(entered ? diceRested({ text, bad }) : { text, bad }, props.part.formula);
+    show(next.state);
     if (next.send !== undefined) props.onFormula(next.send);
+    // Dice that don't read stand with their error, and are still the person's own.
+    if (next.state.bad) focus.onType();
+  };
+  const asDrawn = useContext(AsDrawn);
+  leave.current = () => {
+    if (asDrawn()) save(false);
   };
   return (
     <div style={{ display: "grid", gap: theme.space(1) }}>
@@ -867,16 +882,29 @@ function DamagePart(props: { part: { formula: string; type: DamageType }; onForm
             aria-invalid={bad || undefined}
             aria-describedby={bad ? errorId : undefined}
             error={bad}
+            ref={box}
             value={text}
             typedOver={props.part.formula}
             {...{ [SAVED_VALUE_ATTR]: props.part.formula }}
+            onFocus={focus.onFocus}
             onChange={(e) => {
-              setField(diceTyped(field, e.target.value));
-              rest.start(() => setField(diceRested));
+              const typed = diceTyped({ text, bad }, e.target.value);
+              focus.onType();
+              show(typed);
+              rest.start(() => setBad(diceRested(typed).bad));
             }}
-            onBlur={() => save(false)}
+            onBlur={() => {
+              if (focus.onBlur()) save(false);
+            }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") save(true);
+              if (e.key === "Enter" && !isComposing(e.nativeEvent)) {
+                focus.onBlur();
+                save(true);
+              }
+              if (focus.onKeyDown(e)) {
+                rest.stop();
+                setBad(false);
+              }
             }}
           />
         </div>
@@ -1015,7 +1043,7 @@ function CheckRow(props: { check: TrapCheck; what: boolean; onChange(check: Trap
       </ChooseLong>
       <Pair>
         <Words>DC</Words>
-        <NumberInput label="Check DC" value={check.dc} min={LIMITS.rollDcMin} max={LIMITS.rollDcMax} onChange={(dc) => props.onChange({ ...check, dc })} />
+        <TrapNumber label="Check DC" value={check.dc} min={LIMITS.rollDcMin} max={LIMITS.rollDcMax} onChange={(dc) => props.onChange({ ...check, dc })} />
       </Pair>
       {props.what ? (
         <div style={{ flex: "1 1 140px" }}>

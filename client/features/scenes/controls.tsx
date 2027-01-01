@@ -2,8 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { fieldStyle } from "../../components/Field.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { marks } from "../../components/kinds/Type.tsx";
-import { useEscapeDiscard } from "../../lib/escape.ts";
-import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
+import { useSavedField } from "../../components/useSavedField.ts";
 import { theme } from "../../lib/theme.ts";
 
 /**
@@ -17,43 +16,20 @@ import { theme } from "../../lib/theme.ts";
 export const NUMBER_WIDTH = 64;
 
 /** A whole number typed in, kept as text while editing so a field can be cleared and retyped. */
-export function NumberInput(props: { label: string; value: number; min: number; max: number; onChange(value: number): void; width?: number }) {
-  const [text, setText] = useState(String(props.value));
+export function NumberInput(props: { label: string; value: number; min: number; max: number; onChange(value: number): void; width?: number; stands?(): boolean }) {
   const disabled = useHeld();
-  useEffect(() => setText(String(props.value)), [props.value]);
-  const commit = (raw: string) => {
-    const n = Math.round(Number(raw));
-    if (raw.trim() === "" || !Number.isFinite(n)) {
-      setText(String(props.value));
-      return;
-    }
-    const clamped = Math.min(props.max, Math.max(props.min, n));
-    setText(String(clamped));
-    if (clamped !== props.value) props.onChange(clamped);
-  };
-  const drop = useEscapeDiscard(() => setText(String(props.value)));
-  const look = marks(disabled, false);
-  return (
-    <input
-      {...look}
-      aria-label={props.label}
-      {...{ [SAVED_VALUE_ATTR]: String(props.value) }}
-      inputMode="numeric"
-      value={text}
-      disabled={disabled}
-      onChange={(e) => {
-        drop.onType();
-        setText(e.target.value);
-      }}
-      onFocus={drop.onFocus}
-      onBlur={(e) => (drop.blurSaves() ? commit(e.target.value) : undefined)}
-      onKeyDown={(e) => {
-        drop.onKeyDown(e);
-        if (e.key === "Enter") commit((e.target as HTMLInputElement).value);
-      }}
-      style={{ ...fieldStyle({ disabled }), ...look.style, padding: `0 ${theme.space(2)}px`, width: props.width ?? NUMBER_WIDTH, textAlign: "center" }}
-    />
+  const { field } = useSavedField(
+    String(props.value),
+    (typed) => {
+      const n = Math.round(Number(typed));
+      if (typed.trim() === "" || !Number.isFinite(n)) return;
+      const clamped = Math.min(props.max, Math.max(props.min, n));
+      if (clamped !== props.value) props.onChange(clamped);
+    },
+    { number: true, stands: props.stands },
   );
+  const look = marks(disabled, false);
+  return <input {...look} aria-label={props.label} inputMode="numeric" disabled={disabled} {...field} style={{ ...fieldStyle({ disabled }), ...look.style, padding: `0 ${theme.space(2)}px`, width: props.width ?? NUMBER_WIDTH, textAlign: "center" }} />;
 }
 
 /**

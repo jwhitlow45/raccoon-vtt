@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { LIMITS } from "#shared/limits.ts";
 import type { Scene } from "#shared/model.ts";
 import { FLOOR_HEIGHT } from "#shared/protocol.ts";
@@ -6,8 +6,7 @@ import { FLOOR_WORDS } from "#shared/rules/floors.ts";
 import { DeletePart } from "../../components/DeletePart.tsx";
 import { Act, Acts, Leave, Line, Part, Step, Together, Type } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
-import { useEscapeDiscard } from "../../lib/escape.ts";
-import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
+import { useSavedField } from "../../components/useSavedField.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { FLOOR_ROOT_ATTR, FLOOR_ROOTS } from "../floors/ids.ts";
@@ -127,63 +126,27 @@ function FloorName(props: { floor: Scene; others: readonly Scene[]; select: bool
   const { floor } = props;
   const actions = useRoomActions();
   const name = floor.floor?.name ?? "";
-  const [text, setText] = useState(name);
   const [error, setError] = useState<string | null>(null);
-  const saved = useRef(name);
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    setText(name);
-    saved.current = name;
-  }, [name]);
+  const { field } = useSavedField(
+    name,
+    (typed) => {
+      const trimmed = typed.trim();
+      if (trimmed !== "" && trimmed !== name) {
+        if (props.others.some((o) => o.id !== floor.id && o.floor?.name === trimmed)) {
+          setError(FLOOR_WORDS.sameName(floor.name, trimmed));
+          return "stays";
+        }
+        actions.dispatch({ t: "scene.update", sceneId: floor.id, patch: { floor: { name: trimmed } } });
+      }
+      setError(null);
+    },
+    { onType: () => setError(null), onDiscard: () => setError(null) },
+  );
+  const input = field.ref;
   // A page opens on its name (design 12), after an add with the placeholder name selected.
   useEffect(() => {
     input.current?.focus({ preventScroll: false });
     if (props.select) input.current?.select();
-  }, [props.select]);
-  const save = () => {
-    const trimmed = text.trim();
-    if (!trimmed) {
-      setText(name);
-      setError(null);
-      return;
-    }
-    if (trimmed === saved.current) {
-      setError(null);
-      return;
-    }
-    if (props.others.some((o) => o.id !== floor.id && o.floor?.name === trimmed)) {
-      setError(FLOOR_WORDS.sameName(floor.name, trimmed));
-      return;
-    }
-    setError(null);
-    saved.current = trimmed;
-    actions.dispatch({ t: "scene.update", sceneId: floor.id, patch: { floor: { name: trimmed } } });
-  };
-  const drop = useEscapeDiscard(() => {
-    setText(name);
-    setError(null);
-  });
-  return (
-    <Type
-      ref={input}
-      label="Floor name"
-      search="scenes.floor.name"
-      typedOver={name}
-      {...{ [SAVED_VALUE_ATTR]: name }}
-      value={text}
-      maxLength={LIMITS.floorNameChars}
-      error={error}
-      onChange={(e) => {
-        drop.onType();
-        setText(e.target.value);
-        setError(null);
-      }}
-      onFocus={drop.onFocus}
-      onBlur={() => (drop.blurSaves() ? save() : undefined)}
-      onKeyDown={(e) => {
-        drop.onKeyDown(e);
-        if (e.key === "Enter") save();
-      }}
-    />
-  );
+  }, [input, props.select]);
+  return <Type label="Floor name" search="scenes.floor.name" typedOver={name} maxLength={LIMITS.floorNameChars} error={error} {...field} />;
 }

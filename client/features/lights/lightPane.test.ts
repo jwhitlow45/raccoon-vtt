@@ -29,8 +29,10 @@ describe("a placed light's sources", () => {
     const scope = new RoomScope();
     const store = createStore(() => ({ view, floorView: view, local: { selectedIds: [], multi: false } }));
     const actions = { dispatch: (op: { put: Partial<Light>[] }) => void sent.push(...op.put) };
-    const show = (next: Light) =>
+    const show = (next: Light) => {
+      store.setState({ floorView: { ...view, lights: { [next.id]: next } } });
       root.render(createElement(RoomScopeProvider, { scope, children: createElement(RoomProvider, { store: store as never, actions: actions as never, ui: { holdReload() {} } as never, assets: {} as never, children: createElement(LightEditor, { light: next, onClose() {}, sheet: false, controls: null }) }) }));
+    };
     show(light);
     await settled();
     leave = () => {

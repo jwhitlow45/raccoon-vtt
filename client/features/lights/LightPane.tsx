@@ -4,14 +4,15 @@ import { MAX_LIGHT_FT } from "#shared/model.ts";
 import { MAX_NAME, type LightInput } from "#shared/protocol.ts";
 import { Help } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
-import { SAVED_VALUE_ATTR, useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
+import { useSavedField } from "../../components/useSavedField.ts";
+import { useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { theme } from "../../lib/theme.ts";
 import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
 import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
 import { useRoomScope } from "../../state/scope.ts";
-import { useRoomActions, useRoomView } from "../../state/view.ts";
+import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { lightCaption, lightSlot } from "../builder/lightTap.ts";
 import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "../builder/labelEdit.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
@@ -111,16 +112,16 @@ export function LightEditor(props: { light: Light; onClose(): void; sheet: boole
   const actions = useRoomActions();
   const scope = useRoomScope();
   const feetPerCell = useRoomView((s) => s.floorView?.meta.settings.feetPerCell ?? 5);
-  const put = (patch: Partial<Omit<LightInput, "id">>) => actions.dispatch({ t: "build.lights", sceneId: light.sceneId, put: [patched(light, patch)] });
-  const [name, setName] = useState(light.label ?? "");
-  useEffect(() => {
-    setName(light.label ?? "");
-  }, [light.label]);
-  const saveName = () => {
-    const label = cleanLabel(name);
-    if (label !== light.label) put({ label });
-    else setName(light.label ?? "");
+  const room = useRoomStore();
+  // The whole light goes each time. A field left as the pane goes may save after another DM moved the light, or deleted it, and would undo that.
+  const put = (patch: Partial<Omit<LightInput, "id">>) => {
+    const now = room.getState().floorView?.lights[light.id];
+    if (now) actions.dispatch({ t: "build.lights", sceneId: now.sceneId, put: [patched(now, patch)] });
   };
+  const { field: name } = useSavedField(light.label ?? "", (typed) => {
+    const label = cleanLabel(typed);
+    if (label !== light.label) put({ label });
+  });
   // A light still named after its preset takes the next preset's name. A name the DM gave it stays.
   const presetNamed = !light.label || PLACED_LIGHTS.some((p) => p.name === light.label);
   // Two presets have the same radii. Under a name of the light's own, which one was tapped lives here.
@@ -154,20 +155,7 @@ export function LightEditor(props: { light: Light; onClose(): void; sheet: boole
           Walls cast shadows
         </TurnOnInBar>
       </Line>
-      <div onBlur={saveName}>
-        <TypeAlone
-          type="text"
-          aria-label="Name"
-          placeholder="Name, such as Brazier"
-          maxLength={MAX_NAME}
-          value={name}
-          {...{ [SAVED_VALUE_ATTR]: light.label ?? "" }}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") saveName();
-          }}
-        />
-      </div>
+      <TypeAlone type="text" aria-label="Name" placeholder="Name, such as Brazier" maxLength={MAX_NAME} {...name} />
       <Foot card>
         <ActionRow
           act={<Leave onClick={props.onClose}>Done</Leave>}
