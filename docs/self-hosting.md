@@ -770,6 +770,7 @@ Each release's formats, from `shared/migrate.ts` at its tag:
 
 | Release | Room format | Change format |
 | --- | --- | --- |
+| v0.7.0 | 55 | 79 |
 | v0.6.7 | 53 | 71 |
 | v0.6.6 | 53 | 71 |
 | v0.6.5 | 53 | 71 |
@@ -791,113 +792,87 @@ formats at the top of `shared/migrate.ts`, as `SNAPSHOT_VERSION` and
 `OP_VERSION`. Each note sits under the first release that has its update,
 newest first.
 
-**Since v0.6.7**
+**Since v0.7.0**
 
-- **One roll lands once, and a press that came too late is refused**: change
-  format 79, room format unchanged. An HP line keeps which roll it came from.
-  A DM's device, and a player's that shows both the roll and who dealt the
-  hit, asks before it applies the same damage or healing again. Moving the
-  players, ending a fight, stopping the clock, deleting a scene, revealing a
-  fog draft and saving the calendar are refused when somebody else changed the
-  same thing first. Lowering a maximum to 0 no longer knocks a creature out,
-  and a combatant hidden by hand after its first turn stays hidden. Back up
-  the database just before the update, and reload DM pages first, then every
-  other open page, since the change format rises. Until a page reloads, its
-  presses land as they did. Damage dealt before the update shows no check on
-  its roll, so the chips of such a roll stand there as if nothing was applied.
-  After a clean stop an older build at the same room format opens every room
-  this version saved, as [Going back to an older
-  build](#going-back-to-an-older-build) says for the change format, and makes
-  no use of the new marks. A page left open from this version is refused
-  damage from a roll there, and the damage roll of a critical hit, until it
-  reloads. After a crash or a forced stop, an older build serves a room with
-  changes at format 79 after its last snapshot read-only, as it stood before
-  the first of them. Going back then needs the backup taken just before the
-  update. An older build refuses to import an export from this version whose
-  Log holds damage or healing applied from a roll since the update, or a
-  damage roll that used up a critical hit.
-- **A concentration save is settled once**: change format 78, room format
-  unchanged. Passed, Failed or Legendary Resistance settles a save on every page
-  that shows it, and the room refuses a later answer. The save is asked of
-  whoever has the creature now. Back up the database just before the update, and
-  reload DM pages first, then every other open page, since the change format
-  rises. On a page from before the update, Passed closes the save on that page
-  alone, and a save passed elsewhere stays open. After a clean stop an older
-  build at the same room format opens every room this version saved, as [Going
-  back to an older build](#going-back-to-an-older-build) says for the change
-  format. It asks again for a save passed since the update while its
-  concentration lasts. After a crash or a forced stop, an older build serves a
-  room with changes at format 78 after its last snapshot read-only, as it stood
-  before the first of them. Going back then needs the backup taken just before
-  the update. An older build refuses to import an export from this version whose
-  Log holds a save passed since the update.
-- **Undo marks what it took back**: change format 77, room format unchanged. An
-  Undo or a Redo marks the damage it took back or brought back in the Log, so
-  undoing damage takes its concentration save off the screen, Redo asks again,
-  and the room refuses a save's Failed or Legendary Resistance that arrives
-  after the Undo. An Undo from before the update marks none, and the save it
-  left open stays until someone answers it. Back up the database just before
-  the update, and reload DM pages first, then every other open page, since the
-  change format rises. A page from before the update keeps asking for a save
-  whose damage was undone, and its Failed still ends the concentration. After a
-  clean stop an older build at the same room format opens every room this
-  version saved, as [Going back to an older
-  build](#going-back-to-an-older-build) says for the change format. It makes
-  no use of the new marks and sends them to no player. It counts their size, so
-  a player's oldest lines can move behind **Show older** a little sooner. After
-  a crash or a forced stop, an older build serves a room with changes at format
-  77 after its last snapshot read-only, as it stood before the first of them.
-  Going back then needs the backup taken just before the update. An older build
-  refuses to import an export from this version whose Log holds undone damage
+**v0.7.0**
+
+- **Coming from v0.6.7**: room format 53 to 55 and change format 71 to 79, in
+  the steps below, with no new setting and no new table. Back up the database
+  just before the update. v0.6.7 answers "Something went wrong" for every room
+  this release has saved, so going back takes that backup, as [Going back to an
+  older build](#going-back-to-an-older-build) says for the room format. It also
+  refuses to import a file exported from this release. Pages left open on
+  v0.6.7, table displays included, reload themselves once their edits are
+  saved. With the published image, the `compose.yml` you have stays on 0.6
+  until you download this release's, as [Update to a new
+  release](#update-to-a-new-release) says. The steps below matter one by one
+  only to a server that runs builds from between the two releases.
+- **A new look and layout**: no format step. Every DM and player has it from
+  the first page they load after the update, so tell your groups before their
+  next session. The Log panel is now called **Chat**, and the **Docs** page has
+  two short guides, the [DM quick start](dm-quick-start.md) and the [player
+  guide](player-guide.md), that say where things are.
+- **One roll lands once, and a press that came too late is refused**
+  ([design](design/design-v1-one-roll-once.md)): change format 79. An HP line
+  keeps which roll it came from. A DM's device, and a player's that shows both
+  the roll and who dealt the hit, asks before it applies the same damage or
+  healing again. Moving the players, ending a fight, stopping the clock,
+  deleting a scene, revealing a fog draft and saving the calendar are refused
+  when somebody else changed the same thing first. Lowering a maximum to 0 no
+  longer knocks a creature out, and a combatant hidden by hand after its first
+  turn stays hidden. Until a page reloads, its presses land as they did. Damage
+  dealt before the update shows no check on its roll, so that roll's chips
+  stand there as if nothing was applied. An older build makes no use of the new
+  marks, and a page left open from this version is refused damage from a roll
+  there, and the damage roll of a critical hit, until it reloads. An older
+  build also refuses to import an export whose Log holds damage or healing
+  applied from a roll since the update, or a damage roll that used up a
+  critical hit.
+- **A concentration save is settled once**: change format 78. Passed, Failed or
+  Legendary Resistance settles a save on every page that shows it, and the room
+  refuses a later answer. The save is asked of whoever has the creature now. On
+  a page from before the update, Passed closes the save on that page alone, and
+  a save passed elsewhere stays open. An older build asks again for a save
+  passed since the update while its concentration lasts, and refuses to import
+  an export whose Log holds one.
+- **Undo marks what it took back**: change format 77. An Undo or a Redo marks
+  the damage it took back or brought back in the Log, so undoing damage takes
+  its concentration save off the screen, Redo asks again, and the room refuses
+  a save's Failed or Legendary Resistance that arrives after the Undo. An Undo
+  from before the update marks none, and the save it left open stays until
+  someone answers it. A page from before the update keeps asking for a save
+  whose damage was undone, and its Failed still ends the concentration. An
+  older build makes no use of the marks and sends them to no player. It counts
+  their size, so a player's oldest lines can move behind **Show older** a
+  little sooner. It refuses to import an export whose Log holds undone damage
   or a concentration save asked since the update.
-- **Two people changing one text**: change format 76, room format unchanged. A
-  page now says which text or list a save was made from, and the room refuses a
-  save made from an older one, so no save replaces somebody else's words.
-  Journal pages, notes, classes, class resources, stat blocks, saved encounters
-  and playlists use it. Back up the database just before the update, and reload
-  DM pages first, then every other open page, since the change format rises. A
-  page from before the update says nothing of the kind, and its saves still
-  replace what is there. After a clean stop an older build at the same room
-  format opens every room this version saved, as [Going back to an older
-  build](#going-back-to-an-older-build) says for the change format. After a
-  crash or a forced stop, an older build serves a room with changes at format
-  76 after its last snapshot read-only, as it stood before the first of them.
-  Going back then needs the backup taken just before the update.
-- **Edited messages**: change format 75, room format unchanged. A person can
-  correct a message they sent for 15 minutes. The room keeps the message as
-  it was and adds the new words as a line of their own, for the people who
-  got the message, and a file exported from Chat has both. Back up the
-  database just before the update, and reload DM pages first, then every
-  other open page, since the change format rises. A page from before the
-  update shows an edit as a new message. After a clean stop an older build
-  at the same room format opens every room this version saved, as [Going back to
-  an older build](#going-back-to-an-older-build) says for the change format,
-  and shows each edit as a new message to the same people. After a crash or
-  a forced stop, an older build serves a room with changes at format 75
-  after its last snapshot read-only, as it stood before the first of them.
-  Going back then needs the backup taken just before the update. Every
-  change made on this version is at format 75, a plain message included. An
-  older build refuses to import an export from this version that holds an
-  edit.
+- **Two people changing one text**: change format 76. A page now says which
+  text or list a save was made from, and the room refuses a save made from an
+  older one, so no save replaces somebody else's words. Journal pages, notes,
+  classes, class resources, stat blocks, saved encounters and playlists use it.
+  A page from before the update says nothing of the kind, and its saves still
+  replace what is there.
+- **Edited messages**: change format 75. A person can correct a message they
+  sent for 15 minutes. The room keeps the message as it was and adds the new
+  words as a line of their own, for the people who got the message, and a file
+  exported from Chat has both. A page from before the update and an older build
+  both show an edit as a new message, to the same people. An older build
+  refuses to import an export that holds an edit.
 - **Characters the DM keeps out of the party**: change format 74, room
   format 55. Each room settles its characters once as it loads after the
-  update and stores the result with its first change. Back up the database
-  just before the update, and reload DM pages first, then every other open
-  page. Going back to an older build takes that backup for every room this
-  version has saved, as [Going back to an older
-  build](#going-back-to-an-older-build) says for the room format. These
-  characters now read to players as any creature on the map, which changes
-  what a room you already have shows them:
+  update and stores the result with its first change. These characters now read
+  to players as any creature on the map, which changes what a room you already
+  have shows them:
   - A character with no player that isn't marked **In the party** leaves the
     players' lists, and so does one whose player left the room before the
-    update. Tick **In the party** on its page to bring it back. The update
-    ticked it for a character whose tokens players own under its own name,
-    so untick any NPC you only lent.
+    update. Turn on **In the party** on its page to bring it back. The update
+    turned it on for a character whose tokens players own under its own name,
+    so turn it off for any NPC you only lent.
   - An NPC the table should know by name needs nothing while its token shows
-    the name. To keep one in the party's list all the time, tick **In the
+    the name. To keep one in the party's list all the time, turn on **In the
     party**, which also shares its sight.
-  - Log lines about the DM's own characters leave players' Logs, and new ones
-    show there only while the player sees the creature. The DM's Log calls
+  - Lines about the DM's own characters leave the players' Chat, and new ones
+    show there only while the player sees the creature. The DM's Chat calls
     them by their token's name from now on.
   - **Players see HP as** now counts on those characters' tokens, and on a
     party member's token that hides its name. One that was set to numbers or
@@ -907,38 +882,27 @@ newest first.
 - **A character in the party before a player plays it**
   ([design](design/design-v1-prepared-party.md)): change format 73, room
   format 54. A character stores whether the DM put it in the party, and the
-  ones in rooms you already have start out of it. Until it reloads, an old
-  DM page has no In the party switch, and still marks such a character's
-  Initiative row "Secret until its turn" though players see it. A character
-  no player plays rests with Long Rest for the party only once it is ticked
-  In the party. Going back
-  to an older build takes the backup from just before the update for every
-  room this version has saved, as [Going back to an older
-  build](#going-back-to-an-older-build) says for the room format.
-- **Where an HP change came from**: change format 72, room format
-  unchanged. A new HP line in the Log records who applied the change and,
-  when it applied a roll or a group save's damage, the creatures behind it,
-  as far as each reader may know them. New lines about the room's clock read
-  the day apart from a month whose name ends in a digit, such as "Day 1 of
-  Month 1". Lines from before the update keep their words. Back up the
-  database just before the update, and reload DM pages first, then every
-  other open page, since the change format rises. The room now keeps more of
-  its size limit for what the players add, since each HP line counts who may
-  read what. That is 2.75 MiB for a room of six members with "Who can move
-  any token" set to "No one" and "Players can apply damage and healing" off
-  (was 2.25 MiB), 3 MiB with either on (was 2.75 MiB), and up to 5.5 MiB
-  with 50 members (was 3.5 MiB). So the DM's new things stop sooner, at
-  7.75 MiB of the room's 11 MiB for such a room (was 8.25 MiB) and at 5 MiB
-  with 50 members (was 7 MiB). In a room already past that, they read "Not
-  saved. The room is full: it keeps the rest for what the players add.",
-  while the players' adds and all play go on. After a clean stop an older
-  build opens every room this version saved, as [Going back to an older
-  build](#going-back-to-an-older-build) says for the change format, and
-  shows these HP lines in their old words. After a crash or a forced stop,
-  an older build serves a room with changes at format 72 after its last
-  snapshot read-only, as it stood before the first of them, so going back
-  then needs the backup taken just before the update. An older build refuses
-  to import an export from this version that holds such an HP line.
+  ones in rooms you already have start out of it, but for those the step above
+  puts in. A character no player plays rests with Long Rest for the party only
+  while **In the party** is on. Until it reloads, an old DM page has no In the
+  party switch, and still marks such a character's Initiative row "Secret until
+  its turn" though players see it.
+- **Where an HP change came from**: change format 72. A new HP line in the Log
+  records who applied the change and, when it applied a roll or a group save's
+  damage, the creatures behind it, as far as each reader may know them. New
+  lines about the room's clock read the day apart from a month whose name ends
+  in a digit, such as "Day 1 of Month 1". Lines from before the update keep
+  their words. The room now keeps more of its size limit for what the players
+  add, since each HP line counts who may read what. That is 2.75 MiB for a room
+  of six members with "Who can move any token" set to "No one" and "Players can
+  apply damage and healing" off (was 2.25 MiB), 3 MiB with either on (was
+  2.75 MiB), and up to 5.5 MiB with 50 members (was 3.5 MiB). So the DM's new
+  things stop sooner, at 7.75 MiB of the room's 11 MiB for such a room (was
+  8.25 MiB) and at 5 MiB with 50 members (was 7 MiB). In a room already past
+  that, they read "Not saved. The room is full: it keeps the rest for what the
+  players add.", while the players' adds and all play go on. An older build
+  shows these HP lines in their old words, and refuses to import an export that
+  holds one.
 
 **v0.6.7**
 
