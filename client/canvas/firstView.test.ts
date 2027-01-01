@@ -91,7 +91,7 @@ describe("the zoom a scene opens at", () => {
   });
 
   test("a player under fog with little revealed opens at twice the readable zoom, not at what fills the screen", () => {
-    const target = fitTarget({ bounds: { w: 30, h: 20 }, revealed: { width: 0, height: 0, revealed: new Uint8Array() }, own: [{ x: 12, y: 8, width: 1, height: 1 }] });
+    const target = fitTarget({ bounds: { w: 30, h: 20 }, revealed: { width: 0, height: 0, revealed: new Uint8Array() }, tokens: [{ x: 12, y: 8, width: 1, height: 1 }] });
     assert.deepEqual(target, { x: 11, y: 7, width: 3, height: 3 });
     assert.equal(today(PHONE, target).scale, 114);
     const { cam } = open(PHONE, START, { target, first: focusOn({ x: 12, y: 8, width: 1, height: 1 }) });
@@ -232,7 +232,7 @@ describe("what a first view centers", () => {
   test("a token parked wholly off the map counts for nothing, acting or not", () => {
     for (const [x, y] of [[-5, 4], [30, 4], [4, -1], [4, 20]] as const) {
       assert.deepEqual(focus("dm", [t("p", "pc", x, y, { party: true }), t("q", "npc", 6, 6, { party: true })], { actingId: "p" }), focusOn(boxAt(6, 6)), `${x}, ${y}`);
-      const target = fitTarget({ bounds, revealed: { width: 0, height: 0, revealed: new Uint8Array() }, own: [boxAt(x, y)] });
+      const target = fitTarget({ bounds, revealed: { width: 0, height: 0, revealed: new Uint8Array() }, tokens: [boxAt(x, y)] });
       assert.deepEqual(focus("player", [t("p", "pc", x, y, { own: true })], { target }), { group: START, anchor: { x: 14.5, y: 9.5, width: 1, height: 1 } });
     }
   });

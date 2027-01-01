@@ -206,7 +206,7 @@ export function fitMapTarget(input: {
     const fp = footprint(t);
     party.push({ x: t.x, y: t.y, width: fp.w, height: fp.h });
   }
-  return fitTarget({ bounds: input.bounds, revealed: input.revealed, own: party });
+  return fitTarget({ bounds: input.bounds, revealed: input.revealed, tokens: party });
 }
 
 export function sameRect(a: Rect | null, b: Rect | null): boolean {

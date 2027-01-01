@@ -19,30 +19,30 @@ function mask(cells: [number, number][]) {
 
 describe("fit map", () => {
   test("a DM, or a scene without fog, fits the whole scene", () => {
-    assert.deepEqual(fitTarget({ bounds, revealed: null, own: [] }), { x: 0, y: 0, width: 20, height: 10 });
+    assert.deepEqual(fitTarget({ bounds, revealed: null, tokens: [] }), { x: 0, y: 0, width: 20, height: 10 });
   });
 
   test("a player under fog fits what is revealed and their own tokens, with a cell to spare", () => {
-    const target = fitTarget({ bounds, revealed: mask([[5, 4], [6, 4]]), own: [{ x: 9, y: 6, width: 1, height: 1 }] });
+    const target = fitTarget({ bounds, revealed: mask([[5, 4], [6, 4]]), tokens: [{ x: 9, y: 6, width: 1, height: 1 }] });
     assert.deepEqual(target, { x: 4, y: 3, width: 7, height: 5 });
   });
 
   test("nothing revealed and no tokens falls back to the whole scene", () => {
-    assert.deepEqual(fitTarget({ bounds, revealed: mask([]), own: [] }), { x: 0, y: 0, width: 20, height: 10 });
+    assert.deepEqual(fitTarget({ bounds, revealed: mask([]), tokens: [] }), { x: 0, y: 0, width: 20, height: 10 });
   });
 
   test("the margin never reaches past the scene", () => {
-    assert.deepEqual(fitTarget({ bounds, revealed: mask([[0, 0]]), own: [] }), { x: 0, y: 0, width: 2, height: 2 });
+    assert.deepEqual(fitTarget({ bounds, revealed: mask([[0, 0]]), tokens: [] }), { x: 0, y: 0, width: 2, height: 2 });
   });
 
   test("a token parked off any edge is left out, alone or beside what is revealed, and one half on the map still counts", () => {
     const whole = { x: 0, y: 0, width: 20, height: 10 };
     for (const [x, y] of [[-5, 4], [-1, 4], [20, 4], [25, 4], [5, -1], [5, -7], [5, 10], [5, 14]] as const) {
       const parked = { x, y, width: 1, height: 1 };
-      assert.deepEqual(fitTarget({ bounds, revealed: mask([]), own: [parked] }), whole, `alone at ${x}, ${y}`);
-      assert.deepEqual(fitTarget({ bounds, revealed: mask([[5, 4], [6, 4]]), own: [parked] }), { x: 4, y: 3, width: 4, height: 3 }, `beside a revealed part, at ${x}, ${y}`);
+      assert.deepEqual(fitTarget({ bounds, revealed: mask([]), tokens: [parked] }), whole, `alone at ${x}, ${y}`);
+      assert.deepEqual(fitTarget({ bounds, revealed: mask([[5, 4], [6, 4]]), tokens: [parked] }), { x: 4, y: 3, width: 4, height: 3 }, `beside a revealed part, at ${x}, ${y}`);
     }
-    assert.deepEqual(fitTarget({ bounds, revealed: mask([]), own: [{ x: -1, y: 4, width: 2, height: 2 }] }), { x: 0, y: 3, width: 2, height: 4 });
+    assert.deepEqual(fitTarget({ bounds, revealed: mask([]), tokens: [{ x: -1, y: 4, width: 2, height: 2 }] }), { x: 0, y: 3, width: 2, height: 4 });
   });
 
   test("fits inside what the top bar and toolbar leave clear", () => {

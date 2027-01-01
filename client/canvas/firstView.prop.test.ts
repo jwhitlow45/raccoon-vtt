@@ -62,7 +62,7 @@ test("the zoom follows the line, a token that counts always shows, and no more t
     const player = chance(r, 0.5);
     const whole = { x: 0, y: 0, width: bounds.w, height: bounds.h };
     const own = tokens.filter(() => chance(r, 0.6));
-    const target = player ? fitTarget({ bounds, revealed: { width: 0, height: 0, revealed: new Uint8Array() }, own: own.map(rectOf) }) : whole;
+    const target = player ? fitTarget({ bounds, revealed: { width: 0, height: 0, revealed: new Uint8Array() }, tokens: own.map(rectOf) }) : whole;
     const view = pick(r, [TOP_DOWN, isometric(0), isometric(3)]);
     const iso = view.kind === "isometric";
     const first = firstFocus<T>({ role: player ? "player" : "dm", bounds, target, tokens, actingId: chance(r, 0.3) ? "t0" : null, party: (t) => own.includes(t), owns: (t) => own.includes(t) });
@@ -104,7 +104,7 @@ test("a run of resizes, bar changes, switches and selections keeps the side of t
     let now = 0;
     let board: Board = { ...canvas(r, 1), bounds, view: TOP_DOWN, ui: 1, held: "portrait", lift: () => 0, known: () => 0 };
     const own = tokens.filter(() => chance(r, 0.5));
-    const target = chance(r, 0.4) ? fitTarget({ bounds, revealed: { width: 0, height: 0, revealed: new Uint8Array() }, own: own.map(rectOf) }) : null;
+    const target = chance(r, 0.4) ? fitTarget({ bounds, revealed: { width: 0, height: 0, revealed: new Uint8Array() }, tokens: own.map(rectOf) }) : null;
     const focus = firstFocus<T>({ role: "player", bounds, target: target ?? { x: 0, y: 0, width: bounds.w, height: bounds.h }, tokens, actingId: null, party: () => false, owns: (t) => own.includes(t) });
     let fit: Fit = openFirst(board, target, focus, []);
     let settle: Settle | null = { until: SETTLE_MS, shows: false, lineUntil: SETTLE_MS };

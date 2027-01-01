@@ -4,8 +4,8 @@ import type { FogMask } from "./fogTiles.ts";
 
 /**
  * What "Fit map" shows (UP-20). A DM, or anyone on a scene without fog,
- * sees the whole scene. A player under fog sees what is revealed and their
- * own tokens, since the whole scene would be mostly black with the part
+ * sees the whole scene. A player under fog sees what is revealed and every
+ * token on their map, since the whole scene would be mostly black with the part
  * that matters in a corner. Nothing revealed and no tokens falls back to
  * the whole scene. A cell of room is left around the target. A token parked
  * wholly off the map counts for nothing: with nothing revealed it alone
@@ -15,8 +15,8 @@ export function fitTarget(input: {
   bounds: { w: number; h: number };
   /** The revealed fog for a player, or null when the whole scene counts. */
   revealed: FogMask | null;
-  /** The player's own tokens on this scene, as cell rectangles. */
-  own: readonly Rect[];
+  /** The tokens on this scene that the fit shows too, as cell rectangles. */
+  tokens: readonly Rect[];
 }): Rect {
   const whole = { x: 0, y: 0, width: input.bounds.w, height: input.bounds.h };
   if (!input.revealed) return whole;
@@ -41,7 +41,7 @@ export function fitTarget(input: {
     maxX /= FOG_SUBCELLS;
     maxY /= FOG_SUBCELLS;
   }
-  for (const r of input.own) {
+  for (const r of input.tokens) {
     if (!onMap(r, input.bounds)) continue;
     minX = Math.min(minX, r.x);
     minY = Math.min(minY, r.y);

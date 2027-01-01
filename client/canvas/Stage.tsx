@@ -1236,14 +1236,13 @@ export function MapStage(props: {
   /** The ground a player under fog sees, or null where the whole scene shows. */
   const revealedRef = useRef<() => FogMask | null>(null!);
   revealedRef.current = () => (role === "player" && fogRef.current.on ? revealedMask(sceneRef.current.bounds, sceneRef.current.id, fogRef.current.tiles) : null);
-  /** What Fit the map frames (lib/fitTarget.ts): the whole scene, or for a player under fog what is revealed and their own tokens. */
+  /** What Fit the map frames (lib/fitTarget.ts): the whole scene, or for a player under fog what is revealed and every token they see now, as one of the party's that stands on ground they have not. */
   const targetRef = useRef<() => Rect>(null!);
   targetRef.current = () => {
     const { bounds } = sceneRef.current;
-    const player = role === "player";
     const revealed = revealedRef.current();
-    const own = player ? [...tokensByIdRef.current.values()].filter((t) => ownsTokenRef.current(t)).map((t) => ({ x: t.x, y: t.y, width: footprint(t).w, height: footprint(t).h })) : [];
-    return fitTarget({ bounds, revealed, own });
+    const tokens = revealed ? Array.from(tokensByIdRef.current.values(), (t) => ({ x: t.x, y: t.y, width: footprint(t).w, height: footprint(t).h })) : [];
+    return fitTarget({ bounds, revealed, tokens });
   };
   /** What a scene's first view finds to open on (canvas/firstSight.ts opensOn). */
   const opensRef = useRef<() => Opens>(null!);
