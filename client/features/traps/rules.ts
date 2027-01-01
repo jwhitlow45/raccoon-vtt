@@ -4,7 +4,7 @@ import type { TrapInput } from "#shared/protocol.ts";
 import { footprintRect, hexAnchor, occupiedHexes, type PlacedToken } from "#shared/rules/footprint.ts";
 import { onSqueezedLattice, ownWalk } from "#shared/rules/movement.ts";
 import { routeWalk } from "#shared/rules/route.ts";
-import { cornerAt, hexAt, hexCenter, hexCorners, hexInScene, hexNeighbors, sceneHexSpan, HEX_R, type Hex, type HexGrid } from "#shared/rules/hex.ts";
+import { cornerAt, hexAt, hexCenter, hexCorners, hexInScene, hexNeighbors, HEX_R, type Hex, type HexGrid } from "#shared/rules/hex.ts";
 import { groundAt, rangeGround } from "#shared/rules/heights.ts";
 import { inRects, pitFloorOf, rectHexes, trapCreature, wireHexes } from "#shared/rules/traps.ts";
 import { ABILITY_NAMES, choiceText } from "#shared/rules/skills.ts";
@@ -15,7 +15,7 @@ import type { AskFill } from "../rolls/logic.ts";
 import { DECOR_MIN_PX } from "../../lib/tokenView.ts";
 import { BADGE_PX, onTrapBadge } from "./badge.ts";
 import { findDoor, segmentDistance, type Point } from "../doors/doors.ts";
-import { cellWord, isHex, type Grid } from "#shared/rules/grid.ts";
+import { cellWord, isHex, keySpan, rectsCells, type Grid } from "#shared/rules/grid.ts";
 import { ownEntry } from "#shared/records.ts";
 
 /*
@@ -145,13 +145,6 @@ function onSceneHexes(g: HexGrid, r: CellRect, bounds: Bounds, drag?: readonly [
   return out;
 }
 
-/** The keys a scene's cells run over: its cells, or on hexes the columns and rows of its hex keys (hex.ts sceneHexSpan). */
-function keySpan(g: Grid, bounds: Bounds): Bounds {
-  if (!isHex(g)) return bounds;
-  const span = sceneHexSpan(g, bounds);
-  return { w: span.cols, h: span.rows };
-}
-
 /** The key of the cell or hex under a point, kept within the scene's keys. */
 function keyAt(g: Grid, p: Point, keys: Bounds): [number, number] {
   if (!isHex(g)) return [clamp(Math.floor(p.x), 0, keys.w - 1), clamp(Math.floor(p.y), 0, keys.h - 1)];
@@ -244,13 +237,6 @@ function nearestCorner(g: HexGrid, p: Point, bounds: Bounds, keep: (c: [number, 
     }
   }
   return best;
-}
-
-/** Cells the rectangles cover, a cell two share counted once. */
-export function rectsCells(rects: readonly CellRect[]): number {
-  const seen = new Set<string>();
-  for (const r of rects) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) seen.add(`${x},${y}`);
-  return seen.size;
 }
 
 /** The rectangles with one more added, or why it does not fit: at most 8 rectangles and 400 cells, in the scene's cell word. */

@@ -7,7 +7,7 @@ import { ownEntry } from "../records.ts";
 import { isWritable } from "../writable.ts";
 import { floorLinkRules, floorsOf, sameScene } from "./floors.ts";
 import { canSqueeze, footprintRect, footprintSize, isSqueezed, occupiedHexes, squeezedSize, type PlacedToken } from "./footprint.ts";
-import { inScene, isHex, rectKeys, sceneGrid, type Grid } from "./grid.ts";
+import { inScene, isHex, rectKeys, sameRect, sceneGrid, type Grid } from "./grid.ts";
 import { footprintGround, groundAt } from "./heights.ts";
 import { cornerAt, hexAt, hexCenter, hexCorners, hexKey, type Hex, type HexGrid } from "./hex.ts";
 import { crossesInterior, ownWalk, squeezeFits, walkEnd } from "./movement.ts";
@@ -730,10 +730,6 @@ export function freshLinksProblem(state: RoomState, sceneId: SceneId): string | 
   }
   if (pairsOn(state, [...group].find((id) => ownEntry(state.scenes, id) !== undefined) ?? sceneId) > LIMITS.floorLinksPerScene) return LINK_WORDS.tooMany(sceneName);
   return null;
-}
-
-function sameRect(a: CellRect, b: CellRect): boolean {
-  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 }
 
 // floorProblem asks the stairs' half through this, as rules/floors.ts cannot import this file (floorLinkRules).

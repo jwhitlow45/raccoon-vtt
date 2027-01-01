@@ -4,8 +4,8 @@ import { type LogEntry, type LogEvent, type RoomState, type Scene, type Token, t
 import { seenByNonOwners, stableStringify } from "../project.ts";
 import type { ActorTarget, OpOf } from "../protocol.ts";
 import { fallsOnce, trapSettlesNamed } from "../migrate.ts";
-import { cellWord, isHex, sceneGrid, shapeOfGrid } from "../rules/grid.ts";
-import { hexInScene, sceneHexSpan, type HexGrid } from "../rules/hex.ts";
+import { cellWord, isHex, keySpan, sceneGrid, shapeOfGrid } from "../rules/grid.ts";
+import { hexInScene } from "../rules/hex.ts";
 import { doorExists, isPlainId, pitFloorOf, pitOpen, whollyOn } from "../rules/traps.ts";
 import { splitCheck } from "../rules/walls.ts";
 import { sightPiecesCheck } from "../visionLimits.ts";
@@ -50,12 +50,6 @@ export function trapOwnFields(trap: Trap): Omit<Trap, "rev" | "state" | "found" 
   return { ...rest, rig: own };
 }
 
-/** The columns and rows a hex scene's keys run over (hex.ts sceneHexSpan), as a rectangle of keys. */
-function hexKeySpan(g: HexGrid, bounds: { w: number; h: number }): { w: number; h: number } {
-  const span = sceneHexSpan(g, bounds);
-  return { w: span.cols, h: span.rows };
-}
-
 export function trapOwnBytes(trap: Trap): number {
   return serializedBytes(trapOwnFields(trap));
 }
@@ -82,7 +76,8 @@ export function trapOwnBytes(trap: Trap): number {
 function trapProblem(tx: Tx, trap: Trap, set: { zone: boolean; hits: boolean; below: boolean }): string | null {
   const scene = tx.scene(trap.sceneId);
   const g = sceneGrid(scene);
-  const { w, h } = isHex(g) ? hexKeySpan(g, scene.bounds) : scene.bounds;
+  // A square scene's bounds are read here, since a stored op on a record with none must fail in the words it did then (opVersion40.differential.test.ts).
+  const { w, h } = isHex(g) ? keySpan(g, scene.bounds) : scene.bounds;
   const rig = trap.rig;
   const zone = trap.zone;
   const inside = (r: { x: number; y: number; w: number; h: number }) => {

@@ -137,12 +137,6 @@ export function doorUnder(input: {
   return best;
 }
 
-/** The same door, by how ops name it. */
-export function sameDoor(a: DoorRef, b: DoorRef): boolean {
-  if ("edge" in a) return "edge" in b && a.edge === b.edge;
-  return !("edge" in b) && a.cx === b.cx && a.cy === b.cy && a.id === b.id;
-}
-
 /** A door by its name in this view, or null when the view holds no door there (a player's secret door not yet found included). */
 export function findDoor(chunks: Readonly<Record<string, BuildChunk>>, sceneId: string, ref: DoorRef): DoorOnMap | null {
   const { cx, cy } = doorChunk(ref);

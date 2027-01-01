@@ -10,6 +10,7 @@ import { LEDGE, PIECE_BAND, pieceBlocks, pieceTouches, sceneWalls, type WallSet 
 import { isHex, sceneGrid, SQUARES } from "./grid.ts";
 import { footprintHexes, hexCenter, hexInScene, hexKey, hexLine, hexNeighbors, referenceHex, snapAnchor, type Hex, type HexGrid } from "./hex.ts";
 import { ownEntry } from "../records.ts";
+import { sameDoor } from "../keys.ts";
 
 /**
  * Walls, doors and ledges stopping moves (docs/design/design-v1-maps-vision.md
@@ -1383,11 +1384,6 @@ export function lineClear(state: BuildState, token: MovingToken, to: Point, door
     return false;
   }
   return true;
-}
-
-function sameDoor(a: DoorRef, b: DoorRef): boolean {
-  if ("edge" in a) return "edge" in b && a.edge === b.edge;
-  return !("edge" in b) && a.cx === b.cx && a.cy === b.cy && a.id === b.id;
 }
 
 /* Whether a segment through Q meets the segment from C to Q at Q alone: it crosses the line there, or lies along it only beyond Q. */

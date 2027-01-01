@@ -7,7 +7,6 @@ import type { RoomActions } from "../../state/types.ts";
 import { pickTemplate } from "../areas/AreaTool.tsx";
 import { lightSlot } from "../builder/lightTap.ts";
 import { builderSlot, labelPaneSlot } from "../builder/store.ts";
-import { sameDoor } from "../doors/doors.ts";
 import { doorPillSlot } from "../doors/store.ts";
 import { stampSlot } from "../builder/stamps/store.ts";
 import { toolShown } from "../modules/gate.ts";
@@ -18,6 +17,7 @@ import { pinSlot } from "../pins/store.ts";
 import { trapSlot } from "../traps/store.ts";
 import { flash } from "./flash.ts";
 import { frameRect, openlyListed, rowRect, type OutlineRow } from "./rows.ts";
+import { sameDoor } from "#shared/keys.ts";
 
 /**
  * A tap on an outliner row (docs/design/design-v1-dm-tools.md 3.2): the map frames

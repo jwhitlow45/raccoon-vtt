@@ -18,6 +18,7 @@ import {
   type SceneMark,
   type SightHolders,
   type SightTile,
+  type TrapDoorRef,
 } from "./model.ts";
 import type { SaveOutcomeRecord } from "./saveOutcomeContract.ts";
 import type { Playing, Playlist, Sound } from "./sound.ts";
@@ -222,6 +223,12 @@ export function doorChunk(door: { edge: string } | { cx: number; cy: number }): 
   if ("cx" in door) return { cx: door.cx, cy: door.cy };
   const [x, y] = door.edge.split(",");
   return { cx: Math.floor(Number(x) / CHUNK_CELLS), cy: Math.floor(Number(y) / CHUNK_CELLS) };
+}
+
+/** Whether two references name one door, on a grid edge or free. */
+export function sameDoor(a: TrapDoorRef, b: TrapDoorRef): boolean {
+  if ("edge" in a) return "edge" in b && a.edge === b.edge;
+  return !("edge" in b) && a.cx === b.cx && a.cy === b.cy && a.id === b.id;
 }
 
 /** The state map key of a fog tile, an explored tile or a sight tile, `"<sceneId>:<tx>,<ty>"`. */

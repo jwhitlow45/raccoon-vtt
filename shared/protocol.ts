@@ -29,7 +29,7 @@ import { PAGE_SCRIPT } from "./pageScript.ts";
 import { CLASS_IDS, type ClassId } from "./rules/classResources.ts";
 import { MAX_CLASSES, MAX_LEVEL, SLOT_LEVELS, THIRD_CLASSES } from "./rules/spellSlots.ts";
 import { DAMAGE_TYPES } from "./rules/damage.ts";
-import { cellIndexMost } from "./rules/grid.ts";
+import { cellIndexMost, rectsCells } from "./rules/grid.ts";
 import { sceneHexSpan } from "./rules/hex.ts";
 import type { JoinExpect, WingClear } from "./rules/wingClear.ts";
 import { DAYLIGHT_BOUNDS, yearDays } from "./calendar.ts";
@@ -1917,12 +1917,6 @@ const trapNote = z.string().max(LIMITS.trapNoteChars).regex(MULTI_LINE, "control
 /** A cell's key index, up to a hex scene's last row or column (grid.ts cellIndexMost). The reducer keeps a rectangle inside its scene's own keys. */
 const sceneCell = z.number().int().min(0).max(cellIndexMost(MAX_SCENE_CELLS));
 const cellRect = z.strictObject({ x: sceneCell, y: sceneCell, w: z.number().int().min(1).max(LIMITS.trapRectSide), h: z.number().int().min(1).max(LIMITS.trapRectSide) });
-/** Cells two rectangles share count once. */
-function rectCells(rects: readonly { x: number; y: number; w: number; h: number }[]): number {
-  const seen = new Set<string>();
-  for (const r of rects) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) seen.add(`${x},${y}`);
-  return seen.size;
-}
 /**
  * An end's squares (docs/design/design-v1-floors.md phase 2, 2): 1 to
  * LIMITS.openingSide a side, an opening's most (phase 4, 3). Stairs and ladders
@@ -1942,7 +1936,7 @@ const cellRects = z
   .min(1)
   .max(LIMITS.trapRects)
   // zod runs this refine when a rectangle fails only its range checks, so it counts only rectangles within them. A side of 1e300 cells walks millions of cells, and one at x 1e300, where a step adds nothing, never ends.
-  .refine((rects) => rects.length > LIMITS.trapRects || !rects.every((r) => cellRect.safeParse(r).success) || rectCells(rects) <= LIMITS.trapCells, {
+  .refine((rects) => rects.length > LIMITS.trapRects || !rects.every((r) => cellRect.safeParse(r).success) || rectsCells(rects) <= LIMITS.trapCells, {
     message: `squares are at most ${LIMITS.trapCells} cells`,
   });
 /**

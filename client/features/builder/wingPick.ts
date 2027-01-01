@@ -4,9 +4,9 @@ import { CHUNK_CELLS, FOG_SUBCELLS, type BuildChunk, type CellRect, type EdgeFea
 import { autoWallBetween, autoWallsOf, FLOOR_TERRAINS, paintedAt } from "#shared/rules/autoWalls.ts";
 import { decodeTile, TILE_SUB } from "#shared/rules/fog.ts";
 import { playersSee } from "#shared/rules/floors.ts";
-import { isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
+import { isHex, keySpan, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { chunkHeights, chunkMarks, groundAt, markIn } from "#shared/rules/heights.ts";
-import { cornerAt, hexAt, hexCenter, hexCorners, hexInScene, hexKey, hexNeighbors, hexSubcells, parseHexKey, sameHex, sceneHexSpan, type Hex, type HexGrid } from "#shared/rules/hex.ts";
+import { cornerAt, hexAt, hexCenter, hexCorners, hexInScene, hexKey, hexNeighbors, hexSubcells, parseHexKey, sameHex, type Hex, type HexGrid } from "#shared/rules/hex.ts";
 import { seenFogBits } from "#shared/rules/vision.ts";
 import { deriveWalls, floodHexRoom, indexBuild, sceneChunks } from "#shared/rules/walls.ts";
 import { eachTokenCell, wingBoard, type JoinExpect } from "#shared/rules/wingClear.ts";
@@ -131,13 +131,6 @@ function holdsWall(chunk: BuildChunk): boolean {
 }
 
 // ------------------------------------------------------------ the area
-
-/** The keys a scene's cells run over: its cells, or on hexes the columns and rows of its hex keys. */
-function keySpan(g: Grid, bounds: Bounds): Bounds {
-  if (!isHex(g)) return bounds;
-  const span = sceneHexSpan(g, bounds);
-  return { w: span.cols, h: span.rows };
-}
 
 function keyAt(g: Grid, p: Point, span: Bounds): [number, number] {
   const [x, y] = isHex(g) ? ((h) => [h.col, h.row])(hexAt(g, p)) : [Math.floor(p.x), Math.floor(p.y)];

@@ -18,7 +18,7 @@ import { boxDistanceFt, pointCellBox, tokenCellBox } from "./rules/distance.ts";
 import { checkSetReach, planWalks, walkedIn, wayOf, type MovedToken } from "./rules/moveLeg.ts";
 import { footprintRect, footprintSize, occupiedHexes, snapStep, storedCenter, type FootprintToken, type PlacedToken } from "./rules/footprint.ts";
 import { standsInScene } from "./rules/sceneEdge.ts";
-import { isHex, sceneGrid, SQUARES, type Grid } from "./rules/grid.ts";
+import { isHex, sameRect, sceneGrid, SQUARES, type Grid } from "./rules/grid.ts";
 import { hexAt, hexInScene, hexKey, hexNeighbors, type HexGrid } from "./rules/hex.ts";
 import { groundAt } from "./rules/heights.ts";
 import { convexHull } from "./rules/aoe.ts";
@@ -2170,7 +2170,6 @@ function holdsBothEnds(c: Check, end: FloorLink): boolean {
 
 /** Whether the ends a step took (`taken` and its pair) are as `shown` (reducer/falls.ts shownEndsOf), each by what a player who holds both is shown of it. */
 function endsAsShown(taken: FloorLink, pair: FloorLink, shown: ShownEnds): boolean {
-  const sameRect = (a: FloorLink["rect"], b: FloorLink["rect"]) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
   return [taken, pair].every((e) => e.kind === shown.kind && e.grid === shown.grid) && sameRect(taken.rect, shown.rect) && sameRect(pair.rect, shown.pairRect);
 }
 

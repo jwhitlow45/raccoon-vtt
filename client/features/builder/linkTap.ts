@@ -3,7 +3,7 @@ import { LIMITS } from "#shared/limits.ts";
 import { ownEntry } from "#shared/records.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { LINK_WORDS, linkProblem, linksOn, type LinkDraft } from "#shared/rules/floorLinks.ts";
-import { isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
+import { isHex, sameRect, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { hexCenter } from "#shared/rules/hex.ts";
 import { TAP_SLOP_PX, distance } from "../../lib/gestures.ts";
 import { rectBetween, zoneBox } from "../traps/rules.ts";
@@ -99,8 +99,6 @@ export function judgeDraft(view: RoomState, sceneId: SceneId, to: SceneId, rect:
 
 /** What the move or resize of an end writes: its own squares and, for stairs and ladders on squares, the far end's. */
 export type EndChange = { rect: CellRect; pairRect?: CellRect };
-
-export const sameRect = (a: CellRect, b: CellRect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
 /**
  * An end's pair on the room's ends, or null. The builder's copy holds both

@@ -8,7 +8,7 @@ import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { openlyLinked } from "../../canvas/firstSight.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
-import { sceneGrid } from "#shared/rules/grid.ts";
+import { sameRect, sceneGrid } from "#shared/rules/grid.ts";
 import { theme } from "../../lib/theme.ts";
 import { paneDockFits, useAlertsLane, usePublishPaneLane } from "../../pages/fold.ts";
 import { PaneDockRow, usePaneDock } from "../../pages/RoomDock.tsx";
@@ -26,7 +26,7 @@ import { paneEscape, panePlacement, sheetPanAnchor, SHEET_BELOW_PX } from "./lab
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { heightAsSheet, PANE_HEIGHT_UNMEASURED } from "./labelPaneFrame.ts";
 import { scrollingPaneFrame } from "./PaneFrames.tsx";
-import { HANDLE_PX, judgeChange, lineUpWords, otherSquaresLine, sameRect } from "./linkTap.ts";
+import { HANDLE_PX, judgeChange, lineUpWords, otherSquaresLine } from "./linkTap.ts";
 import { linkPaneSlot } from "./store.ts";
 import { usePaneBack } from "./usePaneBack.ts";
 import { usePaneHeight } from "./usePaneHeight.ts";

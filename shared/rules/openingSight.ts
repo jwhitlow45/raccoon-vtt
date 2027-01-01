@@ -1,8 +1,8 @@
-import { FOG_SUBCELLS, type CellRect, type FloorLink, type RoomState, type Scene, type SceneId } from "../model.ts";
+import { FOG_SUBCELLS, type FloorLink, type RoomState, type Scene, type SceneId } from "../model.ts";
 import { ownEntry } from "../records.ts";
 import { isWritable } from "../writable.ts";
 import { playersSee } from "./floors.ts";
-import { sceneGrid } from "./grid.ts";
+import { sameRect, sceneGrid } from "./grid.ts";
 import { hexSubcells } from "./hex.ts";
 import type { Join } from "./vision.ts";
 
@@ -101,10 +101,6 @@ function fittingJoins(state: RoomState, scene: Scene): Join[] {
   }
   kept?.byScene.set(scene.id, out);
   return out;
-}
-
-function sameRect(a: CellRect, b: CellRect): boolean {
-  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 }
 
 /*

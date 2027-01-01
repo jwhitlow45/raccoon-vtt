@@ -16,8 +16,8 @@ import { groundUnder, hexStandHexes, storedBuild, type HexWalls } from "./moveme
 import { compareAlong, fileOrder, onTrace, routeLattice, routeStands, routeWalk, walkAt, type FileAlong, type PublicGround, type RoutePiece, type RoutePoint, type RouteSpot, type StandGroup, type StandRule, type WalkSpot } from "./route.ts";
 import { APART, contact, orient } from "./segments.ts";
 import { sceneWalls } from "./walls.ts";
-import { isHex, rectKeys, sceneGrid, SQUARES, type Grid } from "./grid.ts";
-import { cornerAt, hexAt, hexCorners, hexInScene, hexKey, hexNeighbors, hexSubcells, sceneHexSpan, type Hex, type HexGrid } from "./hex.ts";
+import { isHex, keySpan, rectKeys, sceneGrid, SQUARES, type Grid } from "./grid.ts";
+import { cornerAt, hexAt, hexCorners, hexInScene, hexKey, hexNeighbors, hexSubcells, type Hex, type HexGrid } from "./hex.ts";
 import { ownEntry } from "../records.ts";
 import { playersSee } from "./floors.ts";
 
@@ -412,6 +412,8 @@ export function trapIndex(state: Pick<TrapRoom, "traps" | "scenes">, sceneId: st
   if (cached) return cached;
   const armed = armedTraps(traps, sceneId);
   const scene = ownEntry(state.scenes, sceneId);
+  // A hex is read by its key as a square is (docs/design/design-v1-hex-grids.md H2). A scene's grid cannot change while it holds a trap
+  // (grid.ts switchHolds), so an index kept for its traps keeps its grid too.
   const index = armed.length === 0 || !scene ? EMPTY_INDEX : buildIndex(armed, keySpan(sceneGrid(scene), scene.bounds));
   if (!isWritable(traps)) {
     let byScene = indexes.get(traps);
@@ -419,19 +421,6 @@ export function trapIndex(state: Pick<TrapRoom, "traps" | "scenes">, sceneId: st
     byScene.set(sceneId, index);
   }
   return index;
-}
-
-/**
- * The keys a scene's squares run over: its cells, or on hexes the columns
- * and rows its hex keys take (hex.ts sceneHexSpan), so the index reads a
- * hex by its key as it reads a square (docs/design/design-v1-hex-grids.md H2).
- * A scene's grid cannot change while it holds a trap (grid.ts switchHolds),
- * so the index kept for its traps keeps its grid too.
- */
-function keySpan(g: Grid, bounds: { w: number; h: number }): { w: number; h: number } {
-  if (!isHex(g)) return bounds;
-  const span = sceneHexSpan(g, bounds);
-  return { w: span.cols, h: span.rows };
 }
 
 function buildIndex(traps: readonly Trap[], bounds: { w: number; h: number }): TrapIndex {

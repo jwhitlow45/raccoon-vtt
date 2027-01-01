@@ -76,6 +76,22 @@ export function rectKeys(rect: CellRect): string[] {
   return out;
 }
 
+/** How many cells the rectangles cover, a cell two of them share counted once. */
+export function rectsCells(rects: readonly CellRect[]): number {
+  return new Set(rects.flatMap(rectKeys)).size;
+}
+
+export function sameRect(a: CellRect, b: CellRect): boolean {
+  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+}
+
+/** How far the keys of a scene's cells run: its size on squares, on hexes the columns and rows its hex keys take (hex.ts sceneHexSpan). */
+export function keySpan(g: Grid, bounds: { w: number; h: number }): { w: number; h: number } {
+  if (!isHex(g)) return bounds;
+  const span = sceneHexSpan(g, bounds);
+  return { w: span.cols, h: span.rows };
+}
+
 /**
  * Whether a scene came with its own grid, exact, from a Universal VTT file
  * (HX-D13): the import's mark, or for an import from before the mark a

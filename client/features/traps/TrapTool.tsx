@@ -9,7 +9,7 @@ import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { lightAt, LIGHT_REACH_PX } from "../builder/lightTap.ts";
 import { sceneStamps, stampAt } from "../builder/stamps/rules.ts";
-import { doorUnder, sameDoor } from "../doors/doors.ts";
+import { doorUnder } from "../doors/doors.ts";
 import { DOOR_SLOP_PX } from "../doors/tap.ts";
 import { ChoiceRows, OptionsStrip, PickCloses, ValueChip, type StripLine } from "../measure/controls.tsx";
 import { OptChoose, OptLeave } from "../measure/optionKinds.tsx";
@@ -19,6 +19,7 @@ import { TOOL_ORDER } from "../toolbarOrder.ts";
 import { TRAP_ICON_BOX, TRAP_ICON_PATH } from "./icon.ts";
 import { BAND_NAMES, newTrapInput, rectBetween, START_ALARM, START_BLANK, startChoices, startKind, tapRect, trapAt, wireBetween, wireEnd, withRect, type ZoneKind } from "./rules.ts";
 import { pickZone, trapSlot, zoneKinds, type TrapDraft, type TrapPicking } from "./store.ts";
+import { sameDoor } from "#shared/keys.ts";
 
 /**
  * The Trap tool (docs/design/design-v1-traps.md 4.1), the DM's: draw a new trap's
