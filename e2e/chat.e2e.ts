@@ -1331,7 +1331,7 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await page.setViewportSize(UPRIGHT);
     await leads(under, "keyboard-gone");
 
-    // At 130% the notice for a player with no character takes the room from the list, and gives it back as it goes.
+    // At 130% the list keeps its room, since the next step for a player with no character waits while the sheet is open.
     await scale(page, 1.3);
     await reload(pat);
     try {
@@ -1339,9 +1339,7 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
       await field(page).waitFor();
       await scrollUp(page);
       const large = await whispered();
-      assert.equal(await waits.count(), 0);
-      await shots.take(page, "chat-9e-upright-130-under-notice");
-      await page.getByRole("button", { name: /^Dismiss/ }).filter({ visible: true }).first().tap();
+      assert.equal(await page.locator("[data-rvtt-next-step]").filter({ visible: true }).count(), 0, "the next step stands with the sheet open");
       await leads(large, "upright-130");
       await sheetOf(page).getByRole("button", { name: `Close ${CHAT}` }).tap();
     } finally {
