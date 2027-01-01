@@ -183,14 +183,18 @@ export type TurnFacts = { key: string; faces: number; timerOver: boolean; yourTu
 /**
  * The chip's facts, the same from the strip and the band, so the band
  * step never reads as new content. The timer counts in by its shape
- * ("0:00" for "9:56"), so a tick that keeps its width changes nothing.
+ * ("0:00" for "9:56"), so a tick that keeps its width changes nothing. Nor
+ * does the end of "Your turn"'s flare, which is as wide as the words it
+ * leaves: told of it, a low window's bar took the strip back from the band
+ * to measure it, and End turn came up anew four seconds into each turn, the
+ * focus gone from it and a press in the next half second refused.
  */
 function useReportTurn(
   onTurn: ((turn: TurnFacts) => void) | undefined,
-  a: { dm: boolean; round: number | null; current: string | null; name: string; yours: boolean; endTurn: boolean; notice: boolean; timer: TimerState | null; next: readonly { id: string }[] },
+  a: { dm: boolean; round: number | null; current: string | null; name: string; yours: boolean; endTurn: boolean; timer: TimerState | null; next: readonly { id: string }[] },
 ): void {
   const timer = a.timer ? `${a.timer.over ? (a.timer.left < 0 ? "past" : "up") : "left"}:${clockText(a.timer).replace(/\d/g, "0")}` : "";
-  const key = [a.dm, a.round, a.current, a.name, a.yours, a.endTurn, a.notice, timer, ...a.next.map((e) => e.id)].join("\u0000");
+  const key = [a.dm, a.round, a.current, a.name, a.yours, a.endTurn, timer, ...a.next.map((e) => e.id)].join("\u0000");
   const timerOver = a.timer?.over === true;
   const facts = useMemo<TurnFacts>(() => ({ key, faces: a.dm ? a.next.length : 0, timerOver, yourTurn: !a.dm && a.yours }), [key]);
   useLayoutEffect(() => onTurn?.(facts), [onTurn, facts]);
@@ -257,7 +261,7 @@ function Strip(props: { notice: boolean; stripRef?: Ref<HTMLDivElement>; fit: St
   const { name, line } = whoseTurn({ dm, started, activeName: current ? entryName(facts.view, current, labels) : null, yours });
   const onFloor = useTurnFloor(current);
   const timed = timer && current ? timer : null;
-  useReportTurn(props.onTurn, { dm, round, current: current?.id ?? null, name, yours, endTurn: !dm && (yours || waiting), notice: props.notice, timer: timed, next });
+  useReportTurn(props.onTurn, { dm, round, current: current?.id ?? null, name, yours, endTurn: !dm && (yours || waiting), timer: timed, next });
   const nameMax = Math.min(yours ? STRIP_NAME_YOURS_PX : STRIP_NAME_PX, props.fit.nameCap ?? Infinity);
   useBoardFontEpoch();
   // Once the give-way has taken the arrow, hover and keyboard focus say what it said, and the whole name where the name is cut or gone (design-v1-qol.md 4, The give-way, step 11). The tracker button's own name keeps both for a reader.
@@ -346,7 +350,7 @@ function Band(props: { notice: boolean; onTurn?(turn: TurnFacts): void }) {
   const yours = current !== null && facts.mine(current);
   const { name, line } = whoseTurn({ dm, started, activeName: current ? entryName(facts.view, current, labels) : null, yours });
   const onFloor = useTurnFloor(current);
-  useReportTurn(props.onTurn, { dm, round, current: current?.id ?? null, name, yours, endTurn: !dm && (yours || waiting), notice: props.notice, timer: timer && current ? timer : null, next });
+  useReportTurn(props.onTurn, { dm, round, current: current?.id ?? null, name, yours, endTurn: !dm && (yours || waiting), timer: timer && current ? timer : null, next });
   if (round === null) return null;
 
   const clock: BandTimer = timer && current ? (timer.over ? "over" : { clock: clockText(timer) }) : "none";
