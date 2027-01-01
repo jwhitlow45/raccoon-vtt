@@ -12,13 +12,11 @@ import { aboutOf, Act, ActFile, Acts, ChooseLong, ChooseOne, Leave, Line, Part, 
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
-import { useArmed } from "../../components/useArmed.ts";
 import { useSavedField } from "../../components/useSavedField.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import type { ViewKind } from "../../lib/view.ts";
 import { useRoomScope } from "../../state/scope.ts";
-import { useReloadHold } from "../../state/reloadHold.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { calibrationFromCounts, fitBounds, sameCalibration } from "../grid/calibrate.ts";
 import { copyUrls, importSearch, IMPORT_WAIT_MS, nameGivesSize, replacementFound, searchOnImport, type ImportWait } from "../grid/findGrid.ts";
@@ -28,7 +26,7 @@ import { useFindGrid, useLandLater, useSwitchRefusal } from "../grid/useFindGrid
 import { shapeRefusal, ShapeRow } from "../grid/ShapeRow.tsx";
 import { HEX_LIMITS, SHAPE_HELP, sceneCellWord, shapeChoice, sizeWords, storedShape, type ShapeChoice } from "../grid/words.ts";
 import { isVideoFile } from "../animmap/firstFrame.ts";
-import { MapVideoHelp, ProbeHost, StillPick, UseStillOnly, useVideoUpload } from "../animmap/MapVideoRow.tsx";
+import { MapVideoHelp, ProbeHost, StillPick, UseStillOnly } from "../animmap/MapVideoRow.tsx";
 import { useServerAnimatedMaps } from "../animmap/status.ts";
 import { animatedUploadText, mapAccept, stepText, VIDEO_PICK_HELP } from "../animmap/upload.ts";
 import { PasteStatus, usePasteTarget } from "../images/PasteImage.tsx";
@@ -52,6 +50,7 @@ import { SceneSoundSettings, useSceneSoundNames } from "./SceneSoundSettings.tsx
 import { SCENE_GROUP_ICONS, SCENE_GROUP_LABELS, useSceneFolds, type SceneGroup } from "./settingsFolds.ts";
 import { useSquareCount } from "./squareCount.ts";
 import { currentStageCamera } from "./stageCamera.ts";
+import { useMapUpload } from "./mapUploads.ts";
 import { uploadErrorText, uploadMap } from "./upload.ts";
 import { layoutWidth } from "../device/layout.ts";
 import type { PanelClose } from "../panels.ts";
@@ -450,8 +449,11 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   );
   const firstFog = fogsWithFirstMap(scene, hasBuild);
   /** On the players' scene: the DM has read the warning, and the picker is out. */
-  const [armed, setArmed] = useArmed(aboutOf(scene.id, playersHere));
-  const [fogIt, setFogIt] = useState(true);
+  const { upload: mapUpload, now: upload, video, set: setUpload, ...row } = useMapUpload(`map:${scene.id}`, roomId, { close: props.close });
+  const asksAbout = aboutOf(scene.id, playersHere);
+  const armed = row.asks === asksAbout;
+  const setArmed = (on: boolean) => row.ask(on ? asksAbout : null);
+  const { fogIt, setFogIt } = row;
   // The picked image reads the fog choice, so a sheet's swipe springs back while the picker is out with it changed (docs/design/design-v1-sheet-swipe.md 4.5).
   useUnsavedInput(armed && !fogIt);
   /*
@@ -463,13 +465,8 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const warningId = useId();
   useExpansionFocus(playersHere && armed, { inside: fileRef, opener: askRef });
-  const [upload, setUpload] = useState<{ busy: boolean; waiting: boolean; finding?: boolean; error: string | null; step?: string; video?: boolean }>({ busy: false, waiting: false, error: null });
-  useReloadHold(upload.busy, "upload");
-  const abortRef = useRef<AbortController | null>(null);
-  useEffect(() => () => abortRef.current?.abort(), []);
   // An animated map (docs/design/design-v1-animated-maps.md 4.1): the pickers take a video while the server's switch is on.
   const videos = useServerAnimatedMaps();
-  const video = useVideoUpload(roomId);
   const gridStore = useGridStore();
   const room = useRoomStore();
   const assets = useAssets();
@@ -499,9 +496,7 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
   /** `still` is the DM's own image for a video whose first frame this device could not read. */
   const choose = async (file: File, pasted = false, still?: File) => {
     const animated = !pasted && videos && isVideoFile(file);
-    const abort = new AbortController();
-    abortRef.current = abort;
-    setUpload({ busy: true, waiting: false, error: null, video: animated });
+    const run = row.begin({ video: animated });
     // A new image is searched for a drawn grid while it uploads, as a new
     // map scene's is (NewScene.tsx). Only the upload tells whether it is
     // the same file, which keeps the grid unsearched, or has the old
@@ -511,21 +506,22 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     // Squares and hexes are both looked for. A name's size wins on every grid, read as that grid's cells (D-261101-190).
     // A video's grid is searched on its still, which exists only once the first frame is read.
     let search = !animated && searchOnImport({ source: "image", named: nameGivesSize(file.name) }) ? importSearch(file, device) : null;
-    abort.signal.addEventListener("abort", () => search?.cancel());
+    run.signal.addEventListener("abort", () => search?.cancel());
     const onWaiting = (waiting: boolean) => setUpload((u) => ({ ...u, waiting }));
     try {
       let asset: MapAsset;
       let searchFile: File = file;
       if (animated) {
-        const done = await video.run(file, { signal: abort.signal, onWaiting, still, onStep: (step) => setUpload((u) => ({ ...u, step: stepText(step) })) });
+        const done = await video.run(file, { signal: run.signal, onWaiting, still, onStep: (step) => setUpload((u) => ({ ...u, step: stepText(step) })) });
         if (!done) {
           // The form asks for a still image now (StillPick).
-          setUpload({ busy: false, waiting: false, error: null });
+          row.rest();
+          if (mapUpload.place === null) ui.notify(uploadWords(scene.name, "still"));
           return;
         }
         asset = done.asset;
         searchFile = done.stillFile;
-      } else asset = await uploadMap(roomId, file, { pasted, signal: abort.signal, onWaiting });
+      } else asset = await uploadMap(roomId, file, { pasted, signal: run.signal, onWaiting });
       let wait: ImportWait = { answer: null, later: null };
       // The scene as the room holds it as the upload ends: another device may have replaced the map or changed the grid meanwhile, and the new art scales from what is there now.
       const uploaded = room.getState().view?.scenes[scene.id] ?? scene;
@@ -536,12 +532,12 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
         setUpload({ busy: true, waiting: false, finding: true, error: null, video: animated });
         wait = await search.afterUpload(copyUrls(device, (variant) => assets.url(asset.id, variant)), IMPORT_WAIT_MS);
       } else search?.cancel();
-      if (abort.signal.aborted) {
+      if (run.signal.aborted || !room.getState().view?.scenes[scene.id]) {
         wait.later?.cancel();
-        video.cancel();
+        row.cancel();
         return;
       }
-      setUpload({ busy: false, waiting: false, error: null });
+      row.rest();
       setArmed(false);
       // The scene as the room holds it now, read before the replacement lands: the grid found and the refit below ask about it, not about the scene as the upload began.
       const held = room.getState().view?.scenes[scene.id] ?? scene;
@@ -562,7 +558,7 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
       if (room.getState().view?.scenes[scene.id]?.map?.assetId !== next.assetId) {
         wait.later?.cancel();
         // A video the scene refused with its still is this upload's to clean up.
-        video.cancel();
+        video.stop();
         return;
       }
       video.taken();
@@ -586,22 +582,27 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
           const at = { x: next.widthPx / 2, y: next.heightPx / 2 };
           showOutcome({ actions, store: gridStore, scene: landing, found, fit: true, at, fallback, ownGrid, refusal: (to) => refusal(landing, to) });
         } else if (wait.later) landLater({ sceneId: scene.id, start: landing, search: wait.later, fallback, ownGrid, kept });
-        ui.setTool("grid");
-        props.close({ placing: true });
-      }
+        // The next step takes the map. It waits for the DM who has left the row or the scene for something else meanwhile.
+        if (mapUpload.place !== null && room.getState().sceneId === scene.id) {
+          ui.setTool("grid");
+          mapUpload.place.close({ placing: true });
+        } else ui.notify(uploadWords(held.name, "grid"));
+      } else if (mapUpload.place === null) ui.notify(uploadWords(held.name, "done"));
     } catch (err) {
-      if (abort.signal.aborted) video.cancel();
-      else setUpload({ busy: false, waiting: false, error: animated ? animatedUploadText(err) : uploadErrorText(err) });
+      if (run.signal.aborted) video.stop();
+      else {
+        const error = animated ? animatedUploadText(err) : uploadErrorText(err);
+        row.fail(error);
+        if (mapUpload.place === null) ui.notify(`${scene.name}: ${error}`, "error");
+      }
     } finally {
-      if (abortRef.current === abort) abortRef.current = null;
+      run.end();
     }
   };
 
   /** Stops an upload at any step, and keeps the row as it was. */
   const cancel = () => {
-    abortRef.current?.abort();
-    video.cancel();
-    setUpload({ busy: false, waiting: false, error: null });
+    row.cancel();
     setArmed(false);
   };
 
@@ -688,6 +689,12 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
       </Together>
     </div>
   );
+}
+
+/** What became of an image whose row is not on the screen any more, by the scene it is for. */
+function uploadWords(scene: string, end: "done" | "grid" | "still"): string {
+  if (end === "still") return `${scene}'s map video needs a still image. Scene settings asks for it.`;
+  return end === "grid" ? `${scene} has its map image. Its grid is not lined up yet.` : `${scene} has its map image.`;
 }
 
 /** What an upload is at, for its line and for a screen reader. */

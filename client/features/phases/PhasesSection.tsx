@@ -11,15 +11,15 @@ import { Help } from "../../components/Panel.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { useSavedField } from "../../components/useSavedField.ts";
 import { theme } from "../../lib/theme.ts";
-import { useReloadHold } from "../../state/reloadHold.ts";
-import { useAssets, useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
+import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { isVideoFile } from "../animmap/firstFrame.ts";
-import { ProbeHost, StillPick, useVideoUpload } from "../animmap/MapVideoRow.tsx";
+import { ProbeHost, StillPick } from "../animmap/MapVideoRow.tsx";
 import { useServerAnimatedMaps } from "../animmap/status.ts";
 import { animatedUploadText, mapAccept, stepText, VIDEO_PICK_HELP } from "../animmap/upload.ts";
 import { PHASE_VIDEO_TAG } from "../animmap/words.ts";
 import { PasteStatus, usePasteTarget } from "../images/PasteImage.tsx";
 import { nameFromFile, type MapAsset } from "../scenes/create.ts";
+import { useMapUpload } from "../scenes/mapUploads.ts";
 import { uploadErrorText, uploadMap } from "../scenes/upload.ts";
 import { UvttAddPhase } from "../uvtt/UvttImport.tsx";
 import { activePhaseId, addPhase, canAddPhase, movePhase, phasesOf, removePhase, removingSwitchesTo, renamePhase } from "./rules.ts";
@@ -42,19 +42,13 @@ export function PhasesSection(props: { scene: Scene }) {
   const { scene } = props;
   const actions = useRoomActions();
   const store = useRoomStore();
+  const ui = useRoomUi();
   const roomId = useRoomView((s) => s.roomId);
   const [editing, setEditing] = useState<string | null>(null);
-  const [upload, setUpload] = useState<{ busy: boolean; waiting: boolean; error: string | null; step?: string; video?: boolean }>({ busy: false, waiting: false, error: null });
-  useReloadHold(upload.busy, "upload");
-  const abortRef = useRef<AbortController | null>(null);
-  useEffect(() => () => abortRef.current?.abort(), []);
+  const { upload: kept, now: upload, video, set: setUpload, ...row } = useMapUpload(`phase:${scene.id}`, roomId, { close: () => {} });
   // A phase may be a video (docs/design/design-v1-animated-maps.md 4.1), while the server's switch is on.
   const videos = useServerAnimatedMaps();
-  const video = useVideoUpload(roomId);
-  useEffect(() => {
-    setEditing(null);
-    setUpload((u) => (u.busy ? u : { busy: false, waiting: false, error: null }));
-  }, [scene.id]);
+  useEffect(() => setEditing(null), [scene.id]);
   // Only with focus in its row, since it uploads at once and the row is on screen whenever the scene's settings are (docs/design/design-v1-paste.md 1.2).
   const addRef = useRef<HTMLDivElement>(null);
   const paste = usePasteTarget(addRef, { accepts: "image", takes: "focus", disabled: upload.busy, onFile: (f) => void add(f, true) });
@@ -75,53 +69,51 @@ export function PhasesSection(props: { scene: Scene }) {
     if (list) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { phases: list } });
   };
 
+  /** Why no phase came of it, in the row or, with the row gone, over the page. */
+  const fail = (error: string) => {
+    row.fail(error);
+    if (kept.place === null) ui.notify(`${scene.name}: ${error}`, "error");
+  };
+
   /** `still` is the DM's own image for a video whose first frame this device could not read. */
   const add = async (file: File, pasted = false, still?: File) => {
     const sceneId = scene.id;
     const animated = !pasted && videos && isVideoFile(file);
-    const abort = new AbortController();
-    abortRef.current = abort;
-    setUpload({ busy: true, waiting: false, error: null, video: animated });
+    const run = row.begin({ video: animated });
     const onWaiting = (waiting: boolean) => setUpload((u) => ({ ...u, waiting }));
     try {
       let asset: MapAsset;
       if (animated) {
-        const done = await video.run(file, { signal: abort.signal, onWaiting, still, onStep: (step) => setUpload((u) => ({ ...u, step: stepText(step) })) });
+        const done = await video.run(file, { signal: run.signal, onWaiting, still, onStep: (step) => setUpload((u) => ({ ...u, step: stepText(step) })) });
         if (!done) {
-          setUpload({ busy: false, waiting: false, error: null });
+          row.rest();
           return;
         }
         asset = done.asset;
-      } else asset = await uploadMap(roomId, file, { pasted, signal: abort.signal, onWaiting });
+      } else asset = await uploadMap(roomId, file, { pasted, signal: run.signal, onWaiting });
       // The scene as it is now: the DM may have changed its grid or phases during the upload.
       const latest = store.getState().view?.scenes[sceneId];
       if (!latest) {
-        video.cancel();
-        setUpload({ busy: false, waiting: false, error: null });
+        row.cancel();
         return;
       }
       const edit = addPhase(latest, { assetId: asset.id, widthPx: asset.width, heightPx: asset.height, name: nameFromFile(file.name), ...(asset.video ? { video: asset.video } : null) }, actions.newId);
       if ("problem" in edit) {
-        video.cancel();
-        setUpload({ busy: false, waiting: false, error: edit.problem });
+        video.stop();
+        fail(edit.problem);
         return;
       }
-      setUpload({ busy: false, waiting: false, error: null });
+      row.rest();
       actions.dispatch({ t: "scene.update", sceneId, patch: { phases: edit.phases } });
       video.taken();
     } catch (err) {
-      if (abort.signal.aborted) video.cancel();
-      else setUpload({ busy: false, waiting: false, error: animated ? animatedUploadText(err) : uploadErrorText(err) });
+      if (run.signal.aborted) video.stop();
+      else fail(animated ? animatedUploadText(err) : uploadErrorText(err));
     } finally {
-      if (abortRef.current === abort) abortRef.current = null;
+      run.end();
     }
   };
 
-  const cancel = () => {
-    abortRef.current?.abort();
-    video.cancel();
-    setUpload({ busy: false, waiting: false, error: null });
-  };
 
   return (
     <Part title="Map phases" level={4}>
@@ -183,7 +175,7 @@ export function PhasesSection(props: { scene: Scene }) {
               {video.pending ? <StillPick pending={video.pending} busy={upload.busy} onStill={(still) => void add(video.pending!.file, false, still)} onRetry={() => void add(video.pending!.file)} /> : null}
               {(upload.busy && upload.video) || (video.pending && !upload.busy) ? (
                 <Line>
-                  <Leave onClick={cancel}>Cancel</Leave>
+                  <Leave onClick={row.cancel}>Cancel</Leave>
                 </Line>
               ) : null}
               {videos ? <Help>{VIDEO_PICK_HELP}</Help> : null}

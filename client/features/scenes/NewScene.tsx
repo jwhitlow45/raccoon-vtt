@@ -15,14 +15,14 @@ import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { copyUrls, importFound, importSearch, IMPORT_WAIT_MS, nameGivesSize, searchOnImport, type ImportSearch, type ImportWait } from "../grid/findGrid.ts";
+import { copyUrls, importFound, importSearch, IMPORT_WAIT_MS, nameGivesSize, searchOnImport, type ImportWait } from "../grid/findGrid.ts";
 import { showOutcome } from "../grid/outcome.ts";
 import { endFinding, useGridStore } from "../grid/store.ts";
 import { useLandLater } from "../grid/useFindGrid.ts";
 import { ShapeRow } from "../grid/ShapeRow.tsx";
 import { HEX_LIMITS, SHAPE_CHOICES, shapeChoice, sizeWords, storedShape, type ShapeChoice } from "../grid/words.ts";
 import { isVideoFile } from "../animmap/firstFrame.ts";
-import { ProbeHost, StillPick, useVideoUpload } from "../animmap/MapVideoRow.tsx";
+import { ProbeHost, StillPick } from "../animmap/MapVideoRow.tsx";
 import { useServerAnimatedMaps } from "../animmap/status.ts";
 import { animatedUploadText, mapAccept, stepText, VIDEO_PICK_HELP } from "../animmap/upload.ts";
 import { apartFromStarter } from "../images/library.ts";
@@ -44,6 +44,7 @@ import { builderScene, mapScene, matScene, nameCellPx, nameFromFile, newSceneInt
 import { SCENES_FULL } from "./floorSource.ts";
 import { MAT_SIZE, newSceneSlot, type NewSceneDraft, type Way } from "./newSceneDraft.ts";
 import { sizeText } from "./sceneSummary.ts";
+import { useMapUpload } from "./mapUploads.ts";
 import { uploadErrorText, uploadMap } from "./upload.ts";
 import type { PanelClose } from "../panels.ts";
 
@@ -184,28 +185,19 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
   const setting = useRoomView((s) => s.view?.meta.settings.newScenePlayers);
   const shapeSetting = useRoomView((s) => s.view?.meta.settings.newScenes);
   const current = useRoomView((s) => (s.sceneId ? s.view?.scenes[s.sceneId] : undefined));
-  const [status, setStatus] = useState<{ busy: boolean; waiting: boolean; finding?: boolean; error: string | null; step?: string }>({ busy: false, waiting: false, error: null });
+  // Closing the panel gives the form's upload up, and a turn of the screen that draws it anew does not (mapUploads.ts).
+  const { upload: kept, now: status, video, set: setStatus, ...work } = useMapUpload("new", roomId, { close: props.close, leave: props.onLeave }, true);
   // An animated map (docs/design/design-v1-animated-maps.md 4.1): the picker takes a video while the server's switch is on.
   const videos = useServerAnimatedMaps();
-  const video = useVideoUpload(roomId);
   const animatedFile = (f: File | null, fromPaste: boolean) => f !== null && !fromPaste && videos && isVideoFile(f);
-  const abortRef = useRef<AbortController | null>(null);
-  /** The search for the picked file's grid, running while the DM fills in the form and the file uploads. */
-  const searchRef = useRef<{ file: File; search: ImportSearch } | null>(null);
   const gridStore = useGridStore();
   const assets = useAssets();
   const landLater = useLandLater();
+  /** Ends the search for the picked file's grid, which runs while the DM fills in the form and the file uploads. */
   const stopSearch = () => {
-    searchRef.current?.search.cancel();
-    searchRef.current = null;
+    kept.search?.search.cancel();
+    kept.search = null;
   };
-  useEffect(
-    () => () => {
-      abortRef.current?.abort();
-      searchRef.current?.search.cancel();
-    },
-    [],
-  );
   // Closing the panel stops an upload, so a sheet's swipe springs back meanwhile (docs/design/design-v1-sheet-swipe.md 4.5). What is filled in is kept, so it holds only the page's reload, from beside the page (NewSceneHold).
   useUnsavedInput(status.busy, undefined, "upload");
 
@@ -234,12 +226,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
   };
 
   /** Ends the upload in flight and the search for its grid, or a map scene would still be made after the DM moved on. */
-  const stopWork = () => {
-    abortRef.current?.abort();
-    video.cancel();
-    stopSearch();
-    setStatus({ busy: false, waiting: false, error: null });
-  };
+  const stopWork = work.cancel;
 
   // The name, Players see and the grid stand under every way, so what the DM set there stays.
   const pick = (next: Way) => {
@@ -256,7 +243,8 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
   /** Whatever made or gave up the scene, nothing of this form is left for the next one. */
   const done = () => {
     startOver();
-    props.onLeave();
+    // The form on the screen, which a turn may have drawn anew since this one began the work.
+    (kept.place?.leave ?? props.onLeave)();
   };
 
   const cancel = () => {
@@ -285,7 +273,7 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
     done();
     if (tool) {
       ui.setTool(tool);
-      props.close({ placing: true });
+      (kept.place?.close ?? props.close)({ placing: true });
     }
   };
 
@@ -354,12 +342,12 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
 
   const pickFile = (next: File | null, fromPaste = false) => {
     fill({ file: next, pasted: fromPaste });
-    setStatus({ busy: false, waiting: false, error: null });
+    work.rest();
     stopSearch();
     // Another file lets go of a video an earlier pick left waiting for its still.
-    video.cancel();
+    video.stop();
     // A video's grid is searched on its still, once its first frame is read.
-    if (next && !animatedFile(next, fromPaste) && searchOnImport({ source: "image", named: nameGivesSize(next.name) })) searchRef.current = { file: next, search: importSearch(next, thisDevice()) };
+    if (next && !animatedFile(next, fromPaste) && searchOnImport({ source: "image", named: nameGivesSize(next.name) })) kept.search = { file: next, search: importSearch(next, thisDevice()) };
   };
 
   // The room's "Use the pasted image" hands its picture here: Map image opens with it picked, and the grid search starts (docs/design/design-v1-paste.md 4).
@@ -376,50 +364,49 @@ export function NewScene(props: { sceneCount: number; close: PanelClose; shown: 
     const animated = animatedFile(file, pasted);
     const intent = intentNow("map");
     const gridShape = shapeFor("map");
-    const abort = new AbortController();
-    abortRef.current = abort;
-    setStatus({ busy: true, waiting: false, error: null });
+    const run = work.begin();
     const onWaiting = (waiting: boolean) => setStatus((s) => ({ ...s, waiting }));
     try {
       let asset: MapAsset;
       let searchFile: File = file;
       if (animated) {
-        const done = await video.run(file, { signal: abort.signal, onWaiting, still, onStep: (step) => setStatus((s) => ({ ...s, step: stepText(step) })) });
+        const done = await video.run(file, { signal: run.signal, onWaiting, still, onStep: (step) => setStatus((s) => ({ ...s, step: stepText(step) })) });
         if (!done) {
           // The form asks for a still image now (StillPick).
-          setStatus({ busy: false, waiting: false, error: null });
+          work.rest();
           return;
         }
         asset = done.asset;
         searchFile = done.stillFile;
-      } else asset = await uploadMap(roomId, file, { pasted, signal: abort.signal, onWaiting });
+      } else asset = await uploadMap(roomId, file, { pasted, signal: run.signal, onWaiting });
       // The name's size wins. Otherwise the search started at the pick
       // gets a short wait, or one starts now: for a name whose counts the
       // server refused, or an upload tried again after a cancel.
       let wait: ImportWait | undefined;
       if (nameCellPx(asset, storedShape(gridShape)) !== undefined) stopSearch();
       else {
-        if (searchRef.current?.file !== searchFile) searchRef.current = { file: searchFile, search: importSearch(searchFile, thisDevice()) };
+        const search = kept.search?.file === searchFile ? kept.search : { file: searchFile, search: importSearch(searchFile, thisDevice()) };
+        kept.search = search;
         setStatus({ busy: true, waiting: false, finding: true, error: null });
-        wait = await searchRef.current.search.afterUpload(copyUrls(thisDevice(), (variant) => assets.url(asset.id, variant)), IMPORT_WAIT_MS);
-        if (abort.signal.aborted) {
+        wait = await search.search.afterUpload(copyUrls(thisDevice(), (variant) => assets.url(asset.id, variant)), IMPORT_WAIT_MS);
+        if (run.signal.aborted) {
           wait.later?.cancel();
-          video.cancel();
+          video.stop();
           return;
         }
-        searchRef.current = null;
+        kept.search = null;
       }
-      setStatus({ busy: false, waiting: false, error: null });
+      work.rest();
       createFromAsset(asset, file.name, intent, gridShape, wait);
       video.taken();
     } catch (err) {
-      if (abort.signal.aborted) {
-        video.cancel();
+      if (run.signal.aborted) {
+        video.stop();
         return;
       }
-      setStatus({ busy: false, waiting: false, error: animated ? animatedUploadText(err) : uploadErrorText(err) });
+      work.fail(animated ? animatedUploadText(err) : uploadErrorText(err));
     } finally {
-      if (abortRef.current === abort) abortRef.current = null;
+      run.end();
     }
   };
 

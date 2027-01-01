@@ -272,7 +272,7 @@ export type RunOutcome = { t: "done"; upload: AnimatedUpload } | { t: "ask"; low
  * (docs/design/design-v1-video-turns.md 8 step 5): kept for the next still
  * the DM picks or a Try again of the same file, and deleted, when this
  * upload made it, on cancel, on another file or when the form goes.
- * MapVideoRow.tsx's hook keeps one per form.
+ * MapVideoRow.tsx's KeptVideo keeps one per upload.
  */
 export class VideoHold {
   #held: HeldVideo | null = null;

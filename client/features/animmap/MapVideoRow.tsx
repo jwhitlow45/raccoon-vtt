@@ -1,5 +1,6 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import type { CSSProperties, RefObject } from "react";
+import { createStore, type StoreApi } from "zustand/vanilla";
 import type { MapVideo, Scene, SceneMap } from "#shared/model.ts";
 import { Act, ActFile, Acts } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
@@ -52,46 +53,48 @@ export function stillOnly(map: SceneMap): SceneMap {
 export type PendingStill = { file: File; lowPower: boolean; problem: string | null };
 
 /**
- * The upload's own state beside a form's: the probe's host, the video a
- * still pick waits on, and the clean-up the design asks for. A video this
- * upload made is deleted when the form cancels it or goes away before the
- * map takes it, and `taken` hands it to the map once the op is sent.
+ * What an upload of a video keeps beside its own state (scenes/mapUploads.ts):
+ * the probe's host, the video a still pick waits on, and the clean-up the
+ * design asks for. A video this upload made is deleted when it is stopped
+ * before the map takes it, and `taken` hands it to the map once the op is
+ * sent.
  */
-export function useVideoUpload(roomId: string) {
-  const host = useRef<HTMLDivElement>(null);
-  const [pending, setPending] = useState<PendingStill | null>(null);
-  const room = useRef(roomId);
-  room.current = roomId;
-  /** This upload's video, from its upload until the map takes it or the form lets it go (upload.ts VideoHold). */
-  const [hold] = useState(() => new VideoHold(() => room.current));
-  useEffect(() => () => hold.release(), [hold]);
-
+export type KeptVideo = {
+  readonly host: RefObject<HTMLDivElement | null>;
+  readonly store: StoreApi<{ pending: PendingStill | null }>;
   /**
    * Runs the steps for a picked video, for its still once picked, or again
    * for its stored copy's frame on Try again. Null when the form must ask
    * for a still first (`pending` says why).
    */
-  const run = useCallback(
-    async (file: File, options: { signal: AbortSignal; onStep(step: UploadStep): void; onWaiting?: (waiting: boolean) => void; still?: File }): Promise<AnimatedUpload | null> => {
-      setPending(null);
-      const outcome = await hold.run({ roomId: room.current, file, host: host.current, ...options });
+  run(file: File, options: { signal: AbortSignal; onStep(step: UploadStep): void; onWaiting?: (waiting: boolean) => void; still?: File }): Promise<AnimatedUpload | null>;
+  /** The map took the video: it is no longer this upload's to delete. */
+  taken(): void;
+  /** Lets go of everything: the still question, and a video it made goes too. */
+  stop(): void;
+};
+
+export function createKeptVideo(roomId: string): KeptVideo {
+  const host: KeptVideo["host"] = { current: null };
+  const store = createStore<{ pending: PendingStill | null }>(() => ({ pending: null }));
+  /** This upload's video, from its upload until the map takes it or the form lets it go (upload.ts VideoHold). */
+  const hold = new VideoHold(() => roomId);
+  return {
+    host,
+    store,
+    async run(file, options) {
+      store.setState({ pending: null });
+      const outcome = await hold.run({ roomId, file, host: host.current, ...options });
       if (outcome.t === "done") return outcome.upload;
-      setPending({ file, lowPower: outcome.lowPower, problem: outcome.problem });
+      store.setState({ pending: { file, lowPower: outcome.lowPower, problem: outcome.problem } });
       return null;
     },
-    [hold],
-  );
-
-  /** The map took the video: it is no longer this upload's to delete. */
-  const taken = useCallback(() => hold.taken(), [hold]);
-
-  /** The DM let the upload go: a video it made goes too. */
-  const cancel = useCallback(() => {
-    setPending(null);
-    hold.release();
-  }, [hold]);
-
-  return { host, pending, run, taken, cancel };
+    taken: () => hold.taken(),
+    stop() {
+      store.setState({ pending: null });
+      hold.release();
+    },
+  };
 }
 
 /**
