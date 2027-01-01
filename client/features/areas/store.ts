@@ -295,12 +295,12 @@ export function updateTemplate(env: AreaEnv, id: string, patch: TemplatePatch): 
 }
 
 /**
- * What an area's Delete takes after `about`: a DM's asks nothing, since
- * their Undo brings the area back. A player's Undo holds only their drawings
- * and token moves (shared/protocol.ts onPlayerUndoStack), so theirs asks.
+ * How an area's Delete asks: a DM's does not, since their Undo brings the
+ * area back. A player's Undo holds only their drawings and token moves
+ * (shared/protocol.ts onPlayerUndoStack), so theirs asks about this one.
  */
-export function deleteAsks(role: "dm" | "player"): { asks: "undo"; about: undefined } | { asks?: undefined } {
-  return role === "dm" ? { asks: "undo", about: undefined } : {};
+export function deleteAsks(role: "dm" | "player", id: string): { asks: "undo" } | { about: string } {
+  return role === "dm" ? { asks: "undo" } : { about: id };
 }
 
 export function deleteTemplate(env: AreaEnv, id: string): void {

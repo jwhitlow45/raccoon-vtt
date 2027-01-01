@@ -760,7 +760,7 @@ function SelectedOptions(props: { env: AreaEnv; st: AreaToolState; template: Are
           priority: 3,
           compact: true,
           control: (
-            <OptRemove about={template.id} {...deleteAsks(env.role)} alone ends onRemove={() => deleteTemplate(env, template.id)}>
+            <OptRemove {...deleteAsks(env.role, template.id)} alone ends onRemove={() => deleteTemplate(env, template.id)}>
               Delete
             </OptRemove>
           ),

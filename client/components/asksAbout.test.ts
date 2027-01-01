@@ -600,6 +600,9 @@ function sites(text: string): { line: number; about: string | null }[] {
     if (/\sasks="(?:step|undo)"/.test(tag)) return [];
     // The dice requests have an AskRow of their own, which is a row of who is asked.
     if (/import \{ AskRow \} from "[^"]*rolls\/AskRow\.tsx"|import \{ AskRow \} from "\.\/AskRow\.tsx"/.test(text) && m[1] === "AskRow") return [];
+    // A helper that says how the place asks takes what it asks about last (areas/store.ts deleteAsks).
+    const helper = /\{\.\.\.\w+Asks\([^)]*?([^,()]+)\)\}/.exec(tag);
+    if (helper) return [{ line: line(m.index + helper.index), about: helper[1]!.trim() }];
     // What is drawn here hands on all it is given.
     if (/\{\.\.\.props\}/.test(tag) && !/\sabout=/.test(tag)) return [];
     const at = /\sabout=/.exec(tag);
@@ -692,6 +695,8 @@ describe("every place that asks", () => {
     assert.deepEqual(about('{ id: "delete", kind: "remove", title: "Delete" }'), ["nothing said"]);
     assert.deepEqual(about('{ id: "delete", kind: "remove", title: "Delete", about: scene.id }'), ["fine"]);
     assert.deepEqual(about('<Remove asks="step" onRemove={open}>'), []);
+    assert.deepEqual(about("<Remove alone {...deleteAsks(you.role, t.id)} onRemove={go}>"), ["fine"]);
+    assert.deepEqual(about("<Remove alone {...deleteAsks(you.role, i)} onRemove={go}>"), ["is a place in a list"]);
     assert.equal(hasReason("{/* A level has no id. */}\n<Remove about={i}>", 2), true);
     assert.equal(hasReason("<Line>\n<Remove about={i}>", 2), false);
   });

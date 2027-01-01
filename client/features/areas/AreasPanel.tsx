@@ -132,7 +132,7 @@ export default function AreasPanel(props: PanelProps) {
               }
               away={
                 editable ? (
-                  <Remove alone about={t.id} {...deleteAsks(you.role)} onRemove={() => deleteTemplate(env, t.id)}>
+                  <Remove alone {...deleteAsks(you.role, t.id)} onRemove={() => deleteTemplate(env, t.id)}>
                     {`Delete ${areaTitle(t)}`}
                   </Remove>
                 ) : undefined
