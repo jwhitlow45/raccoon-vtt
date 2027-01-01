@@ -88,6 +88,7 @@ export type IconName =
   | "zoomIn"
   | "zoomOut"
   | "focus"
+  | "findMine"
   | "download"
   | "share"
   | "settings"
@@ -503,6 +504,8 @@ const SHAPES: Record<IconName, ReactNode> = {
       <circle cx="12" cy="12" r="3" />
     </g>
   ),
+  // Find my token: a token's ring in a sight, filled, since it points at one thing. Never focus, which looks at a place.
+  findMine: <path fill="currentColor" d="M11 1h2v4h-2zm0 18h2v4h-2zM1 11h4v2H1zm18 0h4v2h-4zM12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14zm0 2a5 5 0 1 1 0 10a5 5 0 1 1 0-10zm0 2.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z" />,
   // Lucide download: save a file to the device, a handout or the log.
   download: <path {...STROKE} d="M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5" />,
   // Lucide share: hand a file to the device's share sheet.

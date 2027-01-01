@@ -2,7 +2,6 @@ import { HistoryDialogs } from "../panels/SetupHistory.tsx";
 import { HISTORY_LOADING } from "../state/history.ts";
 import { Loading } from "../components/Loading.tsx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { openlySeen } from "../canvas/firstSight.ts";
 import { fitSlot } from "../canvas/fitSlot.ts";
 import { ReconnectBanner } from "../components/ConnectionStatus.tsx";
 import { Icon, type IconName } from "../components/Icon.tsx";
@@ -13,9 +12,8 @@ import { addsWords, useTooltip } from "../components/Tooltip.tsx";
 import { useLayoutSize } from "../features/device/layout.ts";
 import { uiScale } from "../features/device/settings.ts";
 import { usePreview } from "../features/dm/previewContext.ts";
-import { findTokenCamera, nextOwnToken } from "../features/find/findToken.ts";
+import { useFindMine } from "../features/find/useFindMine.ts";
 import { badgeText } from "../features/log/unread.ts";
-import { sayFindNone } from "../features/nextStep/take.ts";
 import { claimShown } from "../features/modules/gate.ts";
 import { CHAT_PANEL, panelById } from "../features/panels.ts";
 import { useFeaturesHere } from "../features/modules/Gate.tsx";
@@ -31,6 +29,7 @@ import { isComposing } from "../lib/composing.ts";
 import { escapeStepsSlot, escapeTarget, leaveField, openStep, roomLetGo } from "../lib/escape.ts";
 import { backAnswersQuestion } from "../lib/escapeFirst.ts";
 import { chatName } from "./chatButton.ts";
+import { CHIP_WORDS } from "./chipWords.ts";
 import { useLasting } from "./lasting.ts";
 import { focusMap, mapFocusSlot } from "./mapFocus.ts";
 import { inModal } from "./modalSlot.tsx";
@@ -349,8 +348,8 @@ export function HistoryLoading(props: { slot: HTMLElement | null }) {
 
 /**
  * A 44 px square icon button for the top bar, with the look of an Act's icon
- * alone (components/kinds). Its own, since Fit and Find draw shapes of
- * their own beside Undo, Redo and Full screen from Icon.tsx. `words` stand
+ * alone (components/kinds). Its own, since Fit draws a shape of
+ * its own beside Undo, Redo and Full screen from Icon.tsx. `words` stand
  * beside the icon where a wide bar has the room (topBarFit.ts WORD_STEPS),
  * and the button is then as wide as they are.
  */
@@ -596,56 +595,16 @@ export function panelAction(panelId: string): string {
 
 /**
  * "Find my token" (features section 5), beside Fit map on a player's top
- * bar: each press brings the next token they own on this scene to the middle
- * of the map nothing covers, zoomed in until it is easy to see
- * (features/find/findToken.ts), and says so when they have none here. It
- * also selects that token and opens its action bar, so the next tap is the
- * thing they came to do. The DM has none: their top bar is already full
+ * bar. Each press finds the next token they own (features/find/useFindMine.ts).
+ * The DM has none: their top bar is already full
  * on a phone, and a tracker row or "follow the turn" already brings any creature into view.
- *
- * With none here it says the step that gets them one, with its button
- * where one press does it (features/nextStep), even after they dismissed
- * the notice that says the same: a press asks. The toast goes once another
- * press would say something else.
  */
 export function FindButton(props: { words?: boolean }) {
-  const slot = useScoped(fitSlot);
-  const store = useRoomStore();
-  const ui = useRoomUi();
-  const actions = useRoomActions();
-  const scope = useRoomScope();
-  const preview = usePreview() !== null;
-  const lastRef = useRef<string | null>(null);
-  const find = () => {
-    const { view, you, sceneId } = store.getState();
-    if (!view || !you || !sceneId) return;
-    const token = nextOwnToken({ view, sceneId, memberId: you.memberId, lastId: lastRef.current });
-    if (!token) {
-      sayFindNone({ scope, room: store, actions, ui }, preview);
-      return;
-    }
-    lastRef.current = token.id;
-    // A token on another floor this device holds: that floor shows first, and the camera stays, since floors line up square for square (docs/design/design-v1-floors.md 7.3, D-261107-222).
-    if (token.sceneId !== sceneId) actions.showFloor(token.sceneId, [token.id]);
-    // A tap on the token, as the tracker row does, but one that never takes it out of a Multi-select group.
-    ui.bring(token.id);
-    // Its ring where it draws at the zoom found, on a platform, down in a pit or high in the air: a player's own token always stands.
-    slot.show?.(token.sceneId, (now) => {
-      const there = now.token(token.id);
-      return there ? findTokenCamera(now, now.pick, there) : null;
-    }, (room) => openlySeen(room, token.id));
-  };
+  const find = useFindMine();
   return (
     // Beside its icon alone the next button stands 8 px closer. Beside its words that would run the two together.
     <span style={{ flex: "none", display: "flex", marginRight: props.words ? 0 : -theme.space(2) }}>
-      <IconButton
-        label="Find my token"
-        title="Find my token"
-        words={props.words ? "Find my token" : undefined}
-        tapNames
-        draw={{ path: "M11 1h2v4h-2zm0 18h2v4h-2zM1 11h4v2H1zm18 0h4v2h-4zM12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14zm0 2a5 5 0 1 1 0 10a5 5 0 1 1 0-10zm0 2.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z" }}
-        onClick={find}
-      />
+      <IconButton label={CHIP_WORDS.findMine} title={CHIP_WORDS.findMine} words={props.words ? CHIP_WORDS.findMine : undefined} tapNames draw="findMine" onClick={find} />
     </span>
   );
 }

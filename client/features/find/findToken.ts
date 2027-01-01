@@ -1,11 +1,12 @@
 import type { MemberId, RoomState, SceneId, Token } from "#shared/model.ts";
 import { cameraAt, type Camera, type Insets, type Rect, type Size } from "../../lib/camera.ts";
 import { toView, viewBox, type View, type ViewBox } from "../../lib/view.ts";
-import { drawnAt, footprint } from "../../lib/scene.ts";
+import { drawnAt, footprint, sceneGate } from "../../lib/scene.ts";
 import { clearMiddle, readableCell, ruleZ, type Target } from "../../canvas/clearMap.ts";
 import { liftIn, tokenBase, type BoardPick } from "../../canvas/boardPick.ts";
 import type { FootprintToken } from "#shared/rules/footprint.ts";
 import { sameScene } from "#shared/rules/floors.ts";
+import type { RoomView } from "../../state/types.ts";
 import { ownsToken } from "../tokens/access.ts";
 
 /**
@@ -46,6 +47,18 @@ export function nextOwnToken(input: {
   if (own.length === 0) return null;
   const last = own.findIndex((t) => t.id === input.lastId);
   return own[(last + 1) % own.length] ?? null;
+}
+
+/**
+ * Whether Find my token has one to go to now: the player owns a token on a
+ * floor of the scene they look at, and the map draws that scene, without
+ * which there is no camera to move. The name menu and the search offer it
+ * only then. The top bar's button stays, and says what gets them a token.
+ */
+export function findable(state: Pick<RoomView, "view" | "sceneId" | "you">): boolean {
+  const { view, sceneId, you } = state;
+  if (!view || !sceneId || !you) return false;
+  return sceneGate({ view, sceneId, role: you.role }).kind === "ready" && nextOwnToken({ view, sceneId, memberId: you.memberId, lastId: null }) !== null;
 }
 
 /** What the camera keeps in view for a found token: its drawn box (docs/design/design-v1-snap-off.md 6.2) with room around it. */

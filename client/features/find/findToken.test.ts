@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Character, RoomState, Token } from "#shared/model.ts";
-import { character, reveal, scene, token } from "#shared/testutil.ts";
+import { character, reveal, room, scene, token } from "#shared/testutil.ts";
 import { viewToScreen, type Camera, type Insets, type Size } from "../../lib/camera.ts";
 import { heightsStand, isometric, standScale, TOP_DOWN, toView, viewBox } from "../../lib/view.ts";
 import { windowCover } from "../../canvas/barDock.ts";
 import { clearMap, fitScale, frameCamera } from "../../canvas/clearMap.ts";
 import { sheetCover } from "../../canvas/covers.ts";
-import { FIND_ROOM_CELLS, findOnBoard, findRect, findTokenCamera, nextOwnToken, tokenTarget } from "./findToken.ts";
+import { FIND_ROOM_CELLS, findable, findOnBoard, findRect, findTokenCamera, nextOwnToken, tokenTarget } from "./findToken.ts";
 import { frameRect } from "../outliner/rows.ts";
 import { boardPickFor, drawnAt, DrawnHeightsMemo, type BoardPick, flatPick, groundIn, ringCenter, tokenBase } from "../../canvas/boardPick.ts";
 import { raised, world } from "../movement/testing.ts";
@@ -154,6 +154,36 @@ describe("find my token", () => {
     const middle = (cam: Camera) => 6.5 * cam.scale + cam.y;
     assert.equal(middle(under(84)), 52 + (300 - 52 - 60) / 2, "32 px");
     assert.equal(middle(under(85)), 52 + 33 / 2, "33 px");
+  });
+});
+
+describe("whether there is one to find", () => {
+  const YOU = { memberId: "p1", role: "player" } as const;
+  const own = () => room({ tokens: { mine: token("mine", { ownerIds: ["p1"] }), other: token("other") } });
+  const offered = (view: RoomState | null, over: Partial<Parameters<typeof findable>[0]> = {}) => findable({ view, sceneId: "s1", you: YOU, ...over });
+
+  test("yes with a token of theirs on the scene, on any floor of it they hold", () => {
+    assert.equal(offered(own()), true);
+    const floors = room({ scenes: { s1: scene("s1", { floor: { level: 0, name: "Ground floor" } }), up: scene("up", { floor: { level: 1, name: "Upper floor" } }) }, tokens: { mine: token("mine", { ownerIds: ["p1"], sceneId: "up" }) } });
+    assert.equal(offered(floors), true);
+  });
+
+  test("no with none of theirs there", () => {
+    assert.equal(offered(room({ tokens: { other: token("other", { ownerIds: ["p2"] }) } })), false);
+    assert.equal(offered(room({ scenes: { s1: scene("s1"), s2: scene("s2") }, tokens: { mine: token("mine", { ownerIds: ["p1"], sceneId: "s2" }) } })), false);
+    assert.equal(offered(own(), { you: { memberId: "p2", role: "player" } }), false);
+  });
+
+  test("no while the map draws no scene, where the camera has nothing to move over", () => {
+    assert.equal(offered(null), false);
+    assert.equal(offered(own(), { sceneId: null }), false);
+    assert.equal(offered(own(), { you: null }), false);
+    const dark = own();
+    dark.meta.view!.blackout = true;
+    assert.equal(offered(dark), false, "the DM paused the game");
+    const broken = own();
+    broken.scenes.s1!.bounds = { w: 0, h: 0 };
+    assert.equal(offered(broken), false, "the scene is not read yet");
   });
 });
 

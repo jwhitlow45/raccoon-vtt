@@ -95,6 +95,8 @@ export const CHIP_WORDS = {
   nextName: "Next turn",
   youMenuName: "You",
   makeCharacter: "Make your character",
+  // The bar's button says the same (RoomChrome.tsx FindButton).
+  findMine: "Find my token",
   xcard: "X-card…",
   // The speaker's row in the DM menu and the You menu where it left the bar, its note the level (docs/design/design-v1-volume.md 9).
   volume: "Volume",
