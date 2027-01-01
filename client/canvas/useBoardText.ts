@@ -176,7 +176,10 @@ export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
       const box = turned.length > 0 && wordsBox(text, meta.get(id)!.seat);
       return !!box && turned.some((pill) => overlaps(box, pill));
     };
-    if (![...out].some(([id, text]) => crossing(id, text) || under(id, text))) {
+    /** The tokens whose words, where they stand away from the bars, meet an edge now. */
+    const met = new Set<string>();
+    for (const [id, text] of out) if (crossing(id, text) || under(id, text)) met.add(id);
+    if (met.size === 0) {
       edge.current = null;
       edgeText.current = NO_TEXT;
       return left ? new Map(out).set(selectedId!, { ...out.get(selectedId!)!, plate: null }) : out;
@@ -188,8 +191,9 @@ export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
       const words = wordsBox(text, meta.get(t.id)!.seat);
       return overlaps(box, reach) || (words !== null && overlaps(words, reach)) || (text.marks?.boxes.some((m) => overlaps({ x0: m.x0 + box.x0, y0: m.y0 + box.y0, x1: m.x1 + box.x0, y1: m.y1 + box.y0 }, reach)) ?? false);
     });
-    // A token that comes to the edge holds the shape it had away from it.
-    const kept = edge.current ? new Map([...placed, ...edge.current]) : placed;
+    // A token that comes to the edge holds the shape it had away from it, and one the edge has left goes back to that shape at once, whatever else still meets an edge.
+    const kept = new Map(placed);
+    for (const [id, was] of edge.current ?? []) if (met.has(id)) kept.set(id, was);
     const edged = layoutBoardText({ tokens: near, scale, characters, role, ownsToken, activeTokenId, selectedId, plated, pills, boardPx, boardHeightPx, mapLabels, lockShown, fontEpoch, place, labels, within: clear }, kept);
     edge.current = edged.placed;
     const next = new Map(out);

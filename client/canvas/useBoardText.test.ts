@@ -207,6 +207,15 @@ describe("words at the edge of the clear board", () => {
     assert.equal(sideOf(words(b.set({ within: clear() }), t)!, t), "below", "and back with room again");
   });
 
+  test("a name that a bar turned goes back once the bar has left it, while another still meets an edge", () => {
+    const b = board([t, goblin("b", 7, 12)], { within: clear() });
+    const home = b.text.get("g");
+    assert.equal(sideOf(words(b.set({ within: clear({ y1: 250 }) }), t)!, t), "above");
+    const on = b.set({ within: clear({ y1: 530 }) });
+    assert.equal(sideOf(words(on, goblin("b", 7, 12))!, goblin("b", 7, 12)), "above", "the set-up: the other one meets it now");
+    assert.equal(on.get("g"), home);
+  });
+
   test("a pan lays nothing out while no name meets an edge, and draws again only what it changes while one does", () => {
     const others = [goblin("a", 2, 10), goblin("b", 7, 12)];
     const b = board([t, ...others], { within: clear() });
