@@ -19,7 +19,7 @@ export function landingsRoom(s: Pick<RoomView, "confirmed" | "view">): LandingsV
   return s.confirmed ?? s.view;
 }
 
-/** The creatures a roll is on, each by its HP's holder, which a landing's `creature` names alike (targets.ts holderOf), with the landings there. In the order it first landed on them. */
+/** The creatures a roll is on, each by its HP's holder, which a landing's `creature` names alike (shared/landings.ts hpHolder), with the landings there. In the order it first landed on them. */
 export type RollHits = ReadonlyMap<string, readonly string[]>;
 
 export function rollHits(room: LandingsView | null, batch: string | undefined): RollHits {

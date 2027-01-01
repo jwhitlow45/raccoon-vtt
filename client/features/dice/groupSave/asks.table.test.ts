@@ -42,7 +42,7 @@ const { createRoot } = await import("react-dom/client");
 const { PRESS_AGAIN_MS } = await import("../../../lib/pressAgain.ts");
 const { RoomProvider } = await import("../../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../../state/scope.ts");
-const { holderOf } = await import("../targets.ts");
+const { hpHolder } = await import("#shared/landings.ts");
 const { newPage, stateOf } = await import("./chain.ts");
 const { GroupSave } = await import("./GroupSave.tsx");
 const { OUTCOME_UNDONE } = await import("./reopen.ts");
@@ -183,7 +183,7 @@ async function opened(kind: Kind, over: Partial<Page> = {}) {
   const list = () => at.root.querySelectorAll('[role="group"]').find((el) => el.getAttribute("aria-label") === "Creatures")!;
   return {
     /** The row the page keeps for the creature. */
-    rook: holderOf(kind.tokens[0]!),
+    rook: hpHolder(kind.tokens[0]!),
     page,
     sent,
     refusals,
@@ -192,7 +192,7 @@ async function opened(kind: Kind, over: Partial<Page> = {}) {
     /** The row's state, or none once the page is closed or started over. */
     held: () => {
       const saved = saves.getState().page;
-      const row = saved?.rows.find((r) => r.holder === holderOf(kind.tokens[0]!));
+      const row = saved?.rows.find((r) => r.holder === hpHolder(kind.tokens[0]!));
       return saved && row && stateOf(saved, row);
     },
     /** Types a bonus of 3 where the row asks for one, and says whether it did. */
@@ -285,7 +285,7 @@ function said(ops: readonly ClientOp[]): string {
 
 /** Presses one button after one change and says what became of it: "-" for no button, "gray" for one that is off, "typed" where it needed a bonus typed first, "says why" for an error in place of anything sent. */
 async function cell(kind: Kind, change: Op[], sender: Sender, at: string): Promise<string> {
-  const save = await opened(kind, sender.skipped ? { states: { [holderOf(kind.tokens[0]!)]: { mark: "skip" } } } : {});
+  const save = await opened(kind, sender.skipped ? { states: { [hpHolder(kind.tokens[0]!)]: { mark: "skip" } } } : {});
   try {
     await sender.before?.(save);
     await save.change(change);

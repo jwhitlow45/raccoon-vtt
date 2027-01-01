@@ -21,18 +21,24 @@ export type SeenTokens = Readonly<Record<string, { actor: { ref: string } | { in
 /** One landing of a roll: the HP line, and the creature it is on (creatureSeen). */
 export type Landing = { id: string; creature: string };
 
+/** Whose HP a token's is, by its entity key: its character's, shared by every token of it, or its own. */
+export function hpHolder(token: { id: string; actor: { ref: string } | { inline: unknown } }): EntityKey {
+  return "ref" in token.actor ? keys.character(token.actor.ref) : keys.token(token.id);
+}
+
 /**
  * The creature a line, a die or a press names, as its viewer sees it now:
  * the character it names, or whom their copy of the token says it plays,
  * else the token itself. So a hit on a cloaked figure is on the character
- * once the disguise comes off, and a disguise that stands stays apart. By
- * its entity key, as the pages' chips, HP entries and save rows name their
- * `holder` (client/features/dice/targets.ts holderOf).
+ * once the disguise comes off, and a disguise that stands stays apart. The
+ * pages' chips, HP entries and save rows name their `holder` by hpHolder,
+ * so a landing finds its chip.
  */
-export function creatureSeen(tokens: SeenTokens, ref: { tokenId?: string; characterId?: string }): string {
+export function creatureSeen(tokens: SeenTokens, ref: { tokenId?: string; characterId?: string }): EntityKey {
   if (ref.characterId !== undefined) return keys.character(ref.characterId);
-  const actor = ownEntry(tokens, ref.tokenId!)?.actor;
-  return actor && "ref" in actor ? keys.character(actor.ref) : keys.token(ref.tokenId!);
+  const id = ref.tokenId!;
+  const token = ownEntry(tokens, id);
+  return token ? hpHolder({ id, actor: token.actor }) : keys.token(id);
 }
 
 /** The HP lines that came from a roll, each with its creature, without those taken back, which only a DM's copy says. */

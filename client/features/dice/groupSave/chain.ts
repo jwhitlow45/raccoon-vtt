@@ -1,3 +1,4 @@
+import { hpHolder } from "#shared/landings.ts";
 import type { Defense } from "#shared/dice/defenses.ts";
 import { d20Formula } from "#shared/dice/formula.ts";
 import { LIMITS } from "#shared/limits.ts";
@@ -10,7 +11,6 @@ import { ANSWERED_MEANWHILE, ASK_CLOSED } from "#shared/permissions.ts";
 import type { D20Test } from "#shared/dice/bonus.ts";
 import type { Labels } from "../../../lib/labels.ts";
 import type { DiceView } from "../creature.ts";
-import { holderOf } from "../targets.ts";
 import { askOp, targetKey } from "../../rolls/logic.ts";
 import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import { renamed } from "../../../state/ids.ts";
@@ -921,7 +921,7 @@ export function rowPresent(page: Pick<Page, "source">, view: Pick<RoomState, "to
   if (page.source.kind !== "fall") return false;
   return page.source.tokenIds.some((id) => {
     const t = view.tokens[id];
-    return t !== undefined && holderOf(t) === row.holder;
+    return t !== undefined && hpHolder(t) === row.holder;
   });
 }
 

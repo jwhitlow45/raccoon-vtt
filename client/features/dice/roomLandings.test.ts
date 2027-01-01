@@ -4,7 +4,7 @@ import type { RoomState, Viewer } from "#shared/model.ts";
 import { actor, character, DM, member, room, token } from "#shared/testutil.ts";
 import { landingsRoom, linesOn, rollHits, rollLine } from "./roomLandings.ts";
 import { RollTable, type RollPage } from "./rollTable.testutil.ts";
-import { holderOf } from "./targets.ts";
+import { hpHolder } from "#shared/landings.ts";
 
 /** What every surface reads of a roll's hits from the log (docs/design/design-v1-one-roll-once.md 1.5). */
 
@@ -46,7 +46,7 @@ test("each creature once, in the order the roll first landed there, with every h
   const [one, two, three] = t.state.log.filter((l) => l.data?.type === "hp").map((l) => l.id);
   const both = [["character:c-thorn", [one, three]], ["token:g1", [two]]];
   for (const page of [dm, pat]) assert.deepEqual([...rollHits(page.held, batch)], both);
-  assert.deepEqual(both.map(([holder]) => holder), [holderOf(t.state.tokens.thorn2!), holderOf(t.state.tokens.g1!)], "a landing's creature is a chip's holder as it is");
+  assert.deepEqual(both.map(([holder]) => holder), [hpHolder(t.state.tokens.thorn2!), hpHolder(t.state.tokens.g1!)], "a landing's creature is a chip's holder as it is");
   t.undo(DM);
   assert.deepEqual([...rollHits(dm.held, batch)], [["character:c-thorn", [one]], ["token:g1", [two]]]);
   assert.deepEqual(linesOn(dm.held, batch, "character:c-thorn"), [one, three]);

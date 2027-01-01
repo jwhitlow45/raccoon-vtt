@@ -1,3 +1,4 @@
+import { creatureSeen, hpHolder, type SeenTokens } from "#shared/landings.ts";
 import { bonusFor, type D20Test } from "#shared/dice/bonus.ts";
 import type { AbilityKey, ConditionKey, DiceRoll, RollTarget, SkillKey, Token } from "#shared/model.ts";
 import { playersToken } from "#shared/project.ts";
@@ -7,7 +8,6 @@ import { displayName } from "../../../lib/scene.ts";
 import { askTarget } from "../../rolls/logic.ts";
 import { creatureRolls, type DiceView } from "../creature.ts";
 import { presetFor } from "../presets.ts";
-import { holderOf } from "../targets.ts";
 import type { Labels } from "../../../lib/labels.ts";
 
 /**
@@ -62,8 +62,8 @@ export function d20Of(test: GroupTest, spell: boolean): D20Test | null {
  * How many creatures a selection holds: two tokens of one character are one,
  * as the rows count them (groupRows). A token not in the view stands for itself.
  */
-export function distinctCreatures(tokenIds: readonly string[], tokens: Readonly<Record<string, Token | undefined>>): number {
-  return new Set(tokenIds.map((id) => { const token = tokens[id]; return token ? holderOf(token) : `token:${id}`; })).size;
+export function distinctCreatures(tokenIds: readonly string[], tokens: SeenTokens): number {
+  return new Set(tokenIds.map((tokenId) => creatureSeen(tokens, { tokenId }))).size;
 }
 
 /**
@@ -80,7 +80,7 @@ export function groupRows(dice: DiceView, tokenIds: readonly string[], test: Gro
   for (const id of tokenIds) {
     const token: Token | undefined = state.tokens[id];
     if (!token) continue;
-    const holder = holderOf(token);
+    const holder = hpHolder(token);
     if (seen.has(holder)) continue;
     seen.add(holder);
     const actor = "inline" in token.actor ? token.actor.inline : state.characters[token.actor.ref]?.actor;

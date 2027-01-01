@@ -1,3 +1,4 @@
+import { hpHolder } from "#shared/landings.ts";
 import type { ConditionKey, Effect, RoomState, Token } from "#shared/model.ts";
 import { anyPlayer, playersToken } from "#shared/project.ts";
 import { MAX_DAMAGE_PARTS, type ActorTarget, type DurationInput, type OpOf, type OutcomeDamage } from "#shared/protocol.ts";
@@ -14,7 +15,6 @@ import { onPageScene, pressed, stateOf } from "./chain.ts";
 import { conditionSkip, damageWords, dealtTypes, parseParts, partAmounts, planTargets, rowDamage, worstCase, type OutcomeCondition, type PartAmount, type PlanRow } from "./outcome.ts";
 import { rowResult, type Mark, type RowBase } from "./rows.ts";
 import { parseDamageOverride } from "./damageInput.ts";
-import { holderOf } from "../targets.ts";
 import { askTarget } from "../../rolls/logic.ts";
 import { actorOf } from "../../combat/logic.ts";
 
@@ -282,7 +282,7 @@ function reachable(page: Page, row: RowBase, view: Pick<RoomState, "tokens" | "s
   const others = page.source.kind === "fall" ? page.source.tokenIds.filter((id) => id !== row.tokenId).sort() : [];
   return [row.tokenId, ...others].flatMap((id) => {
     const token = view.tokens[id];
-    return token && holderOf(token) === row.holder && onPageScene(page, token, view) ? [token] : [];
+    return token && hpHolder(token) === row.holder && onPageScene(page, token, view) ? [token] : [];
   });
 }
 
@@ -314,7 +314,7 @@ export function askNow(page: Page, row: RowBase, view: RoomState): ActorTarget |
   }
   const here = reachable(page, row, view);
   const own = view.tokens[row.tokenId];
-  const tokens = here.length === 0 && own && holderOf(own) === row.holder ? [own] : here;
+  const tokens = here.length === 0 && own && hpHolder(own) === row.holder ? [own] : here;
   for (const token of tokens) {
     const asked = askTarget(view, token, NO_LABELS);
     if (asked && !asked.blocked) return asked.ref;
@@ -384,7 +384,7 @@ export function awayWords(page: Page, row: RowBase, view: Pick<RoomState, "token
   if (pressed(page)) return page.missed?.includes(row.holder) ? MISSED_WORDS : null;
   const own = view.tokens[row.tokenId];
   if (!own || reachedBy(page, row, view)) return null;
-  if (holderOf(own) !== row.holder) return "Its token shows another creature now, so it takes nothing";
+  if (hpHolder(own) !== row.holder) return "Its token shows another creature now, so it takes nothing";
   return page.source.kind === "area" ? "Off the floors this area reaches, so it takes nothing" : "On another scene, so it takes nothing";
 }
 
@@ -412,7 +412,7 @@ export function nobodyWords(page: Page, dice: DiceView): string {
   const { source } = page;
   const away = source.kind === "area" && source.tokenIds?.some((id) => {
     const token = dice.view.tokens[id];
-    return token !== undefined && named.includes(holderOf(token));
+    return token !== undefined && named.includes(hpHolder(token));
   });
   return away ? OFF_FLOOR_WORDS : NAMED_GONE_WORDS;
 }
@@ -432,7 +432,7 @@ export function offFloorWords(page: Page, dice: DiceView): string | null {
     // A row whose own token is gone, but whose holder has another the card names on the page, is reached as buildPlan reaches it.
     if (reachedBy(page, row, dice.view)) return null;
     const own = dice.view.tokens[row.tokenId];
-    if (!own || holderOf(own) !== row.holder) continue;
+    if (!own || hpHolder(own) !== row.holder) continue;
     elsewhere = true;
   }
   if (!elsewhere) return null;
@@ -570,7 +570,7 @@ export function buildPlan(page: Page, dice: DiceView, amounts: PartAmount[] | nu
   if (namesCreatures(page)) {
     for (const id of [...page.source.tokenIds].sort()) {
       const token = dice.view.tokens[id];
-      if (token && !settled.includes(id) && settledHolders.has(holderOf(token)) && onPageScene(page, token, dice.view)) settled.push(id);
+      if (token && !settled.includes(id) && settledHolders.has(hpHolder(token)) && onPageScene(page, token, dice.view)) settled.push(id);
     }
   }
   const targets = planTargets(rows, ids.newId);

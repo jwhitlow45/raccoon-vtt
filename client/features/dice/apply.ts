@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { StoreApi } from "zustand";
 import { createStore } from "zustand/vanilla";
-import { ALREADY_APPLIED, ROLL_TOO_OLD, type LandingsView } from "#shared/landings.ts";
+import { ALREADY_APPLIED, hpHolder, ROLL_TOO_OLD, type LandingsView } from "#shared/landings.ts";
 import type { LogEntry, RoomState } from "#shared/model.ts";
 import type { HpChange } from "#shared/protocol.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
@@ -19,7 +19,7 @@ import type { HpFill } from "../tokens/hpDraft.ts";
 import { parseHpInput } from "../tokens/hpInput.ts";
 import type { HpChip } from "./options.ts";
 import { landingsRoom, linesOn, rollHits, rollLine, type RollHits } from "./roomLandings.ts";
-import { appliedAlready, appliedWords, applyTargets, chipKey, chipName, holderOf, nextFrom, onView, rollChip, rollOrigin, type ApplyTarget, type ChipOrder, type KeptChips } from "./targets.ts";
+import { appliedAlready, appliedWords, applyTargets, chipKey, chipName, nextFrom, onView, rollChip, rollOrigin, type ApplyTarget, type ChipOrder, type KeptChips } from "./targets.ts";
 
 /*
  * What a damage roll's "Apply to" chips do (QOL audit Q2), apart from the
@@ -164,7 +164,7 @@ export function turnChips(applies: StoreApi<Applies>, key: string, targets: read
 
 /** An applied creature's name as this device reads it today, by its token. None once no token of it is in view, as when a player loses sight of it. */
 function nameToday(holder: string, view: Pick<RoomState, "tokens">, labels: Labels): string | null {
-  const token = Object.values(view.tokens).find((t) => holderOf(t) === holder);
+  const token = Object.values(view.tokens).find((t) => hpHolder(t) === holder);
   return token ? displayName(token, labels) : null;
 }
 

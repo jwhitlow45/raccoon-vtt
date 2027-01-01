@@ -2,7 +2,7 @@
 import type {} from "@fastify/cookie";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { landings } from "#shared/landings.ts";
+import { hpHolder, landings } from "#shared/landings.ts";
 import type { LogEntry, RoomState, Token, Viewer } from "#shared/model.ts";
 import { diceOf, joined, LATE, oneRollTable, play, randomScript, say, type Batch } from "#shared/oneRollTestutil.ts";
 import { applyChanges, projectState, stableStringify, type ProjectedState } from "#shared/project.ts";
@@ -11,7 +11,6 @@ import { hpLinesOf, SourceTable } from "#shared/sourceTestutil.ts";
 import { DM, P1, P2, rng } from "#shared/testutil.ts";
 import { Connection } from "../../server/rooms/connection.ts";
 import { buildSnapshot, publishBatch } from "../../server/rooms/fanout.ts";
-import { holderOf } from "../features/dice/targets.ts";
 import { LocalServer } from "./localServer.ts";
 
 /**
@@ -105,7 +104,7 @@ test("a landing names its creature as the page's chips, HP entries and save rows
     const view = fresh(t.state, who);
     const line = view.log.find((l) => l.id === roll)!.data;
     assert.ok(line?.type === "dice" && line.batch);
-    assert.deepEqual(landings(view, line.batch).map((l) => l.creature), ids.map((id) => holderOf(view.tokens[id] as Token)), who.memberId);
+    assert.deepEqual(landings(view, line.batch).map((l) => l.creature), ids.map((id) => hpHolder(view.tokens[id] as Token)), who.memberId);
   }
 });
 

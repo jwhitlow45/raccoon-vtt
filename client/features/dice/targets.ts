@@ -1,4 +1,6 @@
 import { keptD20 } from "#shared/dice/roll.ts";
+import { keys } from "#shared/keys.ts";
+import { hpHolder } from "#shared/landings.ts";
 import type { LogEntry, RoomState, Token } from "#shared/model.ts";
 import { distanceFt } from "#shared/rules/distance.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
@@ -26,21 +28,11 @@ export type ApplyYou = { role: "dm" | "player"; memberId: string };
 /** The creature a roll was made for, as its log line names it (DiceRoll `tokenId`, `characterId`). */
 export type RollOrigin = { tokenId?: string; characterId?: string };
 
-/** One chip's creature: the token it names, and whose HP that is, as an HP entry's target says it (groupHp.ts HpTarget). */
+/** One chip's creature: the token it names, and whose HP that is, as an HP entry's target says it (groupHp.ts HpTarget, shared/landings.ts hpHolder). */
 export type ApplyTarget = { tokenId: string; holder: string; name: string };
 
 /** At most this many chips at a time, so the row stays one line on a computer and two on a phone. More creatures shows the next ones. */
 export const MAX_APPLY_CHIPS = 4;
-
-/** Whose HP a token's is: its character's, shared by every token of it, or its own. The same words as groupHp.ts hpTargets. */
-export function holderOf(token: Pick<Token, "id" | "actor">): string {
-  return "ref" in token.actor ? characterHolder(token.actor.ref) : `token:${token.id}`;
-}
-
-/** A character's HP holder. A token showing the character names this one too (holderOf), so an applied entry finds its chip whichever way it was sent. */
-export function characterHolder(characterId: string): string {
-  return `character:${characterId}`;
-}
 
 /** Whether a token is a creature, alive, whose HP this viewer may change, as its own bar decides it (tokens/access.ts). `evenDead` asks of a dead one what it would be alive. */
 function changesHp(view: ApplyView, you: ApplyYou, token: Token, evenDead = false): boolean {
@@ -71,12 +63,12 @@ function rollOnScene(input: ApplyInput) {
   const here = Object.values(view.tokens).filter((t) => t.sceneId === scene.id);
   const rollToken = input.origin.tokenId !== undefined ? view.tokens[input.origin.tokenId] : undefined;
   const characterId = input.origin.characterId ?? (rollToken && "ref" in rollToken.actor ? rollToken.actor.ref : undefined);
-  const roller = rollToken ? holderOf(rollToken) : characterId !== undefined ? characterHolder(characterId) : null;
+  const roller = rollToken ? hpHolder(rollToken) : characterId !== undefined ? keys.character(characterId) : null;
   const origins = (rollToken?.sceneId === scene.id ? [rollToken] : characterId !== undefined ? here.filter((t) => "ref" in t.actor && t.actor.ref === characterId) : []).sort((a, b) => byText(a.id, b.id));
   return { scene, here, roller, origins };
 }
 
-const targetAt = (t: Token, labels: Labels): ApplyTarget => ({ tokenId: t.id, holder: holderOf(t), name: displayName(t, labels) });
+const targetAt = (t: Token, labels: Labels): ApplyTarget => ({ tokenId: t.id, holder: hpHolder(t), name: displayName(t, labels) });
 
 /**
  * The creatures a roll is offered to, on the scene this device shows.
@@ -96,14 +88,14 @@ export function applyTargets(input: ApplyInput & { leave?: ReadonlySet<string>; 
   const { scene, here, roller, origins } = on;
   const cap = input.cap ?? MAX_APPLY_CHIPS;
   const leave = input.leave ?? new Set<string>();
-  const offered = (t: Token) => holderOf(t) !== roller && !leave.has(holderOf(t)) && changesHp(view, you, t);
+  const offered = (t: Token) => hpHolder(t) !== roller && !leave.has(hpHolder(t)) && changesHp(view, you, t);
   if (origins.length === 0) {
     const seen = new Set<string>();
     const out: ApplyTarget[] = [];
     for (const id of input.selected) {
       const t = view.tokens[id];
-      if (!t || t.sceneId !== scene.id || !offered(t) || seen.has(holderOf(t))) continue;
-      seen.add(holderOf(t));
+      if (!t || t.sceneId !== scene.id || !offered(t) || seen.has(hpHolder(t))) continue;
+      seen.add(hpHolder(t));
       out.push(targetAt(t, input.labels));
       if (out.length === cap) break;
     }
@@ -117,7 +109,7 @@ export function applyTargets(input: ApplyInput & { leave?: ReadonlySet<string>; 
   for (const t of here) {
     if (!offered(t)) continue;
     const ft = Math.min(...origins.map((o) => distanceFt(grid, o, t, settings)));
-    const holder = holderOf(t);
+    const holder = hpHolder(t);
     const was = nearest.get(holder);
     if (!was || ft < was.ft || (ft === was.ft && byText(t.id, was.token.id) < 0)) nearest.set(holder, { token: t, ft });
   }
@@ -138,7 +130,7 @@ export type KeptChips = ReadonlySet<string>;
 function keptToken(input: ApplyInput, holder: string): Token | null {
   const on = rollOnScene(input);
   if (!on) return null;
-  return on.here.filter((t) => holderOf(t) === holder && (on.origins.length > 0 || input.selected.includes(t.id))).sort((a, b) => byText(a.id, b.id))[0] ?? null;
+  return on.here.filter((t) => hpHolder(t) === holder && (on.origins.length > 0 || input.selected.includes(t.id))).sort((a, b) => byText(a.id, b.id))[0] ?? null;
 }
 
 /**

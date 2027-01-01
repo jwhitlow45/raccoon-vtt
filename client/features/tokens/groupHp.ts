@@ -1,3 +1,4 @@
+import { hpHolder } from "#shared/landings.ts";
 import type { Actor, Character, MemberId, RoomState, Token } from "#shared/model.ts";
 import type { ActorTarget, ClientOp, HpChange } from "#shared/protocol.ts";
 import { hpLess, shownLife } from "#shared/rules/hp.ts";
@@ -7,7 +8,6 @@ import { dispatchGesture } from "../../state/actions.ts";
 import type { OpAnswer, OpRefusal, RoomActions } from "../../state/types.ts";
 import { tokenAccess, type Role } from "./access.ts";
 import { withCrit, type HpMode, type HpParse } from "./hpInput.ts";
-import { holderOf } from "../dice/targets.ts";
 import { creatureRolls, type DiceView } from "../dice/creature.ts";
 import { damageSummary, type DamageSummaryLines, type DamageSummaryContext } from "../dice/damageSummaryLines.ts";
 import type { Labels } from "../../lib/labels.ts";
@@ -62,7 +62,7 @@ export function hpTargets(
     const life = shownLife(actor, token);
     const atZero = actor?.hp?.cur === 0 && (life === "dying" || life === "stable");
     return {
-      holder: holderOf(token),
+      holder: hpHolder(token),
       target: { tokenId: token.id },
       name: displayName(token as Token, ctx.labels),
       access: access.hp,

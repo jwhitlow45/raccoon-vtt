@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import fc from "fast-check";
+import { hpHolder } from "#shared/landings.ts";
 import type { DiceRoll, LogEntry, RoomState, Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { actor, character, diceLine, numbered, P1, room, token } from "#shared/testutil.ts";
 import { hpChips } from "./options.ts";
-import { appliedWords, applyTargets, chipName, chipWords, holderOf, MAX_APPLY_CHIPS, moreWords, nextFrom, offersChips, onView, rollChip, rollOrigin, stableTargets, type ApplyInput, type ApplyYou, type ChipOrder, type KeptChips } from "./targets.ts";
+import { appliedWords, applyTargets, chipName, chipWords, MAX_APPLY_CHIPS, moreWords, nextFrom, offersChips, onView, rollChip, rollOrigin, stableTargets, type ApplyInput, type ApplyYou, type ChipOrder, type KeptChips } from "./targets.ts";
 
 /*
  * Who a damage roll's "Apply to" chips name (QOL audit Q2, D-261106-102
@@ -165,7 +166,7 @@ describe("applyTargets", () => {
           const seen = view.tokens[t.tokenId];
           assert.ok(seen, "on this viewer's map");
           assert.equal(seen.sceneId, "s1");
-          if (known) assert.notEqual(t.holder, holderOf(known), "never the roller");
+          if (known) assert.notEqual(t.holder, hpHolder(known), "never the roller");
           assert.notEqual(seen.kind, "object");
           const a = "inline" in seen.actor ? seen.actor.inline : view.characters[seen.actor.ref]?.actor;
           assert.notEqual(a?.life, "dead");

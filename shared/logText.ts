@@ -3,6 +3,7 @@ import { critParts, type CritParts } from "./dice/crit.ts";
 import { formatFormula, parseFormula } from "./dice/formula.ts";
 import { hitOf, rolledTerms } from "./dice/roll.ts";
 import { compareLogIds } from "./keys.ts";
+import { creatureSeen } from "./landings.ts";
 import { CONDITION_KEYS, type ConditionKey, type DiceResult, type DiceRoll, type HpSource, type LogEntry, type LogEvent, type Member, type RoomState, type SourceRef, type Token } from "./model.ts";
 import { DAMAGE_TYPES } from "./rules/damage.ts";
 import { creatureKey } from "./rules/initiative.ts";
@@ -841,8 +842,7 @@ export function useText(data: Extract<LogEvent, { type: "use" }>, who: string): 
 function creatureList(names: LogNames, ids: readonly string[], more = 0): string {
   const seen = new Set<string>();
   const once = ids.filter((id) => {
-    const token = ownEntry(names.tokens, id);
-    const holder = token && "ref" in token.actor ? `character:${token.actor.ref}` : `token:${id}`;
+    const holder = creatureSeen(names.tokens, { tokenId: id });
     if (seen.has(holder)) return false;
     seen.add(holder);
     return true;

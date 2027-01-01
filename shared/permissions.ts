@@ -2,7 +2,7 @@ import { EDIT_GONE, messageToEdit } from "./chatEdits.ts";
 import { chunkKey, doorChunk, holderChunkKey, keys, parseKey, wallMidpoint } from "./keys.ts";
 import { imageAssetId, imageModelId } from "./imageRef.ts";
 import { ATTACK_TOO_OLD, CRITICAL_SPENT, criticalAttack } from "./criticals.ts";
-import { ALREADY_APPLIED, creatureSeen, linesOfRoll, newLandings, ROLL_TOO_OLD, rollBatch } from "./landings.ts";
+import { ALREADY_APPLIED, creatureSeen, hpHolder, linesOfRoll, newLandings, ROLL_TOO_OLD, rollBatch } from "./landings.ts";
 import { checkPassed, ownLines } from "./logRings.ts";
 import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, LogEntry, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
 import { EXPECT_PARTS, MAX_ROUTE_REACH, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
@@ -1968,10 +1968,9 @@ function restoreAsksTwice(c: Check, op: OpOf<"sys.restore">): boolean {
   const creature = (request: RollRequest): string | undefined => {
     const target = request.targets[0];
     if (!target) return undefined;
-    if (target.tokenId === undefined) return target.characterId === undefined ? undefined : `character:${target.characterId}`;
+    if (target.tokenId === undefined) return target.characterId === undefined ? undefined : keys.character(target.characterId);
     const token = tokens.has(target.tokenId) ? tokens.get(target.tokenId) : ownEntry(c.state.tokens, target.tokenId);
-    if (!token) return undefined;
-    return "ref" in token.actor ? `character:${token.actor.ref}` : `token:${token.id}`;
+    return token ? hpHolder(token) : undefined;
   };
   const open = [...Object.values(c.state.rolls ?? {}).filter((r) => !written.has(r.id)), ...[...written.values()].filter((r): r is RollRequest => r !== null)];
   return back.some((request) => {

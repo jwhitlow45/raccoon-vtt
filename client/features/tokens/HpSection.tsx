@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "zustand";
+import { keys } from "#shared/keys.ts";
+import { hpHolder } from "#shared/landings.ts";
 import { healRevivesDead } from "#shared/migrate.ts";
 import type { Actor, HpVisibility, LifeState, Token, TokenKind } from "#shared/model.ts";
 import { hpLess } from "#shared/rules/hp.ts";
@@ -32,7 +34,6 @@ import { defenseSummaryText } from "../dice/damageSummaryLines.ts";
 import { DamageSummary } from "../dice/DamageSummary.tsx";
 import { resultWords, type HpChip } from "../dice/options.ts";
 import { landingsRoom } from "../dice/roomLandings.ts";
-import { characterHolder, holderOf } from "../dice/targets.ts";
 import { returnedRollMode, RollResultLine } from "../rolls/card.ts";
 import { useDicePanel, useRollPresses } from "../dice/useDicePanel.ts";
 import { useRollModeMenu } from "../dice/useRollModeMenu.tsx";
@@ -64,13 +65,13 @@ export type HpAccessLevel = "all" | "relative" | "none";
 
 /**
  * The HP entry's target for a single creature: its name, life and maximum feed the entry's lines on the dead (groupHp.ts deadLines).
- * A token names its holder as the Fill chips do (targets.ts holderOf), so a press marks the chip it filled from.
+ * A token names its holder as the Fill chips do (shared/landings.ts hpHolder), so a press marks the chip it filled from.
  */
 export function oneTarget(target: { tokenId: string }, access: HpAccessLevel, atZero: boolean, vitals: Pick<HpTarget, "name" | "dead" | "max">, token: Pick<Token, "id" | "actor">): HpTarget;
 export function oneTarget(target: { characterId: string }, access: HpAccessLevel, atZero: boolean, vitals: Pick<HpTarget, "name" | "dead" | "max">): HpTarget;
 export function oneTarget(target: ActorTarget, access: HpAccessLevel, atZero: boolean, vitals: Pick<HpTarget, "name" | "dead" | "max">, token?: Pick<Token, "id" | "actor">): HpTarget {
   // A token target needs its token, since whether it shows a character decides the holder (a guessed "token:<id>" would miss the character's chips).
-  const holder = "tokenId" in target ? holderOf(token!) : characterHolder(target.characterId);
+  const holder = "tokenId" in target ? hpHolder(token!) : keys.character(target.characterId);
   return { holder, target, access, atZero, ...vitals };
 }
 

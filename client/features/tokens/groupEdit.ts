@@ -1,4 +1,5 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
+import { hpHolder } from "#shared/landings.ts";
 import { sameImage } from "#shared/imageRef.ts";
 import { actsOnCharacterTurn } from "#shared/reducer/companions.ts";
 import type { Character, Effect, ImageRef, MemberId, Token } from "#shared/model.ts";
@@ -70,7 +71,7 @@ export function groupCreatures(tokens: readonly GroupToken[], characters: Readon
   const out: GroupCreature[] = [];
   for (const token of tokens) {
     if (token.kind === "object") continue;
-    const holder = "ref" in token.actor ? `character:${token.actor.ref}` : `token:${token.id}`;
+    const holder = hpHolder(token);
     if (seen.has(holder)) continue;
     seen.add(holder);
     const effects = "ref" in token.actor ? (characters[token.actor.ref]?.actor.effects ?? []) : token.actor.inline.effects;

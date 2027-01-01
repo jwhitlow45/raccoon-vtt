@@ -206,7 +206,7 @@ export function withDamageWords(saves: string): string {
 }
 
 /** The page's title: "Fireball's save", "Dexterity save for 6". The tokens turn a setup's source into creatures, since a page keeps no rows until its roll. */
-export function pageTitle(page: Pick<Page, "fill" | "test" | "rows" | "source">, tokens: Readonly<Record<string, Token | undefined>> = {}): string {
+export function pageTitle(page: Pick<Page, "fill" | "test" | "rows" | "source">, tokens: Readonly<Record<string, Token>> = {}): string {
   if (page.fill) return page.test.kind === "none" ? page.fill.name : `${page.fill.name}'s ${page.test.kind}`;
   const n = page.rows.length || distinctCreatures(page.source.tokenIds ?? [], tokens);
   if (page.test.kind === "none") return `Damage for ${n}`;
@@ -220,7 +220,7 @@ export function pageTitle(page: Pick<Page, "fill" | "test" | "rows" | "source">,
  * title already names whose save it is. An unfilled damage page reads
  * "Discard the damage for 3?".
  */
-export function discardQuestion(page: Pick<Page, "fill" | "test" | "rows" | "source">, tokens: Readonly<Record<string, Token | undefined>> = {}): string {
+export function discardQuestion(page: Pick<Page, "fill" | "test" | "rows" | "source">, tokens: Readonly<Record<string, Token>> = {}): string {
   if (page.fill) return `Discard ${pageTitle(page, tokens)}?`;
   // Only "Damage for 3" starts with a common word. The ability and skill names of the other titles stay capitalized.
   const title = pageTitle(page, tokens);

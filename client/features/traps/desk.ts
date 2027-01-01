@@ -1,12 +1,12 @@
+import { hpHolder } from "#shared/landings.ts";
 import type { BuildChunk, Fall, LogEntry, LogEvent, RoomState, Token, Trap, TrapAction, TrapDue } from "#shared/model.ts";
-import { compareLogIds } from "#shared/keys.ts";
+import { compareLogIds, keys } from "#shared/keys.ts";
 import type { AwayName, AwayNames, ProjectedFall } from "#shared/project.ts";
 import { ownEntry } from "#shared/records.ts";
 import { byFallAge } from "#shared/rules/fallCards.ts";
 import { fallDice, floorBelow } from "#shared/rules/floorLinks.ts";
 import { sameScene } from "#shared/rules/floors.ts";
 import { displayName } from "../../lib/scene.ts";
-import { characterHolder, holderOf } from "../dice/targets.ts";
 import { findDoor } from "../doors/doors.ts";
 import type { Labels } from "../../lib/labels.ts";
 import { floorWord } from "./rules.ts";
@@ -257,9 +257,9 @@ export function fallers(view: Pick<RoomState, "tokens">, card: Fall): string[] {
 /** Whose creature a token is: its character's, shared by every token of it, else its own. A token away is its character's by the card's `away`. */
 export function holderIdOf(view: Names, id: string): string {
   const token = ownEntry(view.tokens, id);
-  if (token) return holderOf(token);
+  if (token) return hpHolder(token);
   const ref = view.away?.[id]?.ref;
-  return ref !== undefined ? characterHolder(ref) : `token:${id}`;
+  return ref !== undefined ? keys.character(ref) : keys.token(id);
 }
 
 /**
