@@ -164,9 +164,10 @@ describe("the desktop window page", { timeout: 900_000 }, () => {
   test("every state shows its words, in both themes, and is shot once", async () => {
     // The scenarios date their rooms and backups from now, so at noon "2
     // hours ago" is today and "30 hours ago" is yesterday. Run just after
-    // midnight, the page would rightly call both a day older.
-    const noon = new Date();
-    noon.setHours(12, 0, 0, 0);
+    // midnight, the page would rightly call both a day older. The day is fixed
+    // too: the restore notices name Nov 9, 2026, and from 2027 on the page
+    // would rightly add the year.
+    const noon = new Date(2026, 10, 13, 12, 0, 0, 0);
     for (const scheme of SCHEMES) {
       const ctx = await context({ scheme });
       for (const name of SCENARIO_NAMES) {
