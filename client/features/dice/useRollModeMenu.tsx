@@ -181,7 +181,7 @@ export class RollPressRegistry {
       onPointerDown: (e) => {
         const s = slot();
         s.pointer = e.button === 0 ? e.pointerId : null;
-        s.press.down({ id: e.pointerId, x: e.clientX, y: e.clientY }, e.pointerType, e.isPrimary, e.button);
+        s.press.down({ id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp }, e.pointerType, e.isPrimary, e.button);
         if (e.pointerType === "touch" && s.press.activeId !== null) {
           clearTouch(s);
           consume(s, e.currentTarget);
@@ -301,11 +301,11 @@ export class RollPressRegistry {
       }
     };
     const end = (e: Event) => {
-      const { pointerId, type } = e as PointerEvent;
+      const { pointerId, type, clientX, clientY, timeStamp } = e as PointerEvent;
       for (const s of slots()) {
         if (s.pointer !== pointerId) continue;
         if (s.press.activeId === pointerId) {
-          if (type === "pointerup") s.press.up(pointerId);
+          if (type === "pointerup") s.press.up(pointerId, { x: clientX, y: clientY, at: timeStamp });
           else s.press.cancel();
         }
         clearTouch(s);

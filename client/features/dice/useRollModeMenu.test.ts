@@ -307,10 +307,10 @@ test("a tap on a roll button whose card scrolls by itself meanwhile is the butto
     const other = {};
     const tap = (scrolls: boolean, lands: unknown, moves = 0) => {
       win.fire("pointerdown", { pointerId: 1 });
-      handlers.onPointerDown?.({ button: 0, pointerId: 1, clientX: 0, clientY: 0, pointerType: "touch", isPrimary: true, currentTarget: null } as never);
+      handlers.onPointerDown?.({ button: 0, pointerId: 1, clientX: 0, clientY: 0, timeStamp: 0, pointerType: "touch", isPrimary: true, currentTarget: null } as never);
       if (scrolls) page.fire("scroll", { target: new Card() });
       if (moves) win.fire("pointermove", { pointerId: 1, clientX: 0, clientY: moves });
-      win.fire("pointerup", { pointerId: 1 });
+      win.fire("pointerup", { pointerId: 1, clientX: 0, clientY: moves, timeStamp: 60 });
       given.length = 0;
       return win.fire("click", { detail: 1, target: lands }).defaultPrevented;
     };

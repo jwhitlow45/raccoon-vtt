@@ -40,15 +40,16 @@ async function card(options: { rows?: () => readonly string[] } = {}) {
   const draw = async () => (root.render(createElement(RoomScopeProvider, { scope, children: createElement(Roll) })), await settled());
   await draw();
   const find = (selector: string) => at.root.querySelector(selector) as PageElement;
-  /** One tap on Attack. With `scroll` the card moves while it is down, and with `moved` the click lands on what lies there then. */
-  const tap = async (pointerType: string, later: number, { scroll = false, moved = false } = {}) => {
+  /** One press on Attack, `held` ms long, that lifts `off` px aside. With `scroll` the card moves while it is down, and with `moved` the click lands on what lies there then. */
+  const tap = async (pointerType: string, later: number, { scroll = false, moved = false, held = 60, off = 0 } = {}) => {
     clock += later;
     const button = find("button");
     const init = { isTrusted: true, button: 0, isPrimary: true, pointerId: 1, pointerType, clientX: 5, clientY: 5, detail: 1, timeStamp: clock };
     button.dispatchEvent(new PageEvent("pointerdown", init));
     if (scroll) find("[data-scrolls]").dispatchEvent(new PageEvent("scroll", { isTrusted: true, bubbles: false }));
-    button.dispatchEvent(new PageEvent("pointerup", init));
-    (moved ? find("p") : button).dispatchEvent(new PageEvent("click", init));
+    const lift = { ...init, clientX: 5 + off, timeStamp: clock + held };
+    button.dispatchEvent(new PageEvent("pointerup", lift));
+    (moved ? find("p") : button).dispatchEvent(new PageEvent("click", lift));
     await settled();
   };
   return { tap, draw, find, rolls: () => rolls, leave: () => (root.unmount(), scope.dispose(), at.remove()) };
@@ -75,6 +76,26 @@ for (const pointerType of ["touch", "mouse", "pen"])
         assert.equal(c.rolls(), 2, "a later tap is one of its own");
         c.leave();
       });
+  });
+
+for (const pointerType of ["touch", "mouse", "pen"])
+  test(`a press by ${pointerType} that is no tap is handed to nobody, and the next tap rolls`, async () => {
+    for (const [what, press, rolls] of [
+      ["just under the hold, the button moved", { ...MOVED, held: 499 }, 1],
+      ["just under the hold, the button still there", { scroll: true, held: 499 }, 1],
+      ["as long as the hold, the button moved", { ...MOVED, held: 500 }, 0],
+      ["far longer, the button moved", { ...MOVED, held: 2_000 }, 0],
+      // A finger held on for the menu, which the scroll took. A mouse and a pen have no hold, and click however long they press.
+      ["far longer, the button still there", { scroll: true, held: 2_000 }, pointerType === "touch" ? 0 : 1],
+      ["lifted 9 px aside, the button moved", { ...MOVED, off: 9 }, 0],
+    ] as const) {
+      const c = await card();
+      await c.tap(pointerType, 5_000, press);
+      assert.equal(c.rolls(), rolls, what);
+      await c.tap(pointerType, 3_000, MOVED);
+      assert.equal(c.rolls(), rolls + 1, `a tap after it: ${what}`);
+      c.leave();
+    }
   });
 
 test("a handed tap does nothing on a row that has just changed, or in a card that has just come up, as any other", async () => {

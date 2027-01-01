@@ -1,11 +1,12 @@
-import { LongPress, TAP_SLOP_PX } from "../../lib/gestures.ts";
+import { LONG_PRESS_MS, LongPress, TAP_SLOP_PX } from "../../lib/gestures.ts";
 
 export const HOLD_HINT_MS = 200;
 /** A second press on a roll's button this soon after the last one that counted is the other half of a double tap. A deliberate second attack comes later. */
 export const SAME_PRESS_MS = 400;
 export type RollPressClock = { set(run: () => void, ms: number): unknown; clear(handle: unknown): void };
 const CLOCK: RollPressClock = { set: (run, ms) => setTimeout(run, ms), clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) };
-export type RollPressPoint = { id: number; x: number; y: number };
+/** `at` is when the event was made, on the page's clock. */
+export type RollPressPoint = { id: number; x: number; y: number; at?: number };
 
 /** DOM-free ownership of one roll control's press, including its later synthetic click. */
 export class RollPress {
@@ -68,13 +69,22 @@ export class RollPress {
     if (this.point?.id !== point.id || this.consumed) return;
     if (Math.hypot(point.x - this.point.x, point.y - this.point.y) > TAP_SLOP_PX) this.cancel();
   }
-  up(id: number): void {
+  up(id: number, lift?: Omit<RollPressPoint, "id">): void {
     if (this.point?.id !== id) return;
+    if (this.scrolled && lift && !this.tapped(this.point, lift)) {
+      this.scrolled = false;
+      // A mouse has no hold, so a click on the button itself is a press however long it took.
+      if (this.touch) this.blockedClick = true;
+    }
     this.clear();
     this.point = null;
     this.eligible = false;
     this.consumed = false;
     this.env.releaseTouch?.();
+  }
+  /** Whether the pointer lifted where it went down, and before a hold would have fired: whoever held on wanted the menu. */
+  private tapped(down: RollPressPoint, lift: Omit<RollPressPoint, "id">): boolean {
+    return lift.at! - down.at! < LONG_PRESS_MS && Math.hypot(lift.x - down.x, lift.y - down.y) <= TAP_SLOP_PX;
   }
   cancel(): void {
     if (this.eligible || this.consumed || (this.scrolled && this.touch && this.point !== null)) this.blockedClick = true;
@@ -88,7 +98,7 @@ export class RollPress {
   /**
    * The page moved under a press that is still down, as where a card grows by
    * the chips of the roll before. A finger's own scroll ends its press first,
-   * so this ends the hold alone, and the click is still the press's.
+   * so this ends the hold alone, and the click of a tap is still the press's.
    */
   scroll(): void {
     if (this.point === null || this.consumed || this.blockedClick) return this.cancel();

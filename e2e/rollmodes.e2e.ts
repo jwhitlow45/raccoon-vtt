@@ -978,6 +978,26 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     await oneRoll(patSent, from, "the tap after them");
   });
 
+  test("dpf1-3b. a finger that scrolls the sheet from a roll button rolls nothing, however quick or slow, and the next press is a tap", async () => {
+    const sheet = await patDice();
+    await sheet.getByLabel("Dice formula", { exact: true }).fill("1d20+5");
+    const roll = sheet.getByRole("button", { name: "Roll", exact: true });
+    for (const speed of [300, 1_500]) {
+      const at = await middle(roll);
+      const before = await scrollTopAround(roll);
+      const from = patSent.ops.length;
+      // The browser's own gesture: the sheet scrolls by the finger, not by a script.
+      await patCdp.send("Input.synthesizeScrollGesture", { x: at.x, y: at.y, yDistance: -90, speed, gestureSourceType: "touch", preventFling: false });
+      await waitFor(`the sheet scrolled at ${speed} px a second`, async () => ((await scrollTopAround(roll)) > before + 20 ? true : null));
+      await noRoll(patSent, from, `a scroll at ${speed} px a second`);
+      assert.equal(await rollMenu(pat, "Dice formula").count(), 0, "it opened no menu");
+      await nudgeScroll(roll, before - (await scrollTopAround(roll)));
+    }
+    const from = patSent.ops.length;
+    await roll.tap();
+    await oneRoll(patSent, from, "the tap after them");
+  });
+
   test("dpf1-4. a fired hold owns its still-down finger: its drift scrolls nothing and keeps the menu, a duplicate touch context menu leaves the one menu, the lift's click picks nothing, and a new tap picks", async () => {
     const sheet = await patDice();
     const save = sheet.getByRole("button", { name: /^WIS [^,]*, Wisdom save/ });
