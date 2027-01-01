@@ -355,8 +355,11 @@ describe("a new DM link", () => {
     await sign();
     assert.ok(r.words().includes("dm=new-key"), "the link still stands");
     assert.equal(page.querySelectorAll("li").length, 1, "and this device with it");
+    // On at once, and not off a moment longer in another tab's name until the browser says who has the lock.
+    navigator.locks.query = () => new Promise(() => {});
     await pointer(r.button("I saved it"));
-    assert.equal(says(0), 0);
+    assert.equal(off(row(0).querySelectorAll("button").at(-1)!), false);
+    Reflect.deleteProperty(navigator.locks, "query");
     await sign();
     assert.ok(page.body.textContent.includes("No DM devices."), "then it goes as asked");
   });
@@ -577,6 +580,91 @@ describe("a new DM link", () => {
     const before = r.lists();
     await r.viewAs();
     assert.equal(r.lists(), before);
+  });
+
+  const ELSEWHERE = "Off until the new DM link in another tab of this browser is saved. Signing this device out would lose it.";
+
+  test("keeps this device from being signed out in the browser's other tabs too, a question open there included, until it is saved", async () => {
+    const r = await linked({ waits: true });
+    await r.refuse();
+    await r.openPart("DM devices");
+    const row = (i = 0) => page.querySelectorAll("li")[i]!;
+    const says = (i = 0) => row(i).querySelectorAll("p").filter((line) => line.textContent === ELSEWHERE).length;
+    const other = await otherTab(2);
+    let later = 3;
+    const press = (on: PageElement) => pointer(on, { at: performance.now() + (later += 3) * PRESS_AGAIN_MS });
+    const red = (i = 0) => row(i).querySelectorAll("button").at(-1)!;
+    await other.replaceDmLink("r2", async () => madeFor("r2", "/r/R2#dm=theirs"), String);
+    await until(() => other.heard.length >= 2, "told of");
+    assert.equal(says(), 0, "another room's link is not lost by it");
+    await press(row().querySelector("button")!);
+
+    // From the confirm on, before the server answers.
+    let answer = () => {};
+    const made = other.replaceDmLink("r1", () => new Promise((done) => (answer = () => done(madeFor("r1", "/r/R1#dm=theirs")))), String);
+    // The press of the same moment, before this page has word of it.
+    await press(red());
+    assert.equal(page.querySelectorAll("li").length, 2, "still signed in");
+    await until(() => says() === 1, "the reason, over the two buttons or under the row");
+    answer();
+    await made;
+    await settled();
+    assert.equal(says(), 1);
+    assert.equal(row().querySelector("button")!.getAttribute("aria-disabled"), "true");
+    assert.equal(says(1), 0);
+    await press(row(1).querySelector("button")!);
+    await press(red(1));
+    assert.equal(page.querySelectorAll("li").length, 1, "another device goes all the same");
+    other.forgetDmLink("r1");
+    await until(() => says() === 0, "on again");
+    await press(row().querySelector("button")!);
+    await press(red());
+    await until(() => page.body.textContent.includes("No DM devices."), "and then it goes as asked");
+    other.close();
+  });
+
+  test("kept by another tab from before this one opened Members shows there", async () => {
+    const r = await linked();
+    await pointer(r.button("I saved it"));
+    await r.draw(false);
+    let letGo = () => {};
+    void navigator.locks.request("raccoon.dmLink.r1", { mode: "shared" }, () => new Promise<void>((done) => (letGo = done)));
+    await r.draw(true);
+    await r.openPart("DM devices");
+    await until(() => r.words().includes(ELSEWHERE), r.words());
+    letGo();
+  });
+
+  test("waits for a sign-out of this device that is under way in another tab, and is then refused with nothing made", async () => {
+    const other = await otherTab(3);
+    let out = () => {};
+    const signedOut = other.signOutUnlessDmLink("r1", () => new Promise<void>((done) => (out = () => (notDm.add("r1"), done()))));
+    await settled();
+    let sent = 0;
+    const asks = replaceDmLink("r1", async () => (sent++, madeFor("r1", PATH)), () => "refused");
+    await settled();
+    assert.equal(sent, 0);
+    out();
+    await signedOut;
+    assert.deepEqual([await asks, sent, newDmLinkOf("r1")?.at], [false, 0, "refused"]);
+    forgetDmLink("r1");
+    other.close();
+  });
+
+  test("over plain HTTP, where a browser has no locks, is made and kept the same, and another tab can sign this device out", async () => {
+    const browser = Object.getOwnPropertyDescriptor(globalThis, "navigator")!;
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: {} });
+    try {
+      const r = await linked();
+      assert.ok(r.words().includes("dm=new-key"));
+      const other = await otherTab(4);
+      let went = 0;
+      await other.signOutUnlessDmLink("r1", async () => void went++);
+      assert.equal(went, 1);
+      other.close();
+    } finally {
+      Object.defineProperty(globalThis, "navigator", browser);
+    }
   });
 
   test("goes as the tab comes back to a room that is gone", async () => {

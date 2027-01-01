@@ -27,7 +27,8 @@ import { pressSettled } from "./helpers/pressAgain.ts";
  * that is really full. lp30fix-2: a page left on "Requests are off" offers
  * Ask again once requests are on again, with no reload. dmjoin-1: a co-DM's
  * invite opened at the full room keeps the invite, and Try again sends the
- * typed name again.
+ * typed name again. held-1: two tabs of the DM's browser on a new DM link
+ * that one of them has not saved yet.
  *
  * Every ask comes from 127.0.0.1, so the file stays well under one
  * address's 30 asks an hour in a room and a room's 20 asks before it
@@ -955,6 +956,101 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     await olive.page.getByRole("heading", { name: "Ask to join" }).waitFor();
     await pickMode(dm, "With the password, or by asking");
     await olive.context.close();
+  });
+
+  test("held-1. while one tab keeps a new DM link, another tab of the browser can't sign this device out, and a link that another tab replaced goes, also where that tab never got the new one", async () => {
+    const ELSEWHERE = "Off until the new DM link in another tab of this browser is saved. Signing this device out would lose it.";
+    const members = async (page: Page) => {
+      await openJoining(page);
+      const menu = page.getByRole("tabpanel", { name: /^Menu/ });
+      await openGroup(menu, "DM devices");
+      await openGroup(menu, "DM link");
+      const row = menu.getByRole("list", { name: "DM devices" }).getByRole("listitem").filter({ hasText: "This device" });
+      const reason = row.locator("p").filter({ hasText: ELSEWHERE });
+      const replace = async () => {
+        // The place where the last question's answer stood takes no press for a moment.
+        await pressSettled();
+        await menu.getByRole("button", { name: "Replace the DM link…" }).click();
+        await pressSettled();
+        await menu.getByRole("button", { name: "Replace the DM link", exact: true }).click();
+      };
+      return { page, menu, row, reason, replace, link: menu.locator("code").filter({ hasText: "#dm=" }) };
+    };
+    const second = await dmContext.newPage();
+    const watch = new ConsoleWatch("dm's second tab");
+    watch.allow = [/net::ERR_FAILED .*\/dm\/replace-link\)$/];
+    watch.attach(second);
+    watches.push(watch);
+    await second.goto(roomUrl());
+    await second.getByRole("status", { name: "Connected" }).first().waitFor();
+    const a = await members(dm);
+    const b = await members(second);
+
+    // The question stands open in the second tab as the first one replaces the link.
+    await b.row.getByRole("button").first().click();
+    await pressSettled();
+    await a.replace();
+    await a.link.waitFor();
+    await b.reason.waitFor();
+    const red = b.row.getByRole("button").last();
+    assert.equal(await red.getAttribute("aria-disabled"), "true");
+    await red.click({ force: true });
+    await shots.take(second, "held-1-question-off");
+    assert.deepEqual(alignmentLines(await measureAlignment(b.menu), "Members with the question off"), []);
+    await b.row.getByRole("button", { name: "Cancel" }).click();
+    assert.equal((await call(dmContext, "GET", `/api/rooms/${run.roomId}/me`)).body.role, "dm", "still a DM");
+
+    // The second tab replaces it again, and the answer never reaches it.
+    await second.route("**/dm/replace-link", async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    await b.replace();
+    await b.menu.getByText("The DM link was replaced, but the new one did not reach this page. The old one no longer works. Replace it again for a new link.", { exact: true }).waitFor();
+    await a.menu.getByText("The DM link was replaced again in another tab. The one made here no longer works.", { exact: true }).waitFor();
+    assert.equal(await a.link.count(), 0);
+    await b.reason.waitFor({ state: "detached" });
+    await shots.take(second, "held-1-answer-lost");
+    assert.deepEqual(alignmentLines(await measureAlignment(b.menu), "Members with the answer lost"), []);
+    await second.unroute("**/dm/replace-link");
+
+    // And once more, which it gets. The first tab can sign the device out again once the second has saved it.
+    await b.replace();
+    await b.link.waitFor();
+    await a.reason.waitFor();
+    assert.deepEqual(alignmentLines(await measureAlignment(a.menu), "Members with this device kept signed in"), []);
+    await shots.take(dm, "held-1-off");
+    // The same on a phone, as the page loads there while the other tab keeps the link. The parts that were open stay so.
+    for (const size of [PHONE.viewport, { width: 320, height: 568 }]) {
+      for (const scale of ["1", "1.3"]) {
+        await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", s), scale);
+        await dm.setViewportSize(size);
+        await dm.reload();
+        await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+        await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+        await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).click();
+        const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Menu"]');
+        await sheet.getByRole("button", { name: /^Members/ }).click();
+        const reason = sheet.getByRole("listitem").filter({ hasText: "This device" }).locator("p").filter({ hasText: ELSEWHERE });
+        await reason.scrollIntoViewIfNeeded();
+        assert.deepEqual(alignmentLines(await measureAlignment(sheet), `Members at ${size.width} x ${size.height}, ${scale}`), []);
+        await shots.take(dm, `held-1-off-${size.width}-${scale}`);
+      }
+    }
+    await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
+    await dm.setViewportSize(DESKTOP.viewport);
+    await dm.reload();
+    await members(dm);
+    await a.reason.waitFor();
+    await b.menu.getByRole("button", { name: "I saved it" }).click();
+    await a.reason.waitFor({ state: "detached" });
+
+    // A tab that closes keeps nothing.
+    await b.replace();
+    await a.reason.waitFor();
+    await second.close();
+    await a.reason.waitFor({ state: "detached" });
+    assert.equal(await a.row.getByRole("button").first().getAttribute("aria-disabled"), null);
   });
 
   test("jr-13. no page logged an error", () => {

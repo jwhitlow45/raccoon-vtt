@@ -24,7 +24,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { ConfirmAction, SecretLink } from "./controls.tsx";
 import { ASK_ONLY_LINK_NOTE, useJoinMode } from "./JoinRequests.tsx";
-import { forgetDmLink, readDmDevices, replaceDmLink, useNewDmLink, useUnsavedDmLink } from "./newDmLink.ts";
+import { forgetDmLink, lookForDmLink, readDmDevices, replaceDmLink, signOutUnlessDmLink, useDmLinkElsewhere, useNewDmLink, useUnsavedDmLink } from "./newDmLink.ts";
 import { absoluteLink, deviceSeenText, inviteCountdown, inviteUsed, passwordProblem, signOutNames, weakPasswordText } from "./invite.ts";
 import { PlayerLinkShare } from "./PlayerLinkShare.tsx";
 import { devicesSummary } from "./summaries.ts";
@@ -424,12 +424,15 @@ export function DmDevices() {
   // The path, joined to the share origin on each render, so a new network address reaches a link already shown.
   const replacement = useNewDmLink(roomId);
   const unsavedLink = useUnsavedDmLink(roomId);
+  const linkElsewhere = useDmLinkElsewhere(roomId);
+  const keepsSignedIn = unsavedLink ? "Off until the new DM link is saved." : linkElsewhere ? "Off until the new DM link in another tab of this browser is saved." : null;
   const replacing = replacement?.at === "asked";
   const shareOrigin = useShareOrigin();
   const newLink = replacement?.at === "made" ? absoluteLink(replacement.path, shareOrigin) : null;
 
   // The error stays until a load succeeds, so a reload that fails while offline does not make it flicker.
   const load = useCallback(async () => {
+    void lookForDmLink(roomId);
     try {
       const res = await readDmDevices(roomId);
       setDevices(res.devices);
@@ -512,7 +515,7 @@ export function DmDevices() {
                   sign="door"
                   busy={working.has(d.sessionId)}
                   busyWords="Signing out"
-                  why={d.current && unsavedLink ? "Off until the new DM link is saved. Signing this device out would lose it." : undefined}
+                  why={d.current && keepsSignedIn ? `${keepsSignedIn} Signing this device out would lose it.` : undefined}
                   warning={
                     d.display
                       ? "Sign this table display out? It stops showing the room now. A new code from the Table display section sets it up again."
@@ -522,10 +525,12 @@ export function DmDevices() {
                   }
                   onConfirm={() =>
                     act(d.sessionId, async () => {
-                      await api.revokeDmDevice(roomId, d.sessionId).catch((err: unknown) => {
-                        // Another DM, or a DM link replaced while this waited its turn, signed it out already.
-                        if (!(err instanceof ApiError && err.code === "not_found")) throw err;
-                      });
+                      const signOut = () =>
+                        api.revokeDmDevice(roomId, d.sessionId).catch((err: unknown) => {
+                          // Another DM, or a DM link replaced while this waited its turn, signed it out already.
+                          if (!(err instanceof ApiError && err.code === "not_found")) throw err;
+                        });
+                      await (d.current ? signOutUnlessDmLink(roomId, signOut) : signOut());
                       await load();
                     })
                   }

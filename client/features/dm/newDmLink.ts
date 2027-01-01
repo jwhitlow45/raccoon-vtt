@@ -44,6 +44,10 @@ export const newDmLinkOf = (roomId: string): NewDmLink | null => links.getState(
 function put(roomId: string, link: NewDmLink | null): void {
   const { [roomId]: _was, ...others } = links.getState();
   links.setState(link === null ? others : { ...others, [roomId]: link }, true);
+  if (!unsaved(link)) {
+    locks.get(roomId)?.letGo();
+    locks.delete(roomId);
+  } else if (!locks.has(roomId)) locks.set(roomId, takeLock(roomId));
   if (Object.values(links.getState()).some(unsaved)) stopWatching ??= watch();
   else {
     stopWatching?.();
@@ -74,8 +78,8 @@ const LOST = "The DM link was replaced, but the new one did not reach this page.
 /** Said where a kept link was, once the server counts from before it. */
 const RESTORED = "The server went back to an earlier copy of this room. The DM link made here no longer works.";
 
-/** What one tab tells the others of a room: the revision of its new link, never the link. */
-type Word = { room: string; revision: number };
+/** What one tab tells the others of a room: the revision of its new link, or none where a tab took or let go of the room's lock. Never the link. */
+type Word = { room: string; revision?: number };
 let tabs: BroadcastChannel | null | undefined;
 
 /**
@@ -90,7 +94,8 @@ function otherTabs(): BroadcastChannel | null {
   tabs = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
   if (tabs) {
     tabs.onmessage = ({ data }: MessageEvent<Word>) => {
-      heard(data.room, data.revision);
+      if (data.revision !== undefined) heard(data.room, data.revision);
+      void lookForDmLink(data.room);
     };
     // Node, where the unit tests load this file, keeps a process alive while a channel is open.
     (tabs as { unref?: () => void }).unref?.();
@@ -105,6 +110,57 @@ function heard(roomId: string, revision: number): void {
   const link = newDmLinkOf(roomId);
   if (link?.at === "made" && link.revision < revision) put(roomId, { at: "refused", why: REPLACED_ELSEWHERE });
   if (link?.at === "refused" && link.before !== undefined && link.before < revision) put(roomId, { at: "refused", why: LOST });
+}
+
+/**
+ * The browser's lock for a room's new link. A tab shares it from the confirm
+ * until the link is saved. Signing this device out needs it alone, so it
+ * can't happen under a link that any tab keeps, also one the browser has put
+ * to sleep, which would answer no message. A tab that closes or crashes
+ * loses it. A page over plain HTTP has no locks, and another tab can sign
+ * the device out there.
+ */
+const lockOf = (roomId: string) => `${CHANNEL}.${roomId}`;
+const locks = new Map<string, { held: Promise<void>; letGo(): void }>();
+const browserLocks = (): LockManager | null => ("locks" in navigator ? navigator.locks : null);
+
+function takeLock(roomId: string): { held: Promise<void>; letGo(): void } {
+  const manager = browserLocks();
+  if (!manager) return { held: Promise.resolve(), letGo() {} };
+  let letGo = () => {};
+  const until = new Promise<void>((done) => (letGo = done));
+  const changed = () => {
+    otherTabs()?.postMessage({ room: roomId } satisfies Word);
+    void lookForDmLink(roomId);
+  };
+  const held = new Promise<void>((granted) => {
+    manager
+      .request(lockOf(roomId), { mode: "shared" }, () => {
+        granted();
+        changed();
+        return until;
+      })
+      // A browser that refuses the lock is as one without.
+      .then(changed, () => granted());
+  });
+  return { held, letGo };
+}
+
+/** Whether another tab of this browser keeps a new link, by room, as this tab last looked. */
+const elsewhere = createStore<Readonly<Record<string, boolean>>>(() => ({}));
+
+/** Looks whether another tab keeps a new link of the room, and hears from then on when that changes. */
+export async function lookForDmLink(roomId: string): Promise<void> {
+  otherTabs();
+  const held = (await browserLocks()?.query())?.held ?? [];
+  elsewhere.setState({ [roomId]: !unsaved(newDmLinkOf(roomId)) && held.some((lock) => lock.name === lockOf(roomId)) });
+}
+
+/** Signs this device out by `go`, unless a tab of the browser keeps a new link of the room. A replacement confirmed meanwhile waits for it, and the server then refuses that one. */
+export async function signOutUnlessDmLink(roomId: string, go: () => Promise<void>): Promise<void> {
+  const manager = browserLocks();
+  if (!manager) return go();
+  await manager.request(lockOf(roomId), { ifAvailable: true }, (lock) => (lock ? go() : lookForDmLink(roomId)));
 }
 
 /** Another tab that claims DM renews this browser's sign-in, and a request on its way with the old one is refused. */
@@ -165,6 +221,7 @@ export function replaceDmLink(roomId: string, ask: () => Promise<MadeDmLink>, wh
   const replace = async () => {
     let before = Infinity;
     try {
+      await locks.get(roomId)?.held;
       before = (await api.listDmDevices(roomId)).revision;
       const made = await ask();
       otherTabs()?.postMessage({ room: roomId, revision: made.revision } satisfies Word);
@@ -188,6 +245,8 @@ export const forgetDmLink = (roomId: string): void => put(roomId, null);
 
 export const useNewDmLink = (roomId: string): NewDmLink | null => useStore(links, (s) => s[roomId] ?? null);
 export const useUnsavedDmLink = (roomId: string): boolean => unsaved(useNewDmLink(roomId));
+/** Whether another tab of this browser keeps a new link of the room that is not saved yet. */
+export const useDmLinkElsewhere = (roomId: string): boolean => useStore(elsewhere, (s) => s[roomId] ?? false);
 
 /** Holds the page's reload for an update until every new link this tab keeps is saved, this room's or another's. Mounted once by the Room page, since the panel that shows the link may be shut, and by a table display's page, which the tab may show next. It looks at the links whenever the room's access may have changed: a DM who was signed out or made a player, or whose room is gone, can neither see nor save one. In a preview the viewer is a player only to look at, and the link is the DM's behind it. */
 export function NewDmLinkHold(): null {

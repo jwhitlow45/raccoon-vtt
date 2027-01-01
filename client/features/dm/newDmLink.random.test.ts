@@ -7,21 +7,21 @@ import { rng } from "#shared/testutil.ts";
  * Two or three tabs of one browser on one room's DM link, with the server's
  * answers, its word of a changed access and the tabs' messages to each other
  * in any order, and some answers lost. The tabs replace the link, save it,
- * leave the room, come back and crash. Elsewhere a co-DM replaces the link,
- * signs this device out or deletes the room, this browser's sign-in is
+ * sign this device out, leave the room, come back and crash. Elsewhere a
+ * co-DM replaces the link or deletes the room, this browser's sign-in is
  * renewed under requests on their way, and the database is restored.
  * Once all is quiet only the room's own link may be held, by the tab that
  * made it, and it may not be lost while this device is a DM.
  */
 
 type Module = typeof import("./newDmLink.ts");
-type Message = { room: string; revision: number };
+type Message = { room: string; revision?: number };
 /** `told` is the newest revision another tab has told it of. */
 type Tab = { mod: Module; here: boolean; dead: boolean; told: number; ask: { served: number; lost: boolean; gone: boolean } | null };
 
 /** Messages on their way, each to one tab, until a test lets them land. */
 const onTheWay: (() => void)[] = [];
-/** The tab that runs, whose channel goes as it does. */
+/** The tab that runs, whose locks and channel go as it does. */
 let running: Tab | null = null;
 const inTab = <T>(tab: Tab, run: () => T): T => {
   running = tab;
@@ -48,12 +48,52 @@ class FakeChannel {
         onTheWay.push(() => {
           const tab = ear.owner!;
           if (tab.dead) return;
-          tab.told = Math.max(tab.told, data.revision);
+          tab.told = Math.max(tab.told, data.revision ?? 0);
           ear.onmessage?.({ data });
         });
   }
 }
 
+type Lock = { name: string; shared: boolean; owner: Tab | null; run(): void };
+/** The browser's locks: first come, first served, and a tab that goes leaves none behind. */
+const locks = {
+  held: [] as Lock[],
+  waiting: [] as Lock[],
+  free: (lock: Lock) => locks.held.every((other) => other.name !== lock.name || (other.shared && lock.shared)),
+  next() {
+    const lock = locks.waiting[0];
+    if (!lock || !locks.free(lock)) return;
+    locks.held.push(locks.waiting.shift()!);
+    lock.run();
+    locks.next();
+  },
+  request: (name: string, how: { mode?: string; ifAvailable?: boolean }, work: (lock: object | null) => unknown) =>
+    new Promise((done, fail) => {
+      const lock: Lock = {
+        name,
+        shared: how.mode === "shared",
+        owner: running,
+        run: () =>
+          void Promise.resolve({})
+            .then(work)
+            .finally(() => {
+              locks.held = locks.held.filter((other) => other !== lock);
+              locks.next();
+            })
+            .then(done, fail),
+      };
+      if (how.ifAvailable && (locks.waiting.length > 0 || !locks.free(lock))) return void Promise.resolve(null).then(work).then(done, fail);
+      locks.waiting.push(lock);
+      locks.next();
+    }),
+  query: async () => ({ held: locks.held.map(({ name }) => ({ name })), pending: [] }),
+  drop(tab: Tab) {
+    locks.held = locks.held.filter((lock) => lock.owner !== tab);
+    locks.waiting = locks.waiting.filter((lock) => lock.owner !== tab);
+    locks.next();
+  },
+};
+Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks } });
 const nowhere = { addEventListener() {}, removeEventListener() {} };
 Object.assign(globalThis, { BroadcastChannel: FakeChannel, window: nowhere, document: { ...nowhere, hidden: false } });
 
@@ -63,7 +103,7 @@ let loads = 0;
 const load = async (n: number) => (await import(`./newDmLink.ts?random=${n}`)) as Module;
 
 test("whatever the tabs, a co-DM and the server do, and in whatever order word of it comes, only the room's own link is kept, and never lost", async () => {
-  const seen = { overlapped: 0, kept: 0, lostMade: 0, renewed: 0, restored: 0, crashed: 0 };
+  const seen = { overlapped: 0, kept: 0, lostMade: 0, refusedOut: 0, waited: 0, signedOut: 0, renewed: 0, restored: 0, crashed: 0 };
   const mods = await Promise.all([0, 1, 2].map(() => load(loads++)));
   for (let seed = 1; seed <= Number(process.env["DM_LINK_SEEDS"] ?? 600); seed++) {
     const random = rng(seed);
@@ -77,11 +117,13 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
     let owed: { tab: Tab; revision: number } | null = null;
     /** The newest link that any open tab was handed. */
     let handed = 0;
+    const faults: string[] = [];
 
     const open = (mod: Module): Tab => {
       const tab: Tab = { mod, here: true, dead: false, told: 0, ask: null };
       const ear = ears.get(mod);
       if (ear) ear.owner = tab;
+      else inTab(tab, () => void mod.lookForDmLink(room));
       return tab;
     };
     const tabs = mods.slice(0, 2 + Math.floor(random() * 2)).map(open);
@@ -148,6 +190,23 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
       const send = () => (tab.dead ? new Promise<never>(() => {}) : request(replaced, 0.25, (lost) => (ask.lost = lost)).then(ours));
       void inTab(tab, () => tab.mod.replaceDmLink(room, send, () => "error"));
     };
+    const signOut = (tab: Tab) => {
+      let went = false;
+      const go = () => {
+        went = true;
+        return request(() => {
+          // A browser ends the requests of a tab that closes, and its lock with them.
+          if (tab.dead) return;
+          for (const other of tabs) if (unsaved(other) && !other.ask!.gone && !other.ask!.lost && other.ask!.served === server.revision) faults.push("signed out under a new link");
+          seen.signedOut++;
+          out();
+        }, 0.1);
+      };
+      void inTab(tab, () => tab.mod.signOutUnlessDmLink(room, go)).then(
+        () => void (went || seen.refusedOut++),
+        () => undefined,
+      );
+    };
     const save = (tab: Tab) => {
       tab.mod.forgetDmLink(room);
       if (tab.ask) tab.ask.gone = true;
@@ -156,6 +215,7 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
     const crash = async (tab: Tab) => {
       seen.crashed++;
       tab.dead = true;
+      locks.drop(tab);
       if (owed?.tab === tab) owed = null;
       const next = await load(loads++);
       ears.delete(tab.mod);
@@ -205,6 +265,7 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
       [15, () => void (words.length > 0 && take(words))],
       // A new link stands where the button was, until it is saved.
       [20, (tab) => void (tab.here && !unsaved(tab) && press(tab))],
+      [8, (tab) => void (tab.here && signOut(tab))],
       [6, (tab) => void (tab.mod.newDmLinkOf(room)?.at === "made" && save(tab))],
       // Leave anyway, while the server makes it.
       [1, save],
@@ -227,6 +288,7 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
       let at = random() * weights;
       await acts.find(([weight]) => (at -= weight) < 0)![1](pick(tabs));
       if (answers.length > 1) seen.overlapped++;
+      if (locks.waiting.length > 0) seen.waited++;
       await settled();
       for (const tab of tabs) {
         const link = tab.mod.newDmLinkOf(room);
@@ -236,6 +298,7 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
 
     await quiet();
     const now = () => `seed ${seed}: ${JSON.stringify({ server, held: tabs.map((tab) => [tab.here, tab.mod.newDmLinkOf(room)]) })}`;
+    assert.deepEqual(faults, [], now());
     for (const tab of tabs) {
       const link = tab.mod.newDmLinkOf(room);
       if (link?.at !== "made") continue;
@@ -255,6 +318,7 @@ test("whatever the tabs, a co-DM and the server do, and in whatever order word o
       seen.kept++;
       assert.equal(holders[0], due.tab, `${now()}: the link is lost`);
     }
+    assert.deepEqual(locks.held.filter((lock) => lock.name.endsWith(`.${room}`)).map((lock) => tabs.indexOf(lock.owner!)), holders.map((tab) => tabs.indexOf(tab)), `${now()}: the lock`);
     for (const tab of tabs) {
       const link = tab.mod.newDmLinkOf(room);
       if (link?.at !== "refused" || !tab.here || !server.dm || !tab.ask?.lost || tab.ask.served !== server.revision) continue;

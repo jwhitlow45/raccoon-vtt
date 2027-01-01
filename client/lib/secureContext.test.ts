@@ -22,6 +22,7 @@ const GUARDED: Record<string, string> = {
   "client/features/images/paste.ts": "comment only",
   "client/features/mapexport/save.ts": "checks navigator.share and canShare before use",
   "client/features/dm/controls.tsx": "Share hides without navigator.share",
+  "client/features/dm/newDmLink.ts": "checks locks in navigator, and without it another tab can sign the device out while a new DM link is unsaved",
   "client/lib/wakeLock.ts": "skips without wakeLock in navigator",
   "client/pages/AskToJoin.tsx": "checks locks in navigator",
   "client/features/sound/engine/handoff.ts": "browserLocks returns null without navigator.locks",
