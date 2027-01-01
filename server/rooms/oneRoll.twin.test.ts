@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
+import { CRITICAL_SPENT } from "#shared/criticals.ts";
 import { ALREADY_APPLIED, ROLL_TOO_OLD } from "#shared/landings.ts";
 import type { LogEntry, RoomState } from "#shared/model.ts";
 import { oneRollTable } from "#shared/oneRollTestutil.ts";
@@ -117,6 +118,48 @@ describe("two rooms that read alike to a player", () => {
     same(pair, "all of it");
     await each(pair, (room) => room.reloadP1());
     same(pair, "after a reload");
+  });
+});
+
+describe("a damage roll that spends an attack's critical hit", () => {
+  const attack = (tag: string): Op => ({ t: "dice.roll", tag, to: "all", ac: 15, rolls: [{ formula: "1d20+5", label: "Longsword", creature: { tokenId: "morgan" } }] }) as Op;
+  const damage = (tag: string, spends: string | null, to: "all" | "dm" = "all"): Op => ({ t: "dice.roll", tag, to, ...(spends === null ? {} : { spends }), rolls: [{ formula: "1d8+3", label: "Longsword critical damage", critical: true }] }) as Op;
+  const spent = (room: Room) => diceLines(room.state).map((l) => (l.data?.type === "dice" ? l.data.spent : undefined));
+
+  test("the DM spends a player's in secret, or rolls that damage for nothing of theirs: the same frames, numbers and answers", async (t) => {
+    const pair = await openTwins(t, oneRollTable(), oneRollTable(), {}, { draw: (sides) => sides });
+    let own = "";
+    for (const [i, room] of pair.entries()) {
+      own = await rolled(room, "p1", attack("own"));
+      await room.apply("dm", damage("secret", i === 0 ? own : null, "dm"));
+      await room.apply("dm", damage("open", null));
+    }
+    assert.deepEqual(pair.map((room) => spent(room).filter((x) => x !== undefined).length), [1, 0]);
+    same(pair, "after the DM's");
+    assert.equal(await bothAnswer(pair, "p1", damage("mine", own), "the player's own"), "taken");
+    assert.deepEqual(await bothAnswer(pair, "p1", damage("again", own), "one more"), { code: "invalid", message: CRITICAL_SPENT });
+    same(pair, "all of it");
+    await each(pair, (room) => room.reloadP1());
+    same(pair, "after a reload");
+    for (const room of pair) liveIsFresh(room, "p1", "a reloaded page");
+  });
+
+  test("two of a player's pages at once: one rolls, the other is refused with nothing drawn, hears it again from its receipt, and spends the next one", async (t) => {
+    let drawn = 0;
+    const room = new Room(t, "one", oneRollTable(), { draw: (sides) => (drawn++, sides) });
+    await room.load();
+    const first = await rolled(room, "p1", attack("first"));
+    const second = await rolled(room, "p1", attack("second"));
+    drawn = 0;
+    const refused = { code: "invalid", message: CRITICAL_SPENT };
+    assert.deepEqual(await together(room, [["p1", damage("page-1", first)], ["p1", damage("page-2", first)]]), ["taken", refused]);
+    assert.equal(drawn, 2, "the two d8s of one critical hit");
+    assert.deepEqual(await together(room, [["p1", damage("page-2", first)], ["p1", damage("page-1", first)]]), [refused, "taken"], "sent again after a lost answer");
+    assert.equal(diceLines(room.state).length, 3);
+    assert.deepEqual(await together(room, [["p1", damage("page-2b", second)]]), ["taken"]);
+    const batches = diceLines(room.state).map((l) => (l.data?.type === "dice" ? l.data.batch : undefined));
+    assert.deepEqual(spent(room), [undefined, undefined, batches[0], batches[1]]);
+    liveIsFresh(room, "p1", "after all of it");
   });
 });
 

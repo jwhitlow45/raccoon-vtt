@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import yauzl from "yauzl";
+import { CRITICAL_SPENT, criticalAttack, criticalSpent } from "#shared/criticals.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { ALREADY_APPLIED } from "#shared/landings.ts";
 import type { LogEntry, RoomState } from "#shared/model.ts";
@@ -56,7 +57,8 @@ async function roomJson(zipBytes: Buffer): Promise<RoomExport> {
 describe("which roll a hit came from, over the wire", () => {
   let t: Engine;
   before(async () => {
-    t = await startEngine();
+    // Every die at its highest, so an attack is a natural 20.
+    t = await startEngine({ rooms: { actor: { draw: (sides) => sides } } });
   });
   after(() => t.close());
 
@@ -222,6 +224,47 @@ describe("which roll a hit came from, over the wire", () => {
     const text = await x.pip.get(`/api/rooms/${x.roomId}/log/export?tz=UTC`);
     assert.equal(text.statusCode, 200);
     assert.ok(!text.body.includes(batch));
+  });
+
+  test("a damage roll keeps the attack it spent for the DM and its roller alone, from two pages once, through a restart, an export and an import", async () => {
+    const x = await table("One critical hit");
+    const second = await open(x.roomId, x.pip);
+    const send = async (page: Page, op: object) => (await page.socket.apply({ t: "dice.roll", tag: uuidv7(), to: "all", ...op })).rejects?.map((r) => r.message) ?? "taken";
+    assert.equal(await send(x.page.pip, { rolls: [{ formula: "1d20+5", label: "Longsword" }] }), "taken");
+    await x.settled();
+    const attack = x.page.pip.view!.log.find((l) => criticalAttack(l) !== null)!;
+    const batch = criticalAttack(attack)!;
+    const damage = { spends: attack.id, rolls: [{ formula: "1d8", label: "Longsword critical damage", critical: true }] };
+    const from = [x.page.quin.frames.length, x.page.tv.frames.length];
+    assert.equal(await send(x.page.pip, damage), "taken");
+    assert.deepEqual(await send(second, damage), [CRITICAL_SPENT]);
+    assert.deepEqual(await send(x.page.dm, damage), [CRITICAL_SPENT]);
+    await x.settled();
+    second.socket.close();
+    for (const [i, page] of [x.page.quin, x.page.tv].entries()) assert.ok(!page.frames.slice(from[i]).some((f) => f.includes(batch) || f.includes("spent")), "no frame of anybody else's says it");
+    const told = async () => {
+      const pages = [await open(x.roomId, x.dm), await open(x.roomId, x.pip), await open(x.roomId, x.dm, `as=${x.pipId}`), await open(x.roomId, x.quin)];
+      const live = pages.map((p) => criticalSpent(p.view!.log, batch));
+      for (const p of pages) p.socket.close();
+      const older = [await x.logPage(x.dm), await x.logPage(x.pip), await x.logPage(x.dm, `&as=${x.pipId}`), await x.logPage(x.quin)].map((lines) => criticalSpent(lines, batch));
+      return { live, older };
+    };
+    const right = { live: [true, true, true, false], older: [true, true, true, false] };
+    assert.deepEqual(await told(), right);
+    const file = await x.dm.request("GET", `/api/rooms/${x.roomId}/export`);
+    assert.equal(file.statusCode, 200, file.body);
+    assert.equal(criticalSpent((await roomJson(file.rawPayload)).state.log, batch), true);
+    const importer = t.client();
+    const imported = await importer.request("POST", "/api/rooms/import", undefined, { "content-type": "application/zip", "x-import-form": Buffer.from(JSON.stringify({ playerPassword: "owlbear-druid-wand", dmName: "Importer" })).toString("base64url") }, file.rawPayload);
+    assert.equal(imported.statusCode, 201, imported.body);
+    const copyId = imported.json<{ roomId: string }>().roomId;
+    t.track(copyId);
+    const copy = await open(copyId, importer);
+    const again = copy.view!.log.find((l) => criticalAttack(l) !== null)!;
+    assert.deepEqual(await send(copy, { ...damage, spends: again.id }), [CRITICAL_SPENT], "a copy of the room knows it too");
+    copy.socket.close();
+    await t.restart();
+    assert.deepEqual(await told(), right);
   });
 });
 
