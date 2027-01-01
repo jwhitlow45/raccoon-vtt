@@ -190,9 +190,10 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/sound/device/DeviceSound.tsx", sites: 5, ...THIS_DEVICE },
   { file: "client/features/turnAlerts/TurnAlertsGroup.tsx", sites: 1, ...THIS_DEVICE },
   // ft-2: the toolbar, top bar, Panels list, More and Hidden tools menu
-  { file: "client/pages/Room.tsx", sites: 61, ...ROOM_CHROME },
+  { file: "client/pages/Room.tsx", sites: 53, ...ROOM_CHROME },
   { file: "client/pages/RoomTopBar.tsx", sites: 20, ...ROOM_CHROME },
   { file: "client/pages/RoomChrome.tsx", sites: 17, ...ROOM_CHROME },
+  { file: "client/pages/RoomSidePanel.tsx", sites: 8, ...ROOM_CHROME },
   { file: "client/pages/RoomToasts.tsx", sites: 1, ...ROOM_CHROME },
   { file: "client/pages/RoomToolbar.tsx", sites: 9, ...ROOM_CHROME },
   // ft-2: the side tab row and its More menu
