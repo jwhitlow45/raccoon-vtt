@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
-import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page, type WebSocketRoute } from "playwright-core";
 import sharp from "sharp";
 import { addSound, soundProbe, SOUND_TEST_FLAG } from "./soundRoom.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
@@ -109,8 +109,8 @@ async function assertDmsOwn(view: View): Promise<void> {
 
 type Part = { left: number; top: number; right: number; bottom: number };
 
-const turnBanner = () => tv.getByRole("status").filter({ hasText: /^Round \d/ });
-const datePill = () => tv.getByRole("status", { name: /^Time: / });
+const turnBanner = (page = tv) => page.getByRole("status").filter({ hasText: /^Round \d/ });
+const datePill = (page = tv) => page.getByRole("status", { name: /^Time: / });
 
 /** The room in the turn's pill over the box of its first line and under its last one's, and how far each line, or the one both share, stands from its middle. */
 const turnRoom = () =>
@@ -142,11 +142,11 @@ const focusedWords = () =>
   });
 
 /** The display's camera once two looks at it agree, of the map that shows: a new scene or Text size brings a new one. */
-async function restingCamera(): Promise<{ x: number; y: number; scale: number } | null> {
+async function restingCamera(page = tv): Promise<{ x: number; y: number; scale: number } | null> {
   let last = "";
   return waitFor("the display's map at rest", async () => {
     await sleep(150);
-    const now = await tv.evaluate(() => {
+    const now = await page.evaluate(() => {
       type Stage = { x(): number; y(): number; scaleX(): number; width(): number; visible(): boolean; container(): { isConnected: boolean } };
       const { stages } = (globalThis as unknown as { Konva: { stages: Stage[] } }).Konva;
       const stage = stages.filter((s) => s.width() > 0 && s.visible() && s.container().isConnected).at(-1);
@@ -524,6 +524,101 @@ describe("raccoon-vtt table display run", { timeout: 300_000 }, () => {
     assert.equal(await turnBanner().count(), 0);
     await ops.send({ t: "view.blackout", blackout: false });
     await turnBanner().waitFor();
+  });
+
+  test("LP123B-B-1. without a connection the display's notice and the turn both read, with the date on, at every size, and the map holds still under them", async () => {
+    const res = await dmContext.request.post(`${server.origin}/api/rooms/${run.roomId}/display/code`, { headers: { Origin: server.origin } });
+    assert.equal(res.status(), 201, await res.text());
+    const { code } = (await res.json()) as { code: string };
+    // A display of its own, whose socket this step closes and keeps closed, so the TV of the other steps never drops.
+    const context = await browser.newContext({ viewport: TV });
+    const page = await context.newPage();
+    const open = new Set<WebSocketRoute>();
+    let away = false;
+    await page.routeWebSocket(/\/ws\?room=/, (ws) => {
+      if (away) return void ws.close();
+      open.add(ws);
+      ws.connectToServer();
+    });
+    const menu = page.getByRole("menu", { name: "Table display" });
+    const notice = page.getByRole("status").filter({ hasText: "This display is offline. It reconnects on its own." });
+    const cut = async () => {
+      away = true;
+      await context.setOffline(true);
+      for (const ws of open) await ws.close();
+      open.clear();
+      await notice.waitFor({ timeout: 15_000 });
+    };
+    const back = async () => {
+      away = false;
+      await context.setOffline(false);
+      await notice.waitFor({ state: "detached", timeout: 30_000 });
+    };
+    const top = async () => Math.round((await notice.boundingBox())!.y);
+    const pick = async (item: Locator) => {
+      await page.keyboard.press("Enter");
+      await item.click();
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+    };
+    const handoutId = uuidv7();
+    try {
+      await page.goto(`${server.origin}/display`);
+      await page.getByLabel("Code from the DM's screen").fill(code);
+      await page.getByRole("button", { name: "Connect" }).click();
+      await turnBanner(page).waitFor();
+
+      await ops.send({ t: "view.blackout", blackout: true });
+      await page.getByText("The DM has paused the game.").waitFor();
+      await cut();
+      assert.equal(await top(), 12, "a pause has no turn to keep clear of");
+      await back();
+      await ops.send({ t: "view.blackout", blackout: false });
+      await turnBanner(page).waitFor();
+      await ops.send({ t: "encounter.next" });
+      await waitFor("Thorn's turn", async () => ((await turnBanner(page).textContent()) === "Round 1, Thorn Ironbark's turn" ? true : null));
+      await pick(menu.getByRole("menuitemcheckbox", { name: "Show the date and time", exact: true }));
+      await datePill(page).waitFor();
+
+      await ops.send({ t: "handout.show", handout: { id: handoutId, assetId: run.handoutImage, title: "Torn page", to: "all" } });
+      await page.getByRole("dialog", { name: "Torn page" }).waitFor();
+      const at = await restingCamera(page);
+      await cut();
+      assert.equal(await top(), 12, "nor has a handout");
+      await closeHandout(page, "Torn page");
+      assert.deepEqual(await restingCamera(page), at, "the map moved for the notice");
+
+      for (const percent of ["85%", "100%", "115%", "130%", "150%", "200%"]) {
+        await pick(menu.getByRole("group", { name: "Text size" }).getByRole("menuitemradio", { name: percent, exact: true }));
+        for (const size of [TV, { width: 1280, height: 720 }, { width: 844, height: 390 }, { width: 568, height: 320 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
+          await page.setViewportSize(size);
+          await restingCamera(page);
+          const where = `${size.width} x ${size.height} at ${percent}`;
+          const [said, turn, date] = [(await notice.boundingBox())!, (await turnBanner(page).boundingBox())!, (await datePill(page).boundingBox())!];
+          assert.ok(said.y >= 0 && said.y + said.height <= size.height, `the notice runs off, ${where}: ${JSON.stringify(said)}`);
+          assert.ok(said.y >= turn.y + turn.height, `the notice covers the turn, ${where}: ${JSON.stringify([said, turn])}`);
+          // On the lowest screens the two pills leave it no room, and it stands over the date.
+          if (date.y + date.height + 8 + said.height + 12 <= size.height) assert.ok(Math.abs(said.y - date.y - date.height - 8) <= 1, `the notice stands right under the date, ${where}: ${JSON.stringify([said, date])}`);
+          else assert.ok(size.height < 400, `no room for the notice, ${where}: ${JSON.stringify([said, date])}`);
+          await shots.take(page, `lp123b-offline-${size.width}-${percent.slice(0, -1)}`);
+        }
+        await page.setViewportSize(TV);
+      }
+      await pick(menu.getByRole("menuitemcheckbox", { name: "Show the date and time", exact: true }));
+      await waitFor("the notice right under the turn with no date", async () => {
+        const [said, turn] = [(await notice.boundingBox())!, (await turnBanner(page).boundingBox())!];
+        return Math.abs(said.y - turn.y - turn.height - 8) <= 1 ? true : null;
+      });
+      await pick(menu.getByRole("menuitemcheckbox", { name: "Show whose turn it is", exact: true }));
+      await waitFor("the notice at the top with neither on", async () => ((await top()) === 12 ? true : null));
+      await back();
+      await ops.send({ t: "handout.close", handoutId });
+    } finally {
+      await context.setOffline(false);
+      const left = await context.request.delete(`${server.origin}/api/display/session`, { headers: { Origin: server.origin } });
+      assert.equal(left.status(), 204, "the display's place in the room");
+      await context.close();
+    }
   });
 
   test("tv-3. a handout closes only with its Close, and the map behind it stays where it is", async () => {

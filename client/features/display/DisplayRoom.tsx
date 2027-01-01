@@ -354,7 +354,7 @@ function DisplayTable(props: DisplayScreenProps) {
             {showDate ? <DatePill size={size} /> : null}
           </TopPills>
         ) : null}
-        <DisplayBanner state={connection} />
+        <DisplayBanner state={connection} under={showing === null ? head : 0} />
         {preview ? null : (
           <>
             <DisplaySoundCard />
@@ -730,8 +730,15 @@ function Pill(props: { size: number; label?: string; stacked?: boolean; children
   );
 }
 
-/** The connection banner, after 3 s without one, worded for a screen that changes nothing. It shows over a handout, which would hide it. */
-function DisplayBanner(props: { state: ConnectionState }) {
+/**
+ * The connection banner, after 3 s without one, worded for a screen that
+ * changes nothing. It shows over a handout, which would hide it, and clear
+ * of the turn and the date, which end `under` px down the page. It lies on
+ * the map, which holds still as the connection goes and comes back. Where a
+ * page is too low for all three it stands at the foot, over the date rather
+ * than the turn.
+ */
+function DisplayBanner(props: { state: ConnectionState; under: number }) {
   const connected = props.state === "open";
   const aloud = useAloud();
   const [due, setDue] = useState(false);
@@ -742,28 +749,20 @@ function DisplayBanner(props: { state: ConnectionState }) {
     return () => clearTimeout(timer);
   }, [connected]);
   if (connected || !due) return null;
+  const top = `${theme.safe.top} + ${theme.space(3)}px`;
   return (
-    <div
-      role="status"
-      aria-live={aloud}
-      style={{
-        position: "absolute",
-        top: `calc(${theme.safe.top} + ${theme.space(3)}px)`,
-        left: theme.space(3),
-        right: theme.space(3),
-        zIndex: 25,
-        display: "flex",
-        justifyContent: "center",
-        pointerEvents: "none",
-      }}
-    >
-      <Notice
-        tone={props.state === "offline" ? "danger" : "warning"}
-        leading={<ConnectionDot state={props.state} />}
-        style={{ padding: `${theme.space(2)}px ${theme.space(4)}px`, fontSize: TV_TEXT.body }}
-      >
-        {props.state === "offline" ? "This display is offline. It reconnects on its own." : "Reconnecting to the room…"}
-      </Notice>
+    <div style={{ position: "absolute", inset: `calc(${top}) ${theme.space(3)}px calc(${theme.safe.bottom} + ${theme.space(3)}px)`, zIndex: 25, display: "flex", flexDirection: "column", pointerEvents: "none" }}>
+      {/* The room of the turn and the date, which gives way where the page ends before the banner would. */}
+      <div style={{ flex: `0 1 ${props.under > 0 ? `calc(${props.under + theme.space(2)}px - (${top}))` : "0px"}` }} />
+      <div role="status" aria-live={aloud} style={{ flex: "none", display: "flex", justifyContent: "center" }}>
+        <Notice
+          tone={props.state === "offline" ? "danger" : "warning"}
+          leading={<ConnectionDot state={props.state} />}
+          style={{ padding: `${theme.space(2)}px ${theme.space(4)}px`, fontSize: TV_TEXT.body }}
+        >
+          {props.state === "offline" ? "This display is offline. It reconnects on its own." : "Reconnecting to the room…"}
+        </Notice>
+      </div>
     </div>
   );
 }
