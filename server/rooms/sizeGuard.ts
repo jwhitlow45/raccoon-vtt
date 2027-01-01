@@ -301,7 +301,7 @@ export class SizeGuard {
    */
   check(next: RoomState, sceneIds: readonly string[], growth: number, before?: RoomState, role: Viewer["role"] = "dm", far: FarJudge = "none", exempt = false, player?: string): LimitCheck {
     this.#refusedScene = null;
-    const near = role === "player" || exempt ? this.#account(next, sceneIds, growth, before) : this.#near(next, sceneIds, growth, before, role);
+    const near = role === "player" || exempt ? this.#account(next, sceneIds, growth, before) : this.#near(next, sceneIds, growth, before);
     if (!near.ok || far === "none") return near;
     return this.#far(next, before, far, exempt ? "exempt" : "meets", player);
   }
@@ -316,8 +316,8 @@ export class SizeGuard {
     this.#account(next, sceneIds, growth, before);
   }
 
-  #near(next: RoomState, sceneIds: readonly string[], growth: number, before: RoomState | undefined, role: Viewer["role"]): LimitCheck {
-    const answer = this.#check(next, sceneIds, growth, before, role);
+  #near(next: RoomState, sceneIds: readonly string[], growth: number, before: RoomState | undefined): LimitCheck {
+    const answer = this.#check(next, sceneIds, growth, before);
     if (answer.ok || before === undefined) return answer;
     const switched = Object.values(next.scenes).filter((scene) => perPlayerScene(scene) && !perPlayerScene(before.scenes[scene.id]));
     if (switched.length > 0) {
@@ -326,7 +326,7 @@ export class SizeGuard {
         const { perPlayer: _perPlayer, ...vision } = scene.vision!;
         plain.scenes[scene.id] = { ...scene, vision };
       }
-      const fits = new SizeGuard({ stateLimit: this.stateLimit, sceneLimit: this.sceneLimit }).#check(plain, sceneIds, growth, before, role).ok;
+      const fits = new SizeGuard({ stateLimit: this.stateLimit, sceneLimit: this.sceneLimit }).#check(plain, sceneIds, growth, before).ok;
       if (fits) {
         this.#refusedScene = null;
         return { ok: false, code: "quota", message: PER_PLAYER_FULL };
@@ -344,7 +344,7 @@ export class SizeGuard {
     if (answer.message === NO_ROOM_TO_EXPLORE && !memoryGrew) return answer;
     if (reserving.size > 0) {
       const other = new SizeGuard({ stateLimit: this.stateLimit, sceneLimit: this.sceneLimit });
-      const without = other.#check(next, sceneIds, growth, before, role, reserving);
+      const without = other.#check(next, sceneIds, growth, before, reserving);
       if (without.ok) {
         this.#refusedScene = null;
         return { ok: false, code: "quota", message: MEMORY_FULL };
@@ -359,7 +359,7 @@ export class SizeGuard {
   }
 
   /** The check itself. `unreserved` names scenes whose memory reserves it leaves out, to tell whether they alone refuse. */
-  #check(next: RoomState, sceneIds: readonly string[], growth: number, before: RoomState | undefined, role: Viewer["role"], unreserved?: ReadonlySet<string>): LimitCheck {
+  #check(next: RoomState, sceneIds: readonly string[], growth: number, before: RoomState | undefined, unreserved?: ReadonlySet<string>): LimitCheck {
     const updates: Array<() => void> = [];
     // The floors whose explored layer the op makes the room reserve for, as moving players to a scene does: each
     // floor of the players' scene with fog and party vision (docs/design/design-v1-floors.md 9), that scene alone
@@ -392,19 +392,14 @@ export class SizeGuard {
       const main = floors[0]!.floor?.of ?? floors[0]!.id;
       const sight = sum(floors, (scene) => sightReserve(scene) + perPlayerSceneReserve(next, scene));
       const explored = sum(floors, (scene) => exploredReserve(next, scene.id));
-      const full = sum(floors, (scene) => discoveryReserve(next, scene, !unreserved?.has(scene.id)));
+      const maps = sum(floors, (scene) => discoveryReserve(next, scene, !unreserved?.has(scene.id)));
       const measures = floors.map((scene) => scenes.get(scene.id));
       const known = measures.every((measure) => measure !== undefined);
       const measured = sum(measures, (measure) => (measure ? measure.bytes + measure.growth : 0));
       // The op's growth counts once for the scene, on the first of its floors it wrote into.
       const grown = floors.findIndex((scene) => touched.has(scene.id));
       const added = grown >= 0 ? growth : 0;
-      const fits = (maps: number) => known && SHELL_BYTES + room + measured + added + sight + explored + maps <= this.sceneLimit;
-      // Players count what their copies may hold beyond the DM's too, except on a scene already over with it before
-      // the op, whose players' ops go on as before map discovery (5.5, D-261027-03). Read only when the reserve is in the way.
-      const lenient = () => role === "player" && full > 0 && before?.scenes[main] !== undefined && neededBefore(before, main, "dm") > this.sceneLimit;
-      const maps = fits(full) || !lenient() ? full : 0;
-      if (fits(maps)) {
+      if (known && SHELL_BYTES + room + measured + added + sight + explored + maps <= this.sceneLimit) {
         const measure = measures[grown];
         if (measure) updates.push(() => (measure.growth += added));
         continue;
@@ -412,14 +407,13 @@ export class SizeGuard {
       const owns = floors.map((scene) => sceneOwnBytes(next, scene.id));
       const own = sum(owns, (bytes) => bytes);
       const need = SHELL_BYTES + room + own + sight + explored + maps;
-      const judged = maps === full ? "dm" : "player";
       const newHere = floors.some((scene) => exploring.has(scene.id));
-      if (need > this.sceneLimit && need - heldBytes(next, [main]) > this.sceneLimit && (before === undefined ? grown >= 0 || newHere : need > neededBefore(before, main, judged))) {
+      if (need > this.sceneLimit && need - heldBytes(next, [main]) > this.sceneLimit && (before === undefined ? grown >= 0 || newHere : need > neededBefore(before, main))) {
         const exploringHere = newHere && SHELL_BYTES + room + own + sight + maps <= this.sceneLimit;
         this.#refusedScene = main;
         if (exploringHere) return { ok: false, code: "quota", message: NO_ROOM_TO_EXPLORE };
-        // Over only by what players' copies may hold beyond the DM's, which the DM can make room for. A player reads the plain words.
-        return role === "dm" && maps > 0 && need - maps <= this.sceneLimit ? { ok: false, code: "quota", message: SCENE_MAPS_FULL } : sceneFull();
+        // Over only by what players' copies may hold beyond the DM's, which the DM can make room for.
+        return maps > 0 && need - maps <= this.sceneLimit ? { ok: false, code: "quota", message: SCENE_MAPS_FULL } : sceneFull();
       }
       updates.push(() => floors.forEach((scene, i) => scenes.set(scene.id, { bytes: owns[i]!, growth: 0 })));
     }
@@ -499,7 +493,7 @@ export class SizeGuard {
       const need = SHELL_BYTES + room + sum(floors, (scene) => sceneOwnBytes(next, scene.id)) + reserved;
       const held = heldBytes(next, [main], true);
       const widthsBefore = before?.scenes[main] ? farWidths(before, new Set(floorsOf(before, main).map((scene) => scene.id))) : 0;
-      const grew = before === undefined || need > neededBefore(before, main, "dm") + widthsBefore;
+      const grew = before === undefined || need > neededBefore(before, main) + widthsBefore;
       if (!farBytesOver("scene", kind, line, need - held, held, grew)) continue;
       this.#refusedScene = main;
       return far === "widestDm" ? { ok: false, code: "quota", message: PER_PLAYER_FULL } : sceneFull();
@@ -606,8 +600,8 @@ function sceneReserves(state: RoomState, floors: readonly Scene[]): number {
  * comes within a step of its line. A player's far check reads its own
  * readings (farReadings) and never asks it.
  */
-function neededBefore(before: RoomState, sceneId: string, role: Viewer["role"]): number {
-  return before.scenes[sceneId] ? projectedSceneBytes(before, sceneId, role) : 0;
+function neededBefore(before: RoomState, sceneId: string): number {
+  return before.scenes[sceneId] ? projectedSceneBytes(before, sceneId) : 0;
 }
 
 /**
