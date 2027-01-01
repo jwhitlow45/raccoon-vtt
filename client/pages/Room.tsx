@@ -61,6 +61,7 @@ import { LastWords, UnsavedHost } from "../features/edits/Unsaved.tsx";
 import { EncounterHold } from "../features/encounters/kept.ts";
 import { NewDmLinkHold } from "../features/dm/newDmLink.ts";
 import { NewSceneHold } from "../features/scenes/newSceneDraft.ts";
+import { TypedSettingsHold } from "../features/settings/typedDraft.ts";
 import { EditorHost } from "../features/monsters/EditorHost.tsx";
 import { PcStatsHost } from "../features/pcstats/PcStatsEditor.tsx";
 import { SetupSheetsHost } from "../features/tokens/SetupSheetsHost.tsx";
@@ -397,6 +398,7 @@ export function Room() {
       <EncounterHold />
       <NewDmLinkHold />
       <NewSceneHold />
+      <TypedSettingsHold />
       <GridHold />
       <HandoutHold />
       <CharacterFormHold />

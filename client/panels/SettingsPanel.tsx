@@ -35,15 +35,16 @@ import {
   type MoveAnyMode,
   type SettingField,
 } from "../features/settings/form.ts";
+import { useTypedSetting } from "../features/settings/typedDraft.ts";
 import { roomSettingsFoldsSlot, useFolds } from "../lib/folds.ts";
-import { useUnsavedInput } from "../lib/sheetSwipe.ts";
 import { theme } from "../lib/theme.ts";
 import { useRoomActions, useRoomView } from "../state/view.ts";
 
 /**
  * Room settings (design section 6, RoomSettings), DM only. A switch or a
  * choice applies at once as one `room.update` op, so the room changes for
- * everyone the moment the DM taps. Typed values apply on Save.
+ * everyone the moment the DM taps. Typed values apply on Save, and are kept
+ * until then with the page closed (features/settings/typedDraft.ts).
  *
  * A label stands over each group, and each group is one list, a line per
  * setting. A choice between cards folds to its name and its value, as This
@@ -63,7 +64,7 @@ export default function SettingsPanel(_props: PanelProps) {
 
   const apply = (next: Partial<RoomSettings>) => {
     const op = settingsOp(settings, next);
-    if (op) actions.dispatch(op);
+    return op ? actions.dispatch(op) : null;
   };
 
   return (
@@ -94,7 +95,7 @@ export default function SettingsPanel(_props: PanelProps) {
   );
 }
 
-type ControlProps<F> = { field: F; settings: RoomSettings; onChange(next: Partial<RoomSettings>): void };
+type ControlProps<F> = { field: F; settings: RoomSettings; onChange(next: Partial<RoomSettings>): number | null };
 
 /** A setting whose value shows where it stands. */
 function SettingControl(props: ControlProps<Exclude<SettingField, FoldedSetting>>) {
@@ -243,40 +244,30 @@ function SavedSetting(props: {
 }
 
 /** Typed numbers apply on Save or Enter, not on every keystroke, so "15" never passes through "1". */
-function FeetPerCell(props: { label: string; search: string; help: string; value: number; onSave(value: number): void }) {
-  const [text, setText] = useState(String(props.value));
+function FeetPerCell(props: { label: string; search: string; help: string; value: number; onSave(value: number): number | null }) {
+  const field = useTypedSetting("feetPerCell", String(props.value));
   const [error, setError] = useState<string | null>(null);
-  const [synced, setSynced] = useState(props.value);
-  // Another DM device changed it: show the new value unless this one is mid-edit.
-  if (synced !== props.value) {
-    setSynced(props.value);
-    if (text === String(synced)) setText(String(props.value));
-  }
-  const dirty = text.trim() !== String(props.value);
-  // Typed values apply on Save, so a sheet's swipe springs back until then (docs/design/design-v1-sheet-swipe.md 4.5).
-  useUnsavedInput(dirty);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const parsed = parseFeetPerCell(text);
+    const parsed = parseFeetPerCell(field.text);
     if (!parsed.ok) return setError(parsed.error);
     setError(null);
-    setText(String(parsed.value));
-    props.onSave(parsed.value);
+    if (parsed.value === props.value || props.onSave(parsed.value) !== null) field.saved();
   };
   return (
     <SavedSetting
       name={props.label}
       help={props.help}
-      dirty={dirty}
+      dirty={field.dirty}
       error={error}
       onSubmit={submit}
       input={{
         search: props.search,
-        value: text,
+        value: field.text,
         inputMode: "numeric",
         pattern: "[0-9]*",
         onChange: (e) => {
-          setText(e.target.value);
+          field.type(e.target.value);
           setError(null);
         },
       }}
@@ -284,38 +275,30 @@ function FeetPerCell(props: { label: string; search: string; help: string; value
   );
 }
 
-function RoomName(props: { current: string; onSave(name: string): void }) {
-  const [text, setText] = useState(props.current);
+function RoomName(props: { current: string; onSave(name: string): number | null }) {
+  const field = useTypedSetting("name", props.current);
   const [error, setError] = useState<string | null>(null);
-  const [synced, setSynced] = useState(props.current);
-  if (synced !== props.current) {
-    setSynced(props.current);
-    if (text === synced) setText(props.current);
-  }
-  const dirty = text.trim() !== props.current;
-  useUnsavedInput(dirty);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const parsed = parseRoomName(text);
+    const parsed = parseRoomName(field.text);
     if (!parsed.ok) return setError(parsed.error);
     setError(null);
-    setText(parsed.value);
-    if (parsed.value !== props.current) props.onSave(parsed.value);
+    if (parsed.value === props.current || props.onSave(parsed.value) !== null) field.saved();
   };
   return (
     <SavedSetting
       name="Room name"
       help="Shown in the top bar for everyone in the room."
       wide
-      dirty={dirty}
+      dirty={field.dirty}
       error={error}
       onSubmit={submit}
       input={{
         search: "menu.room-settings.name",
-        value: text,
+        value: field.text,
         maxLength: 80,
         onChange: (e) => {
-          setText(e.target.value);
+          field.type(e.target.value);
           setError(null);
         },
       }}
