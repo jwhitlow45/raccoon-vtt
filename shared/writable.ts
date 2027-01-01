@@ -35,7 +35,9 @@ export function isWritable(value: unknown): boolean {
 /**
  * `make`'s answer for an object, worked out once and kept for the object's
  * life, except for one a transaction may still write into, which is read
- * as it is now. For answers that read nothing but the object.
+ * as it is now. For answers that read nothing but the object. A transaction
+ * marks its copies before their first read, so no answer kept earlier is
+ * left behind by a write.
  */
 export function keptPer<K extends object, V>(make: (of: K) => V): (of: K) => V {
   const kept = new WeakMap<K, { readonly value: V }>();
