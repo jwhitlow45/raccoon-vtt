@@ -35,7 +35,7 @@ export type GuidePart = {
 
 export type GuideSection = {
   id: string;
-  /** "2.5" for a part's fifth section, null for an opening one. */
+  /** "2.5" for a part's fifth section, "3" for a quick start's third step (`stepped`), null for the DM guide's opening ones. */
   number: string | null;
   title: Inline[];
   /** Everything under the heading up to the next section or part, its own `###` subsections included. */
@@ -79,6 +79,11 @@ export function guideOutline(blocks: readonly Block[]): GuideOutline {
   }
   for (const p of outline.parts) p.summary = firstSentence(p.intro);
   return outline;
+}
+
+/** Sections with their first `steps` numbered from 1. The number is the page's, never part of a heading or its id. */
+export function stepped(sections: readonly GuideSection[], steps: number): GuideSection[] {
+  return sections.map((section, i) => (i < steps ? { ...section, number: String(i + 1) } : section));
 }
 
 /** The first sentence of the first paragraph, as plain text. */

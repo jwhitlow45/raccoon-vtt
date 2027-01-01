@@ -25,7 +25,8 @@ const DisplayPages = retryableLazy(() => import("./features/display/DisplayPages
 const Admin = retryableLazy(() => import("./pages/Admin.tsx"));
 // The guide and its screenshots load only for a reader who opens it.
 const DmGuide = retryableLazy(() => import("./pages/DmGuide.tsx"));
-
+// Both short docs are one small page, which loads without the guide's text and its list of screenshots.
+const StartGuide = retryableLazy(() => import("./pages/StartGuide.tsx"));
 // The Docs page is a short list, but it sits beside the guide it links to.
 const Docs = retryableLazy(() => import("./pages/Docs.tsx"));
 
@@ -125,17 +126,26 @@ function Routes() {
           </Suspense>
         </LoadBoundary>
       );
+    // Each docs page has a boundary of its own by its key. In one they shared, the page before would stay, hidden, until the next one's code is here, and keep the focus from its heading (lib/navigation.ts).
     case "guide":
       return (
-        <LoadBoundary fallback={(f) => <LoadFailureNotice {...f} subject="The DM guide" verb="load" />}>
+        <LoadBoundary key="guide" fallback={(f) => <LoadFailureNotice {...f} subject="The DM guide" verb="load" />}>
           <Suspense fallback={<Loading text="Loading the DM guide…" />}>
             <DmGuide />
           </Suspense>
         </LoadBoundary>
       );
+    case "start":
+      return (
+        <LoadBoundary key={route.doc} fallback={(f) => <LoadFailureNotice {...f} subject="The guide" verb="load" />}>
+          <Suspense fallback={<Loading text="Loading the guide…" />}>
+            <StartGuide doc={route.doc} />
+          </Suspense>
+        </LoadBoundary>
+      );
     case "docs":
       return (
-        <LoadBoundary fallback={(f) => <LoadFailureNotice {...f} subject="The Docs page" verb="load" />}>
+        <LoadBoundary key="docs" fallback={(f) => <LoadFailureNotice {...f} subject="The Docs page" verb="load" />}>
           <Suspense fallback={<Loading text="Loading the docs…" />}>
             <Docs />
           </Suspense>

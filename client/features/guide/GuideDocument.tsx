@@ -29,9 +29,10 @@ export function GuideLead(props: { blocks: Block[]; image: ImageOf }) {
 const LEAD = theme.font.heading;
 
 /**
- * A section under its numbered heading, or an opening one, which has no
- * number. An opening section stands beside the parts rather than inside
- * one, so its heading is a level higher, with the same look.
+ * A section under its heading, with its number if it has one. An opening
+ * section stands beside the parts rather than inside one, as every section
+ * of the quick starts does, so its heading is a level higher, with the same
+ * look.
  */
 export function GuideSectionView(props: { section: GuideSection; image: ImageOf; opening?: boolean }) {
   const opening = props.opening === true;

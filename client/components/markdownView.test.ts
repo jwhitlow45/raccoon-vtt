@@ -71,6 +71,20 @@ describe("the Markdown renderer", () => {
     assert.match(markup, /<figure [^>]*><div style="position:relative;padding:8px;/);
   });
 
+  test("a picture of part of a phone's screen is drawn as wide as a phone, and loads with the page where the page asks", () => {
+    const part = { url: "/assets/part-1.webp", width: 780, height: 760 };
+    const draw = (image: typeof part & { phone?: boolean; eager?: boolean }) => html({ text: "![Part of a phone.](a.webp)", guide: true, image: () => image });
+    assert.match(draw({ ...part, phone: true, eager: true }), /width="780" height="760" loading="eager"[^>]*max-width:300px/);
+    assert.match(draw(part), /loading="lazy"[^>]*max-width:780px/);
+  });
+
+  test("a link to another doc opens in the same tab, and one out of the app in a new one", () => {
+    const docs = new Map([["dm-guide.md", "/docs/dm-guide"]]);
+    const draw = (text: string) => renderToStaticMarkup(createElement(MarkdownBlocks, { blocks: parseMarkdown(text, { guide: true, docs }), guide: true }));
+    assert.match(draw("[Fog](dm-guide.md#fog)"), /<a href="\/docs\/dm-guide#fog" style="[^"]*">Fog<\/a>/);
+    assert.match(draw("[the SRD](https://example.com/srd)"), /<a href="https:\/\/example.com\/srd" target="_blank" rel="noopener noreferrer"/);
+  });
+
   test("a guide's subsection takes the level the page asks for, inside a callout too", () => {
     const blocks = parseMarkdown("### Before the session\n\n> [!NOTE]\n> ### Inside\n> Text.", { guide: true });
     const tags = (markup: string) => [...markup.matchAll(/<(h\d) /g)].map((m) => m[1]);

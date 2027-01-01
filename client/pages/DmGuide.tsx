@@ -1,20 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import GUIDE from "../../docs/dm-guide.md?raw";
 import { Dialog } from "../components/Dialog.tsx";
-import { Go, Open } from "../components/kinds/index.ts";
+import { Open } from "../components/kinds/index.ts";
 import { type MarkdownImage } from "../components/Markdown.tsx";
-import { parseMarkdown } from "../components/markdown.ts";
 import { useLayoutSize } from "../features/device/layout.ts";
-import { DOCS, DOCS_PATH } from "../features/guide/docs.ts";
-import { DocsTopBar, DocTitle } from "../features/guide/DocsHeader.tsx";
+import { DM_GUIDE } from "../features/guide/docs.ts";
+import { DOCS_COLUMN, DocsFrame, useSectionInAddress } from "../features/guide/DocsFrame.tsx";
+import { DocTitle } from "../features/guide/DocsHeader.tsx";
 import { GuideContents, GuideOutlineNav } from "../features/guide/GuideContents.tsx";
 import { GuideLead, GuidePartView, GuideSectionView } from "../features/guide/GuideDocument.tsx";
-import { GUIDE_PATH, guideBody, guideImageName, guideImageSize } from "../features/guide/guide.ts";
+import { guideImageName, guideImageSize } from "../features/guide/guide.ts";
 import { CONTENTS_ID, guideOutline, outlineIds } from "../features/guide/outline.ts";
+import { parseDoc } from "../features/guide/parseDoc.ts";
 import { useCurrentSection } from "../features/guide/useCurrentSection.ts";
-import { navigate } from "../lib/navigation.ts";
 import { theme } from "../lib/theme.ts";
-import { APP_TITLE } from "../lib/title.ts";
 
 /*
  * Every screenshot becomes a file of the build with a hashed name, so the
@@ -29,16 +28,13 @@ function image(src: string): MarkdownImage | null {
   return name && url ? { url, ...guideImageSize(name) } : null;
 }
 
-const OUTLINE = guideOutline(parseMarkdown(guideBody(GUIDE), { guide: true }));
+const OUTLINE = guideOutline(parseDoc(GUIDE));
 const IDS = outlineIds(OUTLINE);
-const SUBTITLE = DOCS.find((d) => d.path === GUIDE_PATH)?.description ?? "";
 
-/** The text's column: body text keeps to its measure inside it, and figures take all of it (components/Markdown.tsx). */
-const COLUMN = 720;
 const OUTLINE_WIDTH = 240;
 const OUTLINE_GAP = theme.space(14);
 /** From this layout width the outline stands beside the text. Narrower, the Contents button opens it as a sheet. */
-const OUTLINE_MIN_WIDTH = COLUMN + OUTLINE_GAP + OUTLINE_WIDTH + theme.space(12);
+const OUTLINE_MIN_WIDTH = DOCS_COLUMN + OUTLINE_GAP + OUTLINE_WIDTH + theme.space(12);
 
 /**
  * The DM guide at /docs/dm-guide, for anyone, signed in or not. It is the
@@ -52,19 +48,7 @@ const OUTLINE_MIN_WIDTH = COLUMN + OUTLINE_GAP + OUTLINE_WIDTH + theme.space(12)
  * section being read. Narrower, a Contents button opens it as a sheet.
  */
 export default function DmGuide() {
-  useEffect(() => {
-    document.title = `${APP_TITLE} · DM guide`;
-    return () => {
-      document.title = APP_TITLE;
-    };
-  }, []);
-
-  // The browser looks for the section before this chunk has drawn the page, so a link or a reload with one finds nothing. The page goes there itself once drawn. Later jumps inside the page are the browser's own.
-  useLayoutEffect(() => {
-    const id = sectionOf(location.hash);
-    if (id) document.getElementById(id)?.scrollIntoView();
-  }, []);
-
+  useSectionInAddress();
   const wide = useLayoutSize().width >= OUTLINE_MIN_WIDTH;
   const current = useCurrentSection(IDS);
   const [sheet, setSheet] = useState(false);
@@ -74,7 +58,7 @@ export default function DmGuide() {
 
   const article = (
     <article style={{ minWidth: 0, fontSize: theme.font.input, lineHeight: 1.6, overflowWrap: "anywhere" }}>
-      <DocTitle label="RaccoonVTT documentation" title="DM guide" subtitle={SUBTITLE} />
+      <DocTitle label="RaccoonVTT documentation" title={DM_GUIDE.title} subtitle={DM_GUIDE.description} />
       <GuideLead blocks={OUTLINE.intro} image={image} />
       <GuideContents outline={OUTLINE} />
       {OUTLINE.opening.map((section) => (
@@ -87,58 +71,40 @@ export default function DmGuide() {
   );
 
   return (
-    <main
-      style={{
-        minHeight: "100dvh",
-        background: theme.color.bg,
-        color: theme.color.text,
-        fontFamily: theme.font.body,
-        padding: `calc(${theme.safe.top} + ${theme.space(4)}px) calc(${theme.safe.right} + ${theme.space(4)}px) calc(${theme.safe.bottom} + ${theme.space(24)}px) calc(${theme.safe.left} + ${theme.space(4)}px)`,
-      }}
-    >
-      <div style={{ maxWidth: wide ? OUTLINE_WIDTH + OUTLINE_GAP + COLUMN : COLUMN, margin: "0 auto" }}>
-        <DocsTopBar
-          actions={
-            <>
-              <Go onClick={() => navigate(DOCS_PATH)}>All docs</Go>
-              <Go onClick={() => navigate("/")}>Home</Go>
-            </>
-          }
-        />
-        {wide ? (
-          <div style={{ display: "grid", gridTemplateColumns: `${OUTLINE_WIDTH}px minmax(0, ${COLUMN}px)`, columnGap: OUTLINE_GAP, alignItems: "start" }}>
-            {/* It scrolls on its own when a part's sections run past the window, and keeps the place being read in view. */}
-            <aside style={{ position: "sticky", top: 0, maxHeight: "100dvh", overflowY: "auto", padding: `${theme.space(10)}px ${theme.space(1)}px ${theme.space(6)}px` }}>
-              <GuideOutlineNav
-                outline={OUTLINE}
-                current={current}
-                all={false}
-                header={
-                  <a
-                    href={`#${CONTENTS_ID}`}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      minHeight: theme.space(8),
-                      fontSize: theme.font.small,
-                      fontWeight: theme.weight.bold,
-                      letterSpacing: "0.1em",
-                      textTransform: "uppercase",
-                      color: theme.color.textMuted,
-                      textDecoration: "none",
-                    }}
-                  >
-                    Contents
-                  </a>
-                }
-              />
-            </aside>
-            {article}
-          </div>
-        ) : (
-          article
-        )}
-      </div>
+    <DocsFrame title={DM_GUIDE.title} width={wide ? OUTLINE_WIDTH + OUTLINE_GAP + DOCS_COLUMN : undefined}>
+      {wide ? (
+        <div style={{ display: "grid", gridTemplateColumns: `${OUTLINE_WIDTH}px minmax(0, ${DOCS_COLUMN}px)`, columnGap: OUTLINE_GAP, alignItems: "start" }}>
+          {/* It scrolls on its own when a part's sections run past the window, and keeps the place being read in view. */}
+          <aside style={{ position: "sticky", top: 0, maxHeight: "100dvh", overflowY: "auto", padding: `${theme.space(10)}px ${theme.space(1)}px ${theme.space(6)}px` }}>
+            <GuideOutlineNav
+              outline={OUTLINE}
+              current={current}
+              all={false}
+              header={
+                <a
+                  href={`#${CONTENTS_ID}`}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    minHeight: theme.space(8),
+                    fontSize: theme.font.small,
+                    fontWeight: theme.weight.bold,
+                    letterSpacing: "0.1em",
+                    textTransform: "uppercase",
+                    color: theme.color.textMuted,
+                    textDecoration: "none",
+                  }}
+                >
+                  Contents
+                </a>
+              }
+            />
+          </aside>
+          {article}
+        </div>
+      ) : (
+        article
+      )}
       {wide ? null : (
         // The way around a long page stays one tap away from anywhere in it.
         <div
@@ -183,16 +149,6 @@ export default function DmGuide() {
           />
         </Dialog>
       ) : null}
-    </main>
+    </DocsFrame>
   );
-}
-
-/** The heading id a hash names, or null for none or one that cannot be read. */
-function sectionOf(hash: string): string | null {
-  if (hash.length < 2) return null;
-  try {
-    return decodeURIComponent(hash.slice(1));
-  } catch {
-    return null;
-  }
 }

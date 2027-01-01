@@ -3,8 +3,14 @@ import { theme } from "../lib/theme.ts";
 import { Loading } from "./Loading.tsx";
 import { keyChord, parseMarkdown, type Block, type GuideAlert, type Inline } from "./markdown.ts";
 
-/** A bundled image for a guide's relative path, with its size, so the page keeps its layout while images load. */
-export type MarkdownImage = { url: string; width: number; height: number };
+/**
+ * A bundled image for a guide's relative path, with its size, so the page
+ * keeps its layout while images load. `phone` is a picture of a phone's
+ * screen, drawn about as wide as one. Left out, a picture taller than wide
+ * counts as one. `eager` loads it with the page, for a page of a few small
+ * pictures, instead of as the reader nears it.
+ */
+export type MarkdownImage = { url: string; width: number; height: number; phone?: boolean; eager?: boolean };
 
 /**
  * SRD rules text and stat blocks (shared/srd), rendered from the parsed
@@ -21,7 +27,8 @@ export type MarkdownImage = { url: string; width: number; height: number };
  * as keycaps, screenshots framed as figures with their captions, alerts as
  * callouts, and a paragraph of bold alone as a label. `image` maps an
  * image's relative path to a file the build bundled, and an image it does
- * not know is left out. A link to a heading stays on the page.
+ * not know is left out. A link to a heading stays on the page, and one to
+ * another doc opens that doc in the same tab.
  */
 export function Markdown(props: { text: string; style?: CSSProperties; journal?: boolean; guide?: boolean; image?(src: string): MarkdownImage | null; texts?: MarkdownTexts }) {
   const journal = props.journal === true;
@@ -134,7 +141,7 @@ function Picture(props: { image: MarkdownImage; alt: string; frame: CSSPropertie
         alt={props.alt}
         width={props.image.width}
         height={props.image.height}
-        loading="lazy"
+        loading={props.image.eager ? "eager" : "lazy"}
         decoding="async"
         onLoad={() => setState("ready")}
         onError={() => setState("failed")}
@@ -337,7 +344,7 @@ function guideBlock(props: { block: Block; image(src: string): MarkdownImage | n
     case "image": {
       const found = props.image(block.src);
       if (!found) return null;
-      const portrait = found.height > found.width;
+      const portrait = found.phone ?? found.height > found.width;
       return (
         <figure style={{ margin: boxed ? 0 : `${theme.space(6)}px 0 ${theme.space(7)}px` }}>
           <Picture
@@ -478,10 +485,13 @@ function SubItems(props: { items: Inline[][] | undefined }) {
   );
 }
 
-/** A key as the keyboard shows it, for the guide's keys in code (markdown.ts keyChord). */
+/**
+ * A key as the keyboard shows it, for the guide's keys in code
+ * (markdown.ts keyChord). It is plain inline, since a line may break on
+ * either side of an inline block, which left "(" at a line's end and its
+ * key on the next.
+ */
 const KEYCAP: CSSProperties = {
-  display: "inline-block",
-  minWidth: "1.75em",
   padding: "0 0.4em",
   fontFamily: theme.font.body,
   fontSize: "0.82em",
@@ -537,8 +547,8 @@ export function Inlines(props: { content: Inline[] }): ReactNode {
         </code>
       );
     }
-    if (node.kind === "link" && node.href.startsWith("#")) {
-      // A heading on this page: the browser scrolls to it and the address keeps the section, so Back returns.
+    if (node.kind === "link" && /^[#/]/.test(node.href)) {
+      // A heading on this page, or another doc's page (markdown.ts lets no other path through): the browser goes there and the address keeps it, so Back returns.
       return (
         <a key={i} href={node.href} style={{ color: theme.color.accent, textDecoration: "underline" }}>
           <Inlines content={node.children} />

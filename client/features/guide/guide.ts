@@ -36,7 +36,16 @@ export function guideImageName(src: string): string | null {
   return m ? m[1]! : null;
 }
 
-/** The guide without its own `# DM guide` title, which the page shows as its heading. */
-export function guideBody(text: string): string {
-  return text.replace(/^# DM guide\r?\n/, "");
+/**
+ * The DM quick start's and the player guide's pictures, in
+ * docs/quick-start/: a part of a phone's screen, 390 by 380 at twice the
+ * pixels. Wider than they are high, they would fill the column without the
+ * page's word that they are a phone's.
+ */
+export const START_IMAGE_SIZE = { width: 780, height: 760 };
+
+/** The file name a quick start's image line names, as guideImageName reads the DM guide's. */
+export function startImageName(src: string): string | null {
+  const m = /^quick-start\/([A-Za-z0-9_-]+\.webp)$/.exec(src);
+  return m ? m[1]! : null;
 }

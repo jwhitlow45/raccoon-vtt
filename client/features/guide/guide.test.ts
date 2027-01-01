@@ -4,10 +4,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import { member, room } from "#shared/testutil.ts";
-import { parseMarkdown, type Block, type Inline } from "../../components/markdown.ts";
+import type { Block, Inline } from "../../components/markdown.ts";
 import { parseRoute } from "../../lib/router.ts";
 import { PANELS } from "../panels.ts";
-import { GUIDE_PATH, guideBody, guideHref, guideImageName, guideImageSize } from "./guide.ts";
+import { GUIDE_PATH, guideHref, guideImageName, guideImageSize, startImageName } from "./guide.ts";
+import { parseDoc } from "./parseDoc.ts";
+import { webpSize } from "./webpSize.testutil.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
@@ -15,7 +17,7 @@ const { PanelGuideLink, QuickStartLink } = await import("./GuideLink.tsx");
 
 const DOCS = new URL("../../../docs/", import.meta.url);
 const SOURCE = readFileSync(new URL("dm-guide.md", DOCS), "utf8");
-const BLOCKS = parseMarkdown(guideBody(SOURCE), { guide: true });
+const BLOCKS = parseDoc(SOURCE);
 
 function inlinesOf(blocks: Block[]): Inline[][] {
   return blocks.flatMap((b): Inline[][] => {
@@ -42,20 +44,6 @@ function linksIn(content: Inline[]): string[] {
 const IDS = new Set(BLOCKS.flatMap((b) => (b.kind === "heading" && b.id ? [b.id] : [])));
 const IMAGES = BLOCKS.flatMap((b) => (b.kind === "image" ? [b.src] : []));
 
-/** A WebP file's width and height from its header, for each of the three kinds of first chunk. */
-function webpSize(buf: Buffer): { width: number; height: number } {
-  assert.equal(buf.toString("ascii", 0, 4), "RIFF");
-  assert.equal(buf.toString("ascii", 8, 12), "WEBP");
-  const chunk = buf.toString("ascii", 12, 16);
-  if (chunk === "VP8 ") return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
-  if (chunk === "VP8L") {
-    const bits = buf.readUInt32LE(21);
-    return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
-  }
-  assert.equal(chunk, "VP8X");
-  return { width: buf.readUIntLE(24, 3) + 1, height: buf.readUIntLE(27, 3) + 1 };
-}
-
 describe("the DM guide's page", () => {
   test("/docs/dm-guide is the guide, in production builds too", () => {
     assert.equal(GUIDE_PATH, "/docs/dm-guide");
@@ -68,7 +56,6 @@ describe("the DM guide's page", () => {
 
   test("the page drops the guide's own title, which it shows as its heading", () => {
     assert.ok(SOURCE.startsWith("# DM guide\n"));
-    assert.ok(!guideBody(SOURCE).startsWith("# DM guide"));
     assert.ok(!BLOCKS.some((b) => b.kind === "heading" && b.id === "dm-guide"));
   });
 
@@ -137,6 +124,8 @@ describe("the DM guide's page", () => {
     assert.equal(guideImageName("dm-guide/../secret.webp"), null);
     assert.equal(guideImageName("other/fog.webp"), null);
     assert.equal(guideImageName("dm-guide/fog.png"), null);
+    assert.equal(startImageName("quick-start/player-turn.webp"), "player-turn.webp");
+    for (const src of ["quick-start/../player-turn.webp", "dm-guide/fog.webp", "quick-start/player-turn.png"]) assert.equal(startImageName(src), null, src);
   });
 });
 

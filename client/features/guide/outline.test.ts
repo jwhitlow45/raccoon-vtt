@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { inlineText, parseMarkdown, type Block } from "../../components/markdown.ts";
 import { PANELS } from "../panels.ts";
-import { guideBody } from "./guide.ts";
-import { CONTENTS_ID, EXAMPLES_ID, firstSentence, guideOutline, outlineIds, partOf, type GuideOutline } from "./outline.ts";
+import { CONTENTS_ID, EXAMPLES_ID, firstSentence, guideOutline, outlineIds, partOf, stepped, type GuideOutline } from "./outline.ts";
+import { parseDoc } from "./parseDoc.ts";
 import { currentOf } from "./useCurrentSection.ts";
 
 const SOURCE = readFileSync(new URL("../../../docs/dm-guide.md", import.meta.url), "utf8");
-const BLOCKS = parseMarkdown(guideBody(SOURCE), { guide: true });
+const BLOCKS = parseDoc(SOURCE);
 const OUTLINE = guideOutline(BLOCKS);
 
 const guide = { guide: true };
@@ -77,7 +77,7 @@ describe("the guide's outline (outline.ts)", () => {
     assert.deepEqual(kept, expected);
   });
 
-  test("every Guide link from a panel, and the quick start's, still finds a heading the page draws", () => {
+  test("every Guide link from a panel, and a link to the quick start, finds a heading the page draws", () => {
     const ids = pageIds(OUTLINE);
     for (const p of PANELS.filter((p) => p.guide !== undefined)) assert.ok(ids.has(p.guide!), `${p.id}: #${p.guide}`);
     assert.ok(ids.has("quick-start"));
@@ -109,6 +109,12 @@ describe("the guide's outline (outline.ts)", () => {
     assert.deepEqual(o.parts[0]!.intro.map((b) => b.kind), ["paragraph", "heading", "paragraph"]);
     assert.equal(o.parts[0]!.summary, "First.");
     assert.deepEqual(o.parts[0]!.sections.map((s) => [s.id, s.number, s.body.map((b) => b.kind)]), [["one", "1.1", ["heading", "paragraph"]]]);
+  });
+
+  test("a quick start's steps are numbered from 1, and the sections after them keep none", () => {
+    const { opening } = guideOutline(parseMarkdown("Lead.\n\n## The room\n\nA.\n\n## The map\n\nB.\n\n## Afterwards\n\nC.", guide));
+    assert.deepEqual(stepped(opening, 2).map((s) => [s.id, s.number]), [["the-room", "1"], ["the-map", "2"], ["afterwards", null]]);
+    assert.deepEqual(stepped(opening, 0), opening);
   });
 
   test("a heading named Contents inside a part is an ordinary section", () => {

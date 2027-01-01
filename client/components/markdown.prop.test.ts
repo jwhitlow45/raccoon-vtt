@@ -15,7 +15,9 @@ import { MAX_EMPHASIS_DEPTH, inlineText, parseInline, parseMarkdown, safeLinkHre
 
 const STAT_BLOCK: MarkdownOptions = {};
 const JOURNAL: MarkdownOptions = { journal: true };
-const GUIDE: MarkdownOptions = { guide: true };
+/** With one doc the app serves and one file it does not, among the links below. */
+const DOC_PAGES = new Map([["dm-guide.md", "/docs/dm-guide"]]);
+const GUIDE: MarkdownOptions = { guide: true, docs: DOC_PAGES };
 const options = fc.constantFrom(STAT_BLOCK, JOURNAL, GUIDE);
 
 /** The anchor a guide link may name, as markdown.ts's ANCHOR spells it. */
@@ -35,6 +37,9 @@ const links = fc.constantFrom(
   "[x](#areas)",
   "[x](#)",
   "[x](dm-guide.md)",
+  "[x](dm-guide.md#areas)",
+  "[x](self-hosting.md)",
+  "[x](/docs/dm-guide)",
   "[x](https:example.com)",
   "[x](https://)",
   "[x](https://a.example/\"onclick)",
@@ -86,6 +91,11 @@ function checkInline(nodes: Inline[], opts: MarkdownOptions, inLink: boolean): v
         assert.ok(journal, "links are the journal's");
         assert.ok(!inLink, "a link's text never holds another link");
         if (guide && ANCHOR.test(node.href)) assert.ok(node.href.startsWith("#"));
+        else if (guide && !node.href.startsWith("https:")) {
+          const [path = "", heading] = node.href.split("#");
+          assert.ok([...DOC_PAGES.values()].includes(path), `${node.href} is a page of the app`);
+          assert.ok(heading === undefined || ANCHOR.test(`#${heading}`), node.href);
+        }
         else assertHttps(node.href);
         checkInline(node.children, opts, true);
         break;
