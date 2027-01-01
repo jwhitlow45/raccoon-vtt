@@ -1,17 +1,15 @@
-import { Suspense, useEffect } from "react";
+import { useEffect } from "react";
 import { useStore } from "zustand";
 import type { BuildChunk, Scene } from "#shared/model.ts";
-import { LoadBoundary } from "../../components/LoadBoundary.tsx";
 import type { Insets, Size } from "../../lib/camera.ts";
 import { useChromeCamera, type ChromeCamera } from "../../state/liveCamera.ts";
 import { retryableLazy } from "../../lib/retryableLazy.ts";
 import { useAlertsLane } from "../../pages/fold.ts";
-import { RoomLoadNotice } from "../../panels/Panels.tsx";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { panePlacement } from "../builder/labelEdit.ts";
 import { PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
-import { PaneFailedFrame, PaneLoadingFrame } from "../builder/PaneFrames.tsx";
+import { MapPaneHost } from "../builder/MapPaneHost.tsx";
 import { trapScreenBox } from "./paneBox.ts";
 import { trapSlot } from "./store.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
@@ -37,7 +35,6 @@ export function TrapPaneHost(props: { scene: Scene; tool: string; chrome: Chrome
   const trap = useRoomView((s) => (paneId ? s.view?.traps[paneId] : undefined));
   const chunks = useRoomView((s) => s.view?.buildChunks ?? NO_CHUNKS);
   const open = paneId !== null && trap !== undefined && trap.sceneId === props.scene.id && props.tool === "trap";
-  // The frames shown while the pane loads or failed to stand where the pane will, beside the fight's alerts.
   const lane = useAlertsLane(props.viewport);
   useEffect(() => {
     if (paneId !== null && !open) store.setState({ paneId: null, picking: null });
@@ -46,19 +43,10 @@ export function TrapPaneHost(props: { scene: Scene; tool: string; chrome: Chrome
   const at = useChromeCamera(props.chrome, open);
   if (!open || !trap || !at) return null;
   const close = () => store.setState({ paneId: null });
-  // While the pane's code downloads, and if it fails to, the shared notices take the box the pane will appear in.
   const place = panePlacement({ viewport: props.viewport, insets: props.insets, box: trapScreenBox(sceneGrid(props.scene), trap, chunks, at.camera), height: PANE_HEIGHT_UNMEASURED, lane });
   return (
-    <LoadBoundary
-      fallback={(f) => (
-        <PaneFailedFrame place={place} close={close}>
-          <RoomLoadNotice {...f} subject="The trap editor" verb="load" compact reopen={{ tool: props.tool }} />
-        </PaneFailedFrame>
-      )}
-    >
-      <Suspense fallback={<PaneLoadingFrame text="Loading the trap editor…" place={place} close={close} />}>
-        <TrapPane trap={trap} hidden={picking} camera={at.camera} viewport={props.viewport} insets={props.insets} onClose={close} />
-      </Suspense>
-    </LoadBoundary>
+    <MapPaneHost what="trap editor" place={place} tool={props.tool} close={close}>
+      <TrapPane trap={trap} hidden={picking} camera={at.camera} viewport={props.viewport} insets={props.insets} onClose={close} />
+    </MapPaneHost>
   );
 }

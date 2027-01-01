@@ -1,17 +1,15 @@
-import { Suspense, useEffect } from "react";
+import { useEffect } from "react";
 import { useStore } from "zustand";
 import type { Scene } from "#shared/model.ts";
-import { LoadBoundary } from "../../components/LoadBoundary.tsx";
 import type { Insets, Size } from "../../lib/camera.ts";
 import { useChromeCamera, type ChromeCamera } from "../../state/liveCamera.ts";
 import { retryableLazy } from "../../lib/retryableLazy.ts";
 import { useAlertsLane } from "../../pages/fold.ts";
-import { RoomLoadNotice } from "../../panels/Panels.tsx";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { panePlacement } from "../builder/labelEdit.ts";
 import { PANE_HEIGHT_UNMEASURED } from "../builder/labelPaneFrame.ts";
-import { PaneFailedFrame, PaneLoadingFrame } from "../builder/PaneFrames.tsx";
+import { MapPaneHost } from "../builder/MapPaneHost.tsx";
 import { pinScreenBox, type PinView } from "./rules.ts";
 import { pinSlot } from "./store.ts";
 
@@ -39,19 +37,10 @@ export function PinPaneHost(props: { scene: Scene; tool: string; chrome: ChromeC
   const at = useChromeCamera(props.chrome, open);
   if (!open || !pin || !at) return null;
   const close = () => store.setState({ paneId: null });
-  // While the pane's code downloads, and if it fails to, the shared notices take the box the pane will appear in, beside the fight's alerts as the pane will stand.
   const place = panePlacement({ viewport: props.viewport, insets: props.insets, box: pinScreenBox(pin, at.camera, props.shown), height: PANE_HEIGHT_UNMEASURED, lane });
   return (
-    <LoadBoundary
-      fallback={(f) => (
-        <PaneFailedFrame place={place} close={close}>
-          <RoomLoadNotice {...f} subject="The pin editor" verb="load" compact reopen={{ tool: props.tool }} />
-        </PaneFailedFrame>
-      )}
-    >
-      <Suspense fallback={<PaneLoadingFrame text="Loading the pin editor…" place={place} close={close} />}>
-        <PinPane pin={pin} camera={at.camera} viewport={props.viewport} insets={props.insets} {...(props.shown ? { shown: props.shown } : {})} onClose={close} />
-      </Suspense>
-    </LoadBoundary>
+    <MapPaneHost what="pin editor" place={place} tool={props.tool} close={close}>
+      <PinPane pin={pin} camera={at.camera} viewport={props.viewport} insets={props.insets} {...(props.shown ? { shown: props.shown } : {})} onClose={close} />
+    </MapPaneHost>
   );
 }

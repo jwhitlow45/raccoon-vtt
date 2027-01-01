@@ -1,11 +1,9 @@
-import { Suspense, useEffect } from "react";
+import { useEffect } from "react";
 import { useStore } from "zustand";
 import type { Scene } from "#shared/model.ts";
-import { LoadBoundary } from "../../components/LoadBoundary.tsx";
 import type { Insets, Size } from "../../lib/camera.ts";
 import { retryableLazy } from "../../lib/retryableLazy.ts";
 import { useAlertsLane } from "../../pages/fold.ts";
-import { RoomLoadNotice } from "../../panels/Panels.tsx";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { useChromeCamera, type ChromeCamera } from "../../state/liveCamera.ts";
@@ -14,7 +12,7 @@ import { labelScreenBox, PANE_HEIGHT_UNMEASURED } from "./labelPaneFrame.ts";
 import { labelLook } from "./labelTap.ts";
 import { LinkPaneHost } from "./LinkPaneHost.tsx";
 import { WingPaneHost } from "./WingPaneHost.tsx";
-import { PaneFailedFrame, PaneLoadingFrame } from "./PaneFrames.tsx";
+import { MapPaneHost } from "./MapPaneHost.tsx";
 import { builderSlot, labelPaneSlot } from "./store.ts";
 
 const LabelPane = retryableLazy(() => import("./LabelPane.tsx"), { roles: ["dm"] });
@@ -53,20 +51,11 @@ function LabelPaneOnly(props: { scene: Scene; tool: string; chrome: ChromeCamera
   const at = useChromeCamera(props.chrome, open);
   if (!open || !label || !at) return null;
   const close = () => pane.setState({ labelId: null });
-  // While the pane's code downloads, and if it fails to, the shared notices take the box the pane will appear in, beside the fight's alerts as the pane will stand.
   const look = labelLook(at.pick, props.scene.id, label);
   const place = panePlacement({ viewport: props.viewport, insets: props.insets, box: labelScreenBox(label, at.camera, look), height: PANE_HEIGHT_UNMEASURED, lane });
   return (
-    <LoadBoundary
-      fallback={(f) => (
-        <PaneFailedFrame place={place} close={close}>
-          <RoomLoadNotice {...f} subject="The label editor" verb="load" compact reopen={{ tool: props.tool }} />
-        </PaneFailedFrame>
-      )}
-    >
-      <Suspense fallback={<PaneLoadingFrame text="Loading the label editor…" place={place} close={close} />}>
-        <LabelPane label={label} camera={at.camera} look={look} viewport={props.viewport} insets={props.insets} onClose={close} />
-      </Suspense>
-    </LoadBoundary>
+    <MapPaneHost what="label editor" place={place} tool={props.tool} close={close}>
+      <LabelPane label={label} camera={at.camera} look={look} viewport={props.viewport} insets={props.insets} onClose={close} />
+    </MapPaneHost>
   );
 }

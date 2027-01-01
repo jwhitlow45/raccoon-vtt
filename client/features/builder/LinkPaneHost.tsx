@@ -1,12 +1,10 @@
-import { Suspense, useEffect } from "react";
+import { useEffect } from "react";
 import { useStore } from "zustand";
 import type { Scene } from "#shared/model.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
-import { LoadBoundary } from "../../components/LoadBoundary.tsx";
 import type { Insets, Size } from "../../lib/camera.ts";
 import { retryableLazy } from "../../lib/retryableLazy.ts";
 import { useAlertsLane } from "../../pages/fold.ts";
-import { RoomLoadNotice } from "../../panels/Panels.tsx";
 import { useChromeCamera, type ChromeCamera } from "../../state/liveCamera.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
@@ -14,7 +12,7 @@ import { trapScreenBox } from "../traps/paneBox.ts";
 import { panePlacement } from "./labelEdit.ts";
 import { PANE_HEIGHT_UNMEASURED } from "./labelPaneFrame.ts";
 import { paneEnd } from "./linkTap.ts";
-import { PaneFailedFrame, PaneLoadingFrame } from "./PaneFrames.tsx";
+import { MapPaneHost } from "./MapPaneHost.tsx";
 import { builderSlot, linkPaneSlot } from "./store.ts";
 
 const LinkPane = retryableLazy(() => import("./LinkPane.tsx"), { roles: ["dm"] });
@@ -41,16 +39,8 @@ export function LinkPaneHost(props: { scene: Scene; tool: string; chrome: Chrome
   const close = () => pane.setState({ linkId: null });
   const place = panePlacement({ viewport: props.viewport, insets: props.insets, box: trapScreenBox(sceneGrid(props.scene), { zone: { cells: [link.rect] }, sceneId: link.sceneId }, {}, at.camera), height: PANE_HEIGHT_UNMEASURED, lane });
   return (
-    <LoadBoundary
-      fallback={(f) => (
-        <PaneFailedFrame place={place} close={close}>
-          <RoomLoadNotice {...f} subject="The stairs editor" verb="load" compact reopen={{ tool: props.tool }} />
-        </PaneFailedFrame>
-      )}
-    >
-      <Suspense fallback={<PaneLoadingFrame text="Loading the stairs editor…" place={place} close={close} />}>
-        <LinkPane link={link} camera={at.camera} viewport={props.viewport} insets={props.insets} onClose={close} />
-      </Suspense>
-    </LoadBoundary>
+    <MapPaneHost what="stairs editor" place={place} tool={props.tool} close={close}>
+      <LinkPane link={link} camera={at.camera} viewport={props.viewport} insets={props.insets} onClose={close} />
+    </MapPaneHost>
   );
 }
