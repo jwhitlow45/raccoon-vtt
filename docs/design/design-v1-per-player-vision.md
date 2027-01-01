@@ -101,6 +101,7 @@ One `PartySight` per scene (`shared/rules/vision.ts`, through `shared/ruleHooks.
 | A DM | the union | the DM's layer | `explored`, `exploredAny`, `sightAll`, `holders` |
 
 - **The three branches.** With vision on, creatures follow sight. With vision off and fog on, they follow the viewer's own fog, and nothing explores. With both off, nothing is withheld for sight or fog, as today with fog off. Party members and exempt tokens are always shown. Vision off keeps the list and the layers as stored.
+- The DM's `holders` names, as `black`, the holders whose own map of the scene shows no spot: no shared fog revealed, nothing of their own layer and no sight. The union cannot say so, and the DM's notice of a black map goes by the connected players (D-270101-010). Never stored, and no player's or display's projection holds the list. The size guard counts it at its widest, every holder who is on.
 - `sightAll` (with vision on) and `fogAll` (with fog on) are the shared sight and fog, the same objects for every viewer. Players receive `vision.perPlayer` with the scene.
 - **Doors** reach every viewer live, as today. Each player's device draws them only on ground out of that player's fog.
 
