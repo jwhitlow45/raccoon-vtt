@@ -126,6 +126,23 @@ export function attributesConflict(conflict: HistoryConflict, values: DmHistoryV
   return guardHash(conflict.key, conflict.current) === guardHash(conflict.key, after);
 }
 
+/**
+ * How another state of a token reads beside one that an undo or a redo put
+ * back as `now` and not as it stood, `was`: hidden (undo.ts placedBack) or
+ * with its HP in words (dmPoseRestore), where that state's HP setting was
+ * the one it stood with. Null where the token came back as it stood.
+ */
+export function asPutBack(was: Token, now: Token): ((token: Token) => Token) | null {
+  const hides = was.visibility !== now.visibility;
+  const words = was.hpVisibility !== now.hpVisibility;
+  if (!hides && !words) return null;
+  return (token) => ({
+    ...token,
+    ...(hides ? { visibility: now.visibility } : {}),
+    ...(words && token.hpVisibility === was.hpVisibility ? { hpVisibility: now.hpVisibility } : {}),
+  });
+}
+
 /** Who owns which character once the restore is made. */
 function charactersAfter(state: RoomState, entries: readonly RestoreEntry[]): Pick<RoomState, "members" | "characters"> {
   const characters = { ...state.characters };

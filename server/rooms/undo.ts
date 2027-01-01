@@ -1,4 +1,4 @@
-import { keys, parseKey, readEntity } from "#shared/keys.ts";
+import { keys, parseKey, readEntity, type EntityKey } from "#shared/keys.ts";
 import type { Character, Fall, FallRecord, RoomState, Token } from "#shared/model.ts";
 import { partysCharacter, playedCharacter } from "#shared/players.ts";
 import { MAX_KEPT_ROUTES, MAX_RESTORE_ENTRIES, onPlayerUndoStack, type Op, type OpOf, type RefusalCode, type RestoreEntry } from "#shared/protocol.ts";
@@ -18,7 +18,7 @@ import { addTally, describeTally, type Tally } from "./undoLabels.ts";
 import { randomUUID } from "node:crypto";
 import { MAX_NAMED_OPS, type HistoryBlocker, type HistoryDirection, type HistoryMessage, type HistoryScope, type ScopeHistory } from "#shared/undoContract.ts";
 import { undoScope } from "#shared/undoScope.ts";
-import { areasAcross, attributesConflict, historyConflicts, mergeDmHistory, type DmHistoryValues } from "./undoDm.ts";
+import { areasAcross, asPutBack, attributesConflict, historyConflicts, mergeDmHistory, type DmHistoryValues } from "./undoDm.ts";
 import type { SaveOutcomeIdentity } from "#shared/saveOutcomeContract.ts";
 import { cutText } from "#shared/storable.ts";
 
@@ -363,8 +363,14 @@ export class UndoStacks {
    * still the one its op made. It carries no group, so nothing sent later
    * merges into a step that was undone and redone. A fall's records come
    * in `history.falls`, as fallsRestored made them for the opposite stack.
+   * `walked` is the step as it was undone or redone.
    */
-  pushRestored(memberId: string, from: "undo" | "redo", inverse: RestoreEntry[], label: string, poses?: Record<string, Pose>, origin?: Origin, teleport = false, walked?: Pick<UndoEntry, "routes" | "routed" | "rides" | "gesture" | "saveOutcome" | "climb" | "ops">, history: RecordHistory = {}): void {
+  pushRestored(memberId: string, from: "undo" | "redo", inverse: RestoreEntry[], label: string, poses?: Record<string, Pose>, origin?: Origin, teleport = false, walked?: Pick<UndoEntry, "routes" | "routed" | "rides" | "gesture" | "saveOutcome" | "climb" | "ops"> & Partial<Pick<UndoEntry, "entries">>, history: RecordHistory = {}): void {
+    for (const { key, value } of inverse) {
+      const was = value === null && parseKey(key)?.kind === "token" ? walked?.entries?.find((entry) => entry.key === key)?.value : null;
+      const now = history.values?.after[key];
+      if (was && now) this.#meetPutBack(key, was as Token, now as Token);
+    }
     const saveOutcome = walked?.saveOutcome ?? history.saveOutcome;
     label = cutText(label, 200);
     const member = this.#member(memberId);
@@ -396,6 +402,38 @@ export class UndoStacks {
     this.#identify(recorded);
     target.push(recorded);
     if (target.length > UNDO_DEPTH) target.splice(0, target.length - UNDO_DEPTH);
+  }
+
+  /**
+   * The steps from before a token was deleted meet it as it came back, `now`,
+   * where that is not as it stood, `was` (undoDm.ts asPutBack). Each expects
+   * what the step after it held, so without this the next Undo would call the
+   * token changed by somebody, and its way out, to redo the deletion, would
+   * lead back here. They go on from the token as it is: one that came back
+   * hidden stays hidden through them. Every DM's steps are read, for any of
+   * them may have made one.
+   */
+  #meetPutBack(key: EntityKey, was: Token, now: Token): void {
+    const like = asPutBack(was, now);
+    if (!like) return;
+    // The guard of each state the older steps left, with the guard of the same state beside the token as it came back.
+    const left = new Map([[guardHash(key, was), guardHash(key, now)]]);
+    const steps = new Set([...this.#members.values()].flatMap((member) => [member.play, member.setup].flatMap((stacks) => [...stacks.undo, ...stacks.redo])));
+    for (let more = true; more; ) {
+      more = false;
+      for (const step of steps) {
+        const entry = step.entries.find((e) => e.key === key && e.expectHash !== undefined && left.has(e.expectHash));
+        if (!entry) continue;
+        const token = entry.value as Token | null;
+        const back = token && like(token);
+        step.entries = step.entries.map((e) => (e === entry ? { ...e, value: back, expectHash: left.get(e.expectHash!)! } : e));
+        const after = step.values?.after[key];
+        if (after) step.values = { ...step.values!, after: { ...step.values!.after, [key]: like(after as Token) } };
+        if (token && !left.has(guardHash(key, token))) left.set(guardHash(key, token), guardHash(key, back));
+        steps.delete(step);
+        more = true;
+      }
+    }
   }
 
   depth(memberId: string, scope: HistoryScope = "play"): { undo: number; redo: number } {
