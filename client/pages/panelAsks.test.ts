@@ -3,7 +3,7 @@ import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
-import { actor, character, customMonster, entry, P1, room, scene, token } from "#shared/testutil.ts";
+import { actor, character, customMonster, entry, P1, rng, room, scene, token } from "#shared/testutil.ts";
 import type { SearchRoute } from "../features/search/entry.ts";
 import { panelsPage } from "./panelAsksTestutil.ts";
 
@@ -695,4 +695,192 @@ describe("whoever takes a page away asks all its forms, one after the other, in 
     await r.tap("Close Token");
     assert.deepEqual([r.questions(), r.standing(), REST.holds()], [1, 1, true]);
   });
+});
+
+/*
+ * The class of it: random forms on a page, in two panels and of two
+ * creatures, one of which may be deleted meanwhile, and random presses.
+ */
+describe("random forms and random ways out", () => {
+  const state = (fights: boolean) => table({ ...(fights ? { encounter: fight } : null), monsters: { m1: customMonster("m1", { name: "Bog thing" }) }, scenes: { s1: scene("s1", { folder: "Act one" }), s2: scene("s2", { order: 1, folder: "Act one" }) } });
+  const rest = async (hp: string) => {
+    if (!r.has("Short Rest")) await r.tap("Uses and rest");
+    await r.tap("Short Rest");
+    await r.type("HP regained from Hit Point Dice", hp);
+  };
+  const condition = async (of: string) => {
+    await r.tap("Add a condition");
+    await r.tap("Poisoned");
+    await r.choose("Duration", "rounds");
+    await r.type("Rounds", of);
+  };
+  const ofToken = (id: string, fill: () => Promise<void>) => async () => {
+    await r.act(() => r.ui.tap(id));
+    await fill();
+  };
+  const onPage = (fill: () => Promise<void>) => async () => {
+    if (!r.has("Add a condition")) await r.tap(/Thorn/);
+    await fill();
+  };
+  /** Each form by what it holds, which no other field does. */
+  const SITES: Readonly<Record<string, Readonly<Record<string, () => Promise<void>>>>> = {
+    token: { "71": ofToken("gob", () => condition("71")), "61": ofToken("gob", () => rest("61")), "72": ofToken("orc", () => condition("72")), "62": ofToken("orc", () => rest("62")) },
+    characters: { "73": onPage(() => condition("73")), "63": onPage(() => rest("63")) },
+    tracker: {
+      "18": async () => (await r.tap("Type several values"), await r.type("Goblin Initiative", "18")),
+      "the door opens": async () => (await r.tap("Goblin options"), await r.type("Trigger for the Ready action", "the door opens")),
+    },
+    scenes: { "Act nine": async () => (await r.tap("Rename folder"), await r.type("Folder name", "Act nine")) },
+  };
+  const OF_TOKEN: Readonly<Record<string, readonly string[]>> = { gob: ["71", "61"], orc: ["72", "62"] };
+
+  type Way = { name: string; go(): Promise<void>; ends(): boolean };
+
+  const run = async (seed: number): Promise<void> => {
+    const random = rng(seed);
+    const pick = <T,>(from: readonly T[]): T => from[Math.floor(random() * from.length)]!;
+    const wide = random() < 0.5;
+    const top = pick(Object.keys(SITES));
+    const below = wide && random() < 0.7 ? pick(Object.keys(SITES).filter((id) => id !== top)) : null;
+    const done: string[] = [`${wide ? "computer" : "phone"} ${top}${below === null ? "" : ` over ${below}`}`];
+    const told = () => `seed ${seed}: ${done.join(", ")}`;
+    // In a fight a delete waits for the server, so a creature goes at once only outside one.
+    const fights = top === "tracker" || below === "tracker";
+    r = await panelsPage(state(fights), top, { wide, selected: "gob" });
+    r.scope.get(routeSlot).room = { offers: () => true, ask() {} };
+    if (below !== null) {
+      await r.act(() => {
+        r.ui.splitPanels(true, { top, below });
+        r.ui.fitSplit(true);
+      });
+      await r.loaded();
+    }
+    /** What was typed and is not gone by a Discard or with its creature. */
+    let live: string[] = [];
+    for (const panel of [top, ...(below === null ? [] : [below])]) {
+      r.within(wide ? panel : null);
+      // The values take the place of the rows, so Initiative holds one or the other.
+      const sites = panel === "tracker" ? [pick(Object.entries(SITES.tracker!))] : Object.entries(SITES[panel]!).filter(() => random() < 0.75);
+      for (const [value, fill] of sites.length > 0 ? sites : Object.entries(SITES[panel]!).slice(0, 1)) {
+        await fill();
+        live.push(value);
+        done.push(`typed ${value}`);
+      }
+    }
+    r.within(null);
+    const all = [...live];
+    const check = (why: string) => {
+      assert.deepEqual(r.held(all), all.filter((value) => live.includes(value)), `${told()}: ${why}`);
+      assert.ok(r.standing() <= 1, `${told()}: one question at a time`);
+    };
+    check("all of it is there");
+
+    const open = (id: string) => (wide ? [r.local().tab, r.local().below].includes(id) : r.local().panel === id);
+    const WAYS_OUT: Way[] = wide
+      ? [
+          { name: "a tab", go: () => r.act(() => r.ui.openPanel("journal", { pane: "top" })), ends: () => r.local().tab === "journal" },
+          { name: "the lower tab", go: () => r.act(() => r.ui.openPanel("dice", { pane: "below" })), ends: () => open("dice") },
+          { name: "two panels off", go: () => r.act(() => r.ui.splitPanels(false)), ends: () => r.local().below === null },
+          { name: "the panels put back", go: () => r.act(() => r.ui.placeSide({ tab: "log", below: null, panel: "log", sidePanelHidden: false })), ends: () => r.local().tab === "log" && r.local().below === null },
+          { name: "browser Back", go: () => r.browserBack(), ends: () => live.length === 0 },
+        ]
+      : [
+          ...Object.entries(WAYS)
+            // A sheet put away has no close, and Escape is the map's. With nothing in it, Back leaves the room.
+            .filter(([name]) => name !== "the sheet's close" && name !== "Escape")
+            .map(([name, way]) => ({ name, go: way.go, ends: () => r.local().panel === way.to || (way === WAYS["the browser's Back"] && r.local().sheetHidden && live.length === 0) })),
+          { name: "close", go: async () => (r.local().sheetHidden ? r.act(() => r.ui.closeSheets()) : WAYS["the sheet's close"]!.go()), ends: () => r.local().panel === null },
+        ];
+    const search = (panel: string, page: string): Way => ({ name: `search ${panel}`, go: () => r.act(() => void openAt(r.scope, r.ui, { panel, page })), ends: () => open(panel) && !Object.keys(SITES[panel] ?? {}).some((value) => live.includes(value)) });
+    WAYS_OUT.push(search("monsters", "monster:m1"), search("characters", "character:bree"));
+
+    /** One way out: with no question up before, it has gone, or asks where that can be seen. */
+    const leave = async (way: Way) => {
+      const stood = r.questions();
+      await way.go();
+      done.push(way.name);
+      check("no way out drops anything by itself");
+      if (stood === 0 && !way.ends()) assert.equal(r.questions(), 1, `${told()}: a press that does not leave shows why`);
+    };
+    const discard = async () => {
+      const over = r.asked(live);
+      assert.equal(over.length, 1, `${told()}: the question stands in one form, and holds ${over.join()}`);
+      await r.tap("Discard");
+      live = live.filter((value) => value !== over[0]);
+      done.push(`discard ${over[0]}`);
+      check("Discard drops the form it was asked about, and no other");
+    };
+    const tokens = new Set(["gob", "orc"]);
+    /** A Delete in the Token panel, which closes the sheet in the same press. */
+    const deleteAndClose = async () => {
+      const id = r.local().selectedId;
+      if (wide || fights || r.local().panel !== "token" || id === null || !tokens.delete(id)) return;
+      live = live.filter((value) => !OF_TOKEN[id]!.includes(value));
+      await r.act(() => {
+        r.store.dispatch({ t: "token.delete", tokenId: id });
+        r.ui.closePanel();
+      });
+      done.push(`without ${id}`);
+      if (live.length === 0) assert.equal(r.local().panel, null, `${told()}: the sheet went with its creature`);
+      else assert.equal(r.questions(), 1, `${told()}: the other creature's form asks`);
+    };
+    const other: [string, () => Promise<unknown>][] = [
+      ["a creature deleted with the sheet", deleteAndClose],
+      ["tap the goblin", () => r.act(() => r.ui.tap(tokens.has("gob") ? "gob" : null))],
+      ["tap the orc", () => r.act(() => r.ui.tap(tokens.has("orc") ? "orc" : null))],
+      ["tap nothing", () => r.act(() => r.ui.tap(null))],
+      ["hide", () => r.act(() => (wide ? r.ui.hideSidePanel(true) : r.ui.hideSheet(true)))],
+      ["show", () => r.act(() => (wide ? r.ui.hideSidePanel(false) : r.ui.hideSheet(false)))],
+      ["a short window", () => r.act(() => r.ui.fitSplit(wide ? false : false))],
+      ["a tall window", () => r.act(() => r.ui.fitSplit(wide))],
+      ["swap", () => r.act(() => r.ui.swapPanels())],
+      ["fold", async () => r.has("Uses and rest") && r.tap("Uses and rest")],
+      ["keep", async () => r.has("Keep editing") && r.tap("Keep editing")],
+      ["its own Back", async () => r.has("Rules text") && r.tap(/^Back$/)],
+      ["a row's options", async () => r.has("Goblin options") && r.tap(pick(["Goblin options", "Orc options"]))],
+      ["several values", async () => r.has("Type several values") && r.tap("Type several values")],
+      ["Reorder", async () => r.has("Reorder") && r.tap("Reorder")],
+      ["its own Cancel", async () => r.has("Cancel") && r.tap("Cancel")],
+      [
+        "a creature deleted",
+        async () => {
+          const id = pick([...tokens, "none"]);
+          if (fights || !tokens.delete(id)) return;
+          await r.act(() => void r.store.dispatch({ t: "token.delete", tokenId: id }));
+          live = live.filter((value) => !OF_TOKEN[id]!.includes(value));
+          done.push(`without ${id}`);
+        },
+      ],
+    ];
+    for (let i = 0; i < 30 && live.length > 0; i++) {
+      const at = random();
+      if (at < 0.35) await leave(pick(WAYS_OUT));
+      else if (at < 0.45 && r.questions() === 1) await discard();
+      else {
+        const [name, press] = pick(other);
+        await press();
+        done.push(name);
+        check("and neither does anything else");
+      }
+    }
+    // Every way out comes to its end, with one Discard a form at most.
+    const last = pick(WAYS_OUT);
+    done.push("at last");
+    let asked = 0;
+    for (let i = 0; i < 2 && !(last.ends() && r.questions() === 0); i++) {
+      if (r.questions() === 1) await r.tap("Keep editing");
+      await leave(last);
+      for (; r.questions() === 1; asked++) {
+        assert.ok(asked <= all.length, `${told()}: one Discard a form`);
+        await discard();
+      }
+    }
+    if (last.name !== "browser Back") assert.ok(last.ends(), `${told()}: ${last.name} comes to its end`);
+    await r.leave();
+  };
+
+  for (let block = 0; block < 4; block++)
+    test(`runs ${block * 10 + 1} to ${block * 10 + 10}`, async () => {
+      for (let seed = block * 10 + 1; seed <= block * 10 + 10; seed++) await run(seed);
+    });
 });
