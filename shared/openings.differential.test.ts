@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { UndoTable } from "#server/rooms/undoTesting.ts";
-import { checkOps, serverApply, type OpPair } from "./differential.ts";
+import { checkOps, serverApply, type OpPair } from "./differential.testutil.ts";
 import { ANA, ATTIC, BREE, GROUND, UPPER, fallCard, putOp, run, thornToken, tower, trapdoor, withFalls, withOpening } from "./floorLinksTestutil.ts";
 import type { RoomState, Scene, Token, Viewer } from "./model.ts";
 import { projectState } from "./project.ts";
@@ -13,7 +13,7 @@ import { DM, character, token, trap } from "./testutil.ts";
  * (docs/design/design-v1-floors.md phase 4, 10.5): pairs of rooms that
  * differ only in what a player may not learn, the same steps made in
  * both, and every answer and each player's and the display's copy after
- * each step compared (shared/differential.ts). The twins that need a
+ * each step compared (shared/differential.testutil.ts). The twins that need a
  * player's history run through the room actor's own steps
  * (server/rooms/undoTesting.ts), the answers and copies compared the same
  * way. Over real sockets, frames and all, they run again in

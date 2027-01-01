@@ -6,7 +6,7 @@ import type { RoomState, Scene, Viewer } from "#shared/model.ts";
 import { ONE_FLOOR_MOVE } from "#shared/permissions.ts";
 import { applyChanges, stableStringify, type ProjectedState } from "#shared/project.ts";
 import { outboundEph, serverMessageSchema, type Change, type EphEvent, type Op, type ServerMessage } from "#shared/protocol.ts";
-import { solid } from "../assets/testImages.ts";
+import { solid } from "../assets/images.testutil.ts";
 import { encodeWebm, webmWithSecrets } from "../assets/video/videoTestutil.ts";
 import { formatDisplayCode } from "../auth/displaySessions.ts";
 import type { RoomActor } from "./actor.ts";

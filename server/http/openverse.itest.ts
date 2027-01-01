@@ -7,8 +7,8 @@ import { MockAgent } from "undici";
 import type { ImageCredit } from "#shared/protocol.ts";
 import type { OpenverseHttp, OpenverseRequest, OpenverseResponse } from "../assets/openverse.ts";
 import type { HttpJson } from "../assets/serpapi.ts";
-import { FakeAuth, buildAssetApp, dropRooms, makeRoom, testConfig, testPool } from "../assets/testApp.ts";
-import { solid, tempDir } from "../assets/testImages.ts";
+import { FakeAuth, buildAssetApp, dropRooms, makeRoom, testConfig, testPool } from "../assets/app.testutil.ts";
+import { solid, tempDir } from "../assets/images.testutil.ts";
 
 /**
  * Openverse as the second image search, and the credit an image from it

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import type { EdgeFeature, TerrainId } from "#shared/model.ts";
 import type { Point } from "#shared/rules/geom.ts";
 import { findRoute, WorkBudget, type WalkInput } from "#shared/rules/walk.ts";
-import { tok, world } from "#shared/rules/testWorld.ts";
+import { tok, world } from "#shared/rules/world.testutil.ts";
 import { rebased } from "./drop.ts";
 import { RouteDrag, type Settled } from "./routeDrag.ts";
 import { RouteWork, type Frames } from "./routeWork.ts";

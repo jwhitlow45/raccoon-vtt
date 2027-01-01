@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { checkOps, checkPair, dragged, type Drag, type OpPair, type Pair } from "./differential.ts";
+import { checkOps, checkPair, dragged, type Drag, type OpPair, type Pair } from "./differential.testutil.ts";
 import { chunkKey, holderTileKey } from "./keys.ts";
 import type { EdgeFeature, ExploredTile, PathStop, RoomState, Scene, Viewer } from "./model.ts";
 import { cellVision } from "./perPlayerTestutil.ts";

@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import type { AssetKind, Variant } from "./kinds.ts";
 import { KeyedMutex } from "./locks.ts";
 import { purgeTrash, storedVideo, toView, trashDay, trashPath, variantFileName, variantPath, videoFactsOf } from "./store.ts";
-import { tempDir } from "./testImages.ts";
+import { tempDir } from "./images.testutil.ts";
 
 const SHA = "ab" + "0123456789abcdef".repeat(3) + "0123456789abcd";
 

@@ -7,7 +7,7 @@ import { readImageHeader } from "#shared/imageHeader.ts";
 import { PIXEL_LIMITS, SIDE_LIMITS, pixelLimit, pixelsFit, sideLimit } from "#shared/imagePixels.ts";
 import { AssetError } from "./errors.ts";
 import { checkPixels, configureSharp, headerOf, processImage } from "./process.ts";
-import { pngChunk, solid, tempDir, writeImage } from "./testImages.ts";
+import { pngChunk, solid, tempDir, writeImage } from "./images.testutil.ts";
 
 /**
  * Each format's pixel and side limits (shared/imagePixels.ts), on files

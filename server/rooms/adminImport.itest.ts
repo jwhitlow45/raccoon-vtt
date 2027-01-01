@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { ProjectedState } from "#shared/project.ts";
-import { solid } from "../assets/testImages.ts";
+import { solid } from "../assets/images.testutil.ts";
 import { childEnv } from "../auth/testing.ts";
 import { startEngine, TEST_DATABASE_URL, type Engine } from "./testing.ts";
 

@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page, t
 import sharp from "sharp";
 import { FOG_SUBCELLS, type BuildChunk, type EdgeFeature, type RoomState } from "#shared/model.ts";
 import { applyChanges, type ProjectedState } from "#shared/project.ts";
-import { privateFieldsIn } from "#shared/privateFields.ts";
+import { privateFieldsIn } from "#shared/privateFields.testutil.ts";
 import { isCellFullyFogged, isSubcellFogged } from "#shared/rules/fog.ts";
 import { previewAs, foldLine, openGroup } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";

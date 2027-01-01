@@ -6,7 +6,7 @@ import yauzl from "yauzl";
 import type { ProjectedState } from "#shared/project.ts";
 import { DECODER, MemoryRefusal, restingJobBytes } from "../assets/decoder.ts";
 import { AssetError } from "../assets/errors.ts";
-import { solid } from "../assets/testImages.ts";
+import { solid } from "../assets/images.testutil.ts";
 import { DirectGateway } from "../rooms/gateway.ts";
 import { ImportBusy, importRoom, importStoppedText } from "../rooms/importRoom.ts";
 import { startEngine, type Engine } from "../rooms/testing.ts";

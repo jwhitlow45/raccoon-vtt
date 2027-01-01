@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { assertMembership, checkPair } from "./differential.ts";
+import { assertMembership, checkPair } from "./differential.testutil.ts";
 import { liftSubs, remember, wall } from "./discoveryTestutil.ts";
 import { keys, tileKey, wallChunk } from "./keys.ts";
 import type { FreeWall, GridShape, InitEntry, LogEntry, RoomState, Token, Viewer } from "./model.ts";

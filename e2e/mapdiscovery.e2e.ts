@@ -9,7 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { autoAt, knownAt } from "#shared/discoveryTestutil.ts";
 import { CHUNK_CELLS, type EdgeFeature, type PlayerChunk, type RoomState } from "#shared/model.ts";
 import { SOMETHING_BLOCKS } from "#shared/permissions.ts";
-import { privateFieldsIn } from "#shared/privateFields.ts";
+import { privateFieldsIn } from "#shared/privateFields.testutil.ts";
 import { applyChanges, type ProjectedState } from "#shared/project.ts";
 import { isCellFullyFogged } from "#shared/rules/fog.ts";
 import { SQUARES } from "#shared/rules/grid.ts";

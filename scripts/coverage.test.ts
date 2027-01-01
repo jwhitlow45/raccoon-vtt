@@ -77,7 +77,7 @@ test("only source in the shipped areas is listed", () => {
 });
 
 test("test helpers are found by name, and shipped files with similar names are not", () => {
-  for (const file of ["shared/testutil.ts", "shared/perPlayerTestutil.ts", "server/rooms/undoTesting.ts", "client/features/dice/abilityMenu.testing.ts", "shared/rules/hexWalls.testkit.ts", "client/features/new/testing.ts", "client/components/testing/x.ts", "shared/differential.ts", "client/dev/DevRoom.tsx", "core/testing/property.ts"]) {
+  for (const file of ["shared/testutil.ts", "shared/perPlayerTestutil.ts", "server/rooms/undoTesting.ts", "client/features/dice/abilityMenu.testing.ts", "shared/rules/hexWalls.testkit.ts", "client/features/new/testing.ts", "client/components/testing/x.ts", "shared/differential.testutil.ts", "client/dev/DevRoom.tsx", "core/testing/property.ts"]) {
     assert.equal(isTestSupport(file), true, file);
   }
   for (const file of ["client/canvas/relief/isoTest.ts", "server/rooms/actor.ts", "shared/rules/testing-ground.ts", "client/pages/Room.tsx"]) {

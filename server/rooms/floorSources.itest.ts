@@ -8,7 +8,7 @@ import type { ProjectedState } from "#shared/project.ts";
 import { clientOpSchema, type Op, type ServerMessage } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { floorProblem, floorsOf } from "#shared/rules/floors.ts";
-import { solid } from "../assets/testImages.ts";
+import { solid } from "../assets/images.testutil.ts";
 import { floorFullWords } from "./actor.ts";
 import { projectedSceneBytes } from "./sizeGuard.ts";
 import { startEngine, type Engine, type Socket, type TestClient } from "./testing.ts";

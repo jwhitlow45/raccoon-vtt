@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { after, before, describe, test } from "node:test";
 import { PassThrough, Readable } from "node:stream";
 import { AssetError } from "./errors.ts";
-import { tempDir } from "./testImages.ts";
+import { tempDir } from "./images.testutil.ts";
 import { receiveToFile, tempFile, type BodyLimits } from "./upload.ts";
 
 let dir: string;

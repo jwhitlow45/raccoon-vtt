@@ -16,10 +16,10 @@ function scratch(): string {
 }
 
 describe("what the stage leaves out", () => {
-  for (const rel of ["server/rooms/actor.test.ts", "server/http/rooms.itest.ts", "dist/assets/index-abc.js.map", "server/.env", "server/.env.local", "db/.envrc", "scripts/key.pem", "shared/x.key", "server/node_modules", "dist/.DS_Store", "scripts/run.log"]) {
+  for (const rel of ["server/rooms/actor.test.ts", "server/http/rooms.itest.ts", "server/rooms/testing.ts", "server/rooms/limitsTesting.ts", "shared/testutil.ts", "shared/rules/hexWalls.testkit.ts", "dist/assets/index-abc.js.map", "server/.env", "server/.env.local", "db/.envrc", "scripts/key.pem", "shared/x.key", "server/node_modules", "dist/.DS_Store", "scripts/run.log"]) {
     test(`leaves out ${rel}`, () => assert.equal(leftOut(rel), true));
   }
-  for (const rel of ["server/main.ts", "server/rooms/actor.ts", "dist/assets/index-abc.js", "dist/index.html", "scripts/admin.ts", "db/schema.sql", "desktop/runtime/main.ts", "desktop/contract.ts", "shared/srd/NOTICE.md", "scripts/map.ts", "server/testing.ts"]) {
+  for (const rel of ["server/main.ts", "server/rooms/actor.ts", "dist/assets/index-abc.js", "dist/index.html", "scripts/admin.ts", "db/schema.sql", "desktop/runtime/main.ts", "desktop/contract.ts", "shared/srd/NOTICE.md", "scripts/map.ts", "client/canvas/relief/isoTest.ts"]) {
     test(`keeps ${rel}`, () => assert.equal(leftOut(rel), false));
   }
 

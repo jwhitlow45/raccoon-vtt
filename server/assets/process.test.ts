@@ -9,7 +9,7 @@ import sharp, { type Sharp } from "sharp";
 import { AssetError } from "./errors.ts";
 import { KINDS } from "./kinds.ts";
 import { ProcessingQueue, configureSharp, decodesAtAll, modelSheetFits, processImage, sniffImage, uprightSize } from "./process.ts";
-import { SVG, checkerboardPng, hugeHeaderPng, solid, tempDir, withPngChunk, writeImage } from "./testImages.ts";
+import { SVG, checkerboardPng, hugeHeaderPng, solid, tempDir, withPngChunk, writeImage } from "./images.testutil.ts";
 
 let dir: string;
 

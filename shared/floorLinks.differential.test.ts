@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { Connection } from "#server/rooms/connection.ts";
 import { buildSnapshot, publishBatch, type CommittedBatch } from "#server/rooms/fanout.ts";
-import { checkOps, dragged, serverApply, type Apart, type Drag, type OpPair } from "./differential.ts";
+import { checkOps, dragged, serverApply, type Apart, type Drag, type OpPair } from "./differential.testutil.ts";
 import { ANA, ATTIC, BREE, GROUND, UPPER, putOp, thornToken, tower } from "./floorLinksTestutil.ts";
 import type { RoomState, Scene, Viewer } from "./model.ts";
 import { projectState } from "./project.ts";
@@ -18,7 +18,7 @@ import { DM, env, reveal, template, token } from "./testutil.ts";
  * Stairs and ladders' privacy twins (docs/design/design-v1-floors.md phase
  * 2, 4): pairs of rooms that differ only in what a player may
  * not learn, the same steps made in both, and each player's answers and
- * copy compared (shared/differential.ts). Then the fan-out's frames, sent
+ * copy compared (shared/differential.testutil.ts). Then the fan-out's frames, sent
  * to sockets opened in both orders, which must name no floor a socket
  * does not hold. The undo and redo twins need the actor's history and are
  * in server/rooms/floors.wire.itest.ts.

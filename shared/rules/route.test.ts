@@ -5,7 +5,7 @@ import { legFeet } from "./distance.ts";
 import { sizeCategory, sizeSteps } from "./footprint.ts";
 import { legStop } from "./movement.ts";
 import { alongStraightLeg, legSteps, onRouteLattice, pieceReach, routeFeet, routeLattice, routePoints, routeSpots, routeStop, straightFeet, trueLength, type RoutePoint } from "./route.ts";
-import { free, line, tok, world } from "./testWorld.ts";
+import { free, line, tok, world } from "./world.testutil.ts";
 import { SQUARES } from "./grid.ts";
 
 const RULES: DiagonalRule[] = ["five", "fiveTen", "euclid"];

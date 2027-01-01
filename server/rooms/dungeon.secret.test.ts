@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, test, type TestContext } from "node:test";
 import { autoAt } from "#shared/discoveryTestutil.ts";
 import { CHUNK_CELLS, type EdgeFeature, type MemoryChunk, type Member, type PlayerChunk, type RoomState } from "#shared/model.ts";
-import { privateFieldsIn } from "#shared/privateFields.ts";
+import { privateFieldsIn } from "#shared/privateFields.testutil.ts";
 import { applyChanges, projectState, stableStringify, type ProjectedState } from "#shared/project.ts";
 import type { Change, Op, ServerMessage } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";

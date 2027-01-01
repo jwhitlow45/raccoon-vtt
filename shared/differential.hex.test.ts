@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { checkPair, dragged, serverApply, type Drag, type Pair } from "./differential.ts";
+import { checkPair, dragged, serverApply, type Drag, type Pair } from "./differential.testutil.ts";
 import { chunkKey, tileKey, wallChunk } from "./keys.ts";
 import { FOG_SUBCELLS, type FreeWall, type RoomState } from "./model.ts";
 import { projectState } from "./project.ts";

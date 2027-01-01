@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { dragged, type Drag } from "./differential.ts";
+import { dragged, type Drag } from "./differential.testutil.ts";
 import { edge, lift, paint, remember, wall } from "./discoveryTestutil.ts";
 import { chunkKey, holderChunkKey, holderTileKey, keys } from "./keys.ts";
 import type { EdgeFeature, ExploredTile, PathStop, RoomState, Viewer } from "./model.ts";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { roomStoredBytes } from "../assets/quota.ts";
-import { solid } from "../assets/testImages.ts";
+import { solid } from "../assets/images.testutil.ts";
 import pg from "pg";
 import { uuidv7 } from "#shared/ids.ts";
 import { OP_VERSION } from "#shared/migrate.ts";

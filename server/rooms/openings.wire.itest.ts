@@ -4,7 +4,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, Viewer } from "#shared/model.ts";
 import { applyChanges, stableStringify, type ProjectedState } from "#shared/project.ts";
 import type { Change, Op, ServerMessage } from "#shared/protocol.ts";
-import { solid } from "../assets/testImages.ts";
+import { solid } from "../assets/images.testutil.ts";
 import { formatDisplayCode } from "../auth/displaySessions.ts";
 import { Connection } from "./connection.ts";
 import { buildSnapshot } from "./fanout.ts";

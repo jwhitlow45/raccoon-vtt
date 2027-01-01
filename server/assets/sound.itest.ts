@@ -20,7 +20,7 @@ import { sweepOrphanFiles, sweepUnnamed } from "./cleanup.ts";
 import { SOUND_PIPELINE } from "./kinds.ts";
 import { roomStoredBytes } from "./quota.ts";
 import { variantPath } from "./store.ts";
-import { solid } from "./testImages.ts";
+import { solid } from "./images.testutil.ts";
 
 /**
  * Sound files on the server (docs/design/design-v1-music.md 7 and 12,

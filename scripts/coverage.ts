@@ -19,7 +19,8 @@ export type Totals = { found: number; hit: number };
 
 // Test infrastructure is found by name first, so a helper added later is left out without
 // anyone remembering to list it: any file ending in Testing, Testutil or Testkit (any case,
-// with or without a dot before it), and anything under a testing/ folder.
+// with or without a dot before it), and anything under a testing/ folder. .dockerignore and
+// desktop/scripts/stage.ts keep the same names out of what ships.
 const TEST_SUPPORT_NAME = /(testing|testutil|testkit)\.tsx?$/i;
 export const TEST_SUPPORT_DIRS: readonly string[] = [
   "client/components/testing/",
@@ -32,11 +33,6 @@ export const TEST_SUPPORT_DIRS: readonly string[] = [
 ];
 // What the name rule cannot see. A stale entry fails scripts/coverage.test.ts.
 export const TEST_SUPPORT_FILES: readonly string[] = [
-  "server/assets/testApp.ts",
-  "server/assets/testImages.ts",
-  "shared/rules/testWorld.ts",
-  // Imports node:assert, and only tests load it.
-  "shared/differential.ts",
   // Behind import.meta.env.DEV, like client/dev/.
   "client/features/vision/devFixture.ts",
   // A sample status for the shell's tests, and the shell e2e's stand-in supervisor.

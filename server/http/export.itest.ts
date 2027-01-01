@@ -13,7 +13,7 @@ import type { CustomMonster, LogEntry, RoomState, SrdImage, Trap } from "#shared
 import type { ProjectedState } from "#shared/project.ts";
 import { blockOf, customMonster, DM, member, token } from "#shared/testutil.ts";
 import { variantPath } from "../assets/store.ts";
-import { solid, SVG } from "../assets/testImages.ts";
+import { solid, SVG } from "../assets/images.testutil.ts";
 import { exportableState, roomExport, type RoomExport, type ExportManifest } from "../rooms/exportRoom.ts";
 import { ViewBusyError } from "../rooms/actor.ts";
 import { CLOSE } from "../rooms/connection.ts";

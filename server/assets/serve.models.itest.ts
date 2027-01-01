@@ -13,7 +13,7 @@ import { customMonster } from "#shared/testutil.ts";
 import { formatDisplayCode } from "../auth/displaySessions.ts";
 import type { ExportManifest } from "../rooms/exportRoom.ts";
 import { startEngine, type Engine, type Socket, type TestClient } from "../rooms/testing.ts";
-import { solid, tempDir } from "./testImages.ts";
+import { solid, tempDir } from "./images.testutil.ts";
 
 /**
  * 3D model sheets on the server (docs/design/design-v1-token-models.md 4.3

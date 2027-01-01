@@ -6,7 +6,7 @@ import zlib from "node:zlib";
 import { after, before, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
-import { FakeAuth, buildAssetApp, dropRooms, makeRoom, testConfig, testPool } from "./testApp.ts";
+import { FakeAuth, buildAssetApp, dropRooms, makeRoom, testConfig, testPool } from "./app.testutil.ts";
 
 /**
  * The image decoder's child behind the upload route (decoder.ts): the

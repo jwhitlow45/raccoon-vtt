@@ -13,8 +13,8 @@ import { STARTER_PACKS } from "#shared/starterArt.ts";
 import { STARTER_HOURLY } from "../assets/limits.ts";
 import { PLAYER_PICK_FLOOR_MS, type FloorClock } from "../assets/starter.ts";
 import { RoomQuota, roomStoredBytes } from "../assets/quota.ts";
-import { FakeAuth, buildAssetApp, dropRooms, makeRoom, testConfig, testPool } from "../assets/testApp.ts";
-import { solid, tempDir } from "../assets/testImages.ts";
+import { FakeAuth, buildAssetApp, dropRooms, makeRoom, testConfig, testPool } from "../assets/app.testutil.ts";
+import { solid, tempDir } from "../assets/images.testutil.ts";
 import type { ExportManifest } from "../rooms/exportRoom.ts";
 import { startEngine, tmpLeftovers, type Engine } from "../rooms/testing.ts";
 

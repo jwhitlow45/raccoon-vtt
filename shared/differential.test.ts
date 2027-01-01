@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { checkOps, checkPair, type Drag, type OpPair, type Pair, type Step } from "./differential.ts";
+import { checkOps, checkPair, type Drag, type OpPair, type Pair, type Step } from "./differential.testutil.ts";
 import { chunkKey } from "./keys.ts";
 import type { AttachKind, BuildChunk, EdgeFeature, RoomState, TerrainId, Token } from "./model.ts";
 import type { Op } from "./protocol.ts";

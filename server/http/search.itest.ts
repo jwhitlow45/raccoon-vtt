@@ -4,8 +4,8 @@ import type { FastifyInstance } from "fastify";
 import type pg from "pg";
 import type { OpenverseHttp } from "../assets/openverse.ts";
 import type { HttpJson } from "../assets/serpapi.ts";
-import { FakeAuth, buildAssetApp, dropRooms, makeRoom, testConfig, testPool } from "../assets/testApp.ts";
-import { tempDir } from "../assets/testImages.ts";
+import { FakeAuth, buildAssetApp, dropRooms, makeRoom, testConfig, testPool } from "../assets/app.testutil.ts";
+import { tempDir } from "../assets/images.testutil.ts";
 
 const KEY = "test-serpapi-key-never-leaves";
 const run = `${process.pid}-${Date.now()}`;

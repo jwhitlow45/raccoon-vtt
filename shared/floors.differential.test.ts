@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { checkOps, checkPair, dragged, type Apart, type Drag, type OpPair } from "./differential.ts";
+import { checkOps, checkPair, dragged, type Apart, type Drag, type OpPair } from "./differential.testutil.ts";
 import type { MapVideo, RoomState, Scene, Viewer } from "./model.ts";
 import { projectState } from "./project.ts";
 import type { Op } from "./protocol.ts";

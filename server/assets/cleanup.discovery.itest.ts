@@ -8,7 +8,7 @@ import type { Op, ServerOnlyOp } from "#shared/protocol.ts";
 import { rasterizeFogOps } from "#shared/rules/fog.ts";
 import { loadRoom } from "../rooms/persistence.ts";
 import { startEngine, type Engine, type Socket, type TestClient } from "../rooms/testing.ts";
-import { solid } from "./testImages.ts";
+import { solid } from "./images.testutil.ts";
 
 /**
  * Deleting an image only players remember (decision D-261026-34,

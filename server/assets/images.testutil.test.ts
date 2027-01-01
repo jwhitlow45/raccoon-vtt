@@ -4,7 +4,7 @@ import { readdirSync, readlinkSync } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { test } from "node:test";
 import sharp from "sharp";
-import { solid, tempDir, writeImage } from "./testImages.ts";
+import { solid, tempDir, writeImage } from "./images.testutil.ts";
 
 /** The files this process holds open, or null where the system lists none (Windows). */
 function openFiles(): string[] | null {

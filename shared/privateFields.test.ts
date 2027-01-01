@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { privateFieldsIn } from "./privateFields.ts";
+import { privateFieldsIn } from "./privateFields.testutil.ts";
 
 describe("privateFieldsIn (what a player's copy never holds, docs/design/design-v1-per-player-vision.md 9.3)", () => {
   const stop = (seen: unknown) => ({ x: 1, y: 2, seen });

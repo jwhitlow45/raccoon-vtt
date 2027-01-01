@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test, type TestContext } from "node:test";
 import type { Member, RoomState } from "#shared/model.ts";
-import { privateFieldsIn } from "#shared/privateFields.ts";
+import { privateFieldsIn } from "#shared/privateFields.testutil.ts";
 import { applyChanges, stableStringify, type ProjectedState } from "#shared/project.ts";
 import type { Change, Op, ServerMessage } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";

@@ -7,7 +7,7 @@ import zlib from "node:zlib";
 import sharp from "sharp";
 import { EXIF_MAX_BYTES, ICC_MAX_BYTES, MAX_PARTS, writeDecodeCopy } from "./decodeCopy.ts";
 import { AssetError } from "./errors.ts";
-import { pngChunk, tempDir, writeImage } from "./testImages.ts";
+import { pngChunk, tempDir, writeImage } from "./images.testutil.ts";
 
 /**
  * The copy of an image that its decode reads (decodeCopy.ts): the parts the

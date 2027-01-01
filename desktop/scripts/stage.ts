@@ -46,12 +46,13 @@ export function defaultOut(env: NodeJS.ProcessEnv = process.env): string {
 
 /**
  * Whether a file, by its path from the repository's root with forward
- * slashes, stays out: tests, source maps of the bundle, and the files
+ * slashes, stays out: tests and their helpers (named as scripts/coverage.ts
+ * finds them), source maps of the bundle, and the files
  * .dockerignore keeps out of any image (secrets, logs, editor litter).
  */
 export function leftOut(rel: string): boolean {
   const name = rel.slice(rel.lastIndexOf("/") + 1);
-  if (name.endsWith(".test.ts") || name.endsWith(".itest.ts")) return true;
+  if (name.endsWith(".test.ts") || name.endsWith(".itest.ts") || /(testing|testutil|testkit)\.tsx?$/i.test(name)) return true;
   if (rel.startsWith("dist/") && name.endsWith(".map")) return true;
   if (name === "node_modules" || name === ".DS_Store" || name.endsWith(".log")) return true;
   if (name === ".env" || name.startsWith(".env.") || name === ".envrc" || name.endsWith(".pem") || name.endsWith(".key")) return true;

@@ -13,7 +13,7 @@ import sharp from "sharp";
 import { loadConfig } from "../config.ts";
 import { AssetError } from "./errors.ts";
 import { AssetService } from "./service.ts";
-import { hugeHeaderPng, solid, tempDir, writeImage } from "./testImages.ts";
+import { hugeHeaderPng, solid, tempDir, writeImage } from "./images.testutil.ts";
 
 /**
  * The image decoder's child process (decoder.ts): one job a child, a crash

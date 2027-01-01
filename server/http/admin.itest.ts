@@ -11,7 +11,7 @@ import { MockAgent } from "undici";
 import { ROOM_ARCHIVE_BYTES_SQL, ROOM_QUOTA_BYTES_SQL, roomStoredBytes } from "../assets/quota.ts";
 import { PIPELINE } from "../assets/kinds.ts";
 import { variantPath } from "../assets/store.ts";
-import { solid } from "../assets/testImages.ts";
+import { solid } from "../assets/images.testutil.ts";
 import { PasswordHasher } from "../auth/passwords.ts";
 import { setTurnstileDispatcherForTests } from "../auth/turnstile.ts";
 import { CLOSE } from "../rooms/connection.ts";

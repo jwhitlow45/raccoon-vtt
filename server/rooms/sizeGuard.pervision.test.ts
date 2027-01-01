@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { checkOps, serverApply, type Applier } from "#shared/differential.ts";
+import { checkOps, serverApply, type Applier } from "#shared/differential.testutil.ts";
 import { holderTileKey, tileKey } from "#shared/keys.ts";
 import { serializedBytes } from "#shared/limits.ts";
 import type { Encounter, ExploredTile, FogTile, PathStop, RoomState, Viewer } from "#shared/model.ts";

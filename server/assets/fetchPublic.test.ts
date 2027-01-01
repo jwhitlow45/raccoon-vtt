@@ -9,7 +9,7 @@ import { Agent, Dispatcher, MockAgent } from "undici";
 import { guardedAgent, guardedLookup, isPublicAddress } from "./egress.ts";
 import { AssetError } from "./errors.ts";
 import { fetchPublicImage, validateImageUrl } from "./fetchPublic.ts";
-import { solid, tempDir } from "./testImages.ts";
+import { solid, tempDir } from "./images.testutil.ts";
 import { tempFile } from "./upload.ts";
 
 let dir: string;

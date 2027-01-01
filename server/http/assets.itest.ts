@@ -10,8 +10,8 @@ import { Dispatcher, MockAgent } from "undici";
 import { AssetError } from "../assets/errors.ts";
 import { PIPELINE } from "../assets/kinds.ts";
 import { deleteUnreferencedFiles, roomFileKeys, variantPath } from "../assets/store.ts";
-import { FakeAuth, buildAssetApp, dropRooms, makeRoom, testConfig, testPool } from "../assets/testApp.ts";
-import { SVG, checkerboardPng, solid, tempDir } from "../assets/testImages.ts";
+import { FakeAuth, buildAssetApp, dropRooms, makeRoom, testConfig, testPool } from "../assets/app.testutil.ts";
+import { SVG, checkerboardPng, solid, tempDir } from "../assets/images.testutil.ts";
 import { startEngine, tmpLeftovers, type Engine, type TestClient } from "../rooms/testing.ts";
 import { uuidv7 } from "#shared/ids.ts";
 

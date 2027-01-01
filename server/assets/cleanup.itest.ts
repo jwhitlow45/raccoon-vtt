@@ -10,7 +10,7 @@ import { startEngine, type Engine, type Socket, type TestClient } from "../rooms
 import { sweepOrphanFiles, sweepUnnamed, type CleanupDeps } from "./cleanup.ts";
 import { PIPELINE } from "./kinds.ts";
 import { trashDay, variantPath } from "./store.ts";
-import { solid } from "./testImages.ts";
+import { solid } from "./images.testutil.ts";
 
 /**
  * Image cleanup (docs/design/design-v1-dm-tools.md 3.19) against the real server

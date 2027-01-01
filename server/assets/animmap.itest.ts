@@ -18,7 +18,7 @@ import { VIDEO_PIPELINE } from "./kinds.ts";
 import { sweepOrphanFiles } from "./cleanup.ts";
 import { roomStoredBytes } from "./quota.ts";
 import { variantPath } from "./store.ts";
-import { solid } from "./testImages.ts";
+import { solid } from "./images.testutil.ts";
 import {
   ROWS,
   SECRETS,

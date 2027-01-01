@@ -8,7 +8,7 @@ import { DOOR_COVER_OP_VERSION, DOOR_COVER_SNAPSHOT_VERSION, migrateOp, migrateS
 const OP_BEFORE = DOOR_COVER_OP_VERSION - 1;
 const SNAPSHOT_BEFORE = DOOR_COVER_SNAPSHOT_VERSION - 1;
 import type { AutoWalls, DoorCover, EdgeFeature, PlayerChunk, RoomState, Viewer } from "./model.ts";
-import { privateFieldsIn } from "./privateFields.ts";
+import { privateFieldsIn } from "./privateFields.testutil.ts";
 import { projectChunkForPlayer, projectState, shownEdge, stableStringify, type ProjectedState } from "./project.ts";
 import { memorySchemas, opSchema, type Op } from "./protocol.ts";
 import { canApply } from "./permissions.ts";

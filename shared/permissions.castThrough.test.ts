@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { checkOps, serverApply } from "./differential.ts";
+import { checkOps, serverApply } from "./differential.testutil.ts";
 import { ANA, ATTIC, BREE, GROUND, UPPER, run, thornToken, tower, withOpening, withStairs } from "./floorLinksTestutil.ts";
 import { keys } from "./keys.ts";
 import type { RoomState, Token, Viewer } from "./model.ts";
