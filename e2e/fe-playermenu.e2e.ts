@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
-import { ConsoleWatch, mapCanvasBox, openPage, openSideTab, OpSocket, readCamera, restingCamera, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { ConsoleWatch, mapCanvasBox, openPage, openSideTab, OpSocket, readCamera, restingCamera, Shots, sleep, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 
 /**
@@ -17,6 +17,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
  * - fe-playermenu-3: a token on another floor that Pat holds is found from the search, and that floor shows.
  * - fe-playermenu-4: with no token on the scene neither the menu nor the search offers it, and with nothing of Pat's own the name stands over X-card….
  * - fe-playermenu-5: at every window and interface size the name menu, the Menu's X-card and its open card are whole and in line, and the X starts below the closed card.
+ * - fe-playermenu-6: on a computer Chat's button puts the focus in the message field, so what is typed next is a message and no shortcut, by a click and by a key, in the side panel and in a narrow window's sheet. On a phone the focus stays, so no keyboard comes up.
  * - fe-playermenu-9: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 110.
@@ -403,6 +404,43 @@ describe("raccoon-vtt: a player's name menu finds their token and the X-card", {
         assert.ok(x.t >= was.b, `the X starts at ${Math.round(x.t)}, over the closed card, which ended at ${Math.round(was.b)}: a second tap would send it`);
         await panel.getByRole("button", { name: "Cancel", exact: true }).click();
       });
+
+  test("fe-playermenu-6. on a computer what is typed right after Chat's button is a message, and on a phone the button raises no keyboard", async () => {
+    const tool = () => dm.evaluate(() => (globalThis as unknown as { document: { querySelector(s: string): { textContent: string | null } | null } }).document.querySelector('nav[aria-label="Tools"] [aria-pressed="true"]')?.textContent?.trim());
+    const message = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
+    const button = (page: Page) => topBar(page).getByRole("button", { name: /^Chat/ });
+    const hasFocus = async (field: Locator) => (await field.count()) > 0 && (await field.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement));
+    try {
+      for (const [by, size] of [["click", DESK], ["Enter", DESK], ["click", { width: 700, height: 800 }]] as const) {
+        await dm.setViewportSize(size);
+        await openRoom(dm);
+        const before = await tool();
+        if (by === "click") await button(dm).click();
+        else {
+          await button(dm).focus();
+          await dm.keyboard.press("Enter");
+        }
+        const where = `${by} at ${size.width} px`;
+        await waitFor(`the focus in the message field after ${where}`, () => hasFocus(message(dm)), 2_000);
+        await dm.keyboard.type("dodge");
+        assert.equal(await message(dm).inputValue(), "dodge", `typed after ${where}`);
+        assert.equal(await tool(), before, `typing after ${where} took another tool`);
+        await message(dm).fill("");
+        // The second press takes Chat away again, and the focus is on the button it was made with.
+        await button(dm).click();
+        await message(dm).waitFor({ state: "detached" });
+      }
+    } finally {
+      await dm.setViewportSize(DESK);
+    }
+
+    await button(phone).tap();
+    await message(phone).waitFor();
+    await sleep(500);
+    assert.ok(!(await hasFocus(message(phone))), "the field took the focus on a phone, and its keyboard would come up");
+    await button(phone).tap();
+    await message(phone).waitFor({ state: "detached" });
+  });
 
   test("fe-playermenu-9. no page logged an error", () => {
     for (const c of Object.values(consoles)) assert.deepEqual(c.errors, []);

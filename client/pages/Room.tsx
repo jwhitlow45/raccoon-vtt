@@ -75,6 +75,7 @@ import { Notice, NOTICE_ROOM } from "../components/Notice.tsx";
 import { useJobWaiting, usePdfJobRoom } from "../features/handouts/pdf/live.ts";
 import { useKeepOwnNames } from "../features/log/ownNames.ts";
 import { useJournalUnread } from "../features/journal/store.ts";
+import { chatComposerSlot } from "../features/log/composer.ts";
 import { ChatHold } from "../features/log/chatHold.ts";
 import { useLogUnread } from "../features/log/useLogUnread.ts";
 import { RollToasts } from "../features/dice/useRollToasts.ts";
@@ -111,7 +112,7 @@ import { useBackClose } from "../lib/backClose.ts";
 import { useWakeLock } from "../lib/wakeLock.ts";
 import { useTurnAlerts } from "../features/turnAlerts/useTurnAlerts.ts";
 import type { Insets } from "../lib/camera.ts";
-import { isCoarsePointer } from "../lib/device.ts";
+import { isCoarsePointer, isFinePointer } from "../lib/device.ts";
 import { fullscreenSupported } from "../lib/fullscreen.ts";
 import { dmPanelFoldsSlot, featuresFoldsSlot, membersFoldsSlot, panelIsOpen, roomSettingsFoldsSlot, scenesFoldsSlot, soundFoldsSlot, thisDeviceFoldsSlot, useEndRevealsOnClose } from "../lib/folds.ts";
 import { initiativeFoldsSlot } from "../features/encounter/folds.ts";
@@ -746,16 +747,19 @@ function RoomPage() {
    * where it is the hidden sheet, and a second one takes it away again: a
    * phone's sheet closes, and the side panel goes back to what it showed.
    * Two presses in a row leave everything as it was, wherever they start.
-   * A key's press moves focus on to what it opened, so Tab goes into it. A
-   * pointer's leaves focus on the button, so the arrow keys still move the
-   * selected token. In place of another sheet it is what opened this one,
-   * so closing Chat gives focus back to it.
+   * On a computer the focus goes to the message field, as whoever opens Chat
+   * there types next, and with the focus left on the button each letter would
+   * be a shortcut. On a touch screen the field would bring up the keyboard
+   * over the lines: a key's press there moves focus on to the panel, so Tab
+   * goes into it, and a finger's leaves it on the button. In place of another
+   * sheet it is what opened this one, so closing Chat gives focus back to it.
    */
   const toggleChat = (e: ReactMouseEvent<HTMLButtonElement>) => {
     if (chatShown && !wide) return closeSheets();
     const side: ChatSide = { ui, local: () => store.getState().local, chat: CHAT_PANEL, offered: (id) => panels.some((p) => p.id === id), first: INITIAL_LOCAL.tab };
     if (chatShown) return leaveChat(side, chatMemory.current);
-    if (mounted?.id === CHAT_PANEL || (e.detail === 0 && e.currentTarget === document.activeElement)) focusNext.current = { kind: "panel", id: CHAT_PANEL };
+    if (isFinePointer() && !preview) scope.get(chatComposerSlot).setState({ focusNext: true });
+    else if (mounted?.id === CHAT_PANEL || (e.detail === 0 && e.currentTarget === document.activeElement)) focusNext.current = { kind: "panel", id: CHAT_PANEL };
     if (sheetOpen) sheetOpener.current = openerNow();
     setChatFromList(false);
     if (wide) openChat(side, chatMemory.current);
