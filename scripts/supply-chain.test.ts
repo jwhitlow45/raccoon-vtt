@@ -11,7 +11,7 @@ test("CI's PostgreSQL services use docker-compose.yml's pinned digest", () => {
   const pinned = /image:\s+(?:&[\w-]+\s+)?postgres:[^\s@]+@(sha256:[0-9a-f]{64})/.exec(compose)?.[1];
   assert.ok(pinned, "docker-compose.yml must pin a PostgreSQL image digest");
   const images = workflows().flatMap((file) => [...readWorkflow(file).matchAll(/^\s+image: (postgres:\S+)$/gm)].map((m) => [file, m[1]!] as const));
-  assert.ok(images.length > 0, "CI must declare PostgreSQL service images");
+  assert.ok(images.some(([file]) => file === "ci.yml"), "CI must declare PostgreSQL service images");
   for (const [file, image] of images) {
     assert.equal(image.split("@")[1], pinned, `update ${file}'s PostgreSQL service images after a Compose image bump`);
   }

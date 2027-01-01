@@ -333,3 +333,18 @@ describe("the accessibility sweep", () => {
     assert.ok(Number.isFinite(durations.seconds.a11y), "e2e/durations.json holds the file's time");
   });
 });
+
+describe("artifact retention", () => {
+  // The account's artifact storage is shared with other repositories, so a failure's logs stay only as long as a week's reading needs.
+  test("the failure logs of the e2e jobs are kept five days, and the build output three", () => {
+    const days = (job: string, name: string) => {
+      const step = jobBlock(job).split("actions/upload-artifact@")[1]?.split(/\n {6}- /)[0] ?? "";
+      assert.match(step, new RegExp(`name: ${name}`), `${job} uploads ${name}`);
+      return step.match(/retention-days: (\d+)/)?.[1];
+    };
+    assert.equal(days("e2e", "e2e-shard-"), "5");
+    assert.equal(days("e2e-macos", "e2e-macos"), "5");
+    assert.equal(days("lan-webkit", "lan-webkit"), "5");
+    assert.equal(days("build", "dist"), "3");
+  });
+});
