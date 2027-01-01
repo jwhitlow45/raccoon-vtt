@@ -126,10 +126,6 @@ async function patOptions(name: "Thorn" | "Morgan"): Promise<Locator> {
   return options;
 }
 
-/** What the in-page code reads, typed here since the e2e files are built without the DOM's types. */
-type El = { parentElement: El | null; scrollTop: number; scrollHeight: number; clientHeight: number; getBoundingClientRect(): { top: number; bottom: number; height: number } };
-type Globals = { document: { activeElement: unknown }; getComputedStyle(el: El): { overflowY: string } };
-
 /** Where a group's line stands in the panel's scroller, once it stands still: how far under the newest-roll line, or under the scroller's top while the room has no roll, whether the scroller is at its end, and whether the line has the focus. */
 async function landing(within: Locator, group: string): Promise<{ under: number; atEnd: boolean; focused: boolean; open: boolean }> {
   const line = foldLine(within.locator("[data-roll-options]"), group);
@@ -145,13 +141,12 @@ async function landing(within: Locator, group: string): Promise<{ under: number;
   const newest = within.locator("[data-dice-last]");
   const last = (await newest.count()) > 0 ? await newest.boundingBox() : null;
   return line.evaluate((el, lastBottom) => {
-    const g = globalThis as unknown as Globals;
-    let box = (el as unknown as El).parentElement;
-    while (box && g.getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+    let box = el.parentElement;
+    while (box && getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
     return {
-      under: Math.round((el as unknown as El).getBoundingClientRect().top - (lastBottom ?? box?.getBoundingClientRect().top ?? 0)),
+      under: Math.round(el.getBoundingClientRect().top - (lastBottom ?? box?.getBoundingClientRect().top ?? 0)),
       atEnd: box !== null && box.scrollTop + box.clientHeight >= box.scrollHeight - 1,
-      focused: g.document.activeElement === el,
+      focused: document.activeElement === el,
       open: el.getAttribute("aria-expanded") === "true",
     };
   }, last ? last.y + last.height : null);

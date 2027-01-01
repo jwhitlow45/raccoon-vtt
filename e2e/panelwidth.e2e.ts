@@ -240,9 +240,8 @@ async function setUp(page: Page, view: { width: number; height: number; scale?: 
   if (!page.url().startsWith(server.origin)) await page.goto(`${server.origin}/`);
   await page.evaluate(
     ({ s, t }) => {
-      const g = globalThis as unknown as Win;
-      g.localStorage.setItem("rvtt.uiScale", String(s));
-      g.localStorage.setItem("rvtt.theme", t);
+      localStorage.setItem("rvtt.uiScale", String(s));
+      localStorage.setItem("rvtt.theme", t);
     },
     { s: view.scale ?? 1, t: view.theme ?? "dark" },
   );

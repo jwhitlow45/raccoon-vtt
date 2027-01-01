@@ -530,12 +530,10 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
       };
     };
     // The editor's scrolling body is the one box in its dialog that scrolls (each evaluate finds it again, in the page).
-    type Styles = { getComputedStyle(el: unknown): { overflowY: string } };
     /** Where the alert lies against the editor's scrolling body, and how far that body scrolls. */
     const placed = (alert: Locator) =>
       alert.evaluate((el) => {
-        const g = globalThis as unknown as Styles;
-        const body = [...el.closest("dialog")!.querySelectorAll("div")].find((d) => g.getComputedStyle(d).overflowY === "auto" && d.scrollHeight > d.clientHeight)!;
+        const body = [...el.closest("dialog")!.querySelectorAll("div")].find((d) => getComputedStyle(d).overflowY === "auto" && d.scrollHeight > d.clientHeight)!;
         const [a, b] = [el.getBoundingClientRect(), body.getBoundingClientRect()];
         return { top: a.top, bottom: a.bottom, bodyTop: b.top, bodyBottom: b.bottom, tall: body.scrollHeight - body.clientHeight };
       });
@@ -564,8 +562,7 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
             // From the foot, as after adding a weapon under Rolls: the words above the fields come into view all the same.
             if (from === "foot") {
               await editor.evaluate((dialog) => {
-                const g = globalThis as unknown as Styles;
-                [...dialog.querySelectorAll("div")].find((d) => g.getComputedStyle(d).overflowY === "auto" && d.scrollHeight > d.clientHeight)!.scrollTo(0, 1e6);
+                [...dialog.querySelectorAll("div")].find((d) => getComputedStyle(d).overflowY === "auto" && d.scrollHeight > d.clientHeight)!.scrollTo(0, 1e6);
               });
             }
             await editor.getByRole("button", { name: "Save", exact: true }).click();

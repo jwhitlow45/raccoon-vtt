@@ -83,20 +83,6 @@ async function stepHag(): Promise<void> {
   await ops.send({ t: "token.move", tokenId: run.hag, x: x === 1 ? 2 : 1, y });
 }
 
-/** The few DOM parts the page functions read, typed by hand: the e2e files compile without the DOM library. */
-type El = {
-  scrollTop: number;
-  scrollHeight: number;
-  clientHeight: number;
-  getAttribute(name: string): string | null;
-  textContent: string | null;
-  querySelectorAll(selector: string): ArrayLike<El>;
-  getBoundingClientRect(): { top: number; bottom: number };
-};
-type Win = {
-  document: { activeElement: El | null; querySelector(selector: string): El | null };
-};
-
 /** The layout px the band's name always keeps (client/features/encounter/band.ts BAND_NAME_MIN_PX). */
 const BAND_NAME_MIN_PX = 36;
 
@@ -106,12 +92,11 @@ type BandEl = { tagName: string; textContent: string | null; parentElement: Band
 /** The turn band's name, timer and Next disks as the page lays them out, and the window's width. */
 function band(page: Page): Promise<{ width: number; name: Box | null; timer: Box | null; next: Box | null; timerText: string }> {
   return page.evaluate(() => {
-    const g = globalThis as unknown as { innerWidth: number; document: { querySelector(s: string): { querySelectorAll(s: string): ArrayLike<BandEl> } | null } };
-    const all = Array.from(g.document.querySelector("header")?.querySelectorAll("*") ?? []);
+    const all = Array.from(document.querySelector("header")?.querySelectorAll("*") ?? []);
     const box = (el: BandEl | null | undefined): Box | null => (el ? { left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right } : null);
     const timer = all.find((el) => el.getAttribute("role") === "timer");
     return {
-      width: g.innerWidth,
+      width: innerWidth,
       name: box(all.find((el) => el.getAttribute("data-rvtt-strip-name") !== null)),
       timer: box(timer),
       // The disks' own "Next", not the word on the DM's Next button at the band's end (QOL audit Q4).
@@ -138,8 +123,7 @@ async function openPanel(page: Page, name: string): Promise<Locator> {
 /** The sheet's scrolling body: how far it is scrolled, and where it shows on screen. */
 function sheetBody(page: Page, name: string): Promise<{ top: number; height: number; scrollHeight: number; viewTop: number; viewBottom: number }> {
   return page.evaluate((name) => {
-    const g = globalThis as unknown as Win;
-    const body = g.document.querySelector(`section[aria-label="${name}"] [data-pane-body]`);
+    const body = document.querySelector(`section[aria-label="${name}"] [data-pane-body]`);
     if (!body) throw new Error(`The ${name} sheet has no scrolling body`);
     const r = body.getBoundingClientRect();
     return { top: body.scrollTop, height: body.clientHeight, scrollHeight: body.scrollHeight, viewTop: r.top, viewBottom: r.bottom };
@@ -196,12 +180,10 @@ async function rectOf(locator: Locator): Promise<Rect> {
 /** What shows of an element: its box cut by every box around it that clips, as a stack of toasts that scrolls cuts a toast. */
 function shownRect(locator: Locator): Promise<Rect> {
   return locator.evaluate((el) => {
-    type Node = { parentElement: Node | null; getBoundingClientRect(): Rect };
-    const g = globalThis as unknown as { getComputedStyle(n: Node): { overflowX: string; overflowY: string } };
-    const own = (el as unknown as Node).getBoundingClientRect();
+    const own = el.getBoundingClientRect();
     let out: Rect = { left: own.left, top: own.top, right: own.right, bottom: own.bottom };
-    for (let n = (el as unknown as Node).parentElement; n; n = n.parentElement) {
-      const cs = g.getComputedStyle(n);
+    for (let n = el.parentElement; n; n = n.parentElement) {
+      const cs = getComputedStyle(n);
       if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
       const c = n.getBoundingClientRect();
       out = { left: Math.max(out.left, c.left), top: Math.max(out.top, c.top), right: Math.min(out.right, c.right), bottom: Math.min(out.bottom, c.bottom) };
@@ -233,10 +215,9 @@ async function setUp(view: { width: number; height: number; scale: number; top?:
 function column(page: Page, within = "body"): Promise<{ cards: Rect[]; box: Rect | null; width: number; height: number }> {
   return page.evaluate((root) => {
     type Node = { tagName: string; parentElement: Node | null; getBoundingClientRect(): Rect & { width: number }; querySelectorAll(s: string): ArrayLike<Node> };
-    const g = globalThis as unknown as { innerWidth: number; innerHeight: number; document: { querySelector(s: string): Node | null } };
     const cards: Rect[] = [];
     let box: Rect | null = null;
-    for (const el of Array.from(g.document.querySelector(root)?.querySelectorAll('[data-alert]:not([data-alert="rolls"]), [data-alert="rolls"] > *') ?? [])) {
+    for (const el of Array.from(document.querySelector(root)?.querySelectorAll('[data-alert]:not([data-alert="rolls"]), [data-alert="rolls"] > *') ?? [])) {
       let col: Node = el;
       while (col.parentElement && col.parentElement.tagName !== "HEADER") col = col.parentElement;
       const r = el.getBoundingClientRect();
@@ -246,7 +227,7 @@ function column(page: Page, within = "body"): Promise<{ cards: Rect[]; box: Rect
       const bottom = Math.min(r.bottom, c.bottom);
       if (r.width > 0 && bottom - top > 0.5) cards.push({ left: r.left, top, right: r.right, bottom });
     }
-    return { cards, box, width: g.innerWidth, height: g.innerHeight };
+    return { cards, box, width: innerWidth, height: innerHeight };
   }, within);
 }
 
@@ -1937,10 +1918,8 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
  */
 function menuTiles(menu: Locator): Promise<{ name: string; top: number; left: number; right: number; lines: number }[]> {
   return menu.evaluate((el) => {
-    type Box = { top: number; left: number; right: number; height: number };
-    type Node = { textContent: string | null; getBoundingClientRect(): Box; querySelector(s: string): Node | null; querySelectorAll(s: string): ArrayLike<Node> };
-    const doc = (globalThis as unknown as { document: { createRange(): { selectNodeContents(n: Node): void; getClientRects(): ArrayLike<Box> } } }).document;
-    return Array.from((el as unknown as Node).querySelectorAll('[role="menuitemradio"]')).map((item) => {
+    const doc = document;
+    return Array.from(el.querySelectorAll('[role="menuitemradio"]')).map((item) => {
       // The words are the tile's one span that is neither its glyph (aria-hidden) nor its description (hidden).
       const words = item.querySelector(":scope > span:not([aria-hidden]):not([hidden])");
       const { top, left, right } = item.getBoundingClientRect();

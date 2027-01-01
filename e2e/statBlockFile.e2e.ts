@@ -123,13 +123,12 @@ async function drag(page: Page, type: "dragenter" | "dragover" | "dragleave" | "
   if (at !== "body") await at.evaluate((el) => (el as unknown as PageEl).setAttribute("data-e2e-drag", ""));
   return page.evaluate(
     (arg) => {
-      const g = globalThis as unknown as PageGlobals;
-      const target = g.document.querySelector("[data-e2e-drag]") ?? g.document.body;
+      const target = document.querySelector("[data-e2e-drag]") ?? document.body;
       target.removeAttribute("data-e2e-drag");
-      const dt = new g.DataTransfer();
-      for (const f of arg.files) dt.items.add(new g.File([f.text], f.name, { type: "application/json" }));
+      const dt = new DataTransfer();
+      for (const f of arg.files) dt.items.add(new File([f.text], f.name, { type: "application/json" }));
       if (arg.text !== null) dt.setData("text/plain", arg.text);
-      const event = new g.DragEvent(arg.type, { dataTransfer: dt, bubbles: true, cancelable: true, relatedTarget: null });
+      const event = new DragEvent(arg.type, { dataTransfer: dt, bubbles: true, cancelable: true, relatedTarget: null });
       target.dispatchEvent(event);
       return event.defaultPrevented;
     },

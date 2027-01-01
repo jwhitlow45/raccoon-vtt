@@ -142,8 +142,7 @@ function schemeOf(page: Page): Promise<string | null> {
 /** The page's own ground, as computed. */
 function groundOf(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const g = globalThis as unknown as { document: { body: unknown }; getComputedStyle(el: unknown): { backgroundColor: string } };
-    return g.getComputedStyle(g.document.body).backgroundColor;
+    return getComputedStyle(document.body).backgroundColor;
   });
 }
 
@@ -522,7 +521,7 @@ describe("the light theme", { concurrency: false }, () => {
       await hide(false);
 
       await storeTheme(dm, "light");
-      await dm.evaluate(() => (globalThis as unknown as { dispatchEvent(e: unknown): void; StorageEvent: new (t: string, i: object) => unknown }).dispatchEvent(new (globalThis as unknown as { StorageEvent: new (t: string, i: object) => unknown }).StorageEvent("storage", { key: "rvtt.theme", newValue: "light" })));
+      await dm.evaluate(() => dispatchEvent(new StorageEvent("storage", { key: "rvtt.theme", newValue: "light" })));
       await untilScheme(dm, "light", "the room");
       await sleep(400);
       assert.equal(await mapColumn.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(22, 22, 26)", "the map's ground in light");
@@ -670,9 +669,8 @@ describe("the light theme", { concurrency: false }, () => {
       assert.equal(await schemeOf(page), "light");
       const go = (to: string) =>
         page.evaluate((p) => {
-          const g = globalThis as unknown as { history: { pushState(s: unknown, t: string, u: string): void }; dispatchEvent(e: unknown): void; PopStateEvent: new (t: string) => unknown };
-          g.history.pushState(null, "", p);
-          g.dispatchEvent(new g.PopStateEvent("popstate"));
+          history.pushState(null, "", p);
+          dispatchEvent(new PopStateEvent("popstate"));
         }, to);
       // The display's own code held back, so the frames before it loads show: none may be light once the room has gone (review LTB-2).
       await page.route(/\/assets\/DisplayPages-[^/]*\.js$/, async (route) => {
@@ -702,7 +700,7 @@ describe("the light theme", { concurrency: false }, () => {
 
       // Dark chosen, then the display, then Light chosen in another tab while it holds dark.
       await storeTheme(page, "dark");
-      await page.evaluate(() => (globalThis as unknown as { dispatchEvent(e: unknown): void; StorageEvent: new (t: string, i: object) => unknown }).dispatchEvent(new (globalThis as unknown as { StorageEvent: new (t: string, i: object) => unknown }).StorageEvent("storage", { key: "rvtt.theme", newValue: "dark" })));
+      await page.evaluate(() => dispatchEvent(new StorageEvent("storage", { key: "rvtt.theme", newValue: "dark" })));
       await untilScheme(page, "dark", "the room on Dark");
       await go("/display");
       await page.getByLabel("Code from the DM's screen").waitFor();
@@ -1136,8 +1134,7 @@ async function ringsByKeys(page: Page, at: string, found: { failures: string[]; 
   for (let i = 0; i < 60; i++) {
     await page.keyboard.press("Tab");
     const where = await page.evaluate(() => {
-      const g = globalThis as unknown as { document: { activeElement: { outerHTML: string; closest(s: string): unknown; getAttribute(n: string): string | null } | null } };
-      const el = g.document.activeElement;
+      const el = document.activeElement;
       return el && el.closest("body > *") !== null ? { key: el.outerHTML.slice(0, 160), dialog: el.closest("dialog") !== null } : null;
     });
     // Focus left the page's elements (the body, or the browser's own chrome), or came round again.
@@ -1163,8 +1160,7 @@ async function ringsByKeys(page: Page, at: string, found: { failures: string[]; 
  */
 async function setModality(page: Page, mode: "pointer" | "keys"): Promise<void> {
   await page.evaluate((m) => {
-    const g = globalThis as unknown as { dispatchEvent(e: unknown): void; PointerEvent: new (t: string) => unknown; KeyboardEvent: new (t: string, i: object) => unknown };
-    g.dispatchEvent(m === "pointer" ? new g.PointerEvent("pointerdown") : new g.KeyboardEvent("keydown", { key: "Unidentified" }));
+    dispatchEvent(m === "pointer" ? new PointerEvent("pointerdown") : new KeyboardEvent("keydown", { key: "Unidentified" }));
   }, mode);
   await waitFor(`${mode} mode`, () => page.evaluate((m) => (document.documentElement.getAttribute("data-rvtt-input") === m ? true : null), mode));
 }
@@ -1262,8 +1258,7 @@ async function stillBox(control: Locator): Promise<Box> {
   let last: Box | null = null;
   return await waitFor("the control to hold still", async () => {
     await control.page().evaluate(() => {
-      const frames = globalThis as unknown as { requestAnimationFrame(cb: () => void): void };
-      return new Promise((done) => frames.requestAnimationFrame(() => frames.requestAnimationFrame(() => done(null))));
+      return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null))));
     });
     const now = await control.boundingBox();
     const still = now !== null && last !== null && now.x === last.x && now.y === last.y && now.width === last.width && now.height === last.height;

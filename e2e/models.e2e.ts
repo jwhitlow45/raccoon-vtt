@@ -233,11 +233,9 @@ async function pixelsLike(page: Page, clip: Standing["box"], match: (r: number, 
  * so the page hears them by its storage event (features/modules/store.ts).
  */
 async function setParts(page: Page, dm: Record<string, boolean>): Promise<void> {
-  type Win = { localStorage: { setItem(k: string, v: string): void }; dispatchEvent(e: unknown): void; StorageEvent: new (type: string, init: { key: string; newValue: string }) => unknown };
   await page.evaluate((v) => {
-    const w = globalThis as unknown as Win;
-    w.localStorage.setItem("rvtt.features", v);
-    w.dispatchEvent(new w.StorageEvent("storage", { key: "rvtt.features", newValue: v }));
+    localStorage.setItem("rvtt.features", v);
+    dispatchEvent(new StorageEvent("storage", { key: "rvtt.features", newValue: v }));
   }, JSON.stringify({ v: 1, dm, player: {} }));
 }
 
@@ -646,16 +644,10 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur?(): void } | null } }).document.activeElement?.blur?.());
     const swatch = (await sharp({ create: { width: 64, height: 64, channels: 3, background: { r: 30, g: 160, b: 90 } } }).png().toBuffer()).toString("base64");
     const taken = await dm.evaluate((base64) => {
-      type G = {
-        document: { activeElement: { dispatchEvent(e: unknown): boolean } | null; body: { dispatchEvent(e: unknown): boolean } };
-        DataTransfer: new () => { items: { add(file: File): void } };
-        ClipboardEvent: new (type: string, init: { clipboardData: unknown; bubbles: boolean; cancelable: boolean }) => { defaultPrevented: boolean };
-      };
-      const g = globalThis as unknown as G;
-      const dt = new g.DataTransfer();
+      const dt = new DataTransfer();
       dt.items.add(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], "green.png", { type: "image/png" }));
-      const ev = new g.ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true });
-      (g.document.activeElement ?? g.document.body).dispatchEvent(ev);
+      const ev = new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true });
+      (document.activeElement ?? document.body).dispatchEvent(ev);
       return ev.defaultPrevented;
     }, swatch);
     assert.equal(taken, true, "the room's offer took the paste");

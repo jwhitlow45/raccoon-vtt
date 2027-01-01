@@ -1143,7 +1143,7 @@ async function fogPixels(page: Page): Promise<{ camera: [number, number, number]
       for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3]!;
       let text = "";
       for (let i = 0; i < a.length; i += 0x8000) text += String.fromCharCode(...a.subarray(i, i + 0x8000));
-      return { width: c.width, height: c.height, alpha: (globalThis as unknown as { btoa(s: string): string }).btoa(text) };
+      return { width: c.width, height: c.height, alpha: btoa(text) };
     }
     return null;
   });

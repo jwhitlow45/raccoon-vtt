@@ -146,7 +146,7 @@ type DomNode = {
 /** The bar's row as its own check counts it: the last button tucks into the bar's padding by a negative margin, which is room the row has. */
 function barParts(page: Page): Promise<BarParts> {
   return topBar(page).evaluate((found) => {
-    const header = found as unknown as DomNode;
+    const header = found;
     const row = header.querySelector(":scope > div");
     if (!row) return { parts: ["no row"], overflow: 0 };
     const parts: string[] = [];
@@ -165,9 +165,8 @@ function barParts(page: Page): Promise<BarParts> {
     if (row.querySelector("[data-rvtt-strip-name]")) parts.push("turn-name");
     const timer = row.querySelector('[role="timer"]');
     if (timer) parts.push(`timer:${/^\+\d+:\d\d$/.test((timer.textContent ?? "").trim()) ? "short" : "long"}`);
-    const view = globalThis as unknown as { getComputedStyle(el: unknown): { marginRight: string } };
     const last = row.lastElementChild;
-    const tuck = last ? Math.max(0, -parseFloat(view.getComputedStyle(last).marginRight) || 0) : 0;
+    const tuck = last ? Math.max(0, -parseFloat(getComputedStyle(last).marginRight) || 0) : 0;
     return { parts, overflow: row.scrollWidth - row.clientWidth - tuck };
   });
 }

@@ -173,14 +173,13 @@ kindsFile("the controls by kind, what they do", () => {
     await page.keyboard.press("Escape");
     // A busy page hears the second half of a double tap late. It counts by when it was made.
     await page.evaluate(() => {
-      const on = globalThis as unknown as Record<"addEventListener" | "removeEventListener", (type: string, listener: () => void, capture: boolean) => void>;
       let heard = 0;
       const late = () => {
         if (++heard < 2) return;
         for (const until = performance.now() + 700; performance.now() < until; );
-        on.removeEventListener("click", late, true);
+        removeEventListener("click", late, true);
       };
-      on.addEventListener("click", late, true);
+      addEventListener("click", late, true);
     });
     await remove.dblclick();
     assert.equal(await gone(), "0", "however late it is heard");

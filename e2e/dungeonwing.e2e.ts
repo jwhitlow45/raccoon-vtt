@@ -282,9 +282,8 @@ async function answerAfter(asks: () => Promise<WingAsks>, before: number, what: 
 async function inSight(target: Locator): Promise<string | null> {
   return target.evaluate((el) => {
     const doc = document;
-    const view = globalThis as unknown as { innerHeight: number; innerWidth: number };
     const r = (el as { getBoundingClientRect(): { left: number; top: number; right: number; bottom: number; width: number; height: number } }).getBoundingClientRect();
-    if (r.width === 0 || r.top < 0 || r.left < 0 || r.bottom > view.innerHeight || r.right > view.innerWidth) return `off the screen: ${JSON.stringify(r)}`;
+    if (r.width === 0 || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) return `off the screen: ${JSON.stringify(r)}`;
     const hit = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return hit === el || (el as { contains(n: unknown): boolean }).contains(hit) ? null : `covered at its middle: ${JSON.stringify(r)}`;
   });

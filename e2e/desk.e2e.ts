@@ -592,8 +592,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
 
     // The keys work again at once: the next digit starts a new entry, from the number pad too. The page sends it, since the browser's number pad types PageDown while Num Lock is off, and a page's own key types nothing, so the bar's own typing puts it in.
     await dm.evaluate(() => {
-      const g = globalThis as unknown as { document: { body: { dispatchEvent(e: unknown): boolean } }; KeyboardEvent: new (t: string, o: Record<string, unknown>) => unknown };
-      g.document.body.dispatchEvent(new g.KeyboardEvent("keydown", { key: "3", code: "Numpad3", location: 3, bubbles: true, cancelable: true }));
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "3", code: "Numpad3", location: 3, bubbles: true, cancelable: true }));
     });
     await waitFor("the field focused with 3 from the number pad", async () => ((await activeField(dm)).value === "3" ? true : null));
     await dm.keyboard.press("Enter");
@@ -602,8 +601,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
 
     // A layout that types digits with Shift, such as AZERTY's top row: the key event names the digit and the field still takes it.
     await dm.evaluate(() => {
-      const g = globalThis as unknown as { document: { body: { dispatchEvent(e: unknown): boolean } }; KeyboardEvent: new (t: string, o: Record<string, unknown>) => unknown };
-      g.document.body.dispatchEvent(new g.KeyboardEvent("keydown", { key: "4", code: "Digit4", shiftKey: true, bubbles: true, cancelable: true }));
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "4", code: "Digit4", shiftKey: true, bubbles: true, cancelable: true }));
     });
     await waitFor("the field focused with 4 from a Shift digit", async () => {
       const a = await activeField(dm);

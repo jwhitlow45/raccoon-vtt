@@ -100,14 +100,13 @@ async function paste(page: Page, input: { files?: Clip[]; text?: string; at?: Lo
   if (input.at) await input.at.evaluate((el) => (el as unknown as PageEl).setAttribute("data-e2e-paste", ""));
   return page.evaluate(
     (arg) => {
-      const g = globalThis as unknown as PageGlobals;
-      const marked = g.document.querySelector("[data-e2e-paste]");
+      const marked = document.querySelector("[data-e2e-paste]");
       marked?.removeAttribute("data-e2e-paste");
-      const dt = new g.DataTransfer();
+      const dt = new DataTransfer();
       for (const f of arg.files) dt.items.add(new File([Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0))], f.name, { type: f.type }));
       if (arg.text !== null) dt.setData("text/plain", arg.text);
-      const ev = new g.ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true });
-      (marked ?? g.document.activeElement ?? g.document.body).dispatchEvent(ev);
+      const ev = new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true });
+      (marked ?? document.activeElement ?? document.body).dispatchEvent(ev);
       return ev.defaultPrevented;
     },
     { files: input.files ?? [], text: input.text ?? null },
@@ -122,9 +121,8 @@ function blur(page: Page): Promise<void> {
 /** Puts a PNG on the page's clipboard through the async API, which the context's clipboard-write grant allows. */
 async function seedClipboard(page: Page, clip: Clip): Promise<void> {
   await page.evaluate(async (base64) => {
-    const g = globalThis as unknown as PageGlobals;
     const blob = new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: "image/png" });
-    await g.navigator.clipboard!.write([new g.ClipboardItem({ "image/png": blob })]);
+    await navigator.clipboard!.write([new ClipboardItem({ "image/png": blob })]);
   }, clip.base64);
 }
 

@@ -219,8 +219,7 @@ function scrollTopAround(inside: Locator): Promise<number> {
 /** The click Safari sends where a held finger lifts, a pointer's, with detail 1. */
 function liftClick(control: Locator): Promise<void> {
   return control.evaluate((el) => {
-    const g = globalThis as unknown as { MouseEvent: new (type: string, init: Record<string, unknown>) => unknown };
-    (el as unknown as { dispatchEvent(e: unknown): boolean }).dispatchEvent(new g.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    (el as unknown as { dispatchEvent(e: unknown): boolean }).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
   });
 }
 
@@ -528,7 +527,7 @@ async function closeLists(page: Page): Promise<void> {
 
 /** The page's place in its history: the Navigation API's index of the current entry, which a Back lowers (history.length never falls). */
 function historyIndex(page: Page): Promise<number> {
-  return page.evaluate(() => (globalThis as unknown as { navigation: { currentEntry: { index: number } } }).navigation.currentEntry.index);
+  return page.evaluate(() => navigation.currentEntry!.index);
 }
 
 /** The log entry for a roll's tag, in a socket's state. */

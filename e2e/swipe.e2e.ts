@@ -921,7 +921,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await swipe(dmCdp, await headerPoint(filters), closePast((await steadyRect(filters)).height));
     assert.equal(await settled(filters), "gone", "the filters stayed");
     assert.ok(await sheet.isVisible(), "the Monsters panel closed with its filters");
-    await waitFor("focus back on Filters", async () => (await opener.evaluate((el) => (globalThis as unknown as Win).document.activeElement === (el as unknown as El))) || null, 3_000);
+    await waitFor("focus back on Filters", async () => (await opener.evaluate((el) => document.activeElement === el)) || null, 3_000);
     await sheet.getByRole("button", { name: "Close Monsters" }).click();
 
     // The X-card, which has no header: a drag down on the card dismisses it.
@@ -1316,23 +1316,23 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     // By the keyboard: Tab from Back, over the title, reaches it, and Tab again reaches Close.
     await sheet.getByRole("button", { name: "All panels" }).focus();
     await dm.keyboard.press("Tab");
-    assert.equal(await button.evaluate((el) => (globalThis as unknown as Win).document.activeElement === (el as unknown as El)), true, "Tab from Back did not reach Expand sheet");
+    assert.equal(await button.evaluate((el) => document.activeElement === el), true, "Tab from Back did not reach Expand sheet");
     await dm.keyboard.press("Tab");
-    assert.equal(await sheet.getByRole("button", { name: "Close Chat" }).evaluate((el) => (globalThis as unknown as Win).document.activeElement === (el as unknown as El)), true, "Tab from Expand sheet did not reach Close");
+    assert.equal(await sheet.getByRole("button", { name: "Close Chat" }).evaluate((el) => document.activeElement === el), true, "Tab from Expand sheet did not reach Close");
     await dm.keyboard.press("Shift+Tab");
     await dm.keyboard.press("Enter");
     await waitFor("full", async () => (await sheet.getAttribute("aria-modal")) === "true" || null, 3_000);
     assert.equal(await button.getAttribute("aria-pressed"), "true");
-    assert.equal(await button.evaluate((el) => (globalThis as unknown as Win).document.activeElement === (el as unknown as El)), true, "focus left Expand sheet");
+    assert.equal(await button.evaluate((el) => document.activeElement === el), true, "focus left Expand sheet");
     await dm.keyboard.press("Enter");
     await waitFor("normal", async () => (await sheet.getAttribute("aria-modal")) === null || null, 3_000);
-    assert.equal(await button.evaluate((el) => (globalThis as unknown as Win).document.activeElement === (el as unknown as El)), true, "focus left Expand sheet");
+    assert.equal(await button.evaluate((el) => document.activeElement === el), true, "focus left Expand sheet");
     assert.deepEqual(await steadyRect(sheet), normal);
     await sheet.getByRole("button", { name: "Close Chat" }).click();
   });
 
   test("12e. a sheet filled with focus outside it lands focus on its title, and Expand sheet stands beside Close, clear of the title", async () => {
-    const titleFocused = (sheet: Locator) => sheet.locator("header h2").first().evaluate((el) => (globalThis as unknown as Win).document.activeElement === (el as unknown as El));
+    const titleFocused = (sheet: Locator) => sheet.locator("header h2").first().evaluate((el) => document.activeElement === el);
     const up = async (sheet: Locator) => {
       const r = await steadyRect(sheet);
       await swipe(dmCdp, await headerPoint(sheet), -(16 + stepOf(r.top) + 12));
@@ -1725,10 +1725,9 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     await dm.emulateMedia({ forcedColors: "active" });
     try {
       const fills = await list.evaluate((el) => {
-        const g = globalThis as unknown as Win;
-        const pill = (el as unknown as El).querySelector("[data-sheet-grabber]");
+        const pill = el.querySelector("[data-sheet-grabber]");
         // Drawn in its color, `currentColor`.
-        return { pill: pill ? g.getComputedStyle(pill).color : "", sheet: g.getComputedStyle(el as unknown as El).backgroundColor };
+        return { pill: pill ? getComputedStyle(pill).color : "", sheet: getComputedStyle(el).backgroundColor };
       });
       assert.ok(fills.pill !== "" && fills.pill !== fills.sheet && !/^rgba\(.*, 0\)$|^transparent$/.test(fills.pill ?? ""), `under forced colors the pill is not seen: ${JSON.stringify(fills)}`);
       await shots.take(dm, "grabber-panels-forced-colors");
@@ -1921,7 +1920,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
         await waitFor("the card or the row that stands for it", async () => ((await rollCard.isVisible()) || (await row.isVisible()) ? true : null));
         if (!(await rollCard.isVisible())) await row.tap();
         await steadyRect(rollCard);
-        const position = await rollCard.locator("[data-sheet-grab]").evaluate((el) => (globalThis as unknown as Win).getComputedStyle(el as unknown as El).position);
+        const position = await rollCard.locator("[data-sheet-grab]").evaluate((el) => getComputedStyle(el).position);
         if (position === "sticky") continue;
         unstuck = true;
         const where = `the roll card whose header does not stick, at 320 x ${height} at 130%`;
@@ -2096,7 +2095,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     assert.ok(gr > r && gr > b, `Pat's accent is not his green: ${colors.accent}`);
     assert.equal(await colorOf(pill), colors.rest, "at rest");
     const look = await pill.evaluate((el) => {
-      const s = (globalThis as unknown as Win).getComputedStyle(el as unknown as El);
+      const s = getComputedStyle(el);
       return { property: s.transitionProperty ?? "", duration: s.transitionDuration ?? "" };
     });
     assert.deepEqual(look, { property: "color, transform", duration: "0.2s, 0.2s" });
@@ -2148,7 +2147,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       const box = await steadyRect(sheet);
       const pill = sheet.locator("[data-sheet-grabber]");
       const colors = await systemColors(player);
-      const duration = await pill.evaluate((el) => parseFloat((globalThis as unknown as Win).getComputedStyle(el as unknown as El).transitionDuration ?? ""));
+      const duration = await pill.evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration ?? ""));
       assert.ok(duration <= 0.00001, `the color still fades over ${duration} s`);
       const finger = new Finger(playerCdp, player);
       await finger.down(await headerPoint(sheet));
@@ -2405,8 +2404,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     const formula = sheet.getByLabel("Dice formula");
     assert.equal(await formula.inputValue(), "", "FL-14: the formula was not empty to start");
     const pressed = await dm.evaluate((pt) => {
-      const d = globalThis as unknown as { document: { elementFromPoint(x: number, y: number): El | null } };
-      return d.document.elementFromPoint(pt.x, pt.y)?.closest("button")?.getAttribute("aria-label") ?? null;
+      return document.elementFromPoint(pt.x, pt.y)?.closest("button")?.getAttribute("aria-label") ?? null;
     }, { x: row.left + 40, y });
     assert.match(pressed ?? "", /^Add a d/, "FL-14: the swipe does not start on a die");
     await backSwipe(dmCdp, { x: row.left + 40, y }, 80);
@@ -2792,7 +2790,7 @@ function designOf(locator: Locator): Promise<string | null> {
 
 /** An element's color now, as the browser draws it. */
 function colorOf(locator: Locator): Promise<string> {
-  return locator.first().evaluate((el) => (globalThis as unknown as Win).getComputedStyle(el as unknown as El).color ?? "");
+  return locator.first().evaluate((el) => getComputedStyle(el).color ?? "");
 }
 
 /** An element's color in the second frame from now: a normal fade would still be under way. */
@@ -2800,8 +2798,7 @@ function colorAfterFrame(locator: Locator): Promise<string> {
   return locator.first().evaluate(
     (el) =>
       new Promise<string>((resolve) => {
-        const g = globalThis as unknown as Win & { requestAnimationFrame(fn: () => void): number };
-        g.requestAnimationFrame(() => g.requestAnimationFrame(() => resolve(g.getComputedStyle(el as unknown as El).color ?? "")));
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(getComputedStyle(el).color ?? "")));
       }),
   );
 }
@@ -2809,14 +2806,12 @@ function colorAfterFrame(locator: Locator): Promise<string> {
 /** The colors the grabber may take on this page: controlBorder at rest, the member's accent, and the system's muted text and highlight under forced colors. */
 function systemColors(page: Page): Promise<{ rest: string; accent: string; grayText: string; highlight: string }> {
   return page.evaluate(() => {
-    type Probe = { style: Record<string, string>; remove(): void };
-    const g = globalThis as unknown as Win & { document: { createElement(t: string): Probe; body: { appendChild(n: Probe): void } } };
     const read = (color: string) => {
-      const probe = g.document.createElement("span");
+      const probe = document.createElement("span");
       probe.style.forcedColorAdjust = "none";
       probe.style.color = color;
-      g.document.body.appendChild(probe);
-      const out = g.getComputedStyle(probe as unknown as El).color ?? "";
+      document.body.appendChild(probe);
+      const out = getComputedStyle(probe).color ?? "";
       probe.remove();
       return out;
     };
@@ -2827,12 +2822,10 @@ function systemColors(page: Page): Promise<{ rest: string; accent: string; grayT
 /** A browser-resolved mix, so rgb() versus color(srgb) serialization cannot disguise a wrong color. */
 function mixedGrabberColor(page: Page, pull: number): Promise<string> {
   return page.evaluate((share) => {
-    type Probe = { style: Record<string, string>; remove(): void };
-    const g = globalThis as unknown as Win & { document: { createElement(t: string): Probe; body: { appendChild(n: Probe): void } } };
-    const probe = g.document.createElement("span");
+    const probe = document.createElement("span");
     probe.style.color = `color-mix(in srgb, var(--rvtt-accent) ${share}, #76747f)`;
-    g.document.body.appendChild(probe);
-    const color = g.getComputedStyle(probe as unknown as El).color ?? "";
+    document.body.appendChild(probe);
+    const color = getComputedStyle(probe).color ?? "";
     probe.remove();
     return color;
   }, heldShare(String(pull)));
@@ -2840,11 +2833,10 @@ function mixedGrabberColor(page: Page, pull: number): Promise<string> {
 
 function grabberLook(surface: Locator): Promise<{ color: string; matrix: number[]; pull: number; property: string; duration: string; surfaceVars: string[] }> {
   return surface.evaluate((el) => {
-    const g = globalThis as unknown as Win;
-    const node = el as unknown as El;
+    const node = el;
     const drawing = node.querySelector("[data-sheet-grabber]");
     if (!drawing) throw new Error("the sheet has no grabber");
-    const style = g.getComputedStyle(drawing);
+    const style = getComputedStyle(drawing);
     const transform = style.transform ?? "";
     const matrix = transform === "none" ? [1, 0, 0, 1, 0, 0] : (transform.match(/^matrix\(([^)]+)\)$/)?.[1] ?? "").split(",").map(Number);
     const props = (drawing as unknown as { style: { getPropertyValue(name: string): string } }).style;

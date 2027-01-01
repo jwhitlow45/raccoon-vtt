@@ -543,10 +543,8 @@ describe("raccoon-vtt a player's save spell", { timeout: 600_000 }, () => {
     /** The Dice sheet's own scroll offset. */
     const place = () =>
       spells.evaluate((el) => {
-        type Box = { parentElement: Box | null; scrollTop: number };
-        const g = globalThis as unknown as { getComputedStyle(el: Box): { overflowY: string } };
-        let box = (el as unknown as Box).parentElement;
-        while (box && g.getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+        let box = el.parentElement;
+        while (box && getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
         return box?.scrollTop ?? -1;
       });
     await dice.getByRole("button", { name: "Ask the DM for saves against Hold Person" }).tap();

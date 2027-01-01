@@ -740,16 +740,13 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     await phone.waitForTimeout(400);
     await shots.take(phone, "fe-arrival-320-130-sheet");
     const cut = () => notice(phone).evaluate((el) => {
-      type Rect = { left: number; right: number; top: number; bottom: number };
-      type Part = { textContent: string; dataset: Record<string, string | undefined>; getBoundingClientRect(): Rect; contains(n: unknown): boolean; querySelectorAll(s: string): Iterable<Part> };
-      const g = globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } };
-      const box = (el as unknown as Part).getBoundingClientRect();
-      return [...(el as unknown as Part).querySelectorAll("button")].flatMap((b) => {
+      const box = el.getBoundingClientRect();
+      return [...el.querySelectorAll("button")].flatMap((b) => {
         // The tap area of words without a box reaches past them, over the notice's padding.
         const r = (b.dataset.kind === "leave" ? [...b.querySelectorAll("[data-words]")][0]! : b).getBoundingClientRect();
         const inside = r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom + 0.5;
         // Each corner, drawn in from the rounded edge, is the button's own: nothing cuts it or lies over it.
-        const shown = [r.top + 6, r.bottom - 6].every((y) => [r.left + 8, r.right - 8].every((x) => b.contains(g.document.elementFromPoint(x, y))));
+        const shown = [r.top + 6, r.bottom - 6].every((y) => [r.left + 8, r.right - 8].every((x) => b.contains(document.elementFromPoint(x, y))));
         return inside && shown ? [] : [`${b.textContent}: ${JSON.stringify(r)} in ${JSON.stringify(box)}`];
       });
     });

@@ -246,11 +246,9 @@ async function rollStrength(panel: Locator): Promise<Locator> {
 
 /** Turns the page to a theme as another tab's switch does, without a load. */
 async function setTheme(page: Page, choice: "light" | "dark"): Promise<void> {
-  type Win = { localStorage: { setItem(k: string, v: string): void }; dispatchEvent(e: unknown): void; StorageEvent: new (type: string, init: { key: string; newValue: string }) => unknown; document: { documentElement: { style: { colorScheme: string } } } };
   await page.evaluate((value) => {
-    const win = globalThis as unknown as Win;
-    win.localStorage.setItem("rvtt.theme", value);
-    win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
+    localStorage.setItem("rvtt.theme", value);
+    dispatchEvent(new StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
   }, choice);
   await waitFor(`the ${choice} theme`, () => page.evaluate((value) => (document.documentElement.style.colorScheme === value ? true : null), choice));
 }

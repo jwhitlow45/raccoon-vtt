@@ -37,7 +37,7 @@ async function seat(stage: Stage, doc: StartDoc): Promise<{ reader: Reader; page
   return { reader: new Reader(page, doc, true), page, socket };
 }
 
-const copied = (page: Page) => page.evaluate(() => (globalThis as unknown as { navigator: { clipboard: { readText(): Promise<string> } } }).navigator.clipboard.readText());
+const copied = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 
 /** The part of the phone that starts `top` pixels down, as the pages show it. */
 const shown = (page: Page, name: string, top: number) => picture(page, name, { folder: "quick-start", part: { x: 0, y: top, width: SHOWN.width }, size: START_IMAGE_SIZE });

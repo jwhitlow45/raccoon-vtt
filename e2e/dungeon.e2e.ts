@@ -94,7 +94,7 @@ async function referenceTaskMs(page: Page): Promise<number> {
   let least = Infinity;
   for (let k = 0; k < 5; k++) {
     least = Math.min(least, await page.evaluate(() => {
-      const perf = (globalThis as unknown as { performance: { now(): number } }).performance;
+      const perf = performance;
       const start = perf.now();
       const cells: { id: string; x: number; y: number; terrain: Record<string, number> }[] = [];
       for (let i = 0; i < 20_000; i++) cells.push({ id: `c${i}`, x: i % 97, y: (i * 7) % 89, terrain: { [`t${i % 13}`]: i } });
@@ -294,8 +294,7 @@ async function makeMeasured(dialog: Locator): Promise<{ makeMs: number; dispatch
 /** Whether the map's canvas is what a tap at `p` and a little round it would reach. */
 function canvasOnTop(page: Page, p: { x: number; y: number }): Promise<boolean> {
   return page.evaluate((at) => {
-    type El = { closest(s: string): El | null };
-    const doc = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): El | null } }).document;
+    const doc = document;
     return [[0, 0], [-12, 0], [12, 0], [0, -12], [0, 12]].every(([dx, dy]) => doc.elementFromPoint(at.x + dx!, at.y + dy!)?.closest(".konvajs-content") != null);
   }, p);
 }
@@ -1355,8 +1354,7 @@ describe("dungeon generator", { concurrency: false }, () => {
     assert.equal(await monsters.isDisabled(), false, "a party with a level gives Monsters back");
     // STOCK-O-01: at None the edited party keeps its rows, focus on its first stepper, and closing it gives focus back to Edit the party.
     const focused = () => dm.evaluate(() => {
-      type El = { getAttribute(name: string): string | null; textContent: string | null };
-      const at = (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement;
+      const at = document.activeElement;
       return at?.getAttribute("aria-label") ?? at?.textContent?.trim() ?? "";
     });
     await waitFor("focus on the party's first stepper", async () => ((await focused()).startsWith("Characters") ? true : null));
@@ -1417,8 +1415,7 @@ describe("dungeon generator", { concurrency: false }, () => {
       await dialog.getByRole("button", { name: "Edit the party", exact: true }).waitFor({ state: "detached" });
       const onMonsters = () =>
         dm.evaluate(() => {
-          type El = { getAttribute(name: string): string | null; closest(selector: string): unknown };
-          const at = (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement;
+          const at = document.activeElement;
           return at?.getAttribute("type") === "range" && at.closest('[data-choice="monsters"]') !== null ? true : null;
         });
       await waitFor("focus on the Monsters slider", onMonsters);

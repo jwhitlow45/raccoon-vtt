@@ -84,10 +84,9 @@ export const hasFocus = (l: Locator) => l.evaluate((el) => document.activeElemen
 /** Where a control's words stand, without the tap area around them, on the page as `box` reads it. */
 export const letters = (l: Locator): Promise<Rect> =>
   l.evaluate((el) => {
-    const dom = globalThis as unknown as Dom & { scrollY: number };
-    const words = [...(el as unknown as El).querySelectorAll("[data-words]")].find((w) => dom.getComputedStyle(w).visibility !== "hidden")!;
+    const words = [...el.querySelectorAll("[data-words]")].find((w) => getComputedStyle(w).visibility !== "hidden")!;
     const { left, right, top, bottom, width, height } = words.getBoundingClientRect();
-    return { left, right, top: top + dom.scrollY, bottom: bottom + dom.scrollY, width, height };
+    return { left, right, top: top + scrollY, bottom: bottom + scrollY, width, height };
   });
 /** Reads until it is so, for what follows a tap by a frame or two. */
 export const comesTo = async (read: () => Promise<unknown>, want: unknown, what: string) => {

@@ -298,7 +298,7 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     // Every write fails as on a full device, until `full` is false.
     const device = (full: boolean) =>
       pat.evaluate((full) => {
-        const { prototype } = (globalThis as unknown as { Storage: { prototype: { setItem(...entry: string[]): void; was?(...entry: string[]): void } } }).Storage;
+        const { prototype } = Storage;
         prototype.was ??= prototype.setItem;
         prototype.setItem = full
           ? () => {

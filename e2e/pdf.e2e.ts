@@ -1169,9 +1169,8 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     // A wheel that reports lines scrolls at a reading pace. The viewer claims it, so nothing under the dialog scrolls with it.
     const wheel = (init: object) =>
       stage(popup).evaluate((el, init) => {
-        const w = globalThis as unknown as { WheelEvent: new (t: string, i: object) => unknown };
         // dispatchEvent answers false when a listener called preventDefault.
-        return !(el as unknown as Element_).dispatchEvent(new w.WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: 600, clientY: 400, ...init }));
+        return !el.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: 600, clientY: 400, ...init }));
       }, init);
     const before = (await pageImage(popup, "Mixed pages", 1, 4).boundingBox())!;
     assert.equal(await wheel({ deltaY: 3, deltaMode: 1 }), true, "the viewer left a plain wheel to the browser");
@@ -1355,9 +1354,8 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     const popupPhone = viewer(phone, "Strange letter");
     await popupPhone.waitFor();
     await phone.evaluate(() => {
-      const w = globalThis as unknown as { navigator: object };
-      Object.defineProperty(w.navigator, "canShare", { configurable: true, value: () => true });
-      Object.defineProperty(w.navigator, "share", { configurable: true, value: async () => {} });
+      Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
+      Object.defineProperty(navigator, "share", { configurable: true, value: async () => {} });
     });
     const second = `**/api/assets/${letter.pages[1]!.assetId}/full`;
     let release = () => {};

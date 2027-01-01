@@ -139,15 +139,13 @@ async function scrollToFoot(button: Locator): Promise<void> {
 /** Every top, rounded, that the side panel's tab row draws at over `ms`, read on each frame. */
 function tabTops(page: Page, ms: number): Promise<number[]> {
   return page.evaluate((span) => {
-    type El = { getBoundingClientRect(): { top: number } };
-    const g = globalThis as unknown as { document: { querySelector(s: string): El | null }; performance: { now(): number }; requestAnimationFrame(f: () => void): void };
     const tops = new Set<number>();
     return new Promise<number[]>((resolve) => {
-      const start = g.performance.now();
+      const start = performance.now();
       const tick = () => {
-        const tabs = g.document.querySelector('[role="tablist"][aria-label="Panels"]');
+        const tabs = document.querySelector('[role="tablist"][aria-label="Panels"]');
         if (tabs) tops.add(Math.round(tabs.getBoundingClientRect().top));
-        if (g.performance.now() - start < span) g.requestAnimationFrame(tick);
+        if (performance.now() - start < span) requestAnimationFrame(tick);
         else resolve([...tops]);
       };
       tick();
@@ -158,9 +156,7 @@ function tabTops(page: Page, ms: number): Promise<number[]> {
 /** The sheet's scrolling body as it shows on screen. */
 function sheetView(page: Page): Promise<{ top: number; bottom: number }> {
   return page.evaluate(() => {
-    type El = { getBoundingClientRect(): { top: number; bottom: number } };
-    const g = globalThis as unknown as { document: { querySelector(s: string): El | null } };
-    const body = g.document.querySelector('dialog[data-rvtt-sheet][aria-label="Dice"] [data-pane-body]');
+    const body = document.querySelector('dialog[data-rvtt-sheet][aria-label="Dice"] [data-pane-body]');
     if (!body) throw new Error("The Dice sheet has no scrolling body");
     const r = body.getBoundingClientRect();
     return { top: r.top, bottom: r.bottom };
@@ -350,9 +346,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     // How far the sheet scrolls sideways, which a long label on the sticky line must not add to.
     const sideways = () =>
       dm.evaluate(() => {
-        type El = { scrollWidth: number; clientWidth: number };
-        const g = globalThis as unknown as { document: { querySelector(s: string): El | null } };
-        const body = g.document.querySelector('dialog[data-rvtt-sheet][aria-label="Dice"] [data-pane-body]');
+        const body = document.querySelector('dialog[data-rvtt-sheet][aria-label="Dice"] [data-pane-body]');
         if (!body) throw new Error("The Dice sheet has no scrolling body");
         return body.scrollWidth - body.clientWidth;
       });

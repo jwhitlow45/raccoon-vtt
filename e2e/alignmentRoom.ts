@@ -899,12 +899,10 @@ async function columnSettled(page: Page, ms = 3_000): Promise<void> {
 /** Marks the alerts column, the box that holds the alert cards (each kind marked `data-alert`), for measuring it as one root. */
 async function markColumn(page: Page): Promise<Locator | null> {
   const marked = await page.evaluate(() => {
-    type El = { parentElement: El | null; setAttribute(n: string, v: string): void; removeAttribute(n: string): void; getBoundingClientRect(): { height: number } };
-    const g = globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<El> }; getComputedStyle(e: El): { display: string } };
-    for (const e of Array.from(g.document.querySelectorAll("[data-alignment-column]"))) e.removeAttribute("data-alignment-column");
-    const first = g.document.querySelectorAll("[data-alert]")[0];
+    for (const e of Array.from(document.querySelectorAll("[data-alignment-column]"))) e.removeAttribute("data-alignment-column");
+    const first = document.querySelectorAll("[data-alert]")[0];
     let col = first?.parentElement ?? null;
-    while (col && g.getComputedStyle(col).display === "contents") col = col.parentElement;
+    while (col && getComputedStyle(col).display === "contents") col = col.parentElement;
     if (!col || col.getBoundingClientRect().height < 2) return false;
     col.setAttribute("data-alignment-column", "");
     return true;
@@ -950,9 +948,8 @@ async function clearAt(page: Page, world: { x: number; y: number }): Promise<boo
     if (await canvasAtWorld(page, world)) return true;
     const from = await pagePoint(page, world);
     const clear = await page.evaluate(() => {
-      const g = globalThis as unknown as { innerWidth: number; innerHeight: number; document: { elementFromPoint(x: number, y: number): { tagName: string } | null } };
       const found: { x: number; y: number }[] = [];
-      for (let y = 8; y < g.innerHeight - 8; y += 12) for (let x = 8; x < g.innerWidth - 8; x += 12) if (g.document.elementFromPoint(x, y)?.tagName === "CANVAS") found.push({ x, y });
+      for (let y = 8; y < innerHeight - 8; y += 12) for (let x = 8; x < innerWidth - 8; x += 12) if (document.elementFromPoint(x, y)?.tagName === "CANVAS") found.push({ x, y });
       return found;
     });
     if (clear.length === 0) return false;
@@ -1587,10 +1584,9 @@ async function statBlockFileScreens(sweep: Sweep, page: Page): Promise<void> {
   // Files dragged over the editor, as a drag from the desktop's arrives: an event that holds a file, aimed at the box.
   const dragged = (type: string) =>
     box.evaluate((el, eventType) => {
-      const g = globalThis as unknown as { DataTransfer: new () => { items: { add(f: unknown): void } }; File: new (parts: string[], name: string) => unknown; DragEvent: new (type: string, init: { dataTransfer: unknown; bubbles: boolean; cancelable: boolean; relatedTarget: null }) => unknown };
-      const dt = new g.DataTransfer();
-      dt.items.add(new g.File(["{}"], "hedge-raccoon.statblock.json"));
-      (el as unknown as { dispatchEvent(e: unknown): boolean }).dispatchEvent(new g.DragEvent(eventType, { dataTransfer: dt, bubbles: true, cancelable: true, relatedTarget: null }));
+      const dt = new DataTransfer();
+      dt.items.add(new File(["{}"], "hedge-raccoon.statblock.json"));
+      (el as unknown as { dispatchEvent(e: unknown): boolean }).dispatchEvent(new DragEvent(eventType, { dataTransfer: dt, bubbles: true, cancelable: true, relatedTarget: null }));
     }, type);
   await dragged("dragenter");
   await box.getByText("Drop the file to read it", { exact: true }).waitFor();
@@ -1701,8 +1697,7 @@ async function tabRowSettled(page: Page): Promise<void> {
 function twoFrames(el: Locator): Promise<unknown> {
   return el.page().evaluate(() => {
     // The e2e files compile without the DOM library, so the page's global is typed by hand.
-    const win = globalThis as unknown as { requestAnimationFrame(cb: () => void): number };
-    const frame = (cb: () => void) => win.requestAnimationFrame(cb);
+    const frame = (cb: () => void) => requestAnimationFrame(cb);
     return new Promise<void>((done) => frame(() => frame(done)));
   });
 }
@@ -2467,8 +2462,7 @@ async function rollMenuScreen(sweep: Sweep, page: Page, screen: string, button: 
     return true;
   };
   const focused = () => page.evaluate(() => {
-    type El = { tagName: string; getAttribute(n: string): string | null; textContent: string | null };
-    const el = (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement;
+    const el = document.activeElement;
     return el ? `${el.tagName} "${el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 60) ?? ""}"` : "nothing";
   });
   /** Escape on an open menu: the menu goes, and nothing else does, so focus is back on the button. */
@@ -3364,10 +3358,9 @@ async function slotScreens(sweep: Sweep, page: Page): Promise<void> {
   // ftd: both slot parts hidden on this device, Uses and Rest each end with their Hidden on this device line (docs/design/design-v1-features.md 6).
   const setSlotParts = (shown: boolean) =>
     page.evaluate((value) => {
-      const w = globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void }; dispatchEvent(e: unknown): void; StorageEvent: new (type: string, init: { key: string; newValue: string | null }) => unknown };
-      if (value === null) w.localStorage.removeItem("rvtt.features");
-      else w.localStorage.setItem("rvtt.features", value);
-      w.dispatchEvent(new w.StorageEvent("storage", { key: "rvtt.features", newValue: value }));
+      if (value === null) localStorage.removeItem("rvtt.features");
+      else localStorage.setItem("rvtt.features", value);
+      dispatchEvent(new StorageEvent("storage", { key: "rvtt.features", newValue: value }));
     }, shown ? null : JSON.stringify({ v: 1, dm: {}, player: { spellSlots: false, hitDice: false } }));
   await setSlotParts(false);
   try {
@@ -3974,12 +3967,10 @@ async function groupNameEdges(root: Locator, at: string, screen: string): Promis
 async function sameWithoutLead(part: Locator, lead: string, words: string): Promise<{ with: { h: number; lines: number }; without: { h: number; lines: number } } | null> {
   return part.evaluate(
     (el, sel) => {
-      type El = { remove(): void; getBoundingClientRect(): { height: number }; querySelector(s: string): El | null; parentElement: El | null; nextSibling: El | null; insertBefore(a: El, b: El | null): void };
-      const root = el as unknown as El;
-      const g = globalThis as unknown as { document: { createRange(): { selectNodeContents(n: El): void; getClientRects(): ArrayLike<{ top: number }> } } };
+      const root = el;
       const read = () => {
         const text = root.querySelector(sel.words);
-        const range = g.document.createRange();
+        const range = document.createRange();
         if (text) range.selectNodeContents(text);
         return { h: Math.round(root.getBoundingClientRect().height * 10) / 10, lines: text ? new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top))).size : 0 };
       };
@@ -6313,8 +6304,7 @@ export function proficiencyTests(): void {
       assert.equal(await lines("lines"), "", "an expertise frame beside a space and a proficient one keep clear");
       // Linux's canvas gives a glyph's bounds in whole pixels rounded out (Inter's H 11 px tall at 14 px). The check measures outlines, so a frame that clears them still passes there.
       await page.evaluate(() => {
-        type Metrics = Record<"width" | "fontBoundingBoxAscent" | "fontBoundingBoxDescent" | "actualBoundingBoxAscent" | "actualBoundingBoxDescent" | "actualBoundingBoxLeft" | "actualBoundingBoxRight", number>;
-        const proto = (globalThis as unknown as { CanvasRenderingContext2D: { prototype: { measureText(text: string): Metrics } } }).CanvasRenderingContext2D.prototype;
+        const proto = CanvasRenderingContext2D.prototype;
         const measure = proto.measureText;
         proto.measureText = function (text: string) {
           const m = measure.call(this, text);
@@ -7008,11 +6998,9 @@ async function shapeScrollbarScreen(sweep: Sweep, page: Page, size: Size, scale:
   await picker.getByRole("button", { name: "Choose known forms…", exact: true }).waitFor();
   // Adopt the test sheet because the app's CSP rejects inline style elements.
   const classic = await page.evaluateHandle(() => {
-    type Sheet = { replaceSync(css: string): void };
-    const browser = globalThis as unknown as { CSSStyleSheet: new () => Sheet; document: { adoptedStyleSheets: Sheet[] } };
-    const sheet = new browser.CSSStyleSheet();
+    const sheet = new CSSStyleSheet();
     sheet.replaceSync('dialog[aria-label="Take a shape"] > section > div::-webkit-scrollbar { width: 16px; height: 16px; }');
-    browser.document.adoptedStyleSheets = [...browser.document.adoptedStyleSheets, sheet];
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     return sheet;
   });
   try {
@@ -7156,8 +7144,7 @@ function moreMenuTest(size: Size, scale: number, at: string): void {
       // A short containing panel guarantees the scrolling path even on a tall desktop.
       await page.locator("aside").evaluate((el) => {
         (el as unknown as { style: { height: string } }).style.height = "280px";
-        const win = globalThis as unknown as { dispatchEvent(event: unknown): void; Event: new (type: string) => unknown };
-        win.dispatchEvent(new win.Event("resize"));
+        dispatchEvent(new Event("resize"));
       });
       await box.getByText("Scroll for more", { exact: true }).waitFor();
       assert.deepEqual(await popoverScrollbarLines(box, at), []);
@@ -7226,8 +7213,7 @@ function moreMenuTest(size: Size, scale: number, at: string): void {
         }, words);
         await page.locator("aside").evaluate((el, height) => {
           (el as unknown as { style: { height: string } }).style.height = `${height}px`;
-          const win = globalThis as unknown as { dispatchEvent(event: unknown): void; Event: new (type: string) => unknown };
-          win.dispatchEvent(new win.Event("resize"));
+          dispatchEvent(new Event("resize"));
         }, 281 + index);
         const label = item.getByText(words, { exact: true });
         await label.waitFor();
@@ -8615,12 +8601,9 @@ async function caveScene(): Promise<string> {
  */
 export function panelGroupTests(): void {
   async function theme(page: Page, choice: "dark" | "light"): Promise<void> {
-    // The e2e files compile without the DOM library, so the page's globals are typed by hand.
-    type Win = { dispatchEvent(e: unknown): void; StorageEvent: new (type: string, init: { key: string; newValue: string }) => unknown; document: { documentElement: { style: { colorScheme: string } } } };
     await page.evaluate((value) => {
-      const win = globalThis as unknown as Win;
       localStorage.setItem("rvtt.theme", value);
-      win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
+      dispatchEvent(new StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
     }, choice);
     await waitFor(`the ${choice} theme`, () => page.evaluate((value) => (document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
   }
@@ -8786,9 +8769,8 @@ export function panelGroupTests(): void {
           await groups(sweep, page, "pg-device-open", menu);
           // ta-a: Alert me on my turn with notifications blocked for the site, the longest line under its switch, in the warning color.
           await page.evaluate(() => {
-            const win = globalThis as unknown as { Notification: object; document: { dispatchEvent(e: unknown): void }; Event: new (type: string) => unknown };
-            Object.defineProperty(win.Notification, "permission", { configurable: true, get: () => "denied" });
-            win.document.dispatchEvent(new win.Event("visibilitychange"));
+            Object.defineProperty(Notification, "permission", { configurable: true, get: () => "denied" });
+            document.dispatchEvent(new Event("visibilitychange"));
           });
           await menu.locator("[data-turn-alerts-line]").waitFor();
           await groups(sweep, page, "pg-device-turn-alerts-blocked", menu);
@@ -9415,8 +9397,7 @@ async function setDmParts(page: Page, hidden: Record<string, boolean> | null): P
   await page.evaluate((value) => {
     if (value === null) localStorage.removeItem("rvtt.features");
     else localStorage.setItem("rvtt.features", value);
-    const w = globalThis as unknown as { dispatchEvent(e: unknown): void; StorageEvent: new (type: string, init: { key: string; newValue: string | null }) => unknown };
-    w.dispatchEvent(new w.StorageEvent("storage", { key: "rvtt.features", newValue: value }));
+    dispatchEvent(new StorageEvent("storage", { key: "rvtt.features", newValue: value }));
   }, hidden === null ? null : JSON.stringify({ v: 1, dm: hidden, player: {} }));
 }
 
@@ -11567,7 +11548,7 @@ export function logHistoryTests(): void {
           await openAdminAt(admin, size);
           const card = admin.locator("section").filter({ has: admin.getByRole("heading", { name: /^Rooms \(\d+\)$/ }) });
           await card.getByText(/^A room's size is what it takes on disk/).waitFor();
-          await admin.evaluate(async () => { await (globalThis as unknown as { document: { fonts: { ready: Promise<unknown> } } }).document.fonts.ready; });
+          await admin.evaluate(async () => { await document.fonts.ready; });
           // The admin page takes no interface size of its own, so 130% is drawn as the room's chrome draws it, by zoom.
           if (scale !== 1) await card.evaluate((el, z) => { (el as unknown as { style: { zoom: string } }).style.zoom = String(z); }, scale);
           await sweep.measure(admin, "admin-rooms", card);
@@ -11629,13 +11610,11 @@ const SHEET_MOUSE: Size = { name: "700x900", width: 700, height: 900, touch: fal
  * each size and interface size loads the room once.
  */
 export function panelSizeAlignmentTests(): void {
-  type Win = { dispatchEvent(e: unknown): void; StorageEvent: new (type: string, init: { key: string; newValue: string }) => unknown; document: { documentElement: { style: { colorScheme: string } } } };
   /** Stores a setting and tells the page, as a change in another window of the app would. */
   async function storeLive(page: Page, key: string, value: string): Promise<void> {
     await page.evaluate(({ key, value }) => {
-      const win = globalThis as unknown as Win;
       localStorage.setItem(key, value);
-      win.dispatchEvent(new win.StorageEvent("storage", { key, newValue: value }));
+      dispatchEvent(new StorageEvent("storage", { key, newValue: value }));
     }, { key, value });
   }
   async function scheme(page: Page, choice: "dark" | "light"): Promise<void> {
@@ -11794,12 +11773,10 @@ async function nightWatchReady(): Promise<NonNullable<typeof nightWatch>> {
  * step, each step on a session of its own.
  */
 export function musicPlayerAlignmentTests(): void {
-  type Win = { dispatchEvent(e: unknown): void; StorageEvent: new (type: string, init: { key: string; newValue: string }) => unknown; document: { documentElement: { style: { colorScheme: string } } } };
   async function scheme(page: Page, choice: "dark" | "light"): Promise<void> {
     await page.evaluate((value) => {
-      const win = globalThis as unknown as Win;
       localStorage.setItem("rvtt.theme", value);
-      win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
+      dispatchEvent(new StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
     }, choice);
     await waitFor(`the ${choice} theme`, () => page.evaluate((value) => (document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
   }
@@ -11875,7 +11852,7 @@ export function musicPlayerAlignmentTests(): void {
   /** Whether the focused element carries the maker opener mark `mark` (docs/design/design-v1-sound-layout.md 4.5: focus returns to what opened the maker). */
   async function focusIsOpener(page: Page, mark: string): Promise<boolean> {
     return page.evaluate((want) => {
-      const doc = (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null } | null } }).document;
+      const doc = document;
       return doc.activeElement?.getAttribute("data-maker-opener") === want;
     }, mark);
   }
@@ -12660,17 +12637,14 @@ async function qolFightScreens(sweep: Sweep, page: Page, at: { size: Size; scale
  */
 async function cutWords(scope: Locator): Promise<string[]> {
   return scope.evaluate((root) => {
-    type Box = { left: number; right: number };
-    type El = { children: { length: number }; textContent: string | null; scrollWidth: number; clientWidth: number; parentElement: El | null; getBoundingClientRect(): Box; querySelectorAll(s: string): ArrayLike<El> };
-    const g = globalThis as unknown as { getComputedStyle(e: El): { textOverflow: string; overflowX: string } };
-    const top = root as unknown as El;
+    const top = root;
     const cut: string[] = [];
     for (const el of Array.from(top.querySelectorAll("*"))) {
       if (el.children.length > 0 || !(el.textContent ?? "").trim()) continue;
-      if (g.getComputedStyle(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1) cut.push(`${el.textContent} (ellipsis)`);
+      if (getComputedStyle(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1) cut.push(`${el.textContent} (ellipsis)`);
       const box = el.getBoundingClientRect();
       for (let up = el.parentElement; up && up !== top.parentElement; up = up.parentElement) {
-        const x = g.getComputedStyle(up).overflowX;
+        const x = getComputedStyle(up).overflowX;
         if (x !== "hidden" && x !== "clip") continue;
         const edge = up.getBoundingClientRect();
         if (box.right > edge.right + 1 || box.left < edge.left - 1) cut.push(`${el.textContent} (past its box)`);
@@ -13685,12 +13659,10 @@ export function modelSheetTests(): void {
  * turns as a choice made in another window does, so a size loads the room once.
  */
 export function monsterPageTests(): void {
-  type Win = { dispatchEvent(e: unknown): void; StorageEvent: new (type: string, init: { key: string; newValue: string }) => unknown; document: { documentElement: { style: { colorScheme: string } } } };
   async function scheme(page: Page, choice: "dark" | "light"): Promise<void> {
     await page.evaluate((value) => {
-      const win = globalThis as unknown as Win;
       localStorage.setItem("rvtt.theme", value);
-      win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
+      dispatchEvent(new StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
     }, choice);
     await waitFor(`the ${choice} theme`, () => page.evaluate((value) => (document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
   }

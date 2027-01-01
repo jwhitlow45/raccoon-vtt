@@ -137,8 +137,7 @@ function emptyFrame(page: Page): Promise<number> {
   return page.evaluate(
     () =>
       new Promise<number>((resolve) => {
-        const g = globalThis as unknown as BenchPage;
-        const dot = g.document.body.appendChild(g.document.createElement("div"));
+        const dot = document.body.appendChild(document.createElement("div"));
         dot.textContent = ".";
         const gaps: number[] = [];
         let last = performance.now();
@@ -147,10 +146,10 @@ function emptyFrame(page: Page): Promise<number> {
           gaps.push(now - last);
           last = now;
           dot.style.transform = `translateX(${gaps.length}px)`;
-          if (gaps.length < 200) g.requestAnimationFrame(step);
+          if (gaps.length < 200) requestAnimationFrame(step);
           else resolve(gaps.sort((a, b) => a - b)[100]!);
         };
-        g.requestAnimationFrame(step);
+        requestAnimationFrame(step);
       }),
   );
 }

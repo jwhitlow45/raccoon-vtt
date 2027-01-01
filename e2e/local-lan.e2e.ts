@@ -224,7 +224,7 @@ for (const kind of BROWSERS) {
         await page.getByText(HOST_PAGE, { exact: true }).waitFor();
         assert.equal(await page.getByRole("link", { name: "Open it" }).getAttribute("href"), `${localhost}/`);
         assert.equal(await page.getByRole("button", { name: "Create room" }).count(), 0, "no Create room on the network address");
-        assert.equal(await page.evaluate(() => (globalThis as unknown as { isSecureContext: boolean }).isSecureContext), false, "the page is not a secure context");
+        assert.equal(await page.evaluate(() => isSecureContext), false, "the page is not a secure context");
         await page.goto(`${lanOrigin}/r/${run.roomId.slice(0, 4)}-${run.roomId.slice(4)}`);
         await page.getByRole("status", { name: "Connected" }).first().waitFor();
         await playerLinkText(page);

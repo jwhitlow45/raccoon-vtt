@@ -436,11 +436,9 @@ async function evenLines(group: Locator, count: number, across: number | "words"
   const got = await group.evaluate((node) => {
     // The e2e files build without the DOM's types, so the few used here are named by hand.
     type Rect = { left: number; right: number; top: number; bottom: number; width: number; height: number };
-    type Text = { textContent: string | null };
-    type Elem = { getBoundingClientRect(): Rect; querySelectorAll(s: string): ArrayLike<Elem> };
     type Range = { selectNodeContents(n: unknown): void; setStart(n: unknown, at: number): void; setEnd(n: unknown, at: number): void; getClientRects(): ArrayLike<Rect> };
-    const doc = (globalThis as unknown as { document: { createRange(): Range; createTreeWalker(root: Elem, what: number): { nextNode(): Text | null } } }).document;
-    const el = node as unknown as Elem;
+    const doc = document;
+    const el = node;
     const box = el.getBoundingClientRect();
     const lineTops = (range: Range) => new Set(Array.from(range.getClientRects()).filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
     const options = Array.from(el.querySelectorAll("label")).map((label) => {

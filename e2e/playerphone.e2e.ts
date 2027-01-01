@@ -119,10 +119,6 @@ function nextsSent(): number {
 type Box = { left: number; right: number };
 /** The few DOM members these steps read in the page. The e2e files compile without the DOM's types. */
 type El = { tagName: string; textContent: string | null; getAttribute(name: string): string | null; getBoundingClientRect(): Box };
-type PageGlobals = {
-  innerWidth: number;
-  document: { querySelector(selector: string): (El & { querySelectorAll(selector: string): ArrayLike<El> }) | null };
-};
 
 function actor(hp = 20) {
   return creature(hp, { ac: 14, passivePerception: 12 });
@@ -138,12 +134,9 @@ async function overBar(card: Locator, bar: Locator): Promise<number> {
   const read = async () => {
     const barTop = (await bar.boundingBox())!.y;
     const bottom = await card.evaluate((el) => {
-      type Box = { bottom: number };
-      type Node = { getBoundingClientRect(): Box; parentElement: Node | null };
-      const g = globalThis as unknown as { getComputedStyle(n: Node): { overflowY: string; paddingBottom: string } };
-      let shown = (el as unknown as Node).getBoundingClientRect().bottom;
-      for (let box = (el as unknown as Node).parentElement; box; box = box.parentElement) {
-        const style = g.getComputedStyle(box);
+      let shown = el.getBoundingClientRect().bottom;
+      for (let box = el.parentElement; box; box = box.parentElement) {
+        const style = getComputedStyle(box);
         if (style.overflowY === "auto" || style.overflowY === "scroll") shown = Math.min(shown, box.getBoundingClientRect().bottom - (parseFloat(style.paddingBottom) || 0));
       }
       return shown;
@@ -363,12 +356,11 @@ async function unreachable(): Promise<string[]> {
 /** Every control in a panel's sheet that runs past the window's edges, by its name. */
 function offScreen(page: Page, region: string): Promise<string[]> {
   return page.evaluate((name) => {
-    const g = globalThis as unknown as PageGlobals;
-    const sheet = g.document.querySelector(`section[aria-label="${name}"]`);
+    const sheet = document.querySelector(`section[aria-label="${name}"]`);
     if (!sheet) return [`no sheet named ${name}`];
     return Array.from(sheet.querySelectorAll("button, input, select, time"))
       .map((el) => ({ name: el.getAttribute("aria-label") ?? el.textContent ?? el.tagName, r: el.getBoundingClientRect() }))
-      .filter(({ r }) => r.right - r.left > 0 && (r.left < -0.5 || r.right > g.innerWidth + 0.5))
+      .filter(({ r }) => r.right - r.left > 0 && (r.left < -0.5 || r.right > innerWidth + 0.5))
       .map(({ name, r }) => `${name} at ${Math.round(r.left)}-${Math.round(r.right)}`);
   }, region);
 }
@@ -381,13 +373,12 @@ function offScreen(page: Page, region: string): Promise<string[]> {
  */
 function band(page: Page) {
   return page.evaluate(() => {
-    const g = globalThis as unknown as PageGlobals;
-    const header = g.document.querySelector("header");
+    const header = document.querySelector("header");
     if (!header) throw new Error("no top bar");
     const box = (el: El | undefined) => (el ? { left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right } : null);
     const all = Array.from(header.querySelectorAll("*"));
     return {
-      width: g.innerWidth,
+      width: innerWidth,
       name: box(all.find((el) => el.getAttribute("data-rvtt-strip-name") !== null)),
       yourTurn: box(all.find((el) => el.textContent === "Your turn" && el.tagName === "SPAN")),
       timer: box(all.find((el) => el.getAttribute("role") === "timer")),
@@ -492,10 +483,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
    */
   function toolSection(page: Page, scale: number) {
     return page.evaluate((zoom) => {
-      type Box = { left: number; right: number; top: number; bottom: number };
-      type Node = { querySelectorAll(s: string): ArrayLike<{ getBoundingClientRect(): Box }>; getBoundingClientRect(): Box; scrollWidth: number; clientWidth: number; scrollLeft: number; children: ArrayLike<Node> };
-      const g = globalThis as unknown as { document: { querySelector(s: string): Node | null } };
-      const nav = g.document.querySelector('nav[aria-label="Tools"]');
+      const nav = document.querySelector('nav[aria-label="Tools"]');
       const scroller = nav?.children[0]?.children[0];
       if (!scroller || scroller.querySelectorAll("button").length === 0) return null;
       const edge = 3 * zoom;

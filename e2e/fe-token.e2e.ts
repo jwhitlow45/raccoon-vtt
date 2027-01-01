@@ -211,8 +211,8 @@ async function twice(at: Locator): Promise<void> {
 
 const focusedName = (): Promise<string> =>
   dm.evaluate(() => {
-    const el = (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null; textContent: string | null } } }).document.activeElement;
-    return (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();
+    const el = document.activeElement;
+    return (el!.getAttribute("aria-label") ?? el!.textContent ?? "").trim();
   });
 
 /** Every control under 44 px either way, in the page's own px, but for a link in a sentence, a number's own explanation in a line of numbers, and the window's corner, which only a mouse drags. */
@@ -865,9 +865,8 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       const stands = (where: "beside" | "under") => waitFor(`the button ${where} the numbers`, async () => ((await place()) === where ? true : null));
       const focused = (): Promise<string> =>
         page.evaluate(() => {
-          type El = { matches(s: string): boolean; getAttribute(n: string): string | null; textContent: string | null };
-          const el = (globalThis as unknown as { document: { activeElement: El } }).document.activeElement;
-          return el.matches("[data-bar-mode]") ? "the card" : el.matches("body") ? "the page" : (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();
+          const el = document.activeElement;
+          return el!.matches("[data-bar-mode]") ? "the card" : el!.matches("body") ? "the page" : (el!.getAttribute("aria-label") ?? el!.textContent ?? "").trim();
         });
 
       await stands("beside");

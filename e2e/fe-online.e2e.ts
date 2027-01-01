@@ -111,14 +111,6 @@ const SIZES: { width: number; height: number; scales: number[] }[] = [
   { width: 480, height: 320, scales: [1.3] },
 ];
 
-// The e2e files compile without the DOM library, so the page's globals are typed by hand.
-type Win = {
-  dispatchEvent(e: unknown): void;
-  StorageEvent: new (type: string, init: { key: string; newValue: string }) => unknown;
-  innerWidth: number;
-  document: { documentElement: { scrollWidth: number; style: { colorScheme: string } } };
-};
-
 /** Picks an Interface size with the join page's own size button, which reads the size the page draws at. */
 async function drawAt(page: Page, scale: number): Promise<void> {
   const size = `${Math.round(scale * 100)}%`;
@@ -134,9 +126,8 @@ async function drawAt(page: Page, scale: number): Promise<void> {
 
 async function theme(page: Page, choice: "dark" | "light"): Promise<void> {
   await page.evaluate((value) => {
-    const win = globalThis as unknown as Win;
     localStorage.setItem("rvtt.theme", value);
-    win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
+    dispatchEvent(new StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
   }, choice);
   await waitFor(`the ${choice} theme`, () => page.evaluate((value) => (document.documentElement.style.colorScheme === value ? true : null), choice), 5_000);
 }

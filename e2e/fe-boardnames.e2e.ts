@@ -105,9 +105,8 @@ async function open(page: Page, sceneId: string, view: { width: number; height: 
 async function viewChoice(page: Page, pick: "topDown" | "isometric" | null): Promise<void> {
   await page.evaluate(
     ([key, value]) => {
-      const g = globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } };
-      if (value === null) g.localStorage.removeItem(key);
-      else g.localStorage.setItem(key, value);
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
     },
     [`rvtt.view.${run.roomId}`, pick && JSON.stringify({ v: 1, pick, turns: [] })] as const,
   );

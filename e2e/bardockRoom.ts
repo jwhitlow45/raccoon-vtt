@@ -112,12 +112,11 @@ export async function setUp(page: Page, view: { width: number; height: number; s
   await forgetChecks(page);
   await page.evaluate(
     ([s, keys, values]) => {
-      const g = globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } };
-      g.localStorage.setItem("rvtt.uiScale", String(s));
+      localStorage.setItem("rvtt.uiScale", String(s));
       (keys as readonly string[]).forEach((key, i) => {
         const value = (values as readonly (string | null)[])[i] ?? null;
-        if (value === null) g.localStorage.removeItem(key);
-        else g.localStorage.setItem(key, value);
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
       });
     },
     [view.scale, [SPOT_KEY, SIZE_KEY], [spot, size]] as const,
@@ -145,9 +144,8 @@ export async function setUp(page: Page, view: { width: number; height: number; s
 export async function sidePanelChoice(page: Page, choice: "shown" | "hidden" | null): Promise<void> {
   await page.evaluate(
     (value) => {
-      const g = globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } };
-      if (value === null) g.localStorage.removeItem("rvtt.sidePanel");
-      else g.localStorage.setItem("rvtt.sidePanel", value);
+      if (value === null) localStorage.removeItem("rvtt.sidePanel");
+      else localStorage.setItem("rvtt.sidePanel", value);
     },
     choice,
   );
@@ -182,16 +180,15 @@ export async function barRect(page: Page): Promise<Rect> {
 /** The room's chrome as drawn: the top bar with its band, the toolbar, the side panel from 900 px up, and the window. */
 export function chrome(page: Page): Promise<{ top: number; toolbar: number; panel: number | null; width: number; height: number }> {
   return page.evaluate(() => {
-    const g = globalThis as unknown as { document: Doc; innerWidth: number; innerHeight: number };
-    const header = Array.from(g.document.querySelectorAll("header")).find((h) => h.textContent !== null && h.getAttribute("style") !== null && h.closest("aside") === null);
-    const nav = g.document.querySelector('nav[aria-label="Tools"]');
-    const aside = g.document.querySelector("aside");
+    const header = Array.from(document.querySelectorAll("header")).find((h) => h.textContent !== null && h.getAttribute("style") !== null && h.closest("aside") === null);
+    const nav = document.querySelector('nav[aria-label="Tools"]');
+    const aside = document.querySelector("aside");
     return {
       top: header?.getBoundingClientRect().bottom ?? 0,
-      toolbar: nav?.getBoundingClientRect().top ?? g.innerHeight,
+      toolbar: nav?.getBoundingClientRect().top ?? innerHeight,
       panel: aside ? aside.getBoundingClientRect().left : null,
-      width: g.innerWidth,
-      height: g.innerHeight,
+      width: innerWidth,
+      height: innerHeight,
     };
   });
 }

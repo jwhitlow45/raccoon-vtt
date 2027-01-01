@@ -39,9 +39,8 @@ function intersects(a: Rect, b: Rect): boolean {
 function cards(page: Page): Promise<Rect[]> {
   return page.evaluate(() => {
     type Node = El & { tagName: string; parentElement: Node | null };
-    const g = globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<Node> } };
     const out: Rect[] = [];
-    for (const el of Array.from(g.document.querySelectorAll('[data-alert]:not([data-alert="rolls"]), [data-alert="rolls"] > *'))) {
+    for (const el of Array.from(document.querySelectorAll('[data-alert]:not([data-alert="rolls"]), [data-alert="rolls"] > *'))) {
       let column: Node = el;
       while (column.parentElement && column.parentElement.tagName !== "HEADER") column = column.parentElement;
       const r = el.getBoundingClientRect();
@@ -1524,15 +1523,13 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
       assert.ok(first.top > (await rectOf(checks.first())).bottom, "the toast stands under the card");
       // Pressed by the mouse, since the guard lets a script's own click through.
       const wentDown = button.getByRole("button", { name: "Ask for the save", exact: true }).evaluate((el) => {
-        type Drawn = { getBoundingClientRect(): { left: number; top: number; width: number; height: number } };
-        const g = globalThis as unknown as { requestAnimationFrame(f: () => void): void; performance: { now(): number } };
-        const it = el as unknown as Drawn;
+        const it = el;
         const { top } = it.getBoundingClientRect();
         return new Promise<{ by: number; x: number; y: number; at: number }>((done) => {
           const look = () => {
             const now = it.getBoundingClientRect();
-            if (Math.abs(now.top - top) < 1) return g.requestAnimationFrame(look);
-            done({ by: now.top - top, x: now.left + now.width / 2, y: now.top + now.height / 2, at: g.performance.now() });
+            if (Math.abs(now.top - top) < 1) return requestAnimationFrame(look);
+            done({ by: now.top - top, x: now.left + now.width / 2, y: now.top + now.height / 2, at: performance.now() });
           };
           look();
         });

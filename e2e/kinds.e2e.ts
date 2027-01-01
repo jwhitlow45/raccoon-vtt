@@ -600,11 +600,10 @@ kindsFile("the controls by kind, how they look and stand", () => {
   });
 
   test("11b. forced colors keep the line of the shown tab, the frame around parts, the edge of what is chosen, the solid Main and a switch's knob, and draw no box where there is none, on the same boxes", async () => {
-    type Look = { color: string; backgroundColor: string; borderTopColor: string; boxShadow: string; outlineStyle: string; outlineOffset: string };
     const looks = (l: Locator) =>
       l.evaluateAll((els) =>
         els.map((el) => {
-          const { color, backgroundColor, borderTopColor, boxShadow, outlineStyle, outlineOffset } = (globalThis as unknown as { getComputedStyle(el: unknown): Look }).getComputedStyle(el);
+          const { color, backgroundColor, borderTopColor, boxShadow, outlineStyle, outlineOffset } = getComputedStyle(el);
           return { color, backgroundColor, borderTopColor, boxShadow, outlineStyle, outlineOffset };
         }),
       );
@@ -670,9 +669,8 @@ kindsFile("the controls by kind, how they look and stand", () => {
     await open(1280);
     const moving = () =>
       page.evaluate(() => {
-        const dom = globalThis as unknown as Dom;
-        const kinds = [...dom.document.querySelectorAll("[data-kinds] [data-kind]")].filter((el) => dom.getComputedStyle(el).transitionDuration !== "0s").length;
-        const spinners = [...dom.document.querySelectorAll("[data-kinds] .rvtt-spin")].map((el) => dom.getComputedStyle(el).animationName);
+        const kinds = [...document.querySelectorAll("[data-kinds] [data-kind]")].filter((el) => getComputedStyle(el).transitionDuration !== "0s").length;
+        const spinners = [...document.querySelectorAll("[data-kinds] .rvtt-spin")].map((el) => getComputedStyle(el).animationName);
         return { kinds, spinners: [...new Set(spinners)] };
       });
     assert.deepEqual(await moving(), { kinds: 0, spinners: ["rvtt-spin"] });

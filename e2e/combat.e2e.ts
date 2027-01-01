@@ -105,19 +105,18 @@ type Measured = { scroller: Rect; header: Rect; sticky: boolean; row: Rect | nul
 function measure(page: Page): Promise<Measured> {
   return page.evaluate(() => {
     type El = { getBoundingClientRect(): Rect; closest(s: string): El | null; querySelectorAll(s: string): ArrayLike<El>; firstElementChild: El | null };
-    const g = globalThis as unknown as { document: { querySelector(s: string): El | null }; getComputedStyle(e: El): { position: string } };
     const box = (e: El): Rect => {
       const r = e.getBoundingClientRect();
       return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
     };
-    const header = g.document.querySelector("[data-round-header]")!;
+    const header = document.querySelector("[data-round-header]")!;
     const scroller = header.closest("[data-pane-body]")!;
     const s = box(scroller);
     const h = box(header);
     const rows = Array.from(header.closest("[data-round-section]")!.querySelectorAll("ol > li")).map(box);
     const row = rows.find((r) => r.top >= h.bottom - 0.5 && r.bottom <= s.bottom + 0.5) ?? null;
     const inner = header.firstElementChild ? box(header.firstElementChild) : h;
-    return { scroller: s, header: h, sticky: g.getComputedStyle(header).position === "sticky", row, compactRow: inner.height };
+    return { scroller: s, header: h, sticky: getComputedStyle(header).position === "sticky", row, compactRow: inner.height };
   });
 }
 
@@ -342,8 +341,7 @@ async function descriptions(cdp: CDPSession, name: RegExp): Promise<string[]> {
 /** The tracker's section headings in order, as a screen reader moves between them. */
 function headings(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    const g = globalThis as unknown as { document: { querySelector(s: string): { querySelectorAll(s: string): ArrayLike<{ textContent: string | null }> } | null } };
-    const panel = g.document.querySelector("[data-round-section]")!;
+    const panel = document.querySelector("[data-round-section]")!;
     const root = (panel as unknown as { parentElement: { querySelectorAll(s: string): ArrayLike<{ textContent: string | null }> } }).parentElement;
     return Array.from(root.querySelectorAll("h3")).map((h) => (h.textContent ?? "").trim());
   });
@@ -713,9 +711,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
   test("2c. a DM's row with no tie to settle keeps no room for a drag handle, so its name starts at its picture, and the names show whole in the very short sheet (SFB-P-13)", async () => {
     const rowsOf = () =>
       dm.evaluate(() => {
-        type El = { querySelector(s: string): El | null; querySelectorAll(s: string): ArrayLike<El>; getAttribute(n: string): string | null; getBoundingClientRect(): Rect; scrollWidth: number; clientWidth: number; textContent: string | null };
-        const g = globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<El> } };
-        return Array.from(g.document.querySelectorAll("[data-round-section] [data-entry-row]")).map((li) => {
+        return Array.from(document.querySelectorAll("[data-round-section] [data-entry-row]")).map((li) => {
           const name = li.querySelector("[data-row-name]");
           const line = li.querySelector("[data-row-button]")!.getBoundingClientRect().left - li.getBoundingClientRect().left;
           return { tied: li.querySelector('[data-drag-slot][role="button"]') !== null, line, name: name?.textContent ?? "", room: name ? name.clientWidth - name.scrollWidth : -1 };
@@ -3875,9 +3871,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       /** How far the card's top stands under its column's, after a scroll to `to` where given. */
       const top = (name: string, to?: number) =>
         card(name).evaluate((el, to) => {
-          type El = { parentElement: El | null; scrollTop: number; scrollHeight: number; clientHeight: number; getBoundingClientRect(): { top: number } };
-          const { getComputedStyle } = globalThis as unknown as { getComputedStyle(e: El): { overflowY: string } };
-          const box = el as unknown as El;
+          const box = el;
           let column = box.parentElement!;
           while (getComputedStyle(column).overflowY !== "auto") column = column.parentElement!;
           if (to !== undefined) column.scrollTop = to;

@@ -62,7 +62,6 @@ type El = {
   contains(other: unknown): boolean;
   closest(s: string): El | null;
 };
-type Win = { document: { elementFromPoint(x: number, y: number): unknown }; getComputedStyle(el: El): { position: string; borderBottomWidth: string } };
 
 function actor(hp: number, extra: Record<string, unknown> = {}) {
   return creature(hp, { ac: 12, ...extra });
@@ -77,16 +76,15 @@ function actor(hp: number, extra: Record<string, unknown> = {}) {
  */
 async function footAt(footer: Locator): Promise<{ gap: number; covered: boolean }> {
   return footer.evaluate((node) => {
-    const el = node as unknown as El;
-    const g = globalThis as unknown as Win;
+    const el = node;
     let scroller = el.parentElement;
-    while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && /(auto|scroll)/.test((g.getComputedStyle(scroller) as unknown as { overflowY: string }).overflowY))) scroller = scroller.parentElement;
+    while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && /(auto|scroll)/.test((getComputedStyle(scroller) as unknown as { overflowY: string }).overflowY))) scroller = scroller.parentElement;
     if (!scroller) throw new Error("the footer has no scroller around it");
     scroller.scrollTop = (scroller.scrollHeight - scroller.clientHeight) / 2;
     // A pane's body has no border, so its box's foot is its scrollport's.
     const foot = scroller.getBoundingClientRect().bottom;
     const f = el.getBoundingClientRect();
-    const hit = g.document.elementFromPoint(f.left + f.width / 2, foot - 3);
+    const hit = document.elementFromPoint(f.left + f.width / 2, foot - 3);
     return { gap: Math.round((foot - f.bottom) * 10) / 10, covered: hit !== null && el.contains(hit) };
   });
 }
@@ -122,7 +120,7 @@ async function applyAtFoot(footer: Locator, where: string): Promise<void> {
 /** A foot with too little of its page over it to stay: out of view at the page's top, and whole in view at its end. */
 async function atPageEnd(apply: Locator, where: string): Promise<void> {
   const pane = apply.locator("xpath=ancestor::*[@data-pane-body][1]");
-  await waitFor(`${where}: the foot lets go`, async () => (await apply.locator("xpath=ancestor::div[@data-foot][1]").evaluate((el) => (globalThis as unknown as Win).getComputedStyle(el as unknown as El).position)) !== "sticky" || null, 5_000);
+  await waitFor(`${where}: the foot lets go`, async () => (await apply.locator("xpath=ancestor::div[@data-foot][1]").evaluate((el) => getComputedStyle(el).position)) !== "sticky" || null, 5_000);
   await pane.evaluate((el) => void ((el as unknown as El).scrollTop = 0));
   const [at, box] = [(await apply.boundingBox())!, (await pane.boundingBox())!];
   assert.ok(at.y + at.height > box.y + box.height, `${where}: the page is short enough to show Apply, so this step tests nothing`);
@@ -270,11 +268,10 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
       const fade = dm.locator("[data-rvtt-popover]").getByText("Scroll for more", { exact: true });
       await fade.waitFor();
       const at = await fade.evaluate((node) => {
-        const el = node as unknown as El;
-        const g = globalThis as unknown as Win;
+        const el = node;
         const box = el.closest("[data-rvtt-popover]")!;
         const b = box.getBoundingClientRect();
-        return Math.round((b.bottom - parseFloat(g.getComputedStyle(box).borderBottomWidth || "0") - el.getBoundingClientRect().bottom) * 10) / 10;
+        return Math.round((b.bottom - parseFloat(getComputedStyle(box).borderBottomWidth || "0") - el.getBoundingClientRect().bottom) * 10) / 10;
       });
       await shots.take(dm, "stickyfoot-popover");
       assert.ok(Math.abs(at) <= 1, `Scroll for more stands ${at} px above the popover's foot`);

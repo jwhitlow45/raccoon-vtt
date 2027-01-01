@@ -164,10 +164,9 @@ export async function setUp(page: Page, cdp: CDPSession, view: View, folds?: str
   await page.setViewportSize({ width: view.width, height: view.height });
   await page.evaluate(
     ([s, key, value]) => {
-      const g = globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } };
-      g.localStorage.setItem("rvtt.uiScale", String(s));
-      if (value === null) g.localStorage.removeItem(key as string);
-      else if (value !== undefined) g.localStorage.setItem(key as string, value as string);
+      localStorage.setItem("rvtt.uiScale", String(s));
+      if (value === null) localStorage.removeItem(key as string);
+      else if (value !== undefined) localStorage.setItem(key as string, value as string);
     },
     [view.scale, FOLDS_KEY, folds] as const,
   );

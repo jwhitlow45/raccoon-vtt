@@ -259,15 +259,14 @@ function mostDrawsInASecond(page: Page, ms: number, where: "room" | "preview" = 
     ([span, inPreview]) =>
       new Promise<{ most: number; total: number }>((resolve) => {
         type Host = { closest(s: string): unknown; animMapDraws?: number };
-        const g = globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<unknown> }; requestAnimationFrame(cb: (t: number) => void): number; performance: { now(): number } };
-        const host = (Array.from(g.document.querySelectorAll("[data-animmap-board]")) as Host[]).find((h) => Boolean(h.closest("dialog[aria-label^='Viewing as']")) === inPreview);
+        const host = (Array.from(document.querySelectorAll("[data-animmap-board]")) as Host[]).find((h) => Boolean(h.closest("dialog[aria-label^='Viewing as']")) === inPreview);
         const times: number[] = [];
         let last = host?.animMapDraws ?? 0;
-        const start = g.performance.now();
+        const start = performance.now();
         const step = (t: number) => {
           const now = host?.animMapDraws ?? 0;
           for (; last < now; last++) times.push(t);
-          if (t - start < span) g.requestAnimationFrame(step);
+          if (t - start < span) requestAnimationFrame(step);
           else {
             let most = 0;
             let lo = 0;
@@ -278,7 +277,7 @@ function mostDrawsInASecond(page: Page, ms: number, where: "room" | "preview" = 
             resolve({ most, total: times.length });
           }
         };
-        g.requestAnimationFrame(step);
+        requestAnimationFrame(step);
       }),
     [ms, where === "preview"] as const,
   );
@@ -911,9 +910,8 @@ describe("animated maps", { concurrency: false }, () => {
     await boardSays(pat, "playing");
     await dismissNextStep(pat);
     const cover = await pat.evaluate(() => {
-      const d = (globalThis as unknown as { document: { querySelector(s: string): unknown }; getComputedStyle(e: unknown): { backgroundColor: string } });
-      const el = d.document.querySelector("[data-animmap-cover]");
-      return el ? d.getComputedStyle(el).backgroundColor : null;
+      const el = document.querySelector("[data-animmap-cover]");
+      return el ? getComputedStyle(el).backgroundColor : null;
     });
     const size = pat.viewportSize()!;
     await pat.mouse.move(size.width / 2, size.height / 2);

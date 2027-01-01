@@ -505,7 +505,7 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
     const [tab] = await Promise.all([from.context().waitForEvent("page"), press()]);
     await tab.locator("article h1").waitFor();
     const at = { title: await tab.title(), address: new URL(tab.url()).pathname + new URL(tab.url()).hash };
-    assert.equal(await tab.evaluate(() => (globalThis as unknown as { opener: unknown }).opener), null, "the new tab has no opener");
+    assert.equal(await tab.evaluate(() => opener), null, "the new tab has no opener");
     await tab.close();
     return at;
   }

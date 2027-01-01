@@ -181,8 +181,7 @@ function pickAndReadHeader(tab: Locator): Promise<string | null> {
       new Promise<string | null>((resolve) => {
         const e = el as unknown as DomEl & { click(): void; id: string };
         e.click();
-        const g = globalThis as unknown as { requestAnimationFrame(f: () => void): void };
-        g.requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
           const body = e.ownerDocument.getElementById(e.getAttribute("aria-controls") ?? "");
           const above = body?.previousElementSibling ?? null;
           const header = above?.getAttribute("data-pane-title") === null ? above : null;
@@ -653,16 +652,15 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
           await sidePanel(page).waitFor();
           const reach = async (target: Locator, what: string) => {
             const r = await target.evaluate((el, s) => {
-              const e = el as unknown as DomEl;
+              const e = el;
               const b = e.getBoundingClientRect();
               const aside = (e as unknown as { closest(sel: string): DomEl | null }).closest("aside")!.getBoundingClientRect();
-              const win = globalThis as unknown as { innerWidth: number; innerHeight: number };
               const top = e.ownerDocument.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
               return {
                 w: b.width / s,
                 h: b.height / s,
                 inside: b.left >= aside.left - 0.5 && b.right <= aside.right + 0.5 && b.top >= aside.top - 0.5 && b.bottom <= aside.bottom + 0.5,
-                screen: b.left >= -0.5 && b.top >= -0.5 && b.right <= win.innerWidth + 0.5 && b.bottom <= win.innerHeight + 0.5,
+                screen: b.left >= -0.5 && b.top >= -0.5 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5,
                 tap: top !== null && e.contains(top),
               };
             }, scale);

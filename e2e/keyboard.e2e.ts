@@ -247,8 +247,7 @@ async function box(target: Locator): Promise<Box> {
 
 const keyboard = (page: Page, height: number | null, top = 0) => page.evaluate(([h, t]) => (globalThis as unknown as KeyboardWindow).rvttKeyboard(h, t ?? 0), [height, top] as const);
 const visibleBottom = (page: Page) => page.evaluate(() => {
-  const w = globalThis as unknown as KeyboardWindow;
-  return w.visualViewport.offsetTop + w.visualViewport.height;
+  return visualViewport!.offsetTop + visualViewport!.height;
 });
 
 /** Waits for the sheet's foot to stand `bottom` px from the page's top, within a pixel. */

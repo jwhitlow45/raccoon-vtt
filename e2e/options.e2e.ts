@@ -21,7 +21,6 @@ import {
   openBrowsers,
   ops,
   options,
-  type PageDoc,
   pick,
   type Size,
   player,
@@ -115,11 +114,10 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     await view(dm, dmCdp, SIZES[1]!);
     // A tool's first frame already stands in its arrangement: read before any paint after the key.
     const firstFrame = await dm.evaluate(async () => {
-      const g = globalThis as unknown as { document: PageDoc; requestAnimationFrame(cb: () => void): number; KeyboardEvent: new (type: string, init: object) => unknown };
       const seen: (string | null)[] = [];
-      const read = () => seen.push(g.document.querySelector('[role="toolbar"][data-rvtt-arrangement]')?.getAttribute("data-rvtt-arrangement") ?? null);
-      g.document.dispatchEvent(new g.KeyboardEvent("keydown", { key: "d", code: "KeyD", bubbles: true }));
-      await new Promise<void>((resolve) => g.requestAnimationFrame(() => (read(), resolve())));
+      const read = () => seen.push(document.querySelector('[role="toolbar"][data-rvtt-arrangement]')?.getAttribute("data-rvtt-arrangement") ?? null);
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "d", code: "KeyD", bubbles: true }));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => (read(), resolve())));
       return seen;
     });
     assert.deepEqual(firstFrame, ["stacked"], "Draw's first frame is already stacked");

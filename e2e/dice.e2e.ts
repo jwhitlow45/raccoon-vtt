@@ -551,12 +551,10 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const sticky = player.locator("[data-dice-last]");
     await sticky.getByRole("button", { name: "Again" }).waitFor();
     const fit = await sticky.evaluate((el) => {
-      type Box = { getBoundingClientRect(): { height: number }; parentElement: Box | null; scrollWidth: number; clientWidth: number; currentCSSZoom?: number };
-      const g = globalThis as unknown as { getComputedStyle(el: Box): { overflowY: string; getPropertyValue(name: string): string } };
-      const line = el as unknown as Box;
+      const line = el;
       let scroller = line.parentElement;
-      while (scroller && g.getComputedStyle(scroller).overflowY !== "auto") scroller = scroller.parentElement;
-      return { height: line.getBoundingClientRect().height, padTop: parseFloat(g.getComputedStyle(line).getPropertyValue("--pane-pad-top")) || 0, zoom: line.currentCSSZoom ?? 1, sideways: scroller ? scroller.scrollWidth - scroller.clientWidth : -1 };
+      while (scroller && getComputedStyle(scroller).overflowY !== "auto") scroller = scroller.parentElement;
+      return { height: line.getBoundingClientRect().height, padTop: parseFloat(getComputedStyle(line).getPropertyValue("--pane-pad-top")) || 0, zoom: line.currentCSSZoom ?? 1, sideways: scroller ? scroller.scrollWidth - scroller.clientWidth : -1 };
     });
     // One line: the pane's top padding, Again's 44 px touch target and the line's 1 px rule, and 3 px for rounding. A second line of words would add 20 px more (review LP2L3-OPUS-03).
     const oneLine = (fit.padTop + 44 + 1) * fit.zoom + 3;
@@ -1743,17 +1741,16 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
         const total = await typed("4d6 slashing damage");
         const applies = sentOps(wire.sent, "actor.hp");
         gap = await chip(total, "Thorn").evaluate((el) => {
-          const page = globalThis as unknown as { requestAnimationFrame(run: () => void): void };
           const button = el as unknown as { click(): void; getAttribute(name: string): string | null };
           const first = performance.now();
           button.click();
           return new Promise<number>((done) => {
             const look = () => {
-              if (button.getAttribute("aria-disabled") !== "true") return page.requestAnimationFrame(look);
+              if (button.getAttribute("aria-disabled") !== "true") return requestAnimationFrame(look);
               button.click();
               done(performance.now() - first);
             };
-            page.requestAnimationFrame(look);
+            requestAnimationFrame(look);
           });
         });
         await waitFor("Thorn hurt by half the roll", () => (hpOf(qe.thorn) === full - Math.floor(total / 2) ? true : null));

@@ -177,9 +177,8 @@ async function assertNoSideScroll(dialog: Locator, label: string): Promise<void>
  */
 async function checkShell(dialog: Locator, label: string, titleless: boolean): Promise<void> {
   const shell = await dialog.evaluate((el) => {
-    type El = { tagName: string; parentElement: El | null; children: ArrayLike<El>; querySelector(s: string): El | null; querySelectorAll(s: string): ArrayLike<El>; getAttribute(n: string): string | null };
-    const styleOf = (globalThis as unknown as { getComputedStyle(el: unknown): { overflowY: string } }).getComputedStyle;
-    const root = el as unknown as El;
+    const styleOf = getComputedStyle;
+    const root = el;
     const card = root.querySelector("section");
     const children = card ? [...Array.from(card.children)] : [];
     const header = children.find((c) => c.tagName === "HEADER") ?? null;
@@ -267,16 +266,14 @@ async function useAtFoot(dialog: Locator, label: string): Promise<void> {
   await use.waitFor();
   for (const end of [false, true]) {
     const seen = await use.evaluate((el, end) => {
-      type Node = { parentElement: Node | null; scrollTop: number; scrollHeight: number; clientHeight: number; getBoundingClientRect(): { top: number; bottom: number; left: number; right: number }; closest(s: string): Node | null };
-      const g = globalThis as unknown as { getComputedStyle(el: Node): { overflowY: string }; document: { elementFromPoint(x: number, y: number): Node | null } };
-      let body = (el as unknown as Node).parentElement;
-      while (body && g.getComputedStyle(body).overflowY !== "auto") body = body.parentElement;
+      let body = el.parentElement;
+      while (body && getComputedStyle(body).overflowY !== "auto") body = body.parentElement;
       if (!body) return null;
       body.scrollTop = end ? body.scrollHeight : 0;
       const b = body.getBoundingClientRect();
-      const u = (el as unknown as Node).getBoundingClientRect();
-      const hit = g.document.elementFromPoint((u.left + u.right) / 2, (u.top + u.bottom) / 2)?.closest("button");
-      return { scrolls: body.scrollHeight > body.clientHeight + 1, body: { top: b.top, bottom: b.bottom }, use: { top: u.top, bottom: u.bottom }, reached: hit === (el as unknown as Node) };
+      const u = el.getBoundingClientRect();
+      const hit = document.elementFromPoint((u.left + u.right) / 2, (u.top + u.bottom) / 2)?.closest("button");
+      return { scrolls: body.scrollHeight > body.clientHeight + 1, body: { top: b.top, bottom: b.bottom }, use: { top: u.top, bottom: u.bottom }, reached: hit === el };
     }, end);
     assert.ok(seen, `${label}: Use is in no scrolling body`);
     const where = `${label}, the body at its ${end ? "end" : "top"}: ${JSON.stringify(seen)}`;

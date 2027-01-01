@@ -328,16 +328,14 @@ function nudgeScroll(inside: Locator, by: number): Promise<void> {
 /** The context menu Android sends for a long press of its own, a touch's. */
 function touchContextMenu(control: Locator): Promise<void> {
   return control.evaluate((el) => {
-    const g = globalThis as unknown as { PointerEvent: new (type: string, init: Record<string, unknown>) => unknown };
-    (el as unknown as { dispatchEvent(e: unknown): boolean }).dispatchEvent(new g.PointerEvent("contextmenu", { bubbles: true, cancelable: true, pointerType: "touch" }));
+    (el as unknown as { dispatchEvent(e: unknown): boolean }).dispatchEvent(new PointerEvent("contextmenu", { bubbles: true, cancelable: true, pointerType: "touch" }));
   });
 }
 
 /** The click Safari sends where a held finger lifts, a pointer's, with detail 1. */
 function liftClick(control: Locator): Promise<void> {
   return control.evaluate((el) => {
-    const g = globalThis as unknown as { MouseEvent: new (type: string, init: Record<string, unknown>) => unknown };
-    (el as unknown as { dispatchEvent(e: unknown): boolean }).dispatchEvent(new g.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    (el as unknown as { dispatchEvent(e: unknown): boolean }).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
   });
 }
 
@@ -348,19 +346,17 @@ function liftClick(control: Locator): Promise<void> {
  */
 function ctrlClick(control: Locator): Promise<boolean> {
   return control.evaluate((el) => {
-    type Target = { dispatchEvent(e: unknown): boolean; getBoundingClientRect(): { left: number; top: number; width: number; height: number } };
-    const g = globalThis as unknown as { PointerEvent: new (type: string, init: Record<string, unknown>) => { defaultPrevented: boolean }; MouseEvent: new (type: string, init: Record<string, unknown>) => unknown };
-    const target = el as unknown as Target;
+    const target = el;
     const box = target.getBoundingClientRect();
     const at = { bubbles: true, cancelable: true, composed: true, ctrlKey: true, button: 0, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
     const pointer = { ...at, pointerType: "mouse", pointerId: 1, isPrimary: true };
-    target.dispatchEvent(new g.PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
-    target.dispatchEvent(new g.MouseEvent("mousedown", { ...at, buttons: 1, detail: 1 }));
-    const menu = new g.PointerEvent("contextmenu", { ...pointer, buttons: 1, detail: 0 });
+    target.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
+    target.dispatchEvent(new MouseEvent("mousedown", { ...at, buttons: 1, detail: 1 }));
+    const menu = new PointerEvent("contextmenu", { ...pointer, buttons: 1, detail: 0 });
     target.dispatchEvent(menu);
-    target.dispatchEvent(new g.PointerEvent("pointerup", { ...pointer, buttons: 0 }));
-    target.dispatchEvent(new g.MouseEvent("mouseup", { ...at, buttons: 0, detail: 1 }));
-    target.dispatchEvent(new g.MouseEvent("click", { ...at, buttons: 0, detail: 1 }));
+    target.dispatchEvent(new PointerEvent("pointerup", { ...pointer, buttons: 0 }));
+    target.dispatchEvent(new MouseEvent("mouseup", { ...at, buttons: 0, detail: 1 }));
+    target.dispatchEvent(new MouseEvent("click", { ...at, buttons: 0, detail: 1 }));
     return menu.defaultPrevented;
   });
 }

@@ -140,11 +140,9 @@ class BrynsPage {
 
 /** This device's theme, chosen as another window of the app does. */
 async function themeOf(page: Page, look: "dark" | "light"): Promise<void> {
-  type Win = { dispatchEvent(e: unknown): void; StorageEvent: new (type: string, init: { key: string; newValue: string }) => unknown; document: { documentElement: { style: { colorScheme: string } } } };
   await page.evaluate((value) => {
-    const win = globalThis as unknown as Win;
     localStorage.setItem("rvtt.theme", value);
-    win.dispatchEvent(new win.StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
+    dispatchEvent(new StorageEvent("storage", { key: "rvtt.theme", newValue: value }));
   }, look);
   await waitFor(`the ${look} theme`, () => page.evaluate((value) => (document.documentElement.style.colorScheme === value ? true : null), look), 5_000);
 }
@@ -194,9 +192,8 @@ async function danasPage(id: string, name: string): Promise<Locator> {
 /** This device's hidden parts, written as another window of the app does, so the page hears them by its storage event. */
 async function hidden(page: Page, dmParts: Record<string, boolean>): Promise<void> {
   await page.evaluate((value) => {
-    const w = globalThis as unknown as { localStorage: { setItem(k: string, v: string): void }; dispatchEvent(e: unknown): void; StorageEvent: new (type: string, init: { key: string; newValue: string }) => unknown };
-    w.localStorage.setItem("rvtt.features", value);
-    w.dispatchEvent(new w.StorageEvent("storage", { key: "rvtt.features", newValue: value }));
+    localStorage.setItem("rvtt.features", value);
+    dispatchEvent(new StorageEvent("storage", { key: "rvtt.features", newValue: value }));
   }, JSON.stringify({ v: 1, dm: dmParts, player: {} }));
 }
 

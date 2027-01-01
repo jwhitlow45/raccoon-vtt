@@ -403,15 +403,12 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
       for (let width = 440; width >= 280; width -= 8) {
         await page.setViewportSize({ width, height: 844 });
         const apart = await page.evaluate(() => {
-          type Rect = { bottom: number; top: number };
-          type Node = { textContent: string | null; nodeType: number; getBoundingClientRect(): Rect };
-          const g = globalThis as unknown as { document: { querySelectorAll(s: string): Iterable<Node & { previousSibling: Node | null; getClientRects(): ArrayLike<Rect> }>; createRange(): { setStart(n: Node, at: number): void; setEnd(n: Node, at: number): void; getBoundingClientRect(): Rect } } };
           const out: string[] = [];
-          for (const key of g.document.querySelectorAll("article :not(kbd) > kbd")) {
+          for (const key of document.querySelectorAll("article :not(kbd) > kbd")) {
             const before = key.previousSibling;
             const text = before?.textContent ?? "";
             if (before?.nodeType !== 3 || !text.endsWith("(")) continue;
-            const range = g.document.createRange();
+            const range = document.createRange();
             range.setStart(before, text.length - 1);
             range.setEnd(before, text.length);
             if (range.getBoundingClientRect().bottom < key.getClientRects()[0]!.top) out.push(`(${key.textContent}`);
@@ -484,8 +481,7 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
         // Pictures off screen have not started, so they draw no line.
         const lines = await page.getByText("Loading the picture…", { exact: true }).count();
         const onScreen = await page.evaluate(() => {
-          const g = globalThis as unknown as { innerHeight: number; document: { querySelectorAll(s: string): ArrayLike<{ getBoundingClientRect(): { top: number; bottom: number } }> } };
-          return Array.from(g.document.querySelectorAll("figure")).filter((f) => f.getBoundingClientRect().bottom > 0 && f.getBoundingClientRect().top < g.innerHeight).length;
+          return Array.from(document.querySelectorAll("figure")).filter((f) => f.getBoundingClientRect().bottom > 0 && f.getBoundingClientRect().top < innerHeight).length;
         });
         assert.ok(lines >= 1 && lines <= onScreen, `${lines} loading lines with ${onScreen} figures on screen`);
 

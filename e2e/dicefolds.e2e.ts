@@ -192,16 +192,11 @@ async function routedPat() {
   return { context, page, watch, route };
 }
 
-/** What the in-page code reads, typed here since the e2e files are built without the DOM's types. */
-type Box = { parentElement: Box | null; scrollTop: number; scrollHeight: number; getBoundingClientRect(): { top: number; bottom: number } };
-type Doc = { document: { activeElement: unknown; querySelector(selector: string): Box | null }; getComputedStyle(el: Box): { overflowY: string } };
-
 /** Scrolls the Dice panel's own scroller, the one around `inside`, to its foot. */
 async function toFoot(inside: Locator): Promise<void> {
   await inside.evaluate((el) => {
-    const g = globalThis as unknown as Doc;
-    let box = (el as unknown as Box).parentElement;
-    while (box && g.getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+    let box = el.parentElement;
+    while (box && getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
     if (box) box.scrollTop = box.scrollHeight;
   });
 }
@@ -215,14 +210,13 @@ async function toFoot(inside: Locator): Promise<void> {
 async function landed(page: Page, within: Locator) {
   const measure = () =>
     within.locator("[data-dice-modes]").evaluate((el) => {
-      const g = globalThis as unknown as Doc;
-      const modes = el as unknown as Box;
+      const modes = el;
       let box = modes.parentElement;
-      while (box && g.getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+      while (box && getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
       const b = box!.getBoundingClientRect();
-      const last = g.document.querySelector("[data-dice-last]")!.getBoundingClientRect();
+      const last = document.querySelector("[data-dice-last]")!.getBoundingClientRect();
       const m = modes.getBoundingClientRect();
-      const card = g.document.querySelector("[data-dice-card]")!.getBoundingClientRect();
+      const card = document.querySelector("[data-dice-card]")!.getBoundingClientRect();
       return { top: Math.round(b.top), bottom: Math.round(b.bottom), sticky: Math.round(last.bottom), modesTop: Math.round(m.top), modesBottom: Math.round(m.bottom), cardBottom: Math.round(card.bottom), scroll: box!.scrollTop };
     });
   await page.waitForTimeout(400);

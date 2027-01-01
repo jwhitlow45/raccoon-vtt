@@ -197,33 +197,26 @@ export async function settledView(page: Page, cdp: CDPSession, size: Size): Prom
   await page.evaluate(
     () =>
       new Promise<void>((resolve) => {
-        const g = globalThis as unknown as {
-          document: { querySelectorAll(s: string): ArrayLike<PageNode> };
-          innerWidth: number;
-          innerHeight: number;
-          requestAnimationFrame(f: () => void): number;
-          performance: { now(): number };
-        };
         const parts = 'header, nav[aria-label="Tools"], aside, [role="toolbar"][data-rvtt-arrangement], [data-options-row] > [data-rvtt-slot], [data-rvtt-more], [data-options-line]';
         const layout = () =>
-          `${g.innerWidth}x${g.innerHeight} ` +
-          Array.from(g.document.querySelectorAll(parts))
+          `${innerWidth}x${innerHeight} ` +
+          Array.from(document.querySelectorAll(parts))
             .map((e) => {
               const b = e.getBoundingClientRect();
               return `${e.tagName}${e.getAttribute("data-rvtt-arrangement") ?? ""}:${b.left},${b.top},${b.width},${b.height}`;
             })
             .join(" ");
-        const deadline = g.performance.now() + 1000;
+        const deadline = performance.now() + 1000;
         let last = "";
         let still = 0;
         const frame = () => {
           const now = layout();
           still = now === last ? still + 1 : 0;
           last = now;
-          if (still >= 3 || g.performance.now() > deadline) resolve();
-          else g.requestAnimationFrame(frame);
+          if (still >= 3 || performance.now() > deadline) resolve();
+          else requestAnimationFrame(frame);
         };
-        g.requestAnimationFrame(frame);
+        requestAnimationFrame(frame);
       }),
   );
 }

@@ -1757,7 +1757,7 @@ restFile(null, () => {
       await field().press("Enter");
       assert.equal(await said(thorn), "Use a number, such as -7, +5, =20 or t5.");
       assert.equal(((await thorn.locator('[role="status"]').filter({ hasText: "Use a number" }).count()) > 0), true, "the error is said");
-      assert.equal(await field().evaluate((el) => (globalThis as unknown as PageGlobals).document.activeElement === (el as unknown as PageEl)), true, "focus stays in the field");
+      assert.equal(await field().evaluate((el) => document.activeElement === el), true, "focus stays in the field");
       await shots.take(dm, "br-c-2-error");
       await field().fill("");
 
@@ -1892,22 +1892,7 @@ restFile(null, () => {
       /** Every control below the header, each scrolled into view: whole in the scroller, and the top thing at its middle and 2 px in from each corner. */
       const sweep = (bar: Locator) =>
         bar.evaluate((el) => {
-          type Rect = { left: number; right: number; top: number; bottom: number; width: number; height: number };
-          type Node = {
-            getBoundingClientRect(): Rect;
-            scrollIntoView(o: { block: string }): void;
-            contains(n: unknown): boolean;
-            getAttribute(n: string): string | null;
-            textContent: string | null;
-            parentElement: Node | null;
-            scrollHeight: number;
-            clientHeight: number;
-            scrollTop: number;
-            querySelector(s: string): Node | null;
-            querySelectorAll(s: string): Iterable<Node>;
-          };
-          const frame = el as unknown as Node;
-          const { document, getComputedStyle } = globalThis as unknown as { document: { elementFromPoint(x: number, y: number): Node | null }; getComputedStyle(n: Node): { overflowY: string; visibility: string } };
+          const frame = el;
           const scroller = [frame, ...frame.querySelectorAll("*")].find((n) => /auto|scroll/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight + 1);
           if (!scroller) return { scrolls: false, misses: ["no scroller"], count: 0 };
           // The header, the row the title stands in, scrolls too: its own controls are the frame's, not the content's.
@@ -1933,9 +1918,7 @@ restFile(null, () => {
         });
       const scrollerTop = (bar: Locator) =>
         bar.evaluate((el) => {
-          type Node = { scrollHeight: number; clientHeight: number; scrollTop: number; querySelectorAll(s: string): Iterable<Node> };
-          const { getComputedStyle } = globalThis as unknown as { getComputedStyle(n: Node): { overflowY: string } };
-          const frame = el as unknown as Node;
+          const frame = el;
           const scroller = [frame, ...frame.querySelectorAll("*")].find((n) => /auto|scroll/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight + 1);
           return scroller ? { top: scroller.scrollTop, window: scroller.clientHeight } : null;
         });
@@ -2004,9 +1987,7 @@ restFile(null, () => {
         assert.ok(await (await harness()).wholeInReach(row), "the summary row risen over the top bar is out of reach");
       } else {
         await bar.evaluate((el) => {
-          type Node = { scrollHeight: number; clientHeight: number; scrollTop: number; querySelectorAll(s: string): Iterable<Node> };
-          const { getComputedStyle } = globalThis as unknown as { getComputedStyle(n: Node): { overflowY: string } };
-          const frame = el as unknown as Node;
+          const frame = el;
           const scroller = [frame, ...frame.querySelectorAll("*")].find((n) => /auto|scroll/.test(getComputedStyle(n).overflowY));
           if (scroller) scroller.scrollTop = scroller.scrollHeight;
         });

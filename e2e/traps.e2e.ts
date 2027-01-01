@@ -856,8 +856,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
         }
         await pane(dm).evaluate((el) => el.scrollTo(0, 0));
         const cards = await dm.evaluate(() => {
-          const g = globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<{ getBoundingClientRect(): { left: number; top: number; right: number; bottom: number; width: number } }> } };
-          return Array.from(g.document.querySelectorAll('[data-alert]:not([data-alert="rolls"]), [data-alert="rolls"] > *'))
+          return Array.from(document.querySelectorAll('[data-alert]:not([data-alert="rolls"]), [data-alert="rolls"] > *'))
             .map((el) => el.getBoundingClientRect())
             .filter((r) => r.width > 0)
             .map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }));
@@ -928,8 +927,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
       assert.equal(await row.count(), 1, "the failure frame let the cards back over it");
       const frameBox = await rectOf(frame);
       const cards = await dm.evaluate(() => {
-        const g = globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<{ getBoundingClientRect(): { left: number; top: number; right: number; bottom: number; width: number } }> } };
-        return Array.from(g.document.querySelectorAll('[data-alert]:not([data-alert="rolls"]), [data-alert="rolls"] > *'))
+        return Array.from(document.querySelectorAll('[data-alert]:not([data-alert="rolls"]), [data-alert="rolls"] > *'))
           .map((el) => el.getBoundingClientRect())
           .filter((r) => r.width > 0)
           .map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }));

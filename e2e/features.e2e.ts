@@ -63,24 +63,15 @@ const run = { roomId: "", roomName: `E2E features ${new Date().toISOString().sli
 /** The DM's own socket for the slot steps' setup, which is no device's choice. */
 let ops: OpSocket | null = null;
 
-/** The e2e files compile without the DOM library, so the page's globals are typed by hand. */
-type Win = {
-  localStorage: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
-  dispatchEvent(e: unknown): void;
-  StorageEvent: new (type: string, init: { key: string; newValue: string | null }) => unknown;
-  document: { activeElement: { textContent: string | null; getAttribute(n: string): string | null; closest(s: string): unknown } | null };
-};
-
 type Choices = { dm?: Partial<Record<ModuleId, boolean>>; player?: Partial<Record<ModuleId, boolean>> } | null;
 
 /** Writes this device's choices as another window of the app does, so the page hears them by its storage event (features/modules/store.ts). */
 async function setChoices(page: Page, choices: Choices): Promise<void> {
   const value = choices === null ? null : JSON.stringify({ v: 1, dm: choices.dm ?? {}, player: choices.player ?? {} });
   await page.evaluate((v) => {
-    const w = globalThis as unknown as Win;
-    if (v === null) w.localStorage.removeItem("rvtt.features");
-    else w.localStorage.setItem("rvtt.features", v);
-    w.dispatchEvent(new w.StorageEvent("storage", { key: "rvtt.features", newValue: v }));
+    if (v === null) localStorage.removeItem("rvtt.features");
+    else localStorage.setItem("rvtt.features", v);
+    dispatchEvent(new StorageEvent("storage", { key: "rvtt.features", newValue: v }));
   }, value);
 }
 

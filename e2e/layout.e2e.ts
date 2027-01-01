@@ -154,11 +154,10 @@ function focused(page: Page): Promise<{ tag: string; role: string | null; name: 
 /** What takes a tap at the middle of `target` and at each edge's middle, for a failure's message. */
 function whatTakes(target: Locator): Promise<string> {
   return target.evaluate((el) => {
-    const e = el as unknown as DomEl;
+    const e = el;
     const r = e.getBoundingClientRect();
-    const w = globalThis as unknown as Dom;
     const at = (x: number, y: number) => {
-      const top = w.document.elementFromPoint(x, y);
+      const top = document.elementFromPoint(x, y);
       return top ? `${top.tagName.toLowerCase()}[${top.getAttribute("aria-label") ?? top.textContent?.trim().slice(0, 20) ?? ""}]${e.contains(top) ? "" : "!"}` : "none";
     };
     return [at(r.left + r.width / 2, r.top + r.height / 2), at(r.left + r.width / 2, r.top + 3), at(r.left + r.width / 2, r.bottom - 3), at(r.left + 3, r.top + r.height / 2), at(r.right - 3, r.top + r.height / 2)].join(", ") + ` box ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
@@ -174,10 +173,9 @@ function whatTakes(target: Locator): Promise<string> {
 async function reachable(target: Locator): Promise<boolean> {
   if ((await target.count()) === 0) return false;
   return target.evaluate((el) => {
-    const e = el as unknown as DomEl;
+    const e = el;
     const r = e.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) return false;
-    const w = globalThis as unknown as Dom;
     const points = [
       [r.left + r.width / 2, r.top + r.height / 2],
       [r.left + r.width / 2, r.top + 3],
@@ -185,7 +183,7 @@ async function reachable(target: Locator): Promise<boolean> {
       [r.left + 3, r.top + r.height / 2],
       [r.right - 3, r.top + r.height / 2],
     ] as const;
-    return points.every(([x, y]) => e.contains(w.document.elementFromPoint(x, y)));
+    return points.every(([x, y]) => e.contains(document.elementFromPoint(x, y)));
   });
 }
 
@@ -903,9 +901,8 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.ok(bodyPx >= 169 - 0.5, `the body is ${bodyPx} px`);
     // Above the bars: what lies at the toolbar's middle and the top bar's is the sheet.
     const atBars = await phone.evaluate(() => {
-      const w = globalThis as unknown as Dom;
-      const sheetEl = w.document.querySelector('dialog[aria-modal="true"]')!;
-      return [w.document.elementFromPoint(240, 310), w.document.elementFromPoint(240, 20)].every((el) => sheetEl.contains(el));
+      const sheetEl = document.querySelector('dialog[aria-modal="true"]')!;
+      return [document.elementFromPoint(240, 310), document.elementFromPoint(240, 20)].every((el) => sheetEl.contains(el));
     });
     assert.equal(atBars, true, "the sheet lies over the top bar and the toolbar");
     await expectHeaderButtons(phone, "Initiative", "480 x 320 at 130%");
@@ -915,8 +912,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     for (let i = 0; i < 12; i++) {
       await phone.keyboard.press("Tab");
       const kept = await phone.evaluate(() => {
-        const w = globalThis as unknown as Dom;
-        return w.document.querySelector('dialog[aria-modal="true"]')!.contains(w.document.activeElement);
+        return document.querySelector('dialog[aria-modal="true"]')!.contains(document.activeElement);
       });
       assert.equal(kept, true, `Tab ${i + 1} left the sheet`);
     }
@@ -1680,12 +1676,12 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     return options(page, tool)
       .locator('[data-options-line="shown"]')
       .evaluate((el) => {
-        const words = (el as unknown as DomEl).querySelector("[data-options-words]")!;
-        const range = (globalThis as unknown as { document: { createRange(): { selectNodeContents(n: unknown): void; getClientRects(): ArrayLike<{ top: number }> } } }).document.createRange();
+        const words = el.querySelector("[data-options-words]")!;
+        const range = document.createRange();
         range.selectNodeContents(words);
         return {
           words: (words.textContent ?? "").trim(),
-          height: (el as unknown as DomEl).getBoundingClientRect().height,
+          height: el.getBoundingClientRect().height,
           lines: new Set(Array.from(range.getClientRects(), (r) => Math.round(r.top))).size,
           cut: words.scrollWidth > words.clientWidth + 1 || words.scrollHeight > words.clientHeight + 1,
         };
@@ -1796,9 +1792,8 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await player.waitForTimeout(800);
     // Whatever the roll mounts beside the room while the alerts are over the screen, its foot card above all, takes no tap or focus.
     const live = await player.evaluate(() => {
-      const w = globalThis as unknown as Dom;
-      const alertsBox = w.document.querySelector('[role="dialog"][aria-labelledby]');
-      return Array.from(w.document.querySelectorAll('[aria-label="The DM asks for a roll"]')).filter((el) => !el.closest("[inert]") && !(alertsBox?.contains(el) ?? false)).length;
+      const alertsBox = document.querySelector('[role="dialog"][aria-labelledby]');
+      return Array.from(document.querySelectorAll('[aria-label="The DM asks for a roll"]')).filter((el) => !el.closest("[inert]") && !(alertsBox?.contains(el) ?? false)).length;
     });
     await shots.take(player, "layout-follow-up-roll-card-inert-under-alerts");
     // The alerts may give way to the roll's own card as it arrives: then nothing is over it, and nothing may stay inert.
@@ -1944,10 +1939,9 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.equal(await options(phone, "Ruler").getAttribute("data-rvtt-arrangement"), "floating", "beside the side panel the options float too");
     // The map no longer reaches the right edge, so its chrome drops the 59 px inset there.
     const pads = await phone.evaluate(() => {
-      const w = globalThis as unknown as Dom;
-      const header = w.document.querySelector("header:has(h1)")!;
-      const nav = w.document.querySelector('nav[aria-label="Tools"]')!;
-      return { header: parseFloat(w.getComputedStyle(header).paddingRight), toolbar: parseFloat(w.getComputedStyle(nav).paddingRight), left: parseFloat(w.getComputedStyle(header).paddingLeft) };
+      const header = document.querySelector("header:has(h1)")!;
+      const nav = document.querySelector('nav[aria-label="Tools"]')!;
+      return { header: parseFloat(getComputedStyle(header).paddingRight), toolbar: parseFloat(getComputedStyle(nav).paddingRight), left: parseFloat(getComputedStyle(header).paddingLeft) };
     });
     assert.deepEqual(pads, { header: 12, toolbar: 4, left: 59 + 12 });
     // One row of tabs that does not scroll: Token, Initiative and Dice as their icons, then More (docs/design/design-v1-panel-tabs.md 9.1, docs/design/design-v1-icons-2.md 3.1).

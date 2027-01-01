@@ -350,7 +350,6 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await desk.getByRole("button", { name: "Panels", exact: true }).click();
     await panel("Journal").waitFor();
     // Two panels keep both, Chat below among them, and so does what this device stores of them.
-    type Storage = { localStorage: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } };
     const split = () => desk.evaluate(() => JSON.parse(localStorage.getItem("rvtt.sidePanelSplit") ?? "{}").dm as unknown);
     await desk.evaluate(() => localStorage.setItem("rvtt.sidePanelSplit", JSON.stringify({ dm: { top: "journal", below: "log" } })));
     await reload(dana);
@@ -372,7 +371,7 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     assert.deepEqual(await split(), { top: "journal", below: "log" }, "two presses changed the pair this device keeps");
     await desk.getByRole("button", { name: "Panels", exact: true }).click();
     await both();
-    await desk.evaluate(() => (globalThis as unknown as Storage).localStorage.removeItem("rvtt.sidePanelSplit"));
+    await desk.evaluate(() => localStorage.removeItem("rvtt.sidePanelSplit"));
     await reload(dana);
 
     const { page } = pat;
@@ -880,8 +879,7 @@ describe("chat: messages one tap away, and answers to one person", { concurrency
     await sheetOf(page).waitFor();
     await same("turned back");
     const kept = await page.evaluate(() => {
-      const g = globalThis as unknown as { localStorage: Record<string, string>; sessionStorage: Record<string, string> };
-      return JSON.stringify([{ ...g.localStorage }, { ...g.sessionStorage }]);
+      return JSON.stringify([{ ...localStorage }, { ...sessionStorage }]);
     });
     assert.equal(kept.includes("Between us"), false, "the device stored the words");
     await reload(pat);

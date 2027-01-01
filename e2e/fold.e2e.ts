@@ -242,26 +242,16 @@ async function assertHeaderFits(sheet: Locator, scale: number, label: string): P
  */
 async function assertColumnReachable(page: Page, label: string): Promise<void> {
   const result = await page.locator("[data-alert]").first().evaluate((alert) => {
-    type Node = El & {
-      parentElement: Node | null;
-      scrollHeight: number;
-      clientHeight: number;
-      querySelectorAll(selector: string): ArrayLike<Node>;
-      getClientRects(): ArrayLike<unknown>;
-      scrollIntoView(options: { block: string }): void;
-      contains(other: unknown): boolean;
-    };
-    const g = globalThis as unknown as { document: Doc & { elementFromPoint(x: number, y: number): unknown }; getComputedStyle(el: unknown): { overflowY: string } };
-    let column = (alert as unknown as Node).parentElement;
-    while (column && g.getComputedStyle(column).overflowY !== "auto") column = column.parentElement;
+    let column = alert.parentElement;
+    while (column && getComputedStyle(column).overflowY !== "auto") column = column.parentElement;
     if (!column) return { error: "no scrolling column" };
     const buttons = Array.from(column.querySelectorAll("button")).filter((b) => b.getClientRects().length > 0);
     const last = buttons.at(-1);
     if (!last) return { error: "no button in the column" };
     last.scrollIntoView({ block: "nearest" });
     const r = last.getBoundingClientRect();
-    const toolbar = g.document.querySelector('nav[aria-label="Tools"]')?.getBoundingClientRect();
-    const hit = g.document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    const toolbar = document.querySelector('nav[aria-label="Tools"]')?.getBoundingClientRect();
+    const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
     return {
       name: last.getAttribute("aria-label") ?? last.textContent ?? "",
       bottom: r.bottom,
@@ -841,9 +831,8 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
       await dm.locator('[data-alert="concentration"]').nth(2).waitFor();
       // Down to the column's foot, so the first check, which the summary will name, is out of sight above. The column keeps its place while folded.
       const scrolled = await dm.locator('[data-alert="concentration"]').first().evaluate((alert) => {
-        type Box = { parentElement: Box | null; scrollTop: number; scrollHeight: number; clientHeight: number };
-        const styleOf = (globalThis as unknown as { getComputedStyle(el: unknown): { overflowY: string } }).getComputedStyle;
-        let box = (alert as unknown as Box).parentElement;
+        const styleOf = getComputedStyle;
+        let box = alert.parentElement;
         while (box && styleOf(box).overflowY !== "auto") box = box.parentElement;
         if (!box) return null;
         box.scrollTop = box.scrollHeight;

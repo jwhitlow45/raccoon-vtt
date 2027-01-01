@@ -179,10 +179,8 @@ async function tabReachesCard(page: Page): Promise<boolean> {
 /** Where Request a roll's parts stand, in the page's px, and the least room between a skill's words and its cell's side. */
 async function requestBoxes(sheet: Locator): Promise<{ labelBottom: number; skillsTop: number; leastSide: number; lastFoldBottom: number; footTop: number }> {
   return sheet.evaluate((el) => {
-    type Box = { left: number; right: number; top: number; bottom: number };
-    type El = { textContent: string | null; getBoundingClientRect(): Box; querySelector(s: string): El | null; querySelectorAll(s: string): Iterable<El> };
-    const page = el as unknown as El;
-    const doc = (globalThis as unknown as { document: { createRange(): { selectNodeContents(n: unknown): void; getBoundingClientRect(): Box } } }).document;
+    const page = el;
+    const doc = document;
     const skills = page.querySelector(".rvtt-pick-skills")!;
     const sides = [...skills.querySelectorAll("label")].map((cell) => {
       const words = doc.createRange();
