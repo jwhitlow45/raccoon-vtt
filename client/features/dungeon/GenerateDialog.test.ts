@@ -146,8 +146,8 @@ test("FL3S: while a floor's create waits, Hide is busy, every close does nothing
   assert.match(close, /if \(holding\) return;/);
   assert.match(source, /\{\.\.\.\(holding \? \{ keepOpen: hideRef \} : null\)\}/);
   assert.match(source, /<Act ref=\{hideRef\} busy=\{holding\} busyWords=\{MAKING_FLOOR\} onClick=\{leave\}/);
-  // The way out asks over edited rooms and never while it is being made, so this close is the one it leads to.
-  assert.match(source, /const unmade = !busy && !\(failed && !failed\.retry\) && edits\.edits !== null;\s*const \{ armed, leave, onClose, stay \} = useDiscard\(unmade, close, edits\.edits\);/);
+  // The way out asks over edited rooms, those Bring them back holds among them, and never while it is being made, so this close is the one it leads to.
+  assert.match(source, /const toLose = edits\.edits \?\? edits\.dropped;\s*const unmade = !busy && !\(failed && !failed\.retry\) && toLose !== null;\s*const \{ armed, leave, onClose, stay \} = useDiscard\(unmade, close, toLose\);/);
   assert.match(source, /const wayOut = busy \? "Hide"/);
   assert.match(source, /if \(floor\) setHolding\(true\);/);
   assert.match(source, /onCreated: \(\) => \{\s*if \(mounted\.current\) setHolding\(false\);/);

@@ -342,9 +342,10 @@ export function GenerateDialog(props: {
     if (holding) return;
     props.onClose(sceneMayExist.current);
   };
-  // The choices are here again on the next open and the seed is a new one anyway, but nothing brings back a room that was edited. Once it is being made there is nothing left to lose.
-  const unmade = !busy && !(failed && !failed.retry) && edits.edits !== null;
-  const { armed, leave, onClose, stay } = useDiscard(unmade, close, edits.edits);
+  // The choices are here again on the next open and the seed is a new one anyway, but nothing brings back a room that was edited, nor one that Bring them back still holds. Once it is being made there is nothing left to lose.
+  const toLose = edits.edits ?? edits.dropped;
+  const unmade = !busy && !(failed && !failed.retry) && toLose !== null;
+  const { armed, leave, onClose, stay } = useDiscard(unmade, close, toLose);
   // A changed choice, a Reroll or a new seed drops the edits, keeping what stood before for Bring them back (4.4).
   const dropEdits = () => editStep({ k: "change", before: { choices, seedText, party: editedParty } });
   const set = (patch: Partial<Choices>) => {
@@ -675,7 +676,7 @@ export function GenerateDialog(props: {
       statusGrow
       footer={
         <div style={BESIDE_STATUS}>
-          <DiscardFoot asking={armed} about={aboutOf(edits.edits)} onStay={stay} onDiscard={close}>
+          <DiscardFoot asking={armed} about={aboutOf(toLose)} onStay={stay} onDiscard={close}>
             <ActionRow
               // A Leave is never busy, and a floor's waits for the server.
               leave={

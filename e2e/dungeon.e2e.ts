@@ -1287,6 +1287,13 @@ describe("dungeon generator", { concurrency: false }, () => {
     assert.ok(await wholeInReach(dialog.getByRole("button", { name: "Bring them back", exact: true })));
     lines.push(...alignmentLines(await measureAlignment(dialog.locator("[data-edits-dropped]")), "DG3-3 the dropped edits' line"));
     await shots.take(dm, "DG3-3-edits-dropped-desktop");
+    // Cancel asks over them too, since they go with the dialog.
+    await pressSettled();
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await dialog.getByText("Throw away your changes?", { exact: true }).waitFor();
+    await pressSettled();
+    await dialog.getByRole("button", { name: "Keep editing", exact: true }).click();
+    await pressSettled();
     await dialog.getByRole("button", { name: "Bring them back", exact: true }).click();
     await edited.waitFor();
     assert.equal(await dialog.getByRole("radiogroup", { name: "Density", exact: true }).getByRole("radio", { name: "Normal", exact: true }).isChecked(), true, "the choices before the change");
