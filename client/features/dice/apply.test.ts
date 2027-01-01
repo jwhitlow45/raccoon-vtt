@@ -369,6 +369,40 @@ describe("a roll too old to check", () => {
     }
   });
 
+  for (const late of [false, true]) {
+    test(`one that is on a creature already and went out of the log ${late ? "on its way to another" : "before the press"}: the words tell of both, and the next Apply sends the typed amount to the other alone (A123-03)`, () => {
+      const { t, on, hp } = table();
+      const lines = [...t.state.log];
+      const dm = surfaces(t.page(DM), () => lines);
+      dm.press(G("g1"), 1_000);
+      assert.equal(dm.page.take(), null);
+      const entry = dm.entry("g1", "g2");
+      const bury = (n: number) => {
+        for (let i = 0; i < n; i++) assert.equal(t.take(DM, { t: "log.chat", text: `c${i}` } as Op), null);
+        t.tell();
+      };
+      bury(late ? 198 : 199);
+      entry.apply(2_000);
+      assert.equal(dm.page.sent.length, late ? 2 : 1);
+      if (late) {
+        bury(1);
+        assert.equal(dm.page.take(), ROLL_TOO_OLD);
+      }
+      assert.equal(entry.words(), `Already applied to Goblin. That roll is too old to check, so nothing changed for Skeleton. ${AGAIN}`);
+      entry.apply(5_000);
+      assert.deepEqual(dm.page.targets(late ? 2 : 1), ["g2"]);
+      assert.equal(dm.page.take(), null);
+      assert.deepEqual([hp("g1"), hp("g2"), entry.state().text, entry.words()], [4, 4, "", "Already applied to Goblin. Sent to the others only."]);
+      // With nobody else in the entry, its words name the one it goes to once more.
+      const alone = dm.entry("g1");
+      if (late) return;
+      alone.apply(8_000);
+      assert.equal(alone.words(), `Already applied to Goblin. ${APPLY_OLD} ${AGAIN}`);
+      alone.apply(9_000);
+      assert.deepEqual([dm.page.take(), hp("g1")], [null, 0]);
+    });
+  }
+
   test("one whose first line here is a later part of it gets no chip and no Use, and one the player is not told of as such does", () => {
     const part = (tokenId: string, n: number) => slash(DM, { tokenId }, { batch: "split", part: n });
     const { t, on } = table(part("g5", 0), part("g1", 1));

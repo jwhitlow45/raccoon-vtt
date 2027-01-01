@@ -5,7 +5,7 @@ import type { LogEntry, RoomState } from "#shared/model.ts";
 import type { Op, OpOf } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import type { OnRemint } from "../../../state/types.ts";
-import { APPLY_OLD, appliedNow, askAbout, onTheWay, standing, TOLD_OLD, type ApplyEnv, type Ask, type Claim, type Told } from "../apply.ts";
+import { APPLY_OLD, appliedNow, askAbout, onTheWay, standing, TOLD_NOTHING, type ApplyEnv, type Ask, type Claim, type Told } from "../apply.ts";
 import { rollHits, rollLine, type RollHits } from "../roomLandings.ts";
 import type { ReceiptTracker } from "../useReceipt.ts";
 import { openRequests, type Page } from "./chain.ts";
@@ -63,7 +63,8 @@ function worded(applied: RollHits, rows: Page["rows"], left: Omit<Claim, "free">
   };
 }
 
-const OLD: Ask = { words: `${APPLY_OLD} Press Apply again to send it anyway.`, told: TOLD_OLD };
+/** Of the whole save, which goes as one. */
+const OLD: Ask = { words: `${APPLY_OLD} Press Apply again to send it anyway.`, told: { ...TOLD_NOTHING, old: [] } };
 
 /**
  * The outcome as it goes out, citing its roll and the landings on the

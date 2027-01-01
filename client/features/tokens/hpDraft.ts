@@ -7,7 +7,7 @@ import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { RoomView } from "../../state/types.ts";
 import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { critSent } from "../../canvas/barButtons.ts";
-import { sendFilledEntry, sendTypedEntry, type ApplyEnv, type Ask, type EntryHeard, type Told } from "../dice/apply.ts";
+import { sendFilledEntry, sendOldEntry, sendTypedEntry, type ApplyEnv, type Ask, type EntryHeard, type Told } from "../dice/apply.ts";
 import type { HpChip } from "../dice/options.ts";
 import { entryRefusal, groupAccess, hpReach, hpTargets, leftOut, type HpTarget } from "./groupHp.ts";
 import { bareNumber, parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
@@ -191,9 +191,11 @@ export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryS
   const atZero = by.targets.some((t) => t.atZero);
   const crit = critSent({ crit: entry.crit, atZero, mode: way, preview: parsed });
   const unsent = { state: { ...entry, error: null }, applied: false };
-  if (!chip || entry.told?.covers?.old) {
+  const old = entry.told?.covers?.old;
+  if (!chip || old) {
     const press: EntryPress = { key: by.key, holds: null };
-    const sent = sendTypedEntry(by.env, by.targets, parsed.change, crit, (heard) => by.heard(press, heard));
+    const done = (heard: EntryHeard) => by.heard(press, heard);
+    const sent = chip && old ? sendOldEntry(by.env, by.targets, parsed.change, crit, chip, old, done) : sendTypedEntry(by.env, by.targets, parsed.change, crit, done);
     return sent ? { state: { ...CLEAR, waits: press }, applied: true } : unsent;
   }
   const press: EntryPress = { key: by.key, holds: { atZero } };

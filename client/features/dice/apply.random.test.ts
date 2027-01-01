@@ -68,7 +68,7 @@ const old = (held: ProjectedState, batch: string) => {
 /** One press of a roll that is out: whom it went to, and what came back. */
 type Out = { batch: string; holders: string[]; ops: number[]; answers: Map<number, "taken" | "refused" | "unknown">; then: Map<string, string[]>; by: "chip" | "entry" | "save" };
 /** What a control's last words told of: the hits on each creature, and those named with none to show. */
-type Words = { ids: Set<string>; bare: Set<string>; old?: true };
+type Words = { ids: Set<string>; bare: Set<string>; old?: readonly string[] };
 type Entry = { picks: string[]; state: HpEntryState; batch: string | null; words: Words | null; out: Out | null; /** When its words came. */ at: number };
 type Saving = { on: ReturnType<typeof saveOn>; batch: string; words: Words | null; out: Out | null; /** The outcome whose answer came last, until its words are read or the next one goes. */ answered: OpOf<"actor.outcome"> | null };
 
@@ -197,7 +197,8 @@ async function play(seed: number): Promise<void> {
       } else {
         assert.notEqual(entry.state.text, "", "and keeps its number where none did");
         // Its words name whom it left out at the press, whom the room said was hit, and whom it was lost on.
-        entry.words = entry.state.told?.covers ? { ids: new Set(entry.state.told.covers.ids), bare: new Set(entry.state.told.covers.bare), ...(entry.state.told.covers.old ? { old: true as const } : {}) } : null;
+        entry.words = entry.state.told?.covers ? { ids: new Set(entry.state.told.covers.ids), bare: new Set(entry.state.told.covers.bare), ...(entry.state.told.covers.old ? { old: entry.state.told.covers.old } : {}) } : null;
+        for (const h of entry.words?.old ?? []) assert.ok(out.holders.includes(h), "a retry as a typed amount is for whom the press tried");
         for (const id of entry.words?.ids ?? []) assert.ok(out.holders.concat(entry.picks.map((p) => device.holder(p))).some((h) => hitsOn(device.held, out.batch, h).includes(id)), "its words tell of hits on its own creatures");
       }
     }
@@ -210,7 +211,7 @@ async function play(seed: number): Promise<void> {
   const refusedWords = ({ save, held }: Device) => {
     const ask = save?.on.ask();
     if (!save?.answered || !ask) return;
-    save.words = { ids: new Set(ask.told!.ids), bare: new Set(ask.told!.bare), ...(ask.told!.old ? { old: true as const } : {}) };
+    save.words = { ids: new Set(ask.told!.ids), bare: new Set(ask.told!.bare), ...(ask.told!.old ? { old: ask.told!.old } : {}) };
     if (!ask.told!.old) {
       for (const id of save.answered.landed!) assert.ok(save.words.ids.has(id), "a go-ahead that was refused over another creature still stands");
       const rows = save.on.page().rows.flatMap((row) => hitsOn(held, save.batch, row.holder, true));
@@ -327,14 +328,19 @@ async function play(seed: number): Promise<void> {
         continue;
       }
       if (entry.batch === null || entry.words?.old) {
-        assert.ok(sent.length === holders.length && sent.every((op) => op.roll === undefined), `${at}: a typed amount goes to everyone, with no roll`);
+        assert.deepEqual([sent.map((op) => device.holder((op.target as { tokenId: string }).tokenId)), sent.some((op) => op.roll !== undefined)], [entry.words?.old ? holders.filter((h) => entry.words!.old!.includes(h)) : holders, false], `${at}: a typed amount goes to everyone, and one whose roll was too old to those its words were of, with no roll`);
         if (entry.words?.old) count("too old, sent as typed");
         entry.batch = entry.words = null;
         continue;
       }
       if (old(device.held, entry.batch)) {
         assert.deepEqual([sent.length, entry.state.text], [0, was.text], `${at}: too old, and the number stays`);
-        entry.words = { ids: new Set(), bare: new Set(), old: true };
+        // Those the roll is free to land on, with the others named and left out, or else those its words name. One it is on its way to waits.
+        const free = holders.filter((h) => device.stands(entry.batch!, h, entry.words) === "free");
+        const to = free.length > 0 ? free : holders.filter((h) => device.stands(entry.batch!, h, entry.words) !== "going");
+        if (free.length > 0 && free.length < holders.length) count("too old, some left out");
+        entry.words = to.length > 0 ? { ids: new Set(), bare: new Set(), old: to } : null;
+        assert.deepEqual([...(entry.state.told!.covers?.old ?? [])].sort(), [...to].sort(), `${at}: its words are of those`);
         count("too old");
         continue;
       }
@@ -394,7 +400,7 @@ async function play(seed: number): Promise<void> {
       }
       if (old(device.held, save.batch)) {
         assert.equal(came, "asked", at);
-        save.words = { ids: new Set(), bare: new Set(), old: true };
+        save.words = { ids: new Set(), bare: new Set(), old: [] };
         continue;
       }
       const left = alive.filter((h) => device.stands(save.batch, h, save.words) !== "free");

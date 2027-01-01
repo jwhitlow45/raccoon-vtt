@@ -186,12 +186,13 @@ export type Claim = { free: string[]; landed: string[]; going: string[]; lost: s
  * What an Apply's words told of the creatures it named: the roll's landings
  * there, and those it is applied to or was lost on with no landing to show.
  * The next Apply is the go-ahead for just these, and sends the landings
- * along, so the room holds it to what was said. `old` is a roll too old to
- * check, whose amount then goes out as a typed one.
+ * along, so the room holds it to what was said. `old` is for a roll too old
+ * to check, whose amount then goes out as a typed one: to these creatures
+ * alone, since the room asks nothing of a typed amount, and one that the
+ * press before left out would be hit twice.
  */
-export type Told = { ids: readonly string[]; bare: readonly string[]; old?: true };
+export type Told = { ids: readonly string[]; bare: readonly string[]; old?: readonly string[] };
 export const TOLD_NOTHING: Told = { ids: [], bare: [] };
-export const TOLD_OLD: Told = { ...TOLD_NOTHING, old: true };
 
 /** How each of these creatures stands for a press now, one that the last words told of counted as free. */
 export function standing(env: Pick<ApplyEnv, "room" | "applies">, key: string, holders: readonly string[], told: Told = TOLD_NOTHING): Claim {
@@ -320,25 +321,46 @@ export function sendTypedEntry(env: ApplyEnv, targets: readonly HpTarget[], chan
  * it goes to are busy on every surface until every answer is in, and then
  * `done` hears what became of it. With nobody free it sends nothing and
  * returns what it says of them, and where the store queues nothing it is
- * unsent. A group entry sends one op per creature.
+ * unsent. A group entry sends one op per creature. A roll too old to check
+ * sends nothing either. Its words say whom the next Apply sends the amount
+ * to as a typed one (sendOldEntry): whoever was free, or those it names.
  */
 export function sendFilledEntry(env: ApplyEnv, targets: readonly HpTarget[], change: HpChange, crit: boolean, chip: HpChip, told: Told | null, done: (heard: EntryHeard) => void): "sent" | "unsent" | Ask {
   const key = chipKey(chip);
-  const line = rollLine(landingsRoom(env.room()), key);
-  if (line === undefined) return { words: APPLY_OLD, told: TOLD_OLD };
-  // Whom hpOps sends to, in its order: it skips what an entry leaves out and a second token of one holder.
-  const all = hpReach(targets).filter((t) => hpOps([t], change, crit).length > 0);
-  const nameOf = (holder: string) => all.find((t) => t.holder === holder)!.name;
+  const { all, nameOf } = reachedBy(targets, change, crit);
   const claimed = standing(env, key, all.map((t) => t.holder), told ?? undefined);
+  /** The words of a roll too old to check that was to go to these, after those of whom the press left out. */
+  const tooOld = (to: readonly string[], left: Ask | null): Ask => ({ words: [...(left ? [left.words] : []), to.length === all.length ? APPLY_OLD : oldOn(to.map(nameOf))].join(" "), told: { ...TOLD_NOTHING, old: to } });
+  const line = rollLine(landingsRoom(env.room()), key);
+  if (line === undefined) {
+    const to = claimed.free.length > 0 ? claimed.free : [...claimed.landed, ...claimed.lost];
+    return to.length > 0 ? tooOld(to, askAbout(appliedNow(env, key), claimed, nameOf)) : (askAbout(appliedNow(env, key), claimed, nameOf) ?? "unsent");
+  }
   if (claimed.free.length === 0) return askAbout(appliedNow(env, key), claimed, nameOf) ?? "unsent";
   const sent = sendRoll(env, key, line, all.filter((t) => claimed.free.includes(t.holder)), change, crit, "apply", told ?? TOLD_NOTHING, ({ taken, met, old, lost, refusals, answers }) => {
     const ask = askAbout(appliedNow(env, key), { landed: [...claimed.landed, ...met], going: claimed.going, lost: [...claimed.lost, ...lost] }, nameOf);
-    if (taken.length === 0) return done({ taken: false, ask: old.length > 0 ? { words: APPLY_OLD, told: TOLD_OLD } : ask, unchanged: null, refusals });
+    if (taken.length === 0) return done({ taken: false, ask: old.length > 0 ? tooOld(old, ask) : ask, unchanged: null, refusals });
     // One hit can push the roll itself out of a full log, and the next one is then refused.
     const left = [...(ask ? [`${ask.words} Sent to the others only.`] : []), ...(old.length > 0 ? [`${oldOn(old.map(nameOf))} Type the amount to apply it.`] : [])];
     done({ taken: true, ask: left.length > 0 ? { words: left.join(" "), told: null } : null, unchanged: nobodyChanged(env, targets, change, answers), refusals });
   });
   return sent ? "sent" : "unsent";
+}
+
+/** Whom hpOps sends a change to, in its order: it skips what an entry leaves out and a second token of one holder. */
+function reachedBy(targets: readonly HpTarget[], change: HpChange, crit: boolean): { all: HpTarget[]; nameOf(holder: string): string } {
+  const all = hpReach(targets).filter((t) => hpOps([t], change, crit).length > 0);
+  return { all, nameOf: (holder) => all.find((t) => t.holder === holder)!.name };
+}
+
+/** The Apply after an entry's words that its roll is too old to check: the amount as a typed one, to the creatures those words were of (`old`). It says whom it leaves out, as the press before did. */
+export function sendOldEntry(env: ApplyEnv, targets: readonly HpTarget[], change: HpChange, crit: boolean, chip: HpChip, old: readonly string[], done: (heard: EntryHeard) => void): boolean {
+  const key = chipKey(chip);
+  const { all, nameOf } = reachedBy(targets, change, crit);
+  const { free, ...left } = standing(env, key, all.flatMap((t) => (old.includes(t.holder) ? [] : [t.holder])));
+  // One whose hit has left the log by now was hit all the same.
+  const ask = askAbout(appliedNow(env, key), { ...left, landed: [...left.landed, ...free] }, nameOf);
+  return sendTypedEntry(env, all.filter((t) => old.includes(t.holder)), change, crit, (heard) => done({ ...heard, ask: ask && { words: `${ask.words} Sent to the others only.`, told: null } }));
 }
 
 /** Says a creature's answer was lost, once, so the next press may send. Null where nothing was lost. */

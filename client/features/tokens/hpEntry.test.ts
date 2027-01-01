@@ -849,7 +849,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.taken(0);
     t.room.set((state) => ({ ...state, log: [] }));
     t.entry().apply();
-    assert.equal(t.entry().said(), "That roll is too old to check, so nothing changed. Press Apply again to send it anyway.");
+    assert.equal(t.entry().said(), "Already applied to Thistle. That roll is too old to check, so nothing changed. Press Apply again to send it anyway.");
     assert.deepEqual([t.sent.length, t.entry().value()], [1, "7"]);
     t.entry().apply();
     assert.deepEqual(t.sent[1]!.op, { t: "actor.hp", target: { tokenId: "Thistle" }, change: { kind: "damage", amount: 7, parts: [{ amount: 7, type: "slashing" }] } });
