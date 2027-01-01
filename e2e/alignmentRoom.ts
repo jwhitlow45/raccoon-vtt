@@ -204,11 +204,11 @@ const DESKS = ["1440x900", "1920x1080"];
 const PHONE_ROOTS = new Set(["390x844", "320x568"]);
 const GROUP_SAVE_AT = new Set([...PHONE_ROOTS, ...DESKS]);
 /** The sizes where the sweep measures the Dice panel's pass (docs/design/design-v1-dice-pass.md 11.3). */
-const DICE_AT = new Set([...PHONE_ROOTS, ...DESKS]);
+export const DICE_AT = new Set([...PHONE_ROOTS, ...DESKS]);
 /** The sizes where the sweep measures what a player writes in Chat: every phone, and the computers. */
 const CHAT_AT = new Set([...PHONE_ROOTS, "360x740", "844x390", ...DESKS]);
 /** The sizes where the sweep measures the pages outside a room (entryTest). */
-const ENTRY_AT = new Set([...PHONE_ROOTS, "1440x900"]);
+export const ENTRY_AT = new Set([...PHONE_ROOTS, "1440x900"]);
 /**
  * The sizes where the sweep measures the combat controls, as their own e2e
  * files do, and a phone held sideways, where the token bar docks beside the
@@ -226,7 +226,7 @@ export const COMBAT_SMALL: Size = { name: "480x320", width: 480, height: 320, to
  * the monitor at 200% lays out its 960 px side panel, and 820 x 1180 runs
  * once by hand (D-261221-005). Touch sizes first, as in SIZES.
  */
-const LARGE_AT: Pair[] = [
+export const LARGE_AT: Pair[] = [
   { size: sizeNamed("390x844"), scale: 1.5 },
   { size: { name: "1180x820", width: 1180, height: 820, touch: true }, scale: 2 },
   { size: sizeNamed("1440x900"), scale: 2 },
@@ -4130,21 +4130,6 @@ export function sweepTest(id: string, size: Size, scale: number): void {
   });
 }
 
-/**
- * f4-c1 to f4-c4, the sweep at the large interface sizes' pairs
- * (LARGE_AT), each with More after it and the shape picker where the
- * size's Dice pass runs, as sizeTests runs them at today's sizes.
- */
-export function largeSizeTests(): void {
-  for (const [i, at] of LARGE_AT.entries()) {
-    assert.equal(shownScale(at), at.scale, `${atName(at)} would show another size than it chose`);
-    sweepTest(`f4-c${i + 1}`, at.size, at.scale);
-    moreMenuTest(at.size, at.scale, atName(at));
-    if (DICE_AT.has(at.size.name)) shapePickerTest(at.size, at.scale);
-    if (ENTRY_AT.has(at.size.name)) entryTest(at);
-  }
-}
-
 /** A room no server holds, for the pages outside a room, so a measurement never reads a real DM link. */
 const MADE_UP_ROOM = { id: "K7QH2MXA", shown: "K7QH-2MXA", name: "The tomb of the twice buried king" };
 
@@ -4159,7 +4144,7 @@ const MADE_UP_ROOM = { id: "K7QH2MXA", shown: "K7QH-2MXA", name: "The tomb of th
  * and the DM link step's words are the link. The room that step remembers
  * is the one Your rooms then lists.
  */
-function entryTest(at: Pair): void {
+export function entryTest(at: Pair): void {
   const { size, scale } = at;
   test(`fe20-align-${atName(at)}. at ${size.width} x ${size.height} at ${Math.round(scale * 100)}%: Home, the size dialog, the DM link step and Join within ${LIMIT_PX} px`, async () => {
     const sweep = new Sweep(`fe20-${atName(at)}`);
@@ -4365,7 +4350,7 @@ async function pillCapScreen(sweep: Sweep, page: Page): Promise<void> {
 }
 
 /** fl6 at one pair: the shape picker's width with and without a scrollbar, and the question before forgetting a saved room. */
-function shapePickerTest(size: Size, scale: number): void {
+export function shapePickerTest(size: Size, scale: number): void {
   test(`fl6-${size.name}-${scale}. stable shape picker width and confirmation before forgetting a saved room at ${Math.round(scale * 100)}%`, async () => {
     const sweep = new Sweep(`${size.name}-${Math.round(scale * 100)}`);
     const page = await dmPageFor(size);
@@ -4493,7 +4478,7 @@ async function forgetRoomScreen(sweep: Sweep, page: Page): Promise<void> {
 }
 
 /** FL5: the production SideTabs, Popover and Menu mounted together, including phone widths where Room uses the Panels sheet. */
-function moreMenuTest(size: Size, scale: number, at: string): void {
+export function moreMenuTest(size: Size, scale: number, at: string): void {
   test(`fl5-b. More at ${at}: whole labels, viewport gutter and scrolling without a scrollbar`, async () => {
     await dmPageFor(size);
     const page = await dmContext.newPage();
