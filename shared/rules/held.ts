@@ -10,6 +10,7 @@ import { cornerAt, hexAt, hexCorners, hexInScene, hexKey, hexNeighbors, hexSubce
 import { seenFogBits } from "./vision.ts";
 import { ownEntry } from "../records.ts";
 import { playersSee } from "./floors.ts";
+import { compareText } from "../order.ts";
 
 /*
  * What a player holds of a scene's build (docs/design/design-v1-map-discovery.md
@@ -699,7 +700,7 @@ function hexSpans(grid: HexGrid, wall: Pick<FreeWall, "a" | "b">): Span[] {
     const clip = clipToPolygon(ax, ay, ex, ey, hexPolygon(grid, hx));
     if (clip) out.push({ span: { cell: key, t0: clip[0], t1: clip[1] }, at: clip[0] });
   }
-  out.sort((p, q) => p.at.n * q.at.d - q.at.n * p.at.d || (p.span.cell < q.span.cell ? -1 : p.span.cell > q.span.cell ? 1 : 0));
+  out.sort((p, q) => p.at.n * q.at.d - q.at.n * p.at.d || compareText(p.span.cell, q.span.cell));
   return out.map((o) => o.span);
 }
 
@@ -836,7 +837,7 @@ export function joinPieces(stretches: readonly CellPiece[], ground: Pick<Ground,
     line.runs.push({ lo, hi });
   }
   const out: Piece[] = [];
-  for (const [key, line] of [...lines].sort((p, q) => (p[0] < q[0] ? -1 : p[0] > q[0] ? 1 : 0))) {
+  for (const [key, line] of [...lines].sort((p, q) => compareText(p[0], q[0]))) {
     const kind = key.slice(key.lastIndexOf(",") + 1) as PieceKind;
     const along = line.major === "x" ? endX : endY;
     const runs = line.runs.sort((p, q) => {

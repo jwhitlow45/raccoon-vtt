@@ -14,6 +14,7 @@ import { hexSubcells, parseHexKey } from "#shared/rules/hex.ts";
 import { seenFogBits } from "#shared/rules/vision.ts";
 import { sceneWalls, type WallSet } from "#shared/rules/walls.ts";
 import { chunkCharge, chunkEntries, entryCharge, envelopeCharge, type MemoryField } from "./memorySize.ts";
+import { compareText } from "#shared/order.ts";
 
 /*
  * The map step (docs/design/design-v1-map-discovery.md 5.3): after every batch,
@@ -882,7 +883,7 @@ function chunksOf(step: LayerStep): { cx: number; cy: number; drop?: Record<stri
     const [cx, cy] = at.split(",").map(Number) as [number, number];
     const drop: Record<string, string[]> = {};
     const set: Record<string, Record<string, unknown>> = {};
-    for (const { field, key, want } of [...wants.values()].sort((a, b) => (a.field === b.field ? (a.key < b.key ? -1 : a.key > b.key ? 1 : 0) : a.field < b.field ? -1 : 1))) {
+    for (const { field, key, want } of [...wants.values()].sort((a, b) => compareText(a.field, b.field) || compareText(a.key, b.key))) {
       if (want.drop) (drop[field] ??= []).push(key);
       else (set[field] ??= {})[key] = want.value;
     }

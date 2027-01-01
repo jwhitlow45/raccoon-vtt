@@ -5,6 +5,7 @@ import { chunkHeights, chunkMarks, encodeHeights, groundAt, stepper } from "./he
 import { gridOfShape, isHex } from "./grid.ts";
 import { hexInScene, type HexGrid } from "./hex.ts";
 import { ownEntry } from "../records.ts";
+import { compareById } from "../order.ts";
 
 /*
  * The pit border counted ahead (docs/design/design-v1-traps.md 6.7). A pit's walls
@@ -41,7 +42,7 @@ import { ownEntry } from "../records.ts";
 export function pitTraps(state: Pick<RoomState, "traps">, sceneId: SceneId): Trap[] {
   const out: Trap[] = [];
   for (const trap of Object.values(state.traps ?? {})) if (trap.sceneId === sceneId && trap.rig?.pit && "cells" in trap.zone) out.push(trap);
-  return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return out.sort(compareById);
 }
 
 type Counted = Pick<RoomState, "scenes" | "buildChunks" | "traps">;

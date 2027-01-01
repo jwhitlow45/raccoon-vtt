@@ -1,6 +1,7 @@
 import { FALL_RIDERS_MOST, type RoomState, type TrapDue } from "#shared/model.ts";
 import { playersToken } from "#shared/players.ts";
 import { ownEntry } from "#shared/records.ts";
+import { compareText } from "#shared/order.ts";
 
 /*
  * The lists a room stored below SEALED_IDS_SNAPSHOT_VERSION kept by their
@@ -9,8 +10,6 @@ import { ownEntry } from "#shared/records.ts";
  * (remap.ts remapState) both apply these, so the two give one room the
  * same cards.
  */
-
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * A trap occurrence's list of creatures cut at its cap kept the first by
@@ -73,14 +72,14 @@ function uncut(due: TrapDue): TrapDue {
 export function inIdOrderAgain(state: RoomState, fresh: ReadonlySet<string>): RoomState {
   const holdsFresh = (ids: readonly string[]) => ids.some((id) => fresh.has(id));
   if (state.encounterHistory.some((step) => step.walks !== undefined)) {
-    state.encounterHistory = state.encounterHistory.map((step) => (step.walks === undefined ? step : { ...step, walks: [...step.walks].sort((a, b) => byCodeUnit(a.tokenId, b.tokenId)) }));
+    state.encounterHistory = state.encounterHistory.map((step) => (step.walks === undefined ? step : { ...step, walks: [...step.walks].sort((a, b) => compareText(a.tokenId, b.tokenId)) }));
   }
   for (const trap of Object.values(state.traps ?? {})) {
     const due = trap.rig?.due;
     if (!trap.rig || !due?.some((d) => holdsFresh(d.hits) || holdsFresh(d.by))) continue;
     trap.rig.due = due.map((d) => {
       const out = { ...d };
-      if (holdsFresh(d.hits)) out.hits = [...d.hits].sort(byCodeUnit);
+      if (holdsFresh(d.hits)) out.hits = [...d.hits].sort(compareText);
       if (holdsFresh(d.by)) {
         const line = state.trapLog.find((l) => l.id === d.id)?.data;
         const marked = new Set(line?.type === "trap" ? (line.seen ?? []).map((i) => line.by[i]) : []);
@@ -88,14 +87,14 @@ export function inIdOrderAgain(state: RoomState, fresh: ReadonlySet<string>): Ro
           const token = ownEntry(state.tokens, id);
           return marked.has(id) || (token !== undefined && playersToken(state, token));
         };
-        const sorted = [...d.by].sort(byCodeUnit);
+        const sorted = [...d.by].sort(compareText);
         out.by = [...sorted.filter(shown), ...sorted.filter((id) => !shown(id))];
       }
       return out;
     });
   }
   for (const card of Object.values(state.falls ?? {})) {
-    if (card.riders && holdsFresh(card.riders)) card.riders = [...card.riders].sort(byCodeUnit);
+    if (card.riders && holdsFresh(card.riders)) card.riders = [...card.riders].sort(compareText);
   }
   return state;
 }

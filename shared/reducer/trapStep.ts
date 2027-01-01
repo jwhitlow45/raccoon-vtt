@@ -10,6 +10,7 @@ import { addDue, belowOpens, dmLine, orderedBy, PIT_ACTION, pitOpens, plainList,
 import { gone, Refuse, type Env, type Tx } from "./tx.ts";
 import type { Landing } from "./falls.ts";
 import { ownEntry } from "../records.ts";
+import { compareById } from "../order.ts";
 
 /*
  * The trap step (docs/design/design-v1-traps.md 5 and 13.2): what sets traps off
@@ -135,7 +136,7 @@ function rearms(trap: Trap): boolean {
 }
 
 function armNextTurn(tx: Tx): void {
-  for (const trap of Object.values(tx.state.traps ?? {}).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+  for (const trap of Object.values(tx.state.traps ?? {}).sort(compareById)) {
     if (rearms(trap)) tx.write(keys.trap(trap.id), { ...trap, state: "armed" });
   }
 }
@@ -223,7 +224,7 @@ export function arrivalStep(tx: Tx, before: RoomState, landings: readonly Landin
       .filter((l) => l.sceneId === sceneId)
       .map((l) => ownEntry(room.tokens, l.tokenId))
       .filter((t): t is Token => t !== undefined && t.sceneId === sceneId)
-      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      .sort(compareById);
     for (const trap of armedTraps(room.traps ?? {}, sceneId)) {
       const rig = trap.rig!;
       if (!rig.on.includes("enter") || !("cells" in trap.zone)) continue;

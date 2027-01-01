@@ -37,6 +37,7 @@ import { applyPcStatsPatch, EMPTY_PC_STATS, pcNumbersFromBlock, pcStatsFits, pcS
 import { gone, invalid, Refuse, type Env, type ResolvedActor, type Tx } from "./tx.ts";
 import { coveredToken, givesToPage, partysCharacter, takesFromPage } from "../players.ts";
 import { ownEntry } from "../records.ts";
+import { compareById, sortedById } from "../order.ts";
 
 function tokenDefaults(kind: Token["kind"]): Pick<Token, "disposition" | "layer" | "hpVisibility"> {
   return {
@@ -60,7 +61,7 @@ function autoNumber(tx: Tx, token: Token): number | undefined {
   if (token.companion) return undefined;
   const siblings = Object.values(tx.state.tokens)
     .filter((t) => t.id !== token.id && t.sceneId === token.sceneId && t.name === token.name && t.kind !== "pc" && !t.companion)
-    .sort((a, b) => (a.id < b.id ? -1 : 1));
+    .sort(compareById);
   if (siblings.length === 0) return undefined;
   const used = new Set(siblings.map((t) => t.number).filter((n): n is number => n !== undefined));
   for (const sibling of siblings) {
@@ -1074,11 +1075,6 @@ export function drawingClear(tx: Tx, op: OpOf<"drawing.clear">): void {
     if (view && !drawingHeld(drawing, view)) continue;
     tx.remove(keys.drawing(drawing.id));
   }
-}
-
-/** Map order is not stable across a jsonb round trip, so scans that touch entities go by id. */
-export function sortedById<T extends { id: string }>(items: T[]): T[] {
-  return [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /** Nearest first and each once, so the rings and their labels never stack. */

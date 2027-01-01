@@ -14,6 +14,7 @@ import { isHex, sceneGrid, SQUARES } from "./grid.ts";
 import { hexKey } from "./hex.ts";
 import { ownEntry } from "../records.ts";
 import { unseenFloor } from "./floors.ts";
+import { compareById, compareText } from "../order.ts";
 
 /**
  * The public world a route is searched in (docs/design/design-v1-movement.md 5.5):
@@ -160,7 +161,7 @@ function publicAreas(state: RoomState, sceneId: string, seen: (id: string) => To
     if (!state.meta.settings.playersSeeAoeOfOthers && ownEntry(state.members, t.ownerId)?.kind !== "dm") continue;
     out.push({ template: t, caster: t.casterId ? seen(t.casterId) : undefined });
   }
-  return out.sort((a, b) => (a.template.id < b.template.id ? -1 : a.template.id > b.template.id ? 1 : 0));
+  return out.sort((a, b) => compareText(a.template.id, b.template.id));
 }
 
 /**
@@ -191,7 +192,7 @@ export function publicWorld(state: RoomState, token: Token & Walker, viewer: Wal
   const creatures: WalkCreature[] = [];
   const spaces: WalkSpace[] = [];
   if (opts.creatures !== false) {
-    for (const other of [...shown.values()].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    for (const other of [...shown.values()].sort(compareById)) {
       if (other.id === token.id || (other.kind !== "pc" && other.kind !== "npc" && other.kind !== "monster")) continue;
       if (actorOf(state, other)?.life === "dead") continue;
       const r = footprintRect(grid, other);

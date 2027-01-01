@@ -8,6 +8,7 @@ import type { OpOf } from "../protocol.ts";
 import { DAMAGE_TYPES, type DamageType } from "../rules/damage.ts";
 import { Refuse, invalid, type Tx } from "./tx.ts";
 import { ownEntry } from "../records.ts";
+import { compareById } from "../order.ts";
 
 /**
  * A player's asks for saves (docs/design/design-v1-player-save-spell.md 5.2 and
@@ -135,7 +136,7 @@ export function dropCasterAsks(tx: Tx): void {
   // Rooms from before asks hold no collection of them.
   const asks = Object.values(tx.state.casts ?? {});
   if (asks.length === 0) return;
-  for (const ask of asks.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+  for (const ask of asks.sort(compareById)) {
     if (!ownEntry(tx.state.tokens, ask.caster)) tx.remove(keys.cast(ask.id));
   }
 }

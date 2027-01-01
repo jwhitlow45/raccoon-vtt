@@ -8,6 +8,7 @@ import type { BandDraw } from "../../features/areas/volume.ts";
 import type { AreaPits, VolumeLook } from "./drawRelief.ts";
 import { boundsOf, cellPieces, edgeLow, isOpening, keyOf, localKeyOf, lowestOf, polyBox, RANK, sortKey, wallItems, type CellPiece, type PieceSource, type PitRegion, type StaticPiece, type VBox } from "./pieces.ts";
 import { samePiece, type WallPiece } from "./runs.ts";
+import { compareText } from "#shared/order.ts";
 
 /**
  * The depth list (docs/design/design-v1-isometric-view.md 5.6 and 5.7). Pieces
@@ -734,7 +735,7 @@ export class ReliefIndex {
       const over = o.over.filter((cell) => keyOf(cell, turn) <= c.key);
       return { standee: s, key: c.key, order: `${String(c.depth).padStart(3, "0")}${s.id}`, over, pits: o.pits };
     });
-    placed.sort((a, b) => (a.key !== b.key ? a.key - b.key : a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
+    placed.sort((a, b) => (a.key !== b.key ? a.key - b.key : compareText(a.order, b.order)));
     return placed;
   }
 }

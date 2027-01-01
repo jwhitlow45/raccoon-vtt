@@ -6,6 +6,7 @@ import type { ProjectOpts } from "../project.ts";
 import { ownEntry } from "../records.ts";
 import type { HistoryDirection } from "../undoContract.ts";
 import { isWritable } from "../writable.ts";
+import { compareText } from "../order.ts";
 
 /*
  * Several floors in one scene (docs/design/design-v1-floors.md): a floor is a
@@ -302,7 +303,7 @@ function groupsOf(scenes: Readonly<Record<SceneId, Scene>>): Map<string, Scene[]
     if (list) list.push(scene);
     else groups.set(key, [scene]);
   }
-  for (const list of groups.values()) list.sort((a, b) => (a.floor?.level ?? 0) - (b.floor?.level ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const list of groups.values()) list.sort((a, b) => (a.floor?.level ?? 0) - (b.floor?.level ?? 0) || compareText(a.id, b.id));
   if (!isWritable(scenes)) groupCache.set(scenes, groups);
   return groups;
 }

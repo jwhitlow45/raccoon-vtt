@@ -15,6 +15,7 @@ import type { Tx } from "./tx.ts";
 import { isHex, sceneGrid, type Grid } from "../rules/grid.ts";
 import { ownEntry } from "../records.ts";
 import { cutText } from "../storable.ts";
+import { compareById } from "../order.ts";
 
 /**
  * Reminders that an area hits a creature again (features section 9): the
@@ -59,7 +60,7 @@ function inTurn(state: RoomState): boolean {
 function triggering(state: RoomState, sceneId: string, trigger: AreaTrigger): AreaTemplate[] {
   return Object.values(state.templates)
     .filter((t) => t.sceneId === sceneId && (t.triggers?.includes(trigger) ?? false))
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort(compareById);
 }
 
 /** A creature an area can hit: not an object, and not dead. */
@@ -692,7 +693,7 @@ export function remindLandings(tx: Tx, before: RoomState, landers: ReadonlySet<s
 function remindEntries(tx: Tx, before: RoomState, moved: Moved, legOf: () => RoomState[]): void {
   const after = tx.state;
   let swept: RoomState[] | null = null;
-  for (const template of Object.values(after.templates).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+  for (const template of Object.values(after.templates).sort(compareById)) {
     if (!(template.triggers?.includes("enter") ?? false)) continue;
     // An area that moved, itself or with the token it follows or surrounds, can come onto anyone on its scene.
     const areaMoved =
@@ -701,7 +702,7 @@ function remindEntries(tx: Tx, before: RoomState, moved: Moved, legOf: () => Roo
       (template.casterId !== undefined && moved.tokens.has(template.casterId));
     const candidates = Object.values(after.tokens)
       .filter((t) => t.sceneId === template.sceneId && (areaMoved || moved.tokens.has(t.id)) && isCreature(after, t))
-      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      .sort(compareById);
     if (candidates.length === 0) continue;
     const was = ownEntry(before.templates, template.id);
     const earlier = was ? inside(before, was, candidates.map((t) => ownEntry(before.tokens, t.id)).filter((t): t is Token => t !== undefined), tx.env.opVersion) : new Set<string>();

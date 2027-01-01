@@ -1,9 +1,9 @@
 import { keys } from "../keys.ts";
 import type { JournalAccess, JournalBlock, JournalPage, Pin } from "../model.ts";
 import type { JournalBlockInput, OpOf } from "../protocol.ts";
-import { sortedById } from "./tokens.ts";
 import { gone, invalid, type Tx } from "./tx.ts";
 import { ownEntry } from "../records.ts";
+import { sortedById } from "../order.ts";
 
 /**
  * Journal pages (docs/design/design-v1-dm-tools.md 3.7), all the DM's. A page is

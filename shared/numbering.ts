@@ -5,6 +5,7 @@ import { coveredToken, playersToken } from "./players.ts";
 import { MAX_NAME } from "./protocol.ts";
 import { ownEntry } from "./records.ts";
 import { mainFloorId } from "./rules/floors.ts";
+import { compareText } from "./order.ts";
 
 /*
  * Creature numbers the table gives. A creature takes its number when the
@@ -198,7 +199,7 @@ export function meetingOrder(state: Pick<RoomState, "scenes">): (a: MeetingToken
     if (pa !== null && pb !== null) {
       for (let i = 0; i < pa.length; i++) if (pa[i] !== pb[i]) return pa[i]! - pb[i]!;
     } else if (pa !== null || pb !== null) return pa !== null ? -1 : 1;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    return compareText(a.id, b.id);
   };
 }
 

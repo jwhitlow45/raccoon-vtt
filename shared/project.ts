@@ -101,6 +101,7 @@ import { ownEntry } from "./records.ts";
 import { copyEffectId } from "./copyIds.ts";
 import { anyPlayer, coveredToken, partyMarked, partysCharacter, partysToken, playersToken } from "./players.ts";
 import { tableNumber } from "./numbering.ts";
+import { compareById, compareText } from "./order.ts";
 
 export { anyPlayer, playersToken };
 
@@ -1998,7 +1999,7 @@ function hiddenDoor(feature: WallFeature): boolean {
 
 /** Free walls in the order of their ends' coordinates, so the order never shows which one was imported as a door. */
 function byCoordinates(a: FreeWall, b: FreeWall): number {
-  return a.a[0] - b.a[0] || a.a[1] - b.a[1] || a.b[0] - b.b[0] || a.b[1] - b.b[1] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return a.a[0] - b.a[0] || a.a[1] - b.a[1] || a.b[0] - b.b[0] || a.b[1] - b.b[1] || compareText(a.id, b.id);
 }
 
 /**
@@ -3166,7 +3167,7 @@ function playerLabel(label: Label | null): Label | null {
 
 /** A copy of a flat value with its fields, or of a record with its ids, in name order. */
 function inKeyOrder<T extends object>(value: T): T {
-  return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) as T;
+  return Object.fromEntries(Object.entries(value).sort(([a], [b]) => compareText(a, b))) as T;
 }
 
 /** The cells a label or stamp is judged by: its box (labelCells, stampCells). */
@@ -3407,7 +3408,7 @@ export function stampOrder(stamp: Stamp): number {
 
 /** The ranks of one scene's stamps from their orders: by order, then id, from 0. */
 export function stampRanks(orders: ReadonlyMap<string, number>): Map<string, number> {
-  const ids = [...orders.keys()].sort((a, b) => orders.get(a)! - orders.get(b)! || (a < b ? -1 : a > b ? 1 : 0));
+  const ids = [...orders.keys()].sort((a, b) => orders.get(a)! - orders.get(b)! || compareText(a, b));
   return new Map(ids.map((id, rank) => [id, rank]));
 }
 
@@ -4545,7 +4546,7 @@ function playedOf(tokens: RoomState["tokens"]): ReadonlyMap<string, readonly Tok
     if (list) list.push(token);
     else played.set(token.actor.ref, [token]);
   }
-  for (const list of played.values()) list.sort((a, b) => (a.id < b.id ? -1 : 1));
+  for (const list of played.values()) list.sort(compareById);
   if (!isWritable(tokens)) playedKept.set(tokens, played);
   return played;
 }
@@ -5417,7 +5418,7 @@ function partyFloorsCtx(ctx: Ctx): string[] | null {
   const most = Math.max(0, ...counts.values());
   if (most === 0) return null;
   const level = (id: string) => ownEntry(ctx.state.scenes, id)?.floor?.level ?? 0;
-  return [...counts.keys()].filter((id) => counts.get(id) === most).sort((a, b) => level(a) - level(b) || (a < b ? -1 : a > b ? 1 : 0));
+  return [...counts.keys()].filter((id) => counts.get(id) === most).sort((a, b) => level(a) - level(b) || compareText(a, b));
 }
 
 /** One entity as the viewer may see it, or null when the viewer may not know it exists. */

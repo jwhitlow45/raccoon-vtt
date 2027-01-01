@@ -58,6 +58,7 @@ import { doorSides } from "./rules/traps.ts";
 import { EXHAUSTION_MAX_LEVEL, levelFits } from "./srd/conditions.ts";
 import { ownEntry } from "./records.ts";
 import { lengthAs } from "./sound.ts";
+import { compareById } from "./order.ts";
 
 /**
  * Who may do what (design sections 8.1 and 8.2). The DM may do everything a
@@ -3769,7 +3770,7 @@ function companionCheck(c: Check, input: TokenInput, link: NonNullable<TokenInpu
   const placed = { ...input, elevation: input.elevation ?? 0 };
   const own = Object.values(c.state.tokens)
     .filter((t) => t.sceneId === input.sceneId && "ref" in t.actor && t.actor.ref === character.id)
-    .sort((a, b) => (a.id < b.id ? -1 : 1));
+    .sort(compareById);
   if (own.length === 0) return refuse("forbidden", companionWords.noToken(character.name));
   const near = own.filter((t) => withinCompanionReach(settings, sceneGrid(scene), placed, t));
   if (near.length === 0) return refuse("forbidden", companionWords.tooFar(character.name));

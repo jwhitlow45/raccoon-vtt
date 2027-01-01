@@ -14,6 +14,7 @@ import { withDrop } from "../rules/moveLeg.ts";
 import { areasFollow, carriedAlong, judgedIn, placeCarried, withPath } from "./tokens.ts";
 import { gone, invalid, type Tx } from "./tx.ts";
 import { recordLandings } from "./falls.ts";
+import { sortedById } from "../order.ts";
 
 /*
  * Stairs, ladders and openings between floors (docs/design/design-v1-floors.md
@@ -23,11 +24,6 @@ import { recordLandings } from "./falls.ts";
  * both ends, so the two keep one rev, and floorProblem holds them whole
  * after every op.
  */
-
-/** The ends sorted by id, so every pass writes in one order on every device and replay. */
-function byId(links: Iterable<FloorLink>): FloorLink[] {
-  return [...links].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-}
 
 /**
  * `floorLink.put`: both ends on the same squares, each with the ground it
@@ -86,7 +82,7 @@ export function floorLinkUpdate(tx: Tx, op: OpOf<"floorLink.update">): void {
   if (nextKind === "opening" && locked === true) throw invalid(LINK_WORDS.openingLocked);
   if (nextKind === "opening" && hidden === true) throw invalid(LINK_WORDS.openingHidden);
   const rects = rect !== undefined || pairRect !== undefined ? movedRects(tx, named, pair, nextKind, rect, pairRect) : null;
-  for (const link of byId([named, pair])) {
+  for (const link of sortedById([named, pair])) {
     const next: FloorLink = { ...link };
     if (kind !== undefined) next.kind = kind;
     if (locked === true) next.locked = true;
@@ -129,7 +125,7 @@ function movedRects(tx: Tx, named: FloorLink, pair: FloorLink, kind: FloorLink["
 
 /** `floorLink.delete`: both ends. */
 export function floorLinkDelete(tx: Tx, op: OpOf<"floorLink.delete">): void {
-  for (const link of byId(pairOf(tx, op.linkId))) tx.remove(keys.floorLink(link.id));
+  for (const link of sortedById(pairOf(tx, op.linkId))) tx.remove(keys.floorLink(link.id));
 }
 
 /** A creature in a refusal, as players read it, with the table's number: a refusal is stored with its receipt (shared/numbering.ts). */
@@ -239,7 +235,7 @@ export function dropFloorLinks(tx: Tx, _before: RoomState): void {
   const all = tx.state.floorLinks;
   if (all === undefined || Object.keys(all).length === 0) return;
   if (!tx.touched().some((key) => key.startsWith("scene:"))) return;
-  for (const link of byId(Object.values(all))) {
+  for (const link of sortedById(Object.values(all))) {
     const here = ownEntry(tx.state.scenes, link.sceneId);
     const there = ownEntry(tx.state.scenes, link.to);
     if (here?.floor === undefined || there?.floor === undefined || !sameScene(tx.state, here.id, there.id)) tx.remove(keys.floorLink(link.id));

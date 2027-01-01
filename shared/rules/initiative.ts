@@ -5,6 +5,7 @@ import { coveredToken, partysCharacter } from "../players.ts";
 import { INCAPACITATING_KEYS } from "./hp.ts";
 import type { ActorTarget } from "../protocol.ts";
 import { ownEntry } from "../records.ts";
+import { compareText } from "../order.ts";
 
 /**
  * Initiative order and turn stepping (design section 9.4). The encounter's
@@ -40,7 +41,7 @@ export type TieKey = { isPc: boolean; initBonus: number; name: string };
 export function compareTieKeys(a: TieKey, b: TieKey): number {
   if (a.isPc !== b.isPc) return a.isPc ? -1 : 1;
   if (a.initBonus !== b.initBonus) return b.initBonus - a.initBonus;
-  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+  return compareText(a.name, b.name);
 }
 
 /** The actor behind an entry, through its token or its character. */

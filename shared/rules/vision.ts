@@ -27,6 +27,7 @@ import { boundsOf, clipToBox, contact, CROSS, crossingsAt, indexPolygon, onSegme
 import type { SightSet, WallSet } from "./walls.ts";
 import { isWritable } from "../writable.ts";
 import { ownEntry } from "../records.ts";
+import { compareText } from "../order.ts";
 
 /**
  * Party vision (docs/design/design-v1-maps-vision.md section 4.3): who lends the
@@ -351,7 +352,7 @@ function candidatesOf(state: RoomState, tokens: readonly Token[]): Candidate[] {
     else if (standing(token.elevation, footprintGround(state.buildChunks, token)) === "inside") reason = "ground";
     out.push({ token, actor, group, reason });
   }
-  out.sort((a, b) => (a.reason ? 1 : 0) - (b.reason ? 1 : 0) || a.group - b.group || (a.token.id < b.token.id ? -1 : a.token.id > b.token.id ? 1 : 0));
+  out.sort((a, b) => (a.reason ? 1 : 0) - (b.reason ? 1 : 0) || a.group - b.group || compareText(a.token.id, b.token.id));
   let lending = 0;
   for (const c of out) {
     if (c.reason) continue;
@@ -1742,7 +1743,7 @@ function planLights(state: RoomState, scene: Scene, tokens: readonly Token[], wa
     const c = storedCenter(token);
     plan(`t:${token.id}`, c.x, c.y, token.light!.bright, token.light!.dim, true, token.elevation + tokenHeightFt(token, fpc));
   }
-  out.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  out.sort((a, b) => compareText(a.key, b.key));
   return out;
 }
 
@@ -1767,7 +1768,7 @@ function carriedLights(state: RoomState, tokens: readonly Token[]): Token[] {
   };
   return lit
     .map((token) => ({ token, rank: rank(token) }))
-    .sort((a, b) => a.rank - b.rank || (a.token.id < b.token.id ? -1 : a.token.id > b.token.id ? 1 : 0))
+    .sort((a, b) => a.rank - b.rank || compareText(a.token.id, b.token.id))
     .slice(0, LIMITS.litTokenLightsPerScene)
     .map((e) => e.token);
 }

@@ -30,6 +30,7 @@ import { appliedBy, stamped, typeUnion, withSpent } from "./uses.ts";
 import { creatureRef } from "./rolls.ts";
 import { damageDefenses } from "../rules/damageDefenses.ts";
 import { dealtTypes, rowDamage } from "../rules/typedDamage.ts";
+import { compareById } from "../order.ts";
 
 /**
  * Where an HP change came from (docs/design/design-v1-damage-source.md 3.3),
@@ -309,7 +310,7 @@ export function effectUpdate(tx: Tx, op: OpOf<"actor.effect.update">): void {
  * effect's id is unique on its creature only.
  */
 function closeSaveRequests(tx: Tx, resolved: ResolvedActor, effect: Effect): void {
-  const requests = Object.values(tx.state.rolls ?? {}).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const requests = Object.values(tx.state.rolls ?? {}).sort(compareById);
   for (const request of requests) {
     const target = request.targets[0];
     if (!request.ends || !target || request.ends.effect !== effect.id || request.ends.occurrence !== effect.due?.id) continue;
@@ -356,7 +357,7 @@ function restoredActors(tx: Tx): ResolvedActor[] {
       if (token && "inline" in token.actor) out.push(tx.resolveActor({ tokenId: parsed.id }));
     }
   }
-  return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return out.sort(compareById);
 }
 
 export function effectRemove(tx: Tx, op: OpOf<"actor.effect.remove">): void {

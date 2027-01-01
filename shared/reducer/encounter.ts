@@ -44,6 +44,7 @@ import { rollsInitiative } from "../players.ts";
 import { ownEntry } from "../records.ts";
 import { openFloor } from "../rules/floors.ts";
 import { turnUnderWay } from "../rules/path.ts";
+import { compareText } from "../order.ts";
 
 /** How many `next` steps `prev` can walk back. */
 export const MAX_HISTORY = 20;
@@ -670,7 +671,7 @@ function boundedHistory(history: readonly EncounterSnapshot[]): EncounterSnapsho
  */
 function effectChanges(state: RoomState, before: Readonly<Record<string, Effect[]>>): EffectChange[] {
   const changes: EffectChange[] = [];
-  for (const [holderId, was] of Object.entries(before).sort(([a], [b]) => (a < b ? -1 : 1))) {
+  for (const [holderId, was] of Object.entries(before).sort(([a], [b]) => compareText(a, b))) {
     const now = effectsOf(state, holderId) ?? [];
     const change: EffectChange = { holderId };
     const ended = was.flatMap((effect, at) => (now.some((e) => e.id === effect.id) ? [] : [{ at, effect }]));
@@ -903,7 +904,7 @@ function withFields(row: InitEntry, was: InitEntry, fields: readonly (TurnFlag |
 
 /** The whole effect lists a step saved, as Previous put them back before op version 21. */
 function restoreEffectLists(tx: Tx, snapshot: EncounterSnapshot): void {
-  for (const [id, effects] of Object.entries(snapshot.effects).sort(([a], [b]) => (a < b ? -1 : 1))) {
+  for (const [id, effects] of Object.entries(snapshot.effects).sort(([a], [b]) => compareText(a, b))) {
     restoreEffects(tx, id, effects);
   }
 }

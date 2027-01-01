@@ -7,6 +7,7 @@ import { ownEntry } from "./records.ts";
 import { floorsOf } from "./rules/floors.ts";
 import type { SoundUse } from "./sound.ts";
 import { drawnSize, type VideoGeometry, type VideoShape } from "./videoGeometry.ts";
+import { compareText } from "./order.ts";
 
 /**
  * Room limits (design section 10.5). Open room creation means every room is
@@ -1964,7 +1965,7 @@ export const seatWork = { compared: 0, read: 0 };
 
 function compareIds(a: string, b: string): number {
   seatWork.compared++;
-  return a < b ? -1 : a > b ? 1 : 0;
+  return compareText(a, b);
 }
 
 function byId<T extends { id: string }>(list: T[]): T[] {

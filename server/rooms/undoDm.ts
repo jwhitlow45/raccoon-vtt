@@ -7,6 +7,7 @@ import type { RestoreEntry } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
 import { guardMatches } from "#shared/reducer/misc.ts";
 import { guardHash } from "#shared/reducer/tx.ts";
+import { compareById } from "#shared/order.ts";
 
 const POSE_FIELDS = ["sceneId", "x", "y", "elevation", "rotation", "size", "w", "h", "squeeze", "nudge", "path", "attached"] as const;
 const POSE_KEYS = new Set<string>(POSE_FIELDS);
@@ -227,7 +228,7 @@ export function areasAcross(state: RoomState, moved: readonly RestoreEntry[], sk
   }
   if (across.size === 0) return [];
   const out: RestoreEntry[] = [];
-  for (const current of Object.values(state.templates).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+  for (const current of Object.values(state.templates).sort(compareById)) {
     const key = keys.template(current.id);
     const follows = current.attachedTo === undefined ? undefined : across.get(current.attachedTo);
     if (!follows || current.sceneId !== follows.now || skip.has(key)) continue;

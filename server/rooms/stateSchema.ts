@@ -67,6 +67,7 @@ import { phaseMap, phaseProblem } from "#shared/reducer/phases.ts";
 import { OWN_SQUARE_GRID, cameWithGrid, cellIndexMost, holdsGridKeys, isHex, sceneGrid, sceneHolds, standsWords } from "#shared/rules/grid.ts";
 // floorProblem asks the stairs' rules through the hook this file sets as it loads (rules/floors.ts floorLinkRules).
 import "#shared/rules/floorLinks.ts";
+import { compareById } from "#shared/order.ts";
 
 /**
  * The shape of a stored room state, for validating an imported `room.json`
@@ -1375,7 +1376,7 @@ export function parseRoomState(value: unknown, now = Date.now()): { ok: true; st
   // Cell data stands only on the shape it was written for, and a hex scene holds only what its phase supports
   // (docs/design/design-v1-hex-grids.md HX-D14), as every op leaves a room. A backup made by hand can break that, and the
   // rules would read its square keys as hexes.
-  for (const scene of Object.values(state.scenes).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+  for (const scene of Object.values(state.scenes).sort(compareById)) {
     // A hex scene never reads as a file's own square grid (D-261026-8), as `scene.create` and the map ops refuse it.
     if (isHex(sceneGrid(scene)) && cameWithGrid(scene)) return { ok: false, message: `scenes.${scene.id}: ${OWN_SQUARE_GRID}` };
     // A square scene's wire may keep ends on the 1/64 lattice, as a room imported after hex phase H2 and before the
@@ -1401,7 +1402,7 @@ export function parseRoomState(value: unknown, now = Date.now()): { ok: true; st
   }
   // A token is drawn between squares only where every op leaves one (docs/design/design-v1-snap-off.md 5.1): on a square
   // scene, unsqueezed, on its own snapped spot, within the bound for its size. A backup made by hand can break that.
-  for (const token of Object.values(state.tokens).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+  for (const token of Object.values(state.tokens).sort(compareById)) {
     const scene = state.scenes[token.sceneId];
     if (token.nudge && (!scene || !nudgeValid(sceneGrid(scene), token))) return { ok: false, message: `tokens.${token.id}.nudge: ${NUDGE_PLACE}` };
   }

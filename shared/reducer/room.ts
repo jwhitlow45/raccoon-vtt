@@ -10,13 +10,14 @@ import { HEX_ORIGIN, OWN_SQUARE_GRID, gridOfShape, hexOriginBefore, switchRefusa
 import { setGridWithPhases, setMapWithPhases, withPhases } from "./phases.ts";
 import { forgetExplored, forgetHolder } from "./map.ts";
 import { invalid, gone, type Tx } from "./tx.ts";
-import { deleteToken, sortedById } from "./tokens.ts";
+import { deleteToken } from "./tokens.ts";
 import { ownEntry } from "../records.ts";
 import { normalWeather } from "../weather.ts";
 import { checkedSceneSound } from "./sound.ts";
 import { afterRemoval, floorAdd, ONE_FLOOR } from "./floors.ts";
 import { patchedVision } from "./sceneVision.ts";
 import { deleteSet, FLOOR_WORDS, floorsOf } from "../rules/floors.ts";
+import { compareById, sortedById } from "../order.ts";
 
 export function roomUpdate(tx: Tx, op: OpOf<"room.update">): void {
   const meta = tx.state.meta;
@@ -125,7 +126,7 @@ export function kindFollows(tx: Tx): void {
   const tokens = new Set(touched.flatMap((key) => (key?.kind === "token" ? [key.id] : [])));
   const characters = new Set(touched.flatMap((key) => (key?.kind === "character" ? [key.id] : [])));
   const marked = Object.values(tx.state.tokens).filter((t) => t.kindFollows && "ref" in t.actor && (tokens.has(t.id) || characters.has(t.actor.ref)));
-  for (const token of marked.sort((a, b) => (a.id < b.id ? -1 : 1))) {
+  for (const token of marked.sort(compareById)) {
     const character = "ref" in token.actor ? ownEntry(tx.state.characters, token.actor.ref) : undefined;
     if (!character) continue;
     const kind = partysCharacter(tx.state, character) ? "pc" : "npc";
@@ -221,19 +222,18 @@ export function sysShare(tx: Tx, op: OpOf<"sys.share">): void {
  */
 export function sysMemberRemove(tx: Tx, op: OpOf<"sys.memberRemove">): void {
   if (!ownEntry(tx.state.members, op.memberId)) throw gone("member");
-  const byId = <T extends { id: string }>(items: Iterable<T>): T[] => [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  for (const token of byId(Object.values(tx.state.tokens))) {
+  for (const token of sortedById(Object.values(tx.state.tokens))) {
     if (token.ownerIds.includes(op.memberId)) tx.write(keys.token(token.id), { ...token, ownerIds: token.ownerIds.filter((m) => m !== op.memberId) });
   }
-  for (const character of byId(Object.values(tx.state.characters))) {
+  for (const character of sortedById(Object.values(tx.state.characters))) {
     if (character.ownerIds.includes(op.memberId)) {
       const left = { ...character, ownerIds: character.ownerIds.filter((m) => m !== op.memberId) };
       tx.write(keys.character(character.id), dmCharacters(tx.env.opVersion) && !partysCharacter(tx.state, left) ? { ...left, party: true as const } : left);
     }
   }
-  for (const template of byId(Object.values(tx.state.templates))) if (template.ownerId === op.memberId) tx.remove(keys.template(template.id));
-  for (const drawing of byId(Object.values(tx.state.drawings))) if (drawing.ownerId === op.memberId) tx.remove(keys.drawing(drawing.id));
-  for (const handout of byId(Object.values(tx.state.handouts))) {
+  for (const template of sortedById(Object.values(tx.state.templates))) if (template.ownerId === op.memberId) tx.remove(keys.template(template.id));
+  for (const drawing of sortedById(Object.values(tx.state.drawings))) if (drawing.ownerId === op.memberId) tx.remove(keys.drawing(drawing.id));
+  for (const handout of sortedById(Object.values(tx.state.handouts))) {
     if (handout.to === "all" || !handout.to.includes(op.memberId)) continue;
     const to = handout.to.filter((m) => m !== op.memberId);
     if (to.length === 0) tx.remove(keys.handout(handout.id));
@@ -279,7 +279,7 @@ function scrubSight(tx: Tx, memberId: MemberId): void {
     else tx.write(keys.holders(sceneId), { ...list, entries });
   }
   const without = <T extends { seenBy?: MemberId[] }>(mark: T): T => (mark.seenBy?.includes(memberId) ? { ...mark, seenBy: mark.seenBy.filter((m) => m !== memberId) } : mark);
-  for (const token of Object.values(tx.state.tokens).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+  for (const token of Object.values(tx.state.tokens).sort(compareById)) {
     const stops = token.path?.stops;
     if (!stops?.some((stop) => stop.seenBy?.includes(memberId))) continue;
     tx.write(keys.token(token.id), { ...token, path: { ...token.path!, stops: stops.map((stop: PathStop) => without(stop)) } });

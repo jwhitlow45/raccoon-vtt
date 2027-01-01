@@ -9,6 +9,7 @@ import { labelCells, TILE_CELLS } from "#shared/rules/fog.ts";
 import type { CellRange } from "#shared/rules/footprint.ts";
 import { zoneRanges } from "#shared/rules/traps.ts";
 import type { ClientKey, Connection } from "./connection.ts";
+import { compareText } from "#shared/order.ts";
 
 /**
  * Fan-out after a commit (design 7.3): the batch's touched keys, their
@@ -517,7 +518,7 @@ export function rankStamps(table: StampTable, next: ReadonlyMap<EntityKey, unkno
   }
   const over = new Map<EntityKey, Stamp>();
   // In key order, as the candidates are, so where a change sits never tells whether the batch touched it.
-  const whole = joined === null ? next : new Map([...joined].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  const whole = joined === null ? next : new Map([...joined].sort(([a], [b]) => compareText(a, b)));
   for (const [key, value] of whole) {
     if (!value || !key.startsWith("stamp:")) continue;
     const rank = table.ranks.get(key.slice("stamp:".length));

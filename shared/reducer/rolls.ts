@@ -13,6 +13,7 @@ import { savePageAskFieldsSchema } from "../saveOutcomeContract.ts";
 import { tracksSaveOutcomes } from "../saveOutcomes.ts";
 import { ownEntry } from "../records.ts";
 import { onPlayersScene } from "../rules/floors.ts";
+import { compareById } from "../order.ts";
 
 /**
  * Roll requests (docs/design/design-v1-dm-tools.md 3.3 and docs/design/design-v1-roll-request.md).
@@ -428,7 +429,7 @@ export function endSaves(tx: Tx): void {
   // Loading migrates every state to one with requests, but a replay test may hand the reducer a state from before them.
   for (const request of Object.values(tx.state.rolls ?? {})) if (request.ends) open.push(request);
   if (open.length === 0) return;
-  open.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  open.sort(compareById);
   for (const request of open) {
     const ends = request.ends!;
     const target = request.targets[0];

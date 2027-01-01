@@ -14,6 +14,7 @@ import { footing, footprintGround } from "./heights.ts";
 import { groundUnder, hexFullStop, hexStandAt, hexStandHexes, hexStandPlace, landing, legSpots, legStop, offGridWallThrough, onSqueezedLattice, storedBuild, walkEnd, type MovingToken } from "./movement.ts";
 import { fileRoutes, followerTrace, hexFileClasses, hexFileRoutes, pieceReach, routeLattice, routeWalkers, walkAt, walkSqueezes, type FileAlong, type FilePoint as AlongPoint, type RoutePoint, type WalkTrace } from "./route.ts";
 import { ownEntry } from "../records.ts";
+import { compareText } from "../order.ts";
 
 /**
  * One description of a move (contract section 1, docs/design/design-v1-attach.md
@@ -325,7 +326,7 @@ export function planWalks(op: Op, before: RoomState, actor: Viewer, env: Version
     const stopped = cut?.stopped.has(n.token.id) === true ? { file: cut.file ?? undefined, own: cut.own ?? undefined, judged: seen } : undefined;
     out.push(...followGroup(before, out[out.length - 1]!, members, (id, holderId) => shown.has(id) && shown.has(holderId), (id) => seen({ id }), actor.role !== "dm", env, stands, stopped, dropped));
   }
-  return out.sort((a, b) => (a.tokenId < b.tokenId ? -1 : a.tokenId > b.tokenId ? 1 : 0));
+  return out.sort((a, b) => compareText(a.tokenId, b.tokenId));
 }
 
 /**

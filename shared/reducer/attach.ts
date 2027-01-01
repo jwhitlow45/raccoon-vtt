@@ -10,9 +10,10 @@ import { sceneGrid } from "../rules/grid.ts";
 import { sameSpot, turnUnderWay, withStop } from "../rules/path.ts";
 import { renumber, sortEntries } from "../rules/initiative.ts";
 import { mountSeenByAll, rowLeadsMounts, sharedMounts, tokenRow, writeEncounter } from "./encounter.ts";
-import { carriedAlong, dismounted, hiddenTurnOf, judgedIn, mountCost, placeCarried, sharesTurn, sortedById, startStop, withPath } from "./tokens.ts";
+import { carriedAlong, dismounted, hiddenTurnOf, judgedIn, mountCost, placeCarried, sharesTurn, startStop, withPath } from "./tokens.ts";
 import { invalid, type Tx } from "./tx.ts";
 import { ownEntry } from "../records.ts";
+import { sortedById } from "../order.ts";
 
 /**
  * Attaching and detaching tokens (docs/design/design-v1-attach.md 5 and 8.2), and

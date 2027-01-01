@@ -42,6 +42,7 @@ import {
   type Walking,
 } from "./movement.ts";
 import { ownEntry } from "../records.ts";
+import { compareText } from "../order.ts";
 
 /**
  * A move's route, what it costs and the spots it passes
@@ -435,7 +436,7 @@ export function fileOrder<T extends PlacedToken & { id: string }>(lead: PlacedTo
     const c = storedCenter(m);
     return (c.x - start.x) ** 2 + (c.y - start.y) ** 2;
   };
-  return [...members].sort((a, b) => near(a) - near(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return [...members].sort((a, b) => near(a) - near(b) || compareText(a.id, b.id));
 }
 
 /**

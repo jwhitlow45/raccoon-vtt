@@ -1,5 +1,6 @@
 import { HIT_DIE_SIZES, type ClassLevel, type HitDieSize, type Spent } from "../model.ts";
 import { CLASS_IDS, type ClassId } from "./classResources.ts";
+import { compareText } from "../order.ts";
 
 /**
  * Spell slots, Pact Magic slots and Hit Point Dice from a character's classes
@@ -274,7 +275,7 @@ export function isNormalSpent(spent: Spent | undefined, classes: readonly ClassL
 
 /** JSON with each object's keys sorted. Not project.ts stableStringify, whose module imports the protocol, which imports this one. */
 function sorted(value: unknown): string {
-  return JSON.stringify(value ?? null, (_key, v: unknown) => (v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+  return JSON.stringify(value ?? null, (_key, v: unknown) => (v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => compareText(a, b))) : v));
 }
 
 /**

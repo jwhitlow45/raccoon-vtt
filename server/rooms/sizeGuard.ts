@@ -20,6 +20,7 @@ import { sightEntryMaxBytes } from "#shared/rules/vision.ts";
 import { isWritable } from "#shared/writable.ts";
 import { ABSENT, keptPart, markAccepted, newAccepted, releaseAccepted, roomPart, type Part } from "#shared/accepted.ts";
 import { keyBytes, MEMORY_CAP, wallLargestBytes } from "./memorySize.ts";
+import { compareText } from "#shared/order.ts";
 
 /**
  * The byte limits of design 10.5 (8 MiB of serialized state, 3 MiB per
@@ -2010,7 +2011,7 @@ export function layerCap(state: RoomState, scene: Scene, layer: Layer = null): n
 /** Every marked scene's layer caps, read as one key, so a change of the roster or of a share shows as a change of caps. */
 export function capsKey(state: RoomState): string {
   const parts: string[] = [];
-  for (const mark of Object.values(state.memoryShared ?? {}).sort((a, b) => (a.sceneId < b.sceneId ? -1 : 1))) {
+  for (const mark of Object.values(state.memoryShared ?? {}).sort((a, b) => compareText(a.sceneId, b.sceneId))) {
     const scene = state.scenes[mark.sceneId];
     if (scene) parts.push(`${scene.id}:${layerCap(state, scene)}:${layerCap(state, scene, "holder")}`);
   }

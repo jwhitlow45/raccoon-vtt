@@ -7,6 +7,7 @@ import type { OpOf } from "../protocol.ts";
 import { ownEntry } from "../records.ts";
 import { onPlayersScene } from "../rules/floors.ts";
 import { Tx, type Env } from "./tx.ts";
+import { compareById } from "../order.ts";
 
 /*
  * Creature numbers the table gives (shared/numbering.ts) as the room
@@ -19,10 +20,6 @@ import { Tx, type Env } from "./tx.ts";
 
 /** The upgrade writes as the server's bookkeeping does, never as a member. */
 const UPGRADE_ACTOR: Viewer = { memberId: "server", role: "dm" };
-
-function byId(a: { id: string }, b: { id: string }): number {
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-}
 
 /**
  * The creatures a batch's end meets, in id order: (a) each numberable
@@ -175,7 +172,7 @@ function writeEntry(tx: Tx, scope: Scene, name: string, entry: [number, number])
 
 /** Rule 2's 1: the member of group `g` on the scene with no number, other than the one just met, while it is numberable. */
 function firstTakesOne(tx: Tx, scopeId: string, g: number, metId: string): void {
-  for (const other of Object.values(tx.state.tokens).sort(byId)) {
+  for (const other of Object.values(tx.state.tokens).sort(compareById)) {
     if (other.id === metId || other.met !== g || other.number !== undefined) continue;
     if (numberScope(tx.state, other) !== scopeId || !memberOf(tx.state, other) || !numberable(tx.state, other, tx.env.opVersion)) continue;
     tx.write(keys.token(other.id), { ...other, number: 1 });

@@ -8,6 +8,7 @@ import { ownEntry } from "../records.ts";
 import { patchedVision } from "./sceneVision.ts";
 import { invalid, type Tx } from "./tx.ts";
 import type { Landing } from "./falls.ts";
+import { compareById } from "../order.ts";
 
 /*
  * The floor ops (docs/design/design-v1-floors.md 9): adding a floor beside
@@ -222,7 +223,7 @@ export function dropFloorAsks(tx: Tx, before: RoomState): void {
     if (ownEntry(before.scenes, id)?.floor !== undefined && ownEntry(tx.state.scenes, id)?.floor === undefined) gone.add(id);
   }
   if (gone.size === 0) return;
-  for (const ask of Object.values(tx.state.casts).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+  for (const ask of Object.values(tx.state.casts).sort(compareById)) {
     if (ask.onFloor === true && gone.has(ask.sceneId)) tx.remove(keys.cast(ask.id));
   }
 }

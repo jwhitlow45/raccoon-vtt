@@ -20,6 +20,7 @@ import { isHex, keySpan, rectKeys, sceneGrid, SQUARES, type Grid } from "./grid.
 import { cornerAt, hexAt, hexCorners, hexInScene, hexKey, hexNeighbors, hexSubcells, type Hex, type HexGrid } from "./hex.ts";
 import { ownEntry } from "../records.ts";
 import { playersSee } from "./floors.ts";
+import { compareById, compareText } from "../order.ts";
 
 /**
  * Triggers and traps (docs/design/design-v1-traps.md section 5): which creatures
@@ -397,7 +398,7 @@ const indexes = new WeakMap<object, Map<string, TrapIndex>>();
 export function armedTraps(traps: Readonly<Record<string, Trap>>, sceneId: string): Trap[] {
   return Object.values(traps)
     .filter((t) => t.sceneId === sceneId && t.state === "armed" && t.rig !== undefined)
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort(compareById);
 }
 
 const NO_TRAPS: Readonly<Record<string, Trap>> = Object.freeze({});
@@ -662,7 +663,7 @@ function byGroup(entries: readonly MovedToken[]): Map<string, MovedToken[]> {
     const up = chain(e);
     return { e, depth: up.length - 1, root: up[up.length - 1]!.tokenId };
   });
-  info.sort((a, b) => a.depth - b.depth || cmp(a.e.tokenId, b.e.tokenId));
+  info.sort((a, b) => a.depth - b.depth || compareText(a.e.tokenId, b.e.tokenId));
   const out = new Map<string, MovedToken[]>();
   for (const { e, root } of info) {
     let list = out.get(root);
@@ -1091,11 +1092,7 @@ function leaving(walk: Walk, before: RoomState, seen: (id: string) => boolean): 
 type TrapEvent = { trap: number; how: TrapHow; at: Progress; tokenId: string; walk: Walk };
 
 function compareEvents(a: TrapEvent, b: TrapEvent): number {
-  return compareProgress(a.at, b.at) || cmp(a.walk.group.named, b.walk.group.named) || cmp(a.tokenId, b.tokenId) || a.trap - b.trap;
-}
-
-function cmp(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
+  return compareProgress(a.at, b.at) || compareText(a.walk.group.named, b.walk.group.named) || compareText(a.tokenId, b.tokenId) || a.trap - b.trap;
 }
 
 /** A footprint's middle, where a wire is crossed from: on hexes its anchor (footprint.ts footprintRect). */
@@ -1593,7 +1590,7 @@ export function trapWalks(op: Op, before: TrapRoom, actor: Viewer, env: { opVers
   const walks = walksOf(op, before, entries, seenByAll(before, env), env.opVersion);
   return walks.all
     .map((w) => ({ tokenId: w.token.id, group: w.group.named, isPublic: w.isPublic, walker: w.walker, step: w.step, spots: w.spots.map((_, j) => spotAt(w, j)) }))
-    .sort((a, b) => cmp(a.tokenId, b.tokenId));
+    .sort((a, b) => compareText(a.tokenId, b.tokenId));
 }
 
 /**
@@ -2446,7 +2443,7 @@ function cutRoute(route: readonly RoutePiece[], progress: Progress, at: { x: num
  * withheldFromPlayers), so the moment places each one alone.
  */
 function springingIn(trap: Trap, how: TrapHow, pass: "public" | "private", together: readonly TrapEvent[], m: Moment, env: { opVersion?: number }): Springing {
-  const by = [...new Set(together.map((t) => t.tokenId))].sort(cmp);
+  const by = [...new Set(together.map((t) => t.tokenId))].sort(compareText);
   const sightRoom = ownEntry(m.before.scenes, trap.sceneId)?.vision?.on === true ? roomAt(m) : m.before;
   const seen = new Set<string>();
   const party = new Set<string>();
@@ -2482,7 +2479,7 @@ function hitsIn(trap: Trap, m: Moment, by: readonly string[], opVersion?: number
     const on = isHex(g) ? hexesOnRects(g, walk ? lightAt(walk, spotIn(m, walk)) : t, rects) : onRects(moved ? occupiedRange(g, moved) : walk ? cellsAt(walk, spotIn(m, walk), scratch) : occupiedRange(g, t), rects, box);
     if (on) out.push(t.id);
   }
-  return out.sort(cmp);
+  return out.sort(compareText);
 }
 
 /** Whether any hex a footprint stands on is a key of the rectangles (docs/design/design-v1-hex-grids.md H2). */
@@ -2512,7 +2509,7 @@ function onRects(r: CellRange, rects: readonly CellRect[], box: CellRange): bool
 /** A springing's record, frozen at its moment (5.6). */
 function springingAt(trap: Trap, how: TrapHow, pass: "public" | "private", together: readonly TrapEvent[] | readonly string[], moment: RoomState, env: { opVersion?: number }): Springing {
   const ids = together.map((t) => (typeof t === "string" ? t : t.tokenId));
-  const by = [...new Set(ids)].sort(cmp);
+  const by = [...new Set(ids)].sort(compareText);
   const seen = new Set<string>();
   const party = new Set<string>();
   for (const id of by) {
@@ -2542,7 +2539,7 @@ export function trapHits(trap: Trap, moment: RoomState, by: readonly string[], o
     const box = rectsBox(rects);
     const out: string[] = [];
     for (const t of Object.values(moment.tokens)) if (isCreature(t) && (isHex(g) ? hexesOnRects(g, t, rects) : onRects(occupiedRange(g, t), rects, box))) out.push(t.id);
-    return out.sort(cmp);
+    return out.sort(compareText);
   };
   const hits = rig.hits;
   if (hits === "trigger") return named();
@@ -2555,10 +2552,10 @@ export function trapHits(trap: Trap, moment: RoomState, by: readonly string[], o
   if (!scene) return [];
   const creatures = Object.values(moment.tokens)
     .filter(isCreature)
-    .sort((a, b) => cmp(a.id, b.id));
+    .sort(compareById);
   const template = { id: `trap:${trap.id}`, rev: 0, sceneId: trap.sceneId, ...hits.area };
   const ctx = { opVersion, settings: moment.meta.settings, bounds: scene.bounds, grid: g, walls: sceneWalls(scene, moment.buildChunks), tokens: moment.tokens as Readonly<Record<string, AreaToken>> };
-  return creaturesInArea(template, creatures, ctx).sort(cmp);
+  return creaturesInArea(template, creatures, ctx).sort(compareText);
 }
 
 // ---------------------------------------------------------------------------

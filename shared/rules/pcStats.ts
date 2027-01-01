@@ -10,6 +10,7 @@ import { DAMAGE_TYPES } from "./damage.ts";
 import { ABILITY_ABBR, SKILLS } from "./skills.ts";
 import { AREA_SPELLS } from "../srd/area-spells.ts";
 import { SAVE_SPELLS } from "../srd/save-spells.ts";
+import { compareText } from "../order.ts";
 
 /**
  * A player character's numbers from its stat block
@@ -383,10 +384,7 @@ export function sortedRolls(rolls: readonly PcRoll[]): PcRoll[] {
       const level = (a.level ?? 0) - (b.level ?? 0);
       if (level !== 0) return level;
     }
-    const an = a.name.toLowerCase();
-    const bn = b.name.toLowerCase();
-    if (an !== bn) return an < bn ? -1 : 1;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    return compareText(a.name.toLowerCase(), b.name.toLowerCase()) || compareText(a.id, b.id);
   });
 }
 

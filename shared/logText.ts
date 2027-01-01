@@ -12,6 +12,7 @@ import { CONDITIONS } from "./srd/conditions.ts";
 import { STATUSES } from "./srd/statuses.ts";
 import { ownEntry } from "./records.ts";
 import { labelText as tokenLabelText, ownLabel, type TokenLabel } from "./numbering.ts";
+import { compareText } from "./order.ts";
 
 /**
  * How log entries read, on a device and in the session log export
@@ -901,7 +902,7 @@ export function chatTargets(members: Record<string, Member | undefined>, me: str
   const out: { target: ChatTarget; label: string }[] = [{ target: { kind: "all" }, label: "Everyone" }];
   if (list.some((m) => m.kind === "dm" && m.id !== me)) out.push({ target: { kind: "dm" }, label: "The DM (whisper)" });
   // Two of one name stand in the order their numbers have (personName).
-  const players = list.filter((m) => m.kind === "player" && m.id !== me).sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  const players = list.filter((m) => m.kind === "player" && m.id !== me).sort((a, b) => a.name.localeCompare(b.name) || compareText(a.id, b.id));
   for (const p of players) out.push({ target: { kind: "member", memberId: p.id }, label: `${personName(members, p.id)} (whisper)` });
   return out;
 }

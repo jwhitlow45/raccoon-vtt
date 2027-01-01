@@ -3,7 +3,6 @@ import type { AreaTemplate, Drawing, Effect, FloorLink, Label, Light, Pin, RoomS
 import { gridOfScene, hash128, inSightOfNonOwners } from "../project.ts";
 import type { OpOf } from "../protocol.ts";
 import { footprintRect } from "../rules/footprint.ts";
-import { sortedById } from "./tokens.ts";
 import { copyMemory } from "./memory.ts";
 import { invalid, type Env, type Tx } from "./tx.ts";
 import { meetsNumbers, playerLimitsOps } from "../migrate.ts";
@@ -11,6 +10,7 @@ import { bareAutomatic } from "../rules/effects.ts";
 import { withoutTurnScoped } from "./uses.ts";
 import { ownEntry } from "../records.ts";
 import { floorsOf } from "../rules/floors.ts";
+import { sortedById } from "../order.ts";
 
 /**
  * Duplicate a scene (docs/design/design-v1-maps-vision.md section 3.2), in one op.

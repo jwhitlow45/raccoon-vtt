@@ -28,6 +28,7 @@ import { markFinished, markWritable } from "../writable.ts";
 import { Book, type Reminder } from "./reminded.ts";
 import { characterPlaysAs } from "../players.ts";
 import { namesPrototypeMember, ownEntry, readsOwnKeys } from "../records.ts";
+import { compareById } from "../order.ts";
 
 /**
  * The envelope the server stamps on every op: the only source of time and
@@ -797,7 +798,7 @@ export class Tx {
     for (const token of Object.values(this.state.tokens)) {
       if ("inline" in token.actor) out.push({ holder: "token", id: token.id, actor: token.actor.inline, kind: token.kind, token });
     }
-    return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    return out.sort(compareById);
   }
 }
 

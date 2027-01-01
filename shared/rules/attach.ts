@@ -11,6 +11,7 @@ import { isHex, sceneGrid, SQUARES, type Grid } from "./grid.ts";
 import { hexKey, hexNeighbors, type Hex, type HexGrid } from "./hex.ts";
 import { ownEntry } from "../records.ts";
 import { standsInScene } from "./sceneEdge.ts";
+import { compareText } from "../order.ts";
 
 /**
  * Attached tokens (docs/design/design-v1-attach.md): a rider on a mount, a
@@ -324,7 +325,7 @@ export function squeezedSeatsApart(g: Grid, walker: PlacedToken, at: Point, clas
       const step = snapStep(token);
       for (const y of gridSpots(box.y, box.y + box.h - h, step, box.y)) for (const x of gridSpots(box.x, box.x + box.w - w, step, box.x)) pairs.push({ id: token.id, spot: { x, y, w, h }, d: (x - place.x) ** 2 + (y - place.y) ** 2 });
     }
-    pairs.sort((a, b) => (Math.abs(a.d - b.d) > EPS ? a.d - b.d : a.id < b.id ? -1 : a.id > b.id ? 1 : a.spot.y - b.spot.y || a.spot.x - b.spot.x));
+    pairs.sort((a, b) => (Math.abs(a.d - b.d) > EPS ? a.d - b.d : compareText(a.id, b.id) || a.spot.y - b.spot.y || a.spot.x - b.spot.x));
     for (const p of pairs) {
       if (out.has(p.id) || !free(p.spot)) continue;
       out.set(p.id, { x: p.spot.x, y: p.spot.y });
@@ -360,7 +361,7 @@ function hexSeatsApart(g: HexGrid, walker: PlacedToken, at: Point, classes: read
       const from = storedCenter({ ...unsqueezed(token), ...seatPlace(g, token, walker, at, opVersion) });
       for (const [order, p] of hexPlacements(g, token, stand).entries()) pairs.push({ id: token.id, spot: p.spot, keys: p.hexes.map(hexKey), order, d: (p.anchor.x - from.x) ** 2 + (p.anchor.y - from.y) ** 2 });
     }
-    pairs.sort((a, b) => (Math.abs(a.d - b.d) > EPS ? a.d - b.d : a.id < b.id ? -1 : a.id > b.id ? 1 : a.order - b.order));
+    pairs.sort((a, b) => (Math.abs(a.d - b.d) > EPS ? a.d - b.d : compareText(a.id, b.id) || a.order - b.order));
     for (const p of pairs) {
       if (out.has(p.id) || p.keys.some((k) => taken.has(k))) continue;
       out.set(p.id, p.spot);

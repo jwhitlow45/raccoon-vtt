@@ -16,6 +16,7 @@ import {
 import { retainedSaveOutcome, tracksSaveOutcomes } from "../saveOutcomes.ts";
 import { invalid, Refuse, type Tx } from "./tx.ts";
 import { ownEntry } from "../records.ts";
+import { compareText } from "../order.ts";
 
 const UNAVAILABLE = "This save's outcome cannot be checked. Start a new group save to continue.";
 const CHANGED = "This save's outcome changed. Check the save before trying again.";
@@ -87,7 +88,7 @@ export function writeSaveOutcome(tx: Tx, id: string, record: SaveOutcomeRecord):
   ledger[id] = record;
   const oldest = Object.keys(ledger).filter((key) => key !== id).sort((a, b) => {
     const age = Date.parse(ledger[a]!.firstAppliedAt) - Date.parse(ledger[b]!.firstAppliedAt);
-    return age || (a < b ? -1 : a > b ? 1 : 0);
+    return age || compareText(a, b);
   });
   let count = Object.keys(ledger).length;
   let next = 0;

@@ -4,6 +4,7 @@ import type { OpOf } from "../protocol.ts";
 import { gone, invalid, type Tx } from "./tx.ts";
 import { ownEntry } from "../records.ts";
 import { patchedLines } from "./monsters.ts";
+import { compareText } from "../order.ts";
 
 /**
  * The stat blocks a character keeps for its companions
@@ -36,6 +37,6 @@ export function deleteCharacterBlocks(tx: Tx, characterId: string): void {
   const ids = Object.values(tx.state.companionBlocks)
     .filter((block) => block.characterId === characterId)
     .map((block) => block.id)
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    .sort(compareText);
   for (const id of ids) tx.remove(keys.companionBlock(id));
 }

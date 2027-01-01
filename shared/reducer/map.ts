@@ -11,12 +11,12 @@ import { attaches, discoversMap, guardsHolderPick, writesDoorCover } from "../mi
 import { autoWallsOf, coverOfLine } from "../rules/autoWalls.ts";
 import { carriedIndex, holderOf, onHolder } from "../rules/attach.ts";
 import { ridingGroup } from "../rules/moveLeg.ts";
-import { sortedById } from "./tokens.ts";
 import { Refuse, gone, invalid, type Tx } from "./tx.ts";
 import { SQUARES, holdsGridKeys, isHex, sceneGrid, shapeOfGrid } from "../rules/grid.ts";
 import { HEX_R, HEX_S, hexAt, hexCenter, hexInScene, hexKey, type HexGrid } from "../rules/hex.ts";
 import { forgetLayerMemory, forgetSceneMemory, forgetStamp, keepsMemory, memoryOwners, poolMemory, pruneLostGround, pruneMovedMarks, rememberLayer } from "./memory.ts";
 import { ownEntry } from "../records.ts";
+import { sortedById } from "../order.ts";
 
 // Fog (design 13.2).
 

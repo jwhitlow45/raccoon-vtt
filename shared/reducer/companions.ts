@@ -7,6 +7,7 @@ import { bindDurations, removeEntries } from "./encounter.ts";
 import { gone, invalid, type Tx } from "./tx.ts";
 import { linkOf, relinked } from "./uses.ts";
 import { ownEntry } from "../records.ts";
+import { sortedById } from "../order.ts";
 
 /**
  * The companion rules (docs/design/design-v1-combat-flow.md 3.6) the token,
@@ -32,11 +33,6 @@ export const BLOCK_LINKS = ["srdId", "monsterId", "blockId"] as const;
 /** Whether the token is a companion that acts on its character's turn, listed under it or not, and so has no row. */
 export function actsOnCharacterTurn(token: Pick<Token, "companion"> | undefined): boolean {
   return token?.companion !== undefined && token.companion.turn !== "own";
-}
-
-/** Map order is not stable across a jsonb round trip, so every scan that writes goes by id. */
-function byId<T extends { id: string }>(items: T[]): T[] {
-  return [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /**
@@ -91,7 +87,7 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
 export function syncOwners(tx: Tx, characterIds: Iterable<string>): void {
   const wanted = new Set(characterIds);
   if (wanted.size === 0) return;
-  for (const token of byId(Object.values(tx.state.tokens))) {
+  for (const token of sortedById(Object.values(tx.state.tokens))) {
     const of = token.companion?.of;
     if (of === undefined || !wanted.has(of)) continue;
     const character = ownEntry(tx.state.characters, of);
@@ -261,7 +257,7 @@ export function normalizeCompanionState(state: RoomState): RoomState {
     }
   }
   let out: RoomState = { ...state, tokens, characters };
-  for (const token of byId(Object.values(tokens))) {
+  for (const token of sortedById(Object.values(tokens))) {
     if (!actsOnCharacterTurn(token)) continue;
     out = withoutCompanionRows(out, token);
   }

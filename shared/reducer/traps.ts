@@ -20,6 +20,7 @@ import { isCreature } from "../rules/attach.ts";
 import { footprintGround } from "../rules/heights.ts";
 import { footprintRect, isSqueezed, occupiedHexes } from "../rules/footprint.ts";
 import { PIT_OR_BELOW } from "../protocol.ts";
+import { compareById } from "../order.ts";
 
 /**
  * Traps (docs/design/design-v1-traps.md 6), the DM's: making, changing and
@@ -473,7 +474,7 @@ export function dropVictims(tx: Tx, trap: Trap): Token[] {
   const on = whollyOn(sceneGrid(scene), trap.zone.cells);
   const before = openingsOf(tx)?.before ?? tx.state;
   const out: Token[] = [];
-  for (const token of Object.values(tx.state.tokens).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+  for (const token of Object.values(tx.state.tokens).sort(compareById)) {
     if (token.sceneId !== trap.sceneId || !isCreature(token) || token.elevation !== footprintGround(tx.state.buildChunks, token)) continue;
     if (!on(token) || heldUp(tx, before, token)) continue;
     out.push(token);

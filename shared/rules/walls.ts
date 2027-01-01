@@ -30,6 +30,7 @@ import {
   type SplitCount,
 } from "./segments.ts";
 import { ownEntry } from "../records.ts";
+import { compareText } from "../order.ts";
 
 export { crossingsAt, indexPolygon, insideCrossings, pointInPolygon, type Polygon, type PolygonIndex } from "./segments.ts";
 export type { WallFeature } from "../model.ts";
@@ -395,7 +396,7 @@ function parseChunk(chunk: BuildChunk): ParsedChunk {
 /** Free walls in a fixed order, whatever order they were stored in, so every device derives the same pieces in the same order. */
 function sortFree(free: FreeWallRef[]): FreeWallRef[] {
   return free.sort(
-    (p, q) => p.wall.a[1] - q.wall.a[1] || p.wall.a[0] - q.wall.a[0] || p.wall.b[1] - q.wall.b[1] || p.wall.b[0] - q.wall.b[0] || (p.wall.id < q.wall.id ? -1 : p.wall.id > q.wall.id ? 1 : 0),
+    (p, q) => p.wall.a[1] - q.wall.a[1] || p.wall.a[0] - q.wall.a[0] || p.wall.b[1] - q.wall.b[1] || p.wall.b[0] - q.wall.b[0] || compareText(p.wall.id, q.wall.id),
   );
 }
 

@@ -1,6 +1,7 @@
 import type { Token } from "#shared/model.ts";
 import { badgeNumber, labelOf, type Labels } from "../lib/labels.ts";
 import type { LocalUi, Opening } from "./types.ts";
+import { compareText } from "#shared/order.ts";
 
 /**
  * How taps change the selection and the token action bar (design 14.3), as
@@ -231,7 +232,7 @@ export function sameKind(tokens: Iterable<KindToken>, token: KindToken, labels: 
   if (kind === null) return [];
   const kin = [...tokens].filter((t) => t.sceneId === token.sceneId && kindOf(t) === kind && living(t));
   const count = (t: KindToken) => badgeNumber(labelOf(labels, t)) ?? Number.MAX_SAFE_INTEGER;
-  kin.sort((a, b) => count(a) - count(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  kin.sort((a, b) => count(a) - count(b) || compareText(a.id, b.id));
   return kin.map((t) => t.id);
 }
 

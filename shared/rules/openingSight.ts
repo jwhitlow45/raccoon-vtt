@@ -5,6 +5,7 @@ import { playersSee } from "./floors.ts";
 import { sameRect, sceneGrid } from "./grid.ts";
 import { hexSubcells } from "./hex.ts";
 import type { Join } from "./vision.ts";
+import { compareById } from "../order.ts";
 
 /*
  * Sight and light through openings (docs/design/design-v1-floors.md phase 4,
@@ -89,7 +90,7 @@ function fittingJoins(state: RoomState, scene: Scene): Join[] {
   if (hit !== undefined) return hit;
   const ends = Object.values(links)
     .filter((link) => link.sceneId === scene.id && link.kind === "opening" && link.hidden !== true)
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort(compareById);
   const out: Join[] = [];
   for (const link of ends) {
     const other = ownEntry(state.scenes, link.to);

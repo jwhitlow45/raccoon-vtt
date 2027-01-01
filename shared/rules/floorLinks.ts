@@ -13,6 +13,7 @@ import { cornerAt, hexAt, hexCenter, hexCorners, hexKey, type Hex, type HexGrid 
 import { crossesInterior, ownWalk, squeezeFits, walkEnd } from "./movement.ts";
 import { orient } from "./segments.ts";
 import { RAISED, sceneWalls } from "./walls.ts";
+import { compareById } from "../order.ts";
 
 /*
  * Stairs and ladders between floors (docs/design/design-v1-floors.md phase
@@ -160,7 +161,7 @@ export const LINK_LABELS = {
 export function linksOn(state: Pick<RoomState, "floorLinks">, sceneId: SceneId): FloorLink[] {
   return Object.values(state.floorLinks ?? {})
     .filter((link) => link.sceneId === sceneId)
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort(compareById);
 }
 
 /**
@@ -619,7 +620,7 @@ export function restoredLinkWords(state: RoomState, entries: readonly { key: str
     .filter((entry) => parseKey(entry.key)?.kind === "floorLink")
     .map((entry) => entry.value)
     .filter((value): value is FloorLink => value !== null && typeof value === "object" && typeof (value as FloorLink).id === "string" && ownEntry(state.floorLinks, (value as FloorLink).id) === undefined)
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort(compareById);
   if (ends.length === 0) return null;
   let restored = state;
   for (const entry of entries) if (parseKey(entry.key) !== null) restored = writeEntity(restored, entry.key as EntityKey, entry.value ?? null);
@@ -701,7 +702,7 @@ export function freshLinksProblem(state: RoomState, sceneId: SceneId): string | 
   const group = new Set([sceneId, ...floorsOf(state, sceneId).map((s) => s.id)]);
   const ends = Object.values(all)
     .filter((l) => group.has(l.sceneId) || group.has(l.to))
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort(compareById);
   if (ends.length === 0) return null;
   const sceneName = ownEntry(state.scenes, sceneId)?.name ?? ends.map((l) => ownEntry(state.scenes, l.sceneId)?.name).find((n) => n !== undefined) ?? "This scene";
   for (const end of ends) {

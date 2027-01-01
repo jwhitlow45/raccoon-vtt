@@ -12,6 +12,7 @@ import { isHex, sceneGrid, SQUARES } from "../rules/grid.ts";
 import { placedOnHex } from "../rules/footprint.ts";
 import type { HexGrid } from "../rules/hex.ts";
 import { ownEntry } from "../records.ts";
+import { compareById } from "../order.ts";
 
 /** How near a creature must end its walk for the hint, in feet (docs/design/design-v1-traps.md 4.6). */
 export const NOTICE_FT = 10;
@@ -38,7 +39,7 @@ export function noticeStep(tx: Tx, op: Op, before: RoomState): boolean {
   if (walkers.length === 0) return false;
   let wrote = false;
   const visible = new Map<string, (trap: Trap) => boolean>();
-  for (const trap of Object.values(after.traps ?? {}).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+  for (const trap of Object.values(after.traps ?? {}).sort(compareById)) {
     const rig = trap.rig;
     if (!rig || trap.state !== "armed" || trap.found || !rig.notice || rig.noticedBy !== undefined) continue;
     const dc = perceptionDc(trap);
@@ -75,7 +76,7 @@ function movedPartyCreatures(op: Op, before: RoomState, tx: Tx): Token[] {
     if (!t || t.sceneId !== m.from.sceneId || !isPlainId(t.id) || !trapCreature(tx.state, t) || !playersToken(tx.state, t)) continue;
     out.push(t);
   }
-  return out.sort((a, b) => (a.id < b.id ? -1 : 1));
+  return out.sort(compareById);
 }
 
 /** The lowest DC of the trap's Wisdom (Perception) checks, or null without one. */
