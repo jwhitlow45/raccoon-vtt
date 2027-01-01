@@ -15,7 +15,7 @@ export function readSaveDraft(roomId: string, memberId: string): SaveDraft | nul
     if (!raw || utf8Bytes(raw) > SAVE_DRAFT_BYTES) return null;
     const value: unknown = JSON.parse(raw);
     // Legacy applied pages have no lifecycle proof. Keep their original phase
-    // without manufacturing tracking or choices that could enable Apply again.
+    // without manufacturing tracking or choices that could enable an Apply.
     const draft = value && typeof value === "object" && !Array.isArray(value) && !("version" in value)
       ? { version: 2, page: value }
       : value;

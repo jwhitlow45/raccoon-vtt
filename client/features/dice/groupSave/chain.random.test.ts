@@ -9,7 +9,6 @@ import type { DiceView } from "../creature.ts";
 import { creatureKey } from "../options.ts";
 import {
   apply,
-  applyAgain,
   applySettled,
   askAnswered,
   castEndOf,
@@ -24,7 +23,6 @@ import {
   dmRollSettled,
   mark,
   markGone,
-  mayApplyAgain,
   newPage,
   pressed,
   replace,
@@ -39,6 +37,7 @@ import {
   syncRequests,
   typeTotal,
   type Command,
+  type OutcomeCommand,
   type Page,
   type Settled,
   type ServerRoll,
@@ -52,17 +51,13 @@ import { applyWaits, buildPlan } from "./plan.ts";
 import { holdsWork } from "./start.ts";
 import { groupRows, type Mark, type RowBase } from "./rows.ts";
 
-/** An hour after the time every id of this test carries, so Apply again is still offered. */
-const NOW = parseInt("0192f0a86c1e", 16) + 60 * 60 * 1000;
-
 /**
  * The group save's page over many random orders of events
  * (docs/design/design-v1-roll-options.md 11, "Randomized"): batches landing,
  * refused or unknown, answers, reopens, live-card marks, the DM's waiting
  * Roll landing or refused, requests closed elsewhere, creatures deleted,
  * the DC changed, marks and amounts, Apply, its answer taken, refused or
- * unknown, Apply again, a request refused at the cap after the check while
- * another went, discard, and a reload. The invariants, after every step:
+ * unknown, a request refused at the cap after the check while another went, discard, and a reload. The invariants, after every step:
  *
  * 1. The outcome commits at most once.
  * 2. After discard nothing is sent but one `roll.close` of the requests the
@@ -72,7 +67,7 @@ const NOW = parseInt("0192f0a86c1e", 16) + 60 * 60 * 1000;
  * 4. Nothing rolls or applies again on its own while a receipt is pending
  *    or unknown: only the DM's own steps send.
  * 5. A row's result always follows 5.3's order over the newest events.
- * 6. A resent plan is the frozen plan, never a rebuilt one.
+ * 6. A plan that may have committed never goes out again.
  * 7. Apply's plan names each holder once, only creatures still present,
  *    never a skipped row.
  * 8. A reload shows the same rows and results.
@@ -158,7 +153,6 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
     const committedPlans = new Set<string>();
     const mayHave = new Set<string>();
     let applies = 0;
-    let frozen: OpOf<"actor.outcome"> | null = null;
     let discarded = false;
     const servedRolls = new Map<string, { holders: string[] }>();
     /** The DM left the page: the view moves on and receipts settle in the tracker, and the page catches up on its return. */
@@ -166,9 +160,9 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
     const held: { tag: string; settled: Settled }[] = [];
     for (let step = 0; step < STEPS && !discarded; step++) {
       const at = `seed ${seed} step ${step}`;
-      const kind = pick(r, ["roll", "settle", "settle", "ask", "sync", "sync", "close", "dmRoll", "dmRoll", "dmSettle", "together", "mark", "type", "dc", "again", "damage", "apply", "applySettle", "applyAgain", "gone", "reload", "discard", "replace", "leave", "return"] as const);
+      const kind = pick(r, ["roll", "settle", "settle", "ask", "sync", "sync", "close", "dmRoll", "dmRoll", "dmSettle", "together", "mark", "type", "dc", "again", "damage", "apply", "applySettle", "gone", "reload", "discard", "replace", "leave", "return"] as const);
       const before = page;
-      let send: Command[] = [];
+      let send: (Command | OutcomeCommand)[] = [];
       // Away from the page, only the room moves: answers and Reopen on the live card, closes, and receipts the tracker holds for the page.
       if (away && !["sync", "close", "dmSettle", "return"].includes(kind)) continue;
       switch (kind) {
@@ -428,7 +422,6 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
             assert.deepEqual([...(out.page.plan!.closes ?? [])].sort(), openNow(page, view.rolls), `${at}: 14, Apply left a request open`);
             if (out.page.plan!.closes) count("apply:closes");
           }
-          if (out.send.length > 0) frozen = out.page.plan;
           page = out.page;
           send = out.send;
           count("apply");
@@ -459,18 +452,6 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
             }
           }
           count(`apply:${outcome}`);
-          break;
-        }
-        case "applyAgain": {
-          const out = applyAgain(page, NOW);
-          if (out.send.length > 0) {
-            // 6.
-            const resent = out.send.find((c) => c.kind === "outcome");
-            assert.deepEqual(resent && resent.kind === "outcome" ? resent.op : null, frozen, `${at}: 6, a rebuilt plan was resent`);
-            count("applyAgain");
-          }
-          page = out.page;
-          send = out.send;
           break;
         }
         case "gone": {
@@ -526,7 +507,7 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
       }
 
       // 4: settling, syncing and the rest never send.
-      if (!["roll", "dmRoll", "again", "apply", "applyAgain"].includes(kind)) assert.deepEqual(send, [], `${at}: 4, ${kind} sent on its own`);
+      if (!["roll", "dmRoll", "again", "apply"].includes(kind)) assert.deepEqual(send, [], `${at}: 4, ${kind} sent on its own`);
       // 11.
       if (page.phase === "rolled") {
         const waits = applyWaits(page, { ...DICE, view }, [{ amount: 9, type: "fire" }]);
@@ -546,7 +527,7 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
       // 1: once a plan may have committed (taken or unknown), no other plan is ever sent.
       for (const c of send) {
         if (c.kind !== "outcome") continue;
-        for (const p of mayHave) assert.equal(c.op.plan, p, `${at}: 1, a second plan was sent after ${p}`);
+        for (const p of mayHave) assert.fail(`${at}: ${c.op.plan === p ? "6, the same" : "1, a second"} plan was sent after ${p}`);
         applies++;
       }
       if (page.plan && (page.apply === "taken" || page.apply === "unknown")) mayHave.add(page.plan.plan);
@@ -562,19 +543,9 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
     }
     void applies;
   }
-  for (const k of ["rollRefused", "settle:all", "settle:some", "settle:refused", "settle:unknown", "askTaken", "askRefused", "sync:typed", "sync:rolled", "sync:mark", "sync:reopen", "closedElsewhere", "dmRoll", "dmSettle", "together", "again", "apply", "apply:committed", "apply:refused", "apply:unknown", "apply:closes", "apply:refused:open", "sync:pressed", "applyAgain", "gone", "reload", "reload:tap", "discard", "replace", "replace:refused", "leave", "return", "away:reopen", "dmSettle:away", "dmRoll:again"]) {
+  for (const k of ["rollRefused", "settle:all", "settle:some", "settle:refused", "settle:unknown", "askTaken", "askRefused", "sync:typed", "sync:rolled", "sync:mark", "sync:reopen", "closedElsewhere", "dmRoll", "dmSettle", "together", "again", "apply", "apply:committed", "apply:refused", "apply:unknown", "apply:closes", "apply:refused:open", "sync:pressed", "gone", "reload", "reload:tap", "discard", "replace", "replace:refused", "leave", "return", "away:reopen", "dmSettle:away", "dmRoll:again"]) {
     assert.ok((reached[k] ?? 0) > 0, `never reached ${k}`);
   }
-});
-
-test("Apply again resends the frozen plan only while it is younger than a pending op may be, 12 hours", () => {
-  const made = parseInt("0192f0a86c1e", 16);
-  const plan: OpOf<"actor.outcome"> = { t: "actor.outcome", plan: "0192f0a8-6c1e-7a4b-9c3d-000000000001", targets: [{ target: { tokenId: "g1" }, amount: 9 }] };
-  const page = { ...newPage({ id: "p", sceneId: "s", source: { kind: "selection", tokenIds: ["g1"] }, test: { kind: "none" }, dc: null, secret: true, spell: false, switches: { dcShown: true, resultShown: true } }), phase: "applying", apply: "unknown", plan } as Page;
-  assert.equal(mayApplyAgain(page, made + 11 * 60 * 60 * 1000), true);
-  assert.deepEqual(applyAgain(page, made + 11 * 60 * 60 * 1000).send, [{ kind: "outcome", op: plan }]);
-  assert.equal(mayApplyAgain(page, made + 12 * 60 * 60 * 1000), false);
-  assert.deepEqual(applyAgain(page, made + 13 * 60 * 60 * 1000).send, []);
 });
 
 test("the server rolls carry the DC in the open only while players see it, and always in secret, the page judging totals itself", () => {
@@ -603,7 +574,7 @@ test("the server rolls carry the DC in the open only while players see it, and a
  * A player's ask for saves through the DM's page (docs/design/design-v1-player-save-spell.md
  * 3.3 and 8), over random orders: Open from the card (replacing a page that
  * holds rolls, or not), the roll and its requests, marks, Apply and its
- * answer taken, refused or lost, Apply again, Close the ask and its answer,
+ * answer taken, refused or lost, Close the ask and its answer,
  * Close the ask again, Discard, the card's Dismiss, another DM's dismissal
  * or resolve, the player's Withdraw, an undo bringing the ask back, the log
  * pruned while the DM is away, a reconnect that loses every answer, and a
@@ -612,7 +583,7 @@ test("the server rolls carry the DC in the open only while players see it, and a
  *
  * A. An ask closes only through Apply, Close the ask, Dismiss or Withdraw
  *    (here or on another device): the page's own steps send a close or an
- *    outcome only from Apply, Apply again and Close the ask, and Discard
+ *    outcome only from Apply and Close the ask, and Discard
  *    sends only its requests' closes.
  * B. After Close the ask lands, neither the ask nor the page's requests remain.
  * C. A page never applies an ask that was resolved or whose end it cannot
@@ -660,7 +631,7 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
       const kind = pick(r, ["open", "open", "plain", "roll", "roll", "answer", "mark", "mark", "apply", "apply", "apply", "outcomeAnswer", "outcomeAnswer", "closeAnswer", "closeAnswer", "again", "discard", "dismissCard", "dismissElsewhere", "resolveElsewhere", "withdraw", "undo", "leave", "prune", "back", "reconnect", "reload"] as const);
       // The rarer events, so a page lives long enough to reach Apply and its answer.
       if (["discard", "plain", "reconnect", "reload"].includes(kind) && !chance(r, 0.35)) continue;
-      let send: Command[] = [];
+      let send: (Command | OutcomeCommand)[] = [];
       let error: string | undefined;
       switch (kind) {
         case "open": {
@@ -713,7 +684,7 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
           // Most often the DM marks what is left, then applies.
           if (page.phase === "rolled" && chance(r, 0.7)) for (const row of rows) page = mark(page, row.holder, chance(r, 0.5) ? "pass" : "fail");
           const plan = buildPlan(page, { ...DICE }, damage(), { plan: newId(), newId });
-          const out: Step = plan ? apply(page, plan, openRolls()) : closeTheAsk(page, openRolls());
+          const out: Step<Command | OutcomeCommand> = plan ? apply(page, plan, openRolls()) : closeTheAsk(page, openRolls());
           if (out.error) error = out.error;
           page = out.page;
           send = out.send;
@@ -721,12 +692,11 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
           break;
         }
         case "again": {
-          if (!page || away) break;
-          const closing = page.cast?.closing !== undefined;
-          const out: Step = closing ? closeTheAsk(page, openRolls()) : applyAgain(page, NOW);
+          if (!page || away || page.cast?.closing === undefined) break;
+          const out = closeTheAsk(page, openRolls());
           page = out.page;
           send = out.send;
-          if (send.length > 0) count(closing ? "closeAgain" : "applyAgain");
+          if (send.length > 0) count("closeAgain");
           break;
         }
         case "outcomeAnswer": {
@@ -843,7 +813,7 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
 
       // A: who sends what.
       const closes = send.filter((c) => c.kind === "op" && c.op.t === "cast.close");
-      const sentOutcomes = send.filter((c): c is Extract<Command, { kind: "outcome" }> => c.kind === "outcome");
+      const sentOutcomes = send.filter((c) => c.kind === "outcome");
       if (kind !== "apply" && kind !== "again") {
         assert.deepEqual(closes, [], `${at}: A, ${kind} closed the ask`);
         assert.deepEqual(sentOutcomes, [], `${at}: A, ${kind} applied`);
@@ -897,7 +867,7 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
       assert.equal(cards.length, ask && held !== ask.id ? 1 : 0, `${at}: E, the card`);
     }
   }
-  for (const k of ["open", "open:seeded", "open:replace", "roll", "apply", "closeTheAsk", "closeAgain", "applyAgain", "outcome:taken", "outcome:refused", "outcome:unknown", "close:taken", "close:refused", "close:unknown", "discard", "dismissCard", "dismissElsewhere", "resolveElsewhere", "withdraw", "undo", "prune", "reconnect", "reload", "seen:withdrawn", "seen:dismissed", "seen:resolved", "seen:unread", "closed", "blockedApply"]) {
+  for (const k of ["open", "open:seeded", "open:replace", "roll", "apply", "closeTheAsk", "closeAgain", "outcome:taken", "outcome:refused", "outcome:unknown", "close:taken", "close:refused", "close:unknown", "discard", "dismissCard", "dismissElsewhere", "resolveElsewhere", "withdraw", "undo", "prune", "reconnect", "reload", "seen:withdrawn", "seen:dismissed", "seen:resolved", "seen:unread", "closed", "blockedApply"]) {
     assert.ok((reached[k] ?? 0) > 0, `never reached ${k}`);
   }
 });

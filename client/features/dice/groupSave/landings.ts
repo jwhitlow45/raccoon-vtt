@@ -93,7 +93,7 @@ export function pressApply(env: Pick<ApplyEnv, "room" | "applies">, room: RoomSt
   const cited = citedOutcome(env, room, me, session.page, op, last);
   if ("words" in cited) return { ask: cited };
   const { page, reopen, error, send } = prepareSave(session, { ...op, ...cited }, authority);
-  const outcome = send.find((command) => command.kind === "outcome")?.op;
+  const outcome = send[0]?.op;
   if (error !== undefined || !outcome) return { error: error ?? "Nothing would change." };
   return serializedBytes(outcome) > LIMITS.outcomeOpBytes ? { error: "That outcome is too large. Use fewer creatures or conditions." } : { page, reopen, outcome };
 }

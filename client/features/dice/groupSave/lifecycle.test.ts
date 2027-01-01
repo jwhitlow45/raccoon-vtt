@@ -550,7 +550,7 @@ test("a plan with conditions made before the page held a key goes with them seal
     },
   });
   const saved = f.writes.at(-1)!.page.plan!;
-  assert.equal(saved.plan, PLAN, "the plan's id stays, so its receipt answers an Apply again");
+  assert.equal(saved.plan, PLAN, "the plan's id stays, so its receipt still answers it");
   assert.equal(saved.page?.id, PLAN);
   const resealed = saved.targets[0]!.effects![0]!.id;
   assert.notEqual(resealed, condition);

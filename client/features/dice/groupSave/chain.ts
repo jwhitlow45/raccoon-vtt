@@ -12,7 +12,6 @@ import type { D20Test } from "#shared/dice/bonus.ts";
 import type { Labels } from "../../../lib/labels.ts";
 import type { DiceView } from "../creature.ts";
 import { askOp, targetKey } from "../../rolls/logic.ts";
-import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import { renamed } from "../../../state/ids.ts";
 import type { SaveOutcomeFields, SavePageAskFields, SavePageCloseFields } from "#shared/saveOutcomeContract.ts";
 import { settleAskAgain } from "./reroll.ts";
@@ -241,10 +240,11 @@ export type PageCast = { ask: CastAsk; who: string; blocked?: string; closing?: 
 
 export type Command =
   | { kind: "dice"; tag: string; rolls: PanelRoll[]; to: "all" | "dm"; dc?: number }
-  | { kind: "op"; op: ClientOp | (OpOf<"roll.ask"> & SavePageAskFields) | (OpOf<"roll.close"> & SavePageCloseFields) }
-  | { kind: "outcome"; op: OpOf<"actor.outcome"> & SaveOutcomeFields };
+  | { kind: "op"; op: ClientOp | (OpOf<"roll.ask"> & SavePageAskFields) | (OpOf<"roll.close"> & SavePageCloseFields) };
+/** What Apply sends, which goes out by landings.ts sendOutcome alone. */
+export type OutcomeCommand = { kind: "outcome"; op: OpOf<"actor.outcome"> & SaveOutcomeFields };
 
-export type Step = { page: Page; send: Command[]; error?: string };
+export type Step<C = Command> = { page: Page; send: C[]; error?: string };
 
 /** Whether the page's Apply was pressed, so that its rows say what that one did, whatever became of their creatures since. */
 export function pressed(page: Pick<Page, "phase">): boolean {
@@ -716,7 +716,7 @@ export function openRequests(page: Pick<Page, "requests">, rolls: OpenRolls): st
  * closes none. The plan's id is its receipt's tag. Refused leaves the rows
  * as they were, and Apply builds a new plan next time.
  */
-export function apply(page: Page, plan: OpOf<"actor.outcome"> & SaveOutcomeFields, rolls: OpenRolls): Step {
+export function apply(page: Page, plan: OpOf<"actor.outcome"> & SaveOutcomeFields, rolls: OpenRolls): Step<OutcomeCommand> {
   if (page.phase !== "rolled" && !(page.phase === "setup" && page.test.kind === "none")) return { page, send: [] };
   if (page.apply === "sending" || page.apply === "unknown" || page.apply === "taken") return { page, send: [] };
   // An ask resolved elsewhere, or closed with an end the page cannot read, is never applied (docs/design/design-v1-player-save-spell.md 3.3).
@@ -732,9 +732,9 @@ export function apply(page: Page, plan: OpOf<"actor.outcome"> & SaveOutcomeField
 /**
  * The page once the store sent its plan with version 7 conditions under
  * fresh sealed ids (client/state/store.ts OnRemint), as a plan made before
- * the page held a key is: the plan keeps them, so a saved draft
- * (lifecycle.ts) and an Apply again send what went. The plan's own id and
- * its page's never change, so the receipt still answers an Apply again.
+ * the page held a key is: the plan keeps them, so the page and its saved
+ * draft (lifecycle.ts) name what went. The plan's own id and its page's
+ * never change, so its receipt still answers it.
  */
 export function planResealed(page: Page, plan: string, ids: ReadonlyMap<string, string>): Page {
   if (!page.plan || page.plan.plan !== plan) return page;
@@ -747,26 +747,6 @@ export function applySettled(page: Page, settled: { state: "committed" } | { sta
   if (settled.state === "committed") return { ...page, phase: "applied", apply: "taken" };
   if (settled.state === "refused") return { ...page, phase: "rolled", apply: "refused", applySays: settled.says, plan: null };
   return { ...page, apply: "unknown" };
-}
-
-/** When a UUIDv7 was made: its first 48 bits are its millisecond time (shared/ids.ts). */
-function madeAt(id: string): number {
-  return parseInt(id.replace(/-/g, "").slice(0, 12), 16);
-}
-
-/**
- * Whether Apply again is offered (5.5): only while the plan is younger than
- * a pending op may be (doc 1 1.2), so a resend always falls inside the 24
- * hours the server answers a duplicate tag from its receipt.
- */
-export function mayApplyAgain(page: Page, now: number): boolean {
-  return page.phase === "applying" && page.apply === "unknown" && page.plan !== null && now - madeAt(page.plan.plan) < MAX_OP_AGE_MS;
-}
-
-/** Apply again (5.5): only from unknown, the same frozen plan under the same tag, which the server applies at most once. */
-export function applyAgain(page: Page, now: number = Date.now()): Step {
-  if (!mayApplyAgain(page, now)) return { page, send: [] };
-  return { page: { ...page, apply: "sending" }, send: [{ kind: "outcome", op: page.plan! }] };
 }
 
 // ------------------------------------------------------------ a player's ask (docs/design/design-v1-player-save-spell.md 3.3)

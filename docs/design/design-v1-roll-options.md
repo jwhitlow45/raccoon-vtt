@@ -202,7 +202,7 @@ Apply is enabled when every row not skipped has a result, no roll is pending, an
 
 - **Taken**: Applied, and a toast: "Fireball: 5 took damage, 3 are Frightened. Undo takes it all back."
 - **Refused**: nothing applied. Its reason on the page, the rows as they were, and Apply builds a new plan.
-- **Unknown**: `useReceipt` asks doc 1's receipt for the plan's tag (doc 1 1.2). Committed is Applied, refused is Refused. Still unknown, the page reads doc 1's "This may have happened. Check Chat.", and only the DM's "Apply again" resends the same frozen plan under the same tag, offered within doc 1's 12 hours. The server answers a duplicate tag from its receipt for 24 hours, so the plan applies at most once, and nothing is ever recomputed against a change it made.
+- **Unknown**: `useReceipt` asks doc 1's receipt for the plan's tag (doc 1 1.2). Committed is Applied, refused is Refused. Still unknown, the room's record of the outcome says whether it applied, and where that cannot be read the page says "This save's outcome cannot be checked. Start a new group save to continue." and offers Start over and Discard. The page never sends the plan again. The "Apply again" that did, for a page without such a record, went once every draft had one.
 
 ### 5.6 Fills: an area, an action, a caster
 
@@ -316,7 +316,7 @@ The tracker's auto initiative keeps its modes, groups, joins and card (`autoRoll
 | A creature deleted or walking out mid-flow | after the roll the rows hold. Apply leaves the gone out |
 | No save (Spike Growth) | every row Fail, Apply in one tap |
 | Apply refused | nothing applied, a new plan next time |
-| Apply's answer unknown | the receipt settles it. Still unknown, only the DM's Apply again resends the same plan tag, applied at most once |
+| Apply's answer unknown | the receipt or the room's record of the outcome settles it. Without either the page cannot be checked, and offers Start over and Discard |
 | A player answers a save-ends request while the DM reloads | the server ends the effect and closes the request |
 | A save-ends effect removed while its request waits | the request closes |
 | A failed Hold Person save, then Heroic Inspiration | the request stays open. An allowed reroll that passes ends the effect |

@@ -34,7 +34,6 @@ const LISTED: Record<string, Uses> = {
   "client/features/dice/groupSave/GroupSave.tsx": { uuidv7: 9 },
   "client/features/dice/groupSave/start.ts": { uuidv7: 2 },
   "client/features/dice/groupSave/reopenContract.ts": { uuidv7: 3, zUuidv7: 3 },
-  "client/features/dice/groupSave/chain.ts": { time: 1 },
   "shared/reducer/saveOutcomes.ts": { time: 1 },
   "shared/saveOutcomeContract.ts": { uuidv7: 1, zUuidv7: 1 },
   // A preview's own ids, and the ids of a form and of a setup sheet as each opens, which never reach the room (M8).

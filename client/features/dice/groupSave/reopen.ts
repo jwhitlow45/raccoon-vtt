@@ -1,7 +1,7 @@
 import { SAVE_OUTCOME_RETENTION_MS, saveOutcomeRecordSchema, type SaveOutcomeFields, type SaveOutcomeLedger } from "#shared/saveOutcomeContract.ts";
 import type { OpOf } from "#shared/protocol.ts";
 import { stableStringify } from "#shared/project.ts";
-import { apply, newPage, pressed, type OpenRolls, type Page, type Source, type Step } from "./chain.ts";
+import { apply, newPage, pressed, type OpenRolls, type OutcomeCommand, type Page, type Source, type Step } from "./chain.ts";
 import { saveChoicesSchema, saveCheckpointSchema, type SaveChoices, type SaveDraft, type SaveOutcomeCheck } from "./reopenContract.ts";
 
 export const OUTCOME_UNDONE = "Outcome undone. Change the DC, roll again, or apply again.";
@@ -250,7 +250,7 @@ export function saveEditable(input: SaveSession, authority: SaveAuthority): bool
   return checked.reopen?.tracking ? checked.reopen.check === "undone" : checked.reopen?.check !== "unavailable" && checked.reopen?.check !== "checking";
 }
 
-export function prepareSave(input: SaveSession, plan: OpOf<"actor.outcome"> & SaveOutcomeFields, authority: SaveAuthority): SaveSession & Pick<Step, "send" | "error"> {
+export function prepareSave(input: SaveSession, plan: OpOf<"actor.outcome"> & SaveOutcomeFields, authority: SaveAuthority): SaveSession & Pick<Step<OutcomeCommand>, "send" | "error"> {
   const current = reconcileSave(input, authority);
   if (!saveEditable(current, authority)) return { ...current, send: [], error: current.reopen?.check === "unavailable" ? OUTCOME_UNAVAILABLE : "Wait for this save's confirmed state." };
   if (current.page.requests.some(request => request.state === "sending") || current.page.rolls.some(roll => roll.state === "sending") || current.page.damage?.state === "sending") return { ...current, send: [], error: "Wait for the current rolls and requests to finish." };

@@ -51,13 +51,11 @@ import { RecentDcs } from "../../rolls/RecentDcs.tsx";
 import {
   pickWay,
   planResealed,
-  applyAgain,
   castEndOf,
   castSeen,
   closeSettled,
   chooseForAll,
   closeTheAsk,
-  mayApplyAgain,
   askAnswered,
   damageSent,
   discard,
@@ -446,7 +444,6 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const send = (commands: readonly Command[]) => {
     for (const c of commands) {
       if (c.kind === "dice") panel.roll(c.rolls, { to: c.to, tag: c.tag, ...(c.dc !== undefined ? { dc: c.dc } : {}) });
-      else if (c.kind === "outcome") outcomeOut(c.op);
       else if (c.op.t === "roll.ask") {
         const rollId = c.op.request.id;
         const n = actions.dispatch(c.op, {
@@ -486,14 +483,6 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       } else actions.dispatch(c.op);
     }
   };
-
-  // Only the DM's Apply again sends an outcome again.
-  const outcomeOut = (op: NonNullable<Page["plan"]>) =>
-    sendOutcome(env, me, pageRef.current, op, sender.receipts, (ids) => {
-      // Conditions made before this page held a key go under sealed ids, which the page's plan and its draft keep.
-      const active = groupStore.getState().page;
-      if (active) update(planResealed(active, op.plan, ids));
-    });
 
   const serverRolls = (holders: readonly RowBase[]): ServerRoll[] => {
     const d20 = d20Of(page.test, page.spell);
@@ -572,7 +561,12 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     // Publish the checkpoint synchronously before the outcome.
     pageRef.current = step.page;
     groupStore.setState({ page: step.page, reopen: step.reopen });
-    outcomeOut(step.outcome);
+    const { outcome } = step;
+    sendOutcome(env, me, step.page, outcome, sender.receipts, (ids) => {
+      // Conditions made before this page held a key go under sealed ids, which the page's plan and its draft keep.
+      const sent = groupStore.getState().page;
+      if (sent) update(planResealed(sent, outcome.plan, ids));
+    });
   };
 
   /**
@@ -845,10 +839,10 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const waits = page.phase === "applied" || stranded ? null : applyWaits(shown, dice, amounts);
   const words = applyWords(outcomeList, conditions);
   const settled = page.phase === "applied";
+  // Only a close can read so: an outcome whose answer was lost is the room's to tell of (reopen.ts reconcileSave).
   const lost = page.apply === "unknown";
-  const again = mayApplyAgain(page, Date.now());
   const sending = page.apply === "sending" && !stranded;
-  /** What the page is for now: roll the saves, apply them, or once the answer to an Apply was lost, send it again. */
+  /** What the page is for now: roll the saves, apply them, or once the answer to a close was lost, send it again. */
   const goal = () => {
     if (page.phase === "setup" && page.test.kind !== "none")
       return (
@@ -867,13 +861,6 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
           {waits ?? bound ?? (words !== NOTHING_TO_APPLY ? words : page.cast ? "Close the ask" : page.source.kind === "trap" || page.source.kind === "fall" ? SETTLE_WORDS : words)}
         </Main>
       );
-    if (again)
-      return (
-        <Main onClick={() => run(applyAgain(pageRef.current))} disabled={blocked !== null}>
-          Apply again
-        </Main>
-      );
-    if (!page.cast?.closing) return undefined;
     return (
       <Main onClick={closeAsk} disabled={blocked !== null}>
         Close the ask
@@ -956,7 +943,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
             Discard
           </RemoveStep>
         ) : (
-          // One button is each goal in turn, so the row names the goal it stands for by then: a double tap on Apply is no Apply again (lib/doubleTap.ts).
+          // One button is each goal in turn, so the row names the goal it stands for by then: a double tap on one is no press on the next (lib/doubleTap.ts).
           <div ref={stepBox} onFocusCapture={keepButton} {...{ [SHOWS_ATTR]: settled ? "done" : lost ? "unknown" : page.phase }}>
             <ActionRow
               main={goal()}
@@ -970,16 +957,15 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
 }
 
 /**
- * One watcher for each tag the page waits on (doc 1 1.2), the plan's keyed
- * by its state so Apply again watches afresh. Each settles the newest page
- * when its receipt lands, never the page it was mounted with, so receipts
- * landing together never undo each other.
+ * One watcher for each tag the page waits on (doc 1 1.2). Each settles the
+ * newest page when its receipt lands, never the page it was mounted with, so
+ * receipts landing together never undo each other.
  */
 function Watchers(props: { page: Page; settle(tag: string, receipt: ReceiptState): void }) {
   return (
     <>
       {waitingTags(props.page).map((tag) => (
-        <ReceiptWatch key={tag === props.page.plan?.plan ? `plan:${tag}:${props.page.apply}` : tag} tag={tag} onSettled={(receipt) => props.settle(tag, receipt)} />
+        <ReceiptWatch key={tag} tag={tag} onSettled={(receipt) => props.settle(tag, receipt)} />
       ))}
     </>
   );
