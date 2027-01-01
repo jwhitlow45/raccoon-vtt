@@ -3,7 +3,7 @@ import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
-import { actor, character, customMonster, entry, P1, rng, room, scene, token } from "#shared/testutil.ts";
+import { actor, character, customMonster, entry, P1, room, scene, token } from "#shared/testutil.ts";
 import { panelsPage } from "./panelAsksTestutil.ts";
 
 /*
@@ -20,7 +20,7 @@ const orc = token("orc", { name: "Orc", x: 9, actor: { inline: actor() } });
 const thorn = character("thorn", { name: "Thorn", ownerIds: ["p1"] });
 const bree = character("bree", { name: "Bree", ownerIds: ["p1"] });
 const table = (over: Partial<RoomState> = {}) => room({ tokens: { gob, orc }, characters: { thorn, bree }, ...over });
-const fight = { id: "e1", round: 1, turnId: "a", entries: [entry("a", { tokenId: "gob" })] } as never;
+const fight = { id: "e1", round: 1, turnId: "a", entries: [entry("a", { tokenId: "gob" }), entry("b", { tokenId: "orc", value: 5 })] } as never;
 const clock = { id: "c1", at: 600, shown: true, calendar: { kind: "days" } } as never;
 
 /** A form half filled in, in `panel`, and whether it still holds that. */
@@ -498,36 +498,95 @@ test("a form that keeps its words asks nothing on its way out, and has them as i
   }
 });
 
-test("random presses never lose what was typed but by Discard, and never bring up two questions", async () => {
-  for (const seed of [1, 2, 3, 4]) {
-    const random = rng(seed);
-    const wide = seed % 2 === 0;
-    r = await panelsPage(table(), "token", { wide, selected: "gob" });
+describe("whoever takes a page away asks all its forms, one after the other, in sight", () => {
+  const REST = FORMS["the HP of a Short Rest"]!;
+  const typeRest = async (hp: string) => {
+    if (!r.has("Short Rest")) await r.tap("Uses and rest");
+    await r.tap("Short Rest");
+    await r.type("HP regained from Hit Point Dice", hp);
+  };
+
+  test("the header's Back over two forms on a character's page", async () => {
+    r = await panelsPage(table(), "characters");
+    await CONDITION.fill();
+    await typeRest("6");
+    await r.tap("Back to Characters");
+    await r.tap("Discard");
+    assert.deepEqual([r.questions(), [rounds(), REST.holds()].filter(Boolean).length], [1, 1], "the other one asks, and the page stands");
+    await r.tap("Discard");
+    assert.ok(r.has("All panels"));
+  });
+
+  test("a creature deleted as its question stands leaves another's form its turn", async () => {
+    r = await panelsPage(table(), "token", { selected: "gob" });
     await poisoned();
-    const ways = wide ? [() => r.act(() => r.ui.openPanel("journal", { pane: "top" })), () => r.browserBack()] : Object.values(WAYS).map((way) => way.go);
-    const presses: [string, () => Promise<void>][] = [
-      ...ways.map((go, i): [string, () => Promise<void>] => [`way ${i}`, go]),
-      ["orc", () => r.act(() => r.ui.tap("orc"))],
-      ["goblin", () => r.act(() => r.ui.tap("gob"))],
-      ["no token", () => r.act(() => r.ui.tap(null))],
-      ["hide", () => r.act(() => (wide ? r.ui.hideSidePanel(true) : r.ui.hideSheet(true)))],
-      ["show", () => r.act(() => (wide ? r.ui.hideSidePanel(false) : r.ui.hideSheet(false)))],
-      ["keep", async () => void (r.questions() > 0 && (await r.tap("Keep editing")))],
-    ];
-    const done: string[] = [];
-    for (let i = 0; i < 40; i++) {
-      const [name, press] = presses[Math.floor(random() * presses.length)]!;
-      await press();
-      done.push(name);
-      const told = `seed ${seed}: ${done.join(", ")}`;
-      assert.ok(r.questions() <= 1, told);
-      assert.equal(wide ? r.local().tab : r.local().panel, "token", told);
-      assert.deepEqual(r.sent, [], told);
-      if (r.questions() === 1) assert.ok(rounds(), `${told}: the question stands over what it is about`);
-    }
-    await r.act(() => (wide ? r.ui.hideSidePanel(false) : r.ui.hideSheet(false)));
-    await r.act(() => r.ui.tap("gob"));
-    assert.ok(rounds(), `seed ${seed}: ${done.join(", ")}: still there`);
-    if (seed < 4) await r.leave();
-  }
+    await r.act(() => r.ui.tap("orc"));
+    await poisoned();
+    await r.tap(/^Back$/);
+    await r.act(() => {
+      r.store.dispatch({ t: "token.delete", tokenId: "orc" });
+      r.ui.closePanel();
+    });
+    assert.deepEqual([r.questions(), rounds(), r.local().selectedId, r.local().panel], [1, true, "gob", "token"]);
+  });
+
+  test("a form's own button while another's question stands moves the question to its own", async () => {
+    r = await panelsPage(table(), "token", { selected: "gob" });
+    await poisoned();
+    await typeRest("6");
+    await r.tap(/^Back$/);
+    assert.deepEqual([r.standing(), r.asked(["7", "6"])], [1, ["7"]]);
+    await r.tap("Cancel");
+    assert.deepEqual([r.standing(), r.asked(["7", "6"])], [1, ["6"]]);
+    await r.tap("Keep editing");
+    assert.deepEqual([r.standing(), rounds(), REST.holds()], [0, true, true]);
+  });
+
+  test("and so does a form that is kept, such as New character, beside another panel's", async () => {
+    r = await panelsPage(table(), "characters", { wide: true, selected: "gob" });
+    await r.act(() => {
+      r.ui.splitPanels(true, { top: "characters", below: "token" });
+      r.ui.fitSplit(true);
+    });
+    await r.loaded();
+    r.within("token");
+    await poisoned();
+    await r.tap(/^Back$/);
+    r.within("characters");
+    await r.tap("New character");
+    await r.type("Name", "Mara");
+    await r.tap("Cancel");
+    r.within(null);
+    assert.deepEqual([r.standing(), r.asked(["7", "Mara"])], [1, ["Mara"]]);
+  });
+
+  for (const [name, go, to] of [
+    ["the browser's Back", () => r.browserBack(), ["journal", "token"]],
+    ["Two panels turned off", () => r.act(() => r.ui.splitPanels(false)), ["journal", null]],
+  ] as const)
+    test(`${name} brings up a lower panel that a short window hides, and Discard puts the panels back`, async () => {
+      r = await panelsPage(table(), "journal", { wide: true, selected: "gob" });
+      await r.act(() => {
+        r.ui.splitPanels(true, { top: "journal", below: "token" });
+        r.ui.fitSplit(true);
+      });
+      await r.loaded();
+      await poisoned();
+      await r.act(() => r.ui.fitSplit(false));
+      assert.equal(rounds(), false, "out of sight");
+      await go();
+      assert.deepEqual([r.questions(), rounds(), r.local().tab], [1, true, "token"]);
+      await r.tap("Discard");
+      assert.deepEqual([r.questions(), r.local().tab, r.local().below], [0, ...to]);
+    });
+
+  test("a question that a fold hides is put again, and not taken back unseen", async () => {
+    r = await panelsPage(table(), "token", { selected: "gob" });
+    await REST.fill();
+    await r.tap("Close Token");
+    await r.tap("Uses and rest");
+    assert.deepEqual([r.questions(), r.standing()], [0, 1]);
+    await r.tap("Close Token");
+    assert.deepEqual([r.questions(), r.standing(), REST.holds()], [1, 1, true]);
+  });
 });

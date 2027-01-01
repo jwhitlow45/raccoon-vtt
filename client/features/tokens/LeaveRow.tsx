@@ -35,13 +35,14 @@ export function LeaveRow(props: { leave: Leaves; main: ReactElement | readonly [
   const under = "step" in leave ? leave : own;
   const guard = useSwapGuard(asking ? "question" : "row");
   // The button that was pressed goes with its row, and the focus would fall to the page. A press outside the row, such as the sheet's close, leads to the question too.
-  const asked = useRef(asking);
+  const put = asking ? ("put" in leave ? leave.put : 1) : 0;
+  const asked = useRef(put);
   useLayoutEffect(() => {
-    if (asked.current === asking) return;
-    asked.current = asking;
+    if (asked.current === put) return;
+    asked.current = put;
     if (!asking && !focusLost()) return;
     row.current?.querySelector<HTMLElement>('[data-kind="leave"]')?.focus({ preventScroll: true });
-  }, [asking]);
+  }, [asking, put]);
   return (
     <div
       ref={row}
@@ -51,7 +52,7 @@ export function LeaveRow(props: { leave: Leaves; main: ReactElement | readonly [
       }}
     >
       {asking ? (
-        <div ref={under.step} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4) }}>
+        <div key={put} ref={under.step} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(4) }}>
           <DiscardQuestion />
           <AskRow about={about} leave="Keep editing" onLeave={stay} onRemove={discard}>
             Discard

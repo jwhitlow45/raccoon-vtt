@@ -807,7 +807,7 @@ export function useLeaveFirst(): (go: () => void) => void {
   const drafts = useDrafts();
   return useCallback(
     (go) => {
-      if (!drafts || !asksFirst(drafts.askers(), go)) go();
+      if (!drafts || !asksFirst(() => drafts.askers(), go)) go();
     },
     [drafts],
   );

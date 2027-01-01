@@ -96,7 +96,8 @@ function Panels(props: { wide: boolean; full: boolean; note: { current: string |
   return createElement(
     "aside",
     { ref: sideRef as never, hidden: local.sidePanelHidden },
-    [local.tab, ...(local.below === null ? [] : [local.below])].map((id) => createElement("div", { key: id, "data-pane": id }, subpages[id] ? createElement(SheetHeader, { title: subpages[id].title, back: subpageBack(subpages[id]) }) : null, body(id, !local.sidePanelHidden))),
+    // Where a short window has no room for two, the lower one stays mounted and hidden.
+    [local.tab, ...(local.below === null ? [] : [local.below])].map((id, i) => createElement("div", { key: id, "data-pane": id, hidden: i === 1 && local.splitFits !== true }, subpages[id] ? createElement(SheetHeader, { title: subpages[id].title, back: subpageBack(subpages[id]) }) : null, body(id, !local.sidePanelHidden))),
   );
 }
 
@@ -137,6 +138,7 @@ export async function panelsPage(state: RoomState, panel: string, options: { wid
     }),
   );
   await settled();
+  let left = false;
   // Presses a second apart, on the page's own clock, or the second would be the other half of a double tap.
   let now = performance.now();
   const clock = performance.now.bind(performance);
@@ -148,7 +150,9 @@ export async function panelsPage(state: RoomState, panel: string, options: { wid
   };
   const named = (b: PageElement) => b.getAttribute("aria-label") ?? b.textContent;
   const shows = (el: PageElement) => el.closest("[hidden]") === null;
-  const all = (tags: string) => at.root.querySelectorAll(tags).filter(shows);
+  /** The pane of the side panel that the test works in, or null for the page. */
+  let pane: string | null = null;
+  const all = (tags: string) => (pane === null ? at.root : (at.root.querySelector(`[data-pane="${pane}"]`) ?? at.root)).querySelectorAll(tags).filter(shows);
   const button = (name: string | RegExp): PageElement => {
     const found = all("button").find((b) => (typeof name === "string" ? named(b).startsWith(name) : name.test(named(b))));
     assert.ok(found, `${String(name)} among ${all("button").map(named).join(" | ")}`);
@@ -171,9 +175,29 @@ export async function panelsPage(state: RoomState, panel: string, options: { wid
       }
     },
     text: () => all("[data-pane-body],[data-pane]").map((el) => el.textContent).join("\n"),
+    /** The heading of the page that shows, and its panel's words. */
+    page: () => all("h2").map((h) => h.textContent).join(" | "),
     /** Whether the question stands where it can be seen. */
     asks: () => all('[role="group"],[role="alert"]').some((el) => el.textContent.includes(ASKS)),
     questions: () => all("button").filter((b) => named(b) === "Discard").length,
+    /** The questions on the whole page, those out of sight too. */
+    standing: () => at.root.querySelectorAll("button").filter((b) => named(b) === "Discard").length,
+    /** Which of these words or numbers the page's fields hold, in sight or not. */
+    held: (values: readonly string[]) => {
+      const now = new Set(at.root.querySelectorAll("input").map((i) => (i as PageInput).value));
+      return values.filter((value) => now.has(value));
+    },
+    /** The ones in the form that the question in sight stands in: the nearest box around it that holds any. */
+    asked: (values: readonly string[]) => {
+      for (let box = all("button").find((b) => named(b) === "Discard")?.parentElement ?? null; box; box = box.parentElement) {
+        const now = new Set(box.querySelectorAll("input").map((i) => (i as PageInput).value));
+        const held = values.filter((value) => now.has(value));
+        if (held.length > 0) return held;
+      }
+      return [];
+    },
+    /** Works in one pane of the side panel from here on, or in the whole page. */
+    within: (id: string | null) => void (pane = id),
     has: (name: string) => all("button").some((b) => named(b).startsWith(name)),
     button,
     tap: async (name: string | RegExp) => {
@@ -231,7 +255,10 @@ export async function panelsPage(state: RoomState, panel: string, options: { wid
       fakeWindow.history.back();
       await settled();
     },
+    /** Takes the page away, once. */
     leave: async () => {
+      if (left) return;
+      left = true;
       root.unmount();
       at.remove();
       performance.now = clock;

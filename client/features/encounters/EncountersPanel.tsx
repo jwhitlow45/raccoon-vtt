@@ -1,5 +1,5 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from "react";
 import { useStore } from "zustand";
 import type { CustomMonster, PartyGroup, SavedEncounter, SavedEncounterMonster } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
@@ -16,6 +16,7 @@ import { Help } from "../../components/Panel.tsx";
 import { Row } from "../../components/Row.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { questionSlot } from "../../lib/drafts.ts";
 import { canFocus, focusThere } from "../../lib/opener.ts";
 import { nearInScrollBox } from "../../lib/reveal.ts";
 import { useSaid } from "../../lib/said.ts";
@@ -257,8 +258,11 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
   };
 
   // The header's back button. With unsaved changes the first tap stays and asks "Discard changes?", the second leaves, and any edit in between disarms it.
+  const question = useScoped(questionSlot);
+  const stay = useCallback(() => setLeaving(false), []);
   const back = () => {
     if (changed && !leaving) {
+      question.put(stay);
       setLeaving(true);
       return;
     }
@@ -285,7 +289,7 @@ export function Builder(props: { open: OpenEncounter; srd: SrdList; close: Panel
     backTo: id === null ? ["encounter-new"] : [`encounter-${id}`, "encounter-new"],
     onBack: back,
     armed: leaving ? "Discard changes?" : null,
-    onStay: () => setLeaving(false),
+    onStay: stay,
     menu:
       saved && id !== null
         ? { label: "More for this encounter", items: [{ id: "delete", kind: "remove", title: "Delete encounter", about: id }], onPick: () => void (actions.dispatch({ t: "savedEncounter.delete", encounterId: id }) !== null && leaveKept(kept)) }

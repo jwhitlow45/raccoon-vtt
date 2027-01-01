@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { StoreApi } from "zustand/vanilla";
 import { createStore } from "zustand/vanilla";
 import { uuidv7 } from "#shared/ids.ts";
 import type { Character } from "#shared/model.ts";
-import { panelDraftsSlot } from "../../lib/drafts.ts";
+import { panelDraftsSlot, questionSlot } from "../../lib/drafts.ts";
 import type { HandBack } from "../../lib/handBack.ts";
 import { openerNow } from "../../lib/opener.ts";
 import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
@@ -290,9 +290,15 @@ export function useLeaveForm(formId: string, draft: unknown, changed: boolean, l
   useEffect(() => {
     if (asked !== null && standing === null) setAsked(null);
   }, [asked, standing]);
+  const question = useScoped(questionSlot);
+  const stay = useCallback(() => setAsked(null), []);
+  const ask = (to: LeaveFor, at: AsksIn) => {
+    question.put(stay);
+    setAsked({ of: now, to, at });
+  };
   const press = (at: AsksIn) => {
     const to = standing?.to ?? "back";
-    if (changed && standing?.at !== at) setAsked({ of: now, to, at });
+    if (changed && standing?.at !== at) ask(to, at);
     else leave(to);
   };
   const seen = useRef(since);
@@ -300,10 +306,10 @@ export function useLeaveForm(formId: string, draft: unknown, changed: boolean, l
     if (seen.current === opened) return;
     seen.current = opened;
     patchForm(store, formId, (form) => ({ ...form, opened }));
-    if (changed && standing === null) setAsked({ of: now, to: "page", at: "back" });
+    if (changed && standing === null) ask("page", "back");
     else leave("page");
   });
-  return { asking: standing?.at ?? null, about: now, press, stay: () => setAsked(null) };
+  return { asking: standing?.at ?? null, about: now, press, stay };
 }
 
 /**

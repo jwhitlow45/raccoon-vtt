@@ -6,24 +6,54 @@ import { scopeSlot } from "../state/scope.ts";
  * panel's page.
  */
 
+/*
+ * Whoever wants to take a page away asks all the forms it would take, one
+ * after the other, each in sight, and one question stands at a time. What
+ * was typed goes by Discard alone, and every way out comes to its end.
+ */
+
 /**
  * How a form asks before something other than its own button takes it away,
  * such as the close of its sheet or another tab (components/useLeaveAsk.tsx).
  * A form that keeps what it holds while it is away has none.
  */
 export type Asker = {
-  /** Whether its question stands. */
+  /** Whether its question stands, where it can be seen. */
   stands(): boolean;
-  /** Puts the question, with the way out that Discard then goes on with, or takes back one that stands. False where nothing would be lost by now, and the way out goes on. */
+  /**
+   * Puts the question and brings it into sight, with what Discard then goes on
+   * with, or takes back one that stands. False where nothing would be lost by
+   * now, and the next form has its turn.
+   */
   ask(go: () => void): boolean;
 };
 
-/** One press brings up one question: the one that stands, which the press takes back, else the newest form's. False where none asks. */
-export function asksFirst(askers: readonly Asker[], go: () => void): boolean {
-  const standing = askers.find((asker) => asker.stands());
-  if (standing) return standing.ask(go);
-  return askers.toReversed().some((asker) => asker.ask(go));
+/**
+ * Asks of a press that would take all these forms. The one whose question
+ * stands hears it first, which takes the question back, and else the newest.
+ * Its Discard asks of those that are left, so `go` runs once none is. False
+ * where none asks, and `go` is the caller's to run.
+ */
+export function asksFirst(askers: () => readonly Asker[], go: () => void): boolean {
+  const now = askers();
+  const standing = now.find((asker) => asker.stands());
+  const next = () => {
+    if (!asksFirst(askers, go)) go();
+  };
+  return [...(standing ? [standing] : []), ...now.toReversed().filter((asker) => asker !== standing)].some((asker) => asker.ask(next));
 }
+
+/** The question of a form on its way out that stands in a room, by what takes it back. */
+export class StandingQuestion {
+  private stay: (() => void) | null = null;
+  /** Puts another in its place, whoever opened either: two red buttons in two forms would leave it open what the next press is an answer to. */
+  put(stay: () => void): void {
+    if (this.stay !== stay) this.stay?.();
+    this.stay = stay;
+  }
+}
+
+export const questionSlot = scopeSlot(() => new StandingQuestion());
 
 /**
  * The drafts a surface's content reports
@@ -62,8 +92,13 @@ export class DraftRegistry {
 export class PanelDrafts {
   private readonly panels = new Map<string, DraftRegistry>();
   private readonly listeners = new Set<() => void>();
-  /** The Room page's part around a question: given how the press goes on, what it goes on with instead, and what it does once the question stands. */
-  room: ((go: () => void) => { go(): void; asked(): void }) | null = null;
+  /** What the Room page lends while it is mounted (pages/panelAsks.ts). */
+  room: {
+    /** Its part around a question: given how the press goes on, what it goes on with instead, and what it does once the question stands. */
+    around(go: () => void): { go(): void; asked(): void };
+    /** Brings a panel into sight for its question: the sheet or the side panel it is hidden with, and the upper place where only one of two has room. Returns what puts the panels back before the press goes on. */
+    bring(panelId: string): () => void;
+  } | null = null;
 
   /** A panel's own, the same one as often as it is drawn anew. */
   of(panelId: string): DraftRegistry {
@@ -87,12 +122,28 @@ export class PanelDrafts {
 
   /** Whether a form in one of the panels that go has asked, and the press waits for its answer: Discard goes on with `go`. */
   asks(goes: (panelId: string) => boolean, go: () => void): boolean {
-    const askers = [...this.panels].flatMap(([id, drafts]) => (goes(id) ? drafts.askers() : []));
-    if (askers.length === 0) return false;
-    const around = this.room?.(go) ?? null;
+    const askers = () => [...this.panels].flatMap(([id, drafts]) => (goes(id) ? drafts.askers().map((asker) => this.inSight(id, asker)) : []));
+    if (askers().length === 0) return false;
+    const around = this.room?.around(go) ?? null;
     if (!asksFirst(askers, around?.go ?? go)) return false;
     around?.asked();
     return true;
+  }
+
+  /** A form's own, with its panel brought into sight as it asks. */
+  private inSight(panelId: string, asker: Asker): Asker {
+    return {
+      stands: asker.stands,
+      ask: (go) => {
+        let back: (() => void) | undefined;
+        const asked = asker.ask(() => {
+          back?.();
+          go();
+        });
+        if (asked) back = this.room?.bring(panelId);
+        return asked;
+      },
+    };
   }
 
   /** Runs a press that turns a panel's page from outside the panel, once the forms on the page that shows have let it. */

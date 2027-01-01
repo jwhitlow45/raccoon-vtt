@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement, type RefObject } from "react";
-import type { Asker } from "../lib/drafts.ts";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement, type RefObject } from "react";
+import { questionSlot, type Asker } from "../lib/drafts.ts";
 import { leaveTypedField } from "../lib/fieldFirst.ts";
+import { canFocus } from "../lib/opener.ts";
 import { PRESS_AGAIN_MS } from "../lib/pressAgain.ts";
 import { useUnsavedInput } from "../lib/sheetSwipe.ts";
+import { useScopedIfAny } from "../state/scope.ts";
 import { useFoldsAround } from "./foldMark.ts";
 import { RemoveStep } from "./kinds/index.ts";
-import { useQuestionUnder } from "./questionUnder.ts";
+import { showQuestion, useQuestionUnder } from "./questionUnder.ts";
 
 /** The question of a form on its way out, for LeaveStep or a LeaveRow to draw. */
 export type LeaveAsk = {
   asking: boolean;
+  /** Another number each time the question is put, which brings one that stood out of sight back into it. */
+  put: number;
   /** What Discard throws away (kinds/asking.ts aboutOf). */
   about: string;
   /** The form's own Back or Cancel: leaves at once with nothing to lose, else asks, or takes back the question that stands. */
@@ -36,17 +40,22 @@ export type LeaveAsk = {
  * While the question stands, any of them means no and closes nothing, as in
  * an editor's window (useAskedClose.ts), and for its first half second none
  * means anything: that is a double press, which would take it away unread.
- * Only Discard leaves, and then goes on to where the press was going.
+ * One that stands out of sight by then, such as in a section folded over it,
+ * is put again, in sight. Only Discard leaves, and then goes on to where the
+ * press was going. One question stands in the room at a time, so this one
+ * takes back that of any other form (lib/drafts.ts StandingQuestion).
  *
  * `about` is what the form holds: a change of it takes the question back.
  * The folds around the form open for the question, and `opens` opens one that
- * the form's own component draws. A form that keeps what it holds while it is
- * away asks nothing, and uses useUnsavedInput alone.
+ * the form's own component draws, or brings back a page that hides the form. A
+ * question out of sight would leave the panel's close with nothing to show for
+ * it. A form that keeps what it holds while it is away asks nothing, and uses
+ * useUnsavedInput alone.
  */
 export function useLeaveAsk(form: { unsaved: boolean; about: string; leave(): void; opens?(): void }): LeaveAsk {
   const { unsaved, about } = form;
   /** What goes on once Discard is pressed: null for the form's own Back. */
-  const [asked, setAsked] = useState<{ go: (() => void) | null } | null>(null);
+  const [asked, setAsked] = useState<{ go: (() => void) | null; put: number } | null>(null);
   const standing = unsaved ? asked : null;
   // Ended, not only hidden, or the next letter typed would bring it up again with nobody asking.
   useEffect(() => {
@@ -55,23 +64,35 @@ export function useLeaveAsk(form: { unsaved: boolean; about: string; leave(): vo
   const since = useRef(0);
   const latest = useRef({ form, standing });
   latest.current = { form, standing };
-  const { around, step, outside } = useQuestionUnder(standing ? "asks" : null);
+  const { around, step, outside } = useQuestionUnder(standing ? `asks ${standing.put}` : null);
+  const fromOutside = standing !== null && standing.go !== null ? standing.put : null;
+  useLayoutEffect(() => {
+    if (fromOutside === null) return;
+    // Its press may bring the whole page into sight, such as the lower of two panels, and a page that comes back takes its old place once the question has scrolled to its own.
+    const frame = requestAnimationFrame(() => step.current && showQuestion(step.current, null));
+    return () => cancelAnimationFrame(frame);
+  }, [fromOutside, step]);
+  const question = useScopedIfAny(questionSlot);
+  const stay = useCallback(() => setAsked(null), []);
+  const inSight = useCallback(() => latest.current.standing !== null && canFocus(step.current), [step]);
 
   const ask = useCallback((go: (() => void) | null): boolean => {
     if (!latest.current.form.unsaved) return false;
     // A number still in its field would be saved as the question takes the focus, which would take the question back.
     leaveTypedField();
     if (!latest.current.form.unsaved) return false;
-    if (latest.current.standing === null) {
-      since.current = performance.now();
-      setAsked({ go });
-    } else if (performance.now() - since.current >= PRESS_AGAIN_MS) setAsked(null);
+    const now = performance.now();
+    if (!inSight()) {
+      since.current = now;
+      question?.put(stay);
+      setAsked({ go, put: now });
+    } else if (now - since.current >= PRESS_AGAIN_MS) stay();
     return true;
-  }, []);
+  }, [inSight, question, stay]);
   const openFolds = useFoldsAround(unsaved);
   const asker = useMemo<Asker>(
     () => ({
-      stands: () => latest.current.standing !== null,
+      stands: inSight,
       ask: (go) => {
         outside();
         if (!ask(go)) return false;
@@ -80,17 +101,18 @@ export function useLeaveAsk(form: { unsaved: boolean; about: string; leave(): vo
         return true;
       },
     }),
-    [ask, outside, openFolds],
+    [ask, inSight, outside, openFolds],
   );
   const sent = useUnsavedInput(unsaved, undefined, "typed", asker);
 
   return {
     asking: standing !== null,
+    put: standing?.put ?? 0,
     about,
     press: () => {
       if (!ask(null)) form.leave();
     },
-    stay: () => setAsked(null),
+    stay,
     discard: () => {
       setAsked(null);
       // Before the press goes on, which would else find the form still holding something and ask again.
@@ -106,11 +128,11 @@ export function useLeaveAsk(form: { unsaved: boolean; about: string; leave(): vo
 
 /** The question where the form has no row for it: under the form's own Back, or where it stands best. It brings itself into view. */
 export function LeaveStep(props: { leave: LeaveAsk }): ReactElement | null {
-  const { asking, about, stay, discard, step } = props.leave;
+  const { asking, put, about, stay, discard, step } = props.leave;
   if (!asking) return null;
   return (
     <div ref={step}>
-      <RemoveStep about={about} lost="Throw away your changes?" leave="Keep editing" onLeave={stay} onRemove={discard}>
+      <RemoveStep key={put} about={about} lost="Throw away your changes?" leave="Keep editing" onLeave={stay} onRemove={discard}>
         Discard
       </RemoveStep>
     </div>

@@ -74,6 +74,8 @@ async function panel(page: Page, name: string): Promise<Locator> {
 
 /** Clicks the middle of a square of the map, wherever the camera has it. */
 async function clickSquare(page: Page, x: number, y: number): Promise<void> {
+  const canvas = await mapCanvasBox(page);
+  await waitFor("the map's stage", () => page.evaluate(() => ((globalThis as unknown as { Konva?: { stages: unknown[] } }).Konva?.stages.length ? true : null)));
   const at = await page.evaluate(
     (square) => {
       const { Konva } = globalThis as unknown as { Konva: { stages: { scaleX(): number; x(): number; y(): number; getLayers(): { scaleX(): number; x(): number; y(): number }[] }[] } };
@@ -84,7 +86,6 @@ async function clickSquare(page: Page, x: number, y: number): Promise<void> {
     },
     { x, y },
   );
-  const canvas = await mapCanvasBox(page);
   await page.mouse.click(canvas.x + at.x, canvas.y + at.y);
 }
 
@@ -412,6 +413,47 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
     }
     await setUp(dm, { width: 1440, height: 900, scale: 1 });
     await dm.getByRole("tablist", { name: "Panels" }).waitFor();
+  });
+
+  test("la-4. a lower panel that a short window hides comes up for its question, and two forms on one creature have their turns", async () => {
+    await setUp(dm, { width: 1440, height: 900, scale: 1 });
+    const goblin = dm.getByRole("dialog", { name: "Goblin actions" });
+    await waitFor("the goblin selected", async () => {
+      if (!(await goblin.isVisible())) await clickSquare(dm, 9, 6);
+      return (await goblin.isVisible()) || null;
+    });
+    await panel(dm, "Initiative");
+    await dm.getByRole("tablist", { name: "Panels" }).locator('[role="tab"][aria-haspopup="menu"]').click();
+    await dm.getByRole("menu", { name: "More panels" }).getByRole("menuitemcheckbox", { name: "Two panels" }).click();
+    const lower = dm.locator('[data-pane-panel="token"]');
+    await lower.getByRole("button", { name: "Add a condition" }).click();
+    await lower.locator('[data-effect-tile="poisoned"]').click();
+    await lower.getByRole("combobox", { name: "Duration", exact: true }).selectOption("rounds");
+    await openGroup(lower, "Uses and rest");
+    await lower.getByRole("button", { name: "Short Rest…" }).click();
+    await lower.getByRole("textbox", { name: "HP regained from Hit Point Dice" }).fill("6");
+    await dm.setViewportSize({ width: 1440, height: 460 });
+    await lower.waitFor({ state: "hidden" });
+    await pressSettled();
+    await dm.goBack({ waitUntil: "commit" }).catch(() => null);
+    await lower.getByText("Throw away your changes?", { exact: true }).waitFor();
+    await shots.take(dm, "la-4-the-lower-panel-asks");
+    await asked(lower, "la-4 the first form");
+    await pressSettled();
+    await lower.getByRole("button", { name: "Discard", exact: true }).click();
+    await pressSettled();
+    await asked(lower, "la-4 the second form");
+    await measure(lower, "la-4 the lower panel in the upper place");
+    await pressSettled();
+    await lower.getByRole("button", { name: "Discard", exact: true }).click();
+    await dm.locator('[data-pane-panel="tracker"]').waitFor();
+    await lower.waitFor({ state: "hidden" });
+    await dm.setViewportSize({ width: 1440, height: 900 });
+    await lower.waitFor();
+    assert.equal(await lower.getByText("Throw away your changes?").count(), 0);
+    await dm.getByRole("tablist", { name: "Panels" }).locator('[role="tab"][aria-haspopup="menu"]').click();
+    await dm.getByRole("menu", { name: "More panels" }).getByRole("menuitemcheckbox", { name: "Two panels" }).click();
+    await lower.waitFor({ state: "detached" });
   });
 
   /** Lets the map image's upload that is held go on, and its later tries too. `drop` ends one the page gave up. */

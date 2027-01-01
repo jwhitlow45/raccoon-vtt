@@ -148,11 +148,9 @@ function KeptToken(props: { id: string; selected: string; onHolds(id: string, ho
         // A Delete that closes the panel has taken the token, and what was typed about it, with it.
         if (store.getState().view?.tokens[id] === undefined) return false;
         const was = latest.current;
-        if (was === id) return asksFirst(drafts.askers(), go);
+        if (was === id) return asksFirst(() => drafts.askers(), go);
         ui.select(id);
-        // One that stood as another token was selected has been out of sight since, and is not taken back unread.
-        if (asker.stands()) return true;
-        return asksFirst(drafts.askers(), () => {
+        return asksFirst(() => drafts.askers(), () => {
           ui.select(was || null);
           go();
         });
