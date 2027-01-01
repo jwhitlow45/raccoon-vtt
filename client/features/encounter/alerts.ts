@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from "react";
 import type { TrapSound } from "#shared/model.ts";
 import { armAudioUnlock } from "../../lib/activation.ts";
+import { setting } from "../device/settings.ts";
 import { usePreview } from "../dm/previewContext.ts";
 import { playShape, TRAP_SOUND_SHAPES } from "../sound/engine/builtins.ts";
 
@@ -17,57 +17,27 @@ import { playShape, TRAP_SOUND_SHAPES } from "../sound/engine/builtins.ts";
 
 const SOUND_KEY = "rvtt.sound";
 
-const soundListeners = new Set<() => void>();
-
-function readSound(): boolean {
-  try {
-    return localStorage.getItem(SOUND_KEY) === "on";
-  } catch {
-    return false;
-  }
-}
-
-let soundOn = readSound();
+const turnSound = setting(SOUND_KEY, (raw) => raw === "on", (on) => (on ? "on" : "off"));
 
 /*
  * Another tab that changes the setting writes storage, and the browser
- * tells this tab with a `storage` event, so the cached value and the
- * switches follow it, as the ping sound's do (features/pings/feedback.ts).
- * A null key means that tab cleared storage, which puts the default back.
+ * tells this tab with a `storage` event, so the value and the switches
+ * follow it, as the ping sound's do (features/pings/feedback.ts). A null
+ * key means that tab cleared storage, which puts the default back.
  */
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
-    if (e.key !== SOUND_KEY && e.key !== null) return;
-    const next = e.newValue === "on";
-    if (next === soundOn) return;
-    soundOn = next;
-    for (const fn of soundListeners) fn();
+    if (e.key === SOUND_KEY || e.key === null) turnSound.adopt(e.newValue);
   });
 }
 
-export function isSoundOn(): boolean {
-  return soundOn;
-}
-
-export function subscribeSoundOn(fn: () => void): () => void {
-  soundListeners.add(fn);
-  return () => soundListeners.delete(fn);
-}
-
-export function useSoundOn(): boolean {
-  // The same read serves a render to markup, so the room search's test can draw Initiative (features/search/anchors.test.ts).
-  return useSyncExternalStore(subscribeSoundOn, isSoundOn, isSoundOn);
-}
+export const isSoundOn = turnSound.get;
+export const subscribeSoundOn = turnSound.subscribe;
+export const useSoundOn = turnSound.use;
 
 /** Call from a tap, so the browser lets the audio start. */
 export function setSoundOn(on: boolean): void {
-  soundOn = on;
-  try {
-    localStorage.setItem(SOUND_KEY, on ? "on" : "off");
-  } catch {
-    // Private mode or storage full: the setting lasts until the page closes.
-  }
-  for (const fn of soundListeners) fn();
+  turnSound.set(on);
   if (on) playChime("soft");
 }
 
@@ -91,7 +61,7 @@ function context(): AudioContext | null {
  * for an effect.
  */
 export function unlockAudioOnTap(): () => void {
-  return armAudioUnlock({ context, wanted: () => soundOn });
+  return armAudioUnlock({ context, wanted: isSoundOn });
 }
 
 /** Two rising notes for your turn, one soft note to confirm sound is on. */
@@ -126,7 +96,7 @@ function announceTurn(): void {
       // Some browsers throw when the page has not been tapped yet.
     }
   }
-  if (soundOn) playChime("yours");
+  if (isSoundOn()) playChime("yours");
 }
 
 /**
@@ -138,7 +108,7 @@ function announceTurn(): void {
  * `always` for the trap pane's play button, a tap that asks for it.
  */
 export function playTrapSound(sound: TrapSound, always = false): void {
-  if (!soundOn && !always) return;
+  if (!isSoundOn() && !always) return;
   const ctx = context();
   if (!ctx) return;
   if (ctx.state !== "running") void ctx.resume().catch(() => {});

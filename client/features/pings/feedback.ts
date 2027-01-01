@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from "react";
 import { armAudioUnlock } from "../../lib/activation.ts";
+import { setting } from "../device/settings.ts";
 
 /**
  * What a ping sounds and feels like (features section 12): a short rising
@@ -11,61 +11,29 @@ import { armAudioUnlock } from "../../lib/activation.ts";
 const SOUND_KEY = "rvtt.pingSound";
 
 /*
- * One value for the whole page, read from storage once. The ping tool's
- * "Ping sound" and This device's switch are the same setting
- * (docs/design/design-v1-visual.md 3.7), so both subscribe to it: a change in one
- * shows in the other while both are on screen, and a tap never flips a
- * stale copy.
+ * The ping tool's "Ping sound" and This device's switch are the same
+ * setting (docs/design/design-v1-visual.md 3.7), so both subscribe to it: a
+ * change in one shows in the other while both are on screen, and a tap
+ * never flips a stale copy.
  */
-const soundListeners = new Set<() => void>();
-let soundOn = readSound();
-
-function readSound(): boolean {
-  try {
-    return localStorage.getItem(SOUND_KEY) !== "off";
-  } catch {
-    return true;
-  }
-}
+const pingSound = setting(SOUND_KEY, (raw) => raw !== "off", (on) => (on ? "on" : "off"));
 
 /*
  * Another tab that changes the setting writes storage, and the browser
- * tells this tab with a `storage` event, so the cached value and both
- * controls follow it. A null key means that tab cleared storage, which
- * puts the default back.
+ * tells this tab with a `storage` event, so the value and both controls
+ * follow it. A null key means that tab cleared storage, which puts the
+ * default back.
  */
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
-    if (e.key !== SOUND_KEY && e.key !== null) return;
-    const next = e.newValue !== "off";
-    if (next === soundOn) return;
-    soundOn = next;
-    for (const fn of soundListeners) fn();
+    if (e.key === SOUND_KEY || e.key === null) pingSound.adopt(e.newValue);
   });
 }
 
-export function soundEnabled(): boolean {
-  return soundOn;
-}
-
-export function subscribeSound(fn: () => void): () => void {
-  soundListeners.add(fn);
-  return () => soundListeners.delete(fn);
-}
-
-export function usePingSound(): boolean {
-  return useSyncExternalStore(subscribeSound, soundEnabled, soundEnabled);
-}
-
-export function setSoundEnabled(on: boolean): void {
-  soundOn = on;
-  try {
-    localStorage.setItem(SOUND_KEY, on ? "on" : "off");
-  } catch {
-    // Private mode or blocked storage: the choice lasts for this page only.
-  }
-  for (const fn of soundListeners) fn();
-}
+export const soundEnabled = pingSound.get;
+export const subscribeSound = pingSound.subscribe;
+export const usePingSound = pingSound.use;
+export const setSoundEnabled = pingSound.set;
 
 let audio: AudioContext | null = null;
 

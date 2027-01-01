@@ -31,3 +31,26 @@ describe("the DM's camera follows the turn", () => {
     assert.equal(turnToken({ activeEntryId: "e1", entries: [entry("e1", { tokenId: "gone" })] }, tokens, "s1"), null);
   });
 });
+
+test("the setting starts off, and another window's change of it waits for the next load, unlike the sounds", async (t) => {
+  const kept = new Map<string, string>();
+  const win = new EventTarget();
+  const page = { window: win, localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) } };
+  const before = Object.keys(page).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+  for (const [name, value] of Object.entries(page)) Object.defineProperty(globalThis, name, { configurable: true, value });
+  t.after(() => {
+    for (const [name, was] of before) {
+      if (was) Object.defineProperty(globalThis, name, was);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+  });
+  const load = async (n: number) => (await import(`./followTurn.ts?page=${n}`)) as typeof import("./followTurn.ts");
+  const here = await load(1);
+  assert.equal(here.followsTurn(), false);
+  here.setFollowTurn(true);
+  assert.equal(kept.get("rvtt.followTurn"), "on");
+  kept.set("rvtt.followTurn", "off");
+  win.dispatchEvent(Object.assign(new Event("storage"), { key: "rvtt.followTurn", newValue: "off" }));
+  assert.equal(here.followsTurn(), true);
+  assert.equal((await load(2)).followsTurn(), false);
+});

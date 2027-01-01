@@ -3,6 +3,7 @@ import { parseGrabber, type GrabberId } from "../../components/grabberDesigns.ts
 import { setBoardInterfaceScale } from "../../lib/boardScale.ts";
 import { theme } from "../../lib/theme.ts";
 import { preferredMapVariant, readMapVariantSetting, type MapVariantSetting } from "../../lib/device.ts";
+import { readKey, writeKey } from "../../lib/deviceStorage.ts";
 import { formatKeyChanges, parseKeyChanges, type KeyChanges } from "../../state/keyBindings.ts";
 import { parseDiceSet } from "../dice/throw/sets.ts";
 import type { AnimatedMapsChoice } from "../animmap/words.ts";
@@ -11,14 +12,13 @@ import { fitScale, parseUiScale, type UiScale } from "./fit.ts";
 /**
  * This device's own settings (docs/design/design-v1-dm-tools.md 2.7): the
  * interface size, low power, the map detail and the keys. They belong to
- * one device, never to the room, so each lives in local storage, read and
- * written inside try and catch as every `rvtt.*` key is. A device that
- * blocks storage keeps a change until the page closes.
+ * one device, never to the room, so each lives in local storage
+ * (lib/deviceStorage.ts). A device that blocks storage keeps a change until
+ * the page closes.
  *
- * Each follows the store pattern the sounds use (features/encounter/alerts.ts):
- * a module variable, a listener set and useSyncExternalStore, so every
- * component that reads one follows a change at once, the Room page behind
- * the menu included.
+ * Each is a `setting`: a value of the page, a listener set and
+ * useSyncExternalStore, so every component that reads one follows a change
+ * at once, the Room page behind the menu included.
  */
 
 export type Setting<T> = {
@@ -45,10 +45,10 @@ export type Setting<T> = {
   use(): T;
 };
 
-/** One device setting kept in local storage under `key` (the store pattern above). Exported for lib/scheme.ts, which keeps the theme in one. */
+/** One device setting kept in local storage under `key` (the store pattern above). */
 export function setting<T>(key: string, parse: (raw: string | null) => T, format: (value: T) => string, onChange?: (value: T) => void): Setting<T> {
   const listeners = new Set<() => void>();
-  let value = parse(read(key));
+  let value = parse(readKey(key));
   /**
    * The device's own choice, kept apart from a value `apply` took for this
    * page only (a table display's text size), and whether storage holds it.
@@ -76,13 +76,7 @@ export function setting<T>(key: string, parse: (raw: string | null) => T, format
     get,
     set(next) {
       own = next;
-      try {
-        localStorage.setItem(key, format(next));
-        saved = true;
-      } catch {
-        // Private mode or storage full: the setting lasts until the page closes.
-        saved = false;
-      }
+      saved = writeKey(key, format(next));
       pageOnly = false;
       show(next);
     },
@@ -91,7 +85,7 @@ export function setting<T>(key: string, parse: (raw: string | null) => T, format
       show(next);
     },
     restore() {
-      const raw = saved ? read(key) : null;
+      const raw = saved ? readKey(key) : null;
       if (raw !== null) own = parse(raw);
       pageOnly = false;
       show(own);
@@ -117,14 +111,6 @@ export function setting<T>(key: string, parse: (raw: string | null) => T, format
     // The same value for a render outside the browser, as a component's unit test makes: it reads the defaults.
     use: () => useSyncExternalStore(subscribe, get, get),
   };
-}
-
-function read(key: string): string | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage.getItem(key);
-  } catch {
-    return null;
-  }
 }
 
 // ---------------------------------------------------------------- interface size
@@ -545,7 +531,7 @@ function followOtherWindows(): void {
     if (event.key === ROOM_SOUND_KEY || event.key === null) roomSoundSetting.adopt(event.key === null ? null : event.newValue);
     if (event.key === SOUND_MIX_KEY || event.key === null) soundMixSetting.adopt(event.key === null ? null : event.newValue);
     // What storage holds now, not the event's value: an event queued before this page's own write would bring back the older display.
-    if (event.key === TURN_ALERTS_KEY || event.key === null) turnAlertsSetting.adopt(event.key === null ? null : read(TURN_ALERTS_KEY));
+    if (event.key === TURN_ALERTS_KEY || event.key === null) turnAlertsSetting.adopt(event.key === null ? null : readKey(TURN_ALERTS_KEY));
   });
 }
 

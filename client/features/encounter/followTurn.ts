@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from "react";
 import type { Encounter, Token } from "#shared/model.ts";
+import { setting } from "../device/settings.ts";
 
 /**
  * "The DM's view can follow the active token" (features section 10): with
@@ -10,46 +10,12 @@ import type { Encounter, Token } from "#shared/model.ts";
  * here" from the DM instead.
  */
 
-const FOLLOW_KEY = "rvtt.followTurn";
-const listeners = new Set<() => void>();
+const following = setting("rvtt.followTurn", (raw) => raw === "on", (on) => (on ? "on" : "off"));
 
-function read(): boolean {
-  try {
-    return localStorage.getItem(FOLLOW_KEY) === "on";
-  } catch {
-    return false;
-  }
-}
-
-let following = read();
-
-export function useFollowTurn(): boolean {
-  const read = () => following;
-  return useSyncExternalStore(
-    (fn) => {
-      listeners.add(fn);
-      return () => listeners.delete(fn);
-    },
-    read,
-    // The same read serves a render to markup, so the room search's test can draw Initiative (features/search/anchors.test.ts).
-    read,
-  );
-}
-
+export const useFollowTurn = following.use;
 /** The setting as it stands, for the store's switch of floors with the turn (state/store.ts, docs/design/design-v1-floors.md 7.3). */
-export function followsTurn(): boolean {
-  return following;
-}
-
-export function setFollowTurn(on: boolean): void {
-  following = on;
-  try {
-    localStorage.setItem(FOLLOW_KEY, on ? "on" : "off");
-  } catch {
-    // Private mode or storage full: the setting lasts until the page closes.
-  }
-  for (const fn of listeners) fn();
-}
+export const followsTurn = following.get;
+export const setFollowTurn = following.set;
 
 type Placed = Pick<Token, "id" | "sceneId" | "actor">;
 
