@@ -1382,7 +1382,7 @@ export const BEHAVIORS: readonly Behavior[] = [
     surface: "Handout viewer",
   },
 
-  // The token window, the action bar where it docks: canvas/TokenActionBar.tsx BarFrame.
+  // The token window, the action bar where it docks: canvas/BarFrame.tsx BarFrame.
   { id: "barEscape", input: "Escape", does: "Put it back where it was", roles: EVERYONE, when: "while you drag its header or resize it", device: "keys", surface: "Token window" },
   { id: "windowMoveKeys", input: "Arrow keys", does: "Move it 8 px, or 64 px with Shift", roles: EVERYONE, when: "with its grip focused", device: "keys", surface: "Token window" },
   { id: "windowResizeKeys", input: "Arrow keys", does: "Resize it 8 px, or 64 px with Shift", roles: EVERYONE, when: "with its corner handle focused, on a computer", device: "keys", surface: "Token window" },

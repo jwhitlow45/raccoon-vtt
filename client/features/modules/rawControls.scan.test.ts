@@ -37,10 +37,10 @@ type Listed = { file: string; owner: string; tag: string; sites?: number; why: s
 
 /** These stay: no kind fits, or the control wears a kind's look through kinds/look.ts or barChip.ts. */
 const OWN_LOOK: readonly Listed[] = [
-  { file: "client/canvas/TokenActionBar.tsx", owner: "BarFrame", tag: "button", why: "Corner handles that a drag resizes the card by." },
+  { file: "client/canvas/BarFrame.tsx", owner: "BarFrame", tag: "button", why: "Corner handles that a drag resizes the card by." },
   { file: "client/canvas/TokenActionBar.tsx", owner: "QuickConditions", tag: "button", why: "Picture tiles with the condition's name under each. Yellow edge when on, which is what Pick any does." },
-  { file: "client/canvas/TokenActionBar.tsx", owner: "BarHeader", tag: "button", why: "The size button of the card's corner. It is one button with its words or with an icon alone, so that it keeps the focus as they come and go. It wears the kinds' looks." },
-  { file: "client/canvas/TokenActionBar.tsx", owner: "HeaderSummaryButton", tag: "button", why: "The alert count in the card's header, an amber sign that opens what it counts." },
+  { file: "client/canvas/BarFrame.tsx", owner: "BarHeader", tag: "button", why: "The size button of the card's corner. It is one button with its words or with an icon alone, so that it keeps the focus as they come and go. It wears the kinds' looks." },
+  { file: "client/canvas/BarFrame.tsx", owner: "HeaderSummaryButton", tag: "button", why: "The alert count in the card's header, an amber sign that opens what it counts." },
   { file: "client/features/areas/FromControl.tsx", owner: "LiveFrom", tag: "button", why: "An option in a tool's row. It wears the shared option look with the Open arrow." },
   { file: "client/features/attach/AttachButton.tsx", owner: "AttachList", tag: "Row", why: "A list row with an arrow to the next list." },
   { file: "client/features/builder/stamps/StampPicker.tsx", owner: "Tile", tag: "button", why: "Picture tiles: the stamp is the choice. They wear the shared tile look." },

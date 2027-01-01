@@ -135,7 +135,7 @@ const DM: readonly Omit<NamedWord, "doc">[] = [
   { says: "Apply", file: "features/tokens/HpSection.tsx", enter: true },
   { says: "Conditions", file: "canvas/TokenActionBar.tsx", key: "conditions" },
   { says: "Show", file: "canvas/CardParts.tsx", key: "hide" },
-  { says: "Expand", file: "canvas/TokenActionBar.tsx", icon: "the up arrow" },
+  { says: "Expand", file: "canvas/BarFrame.tsx", icon: "the up arrow" },
   { says: "Undo", file: "pages/RoomChrome.tsx", icon: "the arrow curving left in the top bar", key: "undo" },
   { says: "End the fight", file: "panels/TrackerPanel.tsx" },
   { says: "DM", file: "features/panels.ts" },

@@ -394,7 +394,7 @@ export const ALLOWLIST: readonly AllowEntry[] = [
   { match: (f) => f === "client/features/tokens/EffectsSection.tsx", why: "the custom effect palette", exempt: { colors: true }, declarations: ["CUSTOM_COLORS"] },
   { match: (f) => f === "client/lib/tokenView.ts", why: "the status palette", exempt: { colors: true }, declarations: ["CHIPS", "OTHER_CHIP_COLOR"] },
   {
-    match: (f) => (f.startsWith("client/canvas/") && f !== "client/canvas/TokenActionBar.tsx" && f !== "client/canvas/SceneLoading.tsx") || /^client\/features\/.+Layer\.tsx$/.test(f) || ART_FILES.includes(f),
+    match: (f) => (f.startsWith("client/canvas/") && f !== "client/canvas/TokenActionBar.tsx" && f !== "client/canvas/BarFrame.tsx" && f !== "client/canvas/SceneLoading.tsx") || /^client\/features\/.+Layer\.tsx$/.test(f) || ART_FILES.includes(f),
     why: "art drawn on the board or into an export",
     exempt: { colors: true },
   },

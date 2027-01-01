@@ -938,7 +938,7 @@ export function spanRoomAtWorst(free: Box, layout?: Size): number {
  * or its expanded bar on an upright phone, whatever its token does
  * (docs/design/design-v1-bar-compact.md 3), at its spot when it docks, and the
  * overlay's place when compact, then shared with the column when they
- * meet across. The one rule for the bar drawn (TokenActionBar.tsx) and for
+ * meet across. The one rule for the bar drawn (BarFrame.tsx) and for
  * where a pan expects it (restingBar).
  */
 export function placeBar(input: {
@@ -973,7 +973,7 @@ export function placeBar(input: {
   ways?: boolean;
   /** The room while someone types (Typing), which places the bar over the keyboard and decides nothing. */
   typing?: Typing | null;
-  /** The mode the bar keeps while someone types in it, whatever the free area does (TokenActionBar.tsx). */
+  /** The mode the bar keeps while someone types in it, whatever the free area does (BarFrame.tsx). */
   keepMode?: BarMode | null;
   /** The field typed in has too little room under the bars, so the bar is placed over them (placedChrome). */
   overBars?: boolean;

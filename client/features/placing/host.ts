@@ -14,7 +14,7 @@ import type { ToolContext } from "../tools.ts";
 import { markerShown, markerStart, markerStep, markerWithin, markerWords, type Marker } from "./marker.ts";
 import { placedNote, placersSlot, type Placer } from "./placers.ts";
 
-/** A held arrow is heard once, from where it left the marker, as a window moved by keys is (canvas/TokenActionBar.tsx). */
+/** A held arrow is heard once, from where it left the marker, as a window moved by keys is (canvas/BarFrame.tsx). */
 const KEYS_REST_MS = 500;
 
 /** What the marker works in now: the scene, the tool in use and the view, read when a key is pressed. */

@@ -162,7 +162,8 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/images/ImageField.tsx", sites: 10, ...TOKEN_PANEL },
   // Action bar Uses
   { file: "client/canvas/CardParts.tsx", sites: 5, ...ACTION_BAR_USES },
-  { file: "client/canvas/TokenActionBar.tsx", sites: 104, ...ACTION_BAR_USES },
+  { file: "client/canvas/BarFrame.tsx", sites: 7, ...ACTION_BAR_USES },
+  { file: "client/canvas/TokenActionBar.tsx", sites: 97, ...ACTION_BAR_USES },
   { file: "client/features/combat/CombatUses.tsx", sites: 8, ...ACTION_BAR_USES },
   { file: "client/features/resources/ResourceRows.tsx", sites: 10, ...ACTION_BAR_USES },
   { file: "client/features/slots/SlotRows.tsx", sites: 10, ...ACTION_BAR_USES },
