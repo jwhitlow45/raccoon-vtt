@@ -14,6 +14,8 @@ import { sameScene } from "#shared/rules/floors.ts";
 import { placeName } from "../../floors/words.ts";
 import { areaContext, caughtTokens } from "../../areas/coverage.ts";
 import type { ThroughInputs } from "../../areas/through.ts";
+import { foldedWith, type FoldedButton } from "../../rolls/foldedWith.ts";
+import type { ChipButton } from "../../rolls/logic.ts";
 
 /**
  * The DM's side of a player's ask for saves (docs/design/design-v1-player-save-spell.md
@@ -226,19 +228,8 @@ export function deskAsks(casts: Readonly<Record<string, CastAsk>>, held: string 
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? 1 : -1));
 }
 
-/**
- * The desk's folded button with asks among what it folds (rolls/logic.ts
- * foldedChips): "Rolls 1/3, 1 ask", or "2 asks" with no request folded.
- * Its name starts with its visible text (WCAG 2.5.3).
- */
-export function foldedWithAsks(base: { text: string; label: string } | null, asks: number, tap: "sheet" | "more" | "less"): { text: string; label: string } | null {
-  if (asks === 0) return base;
-  const count = `${asks} ${asks === 1 ? "ask" : "asks"}`;
-  const more = tap === "sheet" ? "" : "more ";
-  const forSaves = `${asks} ${more}${asks === 1 ? "ask" : "asks"} for saves`;
-  if (!base) return { text: count, label: `${count}: ${forSaves}.${tap === "sheet" ? ` Close the sheet to see ${asks === 1 ? "it" : "them"}.` : ""}` };
-  const cut = base.label.indexOf(": ");
-  const head = cut >= 0 ? base.label.slice(0, cut) : base.label;
-  const rest = cut >= 0 ? base.label.slice(cut + 2) : "";
-  return { text: `${base.text}, ${count}`, label: `${head}, ${count}: ${forSaves}, ${rest}` };
+/** The desk's folded button with asks among what it folds, after its requests (rolls/logic.ts foldedChips): "Rolls 1/3, 1 ask", or "2 asks" alone. */
+export function foldedWithAsks(base: FoldedButton | null, asks: number, tap: ChipButton): FoldedButton | null {
+  const word = asks === 1 ? "ask" : "asks";
+  return foldedWith(base, asks, tap, word, `${word} for saves`, "after");
 }

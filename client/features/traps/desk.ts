@@ -8,6 +8,8 @@ import { fallDice, floorBelow } from "#shared/rules/floorLinks.ts";
 import { sameScene } from "#shared/rules/floors.ts";
 import { displayName } from "../../lib/scene.ts";
 import { findDoor } from "../doors/doors.ts";
+import { foldedWith, type FoldedButton } from "../rolls/foldedWith.ts";
+import type { ChipButton } from "../rolls/logic.ts";
 import type { Labels } from "../../lib/labels.ts";
 import { floorWord } from "./rules.ts";
 
@@ -188,17 +190,10 @@ function actionLine(a: TrapAction, ok: boolean, view: Pick<RoomState, "tokens" |
   return ok ? "Showed a stamp." : `Could not show a stamp: it was ${stamp ? "moved to another scene" : "deleted"}.`;
 }
 
-/** The desk's folded button with trap cards among what it folds: "Rolls 1/3, 1 trap", or "2 traps" alone. Its name starts with its text. */
-export function foldedWithTraps(base: { text: string; label: string } | null, traps: number, tap: "sheet" | "more" | "less"): { text: string; label: string } | null {
-  if (traps === 0) return base;
-  const count = `${traps} ${traps === 1 ? "trap" : "traps"}`;
-  const more = tap === "sheet" ? "" : "more ";
-  const went = `${traps} ${more}${traps === 1 ? "trap" : "traps"} went off`;
-  if (!base) return { text: count, label: `${count}: ${went}.${tap === "sheet" ? ` Close the sheet to see ${traps === 1 ? "it" : "them"}.` : ""}` };
-  const cut = base.label.indexOf(": ");
-  const head = cut >= 0 ? base.label.slice(0, cut) : base.label;
-  const rest = cut >= 0 ? base.label.slice(cut + 2) : "";
-  return { text: `${count}, ${base.text}`, label: `${count}, ${head}: ${went}, ${rest}` };
+/** The desk's folded button with trap cards among what it folds: "1 trap, Rolls 1/3", or "2 traps" alone. */
+export function foldedWithTraps(base: FoldedButton | null, traps: number, tap: ChipButton): FoldedButton | null {
+  const word = traps === 1 ? "trap" : "traps";
+  return foldedWith(base, traps, tap, word, `${word} went off`, "before");
 }
 
 // Fall cards (docs/design/design-v1-floors.md phase 4, 4.4).
@@ -369,15 +364,7 @@ export function fallRead(view: Pick<RoomState, "scenes" | "tokens">, card: Proje
   return { kind: "elsewhere", name: null, tokenIds, dice: 0, line: `A creature fell ${card.ft} ft to ${where}.`, region: "Fall: a creature", whose: "this fall" };
 }
 
-/** The desk's folded button with fall cards among what it folds, as with traps: "1 fall, Rolls 1/3", or "2 falls" alone. Its name starts with its text. */
-export function foldedWithFalls(base: { text: string; label: string } | null, falls: number, tap: "sheet" | "more" | "less"): { text: string; label: string } | null {
-  if (falls === 0) return base;
-  const count = `${falls} ${falls === 1 ? "fall" : "falls"}`;
-  const more = tap === "sheet" ? "" : "more ";
-  const fell = `${falls} ${more}${falls === 1 ? "creature" : "creatures"} fell`;
-  if (!base) return { text: count, label: `${count}: ${fell}.${tap === "sheet" ? ` Close the sheet to see ${falls === 1 ? "it" : "them"}.` : ""}` };
-  const cut = base.label.indexOf(": ");
-  const head = cut >= 0 ? base.label.slice(0, cut) : base.label;
-  const rest = cut >= 0 ? base.label.slice(cut + 2) : "";
-  return { text: `${count}, ${base.text}`, label: `${count}, ${head}: ${fell}, ${rest}` };
+/** The desk's folded button with fall cards among what it folds, as with traps: "1 fall, Rolls 1/3", or "2 falls" alone. */
+export function foldedWithFalls(base: FoldedButton | null, falls: number, tap: ChipButton): FoldedButton | null {
+  return foldedWith(base, falls, tap, falls === 1 ? "fall" : "falls", falls === 1 ? "creature fell" : "creatures fell", "before");
 }
