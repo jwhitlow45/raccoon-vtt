@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import * as React from "react";
-import { cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, dismissAllFits, placeRoomToasts, putToastHosts, rowFootOf, sheetToastFloor, sheetToastsToDismiss, toastStartTop } from "./toastPlacement.ts";
+import { cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, dismissAllFits, placeRoomToasts, putToastHosts, rowFootOf, sheetToastFloor, sheetToastsToDismiss, showsWhole, toastStartTop } from "./toastPlacement.ts";
 import { columnFacts, columnTop, EDGE, nextToastPlaces, NO_TOAST_PLACES, raisedRow, SHADOW_ROOM, SUMMARY_ROW, TOAST_MIN, toastTop, type ColumnFacts, type ToastPlace } from "../canvas/barDock.ts";
 import { pageHeightOf } from "../components/sheetCap.ts";
 import { theme } from "../lib/theme.ts";
@@ -743,30 +743,64 @@ describe("phoneToastRoom: every sheet shape and none keep the toasts in view whi
     assert.deepEqual(room({ mode: "side", tall: true, keyboard: 166, bar: { left: 400, top: 8 } }).row, { right: 340 }, "the farther in of the bar and a risen sheet");
   });
 
-  test("beside an open token window the row stands on the map, and over the top bar only where that leaves it too little (LP3-D15)", () => {
+  test("beside an open token window the newest toast is offered the map there, and over the top bar what was there before (LP3-D15, LP123B-T-1)", () => {
     // 1280 x 720 at 130%, the side panel open: a map 624 px wide with the window docked at 288.
-    const desk = { height: 553, mapWidth: 624, bar: { left: 288, top: 61 }, openBar: 61, openLeft: 288 };
-    assert.deepEqual(room(desk), { floor: 53, row: { right: 0, beside: { left: 12, width: 268 } } });
-    assert.deepEqual(room({ ...desk, safeLeft: 10 }).row, { right: 0, beside: { left: 22, width: 258 } }, "clear of a notch");
-    assert.deepEqual(room({ ...desk, openLeft: 260 }).row, { right: 0, beside: { left: 12, width: 240 } });
-    assert.deepEqual(room({ ...desk, openLeft: 259 }).row, { right: 0 }, "a pixel less is too little");
+    const desk = { height: 553, mapWidth: 624, bar: { left: 288, top: 61 }, openBar: 61, openLeft: 288, mapFoot: 480 };
+    assert.deepEqual(room(desk), { floor: 53, row: { right: 0, besides: [{ left: 12, width: 268, foot: 480 }] } });
+    assert.deepEqual(room({ ...desk, safeLeft: 10 }).row?.besides, [{ left: 22, width: 258, foot: 480 }], "clear of a notch");
+    // 920 x 600: 202 px, where "Reply" stands whole.
+    assert.deepEqual(room({ ...desk, openLeft: 222 }).row?.besides, [{ left: 12, width: 202, foot: 480 }]);
+    assert.deepEqual(room({ ...desk, openLeft: 180 }).row?.besides, [{ left: 12, width: 160, foot: 480 }]);
+    assert.deepEqual(room({ ...desk, openLeft: 179 }).row, { right: 0 }, "a pixel less is too little for any words");
     assert.deepEqual(room({ ...desk, openLeft: null }).row, { right: 0 }, "a bar across the map leaves no side");
+    assert.deepEqual(room({ ...desk, bar: null, openBar: 20 }).row, { right: null, besides: [{ left: 12, width: 268, foot: 480 }] }, "a window over the row's own place leaves the side alone");
     // A sheet, the keyboard or a roll request has a place of its own for the row.
-    for (const patch of [{ mode: "side" as const }, { keyboard: 166 }, { rollCard: 200 }]) assert.equal(room({ ...desk, ...patch }).row?.beside, undefined, JSON.stringify(patch));
+    for (const patch of [{ mode: "side" as const }, { keyboard: 166 }, { rollCard: 200 }]) assert.equal(room({ ...desk, ...patch }).row?.besides, undefined, JSON.stringify(patch));
   });
 
-  test("with the window dragged to the left the row stands on its right, under the alerts there (TOAST-LEFT)", () => {
+  test("with the window dragged to the left it is offered the map on its right, under the alerts there (TOAST-LEFT)", () => {
     const desk = { height: 553, mapWidth: 624, bar: null, openBar: 61, openLeft: 8, openRight: 336, mapFoot: 480 };
-    assert.deepEqual(room(desk), { floor: 53, row: { right: 0, beside: { left: 344, width: 268 } } });
-    assert.deepEqual(room({ ...desk, safeRight: 10 }).row, { right: 0, beside: { left: 344, width: 258 } }, "clear of a notch");
-    assert.deepEqual(room({ ...desk, openRight: 364 }).row, { right: 0, beside: { left: 372, width: 240 } });
+    assert.deepEqual(room(desk), { floor: 53, row: { right: 0, besides: [{ left: 344, width: 268, foot: 480 }] } });
+    assert.deepEqual(room({ ...desk, safeRight: 10 }).row?.besides, [{ left: 344, width: 258, foot: 480 }], "clear of a notch");
+    assert.deepEqual(room({ ...desk, openRight: 444 }).row?.besides, [{ left: 452, width: 160, foot: 480 }]);
     // A pixel less is too little, and the row stands over the top bar, where only the window itself can be in its way.
-    assert.deepEqual(room({ ...desk, openRight: 365, openBar: 61 }).row, { right: 0 });
-    assert.deepEqual(room({ ...desk, columnFoot: 190 }).row, { right: 0, beside: { left: 344, width: 268, top: 198 } }, "under the turn card");
-    assert.deepEqual(room({ ...desk, columnFoot: 480 - TOAST_MIN - EDGE }).row?.beside?.top, 480 - TOAST_MIN);
+    assert.deepEqual(room({ ...desk, openRight: 445 }).row, { right: 0 });
+    assert.deepEqual(room({ ...desk, columnFoot: 190 }).row?.besides, [{ left: 344, width: 268, top: 198, foot: 480 }], "under the turn card");
+    assert.deepEqual(room({ ...desk, columnFoot: 480 - TOAST_MIN - EDGE }).row?.besides?.[0]?.top, 480 - TOAST_MIN);
     assert.deepEqual(room({ ...desk, columnFoot: 480 - TOAST_MIN - EDGE + 1 }).row, { right: 0 }, "cards down to the map's foot leave it no room");
     // In the middle of a wider map the left side comes first, which no alert stands on.
-    assert.deepEqual(room({ ...desk, mapWidth: 900, openLeft: 270, openRight: 598, columnFoot: 190 }).row, { right: 0, beside: { left: 12, width: 250 } });
+    assert.deepEqual(room({ ...desk, mapWidth: 900, openLeft: 270, openRight: 598, columnFoot: 190 }).row?.besides, [{ left: 12, width: 250, foot: 480 }, { left: 606, width: 282, top: 198, foot: 480 }]);
+  });
+
+  test("a toast shows whole beside a window only with no button or name broken inside a word and its foot on the map", () => {
+    /** A toast `height` px tall on the screen, whose buttons' words stand in lines of at most `letters`, breaking a longer word as the page does. */
+    const toast = (height: number, letters: number, buttons: readonly { text: string; kept?: boolean }[]) => {
+      const drawn = buttons.map(({ text, kept }) => {
+        const lineAt: number[] = [];
+        let [line, used] = [0, 0];
+        for (const { 0: word, index } of text.matchAll(/[^\s-]+-*|\s+/g)) {
+          if (used > 0 && word.trim() !== "" && used + word.length > letters) [line, used] = [line + 1, 0];
+          for (let i = 0; i < word.length; i++) {
+            if (used === letters) [line, used] = [line + 1, 0];
+            lineAt[index + i] = line;
+            used++;
+          }
+        }
+        const range = { from: 0, to: 0, setStart: (_: unknown, at: number) => void (range.from = at), setEnd: (_: unknown, at: number) => void (range.to = at), getClientRects: () => [...new Set(lineAt.slice(range.from, range.to))].map((n) => ({ top: n * 18 })) };
+        return { childNodes: [{ nodeValue: text }], closest: () => (kept ? {} : null), ownerDocument: { createRange: () => range } };
+      });
+      return { getBoundingClientRect: () => ({ height }), querySelectorAll: () => drawn } as never;
+    };
+    const whole = (letters: number, ...texts: string[]) => showsWhole(toast(130, letters, texts.map((text) => ({ text }))), 400, 1);
+    assert.equal(whole(5, "Reply"), true);
+    assert.equal(whole(4, "Reply"), false, "Repl / y");
+    assert.equal(whole(10, "Goblin 2", "Goblin Skirmisher of the Broken Tooth"), true, "a long name breaks between its words");
+    assert.equal(whole(9, "Goblin 2", "Goblin Skirmisher of the Broken Tooth"), false, "Skirmishe / r");
+    assert.equal(whole(6, "Half-orc"), true, "after a hyphen it may");
+    assert.equal(whole(5), true, "no button");
+    assert.equal(showsWhole(toast(130, 4, [{ text: "Roll" }, { text: "Reply", kept: true }]), 400, 1), true, "an unseen copy is nobody's to read");
+    assert.equal(showsWhole(toast(520, 9, []), 400, 1.3), true, "400 px in the chrome's own");
+    assert.equal(showsWhole(toast(521, 9, []), 400, 1.3), false, "past the map's foot");
   });
 
   // 320 x 568 at 130% is 246 x 437 in the chrome's own px, 390 x 844 at 200% is 195 x 422, 568 x 320 at 100% is itself.

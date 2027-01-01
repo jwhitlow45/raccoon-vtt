@@ -10,7 +10,7 @@ import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { focusThere, pageHome } from "../lib/opener.ts";
 import { theme } from "../lib/theme.ts";
 import { holdsPlace, type Toast, type ToastDie } from "../state/types.ts";
-import { TOAST_ROW_TOP, toastPortalKey, type ToastRowPlace } from "./toastPlacement.ts";
+import { besideTop, TOAST_ROW_TOP, toastPortalKey, type BesidePlace } from "./toastPlacement.ts";
 
 /** What the guard reads of a press on a toast: when it was made, and whether a person made it. */
 export type ToastPress = { timeStamp: number; isTrusted: boolean };
@@ -234,19 +234,22 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
           {row ? <span style={ROW_WORDS}>{t.text}</span> : !buttons && t.die ? <ToastD20 die={t.die} text={t.text} /> : t.text}
         </button>
         {action ? (
-          <Act
-            aria-label={action.name}
-            data-rvtt-action={action.mark}
-            onClick={(e) => {
-              if (props.again?.(e)) return;
-              // A button not ready, such as Forget and undo while a builder gesture waits, does nothing and keeps the toast.
-              if (action.ready?.() === false) return;
-              props.onDismiss();
-              action.run();
-            }}
-          >
-            {action.label}
-          </Act>
+          // In the row it keeps its width and the words give way, or a long message pressed "Reply" down to its letters (LP123B-T-1).
+          <div style={{ display: "grid", minWidth: 0, ...(row ? { flex: "none", maxWidth: `calc(100% - ${ROW_WORDS_MIN}px)` } : { maxWidth: "100%" }) }}>
+            <Act
+              aria-label={action.name}
+              data-rvtt-action={action.mark}
+              onClick={(e) => {
+                if (props.again?.(e)) return;
+                // A button not ready, such as Forget and undo while a builder gesture waits, does nothing and keeps the toast.
+                if (action.ready?.() === false) return;
+                props.onDismiss();
+                action.run();
+              }}
+            >
+              {action.label}
+            </Act>
+          </div>
         ) : null}
         {sends.length > 0 ? (
           // The group says its label, so the label's own words are not said twice. No hook here: the form tests call this as a function.
@@ -289,6 +292,8 @@ export function ToastNote(props: { toast: Toast; onDismiss(): void; form?: "stac
   );
 }
 
+/** What the row's words keep beside the longest button: about ten letters on each of two lines. */
+const ROW_WORDS_MIN = 96;
 /** Two lines of a toast's words are 40 px, inside the row's 44. */
 const ROW_WORDS: CSSProperties = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden", overflowWrap: "anywhere" };
 
@@ -395,13 +400,14 @@ export function toastForm(id: number, rowToast: Toast | undefined, wholeToast: T
  * The one row's box over the top bar's row, 4 px from the safe top, as wide as
  * the layer less its sides and `right`, what stands over the top bar's row at
  * the right (toastPlacement.ts phoneToastRoom). Whole, it stands from the safe
- * top down. Beside a token window it starts at the toasts' own top instead
- * (`top`), under the bars, or under the alerts on that side, whole or not. Its stack stays mounted while empty, until its focused host moves out.
+ * top down. `beside` is the place beside a token window that the newest toast
+ * took in the row's stead, whole, from the toasts' own top (`top`), under the
+ * bars, or under the alerts on that side. Its stack stays mounted while empty, until its focused host moves out.
  */
-export function toastRow(a: { layer: HTMLElement | null; rowBox: RefObject<HTMLDivElement | null>; rowStack: RefObject<HTMLDivElement | null>; safeTop: number; top: number | null; place: ToastRowPlace | null; whole: boolean }): ReactNode {
+export function toastRow(a: { layer: HTMLElement | null; rowBox: RefObject<HTMLDivElement | null>; rowStack: RefObject<HTMLDivElement | null>; safeTop: number; top: number | null; right: number; beside?: BesidePlace | undefined; whole: boolean }): ReactNode {
   if (!a.layer) return null;
-  const beside = a.place?.beside;
-  const box: CSSProperties = beside ? { top: Math.max(a.top ?? 0, beside.top ?? 0), left: beside.left, width: beside.width } : { top: a.safeTop + (a.whole ? 0 : TOAST_ROW_TOP), left: 0, right: a.place?.right ?? 0, padding: `0 ${theme.space(3)}px` };
+  const { beside } = a;
+  const box: CSSProperties = beside ? { top: besideTop(beside, a.top), left: beside.left, width: beside.width } : { top: a.safeTop + (a.whole ? 0 : TOAST_ROW_TOP), left: 0, right: a.right, padding: `0 ${theme.space(3)}px` };
   return createPortal(
     <div ref={a.rowBox} data-toast-over-bars="" style={{ position: "absolute", ...box, display: "flex", justifyContent: "center" }}>
       <div ref={a.rowStack} style={{ display: "contents" }} />

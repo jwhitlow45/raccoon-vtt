@@ -41,7 +41,7 @@ import { QuietLoadNotice } from "./QuietLoadNotice.tsx";
 import { useTypedHold } from "./typedHold.ts";
 import { UpdateNotice } from "./UpdateNotice.tsx";
 import { DISMISS_ALL, dismissAllBox, dismissAllTakes, ToastNote, toastPortals, toastRow, toastStacks, useToastStack, type ToastPress } from "./ToastParts.tsx";
-import { dockedBarEdge, measureMapToasts, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, rowFootOf, dismissAllFits, sheetToastsToDismiss, toastHostOf, toastLists, toastStartTop, type ToastRowPlace } from "./toastPlacement.ts";
+import { besideTop, dockedBarEdge, measureMapToasts, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, rowFootOf, dismissAllFits, sheetToastsToDismiss, showsWhole, toastHostOf, toastLists, toastStartTop, type ToastRowPlace } from "./toastPlacement.ts";
 import { chipDialogSlot } from "./chipDialog.ts";
 import { BlackoutChip, ChipDialogs, DmChip, DmClockChip, useBlackoutShown, useYouName, YouChip, type GaveWay } from "./ChipMenus.tsx";
 import { Loading } from "../components/Loading.tsx";
@@ -2217,9 +2217,9 @@ function Banner(props: { line: boolean }) {
  * What a phone has open at the foot comes first: the toasts' room ends
  * above the token bar, a sheet, a roll request and the keyboard
  * (toastPlacement.ts phoneToastRoom), and a stack they would reach takes
- * its place anew. Under one toast's height of room the newest shows as one
- * row over the top bar's row, or beside a token window where the map has the
- * room (barDock.ts toastsOverBars), and where that is
+ * its place anew. Under one toast's height of room the newest shows whole
+ * beside a token window where the map has the room for all it holds, else as
+ * one row over the top bar's row (barDock.ts toastsOverBars), and where that is
  * covered too the toasts wait undrawn.
  *
  * When the screen turns, a toast at the top of the notices that now
@@ -2309,11 +2309,26 @@ function Toasts(props: {
   // Whether the one row stood in place of the stack as last drawn.
   const rowStood = useRef(false);
   const overBars = props.top !== null && slot === null && !props.paneStands && props.layer !== null && toastsOverBars({ floor, top: props.top, cards: props.spanning && props.cardsFoot !== null, low: props.low });
-  // Where nothing shows the row, the newest waits undrawn with the others (LP29-A-TOAST-1 and 2).
-  const rowShows = props.row !== null;
+  const overBar = props.row?.right ?? null;
   const [whole, setWhole] = useState<number | null>(null);
-  const wholeToast = overBars && rowShows && whole !== null ? showing.find((t) => t.id === whole) : undefined;
-  const rowToast = overBars && rowShows ? (wholeToast ?? showing[showing.length - 1]) : undefined;
+  const wholeToast = overBars && overBar !== null && whole !== null ? showing.find((t) => t.id === whole) : undefined;
+  /*
+   * Beside an open token window the newest stands on the map whole, on the
+   * first side where all it holds shows (toastPlacement.ts showsWhole), and
+   * only where neither does as the row over the top bar. Which one does is
+   * read as it is drawn there, before the page paints. Once over the bar that
+   * toast stays there: the alerts make way for a row, which would give a
+   * side its room back, and the toast would go to and fro with them.
+   */
+  const newest = showing[showing.length - 1];
+  const besides = overBars && wholeToast === undefined ? (props.row?.besides ?? []) : [];
+  const holds = JSON.stringify([newest?.id, newest?.text, newest?.action?.label, newest?.actions?.map((send) => send.label), newest?.said, width, height, zoom]);
+  const [tried, setTried] = useState({ holds: "", sides: 0 });
+  const triedSides = tried.holds === holds ? tried.sides : 0;
+  const beside = besides[triedSides];
+  // Where nothing shows the row, the newest waits undrawn with the others (LP29-A-TOAST-1 and 2).
+  const rowShows = beside !== undefined || overBar !== null;
+  const rowToast = overBars && rowShows ? (wholeToast ?? newest) : undefined;
   // The very short sheet's one row shows whole the same way, in its own place (UNDOB-FIN-2).
   const slotWhole = slot !== null && rowShows && whole !== null ? showing.find((t) => t.id === whole) : undefined;
   const expanded = wholeToast ?? slotWhole;
@@ -2427,9 +2442,12 @@ function Toasts(props: {
     moved.keepOnly(new Set(stand.keys()));
     stood.current = stand;
     rowStood.current = rowToast !== undefined;
+    const newestBox = rowToast && !wholeToast ? hosts.current.get(rowToast.id)?.firstElementChild : undefined;
+    if (newestBox && !beside && triedSides !== Infinity) setTried({ holds, sides: Infinity });
+    else if (newestBox && beside && !showsWhole(newestBox, beside.foot - besideTop(beside, props.top), zoom)) setTried({ holds, sides: triedSides + 1 });
     // Read the row after relocating its host, before the alerts use its box.
     // Beside a token window it stands clear of the alerts, which keep to the map's right.
-    const r = rowToast !== undefined && !props.row?.beside ? rowBox.current?.getBoundingClientRect() : undefined;
+    const r = rowToast !== undefined && !beside ? rowBox.current?.getBoundingClientRect() : undefined;
     const nextRow = r ? { top: r.top, bottom: r.bottom } : null;
     const wasRow = dockStore.getState().toastRow;
     if (nextRow === null ? wasRow !== null : wasRow === null || Math.abs(wasRow.top - nextRow.top) > 0.5 || Math.abs(wasRow.bottom - nextRow.bottom) > 0.5) dockStore.setState({ toastRow: nextRow });
@@ -2485,8 +2503,8 @@ function Toasts(props: {
       <ToastVoice toasts={toasts} heldSince={heldSince} />
       {/* Keep empty stacks mounted until the layout effect moves their last host, so React cannot detach its focused action first. */}
       {toastStacks({ layer: props.layer, lowAt, stacks, dismissAll: allIn === null ? null : { in: allIn, press: dismissAll } })}
-      {toastPortals({ drawn, rowToast, wholeToast, hostOf, dismiss: (id) => ui.dismissToast(id), showWhole: (id) => { setWhole(id); ui.holdToast(id, true); }, shrink, press: (id, i) => ui.pressToast?.(id, i), again })}
-      {toastRow({ layer: props.layer, rowBox, rowStack, safeTop: props.safeTop, top: props.top, place: props.row, whole: wholeToast !== undefined })}
+      {toastPortals({ drawn, rowToast: beside ? undefined : rowToast, wholeToast, hostOf, dismiss: (id) => ui.dismissToast(id), showWhole: (id) => { setWhole(id); ui.holdToast(id, true); }, shrink, press: (id, i) => ui.pressToast?.(id, i), again })}
+      {toastRow({ layer: props.layer, rowBox, rowStack, safeTop: props.safeTop, top: props.top, right: overBar ?? 0, beside, whole: wholeToast !== undefined })}
       {slot && sheetToast
         ? createPortal(
             <ToastNote key={sheetToast.id} toast={sheetToast} form={whole === sheetToast.id ? "whole" : "row"} onDismiss={() => ui.dismissToast(sheetToast.id)} onWhole={() => { setWhole(sheetToast.id); ui.holdToast(sheetToast.id, true); }} onShrink={shrink} onPress={(i) => ui.pressToast?.(sheetToast.id, i)} again={(press) => again(sheetToast.id, press)} />,

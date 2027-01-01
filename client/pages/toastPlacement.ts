@@ -277,11 +277,47 @@ function bottomSheetTop(a: { mode: "none" | "bottom" | "side" | "full"; height: 
 /** Where the one row over the top bar's row starts below the safe top (ToastParts.tsx toastRow). */
 export const TOAST_ROW_TOP = theme.space(1);
 
-/** Where the newest toast's one row stands: over the top bar's row, its right end `right` px in from the map's right, or `beside` a token window, under the top bar, or from `top` where the alerts stand on that side. */
-export type ToastRowPlace = { right: number; beside?: { left: number; width: number; top?: number } };
+/** A place for the newest toast on the map beside a token window: from the toasts' own top, or `top` under the alerts on that side, down to `foot`. */
+export type BesidePlace = { left: number; width: number; top?: number; foot: number };
 
-/** The least width beside a token window that the one row reads in, its button included. A map wide enough for the window to dock leaves 268 px (canvas/barDock.ts DOCK_MIN_WIDTH). */
-const ROW_BESIDE_MIN = 240;
+/** Where the newest toast stands while the stack has no room: whole in the first of `besides` that shows all it holds (showsWhole), else as one row over the top bar's row, its right end `right` px in from the map's right, or nowhere there with null. */
+export type ToastRowPlace = { right: number | null; besides?: readonly BesidePlace[] };
+
+/** Where a toast beside a token window starts: at the toasts' own top, or under the alerts on that side. */
+export function besideTop(place: Pick<BesidePlace, "top">, top: number | null): number {
+  return Math.max(top ?? 0, place.top ?? 0);
+}
+
+/** The least width beside a token window that a toast's words read in. What its buttons and names need is each toast's own. */
+const BESIDE_MIN = 160;
+
+/**
+ * Whether a toast drawn beside a token window shows all it holds: no word of
+ * its buttons, nor of the creatures it applies to, broken over two lines
+ * ("Re / pl / y"), and none of it past the foot of the map. Between words
+ * they may break: a long creature's name on two lines beats the row over the
+ * top bar, which shows no names at all. Read from the words as they are
+ * drawn, since the buttons' boxes report less than their longest word needs.
+ */
+export function showsWhole(toast: Element, height: number, zoom: number): boolean {
+  if (toast.getBoundingClientRect().height / zoom > height) return false;
+  // Not the unseen copies that hold a button's width while it may be busy (components/kinds/Press.tsx Faces). The toast's own words are no such element.
+  const drawn = [...toast.querySelectorAll<HTMLElement>("button [data-words]")].filter((words) => words.closest("[data-kept]") === null);
+  return !drawn.some(breaksAWord);
+}
+
+/** Whether any word of an element stands on more than one line. After a hyphen a line may end. */
+function breaksAWord(el: HTMLElement): boolean {
+  const range = el.ownerDocument.createRange();
+  return [...el.childNodes].some((node) =>
+    [...(node.nodeValue ?? "").matchAll(/[^\s-]+-*/g)].some((word) => {
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      const [first, ...rest] = range.getClientRects();
+      return rest.some((rect) => Math.abs(rect.top - first!.top) > 1);
+    }),
+  );
+}
 
 /**
  * A token bar docked on the map's right, in its lane or against the free
@@ -338,7 +374,8 @@ export function noticesBesideSheet(a: { width: number; sheet: number; safeLeft: 
  * map's right, so it keeps left of a sideways sheet that took the visible
  * area's height over the bars (`tall`, Sheet.tsx) and of a docked token bar
  * standing over the top bar's row. With a token window open on a map that
- * has room on a side of it, the row stands there instead (`beside`): over the top
+ * has room on a side of it, the newest toast may stand there instead (`besides`),
+ * whole: over the top
  * bar it would cover Undo and Next for as long as it shows (LP3-D15). On the
  * right, where a window that was dragged to the left leaves the room, it
  * goes under the alerts of the column there. Null where nothing shows it: a bottom
@@ -386,28 +423,29 @@ export function phoneToastRoom(a: {
   const rowFoot = a.safeTop + TOAST_ROW_TOP + TOAST_MIN;
   const sheetTop = bottomSheetTop(a);
   if (a.mode === "bottom" && (a.tall || (sheetTop !== null && sheetTop < rowFoot))) return { floor, row: null };
-  const beside = a.mode === "none" && a.keyboard === null && a.rollCard === null ? rowBeside(a) : null;
-  if (beside) return { floor, row: { right: 0, beside } };
+  const besides = a.mode === "none" && a.keyboard === null && a.rollCard === null ? besidePlaces(a) : [];
   // A docked bar leaves the row the room beside it.
   const over = lowerFloor(a.rollCard, a.bar === null ? a.openBar : null);
-  if (over !== null && over < rowFoot) return { floor, row: null };
   const besideSheet = a.mode === "side" && a.tall ? a.sideWidth : 0;
   const besideBar = a.bar !== null && a.bar.top < rowFoot ? a.mapWidth - a.bar.left : 0;
-  return { floor, row: { right: Math.max(besideSheet, besideBar) } };
+  const right = over !== null && over < rowFoot ? null : Math.max(besideSheet, besideBar);
+  if (besides.length > 0) return { floor, row: { right, besides } };
+  return { floor, row: right === null ? null : { right } };
 }
 
-/** The one row's place beside an open token window: on its left where the map has the room there, else on its right, and there under the alerts while that leaves it one toast's height. Null where neither side has the room. */
-function rowBeside(a: Pick<Parameters<typeof phoneToastRoom>[0], "openLeft" | "openRight" | "columnFoot" | "mapFoot" | "safeLeft" | "safeRight" | "mapWidth">): { left: number; width: number; top?: number } | null {
+/** The places beside an open token window that a toast's words read in: on its left, then on its right, and there under the alerts while that leaves one toast's height. */
+function besidePlaces(a: Pick<Parameters<typeof phoneToastRoom>[0], "openLeft" | "openRight" | "columnFoot" | "mapFoot" | "safeLeft" | "safeRight" | "mapWidth" | "height">): BesidePlace[] {
+  const places: BesidePlace[] = [];
+  const foot = a.mapFoot ?? a.height;
   const from = (a.safeLeft ?? 0) + theme.space(3);
   const before = (a.openLeft ?? 0) - EDGE - from;
-  if (before >= ROW_BESIDE_MIN) return { left: from, width: before };
-  if (a.openRight === undefined || a.openRight === null) return null;
+  if (before >= BESIDE_MIN) places.push({ left: from, width: before, foot });
+  if (a.openRight === undefined || a.openRight === null) return places;
   const left = a.openRight + EDGE;
   const after = a.mapWidth - (a.safeRight ?? 0) - theme.space(3) - left;
-  if (after < ROW_BESIDE_MIN) return null;
-  if (a.columnFoot === undefined || a.columnFoot === null) return { left, width: after };
-  const top = a.columnFoot + EDGE;
-  return (a.mapFoot ?? 0) - top >= TOAST_MIN ? { left, width: after, top } : null;
+  const top = a.columnFoot === undefined || a.columnFoot === null ? undefined : a.columnFoot + EDGE;
+  if (after >= BESIDE_MIN && (top === undefined || foot - top >= TOAST_MIN)) places.push({ left, width: after, ...(top === undefined ? null : { top }), foot });
+  return places;
 }
 
 /**

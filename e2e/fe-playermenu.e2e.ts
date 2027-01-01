@@ -21,6 +21,8 @@ import { panelIn } from "./helpers/panelSweep.ts";
  * - fe-playermenu-6: on a computer Chat's button puts the focus in the message field, so what is typed next is a message and no shortcut, by a click and by a key, in the side panel and in a narrow window's sheet. On a phone the focus stays, so no keyboard comes up.
  * - fe-playermenu-7: a double tap on Reply in a whisper's toast, whose second half lands on the map, leaves the focus in the answer's field.
  * - fe-playermenu-8: in a small window with a token window open a toast stands beside that window and covers no button of the top bar, whole and shown in full, with a card in the alerts too.
+ * - fe-playermenu-8b: at eight window sizes with a token window open, a whisper's Reply and the names a damage roll applies to stand beside the window with no word broken, and only a toast that neither side has the width for stands over the top bar.
+ * - fe-playermenu-8c: a handout that comes while Pat has the X-card open waits, with the X in reach, and comes as Pat leaves the card.
  * - fe-playermenu-9: no page logged an error.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 110.
@@ -41,6 +43,8 @@ const SMALL: Size = { width: 320, height: 568 };
 
 const XCARD_LINE = "Safety tool. Ask the table to edit out what just happened.";
 const XCARD_DETAIL = "Safety tool. If something isn't OK for you, ask the table to edit it out. Nobody will know who.";
+
+const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 let server: Server;
 let browser: Browser;
@@ -531,6 +535,129 @@ describe("raccoon-vtt: a player's name menu finds their token and the X-card", {
       await dm.setViewportSize(DESK);
       await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
       await openRoom(dm);
+    }
+  });
+
+  test("fe-playermenu-8b. beside a token window no button or name of a toast breaks inside a word, at eight window sizes, and the top bar stays free", async () => {
+    const goblins = ["Goblin", "Goblin Skirmisher of the Broken Tooth"].map((name, i) => ({ id: uuidv7(), name, x: 8 + i, y: 6 }));
+    for (const { id, ...at } of goblins) await put(id, { kind: "monster", ...at, disposition: "hostile", actor: { inline: actor(40) } });
+    await ops.send({ t: "encounter.start", entries: [goblins[1]!.id, run.thorn].map((tokenId, i) => ({ id: uuidv7(), tokenId, value: 20 - i })) });
+    await ops.send({ t: "encounter.next" });
+    const cookie = (await phoneContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
+    const dana = dmSocket.you!.memberId;
+    /** Each button of the toast but its words, as drawn: the words of it that break over two lines, and whether any is cut. */
+    const buttonsOf = (toast: Locator) =>
+      toast.evaluate((el) => {
+        type Text = { textContent: string };
+        type El = { getBoundingClientRect(): { height: number }; querySelectorAll(s: string): ArrayLike<El>; firstChild: Text | null; textContent: string | null; ownerDocument: { createRange(): { setStart(n: unknown, at: number): void; setEnd(n: unknown, at: number): void; getClientRects(): ArrayLike<{ top: number }> } }; scrollWidth: number; clientWidth: number };
+        const box = el as unknown as El;
+        return Array.from(box.querySelectorAll("button")).slice(1).filter((b) => b.getBoundingClientRect().height > 0).map((b) => {
+          const text = b.querySelectorAll("[data-words]")[0]!.firstChild!;
+          const broken = [...text.textContent.matchAll(/\S+/g)].filter((word) => {
+            const range = b.ownerDocument.createRange();
+            range.setStart(text, word.index);
+            range.setEnd(text, word.index + word[0].length);
+            return new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top))).size > 1;
+          });
+          return { name: text.textContent, broken: broken.map((w) => w[0]), cut: b.scrollWidth > b.clientWidth + 1 };
+        });
+      });
+    const off: string[] = [];
+    try {
+      for (const [width, height, scale] of [[1000, 700, 1], [920, 600, 1], [640, 600, 1], [1280, 800, 1], [1024, 640, 1], [800, 600, 1], [720, 450, 1], [1280, 720, 1.3]] as const) {
+        await dm.setViewportSize({ width, height });
+        await dm.evaluate((v) => localStorage.setItem("rvtt.uiScale", v), String(scale));
+        await openRoom(dm);
+        const at = await spot(dm, { x: 8, y: 6 });
+        await dm.mouse.click(at.x, at.y);
+        await barWindow(dm, "Goblin").waitFor();
+        await sleep(300);
+        for (const [what, words, send] of [
+          ["whisper", "Can I hide behind the altar", () => patOps.send({ t: "log.whisper", to: [dana], text: "Can I hide behind the altar before the goblins see me?" })],
+          ["damage", "Longsword damage", () => patOps.send({ t: "dice.roll", tag: uuidv7(), to: "all", rolls: [{ formula: "1d8+3", label: "Longsword damage, Slashing", creature: { tokenId: run.thorn } }] })],
+        ] as const) {
+          await send();
+          const toast = dm.locator("[data-toast]").filter({ hasText: words }).first();
+          await toast.waitFor();
+          await sleep(300);
+          const name = `${width} x ${height} at ${scale * 100}%, ${what}`;
+          await shots.take(dm, `fe-playermenu-8b-${what}-${width}x${height}`);
+          const buttons = await buttonsOf(toast);
+          const t = await boxOf(toast, "the toast");
+          const [bar, window] = [await boxOf(topBar(dm), "the top bar"), await boxOf(barWindow(dm, "Goblin"), "the window")];
+          const meets = (o: typeof t) => t.l < o.r && o.l < t.r && t.t < o.b && o.t < t.b;
+          const overBar = meets(bar);
+          console.log(`fe-playermenu-8b ${name}: ${overBar ? "over the top bar" : "on the map"}, ${Math.round(t.r - t.l)} x ${Math.round(t.b - t.t)}, ${buttons.map((b) => b.name).join(" | ")}`);
+          if (buttons.length !== (what === "whisper" ? 1 : 2)) off.push(`${name}: ${buttons.length} buttons in sight`);
+          for (const b of buttons) if (b.broken.length > 0 || b.cut) off.push(`${name}: "${b.name}" breaks in ${b.broken.join(", ")}${b.cut ? ", cut" : ""}`);
+          if (overBar) off.push(`${name}: over the top bar`);
+          if (meets(window)) off.push(`${name}: over the token window`);
+          // The next one is read alone. A toast takes no press for its first half second.
+          await sleep(400);
+          await toast.locator("button").first().click();
+          await toast.waitFor({ state: "detached" });
+        }
+      }
+      assert.deepEqual(off, []);
+
+      // A name of one word that no side has the width for: over the top bar, as before, and it stays there.
+      const long = uuidv7();
+      goblins.push({ id: long, name: "Wolfeschlegelsteinhausen", x: 9, y: 7 });
+      await put(long, { kind: "monster", name: "Wolfeschlegelsteinhausen", x: 9, y: 7, disposition: "hostile", actor: { inline: actor(40) } });
+      await dm.setViewportSize({ width: 900, height: 600 });
+      await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
+      await openRoom(dm);
+      const at = await spot(dm, { x: 8, y: 6 });
+      await dm.mouse.click(at.x, at.y);
+      await barWindow(dm, "Goblin").waitFor();
+      await sleep(300);
+      await patOps.send({ t: "dice.roll", tag: uuidv7(), to: "all", rolls: [{ formula: "1d8+3", label: "Longsword damage, Slashing", creature: { tokenId: run.thorn } }] });
+      const toast = dm.locator("[data-toast]").filter({ hasText: "Longsword damage" }).first();
+      await toast.waitFor();
+      await shots.take(dm, "fe-playermenu-8b-long-word");
+      const places = new Set<string>();
+      for (let i = 0; i < 8; i++) {
+        const box = await boxOf(toast, "the toast");
+        places.add(`${Math.round(box.l)}, ${Math.round(box.t)}`);
+        await sleep(60);
+      }
+      assert.deepEqual([...places], ["12, 4"], "it stands over the top bar and nowhere else");
+    } finally {
+      patOps.close();
+      await ops.send({ t: "encounter.end" }).catch(() => undefined);
+      for (const { id } of goblins) await ops.send({ t: "token.delete", tokenId: id });
+      await dm.setViewportSize(DESK);
+      await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
+      await openRoom(dm);
+    }
+  });
+
+  test("fe-playermenu-8c. a handout that comes while Pat has the X-card open waits, and comes as Pat leaves the card", async () => {
+    await patAt(phone, PHONE, 1);
+    const res = await dmContext.request.put(`${server.origin}/api/rooms/${run.roomId}/assets?kind=handout`, { headers: { Origin: server.origin, "content-type": "image/png" }, data: Buffer.from(PIXEL, "base64") });
+    assert.ok(res.ok(), `the upload answered ${res.status()}`);
+    const { id: assetId } = (await res.json()) as { id: string };
+    const popup = (title: string) => phone.getByRole("dialog", { name: title, exact: true });
+    // From the name menu's sheet and from the Menu's own card.
+    for (const from of ["name menu", "Menu"] as const) {
+      const title = `Letter by the ${from}`;
+      const handout = uuidv7();
+      if (from === "name menu") await item(await nameMenu(phone), "xcard").click();
+      else await (await panelIn(phone, "Menu")).getByRole("button", { name: /^X-card/ }).click();
+      const x = phone.getByRole("button", { name: "Send the X-card" });
+      await x.waitFor();
+      await ops.send({ t: "handout.show", handout: { id: handout, assetId, title, to: "all" } });
+      await waitFor("the handout on Pat's page", () => patSocket.state?.handouts[handout]);
+      await sleep(700);
+      await shots.take(phone, `fe-playermenu-8c-${from === "Menu" ? "menu" : "name-menu"}`);
+      assert.equal(await popup(title).count(), 0, `it covers the X opened from the ${from}`);
+      assert.ok(await wholeInReach(x), `the X opened from the ${from} takes no tap`);
+      if (from === "name menu") await phone.keyboard.press("Escape");
+      else await phone.getByRole("button", { name: "Cancel", exact: true }).click();
+      await popup(title).waitFor();
+      await ops.send({ t: "handout.close", handoutId: handout });
+      await popup(title).waitFor({ state: "detached" });
     }
   });
 
