@@ -82,7 +82,7 @@ type Sent = { op: ClientOp; group?: string; quiet?: boolean; onAnswer?: OnAnswer
 
 const sounds: Record<string, Sound> = { m1: { id: "m1", rev: 0, name: "Harbor", assetId: "file-m1", ms: 60_000, use: "music" } };
 const playlists: Record<string, Playlist> = { night: { id: "night", rev: 0, name: "Night", sounds: ["m1"], repeat: "all", fade: 5 } };
-const moveRoom: MoveRoom = { viewingId: "crypt", sight: undefined, serverSound: "on", playlists, sounds, confirmed: () => null, pressedOn: () => ({ expect: "drawn" }) };
+const moveRoom: MoveRoom = { viewingId: "crypt", sight: undefined, serverSound: "on", playlists, sounds, confirmed: () => null, serverNow: () => 0, pressedOn: () => ({ expect: "drawn" }) };
 
 /** The confirmed room the words after Follow me read, with the DM where the players are. */
 const followAt = (follow: boolean): FollowAt => ({ follow, blackout: false, playersScene: "Citadel gate", away: false, unreached: null });

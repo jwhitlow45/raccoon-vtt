@@ -1,15 +1,29 @@
 import type { Scene } from "#shared/model.ts";
+import { stableStringify } from "#shared/project.ts";
 import type { OpOf } from "#shared/protocol.ts";
-import type { Playing } from "#shared/sound.ts";
+import { musicAt, type MusicRun, type Playing } from "#shared/sound.ts";
 import type { ServerSound } from "../sound/engine/store.ts";
 import { sceneOrder, type Playlists, type Sounds } from "../sound/panel/state.ts";
 
-/** What plays, as far as somebody picks it. */
-export type Picked = Pick<Playing, "music" | "loops"> | null | undefined;
+/** What a scene's sound takes the place of: the music and the background sounds. Effects and the room's volumes stay as they are. */
+export type Plays = Pick<Playing, "music" | "loops"> | null | undefined;
 
-/** Whether somebody picked sound between the two: music of another run, or another background sound. A run that went on to its next track, or ended, was not picked. */
-export function pickedSince(was: Picked, now: Picked): boolean {
-  return (now?.music != null && now.music.run !== was?.music?.run) || Object.keys(now?.loops ?? {}).some((id) => !Object.hasOwn(was?.loops ?? {}, id));
+/** A run as somebody set it: all but the track it is on and the next, which it moves by itself. */
+function asSet(music: MusicRun | null | undefined): unknown {
+  if (!music) return null;
+  const { index: _index, now: _now, next: _next, ...set } = music;
+  return set;
+}
+
+/**
+ * Whether somebody changed what plays between the two: started, stopped,
+ * paused or changed the music or a background sound. Music that went on to
+ * its next track, or had run to its end by `t`, the server's time of `now`,
+ * did that by itself.
+ */
+export function soundChanged(was: Plays, now: Plays, sounds: Sounds, t: number): boolean {
+  const ended = !now?.music && musicAt(was?.music ?? null, sounds, t) === null;
+  return stableStringify([now?.loops ?? {}, asSet(now?.music)]) !== stableStringify([was?.loops ?? {}, ended ? null : asSet(was?.music)]);
 }
 
 /**

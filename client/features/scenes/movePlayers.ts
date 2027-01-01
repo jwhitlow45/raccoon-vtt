@@ -6,7 +6,7 @@ import type { ServerSound } from "../sound/engine/store.ts";
 import type { Playlists, Sounds } from "../sound/panel/state.ts";
 import { playersPlace } from "../floors/words.ts";
 import { moveWarning } from "../vision/moveWarning.ts";
-import { moveSoundOp, pickedSince, type Picked } from "./moveSound.ts";
+import { moveSoundOp, soundChanged, type Plays } from "./moveSound.ts";
 
 /**
  * Moving the players to a scene, the one way every control does it
@@ -23,7 +23,7 @@ import { moveSoundOp, pickedSince, type Picked } from "./moveSound.ts";
 export const MOVING_PLAYERS = "Moving players…";
 
 /** Where the server's room has the players, whether they see black, what plays and which scenes it has, as a snapshot that settled a move holds them (RoomView.confirmed). */
-export type ConfirmedRoom = { meta: { playerSceneId: string | null; view?: { blackout: boolean } }; playing?: Picked; scenes: Readonly<Record<string, Pick<Scene, "name" | "floor"> | undefined>> };
+export type ConfirmedRoom = { meta: { playerSceneId: string | null; view?: { blackout: boolean } }; playing?: Plays; scenes: Readonly<Record<string, Pick<Scene, "name" | "floor"> | undefined>> };
 
 /**
  * What a move reads of the room: the scene the DM looks at, whose sight
@@ -38,6 +38,7 @@ export type MoveRoom = {
   playlists: Playlists;
   sounds: Sounds;
   confirmed(): ConfirmedRoom | null | undefined;
+  serverNow(): number;
   /** What a move to the scene says it was pressed on: the room as the control was last drawn (state/press.ts useMoveExpect). */
   pressedOn(sceneId: string): Pressed;
   /**
@@ -83,8 +84,9 @@ export type MoveOptions = {
  * and answers the question. Otherwise it sends the move, and once the room
  * says that it changed something, the scene's own sound, which records no
  * undo step (shared/undoScope.ts). A move that found the players there is
- * somebody else's, whose sound or the music picked since stays. So does what
- * was picked since a move whose answer was lost, which can be long ago.
+ * somebody else's, whose sound or the music picked since stays. So does the
+ * sound as anyone changed it since a move whose answer was lost, which can be
+ * long ago.
  */
 export function movePlayers(actions: Pick<RoomActions, "dispatch" | "newId">, scene: Scene, room: MoveRoom, opts: MoveOptions = {}): MoveStep {
   const warning = moveQuestion(scene, room);
@@ -99,7 +101,7 @@ export function movePlayers(actions: Pick<RoomActions, "dispatch" | "newId">, sc
     // (server/rooms/fanout.ts publishBatch). The store tells only once the snapshot that settled it is in, so where that has the players says.
     const end: MoveAnswer = a === "refused" ? { t: a, refusal } : a === "taken" ? { t: a } : unknown === "snapshot" ? lostMove(scene.id, opts.reveal === true, room.confirmed()) : { t: a };
     arrived?.(end.t === "taken" || end.t === "notShown");
-    if (end.t === "taken" && !taken?.idle && !(a === "unknown" && pickedSince(played, room.confirmed()?.playing))) playSound();
+    if (end.t === "taken" && !taken?.idle && !(a === "unknown" && soundChanged(played, room.confirmed()?.playing, room.sounds, room.serverNow()))) playSound();
     resolve(end);
   };
   const playSound = () => {

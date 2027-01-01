@@ -19,7 +19,7 @@ const playlists: Record<string, Playlist> = { night: { id: "night", rev: 0, name
 const fogged: Scene = sceneOf("crypt", { fogEnabled: true });
 const open: Scene = sceneOf("hall");
 const withSound: Scene = { ...fogged, sound: { music: { playlistId: "night", repeat: "all", fade: 5 }, loops: [] } };
-const room: MoveRoom = { viewingId: "start", sight: undefined, serverSound: "on", playlists, sounds, confirmed: () => null, pressedOn: () => ({}) };
+const room: MoveRoom = { viewingId: "start", sight: undefined, serverSound: "on", playlists, sounds, confirmed: () => null, serverNow: () => 0, pressedOn: () => ({}) };
 /** The answer to a move that found the players there already. */
 const IDLE: Parameters<OnAnswer> = ["taken", undefined, undefined, { idle: true }];
 
@@ -105,21 +105,33 @@ describe("a move of the players", () => {
     assert.deepEqual(actions.sent.map((s) => s.op.t), ["room.setPlayerScene", "sound.scene"]);
   });
 
-  test("whose answer is lost leaves what another DM picked since to play on, and a track that went on or ended by itself is no pick", async () => {
-    const run = (id: string, soundId = "m1"): MusicRun => ({ run: id, repeat: "all", fade: 5, now: { soundId, at: 0 } });
+  test("whose answer is lost leaves the sound as somebody changed it since, and a track that went on or ended by itself is no change", async () => {
+    // Harbor runs for 60 s from 0, and the answer comes at 50 s.
+    const run = (over: Partial<MusicRun> = {}): MusicRun => ({ run: "r1", order: ["m1", "m2"], index: 0, repeat: "all", fade: 0, now: { soundId: "m1", at: 0 }, ...over });
+    const last: Partial<MusicRun> = { order: ["m1"], repeat: "off" };
     const wind = { soundId: "wind", at: 0, volume: 50 };
     for (const [what, before, after, sounds] of [
       ["nothing plays", null, null, 1],
-      ["the same track", { music: run("r1"), loops: { l1: wind } }, { music: run("r1"), loops: { l1: wind } }, 1],
-      ["its next track", { music: run("r1"), loops: {} }, { music: run("r1", "m2"), loops: {} }, 1],
-      ["it ended", { music: run("r1"), loops: {} }, { music: null, loops: {} }, 1],
-      ["other music", { music: run("r1"), loops: {} }, { music: run("r2"), loops: {} }, 0],
-      ["the first music", null, { music: run("r2"), loops: {} }, 0],
-      ["a background sound", { music: null, loops: {} }, { music: null, loops: { l2: wind } }, 0],
+      ["nothing plays any more or yet", null, { music: null, loops: {} }, 1],
+      ["the same", { music: run(), loops: { l1: wind } }, { music: run(), loops: { l1: wind } }, 1],
+      ["its next track is known", { music: run(), loops: {} }, { music: run({ next: { soundId: "m2", at: 60_000 } }), loops: {} }, 1],
+      ["it went on", { music: run(), loops: {} }, { music: run({ index: 1, now: { soundId: "m2", at: 40_000 } }), loops: {} }, 1],
+      ["it plays on, though it is over by this page's clock", { music: run({ ...last, now: { soundId: "m1", at: -10_001 } }), loops: {} }, { music: run({ ...last, now: { soundId: "m1", at: -10_001 } }), loops: {} }, 1],
+      ["it ended", { music: run({ ...last, now: { soundId: "m1", at: -20_000 } }), loops: {} }, { music: null, loops: {} }, 1],
+      ["other music", { music: run(), loops: {} }, { music: run({ run: "r2" }), loops: {} }, 0],
+      ["the first music", null, { music: run(), loops: {} }, 0],
+      ["music stopped", { music: run(), loops: {} }, { music: null, loops: {} }, 0],
+      ["music stopped before its end", { music: run(last), loops: {} }, { music: null, loops: {} }, 0],
+      ["paused music stopped, past where it would have ended", { music: run({ ...last, now: { soundId: "m1", at: -20_000 }, paused: 5 }), loops: {} }, { music: null, loops: {} }, 0],
+      ["music paused", { music: run(), loops: {} }, { music: run({ paused: 5 }), loops: {} }, 0],
+      ["the queue changed", { music: run(), loops: {} }, { music: run({ order: ["m1"] }), loops: {} }, 0],
+      ["a background sound begun", { music: null, loops: {} }, { music: null, loops: { l2: wind } }, 0],
+      ["a background sound stopped", { music: null, loops: { l1: wind } }, { music: null, loops: {} }, 0],
+      ["a background sound turned down", { music: null, loops: { l1: wind } }, { music: null, loops: { l1: { ...wind, volume: 10 } } }, 0],
     ] as const) {
       const actions = fakeActions();
       let playing: ConfirmedRoom["playing"] = before;
-      const step = movePlayers(actions, withSound, { ...room, confirmed: () => ({ ...held("crypt", { crypt: "Crypt" }), playing }) });
+      const step = movePlayers(actions, withSound, { ...room, serverNow: () => 50_000, confirmed: () => ({ ...held("crypt", { crypt: "Crypt" }), playing }) });
       if (step.t !== "sent") return assert.fail("sent");
       playing = after;
       actions.sent[0]!.onAnswer!("unknown", undefined, "snapshot");
@@ -320,7 +332,7 @@ describe("a move the server refuses while it resyncs the DM's socket", () => {
       outbox.sent = [];
       return ops;
     };
-    const dmRoom: MoveRoom = { viewingId: "doomed", sight: undefined, serverSound: "off", playlists: {}, sounds: {}, confirmed: () => store.store.getState().confirmed, pressedOn: (sceneId) => ({ expect: pressValue(store.store.getState().view!, { t: "room.setPlayerScene", sceneId })! }) };
+    const dmRoom: MoveRoom = { viewingId: "doomed", sight: undefined, serverSound: "off", playlists: {}, sounds: {}, confirmed: () => store.store.getState().confirmed, serverNow: () => 0, pressedOn: (sceneId) => ({ expect: pressValue(store.store.getState().view!, { t: "room.setPlayerScene", sceneId })! }) };
     const actions = { dispatch: store.dispatch, newId: () => "g1" };
     // The co-DM's delete: its frames to the DM's page wait behind the press.
     const deleteEv = order.deleted ? server.external({ t: "scene.delete", sceneId: "doomed" }, DM) : null;

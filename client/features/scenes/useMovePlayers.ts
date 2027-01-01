@@ -4,6 +4,7 @@ import { sightOf } from "#shared/keys.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { useRoomScope } from "../../state/scope.ts";
 import { useMoveExpect } from "../../state/press.ts";
+import { serverNow } from "../../state/timing.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { useServerRoomSoundState } from "../sound/engine/store.ts";
 import { playlistsOf, soundsOf } from "../sound/panel/state.ts";
@@ -36,7 +37,7 @@ export function useMovePlayers(): {
   const pressedOn = useMoveExpect();
   const shownMovingTo = useDelayed(movingTo !== null) ? movingTo : null;
   const room = useMemo<MoveRoom>(
-    () => ({ viewingId, sight, serverSound, playlists, sounds, confirmed: () => store.getState().confirmed, pressedOn, pressed: (sceneId) => movePressed(scope, sceneId) }),
+    () => ({ viewingId, sight, serverSound, playlists, sounds, confirmed: () => store.getState().confirmed, serverNow: () => serverNow(store.getState()), pressedOn, pressed: (sceneId) => movePressed(scope, sceneId) }),
     [viewingId, sight, serverSound, playlists, sounds, store, scope, pressedOn],
   );
   const question = useCallback((scene: Scene) => moveQuestion(scene, room), [room]);
