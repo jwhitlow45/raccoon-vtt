@@ -191,16 +191,16 @@ test("a word behind a corrected text, or a small one before its penalty, gives t
   assert.ok(changed > 2_000, `${changed} corrected`);
 });
 
-test("a d20 takes off the one penalty at the end, behind names of rolls alone, and two read as before", () => {
+test("a d20 takes off the one penalty at the end, behind names of rolls alone, and two read as before, as does one that the sum has", () => {
   const penalty = fc.tuple(fc.integer({ min: 1, max: 12 }), fc.constantFrom("exhaustion", "exhausted", "penalty", "Bane", "exhaustion penalty"));
   let seen = 0;
   fc.assert(
-    fc.property(fc.constantFrom(["1d20", "+1d20"], ["1d20+5", "+1d20", "+5"], ["1d20 - 1", "+1d20", "-1"], ["2d20kh1+5", "+2d20kh1", "+5"]), fc.constantFrom("", " Stealth", " to hit", " Con save,", " longsword attack:", " adv", " Stealth (adv)", " Perception, dis", ' "Goblin takes"'), fc.array(penalty, { minLength: 1, maxLength: 2 }), fc.constantFrom(" ", ", "), fc.constantFrom(...ENDS), ([dice, ...own], name, penalties, join, end) => {
+    fc.property(fc.constantFrom(["1d20", "+1d20"], ["1d20+5", "+1d20", "+5"], ["1d20 - 1", "+1d20", "-1"], ["1d20+5-2", "+1d20", "+5", "-2"], ["2d20kh1+5", "+2d20kh1", "+5"]), fc.constantFrom("", " Stealth", " to hit", " Con save,", " longsword attack:", " adv", " Stealth (adv)", " Perception, dis", ' "Goblin takes"'), fc.array(penalty, { minLength: 1, maxLength: 2 }), fc.constantFrom(" ", ", "), fc.constantFrom(...ENDS), ([dice, ...own], name, penalties, join, end) => {
       fc.pre(oneMode(name, end) && (dice !== "2d20kh1+5" || !/adv|dis/.test(name + end)));
       const text = `${dice}${name} ${penalties.map(([n, word]) => `-${n} ${word}`).join(join)}${end}`;
       fc.pre(fits(text));
-      // The second may say the first again.
-      if (penalties.length > 1) return same(text);
+      // The last may say again what was taken off.
+      if (penalties.length > 1 || own.some((term: string) => term === `-${penalties[0]![0]}`)) return same(text);
       assert.deepEqual(termsOf(text), [...own, `-${penalties[0]![0]}`].sort(), text);
       seen++;
     }),

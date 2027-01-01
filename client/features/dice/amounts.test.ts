@@ -259,7 +259,7 @@ describe("a minus right at its number", () => {
   test("is a penalty of a d20 before exhaustion, exhausted, penalty and Bane", () => {
     corrects([
       ["1d20+5 Stealth -2 exhaustion", "1d20+5-2", "1d20+5"],
-      ["1d20-2 Stealth -2 exhaustion", "1d20-2-2", "1d20-2"],
+      ["1d20-1 Stealth -2 exhaustion", "1d20-1-2", "1d20-1"],
       ["1d20+5 to hit -2 exhausted", "1d20+5-2", "1d20+5"],
       ["1d20+5 Dex save, -5 penalty", "1d20+5-5", "1d20+5"],
       ['1d20+5 "Cloak of the Cat" -2 exhaustion', "1d20+5-2", "1d20+5"],
@@ -292,6 +292,16 @@ describe("a minus right at its number", () => {
       ["1d20+5 goblin -2 exhaustion", "1d20+5", "1d20+5-2"],
       ["1d20+5 Fire Bolt, -5 penalty", "1d20+5", "1d20+5-5"],
       ["1d20+5 Stealth (half cover) -2 exhaustion", "1d20+5", "1d20+5-2"],
+    ]);
+  });
+
+  test("is part of the name where the sum takes the same number off, since it may be the word for that", () => {
+    keeps([
+      ["1d20+5-2 Stealth -2 exhaustion", "1d20+5-2"],
+      ["1d20+5-4 Dex save, -4 exhaustion", "1d20+5-4"],
+      ["1d20+7-5 to hit -5 penalty", "1d20+7-5"],
+      ["1d20 - 2 + 5 Stealth (adv), -2 exhaustion", "1d20-2+5 adv"],
+      ["1d20-2 Stealth -2 exhaustion", "1d20-2", "1d20-2-2"],
     ]);
   });
 
