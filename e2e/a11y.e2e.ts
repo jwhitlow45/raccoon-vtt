@@ -634,6 +634,7 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
   await surface(page, at("dice tray"), async () => {
     const panel = await openPanel(page, "Dice", phone);
     const field = panel.getByLabel("Dice formula", { exact: true });
+    await field.waitFor();
     const rows = () => panel.locator("[data-roll-row]").evaluateAll((all) => all.map((row) => row.getAttribute("data-roll-row")!));
     const earlier = new Set(await rows());
     const rolled = (n: number) => waitFor(`${n} new rows in Recent rolls`, async () => ((await rows()).filter((ids) => !earlier.has(ids)).length >= n ? true : null));
