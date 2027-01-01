@@ -353,18 +353,10 @@ function RouteMeasure(props: { route: DragRoute; token: Token; scale: number }) 
   if (to.x === token.x && to.y === token.y && !route.waiting && !freeLine) return null;
   const left = route.read.left;
   const color = finding ? boardTheme.color.textMuted : dragColor(left);
-  const flat = viewFlat(iso, [token, ...corners, to].map((p) => ({ x: p.x + fp.w / 2, y: p.y + fp.h / 2 })));
   const text = finding ? "Finding the way…" : dragLabel(route.read);
   return (
     <>
-      <Upright>
-        <Line points={flat} stroke={boardTheme.color.textHalo} opacity={0.45} strokeWidth={HALO_PX} strokeScaleEnabled={false} lineCap="round" lineJoin="round" />
-        <Line points={flat} stroke={color} strokeWidth={LINE_PX} strokeScaleEnabled={false} lineCap="round" lineJoin="round" dash={[10, 6]} />
-        {corners.map((c, i) => {
-          const v = viewPointOf(iso, { x: c.x + fp.w / 2, y: c.y + fp.h / 2 });
-          return <Circle key={i} x={v.x} y={v.y} radius={3.5 / scale} fill={color} stroke={boardTheme.color.textHalo} strokeWidth={1.5} strokeScaleEnabled={false} />;
-        })}
-      </Upright>
+      <MeasureLine token={token} corners={corners} to={to} color={color} scale={scale} />
       <MarkPillStack
         {...endOf(iso, to, fp)}
         scale={scale}
@@ -377,6 +369,24 @@ function RouteMeasure(props: { route: DragRoute; token: Token; scale: number }) 
         ]}
       />
     </>
+  );
+}
+
+/** A drag's dashed line, from the middle of where its token stands through the corners to the middle of where it would land, with a dot at each corner. */
+function MeasureLine(props: { token: Token; corners: readonly Point[]; to: Point; color: string; scale: number }) {
+  const iso = useIsoGround();
+  const fp = footprint(props.token);
+  const middle = (p: Point): Point => ({ x: p.x + fp.w / 2, y: p.y + fp.h / 2 });
+  const flat = viewFlat(iso, [props.token, ...props.corners, props.to].map(middle));
+  return (
+    <Upright>
+      <Line points={flat} stroke={boardTheme.color.textHalo} opacity={0.45} strokeWidth={HALO_PX} strokeScaleEnabled={false} lineCap="round" lineJoin="round" />
+      <Line points={flat} stroke={props.color} strokeWidth={LINE_PX} strokeScaleEnabled={false} lineCap="round" lineJoin="round" dash={[10, 6]} />
+      {props.corners.map((c, i) => {
+        const v = viewPointOf(iso, middle(c));
+        return <Circle key={i} x={v.x} y={v.y} radius={3.5 / props.scale} fill={props.color} stroke={boardTheme.color.textHalo} strokeWidth={1.5} strokeScaleEnabled={false} />;
+      })}
+    </Upright>
   );
 }
 
@@ -399,17 +409,9 @@ function DragMeasure(props: { token: Token; to: Point; read: ReadDrag; scale: nu
     : props.read(token, to, corners.length > 0 || props.costFt !== undefined ? { corners, ...(props.costFt !== undefined ? { costFt: props.costFt } : {}) } : undefined);
   const left = read.left;
   const color = dragColor(left);
-  const flat = viewFlat(iso, [token, ...corners, to].map((p) => ({ x: p.x + fp.w / 2, y: p.y + fp.h / 2 })));
   return (
     <>
-      <Upright>
-        <Line points={flat} stroke={boardTheme.color.textHalo} opacity={0.45} strokeWidth={HALO_PX} strokeScaleEnabled={false} lineCap="round" lineJoin="round" />
-        <Line points={flat} stroke={color} strokeWidth={LINE_PX} strokeScaleEnabled={false} lineCap="round" lineJoin="round" dash={[10, 6]} />
-        {corners.map((c, i) => {
-          const v = viewPointOf(iso, { x: c.x + fp.w / 2, y: c.y + fp.h / 2 });
-          return <Circle key={i} x={v.x} y={v.y} radius={3.5 / scale} fill={color} stroke={boardTheme.color.textHalo} strokeWidth={1.5} strokeScaleEnabled={false} />;
-        })}
-      </Upright>
+      <MeasureLine token={token} corners={corners} to={to} color={color} scale={scale} />
       <MarkPillStack {...endOf(iso, to, fp)} scale={scale} offsetPx={4} pills={[{ value: dragLabel(read), size: "screen", color }, crossing, freeLine]} />
     </>
   );
