@@ -444,7 +444,7 @@ Checked before the draw, where ops arrive, never on replay. An op without `spend
 
 | Case of the review | Now |
 |---|---|
-| A-CRIT-01: damage that is a d20 and whose cut name is the attack's reads as an attack, and its 20 as one more critical hit | It names its attack, so that one is over. A line that spent an attack, or that has a damage type or a critical rule, is no attack, and neither is a damage as its page sends it. **Still so** for a weapon whose name is longer than a label, where its damage is one d20 with no type and was rolled with no critical hit waiting: nothing on that line tells it from the attack |
+| A-CRIT-01: damage that is a d20 and whose cut name is the attack's reads as an attack, and its 20 as one more critical hit | It names its attack, so that one is over. A line that spent an attack, or that has a damage type or a critical rule, is no attack, and neither is a damage as its page sends it. A weapon whose name is longer than a label gives up letters of it there, so its damage keeps the word "damage" and reads as none too |
 | A-CRIT-03: Again on an older critical damage uses up a newer 20 on the other page | Again names no attack, so the newer 20 waits everywhere |
 | Two pages press Damage at once | One rolls, the other is refused |
 | A-CRIT-02, A-OPUSA-5: an attack in a hidden creature's turn ends a 20 on the page that made it, and lights again on the other, whose log shows no such turn | **Still so.** The log says nothing of a hidden turn, and ending a 20 at every later attack would lose the usual one, where a creature rolls all its attacks before their damage. The chip is lit before the press, one tap puts it out, and the 20 doubles one damage roll at most |

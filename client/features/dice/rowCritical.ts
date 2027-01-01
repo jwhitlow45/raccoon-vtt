@@ -102,8 +102,9 @@ export type RowAttack = SentAttack & { line?: LogEntry };
 
 /**
  * Whether a line is an attack with this weapon, a shared one included. A
- * damage can be a d20 too, and a long name cuts its label to the attack's:
- * its type, its critical rule or the attack it spent says it is none.
+ * damage can be a d20 too, and on an older line a long name cut its label to
+ * the attack's: its type, its critical rule or the attack it spent says it
+ * is none.
  */
 function attacksWith(data: Extract<LogEvent, { type: "dice" }>, weapon: NonNullable<NamedWeapon>, tokens: RoomState["tokens"]): boolean {
   const label = cutLabel(weapon.name);

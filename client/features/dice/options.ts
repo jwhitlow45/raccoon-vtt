@@ -36,9 +36,9 @@ import { signed } from "#shared/statBlock.ts";
  */
 
 /** A label cut to fit a roll's 60 characters (doc 1 3.3), whole words kept where they fit. */
-export function cutLabel(text: string): string {
-  if (text.length <= LIMITS.diceLabelChars) return text;
-  const cut = cutText(text, LIMITS.diceLabelChars - 1);
+export function cutLabel(text: string, most: number = LIMITS.diceLabelChars): string {
+  if (text.length <= most) return text;
+  const cut = cutText(text, most - 1);
   const space = cut.lastIndexOf(" ");
   return `${(space > 40 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
@@ -327,6 +327,13 @@ function riderName(part: DamagePart): string | null {
   return part.name && !/^(if|when|while)\b/i.test(part.name) ? part.name : null;
 }
 
+/** A damage's label. Where a long name would leave it the attack's own, the name gives way to the word, since a die with no type says nothing of which of the two it is. */
+function damageLabel(name: string, critical: boolean, more: string): string {
+  const words = critical ? " critical damage" : " damage";
+  const label = cutLabel(`${name}${words}${more}`);
+  return label === cutLabel(name) ? `${cutLabel(name, LIMITS.diceLabelChars - words.length)}${words}` : label;
+}
+
 /**
  * One Damage tap (4.2, 4.3): the parts and every toggled rider in one line,
  * one roll per damage type, so a damage is never split across lines.
@@ -341,7 +348,7 @@ export function damageRolls(named: NamedRoll, opts: { on: ReadonlySet<number>; c
   const parts = named.damage.filter((p, i) => !p.optional || opts.on.has(i));
   const riders = parts.flatMap((p) => (p.optional ? [riderName(p)] : [])).filter((n): n is string => n !== null);
   // "critical" in the label tells an HP entry the line was a critical hit, for a creature at 0 HP.
-  const head = `${named.name} ${opts.critical ? "critical damage" : "damage"}${riders.length > 0 ? ` and ${riders.join(" and ")}` : ""}`;
+  const more = riders.length > 0 ? ` and ${riders.join(" and ")}` : "";
   const byType = new Map<DamageType | "", string[]>();
   for (const part of parts) {
     const parsed = parseFormula(part.formula);
@@ -354,7 +361,7 @@ export function damageRolls(named: NamedRoll, opts: { on: ReadonlySet<number>; c
   for (const [type, formulas] of byType) {
     const parsed = parseFormula(formulas.join("+"));
     if (!parsed.ok) continue;
-    const roll: PanelRoll = { formula: formatFormula(parsed.formula), label: cutLabel(type ? `${head}, ${damageTypeName(type)}` : head) };
+    const roll: PanelRoll = { formula: formatFormula(parsed.formula), label: damageLabel(named.name, opts.critical, type ? `${more}, ${damageTypeName(type)}` : more) };
     if (opts.creature) roll.creature = opts.creature;
     if (opts.critical) roll.critical = true;
     // The line keeps the type itself, since a label is cut to fit or typed by hand (docs/design/design-v1-combat-controls.md 3.4).
@@ -386,6 +393,7 @@ export function loggedRowTag(log: readonly LogEntry[], row: { by: string; creatu
   const isOfName = (label: string | undefined, name: string): boolean => {
     if (label === undefined) return false;
     if (row.kind === "attack") return label === cutLabel(name);
+    if ([false, true].some((critical) => label === damageLabel(name, critical, ""))) return true;
     // A label cut to fit ends in "…", so its words are the start of what the row sent.
     const cut = label.endsWith("…") ? label.slice(0, -1) : null;
     return [`${name} damage`, `${name} critical damage`].some((head) => label === head || label.startsWith(`${head} `) || label.startsWith(`${head},`) || (cut !== null && head.startsWith(cut)));

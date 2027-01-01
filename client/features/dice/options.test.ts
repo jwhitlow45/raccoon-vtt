@@ -257,19 +257,19 @@ describe("a roll's words", () => {
   });
 });
 
-describe("damage, critical hits and results", () => {
-  const rapier: NamedRoll = {
-    key: "r",
-    name: "Rapier",
-    section: "actions",
-    attack: 7,
-    damage: [
-      { formula: "1d8+4", type: "piercing" },
-      { formula: "3d6", type: "piercing", optional: true, name: "Sneak Attack" },
-      { formula: "1d6", type: "fire", optional: true, name: "if it is lit" },
-    ],
-  };
+const rapier: NamedRoll = {
+  key: "r",
+  name: "Rapier",
+  section: "actions",
+  attack: 7,
+  damage: [
+    { formula: "1d8+4", type: "piercing" },
+    { formula: "3d6", type: "piercing", optional: true, name: "Sneak Attack" },
+    { formula: "1d6", type: "fire", optional: true, name: "if it is lit" },
+  ],
+};
 
+describe("damage, critical hits and results", () => {
   test("riders toggled on join the one line, one roll per type, a critical sent as asked for the server's rule", () => {
     assert.deepEqual(damageRolls(rapier, { on: new Set(), critical: false }), [{ formula: "1d8+4", label: "Rapier damage, Piercing", type: "piercing" }]);
     assert.deepEqual(damageRolls(rapier, { on: new Set([1, 2]), critical: true, creature: { characterId: "bree" } }), [
@@ -877,6 +877,18 @@ describe("a turn card's results after a reload (LP32-B-CARD-2)", () => {
     const cutAttack = attack(15, { label: cutLabel(long) });
     assert.equal(loggedRowTag([line(11, { tag: "swing", rolls: [cutAttack] })], { ...blade, name: long }), null, "a cut attack label is no damage");
     assert.equal(loggedRowTag([line(11, { tag: "d20cut", rolls: [{ ...d20damage, label: cutLabel(`${long} damage, Force`) }] })], { ...blade, name: long }), "d20cut", "a cut label with a damage type is damage");
+  });
+
+  test("a weapon named longer than a label deals damage that says so, also as one d20 with no type", () => {
+    const name = "A blade whose name runs on far past what a dice label can hold whole";
+    const row = { by: "pat", creature: THORN, name, others: [], after: 10 };
+    for (const [critical, ends] of [[false, "… damage"], [true, "… critical damage"]] as const) {
+      const [roll] = damageRolls({ ...rapier, name, damage: [{ formula: "1d20" }] }, { on: new Set(), critical });
+      const label = roll!.label!;
+      assert.ok(label.endsWith(ends) && label.length <= 60 && label !== cutLabel(name), label);
+      const log = [line(11, { tag: "dealt", rolls: [{ formula: "1d20", faces: [20], total: 20, label, characterId: "thorn" }] })];
+      assert.deepEqual([loggedRowTag(log, { ...row, kind: "attack" }), loggedRowTag(log, { ...row, kind: "damage" })], [null, "dealt"]);
+    }
   });
 
   test("nothing another member rolled, nothing for another creature, no line without a tag, and no plain roll under the same name", () => {
