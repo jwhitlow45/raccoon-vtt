@@ -8,7 +8,7 @@ import { actor, chance, character, member, pick, rng, room, token } from "#share
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { hpTargets, type HpTarget } from "../tokens/groupHp.ts";
 import { answerEntry, applyEntry, editEntry, fillByUse, startEntry, type HpEntryState } from "../tokens/hpDraft.ts";
-import { appliedNow, applyNow, onItsWay, pressChip, rollApplied } from "./apply.ts";
+import { appliedNow, applyNow, onItsWay, pressChip, rollApplied, rowLine } from "./apply.ts";
 import { newPage, type Page } from "./groupSave/chain.ts";
 import { groupRows } from "./groupSave/rows.ts";
 import { RollTable, saveOn, type RollPage } from "./rollTable.testutil.ts";
@@ -25,7 +25,8 @@ import { chipKey, rollChip } from "./targets.ts";
  * The account the test keeps is its own. It reads the lines of a page's log
  * as somebody reading it would, knows which presses came back and how, and
  * which creatures each control's last words named. From those it says what
- * the next press must do.
+ * the next press must do. And no press is silent: it is on its way, or the
+ * control says why not, and so once its answer is in.
  */
 
 const SEEDS = Number(process.env.ONE_ROLL_SEEDS ?? 300);
@@ -182,10 +183,17 @@ async function play(seed: number): Promise<void> {
   const devices = [DM, DM2, PAT].map((who) => new Device(table.page(who)));
   const older = table.page(OLDER);
   const batches: string[] = [];
+  /** Presses on a toast's button that came to an end with no words and nothing sent. */
+  const silent: string[] = [];
   let now = 1_000;
+  /** What a roll's row of chips says on this device. */
+  const rowOf = (device: Device, key: string) => rowLine(rollApplied(device.page.applies, key), appliedNow(device.page.env, key), device.held as unknown as RoomState, new Map()).text;
   const heardOf = (device: Device, i: number, what: "taken" | "refused" | "unknown") => {
     const out = device.answered(i, what);
     if (!out) return;
+    // One that an Undo took back before its answer came leaves the chip free again, with nothing to say.
+    const undone = device.taken.get(out.batch)?.has(out.holders[0]!) === true && !appliedNow(device.page.env, out.batch).has(out.holders[0]!);
+    if (out.by === "chip" && !undone) assert.notEqual(rowOf(device, out.batch), "", `seed ${seed}: a chip's row says what its press came to`);
     const entry = device.entries.find((e) => e.out === out);
     if (entry) {
       entry.out = null;
@@ -278,8 +286,14 @@ async function play(seed: number): Promise<void> {
       const waits = device.outs.some((o) => o.batch === batch && o.by === "chip");
       const from = device.page.sent.length;
       let filled = false;
-      if (device.who.role === "dm" && chance(r, 0.4)) void applyNow(device.page.env, chip, to);
-      else pressChip(device.page.env, chip, to, () => (filled = true), now);
+      if (device.who.role === "dm" && chance(r, 0.4)) {
+        let went = false;
+        void applyNow(device.page.env, chip, to).then((words) => (words === null ? went : words !== "") || silent.push(at));
+        went = device.page.sent.length > from;
+      } else {
+        pressChip(device.page.env, chip, to, () => (filled = true), now);
+        assert.ok(filled || onItsWay(rollApplied(device.page.applies, chipKey(chip)), holder) || rowOf(device, chipKey(chip)) !== "", `${at}: a press on a chip is on its way, or its row says why not`);
+      }
       const sent = device.page.sent.length - from;
       const goes = stands === "free" && !(waits && device.who.role === "dm");
       if (stands === "lost" && !(waits && device.who.role === "dm")) {
@@ -320,8 +334,13 @@ async function play(seed: number): Promise<void> {
       const holders = [...new Set(targets.map((t) => t.holder))];
       const from = device.page.sent.length;
       const was = entry.state;
-      const next = applyEntry(entry.state, { env: device.page.env, targets, access: "relative", key: entry.picks.join(), at: now, heard: (press, heard) => void (entry.state = answerEntry(entry.state, press, heard, now)) });
+      const next = applyEntry(entry.state, { env: device.page.env, targets, access: "relative", key: entry.picks.join(), at: now, heard: (press, heard) => {
+        // The store says why a typed amount was refused, and it has no roll that a lost answer could be read from.
+        assert.ok(press.held === null || heard.taken || heard.ask !== null || heard.refusals.length > 0, `${at}: an entry hears whom its rolled amount went to, or why to nobody`);
+        entry.state = answerEntry(entry.state, press, heard, now);
+      } });
       entry.state = next.state;
+      assert.ok(entry.state.waits !== null || entry.state.told !== null || entry.state.error !== null, `${at}: a press on Apply is on its way, or the entry says why not`);
       const sent = device.page.sent.slice(from).map((s) => s.op as OpOf<"actor.hp">);
       if (entry.out) {
         assert.equal(sent.length, 0, `${at}: an entry waits for its answers`);
@@ -461,6 +480,8 @@ async function play(seed: number): Promise<void> {
     }
   }
   for (const device of devices) device.save?.on.stop();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(silent, [], `seed ${seed}: a toast's button says why it sent nothing`);
 }
 
 test(`one roll lands on a creature once, over ${SEEDS} random tables of two DM devices, a player and an older page`, async (t) => {

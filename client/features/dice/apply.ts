@@ -399,11 +399,11 @@ export function applyNow(env: ApplyEnv, chip: HpChip, to: ApplyTarget): Promise<
   const lost = tellLost(env, key, to);
   if (lost !== null) return Promise.resolve(lost);
   const token = view?.tokens[to.tokenId];
-  if (!view || !you || !token) return Promise.resolve(APPLY_GONE);
+  if (!view || !you || !token) return Promise.resolve(say(APPLY_GONE));
   const line = rollLine(landingsRoom(env.room()), key);
   if (line === undefined) return Promise.resolve(say(ROLL_TOO_OLD));
   const parsed = parseHpInput(String(chip.amount), "damage", chip);
-  if (!parsed.ok) return Promise.resolve(parsed.error);
+  if (!parsed.ok) return Promise.resolve(say(parsed.error));
   const targets = hpTargets([token], { role: you.role, memberId: you.memberId, characters: view.characters, playersApplyDamage: view.meta.settings.playersApplyDamage, labels: labelsOf({ view, you }) });
   if (hpOps(targets, parsed.change, chip.critical).length === 0) return Promise.resolve(say(APPLY_UNSENT));
   return new Promise((resolve) => {

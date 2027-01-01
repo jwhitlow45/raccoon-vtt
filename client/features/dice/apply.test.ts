@@ -719,8 +719,13 @@ describe("applyNow, the DM's chip", () => {
     const lost = dm.toast(THORN);
     dm.page.lose(1);
     assert.equal(await lost, APPLY_UNKNOWN);
-    assert.equal(await dm.toast({ holder: "token:nobody", name: "Nobody", tokenId: "nobody" }), APPLY_GONE);
+    const nobody = { holder: "token:nobody", name: "Nobody", tokenId: "nobody" };
+    assert.equal(await dm.toast(nobody), APPLY_GONE);
     assert.deepEqual([dm.roll().busy, dm.page.sent.length], [null, 2]);
+    dm.press(G("g1"), 9_000);
+    dm.page.take(2);
+    dm.press(nobody, 10_000);
+    assert.equal(dm.line(), APPLY_GONE, "a press on the row's chip says it in the row, which nothing else would");
   });
 
   test("a critical roll counts as the entry's ticked Crit on a creature at 0 HP, and only there", () => {
