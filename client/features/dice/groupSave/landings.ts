@@ -69,6 +69,8 @@ function worded(applied: RollHits, rows: Page["rows"], left: Omit<Claim, "free">
 function tooOld(page: Pick<Page, "outcome" | "damage" | "fill">): Ask {
   const amounts = nonnegativeDamageParts(amountsOf(page, page.fill?.damageType) ?? []);
   const typed = typedParts(amounts);
+  // Damage takes no 0, and empty it leaves the conditions to apply.
+  if (amounts.length > 0 && typed === "") return { words: `${APPLY_OLD} It came to 0${page.outcome.conditions.length > 0 ? ". To apply the rest, clear Damage." : ", so there is nothing to apply."}`, told: null };
   return { words: `${APPLY_OLD} To apply it, type ${typed || "the amount"} in Damage. Skip anyone it already hit.`, told: null };
 }
 

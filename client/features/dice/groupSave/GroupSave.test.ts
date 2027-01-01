@@ -1090,6 +1090,17 @@ describe("an outcome the room refuses over a hit that crossed it", () => {
     }, {}, []);
   });
 
+  test("its roll came to 0 and went out of the log: the foot says to clear Damage, and then the conditions go", () =>
+    rolledSave((t) => {
+      t.table.set((state) => ({ ...state, log: [] }));
+      t.apply();
+      assert.deepEqual([t.said(), t.sent.length], [["That roll is too old to check, so nothing changed. It came to 0. To apply the rest, clear Damage."], 0]);
+      t.setPage({ outcome: { ...t.page().outcome, damage: "" }, damage: null });
+      t.apply();
+      assert.deepEqual([t.sent.length, t.device.take()], [1, null]);
+      assert.ok(t.outcome(0).targets.every((target) => (target.effects?.length ?? 0) > 0));
+    }, { damage: { tag: "dmg", state: "committed", amounts: [0] } }, []));
+
   test("its roll went out of the log on the way: the foot says it is too old to check, and no later Apply sends it", () =>
     rolledSave((t) => {
       t.apply();
