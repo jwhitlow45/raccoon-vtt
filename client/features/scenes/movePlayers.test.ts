@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import type { Scene } from "#shared/model.ts";
 import { PRESS_CHANGED, pressValue } from "#shared/presses.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import type { Playlist, Sound } from "#shared/sound.ts";
+import type { MusicRun, Playlist, Sound } from "#shared/sound.ts";
 import { DM, room as roomOf, scene as sceneOf } from "#shared/testutil.ts";
 import { LocalServer } from "../../dev/localServer.ts";
 import { moveWords, SCENE_GONE } from "../../pages/chipMenus.ts";
@@ -105,6 +105,38 @@ describe("a move of the players", () => {
     assert.deepEqual(actions.sent.map((s) => s.op.t), ["room.setPlayerScene", "sound.scene"]);
   });
 
+  test("whose answer is lost leaves what another DM picked since to play on, and a track that went on or ended by itself is no pick", async () => {
+    const run = (id: string, soundId = "m1"): MusicRun => ({ run: id, repeat: "all", fade: 5, now: { soundId, at: 0 } });
+    const wind = { soundId: "wind", at: 0, volume: 50 };
+    for (const [what, before, after, sounds] of [
+      ["nothing plays", null, null, 1],
+      ["the same track", { music: run("r1"), loops: { l1: wind } }, { music: run("r1"), loops: { l1: wind } }, 1],
+      ["its next track", { music: run("r1"), loops: {} }, { music: run("r1", "m2"), loops: {} }, 1],
+      ["it ended", { music: run("r1"), loops: {} }, { music: null, loops: {} }, 1],
+      ["other music", { music: run("r1"), loops: {} }, { music: run("r2"), loops: {} }, 0],
+      ["the first music", null, { music: run("r2"), loops: {} }, 0],
+      ["a background sound", { music: null, loops: {} }, { music: null, loops: { l2: wind } }, 0],
+    ] as const) {
+      const actions = fakeActions();
+      let playing: ConfirmedRoom["playing"] = before;
+      const step = movePlayers(actions, withSound, { ...room, confirmed: () => ({ ...held("crypt", { crypt: "Crypt" }), playing }) });
+      if (step.t !== "sent") return assert.fail("sent");
+      playing = after;
+      actions.sent[0]!.onAnswer!("unknown", undefined, "snapshot");
+      assert.deepEqual(await step.answer, { t: "taken" }, what);
+      assert.equal(actions.sent.length - 1, sounds, what);
+    }
+  });
+
+  test("that lands after another DM's pick plays the scene's sound, as the later of the two", () => {
+    const actions = fakeActions();
+    let playing: ConfirmedRoom["playing"] = null;
+    movePlayers(actions, withSound, { ...room, confirmed: () => ({ ...held("crypt", { crypt: "Crypt" }), playing }) });
+    playing = { music: { run: "r2", repeat: "all", fade: 5, now: { soundId: "m1", at: 0 } }, loops: {} };
+    actions.sent[0]!.onAnswer!("taken");
+    assert.deepEqual(actions.sent.map((s) => s.op.t), ["room.setPlayerScene", "sound.scene"]);
+  });
+
   test("a move the store would not queue is refused at once, with no sound", async () => {
     const actions = fakeActions([1]);
     const step = movePlayers(actions, withSound, room);
@@ -197,11 +229,11 @@ describe("a move whose answer a snapshot lost (a reconnect, or the resync a co-D
     const actions = fakeActions();
     const step = movePlayers(actions, fogged, { ...room, confirmed: gone });
     if (step.t !== "sent") return assert.fail("sent");
-    assert.equal(reads, 0, "nothing read at the press");
+    const atPress = reads;
     // Dropped while the store prepared its hello, before any new snapshot: the view may still lack a move that did commit.
     actions.sent[0]!.onAnswer!("unknown", undefined, "expired");
     assert.deepEqual(await step.answer, { t: "unknown" });
-    assert.equal(reads, 0);
+    assert.equal(reads, atPress);
 
     const none = fakeActions();
     const unread = movePlayers(none, fogged, { ...room, confirmed: () => null });

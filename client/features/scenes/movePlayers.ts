@@ -6,7 +6,7 @@ import type { ServerSound } from "../sound/engine/store.ts";
 import type { Playlists, Sounds } from "../sound/panel/state.ts";
 import { playersPlace } from "../floors/words.ts";
 import { moveWarning } from "../vision/moveWarning.ts";
-import { moveSoundOp } from "./moveSound.ts";
+import { moveSoundOp, pickedSince, type Picked } from "./moveSound.ts";
 
 /**
  * Moving the players to a scene, the one way every control does it
@@ -22,13 +22,14 @@ import { moveSoundOp } from "./moveSound.ts";
 /** The words of a move the server has not answered yet, shown after the shared indicator's delay. */
 export const MOVING_PLAYERS = "Moving players…";
 
-/** Where the server's room has the players, whether they see black, and which scenes it has, as a snapshot that settled a move holds them (RoomView.confirmed). */
-export type ConfirmedRoom = { meta: { playerSceneId: string | null; view?: { blackout: boolean } }; scenes: Readonly<Record<string, Pick<Scene, "name" | "floor"> | undefined>> };
+/** Where the server's room has the players, whether they see black, what plays and which scenes it has, as a snapshot that settled a move holds them (RoomView.confirmed). */
+export type ConfirmedRoom = { meta: { playerSceneId: string | null; view?: { blackout: boolean } }; playing?: Picked; scenes: Readonly<Record<string, Pick<Scene, "name" | "floor"> | undefined>> };
 
 /**
  * What a move reads of the room: the scene the DM looks at, whose sight
- * the view holds, the sound the scene's own is built from, and, read only
- * when a snapshot settled the move with its answer lost, the server's room.
+ * the view holds, the sound the scene's own is built from, and the server's
+ * room: what plays as the move goes out, and all of it when a snapshot
+ * settled the move with its answer lost.
  */
 export type MoveRoom = {
   viewingId: string | null;
@@ -82,7 +83,8 @@ export type MoveOptions = {
  * and answers the question. Otherwise it sends the move, and once the room
  * says that it changed something, the scene's own sound, which records no
  * undo step (shared/undoScope.ts). A move that found the players there is
- * somebody else's, whose sound or the music picked since stays.
+ * somebody else's, whose sound or the music picked since stays. So does what
+ * was picked since a move whose answer was lost, which can be long ago.
  */
 export function movePlayers(actions: Pick<RoomActions, "dispatch" | "newId">, scene: Scene, room: MoveRoom, opts: MoveOptions = {}): MoveStep {
   const warning = moveQuestion(scene, room);
@@ -91,12 +93,13 @@ export function movePlayers(actions: Pick<RoomActions, "dispatch" | "newId">, sc
   let resolve!: (answer: MoveAnswer) => void;
   const answer = new Promise<MoveAnswer>((r) => (resolve = r));
   const arrived = room.pressed?.(scene.id);
+  const played = room.confirmed()?.playing;
   const onAnswer: OnAnswer = (a, refusal, unknown, taken) => {
     // The answer was lost to a reconnect, or to a resync: the server sends no refusal to a socket without a snapshot
     // (server/rooms/fanout.ts publishBatch). The store tells only once the snapshot that settled it is in, so where that has the players says.
     const end: MoveAnswer = a === "refused" ? { t: a, refusal } : a === "taken" ? { t: a } : unknown === "snapshot" ? lostMove(scene.id, opts.reveal === true, room.confirmed()) : { t: a };
     arrived?.(end.t === "taken" || end.t === "notShown");
-    if (end.t === "taken" && !taken?.idle) playSound();
+    if (end.t === "taken" && !taken?.idle && !(a === "unknown" && pickedSince(played, room.confirmed()?.playing))) playSound();
     resolve(end);
   };
   const playSound = () => {
