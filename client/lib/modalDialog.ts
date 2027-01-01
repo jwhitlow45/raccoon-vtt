@@ -540,7 +540,7 @@ export function useSheetDialog(
  * Keeps Tab and Shift+Tab inside `root`: from its last control to its
  * first, and back. useModalDialog's `<dialog>` does it, and so does a modal
  * layer that cannot be one, such as the fight's alerts opened over the
- * screen, whose cards must stay mounted (InitiativeStrip.tsx FightAlerts).
+ * screen, whose cards must stay mounted (FightAlerts.tsx FightAlerts).
  */
 export function containTab(root: HTMLElement, e: KeyboardEvent): void {
   if (e.key !== "Tab") return;

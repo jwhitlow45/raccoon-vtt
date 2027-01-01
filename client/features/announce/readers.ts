@@ -119,7 +119,7 @@ function endsWith(fresh: readonly LogEntry[], line: LogEntry, data: LifeData, ct
   });
 }
 
-/** A Death save card this device drew open and reachable at its last render (InitiativeStrip `shownCardsSlot`). */
+/** A Death save card this device drew open and reachable at its last render (FightAlerts `shownCardsSlot`). */
 export type ShownCard = { id: string; record: number; target: ActorTarget };
 
 function actorIn(view: Pick<RoomState, "tokens" | "characters">, target: ActorTarget) {

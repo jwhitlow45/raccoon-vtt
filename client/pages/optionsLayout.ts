@@ -94,7 +94,7 @@ export type ArrangementInput = {
   /**
    * Each tool's short name under its icon: every touch screen and the phone
    * layout. False for a mouse from 900 px up, also where its floating
-   * toolbar draws the names it has room for: that look (Room.tsx
+   * toolbar draws the names it has room for: that look (RoomToolbar.tsx
    * useToolNames) follows the arrangement and never decides it.
    */
   named: boolean;
@@ -116,7 +116,7 @@ export type OptionsPlace = {
  * for a map shorter than one that is already in use.
  */
 export const PAIR_MAP_FLOOR = theme.layout.options.pairMapFloor;
-/** What a row of its own takes from the map: stacked on a phone's toolbar, and floating above a wide layout's with the gap under it (Room.tsx ToolOptions). */
+/** What a row of its own takes from the map: stacked on a phone's toolbar, and floating above a wide layout's with the gap under it (RoomToolbar.tsx ToolOptions). */
 export const OPTIONS_ROW = theme.layout.options.row;
 export const FLOAT_ROW = theme.touch + 2 * theme.space(1) + 2 * theme.line.border + theme.layout.popover.gap;
 

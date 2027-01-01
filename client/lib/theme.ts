@@ -452,7 +452,7 @@ export const theme = {
     wideMinWidth: 900,
     /**
      * From this width up, a stacked toolbar's buttons stop growing at
-     * SHARED_MAX (pages/Room.tsx) rather than filling their section, so a
+     * SHARED_MAX (pages/RoomToolbar.tsx) rather than filling their section, so a
      * tablet's bar stays as it was. Under it, on a phone, they fill it.
      */
     tabletMinWidth: 600,

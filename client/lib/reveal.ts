@@ -3,7 +3,7 @@ import { effectiveZoom, type ZoomedElement } from "../features/device/layout.ts"
 /**
  * Bringing a control into view inside the box that scrolls it, before
  * focus moves there. The fight alerts column scrolls as a whole
- * (features/encounter/InitiativeStrip.tsx), and keeps its scroll position
+ * (features/encounter/FightAlerts.tsx), and keeps its scroll position
  * while a sheet folds it. Focus moved with `preventScroll`, which every
  * caller uses so the page itself never jumps, left a card that had
  * scrolled out of the column focused but out of sight, and out of a

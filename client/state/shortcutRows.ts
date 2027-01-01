@@ -7,7 +7,7 @@ import { isoOffered } from "../features/view/choice.ts";
  * one with a click, a drag or the wheel (the project owner, 2026-10-16). A
  * plain click, tap, drag or pinch is described with its feature in
  * FEATURES.md instead. Every change to a key or a key-plus-pointer
- * combination updates SHORTCUTS or BEHAVIORS here, and FEATURES.md's
+ * combination updates SHORTCUTS (shortcuts.ts) or BEHAVIORS here, and FEATURES.md's
  * Shortcuts tables, in the same change. A key that works only inside one
  * surface, such as a dialog or the handout viewer, goes in that surface's
  * section. shortcuts.test.ts fails when FEATURES.md and these tables
@@ -234,7 +234,7 @@ export const BEHAVIORS: readonly Behavior[] = [
   },
   { id: "cardRollOptionsKeys", input: "Up, Down, Home, End", does: "Move through the choices. Enter or Space rolls once that way, Escape closes them back on the roll button, and Tab closes them and moves on", roles: EVERYONE, when: "in a fight card's roll options", device: "keys" },
 
-  // The toolbar: state/shortcuts.ts toolShortcut, components/Menu.tsx in Setup and the tool menu (pages/Room.tsx Toolbar).
+  // The toolbar: state/shortcuts.ts toolShortcut, components/Menu.tsx in Setup and the tool menu (pages/RoomToolbar.tsx Toolbar).
   // Keys are drawn whole on one line in the sheet, so a row's key stays short and its condition goes in `when`.
   {
     id: "toolKeyShow",

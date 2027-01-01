@@ -58,7 +58,7 @@ export const drawSlot = scopeSlot(() => ({
     text: "",
   })),
   gesture: null as DrawGesture | null,
-  /** Room.tsx renders Options without a tool context, so the buttons reach the tool through this. */
+  /** RoomToolbar.tsx renders Options without a tool context, so the buttons reach the tool through this. */
   activeCtx: null as ToolContext | null,
   /** What the tool offered when it opened, so losing the right to draw closes it with a word of why (gate.ts). */
   openedAs: null as DrawAccess | null,

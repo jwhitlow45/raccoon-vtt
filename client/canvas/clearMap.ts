@@ -37,7 +37,7 @@ export function underFloor(viewport: Size, clear: Insets, ui: number): boolean {
 /**
  * What the bars and every cover leave, however little that is: the raw step
  * before clearMap drops any cover. The turn card reads it to see whether
- * open it would leave almost no map (features/encounter/InitiativeStrip.tsx),
+ * open it would leave almost no map (features/encounter/FightAlerts.tsx),
  * where the dropped answer would leave the card itself out.
  *
  * The floating covers choose their sides together. Each on its own, a token

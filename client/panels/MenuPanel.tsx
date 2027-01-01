@@ -293,7 +293,7 @@ function useDmPlayerLink(roomId: string, dm: boolean, shown: boolean): string | 
 /**
  * Where focus goes when the Menu loses the control that held it: a phone
  * sheet's title, or in the side panel, which draws no title, the tab or the
- * split bar's name that labels the pane (pages/Room.tsx SidePane). The wide
+ * split bar's name that labels the pane (pages/RoomSidePanel.tsx SidePane). The wide
  * bar folds View into the Menu too, and there the Menu is no <dialog>.
  */
 function menuFallback(place: HTMLElement | null): HTMLElement | null {

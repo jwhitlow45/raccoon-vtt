@@ -77,8 +77,8 @@ export const CREATURE_HOMES: ReadonlySet<Home> = new Set<Home>(["uses", "rest", 
  * - `panel`: features/panels.ts PANELS ids.
  * - `tool`: features/tools.ts TOOLS ids.
  * - `shortcut`: state/shortcuts.ts SHORTCUTS ids, the keys.
- * - `behavior`: state/shortcuts.ts BEHAVIORS ids, the sheet's other rows.
- * - `surface`: state/shortcuts.ts SURFACES, a sheet section named for a surface.
+ * - `behavior`: state/shortcutRows.ts BEHAVIORS ids, the sheet's other rows.
+ * - `surface`: state/shortcutRows.ts SURFACES, a sheet section named for a surface.
  * - `topBar`: pages/topBarFit.ts TopBarPart.
  * - `search`: a prefix of a search entry's id (features/search), `field:<key>` for a creature's field.
  * - `builderMode`: features/builder/store.ts BUILD_MODES values.

@@ -19,7 +19,7 @@ export const mapFocusSlot = scopeSlot(() => ({ el: null as HTMLElement | null })
  * (Details, a tile in the list of panels): the chosen tab from 900 px up,
  * else the sheet's heading. For a panel opened from outside Room's own
  * controls, where the pressed control has gone, such as a card's Save and
- * damage in the alerts over the screen (features/encounter/InitiativeStrip.tsx
+ * damage in the alerts over the screen (features/encounter/FightAlerts.tsx
  * FightAlerts). `ui.openPanel` asks for no focus of its own. Room sets
  * `focus` while it is mounted. Per Room page.
  */

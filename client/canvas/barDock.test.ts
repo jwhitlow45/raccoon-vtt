@@ -1106,7 +1106,7 @@ describe("a toast on a phone whose alerts column shows a card (fu16 item 8)", ()
     assert.equal(toastTop({ ...phone, optionsTop: top + TOAST_MIN - 1 }), null, "under 44 px it falls back to the top");
   });
 
-  // The cards as the column draws them (InitiativeStrip.tsx): 300 px wide, 8 px in from the map's right. The map less 12 px each side put a toast 70 px left of them at 390 and 4 px short of their right.
+  // The cards as the column draws them (FightAlerts.tsx): 300 px wide, 8 px in from the map's right. The map less 12 px each side put a toast 70 px left of them at 390 and 4 px short of their right.
   for (const [mapWidth, left] of [
     [390, 82],
     [360, 52],

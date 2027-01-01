@@ -49,8 +49,8 @@ import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/v
  * Pieces of the Room page's shell (Room.tsx) that hold no layout of their
  * own: the tab's title, the page that never zooms, Escape, panels loading
  * in the background, the blackout's pause screen, the top bar's buttons,
- * and the toolbar's labels and unread badge. Room.tsx places them, and
- * stays about the layout.
+ * and the toolbar's labels and unread badge. Room.tsx and its parts place them, and
+ * stay about the layout.
  */
 
 /**

@@ -31,7 +31,7 @@ export type RulerToolState = {
 export const rulerSlot = scopeSlot(() => ({
   store: createStore<RulerToolState>(() => ({ ruler: null, share: false, sent: false, walk: savedWalk(), carry: null })),
   gesture: null as (RulerGesture & { screen: { x: number; y: number }; before: RulerState | null; carry: Carry | null }) | null,
-  /** Room.tsx renders Options without a tool context, so the buttons reach the tool through this. */
+  /** RoomToolbar.tsx renders Options without a tool context, so the buttons reach the tool through this. */
   activeCtx: null as ToolContext | null,
   /** The last tap, and the ruler as it was before it, so a second tap close behind keeps that ruler. */
   lastTap: null as LastTap | null,

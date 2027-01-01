@@ -842,7 +842,7 @@ function useYou(): { name: string; color: string; tip: string } | null {
   return party ? { ...PARTY_CHIP, color: theme.color.highlightFill } : null;
 }
 
-/** The name on a player's chip, which the bar measures its parts by (Room.tsx). "" with none. */
+/** The name on a player's chip, which the bar measures its parts by (RoomTopBar.tsx). "" with none. */
 export const useYouName = (): string => useYou()?.name ?? "";
 
 function YouMenuBody(props: { host: ChipHost; anchor: () => HTMLElement | null; gaveWay: GaveWay }) {

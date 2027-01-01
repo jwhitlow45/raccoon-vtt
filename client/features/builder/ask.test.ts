@@ -297,7 +297,7 @@ describe("no builder edit overtakes a gesture waiting on its asks (MD4-ASTRA-9, 
       // The server hears the step too, so its numbers stay in step with the page's.
       p.deliver();
       dispatchBuild(p.ctx, rect);
-      // The toast's button is not ready, so a press does nothing and the toast stays (Room.tsx), and its step would be refused anyway.
+      // The toast's button is not ready, so a press does nothing and the toast stays (RoomToasts.tsx), and its step would be refused anyway.
       assert.equal(toast()!.action!.ready?.(), false, `${t}: the button waits`);
       toast()!.action!.run();
       assert.deepEqual(p.sentKinds(), ["build.ask"], `${t}: nothing went before the bands`);
@@ -364,7 +364,7 @@ describe("no builder edit overtakes a gesture waiting on its asks (MD4-ASTRA-9, 
     p.room.applyEv({ t: "ev", seq: p.room.store.getState().seq + 1, changes: [], rejects: [{ n, code: "forget", message: FORGET_ASK }] });
     p.deliver();
     const toast = () => p.room.store.getState().toasts.find((x) => x.text === FORGET_ASK)!;
-    // As the toast layer reads it (Room.tsx Toasts), which hides a toast with no time left.
+    // As the toast layer reads it (RoomToasts.tsx Toasts), which hides a toast with no time left.
     const shown = () => {
       const s = p.room.store.getState();
       return toastsLeft(s.toasts, now, s.buildHeldSince).find((x) => x.id === toast().id)!;

@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { theme } from "../../lib/theme.ts";
 
-/** One card of the fight alerts column (InitiativeStrip.tsx FightAlerts), shared by every kind so they stack alike. */
+/** One card of the fight alerts column (FightAlerts.tsx FightAlerts), shared by every kind so they stack alike. */
 export const alertCard: CSSProperties = {
   pointerEvents: "auto",
   padding: `${theme.space(2)}px ${theme.space(3)}px`,

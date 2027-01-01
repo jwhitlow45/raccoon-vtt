@@ -167,7 +167,7 @@ export function useFrameLane(place: PanePlacement, close: () => void): void {
  * it), or none. The column draws one row, so where both want it the
  * pane's words win: the pane is what stands over the cards, and once it
  * closes the column's ask hides the window too (features/encounter
- * InitiativeStrip.tsx FightAlerts `showAsk`).
+ * FightAlerts.tsx FightAlerts `showAsk`).
  */
 export function summaryFor(input: { paneLane: PaneLane | null; barLane: Lane | null }): "pane" | "bar" | null {
   if (input.paneLane === "summary") return "pane";
@@ -208,7 +208,7 @@ export function dockFits(space: Omit<SheetSpace, "reserveTop">, dockHeight = DOC
 }
 
 /**
- * One alert in the fight alerts column (features/encounter/InitiativeStrip.tsx),
+ * One alert in the fight alerts column (features/encounter/FightAlerts.tsx),
  * as the dock names it while the column is folded. `says` is what Room's
  * status region announces when it arrives folded.
  */
@@ -365,7 +365,7 @@ type DockState = {
    * What a summary on a map pane's edge asked to show as its tap closed the
    * pane (RoomDock.tsx PaneDockRow): a roll waiting for this viewer, or the
    * alert it named. The alerts column meets it once it unfolds, as its own
-   * row's tap would (features/encounter/InitiativeStrip.tsx FightAlerts).
+   * row's tap would (features/encounter/FightAlerts.tsx FightAlerts).
    */
   showAsk: ShowAsk | null;
   /**

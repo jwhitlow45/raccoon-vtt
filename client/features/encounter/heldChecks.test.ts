@@ -39,7 +39,7 @@ const drop = (who: Who, effectId = "conc"): ClientOp => ({ t: "actor.effect.remo
 const pass = (check: string): ClientOp => ({ t: "actor.checkPass", check });
 const begin = (who: Who, id: string): ClientOp => ({ t: "actor.effect.add", target: target(who), effect: { id, key: "concentrating", spell: "Bless" } });
 
-/** One open page, as useLogAlerts keeps its checks (InitiativeStrip.tsx). */
+/** One open page, as useLogAlerts keeps its checks (alertHooks.ts). */
 class Page {
   held: string[] = [];
   view: RoomState | null = null;

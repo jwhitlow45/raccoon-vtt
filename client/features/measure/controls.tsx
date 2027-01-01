@@ -98,7 +98,7 @@ export type PopoverFrame = { bound(): Rect; rise: (() => Rect) | null; gap(ancho
 
 /**
  * What Room's options element gives the strip inside it
- * (pages/Room.tsx): the room the row may use, where the line floats, the
+ * (pages/RoomToolbar.tsx): the room the row may use, where the line floats, the
  * popovers' frame, and the ways back to Room. Without one, as in a test,
  * the strip measures its own width and draws its line above itself.
  */

@@ -122,7 +122,7 @@ export function ToastStack(props: { stack: ReturnType<typeof useToastStack>; sty
 
 type DismissAllPress = (e: MouseEvent<HTMLButtonElement>) => void;
 
-/** What stands for "Dismiss all" among the toasts' ids, which count up from 1, where the moved ones are kept (Room.tsx `moved`). */
+/** What stands for "Dismiss all" among the toasts' ids, which count up from 1, where the moved ones are kept (RoomToasts.tsx `moved`). */
 export const DISMISS_ALL = -1;
 
 /** Where "Dismiss all" is drawn under a stack's box, or null while it is not. */

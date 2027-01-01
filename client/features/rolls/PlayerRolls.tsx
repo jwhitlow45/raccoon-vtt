@@ -302,7 +302,7 @@ export function PlayerRolls() {
   useLayoutEffect(() => {
     if (dockStore.getState().cardAt !== cardAt) dockStore.setState({ cardAt });
   }, [dockStore, cardAt]);
-  // Asked for in the alerts column, by its chip or a summary, the card must show whole there or over the screen (InitiativeStrip.tsx FightAlerts).
+  // Asked for in the alerts column, by its chip or a summary, the card must show whole there or over the screen (FightAlerts.tsx FightAlerts).
   const columnRollAsked = shown !== undefined && summoned === shown.id && width >= CARD_MIN_WIDTH;
   useLayoutEffect(() => {
     if (dockStore.getState().columnRollAsked !== columnRollAsked) dockStore.setState({ columnRollAsked });
@@ -621,7 +621,7 @@ export function RollCard(props: {
   const { request } = props;
   const askedNow = useRef(props.asked);
   askedNow.current = props.asked;
-  // Before the alerts column looks for cards of its own that came up (InitiativeStrip.tsx), which knows of none that was asked for.
+  // Before the alerts column looks for cards of its own that came up (FightAlerts.tsx), which knows of none that was asked for.
   useLayoutEffect(() => rises(props.cardRef.current, () => askedNow.current?.() === true), [props.cardRef]);
   const { onFocusWithin } = props;
   // A card that goes with the focus inside sends no blur, and the next card must not count as holding it.

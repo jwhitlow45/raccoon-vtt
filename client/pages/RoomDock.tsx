@@ -300,7 +300,7 @@ export function DockHeaderActions(props: { summary: AlertsSummary | null; action
  * `aria-expanded`: a tap closes the sheets and the full column shows. The
  * alerts column draws it too, as its summary row beside the docked token
  * window, where a tap hides the window instead
- * (features/encounter/InitiativeStrip.tsx). On the dock it starts with
+ * (features/encounter/FightAlerts.tsx). On the dock it starts with
  * the arrow up that the token's button beside it has, since both bring a
  * card back over the map. Where the cards come up in its own place
  * (`cardsHere`), it ends in the arrow down of an Open. It wears an Act's

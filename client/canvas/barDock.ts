@@ -327,7 +327,7 @@ const TOP_KEEPS = 464;
  * How far under the free area's top a window at home stands: under the row
  * a folded turn card takes, and the one that stands for the alerts, so
  * neither moves the window as it comes and goes. A lone turn card leaves the
- * column where no room is left over the window (InitiativeStrip.tsx), and at
+ * column where no room is left over the window (FightAlerts.tsx), and at
  * the very top none ever would be.
  */
 export function homeRow(freeHeight: number): number {
@@ -727,7 +727,7 @@ export type Lane = "none" | "stacked" | "beside" | "summary";
 /**
  * The column's measures as it publishes them: its top, its content's height
  * and its first card's. `row` is where its summary row stands while it has
- * risen from the column's top (InitiativeStrip.tsx FightAlerts), over the
+ * risen from the column's top (FightAlerts.tsx FightAlerts), over the
  * band or the top bar's row, so the bar under it may take the room it left.
  * `cover` is the height of all its drawn cards, including a turn card, which only
  * a toast keeps under (toastTop): the bar's lane and a pane skip a turn
@@ -1380,7 +1380,7 @@ function withRow(facts: ColumnFacts, row: number | undefined): ColumnFacts {
 
 /**
  * Where the alerts column's summary row stands (features/encounter
- * InitiativeStrip.tsx FightAlerts): the lowest spot at or above its usual
+ * FightAlerts.tsx FightAlerts): the lowest spot at or above its usual
  * place whose foot keeps above the tool's option buttons (`floor`), that
  * meets no lasting notice (`taken`), and that stands over no button in the
  * top bars. Across, it takes the rightmost gap between those buttons, `gap`
@@ -1474,7 +1474,7 @@ export const CARD_MAX = 300;
  * The column hangs from the top bar and sizes its cards from the map's
  * width, so a sheet and the safe areas each take their share: a sheet in
  * place of the right safe area.
- * features/encounter/InitiativeStrip.tsx writes the same rule as CSS,
+ * features/encounter/FightAlerts.tsx writes the same rule as CSS,
  * where the map's width is the column's 100%.
  */
 export function columnCards(input: ColumnWidth): { card: number; shadowLeft: number } {
@@ -1577,7 +1577,7 @@ export function inToastLayer(place: ToastPlace | undefined): boolean {
  * joins the next pane's header too. So do the toasts at the top of the
  * notices (review FU21B-OP-7). A pane rising to the top bars would
  * otherwise leave those toasts over its header and Close. They move
- * into the layer without being drawn anew (Room.tsx
+ * into the layer without being drawn anew (RoomToasts.tsx
  * Toasts), so none is announced again. When the pane goes away, the
  * stack freezes at the header's last place. A pane can stand for a render
  * with no header place (`pane` null), its first or one with too little
@@ -1617,7 +1617,7 @@ export function inToastLayer(place: ToastPlace | undefined): boolean {
  * (pages/toastPlacement.ts phoneToastRoom). As it opens, and each time its
  * top rises, the layer's stack whose drawn foot is lower than that room's
  * takes its place anew, as if it came then, a stack a pane left included
- * (`anew`, which Room.tsx reads from the stack as drawn). So does a stack
+ * (`anew`, which RoomToasts.tsx reads from the stack as drawn). So does a stack
  * the column's cards would stand over, or a notice
  * (pages/toastPlacement.ts cardsOver, noticePushed).
  *
@@ -1873,7 +1873,7 @@ type BarDockState = {
   /** Asks for the alerts over the screen to close (closeAlertsOverlay), counted so each ask is heard, and the panel the ask opened, which then takes focus. */
   alertsClose: number;
   alertsClosePanel: string | null;
-  /** A popover of the tool's options is open (pages/Room.tsx ToolOptions). It rises under a roll card at a narrow screen's foot, which folds while it is open. */
+  /** A popover of the tool's options is open (pages/RoomToolbar.tsx ToolOptions). It rises under a roll card at a narrow screen's foot, which folds while it is open. */
   toolPopover: boolean;
   /**
    * "span" once an upright phone's strip shows, kept through a drag, a
@@ -1909,7 +1909,7 @@ export const barDockSlot = scopeSlot(() =>
  * Closes the alerts over the screen for an action on a card there that
  * opened `panel`, such as a trap's Save and damage or an ask's Open: the
  * alerts are modal, so the panel would stay out of reach behind them, and
- * it takes focus once they are gone (features/encounter/InitiativeStrip.tsx
+ * it takes focus once they are gone (features/encounter/FightAlerts.tsx
  * FightAlerts). With the alerts where they are, it asks nothing.
  */
 export function closeAlertsOverlay(scope: RoomScope, panel: string): void {

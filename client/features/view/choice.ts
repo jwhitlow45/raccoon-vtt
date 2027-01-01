@@ -239,7 +239,7 @@ export function sayView(scope: RoomScope, text: string): void {
 }
 
 /**
- * Whether a full top bar folded its View button away (pages/Room.tsx
+ * Whether a full top bar folded its View button away (pages/RoomTopBar.tsx
  * TopBar, D-261026-12), so the room's menu too shows a
  * "View" row that opens the same sheet (panels/MenuPanel.tsx).
  */

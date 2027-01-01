@@ -18,7 +18,7 @@ export function useClockChipText(): string | null {
  * The clock in the top bar from 900 px up (docs/design/design-v1-calendar.md
  * 4.8): "Day 4, 6:00 AM", a Go to Time, with the arrow of one, where the
  * DM's opens its steps (pages/ChipMenus.tsx DmClockChip). The top bar steps
- * it aside first when the row overflows (pages/Room.tsx TopBar).
+ * it aside first when the row overflows (pages/RoomTopBar.tsx TopBar).
  */
 export function ClockChip(props: { onOpen(): void }) {
   const clock = useRoomView((s) => s.view?.clock);

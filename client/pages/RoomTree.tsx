@@ -11,7 +11,7 @@ let made = 0;
  * store's own. A store that gives way to another, as for a new member or
  * role, then mounts the tree anew, so nothing Room's scope keeps for one
  * store outlives it. The toasts' voice keeps the last toast id it said
- * there (Room.tsx toastVoiceSlot), and a new store counts its toast ids
+ * there (RoomToasts.tsx toastVoiceSlot), and a new store counts its toast ids
  * from one again, so the new store's toasts would stay silent until they
  * passed the old one's (review FU22B-OP-9). No path gives the page a new
  * store under the same tree today, so this is a guard.

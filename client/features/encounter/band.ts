@@ -171,7 +171,7 @@ function fitWith(input: { width: number; round: number; timer: BandTimer; endTur
  * Whether the top bar's give-way has moved the strip to the band, per Room
  * page (state/scope.ts): "view as a player" draws a second top bar with
  * other contents, which must not move the DM's strip. The top bar alone
- * writes it (pages/Room.tsx TopBar).
+ * writes it (pages/RoomTopBar.tsx TopBar).
  */
 const turnSlot = scopeSlot(() => createStore<{ band: boolean }>(() => ({ band: false })));
 

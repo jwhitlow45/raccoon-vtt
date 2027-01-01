@@ -142,7 +142,7 @@ export function noticePushed(a: { places: ReadonlyMap<number, ToastPlace>; pushe
  * there. Whatever brought them down, such as the next turn's taller card, a
  * card that has loaded or a notice above them. A stack with a button goes
  * too, since its button would lie under a card, and takes no press for a
- * moment (Room.tsx Toasts). One the cards still leave clear stays, for all
+ * moment (RoomToasts.tsx Toasts). One the cards still leave clear stays, for all
  * it may gain a gap. `cardsFoot` is null while the column draws no cards.
  */
 export function cardsOver(places: ReadonlyMap<number, ToastPlace>, cardsFoot: number | null): boolean {
@@ -190,7 +190,7 @@ export function placeRoomToasts(a: {
   shown: ReadonlySet<number>;
 }): ToastPlaces {
   /*
-   * While something is open at the foot, the column clears no toast (Room.tsx
+   * While something is open at the foot, the column clears no toast (RoomToasts.tsx
    * Toasts), so one that stands above it, with a button or without, goes
    * under the cards or their row, or is the one row over the bars where
    * they leave it no room. Nor may one keep the place of a folded roll

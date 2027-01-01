@@ -25,7 +25,7 @@ type Screen = { height: number; top: number; bottom: number; /** The bar's room 
 type Order = "column" | "toasts" | "together";
 
 const GAP = 8;
-/** How long a card, a toast or a notice counts as new (Room.tsx CARD_MS). */
+/** How long a card, a toast or a notice counts as new (RoomToasts.tsx CARD_MS). */
 const NEW_MS = 600;
 
 class Room {

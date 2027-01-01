@@ -108,7 +108,7 @@ export function holdBand(kept: BandHold | null, read: BandRead): BandHold {
   return { sticks, area, shape, afresh: waits };
 }
 
-/** The marks the panel's surroundings wear: the sheet's state (components/Sheet.tsx) and the split's place (pages/Room.tsx). */
+/** The marks the panel's surroundings wear: the sheet's state (components/Sheet.tsx) and the split's place (pages/RoomSidePanel.tsx). */
 const SHAPE_MARKS = ["data-rvtt-sheet", "data-split-room"] as const;
 
 /** The sheet's state and the split around `scroller`, as one word that changes with either. */

@@ -189,7 +189,7 @@ const bars: fc.Arbitrary<Bar> = fc
       faces: strip !== "none" && dm ? r.faces : 0,
       timerOver: strip !== "none" && r.timer === "over",
       yourTurn: strip !== "none" && !dm && r.yours,
-      // What the words' widths stand for, as Room.tsx keys them: any change to one is new content.
+      // What the words' widths stand for, as RoomTopBar.tsx keys them: any change to one is new content.
       words: [JSON.stringify(shown), String(r.canFit), dm ? "" : `you:${r.phone ? "" : r.chipDot}`],
     };
     return { content, words: shown, fight: r.fight };
