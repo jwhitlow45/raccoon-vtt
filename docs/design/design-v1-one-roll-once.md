@@ -15,6 +15,7 @@ Status: the room's side is built (see As built), the pages' side follows in thre
 - Five presses name what they were pressed on: Move players, End the fight, Stop the clock, Delete scene and Reveal to players (section 2).
 - The calendar's Save keeps both versions (3), and the sheet's Save merges the D&D Beyond record (4).
 - Two rules in the reducer change for new ops (5).
+- A damage roll names the attack whose critical hit it spends, and each is spent once (14).
 
 All checks run where ops arrive, never on replay. An op without the new fields lands as it does today.
 
@@ -167,14 +168,14 @@ The page knows a refusal by its sentence, as it does for saves, and puts in the 
 
 ## 7. Data, protocol and versions
 
-- **OP_VERSION 79**, an identity step. New on ops: `landed` on `actor.hp`. `landed`, `roll` and `closes` on `actor.outcome`. `expect` on the five of 2.1 and `lift` on the move. `clock` and `expect.calendar` on `clock.update`. New in the log: `batch` on an HP line. SNAPSHOT_VERSION stays 55, as at 76 to 78. stateSchema.ts and sizeGuard.ts take the field. Import keeps it, since it names no id.
+- **OP_VERSION 79**, an identity step. New on ops: `landed` on `actor.hp`. `landed`, `roll` and `closes` on `actor.outcome`. `expect` on the five of 2.1 and `lift` on the move. `clock` and `expect.calendar` on `clock.update`. `spends` on `dice.roll`. New in the log: `batch` on an HP line and `spent` on a dice line. SNAPSHOT_VERSION stays 55, as at 76 to 78. stateSchema.ts takes both fields, and sizeGuard.ts the first, since a roller reads the other. Import keeps them, since they name no id.
 - **An old page on the new server** sends none of it. Its presses land as today, on top of a new page's hit too. Its damage is linked, its group saves are not, since they name no roll, so after one of those a new page's chips stay free.
-- **A new page on an older server** meets a strict schema. Damage from a roll, the five presses, and a group save that names a roll or closes requests are refused whole with the schema's raw sentence until the page reloads to that server's code. Requests and drafts stay. Its chips show no checks there.
+- **A new page on an older server** meets a strict schema. Damage from a roll, a critical hit's damage roll that names its attack, the five presses, and a group save that names a roll or closes requests are refused whole with the schema's raw sentence until the page reloads to that server's code. Requests and drafts stay. Its chips show no checks there.
 - **Hits from before the update** have no link, and count for no one, as today. An older roll applied after it is linked like any other.
 
 The update note, on top of "Since v0.6.7" in docs/self-hosting.md, wrapped there as its neighbors are:
 
-> - **One roll lands once, and a press that came too late is refused**: change format 79, room format unchanged. An HP line keeps which roll it came from. A DM's device, and a player's that shows both the roll and who dealt the hit, asks before it applies the same damage or healing again. Moving the players, ending a fight, stopping the clock, deleting a scene, revealing a fog draft and saving the calendar are refused when somebody else changed the same thing first. Lowering a maximum to 0 no longer knocks a creature out, and a combatant hidden by hand after its first turn stays hidden. Back up the database just before the update, and reload DM pages first, then every other open page, since the change format rises. Until a page reloads, its presses land as they did. Damage dealt before the update shows no check on its roll, so the chips of such a roll stand there as if nothing was applied. After a clean stop an older build at the same room format opens every room this version saved, as [Going back to an older build](#going-back-to-an-older-build) says for the change format, and makes no use of the new marks. A page left open from this version is refused damage from a roll there until it reloads. After a crash or a forced stop, an older build serves a room with changes at format 79 after its last snapshot read-only, as it stood before the first of them. Going back then needs the backup taken just before the update. An older build refuses to import an export from this version whose Log holds damage or healing applied from a roll since the update.
+> - **One roll lands once, and a press that came too late is refused**: change format 79, room format unchanged. An HP line keeps which roll it came from. A DM's device, and a player's that shows both the roll and who dealt the hit, asks before it applies the same damage or healing again. Moving the players, ending a fight, stopping the clock, deleting a scene, revealing a fog draft and saving the calendar are refused when somebody else changed the same thing first. Lowering a maximum to 0 no longer knocks a creature out, and a combatant hidden by hand after its first turn stays hidden. Back up the database just before the update, and reload DM pages first, then every other open page, since the change format rises. Until a page reloads, its presses land as they did. Damage dealt before the update shows no check on its roll, so the chips of such a roll stand there as if nothing was applied. After a clean stop an older build at the same room format opens every room this version saved, as [Going back to an older build](#going-back-to-an-older-build) says for the change format, and makes no use of the new marks. A page left open from this version is refused damage from a roll there, and the damage roll of a critical hit, until it reloads. After a crash or a forced stop, an older build serves a room with changes at format 79 after its last snapshot read-only, as it stood before the first of them. Going back then needs the backup taken just before the update. An older build refuses to import an export from this version whose Log holds damage or healing applied from a roll since the update, or a damage roll that used up a critical hit.
 
 ## 8. Edge-case matrix
 
@@ -310,7 +311,7 @@ The room's side (lane A), with the seams the three other lanes build on.
 - `shared/edits.ts` reads the calendar as a part of `clock.update`. With `clock` named, its value is gone once that clock stopped, whether or not another one runs.
 - A refusal's ids reach the sender as `OpRefusal.ids` (client/state/types.ts), live and from the refusals a socket kept for its next snapshot. The room names them for a group save alone, since a page finds the landing of a single press in its log.
 - **The group save's page** moved since the design. `pressed(page)` (groupSave/chain.ts) is what 1.6 calls applying or applied, and is the one test to ask by. `syncRequests` still reads the answers of its open requests then. Whatever shows a page clears `asking` in its store (groupSave/store.ts), so a refusal that brings the page back does too.
-- **A damage roll and its attack.** `batch` joins the parts of one roll, and `roll` names a roll from an HP change, so neither can say which attack a damage roll belongs to. That takes a field of its own on `dice.roll` and its line.
+- **A damage roll and its attack** (14). `batch` joins the parts of one roll, and `roll` names a roll from an HP change, so neither can say which attack a damage roll belongs to. `spends` on `dice.roll` does, and `spent` on its line.
 - The development server (client/dev/localServer.ts) judges, refuses and names as the room does, and answers each of the five presses with `ackDetails`, so a page there learns whether a move changed anything.
 
 **Where the build chose**
@@ -346,14 +347,52 @@ The build at 78 opened a room this one saved after a clean stop, gave its player
 
 **Not built here:** everything on the pages, FEATURES.md and the guide, which come with lanes B to D.
 
+## 14. One critical hit doubles one damage roll
+
+**Why.** A row's Critical lights after a natural 20 and goes out with its damage. The page that rolled knows which damage that was. The player's other page, or the same one after a reload, had only the log, where a damage roll named neither its attack nor itself. It went by names and dice, and the last review found where that fails (the table below). Two pages that press Damage at the same moment both doubled it.
+
+**The rule** (D-261231-946). `dice.roll` takes `spends`, the log line of the attack as its sender's log has it. The damage line keeps `spent`, that attack's `batch`, since a player's copy of a line can have another id than the DM's.
+
+- **What can be named:** a line of one roll whose die hits critically, a natural 20 or a weapon's wider range, as the chip reads it. Not a save, initiative, a roll against a DC, damage, a later part of a roll, or an attack made for several creatures at once, which rolls its own damage. A player names their own attack, a DM anybody's.
+- **Spent once.** Where a damage roll in the sender's own live log spent it, the room refuses, "Damage was already rolled for that critical hit, so nothing was rolled." An attack their log does not hold, or that cannot be named, is refused with "That attack is too old to check, so nothing was rolled." The parts of one roll share a tag and count as one.
+- **Refused, and not rolled as plain damage,** since that loses nobody a roll. No die is drawn, and the next press rolls with the next critical hit that waits, or with none. Dice once rolled stay in everybody's log, with no Undo. A plain roll in place of a doubled one would also cost the person the second of two critical hits, where the other page had spent the first.
+- **Who is told:** the DM and the damage's roller, as with `part`. To anybody else the mark would say that an attack hit critically, which they may not read, and whose it was. So a player whose critical hit a DM spent is not told, and their own damage is taken too. A refusal would tell them of a roll the DM made in secret.
+
+Checked before the draw, where ops arrive, never on replay. An op without `spends` rolls as today: a Critical pressed by hand, a roll made again, an older page.
+
+| Case of the review | Now |
+|---|---|
+| A-CRIT-01: damage that is a d20 and whose cut name is the attack's reads as an attack, and its 20 as one more critical hit | It names its attack, so that one is over. A line with a damage type or a critical rule is no attack |
+| A-CRIT-03: Again on an older critical damage uses up a newer 20 on the other page | Again names no attack, so the newer 20 waits everywhere |
+| Two pages press Damage at once | One rolls, the other is refused |
+| A-CRIT-02, A-OPUSA-5: an attack in a hidden creature's turn ends a 20 on the page that made it, and lights again on the other, whose log shows no such turn | **Still so.** The log says nothing of a hidden turn, and ending a 20 at every later attack would lose the usual one, where a creature rolls all its attacks before their damage. The chip is lit before the press, one tap puts it out, and the 20 doubles one damage roll at most |
+
+**For the page.**
+
+- `shared/criticals.ts`: `criticalAttack(line)` gives the `batch` of an attack whose critical hit can be spent, or null. `criticalSpent(log, batch)` says whether a damage line in that log spent it. Both read the confirmed log as it is.
+- Send `spends` with the damage of a Critical that a die lit: the line's id, on every part of a split roll. Again and Roll again leave it out, or the room refuses them.
+- On `CRITICAL_SPENT` that 20 is over, and the chip shows what still waits. On `ATTACK_TOO_OLD` the chip stays as if pressed by hand, and the next press sends `critical` alone.
+- A damage line of this person's with `spent` ends just that 20. Critical damage without it ends none. So an older page's critical damage leaves its 20 lit on a new page, until that page reloads. The room asks nothing of `critical`, so plain damage rolled with the chip off can name its attack too, and the 20 is then over on every page.
+- The turn rules, the 60 seconds and the chip's own press stay the page's. The room judges no turn.
+
+Decided:
+
+- **D-261231-905** The op names the attack by its line, and the damage line keeps its `batch`. Rejected: the attack's own `batch` on the damage, which makes the damage a later part of the attack.
+- **D-261231-906** A critical hit already spent is refused before a die is drawn. Rejected: rolling plain damage, above.
+- **D-261231-907** A player is not told that a DM spent their critical hit, so their own damage is taken as well. Rejected: a refusal, which tells of a secret roll.
+- **D-261231-908** What counts is what lights the chip, a weapon's wider range included. Rejected: a 20 alone, which would leave such a hit to the guessing of today.
+- **D-261231-909** The room judges no turn. Rejected: ending a 20 by the turn it was made in, which for a hidden turn would have to be told to the player.
+
+**Tests.** shared/criticals.test.ts has each case above. criticals.random.test.ts plays 2,400 random rooms in pairs: where a player reads and sends the same in both, they are told the same after every step, and a damage roll naming any line of the room hears the same. The room's actor, a restart, an export and an import are in oneRoll.twin.test.ts and oneRoll.itest.ts.
+
 ## Appendix A. Every op a page sends
 
 | Ops | Names what it was pressed on |
 |---|---|
-| `actor.hp`, `actor.outcome` (`landed`), the five of 2.1, `clock.update` from the Calendar dialog | new |
+| `actor.hp`, `actor.outcome` (`landed`), the five of 2.1, `clock.update` from the Calendar dialog, `dice.roll` (`spends`) | new |
 | `journal.update`, `journal.reveal`, `token.update`, `character.update`, `monster.update`, `companionBlock.update`, `savedEncounter.update`, `trap.update`, `playlist.update` | `expect`, as today |
 | `encounter.next`, `encounter.prev`, `music.queue`, `music.jump` (`from`), `actor.prompt`, `actor.deathRoll`, `actor.rechargeRoll` (`record`), `actor.saveDue`, `trap.act`, `trap.settle` (`due`), `actor.effect.remove`, `actor.checkPass` (`check`), `vision.holders` (`rev`), `sound.scene` (`onMove`), `roll.change`, `roll.reopen`, `roll.close` (`ifSettled`), `log.revise`, `undo`, `redo` (`head`) | a guard of their own, as today |
-| All `.create`, `floorLink.put`, `token.attach`, `token.detach`, `playlist.add`, `handout.show`, `log.chat`, `log.whisper`, `roll.ask`, `roll.answer`, `cast.ask`, `dice.roll`, `roll.dice`, `actor.hitDieRoll`, `scene.duplicate`, `encounter.add`, `actor.effect.add`, `trap.spring`, `effect.fire`, `loop.start`, `music.play`, `encounter.start`, `clock.start` | no: they add, and take nothing away. The last two are refused while one runs |
+| All `.create`, `floorLink.put`, `token.attach`, `token.detach`, `playlist.add`, `handout.show`, `log.chat`, `log.whisper`, `roll.ask`, `roll.answer`, `cast.ask`, `roll.dice`, `actor.hitDieRoll`, `scene.duplicate`, `encounter.add`, `actor.effect.add`, `trap.spring`, `effect.fire`, `loop.start`, `music.play`, `encounter.start`, `clock.start` | no: they add, and take nothing away. The last two are refused while one runs |
 | All other `.delete`, `token.deleteMany`, `handout.close`, `pin.remove`, `encounter.remove`, `cast.close`, `fall.settle`, `loop.stop` | no: the id is the thing |
 | `drawing.clear`, `build.clear`, `fog.reset`, `fog.discard` | no: "all" means what is there as it lands. Undo brings it back, but for the explored memory that `fog.reset` clears, which today's question covers |
 | `room.update`, `view.follow`, `view.blackout`, `member.update`, `scene.update`, `scene.setMap`, `scene.setGrid`, `scene.setPhase`, `scene.reorder`, `floor.open`, `floor.order`, `floorLink.update`, `token.updateMany`, `actor.life`, `actor.deathSave`, `actor.effect.update`, `monster.setSrdImage`, `template.update`, `door.set`, `encounter.setValue`, `encounter.setValues`, `encounter.update`, `encounter.reorder`, `clock.set`, `sound.update`, `loop.set`, `sound.mix`, `music.set`, all `token.move`, `token.moveMany`, `token.countLeg`, `token.climb` | no: one value or place, and the newest wins |

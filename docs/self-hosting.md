@@ -809,12 +809,13 @@ newest first.
   this version saved, as [Going back to an older
   build](#going-back-to-an-older-build) says for the change format, and makes
   no use of the new marks. A page left open from this version is refused
-  damage from a roll there until it reloads. After a crash or a forced stop,
-  an older build serves a room with changes at format 79 after its last
-  snapshot read-only, as it stood before the first of them. Going back then
-  needs the backup taken just before the update. An older build refuses to
-  import an export from this version whose Log holds damage or healing applied
-  from a roll since the update.
+  damage from a roll there, and the damage roll of a critical hit, until it
+  reloads. After a crash or a forced stop, an older build serves a room with
+  changes at format 79 after its last snapshot read-only, as it stood before
+  the first of them. Going back then needs the backup taken just before the
+  update. An older build refuses to import an export from this version whose
+  Log holds damage or healing applied from a roll since the update, or a
+  damage roll that used up a critical hit.
 - **A concentration save is settled once**: change format 78, room format
   unchanged. Passed, Failed or Legendary Resistance settles a save on every page
   that shows it, and the room refuses a later answer. The save is asked of
