@@ -199,11 +199,12 @@ export function bloodiedNotch(state: HpLabel | null, widthPx: number, heightPx: 
 
 /**
  * Below this many screen pixels on its short side, a hostile token keeps
- * one ring. Just under the 33 px a cell a large map opens at
- * (clearMap.ts readableCellPx), so a player who cannot tell the colors apart
- * reads the sides before they zoom (D-261231-753).
+ * one ring. Under the 33 px a cell a large map opens at (clearMap.ts
+ * readableCellPx) and the 31.8 px of a map 30 squares high on a 1080-line
+ * TV under the turn, so whoever cannot tell the colors apart reads the sides
+ * in both (D-261231-929).
  */
-export const INNER_RING_MIN_TOKEN_PX = 32;
+export const INNER_RING_MIN_TOKEN_PX = 30;
 /** And below this many ring widths: a ring's width follows the cell, so on a Tiny token two would leave a dot of its picture. */
 export const INNER_RING_MIN_WIDTHS = 12;
 

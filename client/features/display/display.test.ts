@@ -4,6 +4,8 @@ import type { RoomState } from "#shared/model.ts";
 import { PREVIEW_IDS } from "#shared/protocol.ts";
 import { character, entry, reveal, rng, room, scene, token } from "#shared/testutil.ts";
 import { projectState } from "#shared/project.ts";
+import { hostileInnerRing } from "../../canvas/tokenMarks.ts";
+import { boardSizes } from "../../lib/boardScale.ts";
 import { fitRect, screenToView, wholeView, type Rect } from "../../lib/camera.ts";
 import { isometric, TOP_DOWN, toView, toWorld, viewBox, type Turn } from "../../lib/view.ts";
 import { viewEvent } from "../dm/tableDisplay.ts";
@@ -143,6 +145,13 @@ describe("the map under the turn and the date", () => {
     const same = followCamera(TV, iso, isometric(1), null, null, clear);
     const middle = toView(isometric(1), { x: iso.x, y: iso.y });
     assert.ok(Math.abs(topOf(same, middle.y - 10) - 83) < 1e-6 && Math.abs(topOf(same, middle.y + 10) - 1080) < 1e-6);
+  });
+
+  test("a 1080-line TV still doubles an enemy's ring on a map 30 squares high, under the turn", () => {
+    // 12 px from the top, then a line of 33 px letters with its room and edges, at 150%.
+    const { scale } = fitRect(TV, viewBox(TOP_DOWN, { x: 0, y: 0, width: 30, height: 30 }), 24, clearUnder(TV, 78, 1.5));
+    assert.ok(Math.abs(scale - 31.8) < 0.01, `${scale} px a square`);
+    assert.ok(hostileInnerRing("hostile", scale, scale, boardSizes(scale, 1.5).ringPx));
   });
 
   test("a screen too low for a few squares under them keeps its whole map", () => {

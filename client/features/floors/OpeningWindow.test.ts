@@ -105,7 +105,7 @@ test("a hostile object below wears squares", () => {
 });
 
 test("an ally, a neutral creature and a small enemy below keep one ring", () => {
-  for (const [t, scale] of [[enemy({ disposition: "ally" }), 40], [enemy({ disposition: "neutral" }), 40], [enemy(), 31]] as const) {
+  for (const [t, scale] of [[enemy({ disposition: "ally" }), 40], [enemy({ disposition: "neutral" }), 40], [enemy(), 29]] as const) {
     const drawn = strokes(t, scale);
     assert.equal(drawn.length, 1);
     assert.ok(near([drawn[0]!.px], [2]));

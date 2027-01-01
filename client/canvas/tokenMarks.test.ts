@@ -156,10 +156,10 @@ describe("a hostile creature's second ring", () => {
   /** The second ring of a token `w` by `h` cells at a zoom, or null for one ring. */
   const at = (cellPx: number, w = 1, h = w, disposition: "ally" | "neutral" | "hostile" = "hostile") => hostileInnerRing(disposition, w * cellPx, h * cellPx, boardSizes(cellPx).ringPx);
 
-  test("a Medium enemy wears two from 32 px up, at every zoom, and one below", () => {
-    assert.equal(at(31), null);
-    assert.equal(at(31.9), null);
-    for (let px = 32; px <= 400; px += 0.1) assert.ok(at(px), `one ring at ${px.toFixed(1)} px a cell`);
+  test("a Medium enemy wears two from 30 px up, at every zoom, and one below", () => {
+    assert.equal(at(29), null);
+    assert.equal(at(29.9), null);
+    for (let px = 30; px <= 400; px += 0.1) assert.ok(at(px), `one ring at ${px.toFixed(1)} px a cell`);
   });
 
   test("a large map's opening zoom doubles a Medium enemy's ring at 100% and every larger size", () => {
@@ -179,11 +179,11 @@ describe("a hostile creature's second ring", () => {
   });
 
   test("allies and neutral creatures keep one ring at every size", () => {
-    for (const side of ["ally", "neutral"] as const) for (const px of [32, 74, 200, 400]) assert.equal(at(px, 1, 1, side), null, `${side} at ${px} px`);
+    for (const side of ["ally", "neutral"] as const) for (const px of [30, 74, 200, 400]) assert.equal(at(px, 1, 1, side), null, `${side} at ${px} px`);
   });
 
   test("the black band shows on both sides of the second ring, clear of the first, and the picture shows inside", () => {
-    for (const px of [32, 33, 36, 40, 67, 100, 400]) {
+    for (const px of [30, 33, 36, 40, 67, 100, 400]) {
       const ring = at(px)!;
       const first = boardSizes(px).ringPx / 2;
       const outer = ring.insetPx - ring.widthPx / 2;
@@ -277,7 +277,7 @@ describe("a ring as it shows on the canvas", () => {
 
   test("leaves room for the second ring on every footprint large enough for one", () => {
     for (const turn of TURNS) {
-      for (const px of [32, 40, 80, 200]) {
+      for (const px of [30, 40, 80, 200]) {
         for (const [w, h] of [[1, 1], [0.5, 3], [1, 4], [4, 4]] as const) {
           const second = hostileInnerRing("hostile", w * px, h * px, boardSizes(px).ringPx);
           if (!second) continue;
