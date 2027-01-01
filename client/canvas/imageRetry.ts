@@ -1,4 +1,5 @@
 import { parseRetryAfter } from "../lib/api.ts";
+import { sleep } from "../lib/sleep.ts";
 
 /**
  * The asset route answers 429 with Retry-After once a session reads more
@@ -25,21 +26,6 @@ const DEFAULT_RETRY_MS = 60_000;
 /** The refusal in a response, or null when the response is something else. */
 export function rateLimitOf(res: Pick<Response, "status" | "headers">): ImageRateLimited | null {
   return res.status === 429 ? new ImageRateLimited(parseRetryAfter(res.headers.get("retry-after"))) : null;
-}
-
-export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason);
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    function onAbort() {
-      clearTimeout(timer);
-      reject(signal?.reason);
-    }
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
 }
 
 /**

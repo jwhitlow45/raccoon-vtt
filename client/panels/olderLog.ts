@@ -1,5 +1,6 @@
 import { api, ApiError, type LogPage } from "../lib/api.ts";
 import type { Direction, PageAsk } from "./historyWindow.ts";
+import { sleep } from "../lib/sleep.ts";
 
 /** What a page that could not be taken says, as any page that failed to load does. */
 export const OLDER_LOG_FAILED = "Could not load older messages.";
@@ -7,21 +8,6 @@ export const NEWER_LOG_FAILED = "Could not load newer messages.";
 
 /** The longest Retry-After a busy page waits out before its one retry. */
 const MAX_BUSY_WAIT_MS = 5_000;
-
-function wait(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason);
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    function onAbort() {
-      clearTimeout(timer);
-      reject(signal?.reason);
-    }
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
 
 export type PageOptions = { signal?: AbortSignal; sleep?: (ms: number, signal?: AbortSignal) => Promise<void> };
 
@@ -49,7 +35,7 @@ export async function logPage(roomId: string, ask: PageAsk, viewer: { sceneId: s
     page = await once();
   } catch (err) {
     if (!(err instanceof ApiError && err.status === 429 && err.code === "busy")) throw err;
-    await (options.sleep ?? wait)(Math.min(err.retryAfterMs ?? 1000, MAX_BUSY_WAIT_MS), options.signal);
+    await (options.sleep ?? sleep)(Math.min(err.retryAfterMs ?? 1000, MAX_BUSY_WAIT_MS), options.signal);
     page = await once();
   }
   if (viewer.previewOf !== null && page.as !== viewer.previewOf) throw new Error(ask.after !== undefined ? NEWER_LOG_FAILED : OLDER_LOG_FAILED);

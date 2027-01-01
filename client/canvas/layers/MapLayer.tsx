@@ -18,6 +18,7 @@ import { useMapProgressStore } from "../mapProgress.ts";
 import { mapReadable, useMapImage, type MapSource } from "../useImage.ts";
 import { hexLineTiles, squareLines, type HexLineTiles, type TileSet } from "./gridTiles.ts";
 import { treeMap, type SharedMap } from "./sharedMap.ts";
+import { groundInView } from "../../lib/groundInView.ts";
 
 /**
  * Layer 1 of 4 (design section 14.2): the scene background, the map image and
@@ -328,21 +329,3 @@ function gridPath(cache: GridPath, shape: Konva.Shape, bounds: { w: number; h: n
   }
   return { path: cache.path!, dx: e - cache.e, dy: f - cache.f };
 }
-
-/**
- * Where a shape's stage shows the ground: the stage's canvas corners taken
- * back through the shape's absolute transform, and the screen pixels one
- * cell takes there, the transform's area scale, so a squashed isometric
- * ground counts by both its axes.
- */
-function groundInView(shape: Konva.Shape): { corners: { x: number; y: number }[]; pxPerCell: number } | null {
-  const stage = shape.getStage();
-  if (!stage) return null;
-  const t = shape.getAbsoluteTransform();
-  const [a = 1, b = 0, c = 0, d = 1] = t.getMatrix();
-  const back = t.copy().invert();
-  const W = stage.width();
-  const H = stage.height();
-  return { corners: [back.point({ x: 0, y: 0 }), back.point({ x: W, y: 0 }), back.point({ x: W, y: H }), back.point({ x: 0, y: H })], pxPerCell: Math.sqrt(Math.abs(a * d - b * c)) };
-}
-

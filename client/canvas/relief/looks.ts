@@ -1,6 +1,6 @@
 import { FOG_SUBCELLS, type TerrainId } from "#shared/model.ts";
 import { hexSubcells, type HexGrid } from "#shared/rules/hex.ts";
-import { cellPolygon, type GroundCell } from "../../lib/groundCells.ts";
+import { cellPolygon, winding, type GroundCell } from "../../lib/groundCells.ts";
 import { TERRAIN_COLORS, TERRAIN_SWATCHES } from "../../features/builder/textures.ts";
 import { isSymbolTerrain, type TexturedTerrain } from "../../features/builder/geometry.ts";
 import { theme } from "../../lib/theme.ts";
@@ -50,17 +50,6 @@ export function hexLook(fog: FogView, tints: CellTints | null, grid: HexGrid, ce
   if (!tints) return sideLook(null, null);
   const subs = hexSubcells(grid, { col: cell.col, row: cell.row });
   return sideLook(null, subs.every(([sx, sy]) => fog.revealed(sx, sy)) ? tints.hexAt(grid, cell) : null);
-}
-
-/** The sign of a polygon's turning, so its sides' insides face the same way on hex rows and their mirror. */
-function winding(poly: readonly { x: number; y: number }[]): number {
-  let a = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const p = poly[i]!;
-    const q = poly[(i + 1) % poly.length]!;
-    a += p.x * q.y - q.x * p.y;
-  }
-  return a >= 0 ? 1 : -1;
 }
 
 /** A rectangle of image pixels. */

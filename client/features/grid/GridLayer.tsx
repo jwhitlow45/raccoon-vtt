@@ -1,4 +1,3 @@
-import type Konva from "konva";
 import { Circle, Group, Rect, Shape } from "react-konva";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
 import type { HexGrid } from "#shared/rules/hex.ts";
@@ -9,6 +8,7 @@ import { useRoomView } from "../../state/view.ts";
 import type { LayerProps } from "../layers.ts";
 import { boxCorner, boxSides, canonicalToWorld, type Calibration } from "./calibrate.ts";
 import { boxCalibration, HANDLE_HIT_PX, useGridStore } from "./store.ts";
+import { groundInView } from "../../lib/groundInView.ts";
 
 const CORNERS = ["nw", "ne", "sw", "se"] as const;
 
@@ -122,15 +122,3 @@ function ProposedHexes(props: { grid: HexGrid; cal: Calibration; map: Calibratio
 
 /** A scene's largest side in cells (design 10.5), which the proposed lines never pass. */
 const MAX_LINES_CELLS = 200;
-
-/** The canvas's corners in the shape's own cells, and screen pixels per cell there, as the map layer reads them. */
-function groundInView(shape: Konva.Shape): { corners: { x: number; y: number }[]; pxPerCell: number } | null {
-  const stage = shape.getStage();
-  if (!stage) return null;
-  const t = shape.getAbsoluteTransform();
-  const [a = 1, b = 0, c = 0, d = 1] = t.getMatrix();
-  const back = t.copy().invert();
-  const W = stage.width();
-  const H = stage.height();
-  return { corners: [back.point({ x: 0, y: 0 }), back.point({ x: W, y: 0 }), back.point({ x: W, y: H }), back.point({ x: 0, y: H })], pxPerCell: Math.sqrt(Math.abs(a * d - b * c)) };
-}

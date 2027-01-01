@@ -11,6 +11,7 @@ import { canvasSource, encodeWithin, pageThumb } from "./encode.ts";
 import { jobActive, jobPageIds, onePdfAtATime, pdfJobSlot, waitsOnDm } from "./job.ts";
 import { clearLedger, ledgerKey, localLedgerStorage, readLedger, recoveryOf } from "./ledger.ts";
 import { JobRunner, roomReadOf, type JobDeps } from "./run.ts";
+import { sleep } from "../../../lib/sleep.ts";
 
 /**
  * The PDF upload job in the page (docs/design/design-v1-pdf-handouts.md 4.1): its
@@ -18,21 +19,6 @@ import { JobRunner, roomReadOf, type JobDeps } from "./run.ts";
  * page's part in it, the badge, the warning before the page goes, and the
  * recovery of an upload that did not finish.
  */
-
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason);
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    function onAbort() {
-      clearTimeout(timer);
-      reject(signal?.reason);
-    }
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
 
 /** The runner's world in a browser: this room's store, ops and library, this page's visibility, the server's upload route. */
 function liveDeps(roomId: string, memberId: string, store: RoomViewStore, actions: RoomActions, ui: RoomUi): JobDeps {

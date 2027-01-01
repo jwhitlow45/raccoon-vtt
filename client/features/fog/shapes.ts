@@ -4,6 +4,7 @@ import { MAX_ASK_BYTES, MAX_FOG_CELLS, MAX_FOG_DRAFT_OPS, MAX_POLY_VERTICES, MAX
 import { isHex, type Grid } from "#shared/rules/grid.ts";
 import { cornerAt, hexAt, hexCenter, hexCorners, parseHexKey, type HexGrid } from "#shared/rules/hex.ts";
 import { floodHexRoom, floodRoom, type BuildIndex, type WallSet } from "#shared/rules/walls.ts";
+import { segmentDistance } from "../doors/doors.ts";
 
 /**
  * The DM's fog gestures as fog ops (design sections 13.1 and 13.2). Each op
@@ -38,14 +39,6 @@ export function rectShape(a: Point, b: Point): Extract<FogShape, { kind: "rect" 
 export function polyShape(points: readonly Point[]): Extract<FogShape, { kind: "poly" }> | null {
   if (points.length < 3) return null;
   return { kind: "poly", points: points.slice(0, MAX_POLY_VERTICES).flatMap((p) => [p.x, p.y]) };
-}
-
-function segmentDistance(p: Point, a: Point, b: Point): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len2 = dx * dx + dy * dy;
-  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 
 /**

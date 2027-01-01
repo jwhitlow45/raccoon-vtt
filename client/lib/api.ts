@@ -2,6 +2,7 @@ import { isApiErrorCode, type ApiErrorCode } from "#shared/apiErrors.ts";
 import type { AssetId, BuildChunk, FogTile, Label, LogEntry, Member, MemberId, Scene, SoundFacts, Stamp, VideoFacts } from "#shared/model.ts";
 import type { AssetCredit, JoinMode, SearchResult, SearchSource } from "#shared/protocol.ts";
 import { cutText, wellFormed, wellFormedDeep } from "#shared/storable.ts";
+import { sleep } from "./sleep.ts";
 
 /**
  * Typed helpers for the HTTP routes in design section 10.8.
@@ -386,21 +387,6 @@ export type RetryOptions = {
 const DEFAULT_WAIT_MS = 2000;
 const MIN_WAIT_MS = 250;
 const MAX_WAIT_MS = 15_000;
-
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason);
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    function onAbort() {
-      clearTimeout(timer);
-      reject(signal?.reason);
-    }
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
 
 /** The file name in a Content-Disposition header, or null when it names none. */
 export function dispositionFileName(header: string | null): string | null {

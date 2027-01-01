@@ -146,7 +146,7 @@ export function keySpan(grid: Grid, bounds: { w: number; h: number }): { cols: n
 }
 
 /** The sign of the polygon's turning: hex rows wind one way, hex columns, their mirror, the other. */
-function winding(poly: readonly Point[]): number {
+export function winding(poly: readonly Point[]): number {
   let a = 0;
   for (let i = 0; i < poly.length; i++) {
     const p = poly[i]!;
