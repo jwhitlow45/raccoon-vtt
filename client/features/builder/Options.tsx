@@ -1,4 +1,3 @@
-import { usePreview } from "../dm/previewContext.ts";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
@@ -10,6 +9,7 @@ import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { ChoiceRows, ChoiceTiles, OptInput, OptionsStrip, PickCloses, StripWait, ValueChip, type Slot, type StripLine } from "../measure/controls.tsx";
 import { OptAct, OptChoose, OptLeave, OptMain, OptRemove, OptTurnOn, Stepper } from "../measure/optionKinds.tsx";
 import { CANCEL, FINISH } from "../../pages/optionsLayout.ts";
+import { usePlayHistory } from "../../pages/playHistory.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { aboutOf } from "../../components/kinds/asking.ts";
 import { useDelayed } from "../../components/Loading.tsx";
@@ -173,10 +173,7 @@ export default function BuilderOptions() {
   const scenes = useRoomView((v) => v.view?.scenes);
   const hasLights = useRoomView((v) => (v.sceneId ? sceneHasLights(v.floorView?.lights, v.sceneId) : false));
   const actions = useRoomActions();
-  const historyUnavailable = useRoomView((s) => s.connection !== "open" || !!s.history?.pending);
-  const preview = usePreview() !== null;
-  const historyBlocked = historyUnavailable || preview;
-  const held = useRoomView((s) => s.buildHeldSince !== undefined);
+  const history = usePlayHistory();
   const ui = useRoomUi();
   const sceneShape = scene ? sceneGrid(scene) : SQUARES;
   const heightHint = useHeightHint(scene?.autoWalls, s.mode === "rough", sceneShape);
@@ -299,8 +296,8 @@ export default function BuilderOptions() {
       ),
     },
     // With a stamp selected it comes before the mode, which waits in ⋯ then: each change to the stamp is one step to take back.
-    { id: "undo", priority: stamped ? 3 : 2 + drop, control: <OptAct icon="undo" alone="always" title="Undo your last play or board change" shortcut="undo" disabled={preview || (!held && historyBlocked)} onClick={(e) => actions.undo({ control: "builder-undo", detail: e.detail })}>Undo</OptAct> },
-    { id: "redo", priority: 4 + drop, control: <OptAct icon="redo" alone="always" title="Redo" data-rvtt-action="redo" shortcut="redo" disabled={held || historyBlocked} onClick={(e) => actions.redo({ control: "builder-redo", detail: e.detail })}>Redo</OptAct> },
+    { id: "undo", priority: stamped ? 3 : 2 + drop, control: <OptAct icon="undo" alone="always" title="Undo your last play or board change" shortcut="undo" disabled={history.undo.off} onClick={(e) => actions.undo({ control: "builder-undo", detail: e.detail })}>Undo</OptAct> },
+    { id: "redo", priority: 4 + drop, control: <OptAct icon="redo" alone="always" title="Redo" data-rvtt-action="redo" shortcut="redo" disabled={history.redo.off} onClick={(e) => actions.redo({ control: "builder-redo", detail: e.detail })}>Redo</OptAct> },
   ];
   if (s.mode === "paint") slots.push(terrain(1), brush(3));
   if (s.mode === "rect") slots.push(terrain(1));
