@@ -8,6 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import type { Effect } from "#shared/model.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup, openHpFields } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { namedId, ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
@@ -608,15 +609,25 @@ describe("time spans on effects", () => {
       await dm.keyboard.type(typed);
       return field.inputValue();
     };
+    /** Back from a form with something typed in it, which asks first. */
+    const back = async () => {
+      await pressSettled();
+      await section.getByRole("button", { name: "Back", exact: true }).click();
+      await section.getByText("Throw away your changes?", { exact: true }).waitFor();
+      await pressSettled();
+      await section.getByRole("button", { name: "Discard", exact: true }).click();
+      await section.getByRole("button", { name: "Add a condition", exact: true }).waitFor();
+      await pressSettled();
+    };
     const patch = (effect: string, change: { level?: number; spell?: string }) => () => ops.send({ t: "actor.effect.update", target: bree, effectId: effect, patch: change });
 
     await section.locator(`[data-effect-row="${id}"]`).click();
     assert.equal(await typeOver(section.getByLabel("Counter", { exact: true }), patch(id, { level: 20 }), "20", "5"), "5", "a number field");
     assert.equal(await typeOver(section.getByLabel("Spell", { exact: true }), patch(id, { spell: "Web" }), "Web", "Fly"), "Fly", "the effect form's own text field");
-    await section.getByRole("button", { name: "Back", exact: true }).click();
+    await back();
     await section.locator(`[data-effect-row="${tired}"]`).click();
     assert.equal(await typeOver(section.getByRole("textbox", { name: "Exhaustion level", exact: true }), patch(tired, { level: 3 }), "3", "5"), "5", "a stepper");
-    await section.getByRole("button", { name: "Back", exact: true }).click();
+    await back();
 
     const card = (change: { name?: string; actor?: { dmNotes: string } }) => () => ops.send({ t: "character.update", characterId: run.bree, patch: change });
     const was = dmSocket.state!.characters[run.bree]!.name;

@@ -8540,7 +8540,13 @@ async function timedScreens(sweep: Sweep, page: Page, who: "dm" | "pat"): Promis
   await sweep.add(page, `${root}-form`, await selectNameLines(sweep, section, `${root}-form`, false));
   await sweep.add(page, `${root}-form-longest`, await selectNameLines(sweep, section, `${root}-form-longest`, true));
   await sweep.measure(page, `${root}-form-longest`, section);
+  // A length was chosen, so Back asks before it throws that away.
+  await pressSettled();
   await section.getByRole("button", { name: "Back", exact: true }).click();
+  await section.getByText("Throw away your changes?", { exact: true }).waitFor();
+  await sweep.measure(page, `${root}-form-asks`, section);
+  await pressSettled();
+  await section.getByRole("button", { name: "Discard", exact: true }).click();
 
   await ops.send({ t: "actor.effect.add", target: { characterId: run.ids.thornChar }, effect: { id: uuidv7(), key: "blessed", duration: { mode: "span", seconds: 3_600 } } });
   await section.getByText(/^Lasts 1 hour, to /).first().waitFor();
