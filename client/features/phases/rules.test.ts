@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { MapPhase, Scene } from "#shared/model.ts";
+import type { MapPhase, MapVideo, Scene } from "#shared/model.ts";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { DM, env, room } from "#shared/testutil.ts";
@@ -256,5 +256,12 @@ test("work that took a while lands only on the phase it began with, and on none 
   const twice = [DAY, { ...NIGHT, assetId: DAY.assetId }];
   assert.deepEqual(twice.map((p) => same(none, scene({ ...list, phases: twice, phaseId: p.id }))), [false, false], "either may be the one");
   assert.equal(same(none, scene({ ...list, phases: [NIGHT], phaseId: NIGHT.id })), false, "it was taken out of the list");
+  // Two animated phases on one still, and the still alone beside them: each is known by what it plays.
+  const plays = (assetId: string) => ({ video: { assetId } as MapVideo });
+  const onOneStill = [{ ...DAY, ...plays("calm") }, { ...NIGHT, assetId: DAY.assetId, ...plays("storm") }, { ...FIRE, assetId: DAY.assetId }];
+  for (const [i, mine] of onOneStill.entries()) {
+    const own = scene({ map: { ...none.map!, ...(mine.video ? { video: mine.video } : null) } });
+    assert.deepEqual(onOneStill.map((p) => same(own, scene({ ...list, phases: onOneStill, phaseId: p.id }))), onOneStill.map((_, j) => i === j), mine.name);
+  }
   assert.deepEqual([same(day, none), same(night, none)], [false, false]);
 });
