@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, pagePoint, pickOption, pickTool, Shots, showCells, SocketWatch, sleep, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
@@ -256,6 +257,15 @@ describe("the walking ruler over stairs", { concurrency: false }, () => {
     await down.waitFor();
     await waitFor("Ana's map label", async () => ((await boardSays(ana, "Walking 35 ft")) ? true : null));
     await shots.take(ana, "fl3r-2-ana-carried-reading");
+    // A ruler over stairs can't be kept, so Keep is off and says why: as its tooltip, to a screen reader and at a tap.
+    const keep = rulerBar(ana).getByRole("button", { name: "Keep this ruler on the map", exact: true });
+    assert.equal(await keep.getAttribute("aria-disabled"), "true");
+    assert.equal(await keep.getAttribute("title"), "A ruler over stairs can't be kept.");
+    await pressSettled();
+    await keep.tap({ force: true });
+    await ana.getByText("A ruler over stairs can't be kept.", { exact: true }).filter({ visible: true }).first().waitFor();
+    await lineSays(ana, "the ruler as it was after Keep", /^Walking 35 ft · 35 ft before this floor/);
+    await shots.take(ana, "fl3r-2-ana-keep-off");
   });
 
   test("fl3r-3. Bree on Upper reads the same total, then 45 ft once Ana adds a stop, and no frame names the creatures or stairs crossed", async () => {

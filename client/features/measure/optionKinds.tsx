@@ -112,16 +112,16 @@ type OptSign = (ActSign & { lineIcon?: undefined }) | { lineIcon: OwnIcon; icon?
  * `compactAlone` only its compact form does. In ⋯ it always has its words.
  * `faces` are all the words it may say, for a width that holds them.
  */
-export function OptAct(props: Opt & OptSign & { children: string; faces?: readonly string[]; why?: string; alone?: Alone; compactAlone?: boolean }) {
-  const { children, icon, players, lineIcon, faces, why, alone, compactAlone, ...rest } = props;
+export function OptAct(props: Opt & OptSign & { children: string; faces?: readonly string[]; why?: string; onWhy?(): void; alone?: Alone; compactAlone?: boolean }) {
+  const { children, icon, players, lineIcon, faces, why, onWhy, alone, compactAlone, ...rest } = props;
   const at = useOpt(children, rest);
   if (at.line) {
     const sign = (players ? { players } : { icon: icon ?? lineIcon }) as ActSign;
-    return <Act {...at.own} {...sign} faces={faces?.map((words) => ({ ...sign, words }))} why={why} line onClick={at.act}>{children}</Act>;
+    return <Act {...at.own} {...sign} faces={faces?.map((words) => ({ ...sign, words }))} why={why} onWhy={onWhy} line onClick={at.act}>{children}</Act>;
   }
   const lead = (players ? { players } : { icon }) as Lead;
   const all = faces?.map((words) => ({ ...lead, words }));
-  return <Act {...at.own} {...lead} faces={all} why={why} alone={isAlone(alone) || (compactAlone && at.compact) ? "boxed" : undefined} onClick={at.act}>{children}</Act>;
+  return <Act {...at.own} {...lead} faces={all} why={why} onWhy={onWhy} alone={isAlone(alone) || (compactAlone && at.compact) ? "boxed" : undefined} onClick={at.act}>{children}</Act>;
 }
 
 /**

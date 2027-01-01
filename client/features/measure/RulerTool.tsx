@@ -9,7 +9,7 @@ import { groundSource, seenGround } from "../builder/heights/ground.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { sceneGrid, SQUARES } from "#shared/rules/grid.ts";
-import { CARRIED_WALKS, rulerStairsName, rulerStairsWords, SHARE_BEFORE_STAIRS } from "../floors/linkWords.ts";
+import { CARRIED_NO_KEEP, CARRIED_WALKS, rulerStairsName, rulerStairsWords, SHARE_BEFORE_STAIRS } from "../floors/linkWords.ts";
 import { useHeldFloors } from "../floors/useFloors.ts";
 import { actorOfToken, priorOut, shareLocked, stairsPlan, stillCarried, type Carry, type Stairs } from "./carry.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
@@ -304,7 +304,16 @@ function RulerOptions(props: { role: "dm" | "player" }) {
           id: "keep",
           priority: 2,
           control: (
-            <OptAct lineIcon="shapeLine" disabled={!ruler || ruler.stops.length < 2} title="Keep this ruler on the map" onClick={() => tool.activeCtx && keep(tool.activeCtx, rulerStore.getState().ruler)}>
+            <OptAct
+              lineIcon="shapeLine"
+              disabled={!ruler || (!carried && ruler.stops.length < 2)}
+              why={carried ? CARRIED_NO_KEEP : undefined}
+              // A finger has no tooltip, so a press says it on the map, as a double tap there does.
+              onWhy={() => tool.activeCtx && refuseKeep(tool.activeCtx, null)}
+              aria-label="Keep this ruler on the map"
+              title={carried ? CARRIED_NO_KEEP : "Keep this ruler on the map"}
+              onClick={() => tool.activeCtx && keep(tool.activeCtx, rulerStore.getState().ruler)}
+            >
               Keep
             </OptAct>
           ),
