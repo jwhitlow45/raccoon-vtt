@@ -24,6 +24,7 @@ const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { sheetFocusSlot } = await import("../../components/sheetFocus.ts");
 const { hpDraftSlot, useKeepHpDraft } = await import("../tokens/hpDraft.ts");
 const { PlayerRolls } = await import("./PlayerRolls.tsx");
+const { leaveField } = await import("../../lib/escape.ts");
 
 const STATS = { abilities: { str: 10, dex: 14, con: 12, int: 10, wis: 12, cha: 10 }, saves: [], skills: {}, adjust: {}, defenses: {}, rolls: [] };
 const ask = (id: string, more: Partial<RollRequest["targets"][number]> = {}): RollRequest => ({
@@ -209,6 +210,16 @@ test("a phone turned gives the focus back to the total being typed, and takes no
     await turn(390, 844);
     assert.ok(total(), "setup: the total is back");
     assertFocus(at.field, "Chat's field");
+  });
+});
+
+test("escape in a total being typed leaves it for its own card, not for the map (ALERT-HOME)", async () => {
+  await phone(async (at) => {
+    await at.asks(ask("1"));
+    const total = page.body.querySelector('input[aria-label="Own dice: total Thorn rolled"]')!;
+    total.focus();
+    assert.ok(leaveField(total as never));
+    assertFocus(at.card(), "the card's own focus");
   });
 });
 

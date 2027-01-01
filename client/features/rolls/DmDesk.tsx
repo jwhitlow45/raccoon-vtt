@@ -376,7 +376,7 @@ export function DmCard(props: { toggleRef(el: HTMLButtonElement | null): void; o
   const titleMarks = request.targets.length === 1 ? requestMarks(title, request, request.targets[0]!, levelOf, { short: true }) : [];
   const hidden = request.resultShown ? "" : ", pass or fail hidden from players";
   return (
-    <section role="group" aria-label={`Roll request: ${title}`} style={{ ...cardStyle, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
+    <section role="group" aria-label={`Roll request: ${title}`} tabIndex={-1} data-focus-home="" style={{ ...cardStyle, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
       <div style={{ display: "flex", alignItems: "center", gap: theme.space(2) }}>
         <CardFold buttonRef={props.toggleRef} open={props.open} onToggle={props.onToggle}>
           <span style={{ flex: 1, display: "grid", minWidth: 0 }}>

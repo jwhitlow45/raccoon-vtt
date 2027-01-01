@@ -854,6 +854,7 @@ export function RollCard(props: {
     role: "dialog",
     "aria-label": "The DM asks for a roll",
     tabIndex: -1,
+    "data-focus-home": "",
     hidden: props.hidden,
     onFocus: (e: FocusEvent<HTMLElement>) => {
       rememberAnswerFocus(focusedAnswer, e.target);

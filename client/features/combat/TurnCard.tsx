@@ -118,6 +118,7 @@ export function TurnCard(props: { model: TurnCardModel; folded: boolean; foldabl
       role="group"
       aria-label={title}
       tabIndex={-1}
+      data-focus-home=""
       data-alert="turn"
       data-alert-id={turnAlertId(model)}
       data-turn-folded={folded ? "" : undefined}

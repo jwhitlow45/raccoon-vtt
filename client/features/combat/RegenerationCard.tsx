@@ -53,6 +53,7 @@ export function RegenerationCard(props: { card: PromptCard<RegenerationPrompt>; 
       role="group"
       aria-label={`Regeneration for ${participant.name}`}
       tabIndex={-1}
+      data-focus-home=""
       data-alert="notice"
       data-alert-id={regenerationAlertId(card)}
       style={{ ...alertCard, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}

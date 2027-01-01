@@ -176,6 +176,7 @@ export function SaveEndsCard(props: { pending: PendingSave; onResult(text: strin
       role="group"
       aria-label={`${model.head} ${model.save}`}
       tabIndex={-1}
+      data-focus-home=""
       data-alert="notice"
       data-alert-id={saveAlertId(pending)}
       style={{ ...alertCard, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}

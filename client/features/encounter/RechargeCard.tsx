@@ -56,6 +56,7 @@ export function RechargeCard(props: { card: PromptCard<RechargePromptState>; onD
       role="group"
       aria-label={`${text} ${participant.name}`}
       tabIndex={-1}
+      data-focus-home=""
       data-alert="notice"
       data-alert-id={rechargeAlertId(card)}
       style={{ ...alertCard, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}

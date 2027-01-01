@@ -88,6 +88,7 @@ export function DeathSaveCard(props: { card: PromptCard<DeathSavePrompt>; waits:
       role="group"
       aria-label={`Death save for ${participant.name}`}
       tabIndex={-1}
+      data-focus-home=""
       data-alert="deathSave"
       data-alert-id={deathSaveAlertId(card)}
       style={{ ...alertCard, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}

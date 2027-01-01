@@ -1728,6 +1728,7 @@ function AlertLine(props: { kind: "timeUp" | "notice"; id?: string; text: string
       role="group"
       aria-label={props.text}
       tabIndex={-1}
+      data-focus-home=""
       data-alert={props.kind}
       data-alert-id={props.id}
       style={{ ...card, display: "flex", alignItems: "center", gap: theme.space(2), minHeight: theme.touch, ...(props.danger ? { borderColor: theme.color.danger } : null) }}
@@ -2093,6 +2094,7 @@ export function ConcentrationCard(props: { prompt: ConcentrationPrompt; onResult
       ref={root}
       aria-label={`Concentration save for ${name}`}
       tabIndex={-1}
+      data-focus-home=""
       data-alert="concentration"
       data-alert-id={prompt.logId}
       style={{ ...card, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}
