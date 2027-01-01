@@ -376,6 +376,8 @@ function PreviewDialog(props: { label: string; onExit(): void; returnFocus: RefO
       if (!el || e.key !== "Escape" || e.defaultPrevented || isComposing(e) || !sheetHoldsEscape(el) || dialogAbove(el, under)) return;
       // A menu or a question in the page takes the key for itself.
       if (popoverTakesEscape(e.target) || escapeIsTaken(e.target)) return;
+      // So does the TV's menu, in a listener of its page that hears the key after this one.
+      if (el.querySelector("[data-preview-tv]")?.querySelector('[role="menu"]')) return;
       e.preventDefault();
       exit.current();
     };

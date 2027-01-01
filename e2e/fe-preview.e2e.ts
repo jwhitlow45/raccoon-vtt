@@ -632,6 +632,15 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       }
       await dm.setViewportSize(PHONE);
       await sheet.waitFor({ state: "attached" });
+      // The TV's menu takes the key first over that sheet too, from its page and from the banner.
+      for (const from of kind === "tv" ? (["page", "banner"] as const) : []) {
+        await tvPage(under).click({ position: { x: 100, y: 300 } });
+        await tvMenu(under).waitFor();
+        if (from === "banner") await exit(under).focus();
+        await dm.keyboard.press("Escape");
+        await tvMenu(under).waitFor({ state: "detached" });
+        assert.ok(await under.isVisible(), `Escape in the ${from} closed the menu alone, over the DM's sheet`);
+      }
       await dm.keyboard.press("Escape");
       await under.waitFor({ state: "detached", timeout: 5_000 });
       assert.ok(await sheet.isVisible(), `Escape in View as the ${kind} left the sheet under it`);

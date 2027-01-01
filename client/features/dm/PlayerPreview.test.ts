@@ -344,8 +344,8 @@ describe("Back on a phone", () => {
 
 describe("Escape with a panel's sheet open in the previewed page", () => {
   /** The party's page with a panel's sheet open in it, and a press of Escape that says whether it left. */
-  async function sheeted(modal = false) {
-    const p = await open(PARTY);
+  async function sheeted(modal = false, target = PARTY) {
+    const p = await open(target);
     await p.answer();
     const sheet = page.createElement("dialog") as ReturnType<typeof page.createElement> & { close(): void };
     sheet.setAttribute("data-rvtt-sheet", "");
@@ -355,14 +355,14 @@ describe("Escape with a panel's sheet open in the previewed page", () => {
     sheet.appendChild(field);
     p.dialog()!.appendChild(sheet);
     /** The key alone, without the cancel a browser sends the topmost modal after it: with a sheet open Chrome sends none. */
-    const press = async (init: Record<string, unknown> = {}) => {
+    const press = async (init: Record<string, unknown> = {}, from = field) => {
       const e = new PageEvent("keydown", { key: "Escape", isComposing: false, keyCode: 27, ...init });
       if (init["used"]) e.preventDefault();
-      field.dispatchEvent(e);
+      from.dispatchEvent(e);
       await settled();
       return p.viewAs.store.getState().target === null;
     };
-    return { sheet, field, press };
+    return { ...p, sheet, field, press };
   }
 
   test("leaves the preview, which the browser would not ask", async () => {
@@ -379,6 +379,17 @@ describe("Escape with a panel's sheet open in the previewed page", () => {
     page.body.appendChild(own);
     assert.equal(await p.press(), true);
     page.body.removeChild(own);
+  });
+
+  test("but not View as the TV while its menu is open, which the TV's page closes with that key", async () => {
+    const p = await sheeted(false, TV);
+    const menu = page.createElement("div");
+    menu.setAttribute("role", "menu");
+    const tv = p.dialog()!.querySelector("[data-preview-tv]")!;
+    tv.appendChild(menu);
+    assert.deepEqual([await p.press(), await p.press({}, p.button("Exit")!)], [false, false], "from the page and from the banner");
+    tv.removeChild(menu);
+    assert.equal(await p.press(), true, "the next one leaves");
   });
 
   test("but not a key that something else used, an input method's or another key, nor with the sheet closed, when the browser asks", async () => {

@@ -24,9 +24,10 @@ export function dialogAbove(preview: Element | null, under: ReadonlySet<Element>
  * opened first, then leaves one that is not modal as it is, so the preview
  * before it is never asked. That is a sheet of the previewed page, or the
  * DM's own where the side panel turned into one under the preview. One that
- * was open first keeps nothing, and counting it changes nothing: the key
- * leaves the preview either way. A modal one in the page takes the key
- * itself.
+ * was open first keeps nothing, but counts too, so the preview may hear a key
+ * here that the browser would have handed it after the page: it first leaves
+ * the key to what takes it there, such as the TV's menu (PlayerPreview.tsx).
+ * A modal one in the page takes the key itself.
  */
 export function sheetHoldsEscape(preview: Element): boolean {
   return preview.querySelector('[aria-modal="true"]') === null && [...document.querySelectorAll<HTMLDialogElement>('dialog[data-rvtt-sheet]:not([aria-modal="true"])')].some((sheet) => sheet.open);
