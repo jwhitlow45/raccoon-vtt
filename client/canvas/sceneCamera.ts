@@ -46,6 +46,8 @@ export function openSceneCamera<Fit extends Worked>(a: {
   fitted: Ref<Fit | null>;
   cam: Readonly<Ref<Camera | null>>;
   settle?: Ref<Settle | null>;
+  /** The map keeps its camera on another floor of the scene, and so the fit it stands on (keepFitOnFloor). */
+  onFloor?(): void;
   /** The ground every player knows under a point. The first pan would move a map that follows this one by any other. */
   groundKnown(at: { x: number; y: number }, zoom: number): number;
   fit(): Fit;
@@ -61,6 +63,7 @@ export function openSceneCamera<Fit extends Worked>(a: {
   a.cameraScene.current = scene.id;
   if (floorSwitch) {
     if (a.settle) a.settle.current = null;
+    a.onFloor?.();
     return;
   }
   a.viewSeen.current = a.shown.current;
@@ -231,6 +234,28 @@ export function fitClear(size: Size, bars: Insets, covers: readonly Cover[], ui:
 }
 
 const wholeOf = ({ bounds }: Pick<Board, "bounds">): Rect => ({ x: 0, y: 0, width: bounds.w, height: bounds.h });
+
+/**
+ * The fit a map stands on, as a switch to another floor keeps it: of the same
+ * squares, since the camera stays and floors line up square for square
+ * (openSceneCamera). A fit of the whole floor becomes one of that floor's
+ * rectangle on a floor of another size, or the next change of the bars would
+ * fit all of the new floor and the map would jump. Back on a floor of its own
+ * size it is the whole floor again. A map lent from the fit (Lent) stands on
+ * the kept one.
+ */
+export function keepFitOnFloor(fitted: Ref<Fit | null>, lent: Ref<Lent<Fit> | null>, bounds: Scene["bounds"]): void {
+  const fit = fitted.current;
+  if (!fit || (fit.bounds.w === bounds.w && fit.bounds.h === bounds.h)) return;
+  const same = (target: Rect | null): Rect | null => {
+    const was = target ?? wholeOf(fit);
+    return was.x === 0 && was.y === 0 && was.width === bounds.w && was.height === bounds.h ? null : was;
+  };
+  const { first } = fit;
+  const next: Fit = { ...fit, bounds, target: same(fit.target), ...(first ? { first: { ...first, opened: { ...first.opened, target: same(first.opened.target) } } } : {}) };
+  if (lent.current?.fit === fit) lent.current = { ...lent.current, fit: next };
+  fitted.current = next;
+}
 
 /** The board as every player knows its ground. */
 const asKnown = (board: Board): Board => ({ ...board, lift: board.known, rise: board.known });

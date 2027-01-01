@@ -8,7 +8,7 @@ import { boardPickFor, DrawnHeightsMemo } from "./boardPick.ts";
 import { fitSlot, openFramed } from "./fitSlot.ts";
 import type { Worked } from "./ownView.ts";
 import { middleOf, focusOn, type FirstFocus } from "./firstView.ts";
-import { acrossFirst, fitScene, fitUnder, holdViewStill, openFirst, openSceneCamera, refitAcrossView, refitted, screenHeld, seatBox, SETTLE_MS, settleNow, type Board, type Fit, type Settle } from "./sceneCamera.ts";
+import { acrossFirst, fitScene, fitUnder, holdViewStill, keepFitOnFloor, openFirst, openSceneCamera, refitAcrossView, refitted, screenHeld, seatBox, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
 
 /** A camera on ground everyone knows. */
 const plainly = (cam: Camera): Worked => ({ cam, out: cam });
@@ -243,6 +243,74 @@ test("a map lent from its fit still stands on it, until a hand or a new fit chan
   assert.equal(fitUnder(lent.cam, fit, null), null);
   assert.equal(fitUnder(lent.cam, { cam: { ...fit.cam } }, lent), null, "fitted again since");
   assert.equal(fitUnder(lent.cam, null, lent), null, "a move of the app's took the map elsewhere");
+});
+
+/*
+ * A switch to a floor of another size keeps the camera, and the fit under it
+ * goes on framing the same squares: each row is held against a map that
+ * never left its floor.
+ */
+for (const view of [TOP_DOWN, isometric(1)]) {
+  for (const kind of ["fit", "part", "first", "zoomed"] as const) {
+    test(`a map fitted on one floor does not jump on a floor of another size as the bars change, ${view.kind}, ${kind}`, () => {
+      const ground = { w: 30, h: 20 };
+      const size = kind === "zoomed" ? { width: 390, height: 844 } : { width: 920, height: 800 };
+      const board = (bounds: { w: number; h: number }, bottom: number, wide = size): Board => ({ size: wide, bounds, bars: { top: 52, right: 0, bottom, left: 0 }, view, ui: 1, held: null, lift: () => 0, known: () => 0 });
+      const opens = () => {
+        const on = board(ground, 60);
+        if (kind === "fit") return fitScene(on);
+        if (kind === "part") return fitScene(on, { x: 4, y: 3, width: 9, height: 8 });
+        return openFirst(on, null, middleOf({ x: 0, y: 0, width: 30, height: 20 }), []);
+      };
+      const stays = opens();
+      for (const upstairs of [{ w: 12, h: 10 }, { w: 50, h: 44 }]) {
+        const fitted = { current: opens() as Fit | null };
+        const lent = { current: null as Lent<Fit> | null };
+        const cameraScene = { current: null as string | null };
+        const cam = { current: fitted.current!.cam as Camera | null };
+        const to = (id: string, bounds: { w: number; h: number }) =>
+          openSceneCamera({
+            size, scene: scene(id, { name: "Keep", bounds, floor: { of: "ground", level: id === "ground" ? 0 : 1, name: id } }), shown: { current: view }, viewSeen: { current: view }, cameraScene, pendingCam: { current: null }, fitted, cam,
+            onFloor: () => keepFitOnFloor(fitted, lent, bounds), groundKnown: () => 0, fit: opens, setCam: ({ cam: c }) => (cam.current = c),
+          });
+        to("ground", ground);
+        const before = cam.current!;
+        to("upper", upstairs);
+        assert.equal(cam.current, before, "the switch keeps the camera");
+        const at = fitted.current!;
+        assert.equal(fitUnder(before, at, null), at, "and the map still stands on its fit");
+        // The options row of a tool opens, a panel takes half of the map, the window turns.
+        for (const [bottom, wide] of [[61, size], [104, size], [420, size], [60, { width: size.height, height: size.width }]] as const) {
+          const settle = wide === size ? null : settleNow(at, board(upstairs, bottom, wide), null, 0, () => false);
+          assert.deepEqual((refitted(at, board(upstairs, bottom, wide), settle, 0, () => []) ?? at).cam, (refitted(stays, board(ground, bottom, wide), settle, 0, () => []) ?? stays).cam, `${upstairs.w} x ${upstairs.h}, ${bottom} px of bars, ${wide.width} px wide`);
+        }
+        // A turn of the view and the other view, which start from what the scene opened with.
+        if (at.first && stays.first) {
+          for (const [other, turned] of [[isometric(2), at.cam], [view.kind === "topDown" ? isometric(0) : TOP_DOWN, null]] as const) {
+            const across = (fit: Fit, bounds: { w: number; h: number }) => acrossFirst({ ...fit, first: fit.first! }, { ...board(bounds, 60), view: other }, null, turned).cam;
+            assert.deepEqual(across(at, upstairs), across(stays, ground), `${upstairs.w} x ${upstairs.h}, ${other.kind}`);
+          }
+        }
+        to("ground", ground);
+        assert.deepEqual(fitted.current, stays, "back downstairs it is the fit it was");
+      }
+    });
+  }
+}
+
+test("a map lent from its fit is still lent on a floor of another size, and a floor of the same size changes nothing", () => {
+  const size = { width: 920, height: 800 };
+  const fit = fitScene({ size, bounds: { w: 30, h: 20 }, bars: NO_INSETS, view: TOP_DOWN, ui: 1, held: null, lift: () => 0, known: () => 0 });
+  const fitted = { current: fit as Fit | null };
+  const lent = { current: { fit, cam: { ...fit.cam, y: fit.cam.y - 90 } } as Lent<Fit> | null };
+  const { current: was } = lent;
+  keepFitOnFloor(fitted, lent, { w: 30, h: 20 });
+  assert.equal(fitted.current, fit);
+  assert.equal(lent.current, was);
+  keepFitOnFloor(fitted, lent, { w: 12, h: 10 });
+  assert.deepEqual(fitted.current!.target, { x: 0, y: 0, width: 30, height: 20 });
+  assert.equal(fitUnder(was!.cam, fitted.current, lent.current), fitted.current, "where it was lent to");
+  assert.equal(fitUnder(fit.cam, fitted.current, lent.current), fitted.current, "and given back");
 });
 
 /*
