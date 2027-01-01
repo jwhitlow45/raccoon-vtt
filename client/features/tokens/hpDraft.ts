@@ -7,7 +7,7 @@ import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { RoomView } from "../../state/types.ts";
 import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { critSent } from "../../canvas/barButtons.ts";
-import { sendFilledEntry, sendOldEntry, sendTypedEntry, type ApplyEnv, type Ask, type EntryHeard, type Told } from "../dice/apply.ts";
+import { sendFilledEntry, sendTypedEntry, type ApplyEnv, type Ask, type EntryHeard, type Told } from "../dice/apply.ts";
 import type { HpChip } from "../dice/options.ts";
 import { entryRefusal, groupAccess, hpReach, hpTargets, leftOut, type HpTarget } from "./groupHp.ts";
 import { bareNumber, parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
@@ -29,12 +29,13 @@ export type HpDraft = { mode: HpMode; text: string; crit: boolean; typed?: strin
  * the entry then held (`key`), and what the words told of them, for which the
  * next press is a go-ahead (Told). Null `covers` leaves nothing to go ahead
  * with: the press sent to the others, or changed nobody (groupHp.ts
- * unchangedWords), and the entry is clear, or the roll is still on its way.
+ * unchangedWords) or found the roll too old to check, and the entry is
+ * clear, or the roll is still on its way.
  * `waits` is the last press while its answers are not in, for the creatures
  * the entry then held, until the entry moves on from it. Apply is busy until
  * then where it was of a rolled amount, which the room can refuse over a hit:
  * `held` is the entry as it was pressed, which comes back where nobody took
- * the amount.
+ * the amount and another press may send it.
  */
 export type HpEntryState = HpDraft & { pickedFor: readonly string[]; error: string | null; told: { words: string; at: number; key: string; covers: Told | null } | null; waits: EntryPress | null };
 export type EntryPress = { key: string; held: HpEntryState | null };
@@ -169,16 +170,17 @@ function toldBy(ask: Ask | null, unchanged: string | null, at: number, key: stri
  * creatures that roll is free to land on, and comes back where none of them
  * takes it (answerEntry). Where there are none the entry keeps everything and
  * says so, and the next press is a go-ahead for exactly what those words
- * told. A press just after such words is the press that asked for them, and
- * one before the answers are in does nothing, so a held Enter never puts
- * "Type a number." over them. A rolled amount sent as something else, such as
- * rolled damage healed, is a number like any other, and so is one whose roll
- * the words called too old to check. `applied` says the entry let go of what
- * was typed, and the pick is back on damage, healing too: a way left standing
- * would turn the next hit into healing. A press that
- * queued nothing, as under "view as a player", is not done: the entry keeps
- * everything, any go-ahead included. One that left everyone as they were
- * says so beside those words, once the room has taken it for all of them.
+ * told. Of a roll too old to check it keeps nothing, so the amount goes out
+ * only as one typed by hand. A press just after such words is the press that
+ * asked for them, and one before the answers are in does nothing, so a held
+ * Enter never puts "Type a number." over them. A rolled amount sent as
+ * something else, such as rolled damage healed, is a number like any other.
+ * `applied` says the entry let go of what was typed, and the pick is back on
+ * damage, healing too: a way left standing would turn the next hit into
+ * healing. A press that queued nothing, as under "view as a player", is not
+ * done: the entry keeps everything, any go-ahead included. One that left
+ * everyone as they were says so beside those words, once the room has taken
+ * it for all of them.
  */
 export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryState; applied: boolean } {
   const entry = entryFor(now, by.key);
@@ -190,29 +192,28 @@ export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryS
   if (!parsed.ok || refused !== null) return { state: { ...entry, ...QUIET, error: refused }, applied: false };
   const crit = critSent({ crit: entry.crit, atZero: by.targets.some((t) => t.atZero), mode: way, preview: parsed });
   const unsent = { state: { ...entry, error: null }, applied: false };
-  const old = entry.told?.covers?.old;
-  if (!chip || old) {
+  if (!chip) {
     const press: EntryPress = { key: by.key, held: null };
-    const done = (heard: EntryHeard) => by.heard(press, heard);
-    const sent = chip && old ? sendOldEntry(by.env, by.targets, parsed.change, crit, chip, old, done) : sendTypedEntry(by.env, by.targets, parsed.change, crit, done);
+    const sent = sendTypedEntry(by.env, by.targets, parsed.change, crit, (heard) => by.heard(press, heard));
     return sent ? { state: { ...CLEAR, waits: press }, applied: true } : unsent;
   }
   const press: EntryPress = { key: by.key, held: { ...entry, ...QUIET } };
   const sent = sendFilledEntry(by.env, by.targets, parsed.change, crit, chip, entry.told?.covers ?? null, (heard) => by.heard(press, heard));
   if (sent === "unsent") return unsent;
   if (sent === "sent") return { state: { ...CLEAR, waits: press }, applied: true };
-  return { state: { ...entry, ...QUIET, told: toldBy(sent, null, by.at, by.key) }, applied: false };
+  return { state: { ...(sent.over ? CLEAR : { ...entry, ...QUIET }), told: toldBy(sent, null, by.at, by.key) }, applied: false };
 }
 
 /**
  * The entry once the answers of its press are in, with what they leave to
  * say: whom it left out, and that it changed nobody. A rolled amount that
- * nobody took is in the field again. An entry that moved on meanwhile, as by
- * a number typed or a later press, stays as it is.
+ * nobody took is in the field again, unless its roll is too old to check. An
+ * entry that moved on meanwhile, as by a number typed or a later press, stays
+ * as it is.
  */
 export function answerEntry(now: HpEntryState, press: EntryPress, { taken, ask, unchanged }: EntryHeard, at: number): HpEntryState {
   if (now.waits !== press) return now;
-  return { ...(taken ? now : (press.held ?? now)), waits: null, told: toldBy(ask, unchanged, at, press.key) };
+  return { ...(taken || ask?.over ? now : (press.held ?? now)), waits: null, told: toldBy(ask, unchanged, at, press.key) };
 }
 
 /**

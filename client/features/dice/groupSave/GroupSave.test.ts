@@ -964,14 +964,13 @@ describe("a damage roll that is on a creature of the page already", () => {
       }, { states: { "token:g1": { way: "type", amount: 5 } } }),
     ));
 
-  test("a roll whose line left the log: Apply says it is too old to check, and the next one sends the amounts with no roll", () =>
+  test("a roll whose line left the log: Apply says it is too old to check, and no press sends it (D-270101-039)", () =>
     rolledSave((t) => {
       t.table.set((state) => ({ ...state, log: [] }));
       t.apply();
-      assert.deepEqual([t.said(), t.sent.length], [["That roll is too old to check, so nothing changed. Press Apply again to send it anyway."], 0]);
+      assert.deepEqual([t.said(), t.sent.length], [["That roll is too old to check, so nothing changed. To apply it, type the amounts in the creatures' HP entries."], 0]);
       t.apply();
-      assert.deepEqual([t.sent.length, "roll" in t.outcome(0)], [1, false]);
-      assert.equal(t.device.take(), null);
+      assert.equal(t.sent.length, 0);
     }));
 });
 
@@ -1069,15 +1068,14 @@ describe("an outcome the room refuses over a hit that crossed it", () => {
     }, over, [], immune);
   });
 
-  test("its roll went out of the log on the way: the foot says it is too old to check, and the next Apply sends the amounts with no roll", () =>
+  test("its roll went out of the log on the way: the foot says it is too old to check, and no later Apply sends it", () =>
     rolledSave((t) => {
       t.apply();
       for (let i = 0; i < 200; i++) assert.equal(t.table.take(DM2, { t: "log.chat", text: `c${i}` }), null);
       assert.equal(t.device.take(), ROLL_TOO_OLD);
-      assert.deepEqual(t.said(), ["That roll is too old to check, so nothing changed. Press Apply again to send it anyway."]);
+      assert.deepEqual(t.said(), ["That roll is too old to check, so nothing changed. To apply it, type the amounts in the creatures' HP entries."]);
       t.apply();
-      assert.equal("roll" in t.outcome(1), false);
-      assert.equal(t.device.take(), null);
+      assert.deepEqual([t.sent.length, t.said().length, t.log().length], [1, 1, 0]);
     }, {}, []));
 
   test("the hit it met is undone in the same message: the room's own sentence stands, and the next Apply goes", () =>

@@ -641,7 +641,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.show([{ ids: ["Bree"], place: "bar" }]);
     t.taken(0);
     t.old(1);
-    assert.deepEqual(t.toasts, ["That roll is too old to check, so nothing changed for Morgan. Type the amount to apply it."]);
+    assert.deepEqual(t.toasts, ["That roll is too old to check, so nothing changed for Morgan. To apply it, select Morgan alone and type 7."]);
     assert.deepEqual([t.entry().value(), t.entry().said()], ["", ""], "the entry of another creature holds no number of it and says nothing");
   });
 
@@ -826,17 +826,18 @@ describe("an amount a roll filled in lands on a creature once", () => {
     assert.equal(t.sent.length, 1);
   });
 
-  test("the roll lands on Thistle, then its line leaves the live log: the filled entry says it is too old to check, and the next Apply sends it as a typed amount, with its type", () => {
+  test("the roll lands on Thistle, then its line leaves the live log: the filled entry says it is too old to check and is empty, and the number typed by hand goes", () => {
     const t = mount([T]);
     t.entry().fill();
     t.press("Thistle");
     t.taken(0);
     t.room.set((state) => ({ ...state, log: [] }));
     t.entry().apply();
-    assert.equal(t.entry().said(), "Already applied to Thistle. That roll is too old to check, so nothing changed. Press Apply again to send it anyway.");
-    assert.deepEqual([t.sent.length, t.entry().value()], [1, "7"]);
+    assert.equal(t.entry().said(), "Already applied to Thistle. That roll is too old to check, so nothing changed. To apply it, type 7.");
+    assert.deepEqual([t.sent.length, t.entry().value()], [1, ""]);
+    t.entry().type("7");
     t.entry().apply();
-    assert.deepEqual(t.sent[1]!.op, { t: "actor.hp", target: { tokenId: "Thistle" }, change: { kind: "damage", amount: 7, parts: [{ amount: 7, type: "slashing" }] } });
+    assert.deepEqual(t.sent[1]!.op, { t: "actor.hp", target: { tokenId: "Thistle" }, change: { kind: "damage", amount: 7 } });
     assert.equal(t.entry().value(), "", "a typed amount is done at once");
     assert.ok(t.checked("Thistle"), "this page still knows what its chip did");
   });

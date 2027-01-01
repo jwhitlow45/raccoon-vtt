@@ -327,7 +327,7 @@ describe("a roll too old to check", () => {
     t.tell();
   };
 
-  test("from the page or from the room: a chip says so, and an entry sends it as a typed amount once more Apply was pressed", async () => {
+  test("from the page or from the room: a chip says so, and an entry keeps nothing of it, so no press sends it and the amount typed by hand goes", async () => {
     for (const late of [false, true]) {
       const { t, hp } = table();
       const page = t.page(DM);
@@ -344,10 +344,14 @@ describe("a roll too old to check", () => {
       }
       assert.equal(dm.line(), ROLL_TOO_OLD);
       assert.equal(await dm.toast(G("g1")), ROLL_TOO_OLD);
-      assert.deepEqual([entry.words(), entry.state().text], [`${APPLY_OLD} ${AGAIN}`, "6"]);
-      assert.equal(entry.apply(5_000), true);
-      const sent = op(page, page.sent.length - 1);
-      assert.deepEqual([sent.roll, sent.landed, sent.change], [undefined, undefined, { kind: "damage", amount: 6, parts: [{ amount: 6, type: "slashing" }] }], "its types go along, and the tie to the roll is gone");
+      assert.deepEqual([entry.words(), entry.state().text], [`${APPLY_OLD} To apply it, type 6.`, ""]);
+      const before = page.sent.length;
+      entry.apply(5_000);
+      assert.equal(page.sent.length, before, "there is no retry (D-270101-039)");
+      entry.edit("6");
+      assert.equal(entry.apply(6_000), true);
+      const sent = op(page, before);
+      assert.deepEqual([sent.roll, sent.landed, sent.change], [undefined, undefined, { kind: "damage", amount: 6 }], "a number like any other");
       assert.equal(page.take(), null);
       assert.deepEqual([hp("g1"), hp("g2")], [10, 4]);
     }
@@ -364,44 +368,73 @@ describe("a roll too old to check", () => {
       if (gone) entry.edit("");
       assert.deepEqual([dm.page.take(), dm.page.take()], [null, ROLL_TOO_OLD]);
       assert.deepEqual([hp("g1"), hp("g2"), entry.state().text], [4, 10, ""]);
-      const words = "That roll is too old to check, so nothing changed for Skeleton. Type the amount to apply it.";
+      const words = "That roll is too old to check, so nothing changed for Skeleton. To apply it, select Skeleton alone and type 6.";
       assert.deepEqual([entry.words(), entry.toasts], gone ? [null, [words]] : [words, []]);
     }
   });
 
   for (const late of [false, true]) {
-    test(`one that is on a creature already and went out of the log ${late ? "on its way to another" : "before the press"}: the words tell of both, and the next Apply sends the typed amount to the other alone (A123-03)`, () => {
+    test(`one that is on a creature already and went out of the log ${late ? "on its way to others" : "before the press"}: the words tell of both, every one by name, and nothing goes again (A123-03, D-270101-039)`, () => {
       const { t, on, hp } = table();
       const lines = [...t.state.log];
       const dm = surfaces(t.page(DM), () => lines);
       dm.press(G("g1"), 1_000);
       assert.equal(dm.page.take(), null);
-      const entry = dm.entry("g1", "g2");
+      const entry = dm.entry("g1", "g2", "g3");
       const bury = (n: number) => {
         for (let i = 0; i < n; i++) assert.equal(t.take(DM, { t: "log.chat", text: `c${i}` } as Op), null);
         t.tell();
       };
       bury(late ? 198 : 199);
       entry.apply(2_000);
-      assert.equal(dm.page.sent.length, late ? 2 : 1);
+      assert.equal(dm.page.sent.length, late ? 3 : 1);
       if (late) {
         bury(1);
-        assert.equal(dm.page.take(), ROLL_TOO_OLD);
+        assert.deepEqual([dm.page.take(), dm.page.take()], [ROLL_TOO_OLD, ROLL_TOO_OLD]);
       }
-      assert.equal(entry.words(), `Already applied to Goblin. That roll is too old to check, so nothing changed for Skeleton. ${AGAIN}`);
+      assert.deepEqual([entry.words(), entry.state().text], ["Already applied to Goblin. That roll is too old to check, so nothing changed for Skeleton and Bree. To apply it, select them alone and type 6.", ""]);
       entry.apply(5_000);
-      assert.deepEqual(dm.page.targets(late ? 2 : 1), ["g2"]);
-      assert.equal(dm.page.take(), null);
-      assert.deepEqual([hp("g1"), hp("g2"), entry.state().text, entry.words()], [4, 4, "", "Already applied to Goblin. Sent to the others only."]);
-      // With nobody else in the entry, its words name the one it goes to once more.
-      const alone = dm.entry("g1");
-      if (late) return;
-      alone.apply(8_000);
-      assert.equal(alone.words(), `Already applied to Goblin. ${APPLY_OLD} ${AGAIN}`);
-      alone.apply(9_000);
-      assert.deepEqual([dm.page.take(), hp("g1")], [null, 0]);
+      assert.deepEqual([dm.page.sent.length, hp("g1"), hp("g2")], [late ? 3 : 1, 4, 10]);
     });
   }
+
+  test("one on its way to a creature as the roll leaves the log, and then refused there: no words call it applied (A123-08, OA2-1)", () => {
+    const { t } = table();
+    const lines = [...t.state.log];
+    const dm = surfaces(t.page(DM), () => lines);
+    const [first, both] = [dm.entry("g1"), dm.entry("g1", "g2")];
+    first.apply(1_000);
+    bury(t);
+    both.apply(2_000);
+    assert.equal(both.words(), "Already applying to Goblin. That roll is too old to check, so nothing changed for Skeleton. To apply it, select Skeleton alone and type 6.");
+    assert.equal(dm.page.take(), ROLL_TOO_OLD);
+    both.apply(4_000);
+    assert.deepEqual([dm.page.sent.length, first.words()], [1, `${APPLY_OLD} To apply it, type 6.`]);
+    assert.ok(!both.words()?.includes("Already applied"));
+  });
+
+  test("a roll whose creature hid and was shown again between two presses lands once (A123-07)", () => {
+    const { t, on, hp } = table(slash(DM, { tokenId: "g4" }));
+    const pat = on(PAT);
+    const [one, other] = [pat.entry("g1"), pat.entry("g1")];
+    const shown = (all: boolean) => t.set((s) => ({ ...s, tokens: { ...s.tokens, g4: { ...s.tokens.g4!, visibility: all ? "all" : "dm" } } }));
+    shown(false);
+    one.apply(1_000);
+    assert.deepEqual([pat.page.sent.length, one.state().text], [0, ""]);
+    shown(true);
+    other.apply(2_000);
+    one.apply(3_000);
+    assert.deepEqual([pat.page.sent.length, pat.page.take(), hp("g1")], [1, null, 4]);
+  });
+
+  test("healing is typed with a plus", () => {
+    const { t, on } = table(CURE(PAT, "thorn"));
+    const dm = on(DM);
+    const chip = hpChips(dm.page.held.log, "dm1", "heal", () => "Pat")[0]!;
+    bury(t);
+    const { told } = applyEntry(fillByUse(startEntry(), chip, dm.targets("g1"), "heal"), { env: dm.page.env, targets: dm.targets("g1"), access: "all", key: "k", at: 1_000, heard: () => undefined }).state;
+    assert.equal(told!.words, `${APPLY_OLD} To apply it, type +5.`);
+  });
 
   test("one whose first line here is a later part of it gets no chip and no Use, and one the player is not told of as such does", () => {
     const part = (tokenId: string, n: number) => slash(DM, { tokenId }, { batch: "split", part: n });

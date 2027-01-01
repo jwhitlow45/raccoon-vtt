@@ -64,17 +64,16 @@ function worded(applied: RollHits, rows: Page["rows"], left: Omit<Claim, "free">
 }
 
 /** Of the whole save, which goes as one. */
-const OLD: Ask = { words: `${APPLY_OLD} Press Apply again to send it anyway.`, told: { ...TOLD_NOTHING, old: [] } };
+const OLD: Ask = { words: `${APPLY_OLD} To apply it, type the amounts in the creatures' HP entries.`, told: null };
 
 /**
  * The outcome as it goes out, citing its roll and the landings on the
  * creatures it hits that the last words told of (`last`), or the question
- * that comes first. One whose roll is too old to check goes, once that was
- * said, as typed amounts do, citing nothing.
+ * that comes first. One whose roll is too old to check never goes.
  */
 function citedOutcome(env: Pick<ApplyEnv, "room" | "applies">, room: RoomState, me: string, page: Page, op: OpOf<"actor.outcome">, last: Told | null): OpOf<"actor.outcome"> | Ask {
   const roll = damageRoll(page, me, room.log);
-  if (roll === null || last?.old) return op;
+  if (roll === null) return op;
   const { batch } = roll;
   const line = rollLine(room, batch);
   if (batch === undefined || line === undefined) return OLD;
