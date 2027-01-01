@@ -83,14 +83,12 @@ The [DM quick start](dm-quick-start.md) is a page of its own: five steps from an
 
 - **The player password** the app suggests is three words, which you can read out to your players: it works with spaces for its hyphens and with capital letters. One of your own has 8 characters or more, and players have to type it exactly as you wrote it, unless it is three of the app's own words written the same way. You can change it later in **Members**.
 - **The DM link** is your way back into the room as the DM from a new device, and this browser stays signed in without it. If you lose it, a device still signed in as the DM can make a new one in the **Menu**, under **Members**.
-- **A map's file name** can set its scale. Name it with the map's size, such as `crypt_30x20.jpg`, and there is no grid to line up (see [Lining up the grid](#lining-up-the-grid)). The maps under **From starter packs** know theirs (see [Starter art](#starter-art)).
 - **Turn alerts** reach a player whose phone is locked. If your server sends them, each player can turn them on for their own phone (see [Turn alerts](#turn-alerts)).
 
 ### At the table
 
 - **A token that a player places** under fog goes on ground they have seen, or with the party, so it never opens a room nobody has reached. On an **Explore** map that still shows nothing, you place the first character yourself.
 - **Players here**, in **Scenes**, marks the scene your players are on. To take them to another one later, open the three dots beside it and press **Move players here**.
-- **Hidden monsters** show themselves on their turn, on ground your players can see, because of the room setting "Reveal hidden combatants on their turn", which is on by default.
 
 Your players get some help of their own, so you can keep your eyes on the scene. A player who has just joined sees a notice over the map that says what to do next, with a button that does it: **Make your character** first, then **Place Thistle** once Thistle exists, and **Join the fight** if you started one without Thistle. Should Thistle die, it offers a place for the player's next character in the same way. Someone who would rather look around first can press **Dismiss**. In a room where only you make characters or place tokens, the notice sends the player to you instead, so expect to be asked. A player whose map stays all black is told why too, such as "It's too dark for Thistle to see. To carry a light, open Thistle's action bar in full and choose Light."
 
