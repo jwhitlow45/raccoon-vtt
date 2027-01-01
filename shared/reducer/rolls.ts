@@ -347,6 +347,20 @@ export function rollClose(tx: Tx, op: OpOf<"roll.close">): void {
 }
 
 /**
+ * Closes the requests a group save's outcome names (`closes`), as its page
+ * closed them in an op of its own before change format 79. Bookkeeping, so
+ * the outcome's Undo does not ask the players again.
+ */
+export function closeWithOutcome(tx: Tx, rollIds: readonly string[]): void {
+  for (const id of new Set(rollIds)) {
+    const request = ownEntry(tx.state.rolls, id);
+    if (!request) continue;
+    if (request.ends) settleOccurrence(tx, request, undefined);
+    tx.writeBookkeeping(keys.roll(id), null);
+  }
+}
+
+/**
  * A closing "save ends" request's occurrence (docs/design/design-v1-roll-options.md
  * 6.1), settled as the op names, doc 3's Accept failure or Dismiss, else
  * resolved when its creature answered and dismissed when it did not. Only

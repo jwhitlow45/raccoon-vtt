@@ -7,6 +7,7 @@ import { settleFallOutcome } from "./falls.ts";
 import { combatUses, hpSources, resistPasses } from "../migrate.ts";
 import type { SourceRef } from "../model.ts";
 import { Refuse, invalid, type Tx } from "./tx.ts";
+import { closeWithOutcome } from "./rolls.ts";
 import { actorUse, addUseLine } from "./uses.ts";
 import { prepareSaveOutcome, writeSaveOutcome } from "./saveOutcomes.ts";
 import { tracksSaveOutcomes } from "../saveOutcomes.ts";
@@ -39,6 +40,7 @@ export function actorOutcome(tx: Tx, op: OpOf<"actor.outcome">): void {
     if (!ask) throw new Refuse("gone", ASK_CLOSED);
     closeCast(tx, ask, "done");
   }
+  if (op.closes !== undefined) closeWithOutcome(tx, op.closes);
   // A trap's group save takes the creatures it settles off its occurrence in the same op, so each one's damage applies at
   // most once (docs/design/design-v1-traps.md 6.2).
   if (op.trap !== undefined) settleTrapOutcome(tx, op.trap, op.targets);

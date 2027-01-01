@@ -68,6 +68,35 @@ describe("actor.outcome", () => {
     assert.ok(r.log.some((e) => e.data?.type === "concentration" && e.data.tokenId === "lich" && e.data.dc === 11), "the concentration prompt follows the damage");
   });
 
+  test("the requests it names close in the same op, one closed already is passed over, its Undo opens none again, and a refusal closes none", () => {
+    const ask = (id: string, tokenId: string): Op => ({ t: "roll.ask", reason: "savePage", request: { id, test: { kind: "save", choices: [{ ability: "dex" }] }, dcShown: true, resultShown: true, targets: [{ tokenId }] } }) as Op;
+    let state = ok(send(table(), ask("r1", "breeTok"))).state;
+    state = ok(send(state, ask("r2", "breeTok"))).state;
+    const open = (s: RoomState) => Object.keys(s.rolls).sort();
+    const closes = ["r1", "gone", "r1"];
+    const done = ok(send(state, { ...outcome([{ target: { tokenId: "g1" }, amount: 3 }]), closes }));
+    assert.deepEqual(open(done.state), ["r2"]);
+    assert.equal(inline(done.state, "g1").hp.cur, 4);
+    assert.ok(done.inverse?.every((e) => !e.key.startsWith("roll:")));
+    const undone = ok(send(done.state, { t: "sys.restore", entries: done.inverse!, from: "undo" } as Op));
+    assert.deepEqual([open(undone.state), inline(undone.state, "g1").hp.cur], [["r2"], 7]);
+    assert.ok("code" in send(state, { ...outcome([{ target: { tokenId: "gone" }, amount: 3 }]), closes }));
+    assert.deepEqual(open(state), ["r1", "r2"]);
+    assert.equal(clientOpSchema.safeParse({ ...outcome([{ target: { tokenId: "g1" }, amount: 3 }]), closes: Array.from({ length: LIMITS.openRollsPerRoom + 1 }, (_, i) => `r${i}`) }).success, false);
+  });
+
+  test("a save-ends request it names settles its occurrence, as a close of it does", () => {
+    const state = table();
+    const due = { id: "12:900000", state: "pending" as const };
+    const bree = state.characters.bree!;
+    state.characters.bree = { ...bree, actor: { ...bree.actor, effects: [effect("fx", { key: "frightened", save: { ability: "wis", dc: 15 }, due })] } };
+    const asked = ok(send(state, { t: "roll.ask", request: { id: "r1", test: { kind: "save", choices: [{ ability: "wis" }] }, dc: 15, dcShown: false, resultShown: true, cause: "saveEnds", ends: { effect: "fx", occurrence: due.id }, targets: [{ characterId: "bree" }] } } as Op)).state;
+    const closed = ok(send(asked, { t: "roll.close", rollIds: ["r1"] } as Op)).state;
+    const done = ok(send(asked, { ...outcome([{ target: { tokenId: "g2" }, amount: 3 }]), closes: ["r1"] })).state;
+    assert.deepEqual(done.characters.bree!.actor.effects, closed.characters.bree!.actor.effects);
+    assert.equal(done.characters.bree!.actor.effects[0]?.due?.state, "dismissed", "nobody answered it");
+  });
+
   test("one refusal refuses the whole: no resistance left, a creature gone, a holder twice, an effect it lacks", () => {
     const spent = table();
     inline(spent, "lich").legendary!.resistUsed = 3;

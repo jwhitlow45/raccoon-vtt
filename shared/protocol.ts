@@ -2693,6 +2693,12 @@ const stateClientOps = [
     roll: logId.optional(),
     /** The landings of that roll the sender was told of, as in `actor.hp`, judged by the lines the outcome writes (permissions.ts landingsMet). */
     landed: landedIds.optional(),
+    /**
+     * The save requests its page still has open, closed in the same op from change format 79, so an outcome that is refused,
+     * or never heard of again, leaves none closed without one (docs/design/design-v1-one-roll-once.md 1.6). One already
+     * closed is passed over, and the outcome's Undo opens none again.
+     */
+    closes: z.array(id).min(1).max(LIMITS.openRollsPerRoom).optional(),
   })
     .refine((o) => o.landed === undefined || o.roll !== undefined, LANDED_NEEDS_ROLL)
     .refine((o) => serializedBytes(o) <= LIMITS.outcomeOpBytes, { message: OUTCOME_TOO_BIG })

@@ -191,7 +191,8 @@ describe("a group save whose roll had landed", () => {
     const roll = await rolled(room, "dm", dice("breath", null));
     await room.apply("dm", press(roll, "g1"));
     const hit = hpLines(room.state.log).at(-1)!.id;
-    const save = (plan: string, landed: string[], ...ids: string[]) => ({ t: "actor.outcome", plan, roll, landed, targets: ids.map((id) => ({ target: { tokenId: id }, amount: 1 })) }) as Op;
+    await room.apply("dm", { t: "roll.ask", reason: "savePage", request: { id: "ask-1", test: { kind: "save", choices: [{ ability: "dex" }] }, dcShown: true, resultShown: true, targets: [{ tokenId: "morgan" }] } } as Op);
+    const save = (plan: string, landed: string[], ...ids: string[]) => ({ t: "actor.outcome", plan, roll, landed, closes: ["ask-1"], targets: ids.map((id) => ({ target: { tokenId: id }, amount: 1 })) }) as Op;
     const before = JSON.stringify(room.state);
     const depth = dm.history().play.undo.depth;
     const refusal = async (client: ScopeClient, op: Op) => (await client.send(op)).rejects?.find((r) => r.n === client.n);
@@ -200,8 +201,10 @@ describe("a group save whose roll had landed", () => {
     assert.deepEqual(await refusal(page, first), { n: page.n, code: "invalid", message: ALREADY_APPLIED }, "from its receipt");
     assert.deepEqual(await refusal(dm, save("plan-2", [], "g1", "g2")), { n: dm.n, code: "invalid", message: ALREADY_APPLIED }, "an older page's frame takes no ids");
     assert.equal(JSON.stringify(room.state), before);
+    assert.ok(room.state.rolls["ask-1"], "its request stays open");
     assert.equal(dm.history().play.undo.depth, depth);
     assert.equal((await page.send(save("plan-3", [hit], "g1", "g2"))).rejects, undefined, "the go-ahead lands for all");
+    assert.equal(room.state.rolls["ask-1"], undefined, "and closes it");
     assert.equal(hpLines(room.state.log).length, 3);
     assert.ok(dm2.sent.length > 0);
   });
