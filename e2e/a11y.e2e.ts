@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
-import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
+import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page, type Request } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { openGroup, previewAs, SHUT } from "./helpers/groups.ts";
 import { controls, nameClashes } from "./helpers/names.ts";
@@ -161,9 +161,65 @@ function actor(hp: number) {
   };
 }
 
-/** Runs axe over the whole page as it stands, and files each violation under `surface`. */
+/** What each page has asked for and not been answered, which atRest waits on. */
+const asked = new WeakMap<Page, Set<Request>>();
+
+function watchRequests(page: Page): void {
+  const open = new Set<Request>();
+  page.on("request", (r) => void (r.resourceType() !== "media" && open.add(r)));
+  page.on("requestfinished", (r) => void open.delete(r));
+  page.on("requestfailed", (r) => void open.delete(r));
+  asked.set(page, open);
+}
+
+/**
+ * Waits for the page to come to rest before it is read: nothing asked for
+ * is still to come, no spinner shows, nothing is still coming in and nothing
+ * has been redrawn for a tenth of a second. An animation with an end is
+ * waited for until it ends or has run half a second, so a notice that holds
+ * for seconds before it fades is read while it stands. A page that never
+ * rests is read as it stands after 3 s.
+ */
+async function atRest(page: Page): Promise<void> {
+  const end = Date.now() + 3_000;
+  do {
+    await page.evaluate((most) => {
+      type Timed = { playState: string; currentTime: number | null; effect: { getComputedTiming(): { iterations: number; endTime: number } } | null };
+      const w = globalThis as unknown as {
+        document: { documentElement: object; getAnimations(): Timed[]; querySelectorAll(s: string): ArrayLike<{ checkVisibility(o: object): boolean }> };
+        MutationObserver: new (seen: () => void) => { observe(target: object, what: object): void; disconnect(): void };
+        requestAnimationFrame(next: () => void): void;
+      };
+      return new Promise<void>((done) => {
+        const from = performance.now();
+        let stirred = from;
+        const watch = new w.MutationObserver(() => {
+          stirred = performance.now();
+        });
+        watch.observe(w.document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+        const look = () => {
+          const now = performance.now();
+          const coming = (a: Timed) => {
+            const timing = a.effect?.getComputedTiming();
+            return a.playState === "running" && timing !== undefined && timing.iterations !== Infinity && Number(a.currentTime) < Math.min(timing.endTime, 500);
+          };
+          const moving =
+            w.document.getAnimations().some(coming) ||
+            Array.from(w.document.querySelectorAll(".rvtt-spin")).some((e) => e.checkVisibility({ visibilityProperty: true }));
+          if (moving) stirred = now;
+          if (now - stirred < 100 && now - from < most) return w.requestAnimationFrame(look);
+          watch.disconnect();
+          done();
+        };
+        w.requestAnimationFrame(look);
+      });
+    }, end - Date.now());
+  } while ((asked.get(page)?.size ?? 0) > 0 && Date.now() < end);
+}
+
+/** Runs axe over the whole page once it is at rest, and files each violation under `surface`. */
 async function scan(page: Page, surface: string): Promise<void> {
-  await page.waitForTimeout(300);
+  await atRest(page);
   const has = await page.evaluate(() => typeof (globalThis as { axe?: unknown }).axe === "object");
   if (!has) await page.evaluate(AXE_SOURCE);
   const found = await page.evaluate(async (tags) => {
@@ -437,6 +493,7 @@ async function newPage(size: Size, state: StorageState | null, socket?: SocketWa
   const watch = new ConsoleWatch(`${size.name}`);
   watch.attach(page);
   watches.push(watch);
+  watchRequests(page);
   if (socket) await socket.attach(context, page);
   return { context, page, watch };
 }
@@ -593,8 +650,11 @@ async function sweepRoom(page: Page, role: "dm" | "player", size: Size): Promise
     for (const formula of ["1d20+3 Perception", "1d20+3 Stealth", "1d20+3", "1d20+3"]) {
       await field.fill(formula);
       await field.press("Enter");
-      await page.waitForTimeout(1_500);
+      // The result is said as soon as the server answers. The next key then puts it in its row, whether or not its dice have landed.
+      await panel.locator("[data-dice-last] [role=status]").filter({ hasText: /\S/ }).waitFor();
     }
+    // The last roll's line stands once its dice have landed, and its row with it.
+    await panel.locator("[data-dice-last] [data-dice-open]").waitFor();
   }, reset);
 
   // The Menu's pages.
