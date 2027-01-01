@@ -4,6 +4,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import type { LogEntry } from "#shared/model.ts";
 import type { ProjectedState } from "#shared/project.ts";
 import type { Op, ServerMessage } from "#shared/protocol.ts";
+import { formatDisplayCode } from "../auth/displaySessions.ts";
 import { Socket, startEngine, type Engine, type TestClient } from "./testing.ts";
 
 /**
@@ -94,9 +95,8 @@ describe("view as a player's socket", () => {
     const s = await preview(t, dm, roomId, pipId);
     // The DM's device asked with this client id, from the same session.
     await s.snapshot("dm-device");
-    // The roster as the preview's arrival left it, sent to every other socket.
-    const presence = await quinSocket.next("presence");
-    assert.ok(presence.online.includes(quin ? (await quin.me(roomId)).memberId! : ""), "Quin is online");
+    const presence = await s.next("presence");
+    assert.ok(presence.online.includes((await quin.me(roomId)).memberId!), "Quin is online");
     assert.ok(!presence.online.includes(pipId), "Pip is not online: the DM viewing as Pip is no socket of Pip's");
     for (let i = 0; i < 3; i++) {
       const n = dmSocket.op({ t: "log.chat", text: `line ${i}` });
@@ -107,6 +107,29 @@ describe("view as a player's socket", () => {
     }
     s.close();
     quinSocket.close();
+  });
+
+  test("a preview that opens and closes sends a player, the TV and the DM's own page nothing", async () => {
+    const { roomId, dm, pipId, quin, dmSocket } = await sitDown(t, "Quiet previews");
+    const quinSocket = await t.connect(roomId, quin);
+    await quinSocket.snapshot("quin-device");
+    const screen = t.client();
+    const { code } = (await dm.post(`/api/rooms/${roomId}/display/code`)).json<{ code: string }>();
+    assert.equal((await screen.post("/api/display/redeem", { code: formatDisplayCode(code) })).statusCode, 200);
+    const tv = await t.connectDisplay(roomId, screen);
+    await tv.snapshot("tv-device");
+    const others = [["a player", quinSocket], ["the TV", tv], ["the DM's own page", dmSocket]] as const;
+    for (const [, socket] of others) while (await socket.maybe("presence"));
+    const s = await preview(t, dm, roomId, pipId);
+    await s.snapshot("preview-device");
+    for (const [who, socket] of others) assert.equal(await socket.maybe("presence"), null, `${who} as a preview opens`);
+    s.close();
+    await s.waitClosed();
+    for (const [who, socket] of others) assert.equal(await socket.maybe("presence"), null, `${who} as a preview closes`);
+    // A player who leaves is still told to everyone.
+    quinSocket.close();
+    for (const [who, socket] of others.slice(1)) assert.ok(await socket.next("presence"), `${who} as a player leaves`);
+    tv.close();
   });
 
   test("no whisper between players reaches a preview, live or in an older page, nor a DM-only line or a hidden roll", async () => {

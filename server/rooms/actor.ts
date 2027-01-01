@@ -1313,7 +1313,8 @@ export class RoomActor {
   attach(conn: Connection): boolean {
     if (this.#closed) return false;
     this.#connections.add(conn);
-    this.#broadcastPresence(conn);
+    // A preview is nobody in the room, so no one hears it open or close.
+    if (conn.previewBy === null) this.#broadcastPresence(conn);
     if (!conn.display) this.#lastMemberAt = this.#opts.now();
     this.#armSoundTick();
     return true;
@@ -1355,7 +1356,7 @@ export class RoomActor {
     for (const frame of held?.list ?? []) this.#unhold(held!, frame);
     this.#held.delete(conn);
     conn.releasePreviews?.();
-    this.#broadcastPresence();
+    if (conn.previewBy === null) this.#broadcastPresence();
     // The members rule counts from the last member socket's close (6.4), and no tick runs in a room nobody is in.
     if (!conn.display) this.#lastMemberAt = this.#opts.now();
     this.#armSoundTick();
