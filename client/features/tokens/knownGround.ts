@@ -1,6 +1,6 @@
 import { sightOf, tileKey } from "#shared/keys.ts";
 import { FOG_SUBCELLS, type RoomState, type Scene } from "#shared/model.ts";
-import { decodeTile, getBit, TILE_CELLS, TILE_SUB } from "#shared/rules/fog.ts";
+import { decodeTile, getBit, TILE_CELLS, TILE_SUB, tilesAcross } from "#shared/rules/fog.ts";
 import { seenFogBits } from "#shared/rules/vision.ts";
 import { visionOn } from "../vision/sightMode.ts";
 import type { Bounds, Point } from "./factory.ts";
@@ -44,16 +44,27 @@ export function knownGround(view: RoomState, scene: Pick<Scene, "id" | "bounds" 
     return layersOf(tileKey(scene.id, tx, ty)).some((bits) => getBit(bits, sx - tx * TILE_SUB, sy - ty * TILE_SUB));
   };
   const at = (p: Point) => p.x > 0 && p.y > 0 && p.x < bounds.w && p.y < bounds.h && touched(p.y).every((sy) => touched(p.x).every((sx) => shows(sx, sy)));
-  /** The tiles that show something, each cut to the scene. */
-  const boxes = (): Box[] => {
+  return groundOf(bounds, at, () => {
     const prefix = `${scene.id}:`;
     const keys = new Set([...Object.keys(view.fogTiles), ...Object.keys(sight ?? {})].filter((key) => key.startsWith(prefix)));
-    return [...keys].flatMap((key) => {
-      const [x = NaN, y = NaN] = key.slice(prefix.length).split(",").map((n) => Number(n) * TILE_CELLS);
+    return [...keys].map((key) => key.slice(prefix.length).split(",").map(Number));
+  });
+}
+
+/** All of a map, for one that hides nothing of itself. */
+export function wholeGround(bounds: Bounds): KnownGround {
+  const at = (p: Point) => p.x > 0 && p.y > 0 && p.x < bounds.w && p.y < bounds.h;
+  return groundOf(bounds, at, () => Array.from({ length: tilesAcross(bounds.h) }, (_, ty) => Array.from({ length: tilesAcross(bounds.w) }, (_, tx) => [tx, ty])).flat());
+}
+
+/** The ground `at` says, found in `tiles`, which come as their two numbers and are cut to the map. */
+function groundOf(bounds: Bounds, at: KnownGround["at"], tiles: () => number[][]): KnownGround {
+  const boxes = () =>
+    tiles().flatMap(([tx = NaN, ty = NaN]): Box[] => {
+      const [x, y] = [tx * TILE_CELLS, ty * TILE_CELLS];
       const box = { x, y, w: Math.min(TILE_CELLS, bounds.w - x), h: Math.min(TILE_CELLS, bounds.h - y) };
       return box.w > 0 && box.h > 0 ? [box] : [];
     });
-  };
   return {
     at,
     nearest(to, size, spots, takes) {

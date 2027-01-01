@@ -8,7 +8,7 @@ import { footprint } from "../../lib/scene.ts";
 import { mapIsBlack } from "../vision/blackMap.ts";
 import { visionOn } from "../vision/sightMode.ts";
 import type { Bounds, Point } from "./factory.ts";
-import { knownGround } from "./knownGround.ts";
+import { knownGround, wholeGround, type KnownGround } from "./knownGround.ts";
 import { knownSpot } from "./knownSpot.ts";
 import { spotsRound } from "./spots.ts";
 
@@ -21,7 +21,7 @@ import { spotsRound } from "./spots.ts";
  * a refusal says anything of ground that copy does not show:
  *
  * 1. With no fog, the free space nearest the middle of the view, on that
- *    side of the walls.
+ *    side of the walls where it holds the creature, else the nearest on any.
  * 2. With fog, the same on ground this player sees or has explored, or the
  *    DM has revealed. On a per-player scene that is this player's own map.
  * 3. Where the middle is black, or has no room for the creature, the nearest
@@ -50,30 +50,40 @@ export function ownSpot(view: RoomState, scene: OwnSpotScene, center: Point, siz
     const at = spotOnFloor(view, floor, center, size);
     if (at) return { sceneId: floor.id, at };
   }
-  const [blind] = black && !visionOn(scene) ? spotsRound(view, scene, { center, footprint: size }) : [];
+  // A token on a map the DM reveals by hand shows no ground, so a black one is as good as open.
+  const blind = black && !visionOn(scene) ? spotOnGround(view, scene, wholeGround(scene.bounds), center, size) : null;
   if (blind) return { sceneId: scene.id, at: blind };
   return floors.every((floor) => mapIsBlack(view, floor)) ? "noGround" : "noRoom";
 }
 
 /**
  * Why no press can place a creature this size, or null where one can, for
- * whatever offers a button. Under fog the search takes in the whole floor,
- * so where the player looks changes the spot and never whether there is one.
- * With no fog it is one side of the walls, and a player with no room there
- * looks elsewhere, so only a creature larger than the map has nowhere.
+ * whatever offers a button. It is the press's own search, from the map's
+ * middle: where the player looks changes the spot and never whether there is
+ * one (spotOnGround).
  */
 export function ownSpotRefusal(view: RoomState, scene: OwnSpotScene, size: Bounds): "noRoom" | "noGround" | null {
-  const { w, h } = scene.bounds;
-  if (!scene.fogEnabled) return size.w <= w && size.h <= h ? null : "noRoom";
-  const spot = ownSpot(view, scene, { x: w / 2, y: h / 2 }, size);
+  const spot = ownSpot(view, scene, { x: scene.bounds.w / 2, y: scene.bounds.h / 2 }, size);
   return typeof spot === "string" ? spot : null;
 }
 
 function spotOnFloor(view: RoomState, floor: OwnSpotScene, center: Point, size: Bounds): Point | null {
   const ground = knownGround(view, floor);
-  if (!ground) return spotsRound(view, floor, { center, footprint: size })[0] ?? null;
-  const [beside] = ground.at(center) ? spotsRound(view, floor, { center, footprint: size, ground: ground.at }) : [];
-  return beside ?? knownSpot(view, floor, ground, center, size) ?? withParty(view, floor, center, size);
+  if (!ground) return spotOnGround(view, floor, wholeGround(floor.bounds), center, size);
+  return spotOnGround(view, floor, ground, center, size) ?? withParty(view, floor, center, size);
+}
+
+/**
+ * The spot on a floor's ground for the middle the player looks at: on its
+ * side of the walls where that side holds the creature, else the nearest
+ * there is. Whether there is one is knownSpot's to say, which asks the whole
+ * floor. The side of a wall, or a spot off the grid right under that middle,
+ * would answer one view and not another.
+ */
+function spotOnGround(view: RoomState, floor: OwnSpotScene, ground: KnownGround, center: Point, size: Bounds): Point | null {
+  const anywhere = knownSpot(view, floor, ground, center, size);
+  if (!anywhere || !ground.at(center)) return anywhere;
+  return spotsRound(view, floor, { center, footprint: size, ground: ground.at })[0] ?? anywhere;
 }
 
 /** A floor held only through a creature the DM hid is left out, since a token everyone sees would open it to them. */

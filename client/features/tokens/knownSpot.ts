@@ -1,4 +1,4 @@
-import type { RoomState } from "#shared/model.ts";
+import { FOG_SUBCELLS, type RoomState } from "#shared/model.ts";
 import { placedOnHex } from "#shared/rules/footprint.ts";
 import { isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { hexAt, hexCenter, type HexGrid } from "#shared/rules/hex.ts";
@@ -13,6 +13,8 @@ import { standsClear, type SpotsScene } from "./spots.ts";
  * through comes first, however far, then one with somebody on it. Only a
  * creature too large for every such space leans through the walls, over the
  * middle of a square, as one does in a passage it is put down in (spots.ts).
+ * Where so little shows that it holds no square's middle either, the spot is
+ * off the grid, over any part that shows.
  */
 export function knownSpot(view: RoomState, scene: SpotsScene, ground: KnownGround, to: Point, size: Bounds): Point | null {
   const grid = sceneGrid(scene);
@@ -23,9 +25,13 @@ export function knownSpot(view: RoomState, scene: SpotsScene, ground: KnownGroun
   return (
     ground.nearest(to, size, onGrid, (p) => inside(p) && free(p) && clear.body(p)) ??
     ground.nearest(to, size, onGrid, (p) => inside(p) && clear.body(p)) ??
-    ground.nearest(to, size, middleSpots(grid, size), (p) => inside(p) && clear.foot(p))
+    ground.nearest(to, size, middleSpots(grid, size), (p) => inside(p) && clear.foot(p)) ??
+    ground.nearest(to, size, latticeSpots(PART, overMiddle({ x: PART / 2, y: PART / 2 }, size), size), (p) => inside(p) && clear.beside(p))
   );
 }
+
+/** The fog's sub-cell, the smallest part of a map that shows. */
+const PART = 1 / FOG_SUBCELLS;
 
 type Spots = (box: Box) => Generator<Point>;
 

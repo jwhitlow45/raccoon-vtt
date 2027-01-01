@@ -5,7 +5,6 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { character, P1, room, scene } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { stageKeysSlot } from "../../state/shortcuts.ts";
-import { world } from "../movement/testing.ts";
 
 const { clearMiddle, howStarted } = await import("./start.ts");
 const { placeMine } = await import("../tokens/placeMine.ts");
@@ -43,12 +42,11 @@ test("a player's token goes down in the clear middle, not under the sheet its bu
   assert.deepEqual([create.token.x, create.token.y], [4, 6]);
 });
 
-test("a player's token with no room on that side of the walls sends nothing and says so", () => {
+test("a player's token the map has no room for sends nothing and says so", () => {
   const scope = new RoomScope();
   scope.get(stageKeysSlot).middle = () => ({ x: 0.5, y: 6.5 });
-  const { buildChunks } = world({ edges: Object.fromEntries(Array.from({ length: 20 }, (_, y) => [`1,${y},w`, { kind: "wall" as const }])) });
-  const state = { ...room(), buildChunks };
-  const s1 = scene("s1", { bounds: { w: 30, h: 20 } });
+  const state = room();
+  const s1 = scene("s1", { bounds: { w: 2, h: 20 } });
   state.scenes.s1 = s1;
   state.meta.settings.playersCreateCharacters = true;
   const thorn = character("thorn", { name: "Thorn", ownerIds: ["p1"], size: "huge" });

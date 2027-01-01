@@ -342,7 +342,7 @@ test("every way to put a character or companion down keeps it on the tap's side 
   }
 });
 
-test("a creature with no room on its side of the walls is not put down, whichever way it is asked for, and its reason says so", () => {
+test("a creature with no room on its side of the walls is not put down, whichever way the DM asks for it, and its reason says so", () => {
   const huge = character("bree", { name: "Bree", ownerIds: ["p1"], size: "huge" });
   const bree = token("b", { sceneId: "s1", kind: "pc", x: -1, y: 8, size: "huge", actor: { ref: "bree" } });
   const state = built({ edges: westOf(1) });
@@ -351,7 +351,9 @@ test("a creature with no room on its side of the walls is not put down, whicheve
   state.characters = { bree: huge };
   const tap = { x: 0.5, y: 9.5 };
   assert.deepEqual(pendingTokens({ kind: "character", characterId: "bree", name: "Bree" }, { view: state, scene, world: tap, newId: () => "n" }), []);
-  assert.equal(playerToken({ view: state, scene, character: huge, memberId: "p1", center: tap, id: "own" }), NO_ROOM);
+  // A player's own goes on to the nearest space that holds it, since its button does not say where they look (ownSpot.ts).
+  const own = playerToken({ view: state, scene, character: huge, memberId: "p1", center: tap, id: "own" });
+  assert.deepEqual(own && typeof own !== "string" && [own.x, own.y], [1, 8]);
   assert.deepEqual(dmPlacement(state, huge, { size: "huge" }, { sceneId: "s1", center: tap }), { ok: false, reason: "No room for it in the middle of your view." });
   const placed = { ...state, tokens: { b: bree } };
   assert.deepEqual(dmPlacement(placed, huge, { size: "huge" }, { sceneId: "s1", center: { x: 20, y: 20 } }), { ok: false, reason: "No room next to Bree." });

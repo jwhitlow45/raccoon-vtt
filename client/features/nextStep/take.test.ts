@@ -7,7 +7,6 @@ import { mapFocusSlot, panelFocusSlot } from "../../pages/mapFocus.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { stageKeysSlot } from "../../state/shortcuts.ts";
 import { watchPans } from "../encounter/pan.ts";
-import { world } from "../movement/testing.ts";
 import { characterPageSlot, openForm, patchForm } from "../tokens/characterPage.ts";
 import { takeStep } from "./take.ts";
 
@@ -103,12 +102,10 @@ describe("a press of the step's button", () => {
     assert.deepEqual(select, ["select", create.token.id]);
   });
 
-  test("says so where the character has no room on that side of the walls, and places nothing", () => {
+  test("says so where the map has no room for the character, and places nothing", () => {
     const state = table();
     const s1 = state.scenes.s1!;
-    s1.bounds = { w: 30, h: 20 };
-    // A passage one square wide along the map's left edge, where nothing Huge fits.
-    state.buildChunks = world({ edges: Object.fromEntries(Array.from({ length: 20 }, (_, y) => [`1,${y},w`, { kind: "wall" as const }])) }).buildChunks;
+    s1.bounds = { w: 2, h: 20 };
     state.characters.thistle = character("thistle", { name: "Thistle", ownerIds: ["p1"], size: "huge" });
     const p = page(state);
     p.scope.get(stageKeysSlot).middle = () => ({ x: 0.5, y: 6.5 });

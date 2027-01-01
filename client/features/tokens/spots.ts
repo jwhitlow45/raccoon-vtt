@@ -51,16 +51,16 @@ export function noRoomFor(who: string): string {
 
 /**
  * What may stand at a spot wherever it is, with no tap to be on a side of:
- * `foot`, whether its middle is out of every pillar, and `body`, whether no
- * wall runs through it either.
+ * `foot`, whether its middle is out of every pillar, `beside`, whether it is
+ * out of the pillars' squares too, and `body`, whether no wall runs through it.
  */
-export function standsClear(view: SpotsView, scene: SpotsScene, fp: Bounds): { foot(p: Point): boolean; body(p: Point): boolean } {
+export function standsClear(view: SpotsView, scene: SpotsScene, fp: Bounds): Record<"foot" | "beside" | "body", (p: Point) => boolean> {
   const walls = sceneWalls(scene, view.buildChunks);
-  if (walls.stored.n === 0) return { foot: () => true, body: () => true };
+  if (walls.stored.n === 0) return { foot: () => true, beside: () => true, body: () => true };
   const state = { scenes: { [scene.id]: scene as Scene }, buildChunks: view.buildChunks };
   const middle = (p: Point) => ({ x: p.x + fp.w / 2, y: p.y + fp.h / 2 });
   const foot = (p: Point) => pillarAt(view, scene, middle(p)) !== "in";
-  return { foot, body: (p) => foot(p) && putDownClear(state, ownWalk({ sceneId: scene.id, size: "custom", ...fp, ...p, elevation: 0 }), middle(p))(p) };
+  return { foot, beside: (p) => pillarAt(view, scene, middle(p)) === null, body: (p) => foot(p) && putDownClear(state, ownWalk({ sceneId: scene.id, size: "custom", ...fp, ...p, elevation: 0 }), middle(p))(p) };
 }
 
 /** The tap's side with only the ground `ground` takes, which alone decides where no wall stands. */
