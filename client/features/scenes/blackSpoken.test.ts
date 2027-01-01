@@ -5,7 +5,7 @@ import type { RoomState } from "#shared/model.ts";
 import { character, DM, room, scene, token } from "#shared/testutil.ts";
 import { LocalServer } from "../../dev/localServer.ts";
 import { BLACK_MS } from "../vision/blackMap.ts";
-import { endPages, optionsPage } from "../measure/testing.ts";
+import { endPages, roomPage } from "../../components/testing/roomPage.ts";
 
 /* The DM's black map notice is spoken each time the map turns black, and once for as long as it stays black. */
 
@@ -24,7 +24,7 @@ function crypt(lit: boolean): RoomState {
 
 test("the same black coming back is spoken again, and a tool picked and put away meanwhile repeats nothing", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const at = optionsPage(crypt(false), DM);
+  const at = roomPage(crypt(false), DM);
   at.store.store.setState({ online: ["dm1", "p1"] });
   const announcer = at.scope.get(announcerSlot);
   const keys = new Set<string>();

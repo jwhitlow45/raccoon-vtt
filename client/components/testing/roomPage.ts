@@ -1,4 +1,4 @@
-import { page, PageElement, PageInput, place, settled } from "../../components/testing/dom.ts";
+import { page, PageElement, PageInput, place, settled } from "./dom.ts";
 import type { ReactNode } from "react";
 import type { RoomState } from "#shared/model.ts";
 import { LocalServer } from "../../dev/localServer.ts";
@@ -9,10 +9,11 @@ import type { You } from "../../state/types.ts";
 import { RoomProvider } from "../../state/view.ts";
 
 /*
- * A tool's options on a small live page (components/testing/dom.ts), in a
- * room of their own, for a test that has to press them. The page knows no
- * layout: everything is 44 px tall and as wide as `widths` says, which is
- * nothing unless the test gives a slot's measured copy a width of its own.
+ * Parts of the Room page on a small live page (dom.ts), in a room of their
+ * own, for a test that has to press them. The page knows no layout:
+ * everything is 44 px tall and as wide as `widths` says, which is nothing
+ * unless the test gives a slot of a tool's options a width of its own. A
+ * tool's options have `room` for all they hold.
  */
 
 /** The width of a slot's copy, by its id and form as the strip measures them ("shape:compact"). */
@@ -29,7 +30,7 @@ PageElement.prototype.getBoundingClientRect = function (this: PageElement) {
 
 const { createElement: h } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { OptionsFrameContext } = await import("./controls.tsx");
+const { OptionsFrameContext } = await import("../../features/measure/controls.tsx");
 
 const ended: (() => void)[] = [];
 
@@ -38,7 +39,7 @@ export function endPages(): void {
   for (const end of ended.splice(0)) end();
 }
 
-/** A button by the start of its name, as it is drawn and not as the hidden copy that is measured. */
+/** The buttons or fields of a name, as they are drawn and not as the hidden copies that are measured. */
 export function named(root: PageElement, tag: "button" | "input", name: RegExp): PageElement[] {
   return root.querySelectorAll(tag).filter((el) => name.test(el.getAttribute("aria-label") ?? el.textContent) && !measures(el));
 }
@@ -48,7 +49,7 @@ function measures(el: PageElement): boolean {
   return false;
 }
 
-export function optionsPage(state: RoomState, you: You) {
+export function roomPage(state: RoomState, you: You) {
   const store = createRoomStore({ roomId: "R1", you, clock: new FakeClock(), random: () => 0.5, clientId: "c1" });
   store.applySnapshot(new LocalServer(state, you).hello({ resumeFrom: store.prepareHello().resumeFrom }));
   const scope = new RoomScope();

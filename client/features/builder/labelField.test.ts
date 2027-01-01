@@ -2,7 +2,7 @@ import { page, PageEvent, settled, type } from "../../components/testing/dom.ts"
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { DM, room } from "#shared/testutil.ts";
-import { endPages, named, optionsPage } from "../measure/testing.ts";
+import { endPages, named, roomPage } from "../../components/testing/roomPage.ts";
 import type { ToolContext, ToolPointer } from "../tools.ts";
 
 /*
@@ -21,7 +21,7 @@ afterEach(endPages);
 const WHERE = { screen: { x: 90, y: 90 }, world: { x: 3, y: 3 }, pointerId: 1, pointerType: "mouse", button: 0, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, tokenId: null } satisfies ToolPointer;
 
 test("a tap on the map before a word is typed asks for the text and puts the focus in its field, and the next tap places the label", async () => {
-  const at = optionsPage(room(), DM);
+  const at = roomPage(room(), DM);
   const { store: builder } = at.scope.get(builderSlot);
   builder.setState({ mode: "label" });
   await at.draw(h(BuilderOptions));

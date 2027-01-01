@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
 import { DM, room, scene, template } from "#shared/testutil.ts";
 import { applyTestHistory } from "../../state/testing.ts";
-import { endPages, named, optionsPage } from "./testing.ts";
+import { endPages, named, roomPage } from "../../components/testing/roomPage.ts";
 
 /* ⋯ and its popover in the tools' options, on a live page: what it says, and how it goes as what it held is gone. */
 
@@ -23,7 +23,7 @@ const crypt = (fogEnabled: boolean): RoomState => room({ scenes: { s1: scene("s1
 
 test("with Fog's ⋯ open, the fog turned off on another device shuts it, and Turn fog on stands in the row", async () => {
   for (const inside of [true, false]) {
-    const at = optionsPage(crypt(true), DM);
+    const at = roomPage(crypt(true), DM);
     await at.draw(h(FogOptions));
     await pointer(dots(at.root)!);
     assert.ok(popover(at.root), "the set-up: it opens");
@@ -39,7 +39,7 @@ test("with Fog's ⋯ open, the fog turned off on another device shuts it, and Tu
 });
 
 test("another DM's change that leaves ⋯ what it held leaves it open", async () => {
-  const at = optionsPage(crypt(true), DM);
+  const at = roomPage(crypt(true), DM);
   await at.draw(h(FogOptions));
   await pointer(dots(at.root)!);
   const next = crypt(true);
@@ -51,7 +51,7 @@ test("another DM's change that leaves ⋯ what it held leaves it open", async ()
 test("More stands over the area's settings once, and the reminders say who is told and of what", async () => {
   const state = room();
   state.templates.a1 = template("a1", { ownerId: DM.memberId });
-  const at = optionsPage(state, DM);
+  const at = roomPage(state, DM);
   at.scope.get(areaSlot).store.setState({ selectedId: "a1" });
   await at.draw(h(AreaOptions, { role: "dm" }));
   await pointer(dots(at.root)!);
@@ -70,7 +70,7 @@ test("More stands over the area's settings once, and the reminders say who is to
 
 test("the builder's Undo and Redo are off with nothing to take back or bring back, as the top bar's are", async () => {
   for (const [undo, redo] of [[0, 0], [2, 0], [0, 1]] as const) {
-    const at = optionsPage(crypt(true), DM);
+    const at = roomPage(crypt(true), DM);
     applyTestHistory(at.store, 1);
     at.store.store.setState((s) => ({ connection: "open", history: { ...s.history!, ready: true, pending: 0, summary: { ...s.history!.summary!, play: { undo: { count: undo, ...(undo ? { head: { label: "painting" } } : {}) }, redo: { count: redo, ...(redo ? { head: { label: "painting" } } : {}) } } } } }) as never);
     await at.draw(h(BuilderOptions));

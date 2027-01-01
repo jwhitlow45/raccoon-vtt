@@ -2,7 +2,7 @@ import { PageEvent, settled, type PageElement } from "../../components/testing/d
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { DM, room } from "#shared/testutil.ts";
-import { endPages, named, optionsPage, widths } from "./testing.ts";
+import { endPages, named, roomPage, widths } from "../../components/testing/roomPage.ts";
 
 /*
  * ⋯ stands in a tool's row for the sake of the control that has the focus: a
@@ -44,7 +44,7 @@ const after = async () => {
 
 /** The phone turned under a finger on Wide, which keeps the focus and with it the row as it stood: Far waits behind ⋯ though there is room for it now. */
 async function turned() {
-  const at = optionsPage(room(), DM);
+  const at = roomPage(room(), DM);
   await at.draw(row(), 250);
   const dots = () => named(at.root, "button", /^More options$/)[0];
   const wide = named(at.root, "button", /^Wide$/)[0]!;

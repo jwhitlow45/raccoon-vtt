@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { onPlayerUndoStack } from "#shared/protocol.ts";
 import { DM, P1, room, template } from "#shared/testutil.ts";
-import { endPages, named, optionsPage } from "../measure/testing.ts";
+import { endPages, named, roomPage } from "../../components/testing/roomPage.ts";
 
 /*
  * Delete on a placed area, in the Area tool's row and in the Areas panel. The
@@ -28,7 +28,7 @@ async function drawn(where: keyof typeof PLACES, role: "dm" | "player") {
   const you = role === "dm" ? DM : P1;
   const state = room();
   state.templates.a1 = template("a1", { ownerId: you.memberId });
-  const page = optionsPage(state, you);
+  const page = roomPage(state, you);
   page.scope.get(areaSlot).store.setState({ selectedId: "a1" });
   await page.draw(PLACES[where](role));
   const bin = () => {
