@@ -226,6 +226,8 @@ U = unit tests beside the files, T = the random room, I = integration, E = brows
 | The player changes Strength, the DM's re-sync brought Dexterity. The player links another character | The player's read for Strength, the DM's for Dexterity. The new record whole | U, E |
 | The DM links another character while the player's Save is on its way | The Save goes again by itself. The DM's record whole, the player's changes on the sheet | U, E |
 | Both read the same other character in | Merged, and nothing of the one before counts | U |
+| Both read one weapon in, and it changed in D&D Beyond between the two reads | One roll, under the stored one's id, as the later Save has it. One link | U |
+| The player clears the level, and the block is removed before the Save | The sheet back with no level. A level blank from the start leaves the room's | U |
 | The player's read changed the record's class resources and not the list, and the DM's re-sync did since | Each entry from the side that changed it, the DM's where both did | U |
 | The block was removed while the player's sheet was open | The sheet as typed, its level, and the record that describes it. An untouched sheet leaves it gone | U, E |
 | The DM undid the re-sync that made the first record, and the block stays | The Save's own record whole | U |
@@ -381,7 +383,8 @@ The build at 78 opened a room this one saved after a clean stop, gave its player
 - **No record in the room,** with the block there or not: the Save's own goes as it is (D-261231-984).
 - **A part of the base that one of the two lacks** goes by the same rule as one entry, since a part cannot say which of its values were read.
 - **Markers.** Past 40 the oldest go, as in any sync. A roll that comes back with its entry leaves no marker that says it was removed.
-- **A removed block** is brought back by any Save with something to send, as the sheet was typed, with its level. Without a read it takes the record the sheet opened with, its time included, since nothing was read since (D-261231-983).
+- **One key, one link.** Entries are held by the id of a roll or class resource here, and each names one key of D&D Beyond's. Where the two sides link one key to different ids, one link stays: the Save's if it puts that one on the sheet, and the room's if not. Two rolls read in under one key are one roll already in the patch (`asLinked`, draft.ts), with the stored one's id and the Save's version. Class resources go whole and expect the list they were planned from, so there only the links can meet.
+- **A removed block** is brought back by any Save with something to send, as the sheet was typed, with its level, which one cleared here takes away. Without a read it takes the record the sheet opened with, its time included, since nothing was read since (D-261231-983).
 - **What a Save expects.** The record it merged with, also where that left the room's as it is, and every part of the block it writes. Before, a flag alone, such as Alert, could land on a block removed on its way and leave an empty one with Alert in it.
 - **The editor opens on a record the room had.** It now also waits for a Save of the record alone that is still on its way (open.ts).
 - **A level typed after a read** is the one saved. The read's level went over it.
