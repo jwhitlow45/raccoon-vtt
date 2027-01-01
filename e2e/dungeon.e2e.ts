@@ -1324,6 +1324,19 @@ describe("dungeon generator", { concurrency: false }, () => {
       assert.ok(head.y >= img.y + img.height - 1, "the panel under the preview");
       lines = alignmentLines(await measureAlignment(dialog), "DG3-4 room panel, phone");
       await shots.take(phone, "DG3-4-room-panel-phone");
+      // Edited and rerolled, the way back stands over the foot whatever the scroll, on the smallest phone too.
+      await panel.getByRole("switch", { name: "Lit", exact: true }).click();
+      await statusText(dialog);
+      await panel.getByRole("button", { name: "Done", exact: true }).click();
+      await phone.setViewportSize({ width: 320, height: 568 });
+      await pressSettled();
+      await dialog.getByRole("button", { name: "Reroll", exact: true }).click();
+      await statusText(dialog);
+      const dropped = dialog.locator("[data-edits-dropped]");
+      await dropped.waitFor();
+      assert.ok(await wholeInReach(dropped.getByRole("button", { name: "Bring them back", exact: true })));
+      lines.push(...alignmentLines(await measureAlignment(dropped), "DG3-4 the dropped edits' line, phone"));
+      await shots.take(phone, "DG3-4-edits-dropped-phone");
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     } finally {
       await phone.close();
