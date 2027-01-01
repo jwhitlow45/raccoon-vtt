@@ -129,7 +129,7 @@ async function clockChipScreen(sweep: Sweep, page: Page, at: Pair, screen: strin
 }
 
 /** The calendar build's roots, in the Time panel, which the sizes' sweep never reaches (docs/design/design-v1-calendar.md 9, 11). */
-export function clockTests(): void {
+function clockTests(): void {
   test(`ck-a. Time with and without a clock, Set the date and time and the Calendar dialog with 12 months, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     const lines: string[] = [];
     try {
@@ -509,7 +509,7 @@ async function caveScene(): Promise<string> {
  * three steps' loads stay inside the snapshot budget a minute gives one
  * address. A session of its own per step.
  */
-export function panelGroupTests(): void {
+function panelGroupTests(): void {
   async function theme(page: Page, choice: "dark" | "light"): Promise<void> {
     await page.evaluate((value) => {
       localStorage.setItem("rvtt.theme", value);
@@ -889,7 +889,7 @@ async function hexCryptScene(crypt: string): Promise<string> {
  * handout. Each size starts from no stored folds, as a device that never
  * folded a group.
  */
-export function sceneSettingsTests(): void {
+function sceneSettingsTests(): void {
   /** "Players here" is a third line under the name, so the players' scene, the battle mat, is the higher row. No other row may be. */
   const playersRowIsHigher = (line: string): boolean => {
     const rows = / scene-settings\S*: kind-height [\d.]+ px, ul "[^"]*": li "Battle mat [^"]*" ([\d.]+) px \| li "Crypt [^"]*" ([\d.]+) px$/.exec(line);
@@ -1721,7 +1721,7 @@ async function viewNameWhole(root: Locator, at: string): Promise<string[]> {
 }
 
 /** iso5-a, the last screen check in alignment-settings.e2e.ts, before its console check. */
-export function isoChoiceTests(): void {
+function isoChoiceTests(): void {
   test(`iso5-a. the top bar with the View button, for the DM and for Pat, or the room menu's View row where the bar folds it, the View menu in Top-down and in Isometric, and Scene settings' Suggested view, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (docs/design/design-v1-isometric-view.md 8)`, async () => {
     await newDmSession();
     await ops.endFight();
@@ -1804,7 +1804,7 @@ export function isoChoiceTests(): void {
  */
 const BUILD_IN_SIGHT = "The party can see where you are building, so they see it as you build. Build before players come here, or tap Fog all when done.";
 
-export function md4Tests(): void {
+function md4Tests(): void {
   test(`md4-a. the Map builder's row with its note that the party sees where the DM builds, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (docs/design/design-v1-map-discovery.md 9)`, async () => {
     await newDmSession();
     await ops.endFight();
@@ -2329,7 +2329,7 @@ const QOL_WORST: { size: Size; scale: number }[] = [
   { size: { name: "1170x900", width: 1170, height: 900, touch: false }, scale: 1.3 },
 ];
 
-export function qolBarTests(): void {
+function qolBarTests(): void {
   test(`qe-a. the DM's top bar at rest: the row, the DM chip, Search on the bar, the DM menu, Show a handout…'s dialog, the clock chip and its steps or the menu's Time, the search empty and full, the Panels list's field and Members' Your color, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await freshDm();
     await ops.endFight();

@@ -322,7 +322,7 @@ async function ic2Line(sweep: Sweep, page: Page, line: Locator, screen: string):
 }
 
 /** ic2-b1 to ic2-b7: the second icon pass, in its own fight. */
-export function iconPassTests(): void {
+function iconPassTests(): void {
   iconFightTest();
 
   for (const [i, { size, scale }] of IC2_AT.entries()) {
@@ -384,7 +384,7 @@ async function nightWatchReady(): Promise<NonNullable<typeof nightWatch>> {
  * another window does (lib/scheme.ts), so each size loads the room once a
  * step, each step on a session of its own.
  */
-export function musicPlayerAlignmentTests(): void {
+function musicPlayerAlignmentTests(): void {
   async function scheme(page: Page, choice: "dark" | "light"): Promise<void> {
     await page.evaluate((value) => {
       localStorage.setItem("rvtt.theme", value);

@@ -546,7 +546,7 @@ const CASES = `
 `;
 
 /** pl3-0: the helper on drawn cases, which needs no room. */
-export function helperTest(): void {
+function helperTest(): void {
   test("fu41-c-optional-race. optional measurement survives roots disappearing after the visible count", async () => {
     const absent = { count: async () => 0, or() { return this; } };
     const vanished = {
@@ -1376,7 +1376,7 @@ export function helperTest(): void {
 }
 
 /** pl3-b14: the scrolling strip. */
-export function restScrollsTest(): void {
+function restScrollsTest(): void {
   test(`pl3-b${SIZE_STEPS + 2}. the scrolling strip at its top and after Scroll for more, at 375 x 667 with a roll card and in 320 x 440 and 320 x 360 windows at 130%, within ${LIMIT_PX} px (docs/design/design-v1-bar-compact.md 5.4)`, async () => {
     const sweep = new Sweep("rest-scrolls");
     try {

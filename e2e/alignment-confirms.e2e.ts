@@ -84,7 +84,7 @@ async function armedConfirmLines(page: Page, sweep: Sweep, tool: string, label: 
 }
 
 /** LP49-CONFIRM-1: Clear all, Fog all, Remove all fog, Clear build and a stamp's Delete armed, in the row or behind ⋯, whole on a phone, a mouse in a narrow window and a wide one. */
-export function confirmMoreTests(): void {
+function confirmMoreTests(): void {
   test(`fu11-a. an armed confirm in a tool's ⋯ pop-up reads whole on a phone, a mouse in a narrow window and a wide one, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, within ${LIMIT_PX} px`, async () => {
     await newDmSession();
     await ops.endFight();
@@ -133,7 +133,7 @@ export function confirmMoreTests(): void {
  * ring, whose ghosts stand in its middle and which stays between the top
  * bar and the row.
  */
-export function placingAlignmentTests(): void {
+function placingAlignmentTests(): void {
   test(`pk-align. Add token's row with and without the placement marker, and the marker's ring round its ghosts and clear of the bars, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await newDmSession();
     await ops.endFight();
@@ -200,7 +200,7 @@ export function placingAlignmentTests(): void {
  * his row warn of it. Mira is in the party with no token, so holding her
  * over Attic warns without opening it, and the next size finds it closed.
  */
-export function partyAlignmentTests(): void {
+function partyAlignmentTests(): void {
   test(`pp-align. a character's Players group and New character's with In the party, Sight sources with Add to the party, and Add token's row with its warning, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await newDmSession();
     await ops.endFight();
@@ -360,7 +360,7 @@ async function markerLines(page: Page, row: Locator, where: string): Promise<str
  * buttons squeezed beside the picture with their words broken. The theme
  * turns as a choice made in another window does, so a size loads the room once.
  */
-export function monsterPageTests(): void {
+function monsterPageTests(): void {
   async function scheme(page: Page, choice: "dark" | "light"): Promise<void> {
     await page.evaluate((value) => {
       localStorage.setItem("rvtt.theme", value);

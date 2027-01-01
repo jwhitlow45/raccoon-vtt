@@ -6,7 +6,7 @@ import { LIMIT_PX } from "./helpers/alignment.ts";
 import { undoSaveAlignmentTests, undoScopeAlignmentTests, alignmentFile, joinRequestAlignmentTests, noErrorsTest, roomTest, sizeTests, someSizesTest, SIZE_STEPS, Sweep, resetThorn, restartFight, dmPageFor, COMBAT_SMALL, openAt, dmSocket, combatScreens, type Size, SIZES, newDmSession, SHOWS_MS, atName, tabRowLines, shots, dm, SCALES, openPanel, closeSheets } from "./alignmentRoom.ts";
 
 /** pl3-b13: the combat controls' screens at the lane rule's smallest screen. */
-export function combatSmallTest(): void {
+function combatSmallTest(): void {
   test(`pl3-b${SIZE_STEPS + 1}. at 480 x 320 at 130%, on touch: the combat controls' screens within ${LIMIT_PX} px`, async () => {
     const sweep = new Sweep("480x320-130");
     try {
@@ -47,7 +47,7 @@ const SHEET_MOUSE: Size = { name: "700x900", width: 700, height: 900, touch: fal
  * theme change by storage events, as another window's change would, so
  * each size and interface size loads the room once.
  */
-export function panelSizeAlignmentTests(): void {
+function panelSizeAlignmentTests(): void {
   /** Stores a setting and tells the page, as a change in another window of the app would. */
   async function storeLive(page: Page, key: string, value: string): Promise<void> {
     await page.evaluate(({ key, value }) => {

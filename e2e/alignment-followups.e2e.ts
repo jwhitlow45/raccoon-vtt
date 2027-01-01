@@ -27,7 +27,7 @@ const SUMMARY_AT: Pair[] = [
 ];
 
 /** fu30-a to fu30-d, in the icon pass's fight, and the app icon's places, appicon-a. */
-export function fu30Tests(): void {
+function fu30Tests(): void {
   test("fu40-c-admin. the current HomeHeader accepts a full action row and reports a deliberately orphaned Admin action", async () => {
     const page = await dmContext.newPage();
     try {
@@ -669,7 +669,7 @@ async function builderScreens(sweep: Sweep, page: Page): Promise<void> {
 }
 
 /** Follow-up batch 32's roots, which the sizes' sweep never reaches. */
-export function fu32Tests(): void {
+function fu32Tests(): void {
   test(`fu32-a. a short label stands beside its Step or choices wherever both fit: the Monsters place card's How many, an area's group save's Slot level, and a companion's It is in Add a companion and its token's Companion group, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px (FU31-STEPPER-ROWS)`, async () => {
     await ops.endFight();
     const hound = uuidv7();
@@ -722,7 +722,7 @@ export function fu32Tests(): void {
  * its three options on one row with the help under them, and the whole
  * step once more in the light theme, since its colors are its own.
  */
-export function grabberTests(): void {
+function grabberTests(): void {
   test(`grab-e. the Menu's This device row, its detail whole with no word alone on its last line, This device's Theme section, its help and three options, and its Sheet handle section, its help, select and preview, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, dark then light, within ${LIMIT_PX} px (docs/design/design-v1-sheet-swipe.md 4.8, design-v1-light-theme.md 4.1)`, async () => {
     const lines: string[] = [];
     try {
@@ -844,7 +844,7 @@ async function boxesOfAll(locator: Locator): Promise<PlainBox[]> {
  * one row, a tap shows it whole, it outlasts its 5 s, and Close and Escape
  * each shrink it with the sheet left open.
  */
-export function toastsOverSheetTests(): void {
+function toastsOverSheetTests(): void {
   test("lk1-toasts. three toasts with the Dice sheet open stay clear of the sheet as one row, the token bar and alerts keep their boxes, and the very short sheet's row shows whole until Close or Escape, at 320 x 568, 390 x 844, 844 x 390 and 480 x 320 at 130%", async () => {
     const dmId = await waitFor("the DM's member id", () => dmSocket.you?.memberId ?? null);
     const lines: string[] = [];
@@ -959,7 +959,7 @@ export function toastsOverSheetTests(): void {
 }
 
 /** Keep LogPanel mounted through blackout so Room's pause screen cannot mask a missing key reset. */
-export async function buildLogHistoryFixture(): Promise<string> {
+async function buildLogHistoryFixture(): Promise<string> {
   const entry = path.join(ROOT, "client/fu41-log-fixture.tsx");
   const source = `
 import { createElement as h } from "react";
@@ -1069,7 +1069,7 @@ function archivePage(archive: readonly { id: string }[], q: URLSearchParams): { 
  * sessions, the file and the admin lists, so no step spends the room's
  * page budget or its hourly export limit.
  */
-export function logHistoryTests(): void {
+function logHistoryTests(): void {
   let fixture: Promise<string> | undefined;
   for (const mode of ["player", "preview", "dm"] as const) {
     test(`fu41-c-log-${mode}. delayed HP pages cannot cross blackout or resume for players and previews`, async () => {
@@ -1578,7 +1578,7 @@ const FU52_WEAPONS = {
  * the card, rolls both weapons' damage, and the newest result and its chips
  * stand whole where a tap lands, not under the card's fold.
  */
-export function fu52Tests(): void {
+function fu52Tests(): void {
   test(`fu52-values. Type several values in the Initiative panel, its rows with a portrait, Split, the sign and the box, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     const lines: string[] = [];
     await freshDm();
@@ -1747,7 +1747,7 @@ function creatureNumberTests(): void {
   });
 }
 
-export function qolPanelTests(): void {
+function qolPanelTests(): void {
   fu52Tests();
   creatureNumberTests();
   test(`qe-f. the audit's surfaces on the DM's page in a fight on a Goblin Warrior's turn: its turn card's attacks with results and Apply to, the Dice panel's newest roll and Pat's damage toast with their chips, All of a kind, Conditions' Recent, the group bar's Save, its Recent DCs and its ask, Request a roll's Recent DCs, Handouts' Recent and the Tab row, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
@@ -1823,7 +1823,7 @@ export function qolPanelTests(): void {
  * The model worker's first message is held while the reading screen is
  * measured, so the wait shows however fast the worker would answer.
  */
-export function modelSheetTests(): void {
+function modelSheetTests(): void {
   test(`md-a. the 3D model sheet empty, reading a file, with its preview and with Remove model armed, the picture's buttons on Thorn's page, a token's panel and a monster's, and with Isometric view hidden those with the line in place of 3D model and the Library's 3D models with theirs, at 1440 x 900, 390 x 844 and 320 x 568 at 100% and 130%, 390 x 844 at 150% and 1440 x 900 at 200%, within ${LIMIT_PX} px`, async () => {
     await freshDm();
     const was = dmSocket.state!.characters[run.ids.thornChar]!.defaultImage;

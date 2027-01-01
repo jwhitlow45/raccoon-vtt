@@ -398,7 +398,7 @@ async function proficiencyEncounter(sweep: Sweep, page: Page, shot: (page: Page,
 const FL7_SIZES = ["1440x900", "390x844", "320x568"];
 
 /** FL-7 has its own matrix so every surface it marks is measured, and shot on a phone. */
-export function proficiencyTests(): void {
+function proficiencyTests(): void {
   test("fl12-helper. taking marks off finds one that adds height or cuts words, and puts it back", async () => {
     const page = await dmContext.newPage();
     try {
@@ -807,7 +807,7 @@ async function blockRollScreens(sweep: Sweep, page: Page, screen: string, root: 
  * the tablet at 100% and 130%, and the two landscape sizes at 130% alone
  * (D-261031-054). A 320 x 568 box must stay 44 px wide at 130%.
  */
-export function blockRollTests(): void {
+function blockRollTests(): void {
   const AT: [Size, number][] = [];
   for (const name of ["1440x900", "390x844", "360x740", "320x568", "820x1180"]) for (const scale of SCALES) AT.push([SIZES.find((s) => s.name === name)!, scale]);
   AT.push([SIZES.find((s) => s.name === "844x390")!, 1.3], [COMBAT_SMALL, 1.3]);

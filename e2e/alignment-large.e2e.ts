@@ -6,7 +6,7 @@ import { alignmentFile, joinRequestAlignmentTests, noErrorsTest, opportunityAlig
  * (LARGE_AT), each with More after it and the shape picker where the
  * size's Dice pass runs, as sizeTests runs them at today's sizes.
  */
-export function largeSizeTests(): void {
+function largeSizeTests(): void {
   for (const [i, at] of LARGE_AT.entries()) {
     assert.equal(shownScale(at), at.scale, `${atName(at)} would show another size than it chose`);
     sweepTest(`f4-c${i + 1}`, at.size, at.scale);
