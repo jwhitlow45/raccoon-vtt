@@ -22,7 +22,7 @@ export type NewDmLink = { at: "asked" } | { at: "refused"; why: string } | { at:
  * alone, since each is the key to its room.
  */
 const links = createStore<Readonly<Record<string, NewDmLink>>>(() => ({}));
-const asked = new Map<string, Promise<boolean>>();
+const asked = new Map<string, { request: NewDmLink; done: Promise<boolean> }>();
 let stopAsking: (() => void) | null = null;
 
 /** Whether losing it now would cost the DM the link. One asked for counts, since the server may have made it already. */
@@ -43,12 +43,16 @@ function put(roomId: string, link: NewDmLink | null): void {
  * held from here on, and not from its answer. While one is asked for, a
  * second press waits for the same answer, from a panel opened anew too, or
  * two links would be made and the later answer could bring the older one.
- * An answer to a link let go meanwhile is dropped. Gives whether the
+ * An answer to a link let go meanwhile is dropped, unless the DM asks for
+ * one again before it comes: then it is the new link. Gives whether the
  * server made one.
  */
 export function replaceDmLink(roomId: string, ask: () => Promise<string>, why: (err: unknown) => string): Promise<boolean> {
   const under = asked.get(roomId);
-  if (under) return under;
+  if (under) {
+    if (!links.getState()[roomId]) put(roomId, under.request);
+    return under.done;
+  }
   const request: NewDmLink = { at: "asked" };
   put(roomId, request);
   const answer = (link: NewDmLink) => {
@@ -58,7 +62,7 @@ export function replaceDmLink(roomId: string, ask: () => Promise<string>, why: (
   const done = ask()
     .then((path) => answer({ at: "made", path }), (err: unknown) => answer({ at: "refused", why: why(err) }))
     .finally(() => asked.delete(roomId));
-  asked.set(roomId, done);
+  asked.set(roomId, { request, done });
   return done;
 }
 

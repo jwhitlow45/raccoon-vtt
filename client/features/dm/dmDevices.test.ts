@@ -249,6 +249,20 @@ describe("a new DM link", () => {
     forgetDmLink("r2");
   });
 
+  test("let go while the server works and asked for again is the one on its way, shown once it comes", async () => {
+    const r = await linked({ waits: true });
+    forgetDmLink("r1");
+    await settled();
+    assert.equal(r.asksToClose(), false);
+    await pointer(r.button("Replace the DM link…"), { at: performance.now() + 3 * PRESS_AGAIN_MS });
+    await pointer(r.button("Replace the DM link"), { at: performance.now() + 6 * PRESS_AGAIN_MS });
+    await settled();
+    assert.equal(r.asksToClose(), true, "held again");
+    await r.answer();
+    assert.ok(r.words().includes("dm=new-key"));
+    assert.equal(r.asked(), 1);
+  });
+
   test("is kept where the answer comes after the browser's Back left the room, and dropped where it comes after the DM was made a player", async () => {
     const away = await linked({ waits: true });
     await away.goHome();
