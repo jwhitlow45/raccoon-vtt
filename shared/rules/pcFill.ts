@@ -92,6 +92,16 @@ function flag(next: PcStats, key: "jack" | "alert" | "evasion", value: boolean |
 }
 
 /**
+ * Whether nobody touched a roll since an import made it, for a read with no
+ * sync record to go by: its mark is there, which an edit takes off. Nor did
+ * anybody pick what a pass takes: no read gives that, and a re-sync that
+ * keeps a pick puts the mark back (pcSync.ts takenRoll).
+ */
+export function untouchedImport(roll: PcRoll): boolean {
+  return roll.ddb === true && roll.save?.onPass === undefined;
+}
+
+/**
  * The block with a fill's parts in place (6.1): every part it read
  * replaced whole. Pasted text adds its rolls beside the ones there. A D&D
  * Beyond import replaces the rolls the last import made and keeps the
@@ -113,7 +123,7 @@ export function mergeFill(stats: PcStats, fill: PcFill): FillMerge {
   else if (f.spellAbility !== undefined) next.spellAbility = f.spellAbility;
   if (f.critOn === null) delete next.critOn;
   else if (f.critOn !== undefined) next.critOn = f.critOn;
-  const own = fill.source === "ddb" ? stats.rolls.filter((r) => !r.ddb) : stats.rolls;
+  const own = fill.source === "ddb" ? stats.rolls.filter((r) => !untouchedImport(r)) : stats.rolls;
   const room = Math.max(0, MAX_PC_ROLLS - own.length);
   const incoming = fill.source === "ddb" ? fill.stats.rolls.map((r) => ({ ...r, ddb: true as const })) : fill.stats.rolls.map(({ ddb: _ddb, ...r }) => r);
   const added = incoming.slice(0, room);

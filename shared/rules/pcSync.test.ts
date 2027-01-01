@@ -545,6 +545,14 @@ describe("each roll's case (2.4)", () => {
     assert.equal(q.ownRolls, 1);
   });
 
+  test("with no record to go by, an import somebody picked a pass for is theirs: a re-sync without it keeps it, and one that has it offers", () => {
+    const picked = moonbeam({ id: "m", ddb: true, save: { ability: "con", onPass: "half" } });
+    const old = bree({ ...empty(), rolls: [picked, shortbow({ id: "b", ddb: true })] });
+    assert.deepEqual(applied(old, plan(old, ddb())).stats!.rolls, [picked], "and the untouched Shortbow goes");
+    const p = plan(old, ddb(moonbeam({ dice: [{ formula: "3d10", type: "radiant" }] })));
+    assert.deepEqual(p.items.flatMap((i) => (i.type === "roll" ? [[i.case, i.section]] : [])), [["remove", "changes"], ["sameName", "different"]]);
+  });
+
   test("two alike tell apart by their count, and the two-handed line is its own key", () => {
     const keys = rollKeys([longsword(), longsword(), longsword({ name: "Longsword (two hands)" }), moonbeam(), moonbeam({ level: 3 })]);
     assert.equal(new Set(keys).size, 5);

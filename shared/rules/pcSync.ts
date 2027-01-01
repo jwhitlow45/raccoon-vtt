@@ -6,7 +6,7 @@ import { LIMITS, serializedBytes } from "../limits.ts";
 import { ddbSyncPatchSchema, MAX_PC_ROLLS, type ActorPatch, type CharacterExpect, type CharacterPatch, type DdbSyncPatch, type ExpectPart, type PcStatsPatch } from "../protocol.ts";
 import { resourcesAfter, type ResourceSent } from "./classResources.ts";
 import { DAMAGE_TYPES, type DamageType } from "./damage.ts";
-import type { PcFill } from "./pcFill.ts";
+import { untouchedImport, type PcFill } from "./pcFill.ts";
 import { applyPcStatsPatch, EMPTY_PC_STATS, pcDerived } from "./pcStats.ts";
 import { planResources, resourceLosses, resourcePart, resourceResult, sameButLevels, type ResourceItem, type ResourcePlan, type SpentItem } from "./resourceSync.ts";
 import { spentWithin } from "./spellSlots.ts";
@@ -705,7 +705,7 @@ function planRolls(input: SyncInput, source: SyncSource, noBase: SyncSection): R
       if (i !== undefined && !linked.has(i)) linked.set(i, entry);
     }
   } else if (source !== "first") {
-    const imported = block.map((roll, i) => ({ roll, i })).filter((x) => x.roll.ddb === true);
+    const imported = block.map((roll, i) => ({ roll, i })).filter((x) => untouchedImport(x.roll));
     const importedKeys = rollKeys(imported.map((x) => x.roll));
     imported.forEach((x, j) => linked.set(x.i, { k: importedKeys[j]!, h: rollHash(x.roll) }));
   }

@@ -232,7 +232,22 @@ describe("a Save's rolls over the ones there now", () => {
     assert.deepEqual(mergeRolls([none(ball)], [none(grown)], [ball]), [grown], "taken back there");
     assert.deepEqual(mergeRolls([none(ball)], [none(grown)], [{ ...ball, save: undefined }]), [none(grown)], "a roll with no save there says nothing of it");
     const bow = roll({ id: "b", ddb: true });
-    assert.deepEqual(mergeRolls([bow], [{ ...bow, range: "ranged" }], [{ ...bow, name: "Moonbow", ddb: undefined }])[0]!.range, "ranged", "a range this read brought is a change");
+    assert.deepEqual(mergeRolls([bow], [{ ...bow, range: "ranged" }], [{ ...bow, dice: [{ formula: "2d6" }] }])[0]!.range, "ranged", "a range this read brought is a change");
+  });
+
+  test("an edit on either side makes an import the player's own for good, whoever the rest of the roll is from", () => {
+    const ball = roll({ id: "x", name: "Fireball", kind: "spell", save: { ability: "dex" }, ddb: true });
+    const { ddb: _ddb, ...bare } = ball;
+    const grown = { ...ball, dice: [{ formula: "10d6" }] };
+    const picked = editedRoll(ball, { ...ball, save: { ability: "dex", onPass: "none" } });
+    assert.deepEqual(mergeRolls([ball], [picked], [ball, bow]), [picked, bow], "a pick here, beside a roll added there");
+    assert.deepEqual(mergeRolls([ball], [grown], [picked]), [{ ...picked, dice: grown.dice }], "a pick there, beside this sheet's read");
+    assert.deepEqual(mergeRolls([ball], [grown], [bare]), [{ ...bare, dice: grown.dice }], "one taken back there");
+    assert.deepEqual(mergeRolls([ball], [grown], [{ ...ball, dice: [{ formula: "9d6" }] }]), [grown], "two reads leave it an import");
+    assert.deepEqual(mergeRolls([bare], [grown], [bare, bow]), [grown, bow], "and a read that overwrote the player's own makes it one again");
+    const far: PcRoll = { ...ball, kind: "weapon", range: "ranged" };
+    const near = editedRoll(far, { ...far, save: { ability: "dex", onPass: "half" } });
+    assert.deepEqual(mergeRolls([far], [near], [far, bow])[0], near, "without D&D Beyond's range, as any edit leaves it");
   });
 
   test("an answer that never came, its rolls there already: they are not added twice", () => {
@@ -339,7 +354,8 @@ describe("a roll this Save and someone else's both read in from D&D Beyond, whic
     assert.deepEqual(links, link("d", sword, "p"));
   });
 
-  const fireball = (id: string, o: Partial<PcRoll> = {}) => roll({ id, name: "Fireball", kind: "spell", level: 3, attack: undefined, save: { ability: "dex" }, dice: [{ formula: "8d6", type: "fire" }], ddb: true, ...o });
+  /** Fireball as a read gives it, or changed. A part that is undefined is left out. */
+  const fireball = (id: string, o: Partial<PcRoll> = {}): PcRoll => JSON.parse(JSON.stringify({ id, name: "Fireball", kind: "spell", ability: "spell", level: 3, save: { ability: "dex" }, dice: [{ formula: "8d6", type: "fire" }], ddb: true, ...o })) as PcRoll;
   const ball = key("fireball", "s");
   /** This sheet read Fireball in and the room's was read in too, then each changed by hand. */
   const twoReads = (here: Partial<PcRoll>, there: Partial<PcRoll>, grown: Partial<PcRoll> = {}) => {
@@ -352,8 +368,8 @@ describe("a roll this Save and someone else's both read in from D&D Beyond, whic
 
   test("keeps what was picked there for a pass, where this sheet picked nothing and the roll still has a save", () => {
     const grown = { dice: [{ formula: "10d6", type: "fire" as const }] };
-    assert.deepEqual(twoReads({}, pass("none")).roll, { ...fireball("d"), ...pass("none"), ddb: true });
-    assert.deepEqual(twoReads({}, pass("none"), grown).roll, { ...fireball("d", grown), ...pass("none"), ddb: true }, "beside this read's newer dice");
+    assert.deepEqual(twoReads({}, pass("none")).roll, fireball("d", pass("none")));
+    assert.deepEqual(twoReads({}, pass("none"), grown).roll, fireball("d", { ...grown, ...pass("none") }), "beside this read's newer dice");
     assert.deepEqual(twoReads(pass("half"), pass("none")).roll.save, pass("half").save, "picked on both sides, this Save's");
     assert.deepEqual(twoReads(pass("half"), {}).roll.save, pass("half").save);
     assert.equal(twoReads({ save: undefined, attack: { prof: true, bonus: 0 }, ddb: undefined }, pass("none")).roll.save, undefined, "with no save left there is no pass");

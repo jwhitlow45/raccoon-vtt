@@ -33,6 +33,9 @@ describe("mergeFill", () => {
     assert.equal("spellAbility" in m.stats, false);
     assert.equal(m.stats.critOn, 19);
     assert.equal(fillSummary(fill("ddb", { abilities: BASE.abilities }), m), "Replaces the scores and the 2 rolls from the last import. Adds 3 rolls. Keeps your 2 own rolls.");
+    // A pick for a pass is somebody's, also where a re-sync put the import's mark back beside it.
+    const picked = { ...roll("old", true), save: { ability: "dex" as const, onPass: "none" as const } };
+    assert.deepEqual(mergeFill({ ...BASE, rolls: [picked, roll("gone", true)] }, fill("ddb", { rolls: [] })).stats.rolls, [picked]);
   });
 
   test("past 40 rolls the player's own come first and the rest are counted as left out", () => {

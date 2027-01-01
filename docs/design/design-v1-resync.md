@@ -112,7 +112,7 @@ Changed by docs/design/design-v1-ddb-resources.md (4.1): the record also holds `
 
 ### 2.4 Rolls
 
-A block roll is **linked** when the record has an entry for its id. With a record, matching reads the record and ignores `ddb`. A `ddb` roll with no entry counts as the player's own. With no record, a `ddb` roll counts as linked and untouched, by key.
+A block roll is **linked** when the record has an entry for its id. With a record, matching reads the record and ignores `ddb`. A `ddb` roll with no entry counts as the player's own. With no record, a `ddb` roll counts as linked and untouched, by key, unless somebody picked what a pass takes on it, which no read gives (`untouchedImport`, shared/rules/pcFill.ts). Such a roll is the player's own.
 
 | Case | Record | Block | D&D Beyond | Outcome | Listed |
 | --- | --- | --- | --- | --- | --- |

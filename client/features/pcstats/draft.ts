@@ -179,13 +179,18 @@ export function mergeRolls(opened: readonly PcRoll[], draft: readonly PcRoll[], 
  * A roll this Save and the character both have, in its two parts: what a pass
  * takes, which a person picks and no read of D&D Beyond gives, and all the
  * rest. Each is this draft's where it changed it, and the one there where it
- * did not, as a re-sync keeps the choice (pcSync.ts takenRoll).
+ * did not, as a re-sync keeps the choice (pcSync.ts takenRoll). Once either
+ * side's edit made it the player's own (editedRoll) it stays that, whoever
+ * the parts are from: a re-sync that has no record to go by takes away or
+ * replaces every roll that still bears the import's mark.
  */
 function rollOver(was: PcRoll | undefined, own: PcRoll, there: PcRoll): PcRoll {
   // A range is no part of the hash, and one that this draft's read brought is a change of it.
   const rest = was && rollHash(was) === rollHash(own) && (!own.ddb || own.range === was.range) ? there : own;
   const pass = there.save && own.save?.onPass === was?.save?.onPass ? there : own;
-  return withPass(rest, pass.save?.onPass);
+  const merged = withPass(rest, pass.save?.onPass);
+  const edited = (r: PcRoll) => !r.ddb && (!was || was.ddb === true);
+  return edited(own) || edited(there) ? asOwn(merged) : merged;
 }
 
 function withPass(roll: PcRoll, onPass: NonNullable<PcRoll["save"]>["onPass"]): PcRoll {
@@ -374,6 +379,12 @@ export function newRoll(kind: PcRoll["kind"], id: string): PcRoll {
   return { id, name: "", kind, dice: [{ formula: "" }] };
 }
 
+/** A roll without the import's mark. D&D Beyond's range goes with it: the player's own roll goes by its name. */
+function asOwn(roll: PcRoll): PcRoll {
+  const { ddb: _ddb, range: _range, ...own } = roll;
+  return own;
+}
+
 /**
  * A roll as edited here, which is the player's own from now on even if an
  * import made it (section 6.1). Only a cantrip's dice grow with level, and
@@ -382,9 +393,7 @@ export function newRoll(kind: PcRoll["kind"], id: string): PcRoll {
  * level 2 spell would otherwise roll its dice twice over from level 5.
  */
 export function editedRoll(roll: PcRoll, next: PcRoll): PcRoll {
-  // D&D Beyond's range goes with its mark: the player's own roll goes by its name.
-  const { ddb: _ddb, range: _range, ...own } = next;
-  const out = roll.ddb ? own : next;
+  const out = roll.ddb ? asOwn(next) : next;
   const cantrip = out.kind === "spell" && (out.level ?? 0) === 0;
   if (cantrip || !out.dice.some((p) => p.grows)) return out;
   return { ...out, dice: out.dice.map(({ grows: _grows, ...part }) => part) };

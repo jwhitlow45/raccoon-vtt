@@ -16,7 +16,7 @@ import { UndoTable } from "#server/rooms/undoTesting.ts";
 import { replayPending } from "../../state/store.ts";
 import type { RoomView } from "../../state/types.ts";
 import { ddbSheet } from "./ddbTesting.ts";
-import { newRoll, openDraft, savePatch, type PcDraft, type SheetRecord } from "./draft.ts";
+import { editedRoll, newRoll, openDraft, savePatch, type PcDraft, type SheetRecord } from "./draft.ts";
 import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, saveExpect, sheetRecord, sheetSave, stepFlow, type FlowEvent, type FlowState } from "./flow.ts";
 import { openingOn } from "./open.ts";
 
@@ -50,6 +50,8 @@ import { openingOn } from "./open.ts";
  *   and still names every roll it named that is there,
  * - over a block an Undo took away meanwhile, the editor's own rolls are
  *   there as it had them, and no others,
+ * - a re-sync that has no record to go by then takes away no Dagger that
+ *   anybody changed or picked a pass for,
  *
  * and every Save lands, with nothing told, whatever landed before it. An
  * Undo takes back the DM's newest Save alone, or nothing at all.
@@ -97,6 +99,8 @@ const seen = (d: { viewer: Viewer; room: RoomState; pending: readonly { op: Extr
 
 function run(steps: readonly Step[], had: boolean, reached: Record<string, number>): void {
   let made = 0;
+  /** The hash of every Dagger a read gave. */
+  const given = new Set<string>();
   /** The Daggers' bonus in D&D Beyond by now. */
   let bonus = 0;
   const table = new UndoTable(room({ characters: { bree: character("bree", { name: "Bree", ownerIds: [P1.memberId, P2.memberId], ...(had ? { stats: START } : {}) }) } }));
@@ -147,7 +151,8 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
         if (s.how === "add") rolls.push(roll(`n${++made}`, `Added ${made}`));
         else if (s.how === "addEqual") rolls.push(roll(`n${++made}`, "Whip"));
         else if (s.how === "read") {
-          const dagger = { ...roll(`n${++made}`, "Read"), attack: { prof: true, bonus }, save: { ability: "dex" as const } };
+          const dagger = { ...roll(`n${++made}`, "Read"), attack: { prof: true, bonus }, save: { ability: "dex" as const }, ddb: true as const };
+          given.add(rollHash(dagger));
           const linked = new Set([...Object.values(opened.ddbSync?.rolls ?? {}), ...Object.values(read)].map((e) => e.k));
           let n = 1;
           while (linked.has(daggerKey(n))) n++;
@@ -155,10 +160,10 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
           read[hash12(dagger.id)] = { k: daggerKey(n), h: rollHash(dagger) };
         }
         else if (rolls.length === 0) return draft;
-        else if (s.how === "pass") rolls[i] = { ...rolls[i]!, save: { ability: "dex", ...rolls[i]!.save, onPass: ++made % 2 ? "half" : "none" } };
+        else if (s.how === "pass") rolls[i] = editedRoll(rolls[i]!, { ...rolls[i]!, save: { ability: "dex", ...rolls[i]!.save, onPass: ++made % 2 ? "half" : "none" } });
         else if (s.how === "remove") rolls.splice(i, 1);
         else if (s.how === "reorder") rolls.push(...rolls.splice(i, 1));
-        else rolls[i] = { ...rolls[i]!, name: `Changed ${++made}` };
+        else rolls[i] = editedRoll(rolls[i]!, { ...rolls[i]!, name: `Changed ${++made}` });
         return { ...draft, stats: { ...draft.stats, rolls } };
       },
     });
@@ -204,6 +209,12 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
     for (const to of devices) to.inbox.push({ room: table.state });
   };
   const landed = (e: Editor, { stats, ddbSync }: Character, after: readonly PcRoll[]) => {
+    const { ddbSync: _record, ...bare } = table.state.characters.bree!;
+    const plan = planSync({ mode: "resync", stats: bare.stats, level: bare.level, character: bare, fill: { source: "ddb", stats: { rolls: [] }, actor: {}, warnings: [], read: { weapon: true, spell: true, other: true } }, newId: () => "none" });
+    const left = syncResult(plan, defaultTicks(plan)).stats.rolls;
+    const touched = after.filter((r) => !given.has(rollHash(r)) || r.save?.onPass !== undefined);
+    assert.deepEqual(left.filter((r) => touched.some((t) => t.id === r.id)), touched, "a re-sync takes away only what nobody touched");
+    if (left.length < after.length) reached.takenAway!++;
     if (e.opened.had && !stats) {
       reached.restored!++;
       assert.deepEqual(after, e.flow.draft.stats.rolls, "the whole draft, over a block that is gone");
@@ -231,7 +242,8 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
       const picked = m.save?.onPass !== w?.save?.onPass;
       if (!picked && t.save?.onPass !== m.save?.onPass) reached.passKept!++;
       const onPass = (picked || !t.save ? m : t).save?.onPass;
-      return JSON.parse(JSON.stringify({ ...rest, id: as, ...(rest.save ? { save: { ...rest.save, onPass } } : {}) })) as PcRoll;
+      const edited = [m, t].some((r) => !r.ddb && (!w || w.ddb));
+      return JSON.parse(JSON.stringify({ ...rest, id: as, ...(rest.save ? { save: { ...rest.save, onPass } } : {}), ddb: edited ? undefined : rest.ddb })) as PcRoll;
     };
     for (const [id, as] of same) {
       assert.deepEqual([now.has(id), now.get(as)], [false, over(id, as)], "one Dagger");
@@ -329,7 +341,7 @@ function run(steps: readonly Step[], had: boolean, reached: Record<string, numbe
 
 describe("three editors on one stat block", () => {
   test("no roll goes that nobody took away, whatever order their Saves land in", () => {
-    const reached = { crossed: 0, removed: 0, keptAdded: 0, putBack: 0, staysGone: 0, againClosed: 0, waited: 0, unsent: 0, equalJoined: 0, equalLeft: 0, renamed: 0, recordsMerged: 0, restored: 0, readAlike: 0, readApart: 0, typedThere: 0, passKept: 0, undone: 0, undoGaveBack: 0, undoRefused: 0 };
+    const reached = { crossed: 0, removed: 0, keptAdded: 0, putBack: 0, staysGone: 0, againClosed: 0, waited: 0, unsent: 0, equalJoined: 0, equalLeft: 0, renamed: 0, recordsMerged: 0, restored: 0, readAlike: 0, readApart: 0, typedThere: 0, passKept: 0, takenAway: 0, undone: 0, undoGaveBack: 0, undoRefused: 0 };
     holds(
       fc.property(fc.array(step, { minLength: 40, maxLength: 120, size: "max" }), fc.boolean(), (steps, had) => run(steps, had, reached)),
       400,

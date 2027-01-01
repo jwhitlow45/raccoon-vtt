@@ -8,7 +8,7 @@ import { stableStringify } from "#shared/project.ts";
 import { holds } from "#shared/propertyTestutil.ts";
 import { opSchema, type CharacterPatch, type DdbSyncPatch, type Op } from "#shared/protocol.ts";
 import type { FillResource, PcFill } from "#shared/rules/pcFill.ts";
-import { BESIDE, hash12, planSync, recordFits, rollHash, syncPatch, syncResult, type SyncPlan } from "#shared/rules/pcSync.ts";
+import { BESIDE, defaultTicks, hash12, planSync, recordFits, rollHash, syncPatch, syncResult, type SyncPlan } from "#shared/rules/pcSync.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { resourceHash } from "#shared/rules/resourceSync.ts";
 import { DM, P1, character, room } from "#shared/testutil.ts";
@@ -37,6 +37,10 @@ import { changedMeanwhile, editorSyncPlan, editorSyncUse, openFlow, sheetSave, s
  *   record links each of D&D Beyond's rolls and class resources to one,
  * - what the DM picked for a pass, or typed on a roll that this sheet holds
  *   just as its read gave it, stays where the player picked nothing,
+ * - a re-sync after it, with the lines it ticks by itself, takes away or
+ *   changes only what nobody touched: of the same D&D Beyond character, of
+ *   another one, or on a sheet with no record, each with the weapons still
+ *   there and with none left (`untouchedAlone`),
  * - a Save over a block that is gone leaves the draft as it was typed, with
  *   the record that tells its values apart,
  * - every Save lands, after the class resources were looked over again
@@ -226,6 +230,8 @@ const hashed = (ids: ReadonlyMap<string, string>) => new Map([...ids].map(([from
 const move = (record: DdbSyncPatch, to: ReadonlyMap<string, string>): DdbSyncPatch => ({ ...record, rolls: Object.fromEntries(Object.entries(record.rolls).map(([id, e]) => [to.get(id) ?? id, e])) });
 
 const weapon = (id: string, name: string, n: number): PcRoll => ({ ...newRoll("weapon", id), name, save: { ability: "dex" }, dice: [{ formula: `1d6+${n}`, mod: true, type: "slashing" }] });
+/** What a person types of a weapon or a class resource is never what D&D Beyond gives. */
+const TYPED = 10;
 const passOf = (roll: PcRoll | undefined) => roll?.save?.onPass;
 const PASSES = [undefined, "half", "none"] as const;
 /** The `n`th thing a person does to a roll by hand, as the editor does it: what a pass takes, a name of its own, a rider. */
@@ -240,10 +246,13 @@ function live(steps: readonly Step[], start: { block: boolean; synced: boolean }
   let ids = 0;
   const newId = () => `i${++ids}`;
   const sheets = LINKS.map(() => Object.fromEntries(KEYS.map((k) => [k, VALUES[k][1]])) as Sheet);
+  /** The hash of every roll and class resource a read gave. */
+  const given = new Set<string>();
   const fill = ({ link, skip }: Read): PcFill => {
     const s = sheets[link]!;
     const rolls = (["sword", "bow"] as const).flatMap((k) => (s[k] ? [weapon(newId(), ROLLS[k], s[k])] : []));
     const resources: FillResource[] = (["rage", "luck"] as const).flatMap((k) => (s[k] ? [{ name: RESOURCES[k], max: s[k], reset: "long" as const, used: 0 }] : []));
+    for (const h of [...rolls.map(rollHash), ...resources.map(resourceHash)]) given.add(h);
     return {
       source: "ddb",
       stats: {
@@ -259,9 +268,39 @@ function live(steps: readonly Step[], start: { block: boolean; synced: boolean }
       ...(skip === 4 ? {} : { resources }),
     };
   };
+  /**
+   * What a re-sync may take away or change by itself. Whatever no read gave was typed, and a pick for a pass is always somebody's. With the
+   * record of the same character a pick alone is no edit of its roll (docs/design/design-v1-resync.md 2.1, 2.4): it goes with a weapon that
+   * D&D Beyond took away, and stays on one that is there.
+   */
+  const untouchedAlone = (who: Character) => {
+    for (const link of [0, 1]) {
+      for (const bare of [false, true]) {
+        for (const none of [false, true]) {
+          const f = { ...fill({ link, ticks: 0, skip: 0 }), ...(none ? { resources: [] } : {}) };
+          const { ddbSync, ...without } = who;
+          const character = bare ? without : who;
+          const plan = planSync({ mode: "resync", stats: who.stats, level: who.level, character, fill: none ? { ...f, stats: { ...f.stats, rolls: [] } } : f, newId });
+          const result = syncResult(plan, defaultTicks(plan));
+          const same = !bare && ddbSync?.from === LINKS[link];
+          const at = `${same ? "the same character" : bare ? "no record" : "another character"}, ${none ? "with nothing left" : "as it is"}`;
+          for (const roll of who.stats!.rolls) {
+            const now = result.stats.rolls.find((r) => r.id === roll.id);
+            const typed = !given.has(rollHash(roll));
+            if (typed || (passOf(roll) && !same)) {
+              reached[typed ? "typedStays" : "pickStays"]!++;
+              assert.ok(now && rollHash(now) === rollHash(roll), `${at}: ${roll.name} was touched, and is taken away or replaced`);
+            }
+            if (now) assert.equal(passOf(now), passOf(roll), `${at}: the pick for a pass`);
+          }
+          for (const r of who.resources ?? []) if (!given.has(resourceHash(r))) assert.ok((result.resources ?? who.resources!).some((x) => x.id === r.id && x.max === r.max), `${at}: ${r.name} was typed, and is taken away or replaced`);
+        }
+      }
+    }
+  };
   const ticksOf = (plan: SyncPlan, bits: number) => new Set([...plan.items, ...plan.also, ...plan.spent].filter((_, i) => (bits >> i % 16) & 1).map((i) => i.id));
 
-  const table = new UndoTable(room({ characters: { bree: character("bree", { name: "Bree", ownerIds: [P1.memberId], level: 5, ...(start.block ? { stats: { ...(structuredClone(EMPTY_PC_STATS) as PcStats), rolls: [weapon("own", "Longsword", 1)] } } : {}) }) } }));
+  const table = new UndoTable(room({ characters: { bree: character("bree", { name: "Bree", ownerIds: [P1.memberId], level: 5, ...(start.block ? { stats: { ...(structuredClone(EMPTY_PC_STATS) as PcStats), rolls: [weapon("own", "Longsword", TYPED + 1)] } } : {}) }) } }));
   const bree = () => table.state.characters.bree!;
   const play = (who: typeof DM | typeof P1, op: Op) => {
     assert.ok(opSchema.safeParse(op).success, JSON.stringify(opSchema.safeParse(op).error?.issues));
@@ -316,6 +355,7 @@ function live(steps: readonly Step[], start: { block: boolean; synced: boolean }
     const allowed = play(P1, op);
     if (allowed.ok) {
       landed(before, op.patch, brought);
+      if (bree().stats) untouchedAlone(bree());
       return tell({ t: "saved", answer: "taken" });
     }
     assert.equal(allowed.message, CHARACTER_CHANGED);
@@ -421,7 +461,7 @@ function live(steps: readonly Step[], start: { block: boolean; synced: boolean }
       if (s.key === "ac") play(DM, update({ actor: { ac: n } }));
       else if (s.key === "hpMax") play(DM, update({ actor: { hp: { max: n } } }));
       else if (s.key === "walk") play(DM, update({ actor: { speeds: { walk: n } } }));
-      else play(DM, update({ resources: resources.flatMap((r) => (r.name !== RESOURCES[s.key as "rage"] ? [r] : n === 0 ? [] : [{ ...r, max: n }])).map(({ used: _used, ...r }) => r) }));
+      else play(DM, update({ resources: resources.flatMap((r) => (r.name !== RESOURCES[s.key as "rage"] ? [r] : n === 0 ? [] : [{ ...r, max: TYPED + n }])).map(({ used: _used, ...r }) => r) }));
     } else if (s.t === "open") {
       if (sheet) return;
       const opened = openDraft(bree());
@@ -473,7 +513,7 @@ function typed(d: PcDraft, k: Key, v: unknown, newId: () => string): PcDraft {
     case "bow": {
       const others = s.rolls.filter((r) => r.name !== ROLLS[k]);
       const own = s.rolls.find((r) => r.name === ROLLS[k]);
-      return put({ rolls: v ? [...others, weapon(own?.id ?? newId(), ROLLS[k], v as number)] : others });
+      return put({ rolls: v ? [...others, weapon(own?.id ?? newId(), ROLLS[k], TYPED + (v as number))] : others });
     }
     default:
       return { ...d, stats: (v ? { ...without, [k === "jack" ? "jack" : k === "crit" ? "critOn" : "spellAbility"]: v } : without) as PcStats };
@@ -482,7 +522,7 @@ function typed(d: PcDraft, k: Key, v: unknown, newId: () => string): PcDraft {
 
 describe("the D&D Beyond record over opened, edited and re-synced sheets", () => {
   test("each entry is the one whose value the sheet holds, whoever changed it and whatever crossed on the way", () => {
-    const reached = { merged: 0, asItIs: 0, restored: 0, linkedHere: 0, linkedThere: 0, linkedBoth: 0, linkedSame: 0, bothSet: 0, bothLeft: 0, tookTheSame: 0, cameBack: 0, joined: 0, again: 0, resources: 0, cleared: 0, readAlike: 0, readApart: 0, twoLinks: 0, twoResources: 0, typedThere: 0, passKept: 0, passKeptById: 0 };
+    const reached = { merged: 0, asItIs: 0, restored: 0, linkedHere: 0, linkedThere: 0, linkedBoth: 0, linkedSame: 0, bothSet: 0, bothLeft: 0, tookTheSame: 0, cameBack: 0, joined: 0, again: 0, resources: 0, cleared: 0, readAlike: 0, readApart: 0, twoLinks: 0, twoResources: 0, typedThere: 0, passKept: 0, passKeptById: 0, typedStays: 0, pickStays: 0 };
     holds(
       fc.property(fc.array(step, { minLength: 4, maxLength: 30, size: "max" }), fc.record({ block: fc.boolean(), synced: fc.constantFrom(true, true, false) }), (steps, start) => live(steps, start, reached)),
       2500,
