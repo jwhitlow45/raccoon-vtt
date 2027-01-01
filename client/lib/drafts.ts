@@ -1,4 +1,5 @@
 import { scopeSlot } from "../state/scope.ts";
+import type { PanelHow } from "../state/types.ts";
 
 /*
  * What forms hold that is not sent yet, kept apart from the swipe that reads
@@ -98,6 +99,10 @@ export class PanelDrafts {
     around(go: () => void): { go(): void; asked(): void };
     /** Brings a panel into sight for its question: the sheet or the side panel it is hidden with, and the upper place where only one of two has room. Returns what puts the panels back before the press goes on. */
     bring(panelId: string): () => void;
+    /** Which panels leave the page as this one opens. */
+    opens(panelId: string, how?: PanelHow): (panelId: string) => boolean;
+    /** The page a panel shows, by its header's id (features/panels.ts PanelHeader), null on its first. */
+    page(panelId: string): string | null;
   } | null = null;
 
   /** A panel's own, the same one as often as it is drawn anew. */
@@ -149,6 +154,18 @@ export class PanelDrafts {
   /** Runs a press that turns a panel's page from outside the panel, once the forms on the page that shows have let it. */
   leaveFirst(panelId: string, go: () => void): void {
     if (!this.asks((id) => id === panelId, go)) go();
+  }
+
+  /**
+   * Runs a press that opens a panel at a page of its choice, such as a search
+   * result, before any of it is done: the forms in the panels that go have
+   * let it, and where `turns` says that the page the panel shows goes too,
+   * those on that page.
+   */
+  openFirst(panelId: string, how: PanelHow | undefined, turns: (page: string | null) => boolean, go: () => void): void {
+    const { room } = this;
+    const goes = room?.opens(panelId, how);
+    if (!room || !goes || !this.asks((id) => goes(id) || (id === panelId && turns(room.page(id))), go)) go();
   }
 }
 

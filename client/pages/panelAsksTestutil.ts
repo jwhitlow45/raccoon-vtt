@@ -67,7 +67,7 @@ function Panels(props: { wide: boolean; full: boolean; note: { current: string |
   const backAnswers = useBackAnswers();
   useBackClose(open, () => (backAnswers(sheetRef.current) ? undefined : ui.closeSheets()), "room");
   useEscape(open, () => ui.closeSheets(), true, () => {});
-  const drafts = usePanelAsks({ wide, sheetOpen: open, notes: [note], answers: () => backAnswers(sideRef.current) });
+  const drafts = usePanelAsks({ wide, sheetOpen: open, notes: [note], answers: () => backAnswers(sideRef.current), page: (id) => subpages[id]?.id ?? null });
   const body = (id: string, shown: boolean) =>
     createElement(PanelBody, { id, shown, selectedTokenId: selected, close: () => (wide ? undefined : ui.closePanel()), onHeader: (header: Header | null) => setSubpages((all) => (all[id] === header ? all : { ...all, [id]: header })) });
   if (!wide) {

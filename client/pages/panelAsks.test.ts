@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
 import { actor, character, customMonster, entry, P1, room, scene, token } from "#shared/testutil.ts";
+import type { SearchRoute } from "../features/search/entry.ts";
 import { panelsPage } from "./panelAsksTestutil.ts";
+
+const { openAt, routeSlot } = await import("../features/search/route.ts");
 
 /*
  * A page with something typed or picked that only its own button sends, on
@@ -406,6 +409,81 @@ describe("a tap on the map", () => {
       r.ui.closePanel();
     });
     assert.deepEqual([r.asks(), r.local().panel], [false, null]);
+  });
+});
+
+describe("a page turned inside its panel", () => {
+  /** A result picked in the room search (features/search/route.ts), as the room lends the route its part. */
+  const pick = (route: SearchRoute) => async () => {
+    r.scope.get(routeSlot).room = { offers: () => true, ask() {} };
+    await r.act(() => void openAt(r.scope, r.ui, route));
+    await r.loaded();
+  };
+  const heading = () => r.has("Back to");
+
+  test("another monster picked in the search asks over a card's choices, and the same one does not", async () => {
+    r = await panelsPage(table({ monsters: { m1: customMonster("m1", { name: "Bog thing" }), m2: customMonster("m2", { name: "Cave thing" }) } }), "monsters");
+    await r.tap(/Bog thing/);
+    await r.tick("Average HP");
+    await r.type("HP for each", "31");
+    const holds = () => r.field("HP for each")?.value === "31";
+    await pick({ panel: "monsters", page: "monster:m1" })();
+    assert.deepEqual([r.asks(), holds()], [false, true]);
+    await asksOnce(pick({ panel: "monsters", page: "monster:m2" }), holds, () => r.page().includes("Cave thing") && !holds());
+  });
+
+  test("another page of the Menu asks over a typed player password", async () => {
+    const form = FORMS["a new player password"]!;
+    r = await panelsPage(table(), "menu");
+    await form.fill();
+    await pick({ panel: "menu", page: "members", anchor: "menu.members.password.new" })();
+    assert.deepEqual([r.asks(), form.holds()], [false, true], "the page that shows");
+    await asksOnce(pick({ panel: "menu", page: "about" }), form.holds, () => r.page().includes("About"));
+  });
+
+  test("another character's page asks over a condition, and so does the list", async () => {
+    r = await panelsPage(table(), "characters");
+    await CONDITION.fill();
+    await asksOnce(pick({ panel: "characters", page: "character:bree" }), rounds, () => r.page().includes("Bree"));
+    await poisoned();
+    await asksOnce(pick({ panel: "characters", anchor: "characters.party-long-rest" }), rounds, () => !heading() || r.has("All panels"));
+  });
+
+  test("a result in another panel waits whole for the answer, so a panel opened later is not turned to it", async () => {
+    r = await panelsPage(table({ monsters: { m1: customMonster("m1", { name: "Bog thing" }) } }), "token", { selected: "gob" });
+    await poisoned();
+    await pick({ panel: "monsters", page: "monster:m1" })();
+    assert.deepEqual([r.questions(), r.local().panel, r.scope.get(routeSlot).store.getState().request], [1, "token", null]);
+    await r.tap("Discard");
+    await r.loaded();
+    assert.deepEqual([r.local().panel, r.page().includes("Bog thing")], ["monsters", true]);
+  });
+
+  test("Rename folder on another folder asks, and so does Reorder", async () => {
+    r = await panelsPage(table({ scenes: { s1: scene("s1", { folder: "Act one" }), s2: scene("s2", { order: 1, folder: "Act two" }) } }), "scenes");
+    const holds = () => r.field("Folder name")?.value === "Act nine";
+    const rename = async () => {
+      await r.tap("Rename folder Act two");
+      await r.type("Folder name", "Act nine");
+    };
+    await rename();
+    await asksOnce(() => r.tap("Rename folder Act one"), holds, () => r.field("Folder name")?.value === "Act one");
+    assert.ok((page.activeElement as unknown) === r.field("Folder name"), "the focus is in the new field");
+    await r.tap("Cancel");
+    await rename();
+    await asksOnce(() => r.tap("Reorder"), holds, () => r.has("Done"));
+  });
+
+  test("a folder's new name kept under New scene's page comes back into sight to ask", async () => {
+    const form = FORMS["a folder's new name"]!;
+    r = await panelsPage(form.state!, "scenes");
+    await form.fill();
+    await r.tap("New scene");
+    assert.deepEqual([r.asks(), form.holds()], [false, false], "out of sight, and not lost");
+    await r.tap("Close Scenes");
+    assert.deepEqual([r.questions(), form.holds(), r.local().panel], [1, true, "scenes"]);
+    await r.tap("Discard");
+    assert.equal(r.local().panel, null);
   });
 });
 

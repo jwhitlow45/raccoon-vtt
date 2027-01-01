@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
+import { panelDraftsSlot } from "../../lib/drafts.ts";
 import {
   DM_PANEL_SECTIONS,
   dmPanelFoldsSlot,
@@ -34,7 +35,7 @@ import { INITIATIVE_SECTIONS, initiativeFoldsSlot, type InitiativeSection } from
 import { journalSlot } from "../journal/store.ts";
 import { canonicalPanelId, SOUND_PANEL, takeOverPanelScroll } from "../panels.ts";
 import { openSoundNow, soundViewSlot, type SoundView } from "../sound/music/open.ts";
-import { characterPageSlot, leaveCharacterPage, openCharacterPage } from "../tokens/characterPage.ts";
+import { characterPageSlot, openCharacterPage } from "../tokens/characterPage.ts";
 import { FOLD_KEYS, PAGE_FOLD_KEYS, panelFoldsSlot, type FoldKey } from "../tokens/panelFolds.ts";
 import { SEARCH_OFF_ATTR, searchSelector, type SearchRoute } from "./entry.ts";
 
@@ -89,11 +90,9 @@ export function openAt(scope: RoomScope, ui: Pick<RoomUi, "openPanel">, route: S
   const panel = canonicalPanelId(route.panel);
   const room = slot.room;
   if (!room?.offers(panel)) return false;
-  // A condition half made on the character's page that shows asks before the route turns it.
-  const turnsTo = panel === "characters" ? pageOf(route, "character") : undefined;
-  const open = () => openNow(scope, ui, slot, room, { ...route, panel }, how);
-  if (turnsTo === undefined) open();
-  else leaveCharacterPage(scope, turnsTo, open);
+  const to = { ...route, panel };
+  // A form half filled in asks first, where the route takes its panel or its page away.
+  scope.get(panelDraftsSlot).openFirst(panel, how, (shown) => turnsPage(to, shown), () => openNow(scope, ui, slot, room, to, how));
   return true;
 }
 
@@ -342,6 +341,18 @@ function pageShown(panel: string, page: string): PageShown | null {
   // Sound's first page marks the view it shows (SoundPanel.tsx DmSoundFirstPage).
   if (view) return { t: "mark", selector: `[data-sound-view="${view}"]`, row: false };
   return null;
+}
+
+/**
+ * Whether a route takes away the page its panel shows, `subpage` by its
+ * header's id, as `landing` tells the two apart. Scenes never does: its list,
+ * with a folder's new name in it, stays under New scene's page.
+ */
+function turnsPage(route: Pick<SearchRoute, "panel" | "page" | "anchor">, subpage: string | null): boolean {
+  if (route.panel === "scenes") return false;
+  if (route.page === undefined) return route.anchor !== undefined && SUBPAGED.has(route.panel) && subpage !== null;
+  const shown = pageShown(route.panel, route.page);
+  return shown !== null && subpage !== (shown.t === "subpage" ? shown.id : null);
 }
 
 /**

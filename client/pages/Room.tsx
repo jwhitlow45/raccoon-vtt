@@ -1004,7 +1004,7 @@ function RoomPage() {
       else show();
     },
   };
-  const panelDrafts = usePanelAsks({ wide, sheetOpen, notes: [focusNext, showing], answers: () => backAnswers(sidePanelRef.current) });
+  const panelDrafts = usePanelAsks({ wide, sheetOpen, notes: [focusNext, showing], answers: () => backAnswers(sidePanelRef.current), page: (id) => subpages[id]?.id ?? null });
   /*
    * What opened the sheet, read in the render that first draws it, before
    * the sheet takes focus (lib/opener.ts): Panels, a search result, a

@@ -19,6 +19,7 @@ import { useAsked } from "../../components/useArmed.ts";
 import { refitOn } from "../../components/WholeParts.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
+import { useLeaveFirst } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useAssets, useRoomActions, useRoomView } from "../../state/view.ts";
 import { recordPage } from "../search/route.ts";
@@ -59,6 +60,8 @@ export function SceneList(props: {
   onShownFolderTap?(): void;
   /** A search on its way to a row's three dots, a new object for each: Reorder ends, whose arrows stand in their place. */
   dotsAsk?: object | null;
+  /** Brings the list into sight, as the new name of a folder in it asks before it goes. */
+  onAsk?(): void;
   /** What stands under the list: New scene. */
   end?: ReactNode;
 }) {
@@ -78,6 +81,8 @@ export function SceneList(props: {
     if (dotsAsk) setArranging(false);
   }, [dotsAsk]);
   const [renaming, setRenaming] = useState<string | null>(null);
+  // One folder is renamed at a time, and none while the list is being ordered.
+  const leaveFirst = useLeaveFirst();
   /** The folder whose Rename takes the focus back as its form goes. After a rename it is another folder's, by its new name. */
   const renamed = useRef<string | null>(null);
   const [collapsed, setCollapsed] = useState(() => readCollapsed(browserStorage(), roomId));
@@ -222,11 +227,14 @@ export function SceneList(props: {
             scenes.length > 1 ? (
               <Act
                 faces={REORDER_FACES}
-                onClick={() => {
-                  setConfirmMove(null);
-                  setRenaming(null);
-                  setArranging(!arranging);
-                }}
+                onClick={() =>
+                  leaveFirst(() => {
+                    setConfirmMove(null);
+                    setRenaming(null);
+                    renamed.current = null;
+                    setArranging(!arranging);
+                  })
+                }
               >
                 {arranging ? "Done" : "Reorder"}
               </Act>
@@ -274,6 +282,7 @@ export function SceneList(props: {
                   <FolderRename
                     folder={folder}
                     folders={folders}
+                    onAsk={props.onAsk}
                     onLeave={() => {
                       renamed.current = folder;
                       setRenaming(null);
@@ -294,7 +303,13 @@ export function SceneList(props: {
                         renamed.current = null;
                         el.focus({ preventScroll: true });
                       }}
-                      onClick={() => setRenaming(folder)}
+                      onClick={() =>
+                        leaveFirst(() => {
+                          // The folder left by Discard would take the focus from this one's field.
+                          renamed.current = null;
+                          setRenaming(folder);
+                        })
+                      }
                     >
                       Rename folder
                     </Act>
@@ -424,12 +439,12 @@ const THUMB_WIDTH = 64;
  * stood. It renames the folder on every scene in it as one undo step, and
  * says first when the new name is another folder's, which merges the two.
  */
-function FolderRename(props: { folder: string; folders: readonly string[]; onLeave(): void; onRename(to: string): void }) {
+function FolderRename(props: { folder: string; folders: readonly string[]; onAsk?(): void; onLeave(): void; onRename(to: string): void }) {
   const { folder } = props;
   const [draft, setDraft] = useState(folder);
   const [invalid, setInvalid] = useState(false);
   // A rename only Save sends keeps the sheet from a swipe's close (docs/design/design-v1-sheet-swipe.md 4.5), and every other way out asks.
-  const leaving = useLeaveAsk({ unsaved: draft !== folder, about: aboutOf(folder, draft), leave: props.onLeave });
+  const leaving = useLeaveAsk({ unsaved: draft !== folder, about: aboutOf(folder, draft), leave: props.onLeave, opens: props.onAsk });
   const merge = renameMergesInto(props.folders, folder, draft);
   // Another DM may give a folder this very name while the form is open, and Save would then merge the two unread.
   const read = useAnswersOnceRead(aboutOf([...props.folders].sort()));

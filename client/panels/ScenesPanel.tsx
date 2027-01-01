@@ -105,6 +105,8 @@ export default function ScenesPanel(props: PanelProps) {
           shownFolder={shownFolder}
           onShownFolderTap={() => setShownFolder(null)}
           dotsAsk={dotsAsk}
+          // New scene's page may stand over the list, and keeps what is filled in.
+          onAsk={() => show(false)}
           end={
             full ? (
               // It takes the button's place and its anchor, for the search and the next step's notice, which lead there. Only one of the two is ever drawn.

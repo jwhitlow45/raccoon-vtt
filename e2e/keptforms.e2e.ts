@@ -456,6 +456,33 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
     await lower.waitFor({ state: "detached" });
   });
 
+  test("la-5. a monster picked in the room search asks over the card that shows, and lands once Discard answers", async () => {
+    await setUp(dm, { width: 1440, height: 900, scale: 1 });
+    await dm.getByRole("tablist", { name: "Panels" }).waitFor();
+    const monsters = await panel(dm, "Monsters");
+    await monsters.getByRole("searchbox", { name: "Search monsters" }).fill("ogre");
+    await monsters.getByRole("button", { name: /^Ogre\b/ }).first().click();
+    await monsters.getByRole("button", { name: "How many plus 1" }).click();
+    const search = async (words: string, row: RegExp) => {
+      await pressSettled();
+      await dm.locator('[data-search-open="bar"]').filter({ visible: true }).first().click();
+      const sheet = dm.locator("[data-search-sheet]");
+      await sheet.locator("[data-search-field]").fill(words);
+      await sheet.locator("[data-search-row]").filter({ hasText: row }).first().waitFor();
+      await pressSettled();
+      await sheet.locator("[data-search-row]").filter({ hasText: row }).first().click();
+      await sheet.waitFor({ state: "detached" });
+    };
+    await search("goblin warrior", /^Goblin Warrior/);
+    await asked(monsters, "la-5 over the card");
+    assert.ok(await dm.getByRole("heading", { name: "Ogre", level: 2 }).first().isVisible(), "the card stands under its question");
+    await shots.take(dm, "la-5-search-asks");
+    await pressSettled();
+    await monsters.getByRole("button", { name: "Discard", exact: true }).click();
+    await dm.getByRole("heading", { name: "Goblin Warrior", level: 2 }).first().waitFor();
+    await dm.getByRole("button", { name: "Back to Monsters" }).click();
+  });
+
   /** Lets the map image's upload that is held go on, and its later tries too. `drop` ends one the page gave up. */
   let go: () => void = () => {};
   let drop: () => void = () => {};

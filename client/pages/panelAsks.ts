@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { panelById } from "../features/panels.ts";
 import { useBackClose } from "../lib/backClose.ts";
 import { panelDraftsSlot, type PanelDrafts } from "../lib/drafts.ts";
 import { panelIsOpen } from "../lib/folds.ts";
 import { useScoped } from "../state/scope.ts";
+import { withPanel } from "../state/types.ts";
 import { useRoomStore, useRoomUi } from "../state/view.ts";
 
 /**
@@ -18,9 +20,10 @@ import { useRoomStore, useRoomUi } from "../state/view.ts";
  *
  * The browser's Back asks too where no sheet is open to take it: beside the
  * side panel, and with the sheet hidden, it would leave the room with the
- * form. `answers` gives it to a question that stands.
+ * form. `answers` gives it to a question that stands. `page` is the page a
+ * panel shows, by its header's id, for a search result that turns it.
  */
-export function usePanelAsks(input: { wide: boolean; sheetOpen: boolean; notes: readonly { current: unknown }[]; answers(): boolean }): PanelDrafts {
+export function usePanelAsks(input: { wide: boolean; sheetOpen: boolean; notes: readonly { current: unknown }[]; answers(): boolean; page(panelId: string): string | null }): PanelDrafts {
   const { wide } = input;
   const ui = useRoomUi();
   const store = useRoomStore();
@@ -53,6 +56,11 @@ export function usePanelAsks(input: { wide: boolean; sheetOpen: boolean; notes: 
           if (store.getState().local.tab === panelId) ui.swapPanels();
         };
       },
+      opens(panelId, how) {
+        const next = withPanel(store.getState().local, panelId, how, panelById(panelId)?.narrowOnly === true);
+        return (id) => !panelIsOpen(next, id, wide);
+      },
+      page: (panelId) => latest.current.page(panelId),
     };
     ui.holdPanels((next, go) => drafts.asks((id) => !panelIsOpen(next, id, wide), go));
     return () => {
