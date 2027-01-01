@@ -10,6 +10,7 @@ import { LINK_WORDS } from "#shared/rules/floorLinks.ts";
 import { floorRoot, LINK_PANE_ATTR } from "../client/features/floors/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { dismissToasts } from "./helpers/toasts.ts";
 import { ConsoleWatch, dragCells, OpSocket, goToFloor, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 
@@ -432,6 +433,8 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     const size = await squareSize();
     const corner = await pagePoint(dm, BOUNDS, { x: rect.x + rect.w, y: rect.y + rect.h });
     const from = { x: corner.x + 22, y: corner.y + 22 };
+    // The notes of what was just done and undone stand over the map's top, where they can take the press.
+    await dismissToasts(dm);
     await dm.mouse.move(from.x, from.y);
     await dm.mouse.down();
     await dm.mouse.move(from.x + (by.dx * size) / 2, from.y + (by.dy * size) / 2, { steps: 4 });
