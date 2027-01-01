@@ -5,7 +5,7 @@ import { STARTS, type StartDoc } from "../features/guide/docs.ts";
 import { DocsFrame, useSectionInAddress } from "../features/guide/DocsFrame.tsx";
 import { DocTitle } from "../features/guide/DocsHeader.tsx";
 import { GuideLead, GuideSectionView } from "../features/guide/GuideDocument.tsx";
-import { START_IMAGE_SIZE, startImageName } from "../features/guide/guide.ts";
+import { docImageName, START_IMAGE_SIZE } from "../features/guide/guide.ts";
 import { guideOutline, stepped, type GuideOutline } from "../features/guide/outline.ts";
 import { parseDoc } from "../features/guide/parseDoc.ts";
 import { theme } from "../lib/theme.ts";
@@ -15,7 +15,7 @@ const IMAGES = import.meta.glob<string>("../../docs/quick-start/*.webp", { eager
 
 /** A page has few pictures and each is small, so they come with the page: a reader met grey frames where they loaded on the way down. */
 function image(src: string): MarkdownImage | null {
-  const name = startImageName(src);
+  const name = docImageName("quick-start", src);
   const url = name ? IMAGES[`../../docs/quick-start/${name}`] : undefined;
   return url ? { url, ...START_IMAGE_SIZE, phone: true, eager: true } : null;
 }

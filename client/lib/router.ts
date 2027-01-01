@@ -1,3 +1,4 @@
+import type { StartDoc } from "../features/guide/docs.ts";
 import { parseRoomId } from "./roomId.ts";
 
 /**
@@ -20,7 +21,7 @@ export type Route =
   | { name: "admin" }
   | { name: "guide" }
   /** The DM quick start, or the player guide (pages/StartGuide.tsx). */
-  | { name: "start"; doc: "dm" | "player" }
+  | { name: "start"; doc: StartDoc }
   /** The list of every written doc (features/guide/docs.ts). */
   | { name: "docs" }
   | { name: "notFound" };

@@ -9,7 +9,7 @@ import { parseRoute } from "../../lib/router.ts";
 import { PANELS } from "../panels.ts";
 import { sniffImage } from "../uvtt/image.ts";
 import { STARTS } from "./docs.ts";
-import { GUIDE_PATH, guideHref, guideImageName, guideImageSize, startImageName } from "./guide.ts";
+import { docImageName, GUIDE_PATH, guideHref, guideImageSize } from "./guide.ts";
 import { parseDoc } from "./parseDoc.ts";
 
 const { createElement } = await import("react");
@@ -107,8 +107,8 @@ describe("the DM guide's page", () => {
 
   test("every image is in the guide's folder, every file there is shown, and each has the size the page gives it", () => {
     const files = readdirSync(new URL("dm-guide/", DOCS)).filter((f) => !f.startsWith("."));
-    const named = IMAGES.map((src) => guideImageName(src));
-    assert.ok(named.every((n) => n !== null), `outside dm-guide/: ${IMAGES.filter((src) => !guideImageName(src)).join(", ")}`);
+    const named = IMAGES.map((src) => docImageName("dm-guide", src));
+    assert.ok(named.every((n) => n !== null), `outside dm-guide/: ${IMAGES.filter((src) => !docImageName("dm-guide", src)).join(", ")}`);
     assert.deepEqual([...new Set(named)].sort(), [...files].sort());
     for (const file of files) {
       assert.deepEqual(sniffImage(readFileSync(new URL(`dm-guide/${file}`, DOCS))), { type: "image/webp", ...guideImageSize(file) }, file);
@@ -116,12 +116,12 @@ describe("the DM guide's page", () => {
   });
 
   test("an image path outside the guide's folder is never mapped", () => {
-    assert.equal(guideImageName("dm-guide/fog.webp"), "fog.webp");
-    assert.equal(guideImageName("dm-guide/../secret.webp"), null);
-    assert.equal(guideImageName("other/fog.webp"), null);
-    assert.equal(guideImageName("dm-guide/fog.png"), null);
-    assert.equal(startImageName("quick-start/player-turn.webp"), "player-turn.webp");
-    for (const src of ["quick-start/../player-turn.webp", "dm-guide/fog.webp", "quick-start/player-turn.png"]) assert.equal(startImageName(src), null, src);
+    assert.equal(docImageName("dm-guide", "dm-guide/fog.webp"), "fog.webp");
+    assert.equal(docImageName("dm-guide", "dm-guide/../secret.webp"), null);
+    assert.equal(docImageName("dm-guide", "other/fog.webp"), null);
+    assert.equal(docImageName("dm-guide", "dm-guide/fog.png"), null);
+    assert.equal(docImageName("quick-start", "quick-start/player-turn.webp"), "player-turn.webp");
+    for (const src of ["quick-start/../player-turn.webp", "dm-guide/fog.webp", "quick-start/player-turn.png"]) assert.equal(docImageName("quick-start", src), null, src);
   });
 });
 

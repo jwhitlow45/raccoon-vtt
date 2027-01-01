@@ -30,10 +30,10 @@ export function guideImageSize(fileName: string): { width: number; height: numbe
   return PHONE_SHOTS.has(fileName) ? PHONE_SIZE : DEFAULT_SIZE;
 }
 
-/** The file name an image line names, such as "fog.webp" for `dm-guide/fog.webp`. Null for a path outside the guide's folder. */
-export function guideImageName(src: string): string | null {
-  const m = /^dm-guide\/([A-Za-z0-9_-]+\.webp)$/.exec(src);
-  return m ? m[1]! : null;
+/** The file name an image line names, such as "fog.webp" for `dm-guide/fog.webp`. Null for a path outside the doc's own folder in docs/. */
+export function docImageName(folder: "dm-guide" | "quick-start", src: string): string | null {
+  const [, held, name] = /^([a-z-]+)\/([A-Za-z0-9_-]+\.webp)$/.exec(src) ?? [];
+  return held === folder ? name! : null;
 }
 
 /**
@@ -43,9 +43,3 @@ export function guideImageName(src: string): string | null {
  * page's word that they are a phone's.
  */
 export const START_IMAGE_SIZE = { width: 780, height: 760 };
-
-/** The file name a quick start's image line names, as guideImageName reads the DM guide's. */
-export function startImageName(src: string): string | null {
-  const m = /^quick-start\/([A-Za-z0-9_-]+\.webp)$/.exec(src);
-  return m ? m[1]! : null;
-}

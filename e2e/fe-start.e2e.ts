@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import type { RoomState, Token } from "#shared/model.ts";
+import { STARTS, type DocEntry } from "../client/features/guide/docs.ts";
 import { assertCanvasAt, ConsoleWatch, mapCanvasBox, openPage, OpSocket, pagePoint, restingCamera, ROOT, Shots, showCells, sleep, SocketWatch, startServer, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { Reader } from "./helpers/startWalk.ts";
@@ -477,8 +478,8 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
     return at;
   }
 
-  const QUICK_START = { title: "RaccoonVTT · DM quick start", address: "/docs/dm-quick-start" };
-  const PLAYER_GUIDE = { title: "RaccoonVTT · Player guide", address: "/docs/player-guide" };
+  const tabOf = (doc: DocEntry) => ({ title: `RaccoonVTT · ${doc.title}`, address: doc.path });
+  const [QUICK_START, PLAYER_GUIDE] = [tabOf(STARTS.dm), tabOf(STARTS.player)];
 
   test("fe-start-3. Home and every step of joining lead to the page for who is there, in a new tab, with what was typed still in place", async () => {
     const name = `E2E fe start links ${new Date().toISOString().slice(0, 19)}`;
@@ -605,9 +606,9 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
       // Initiative before a fight.
       await player.open("Initiative");
       const turn = morgan.page.getByRole("link", { name: "See how a turn goes (opens in a new tab)" });
-      assert.deepEqual(await newTab(morgan.page, () => turn.click()), { ...PLAYER_GUIDE, address: "/docs/player-guide#your-turn" });
+      assert.deepEqual(await newTab(morgan.page, () => turn.click()), { ...PLAYER_GUIDE, address: `${STARTS.player.path}#your-turn` });
       await dm.open("Initiative");
-      assert.deepEqual(await newTab(dana.page, () => dana.page.getByRole("link", { name: "DM quick start (opens in a new tab)" }).click()), { ...QUICK_START, address: "/docs/dm-quick-start#the-fight" });
+      assert.deepEqual(await newTab(dana.page, () => dana.page.getByRole("link", { name: "DM quick start (opens in a new tab)" }).click()), { ...QUICK_START, address: `${STARTS.dm.path}#the-fight` });
 
       // The search, by both of its keys.
       for (const [page, typed, first, to] of [

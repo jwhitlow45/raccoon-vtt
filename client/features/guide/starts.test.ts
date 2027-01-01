@@ -8,7 +8,7 @@ import { nameGivesSize } from "../grid/findGrid.ts";
 import { parseHpInput } from "../tokens/hpInput.ts";
 import { sniffImage } from "../uvtt/image.ts";
 import { DOCS, STARTS, type StartDoc } from "./docs.ts";
-import { START_IMAGE_SIZE, startImageName } from "./guide.ts";
+import { docImageName, START_IMAGE_SIZE } from "./guide.ts";
 import { parseDoc } from "./parseDoc.ts";
 import { drawn, NAMED, QUOTED, wordsIn, type NamedWord, type SourceWords } from "./startWords.testutil.ts";
 
@@ -140,7 +140,7 @@ describe("the quick starts' pages", () => {
     const folder = new URL("quick-start/", DOCS_DIR);
     const shown = STARTING.flatMap((doc) => BLOCKS[doc].flatMap((b) => (b.kind === "image" ? [b.src] : [])));
     const held = existsSync(folder) ? readdirSync(folder).filter((f) => !f.startsWith(".")) : [];
-    assert.deepEqual(shown.map(startImageName).sort(), held.sort());
+    assert.deepEqual(shown.map((src) => docImageName("quick-start", src)).sort(), held.sort());
     for (const file of held) assert.deepEqual(sniffImage(readFileSync(new URL(file, folder))), { type: "image/webp", ...START_IMAGE_SIZE }, file);
   });
 

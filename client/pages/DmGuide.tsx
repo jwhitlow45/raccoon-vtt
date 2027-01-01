@@ -9,7 +9,7 @@ import { DOCS_COLUMN, DocsFrame, useSectionInAddress } from "../features/guide/D
 import { DocTitle } from "../features/guide/DocsHeader.tsx";
 import { GuideContents, GuideOutlineNav } from "../features/guide/GuideContents.tsx";
 import { GuideLead, GuidePartView, GuideSectionView } from "../features/guide/GuideDocument.tsx";
-import { guideImageName, guideImageSize } from "../features/guide/guide.ts";
+import { docImageName, guideImageSize } from "../features/guide/guide.ts";
 import { CONTENTS_ID, guideOutline, outlineIds } from "../features/guide/outline.ts";
 import { parseDoc } from "../features/guide/parseDoc.ts";
 import { useCurrentSection } from "../features/guide/useCurrentSection.ts";
@@ -23,7 +23,7 @@ import { theme } from "../lib/theme.ts";
 const IMAGES = import.meta.glob<string>("../../docs/dm-guide/*.webp", { eager: true, query: "?url", import: "default" });
 
 function image(src: string): MarkdownImage | null {
-  const name = guideImageName(src);
+  const name = docImageName("dm-guide", src);
   const url = name ? IMAGES[`../../docs/dm-guide/${name}`] : undefined;
   return name && url ? { url, ...guideImageSize(name) } : null;
 }

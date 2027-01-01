@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type Locator, type Page } from "playwright-core";
+import { STARTS } from "../client/features/guide/docs.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { ConsoleWatch, Shots, startServer, type Server } from "./harness.ts";
 
@@ -351,12 +352,12 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
     }
   });
 
-  const STARTS = [
-    { path: "/docs/dm-quick-start", title: "DM quick start", steps: ["The room", "The map", "The monsters", "The players", "The fight"], section: "the-fight" },
-    { path: "/docs/player-guide", title: "Player guide", steps: [], section: "your-turn" },
+  const SHORT = [
+    { ...STARTS.dm, steps: ["The room", "The map", "The monsters", "The players", "The fight"], section: "the-fight" },
+    { ...STARTS.player, steps: [], section: "your-turn" },
   ];
 
-  for (const doc of STARTS) {
+  for (const doc of SHORT) {
     test(`guide-start-a: the ${doc.title} is a few screens in one column, without the guide's contents, and its steps are numbered for the eye`, async () => {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
       const page = await context.newPage();

@@ -29,6 +29,8 @@ export type StartDoc = keyof typeof STARTS;
 
 /**
  * Every written doc, in the order the Docs page lists them. A new doc is
- * one entry here and one route in lib/router.ts.
+ * one entry here, one route in lib/router.ts and its text in the page that
+ * draws it (pages/StartGuide.tsx for a short one). Its file is named in the
+ * Dockerfile, and in .dockerignore, which leaves out the rest of docs/.
  */
 export const DOCS: readonly DocEntry[] = [QUICK_START, PLAYER_GUIDE, DM_GUIDE];
