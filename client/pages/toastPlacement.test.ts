@@ -12,7 +12,7 @@ const { toastStacks } = await import("./ToastParts.tsx");
 const { deskDrawnIds } = await import("../features/rolls/DmDesk.tsx");
 const { playerDrawnIds } = await import("../features/rolls/PlayerRolls.tsx");
 const { drawnIdsKey } = await import("../components/sheetFocus.ts");
-const { alertColumnTop, columnMeasure, firstCardHeight, heldAfter, measureCards, summaryRowRules } = await import("../features/encounter/InitiativeStrip.tsx");
+const { alertColumnTop, columnMeasure, firstCardHeight, heldAfter, measureCards, summaryRowRules } = await import("../features/encounter/FightAlerts.tsx");
 type HeldTop = Parameters<typeof alertColumnTop>[0]["held"];
 
 test("FU40-B pl2-b: three unfolded cards end at 497, so the toast starts at 505, not 240", () => {

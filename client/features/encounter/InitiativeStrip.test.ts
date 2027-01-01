@@ -7,7 +7,8 @@ import { ON_BOARD, ON_BOARD_STYLE, theme } from "../../lib/theme.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { columnRows, trackerTargetLook, TURN_FACE_PX, unfoldAsk, YourTurn } = await import("./InitiativeStrip.tsx");
+const { trackerTargetLook, TURN_FACE_PX, YourTurn } = await import("./InitiativeStrip.tsx");
+const { columnRows, unfoldAsk } = await import("./FightAlerts.tsx");
 const { drawnRowsKey } = await import("../../components/sheetFocus.ts");
 const { rowsMoved } = await import("../../lib/pressAgain.ts");
 const { deskDrawnIds } = await import("../rolls/DmDesk.tsx");

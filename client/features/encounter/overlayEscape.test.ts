@@ -8,7 +8,7 @@ function key(value: string, isComposing: boolean): KeyboardEvent {
 }
 
 test("the alerts overlay leaves an Escape that ends an input method's composing alone, and closes on the next (D-261222-095)", async () => {
-  const { overlayEscape } = await import("./InitiativeStrip.tsx");
+  const { overlayEscape } = await import("./FightAlerts.tsx");
   let closed = 0;
   const handler = overlayEscape(() => closed++);
   const composing = key("Escape", true);
@@ -20,7 +20,7 @@ test("the alerts overlay leaves an Escape that ends an input method's composing 
 });
 
 test("the alerts overlay leaves the first Escape to a control that has a question to take back, and closes on the next", async () => {
-  const { overlayEscape } = await import("./InitiativeStrip.tsx");
+  const { overlayEscape } = await import("./FightAlerts.tsx");
   const { ESCAPE_FIRST } = await import("../../lib/escapeFirst.ts");
   let closed = 0;
   const handler = overlayEscape(() => closed++);

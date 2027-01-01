@@ -660,7 +660,7 @@ const NO_QUESTION: Readonly<Record<string, string>> = {
   "client/features/attach/SteerControl.tsx": "a choice that was sent",
   "client/features/dice/DicePanel.tsx": "a count of presses",
   "client/features/display/DisplayRoom.tsx": "a sign-out under way",
-  "client/features/encounter/InitiativeStrip.tsx": "cards that were asked for",
+  "client/features/encounter/FightAlerts.tsx": "cards that were asked for",
   "client/features/outliner/OutlinerPanel.tsx": "a count of presses",
   "client/features/traps/TrapPane.tsx": "a field that is shown",
   "client/lib/backClose.ts": "a count of presses",

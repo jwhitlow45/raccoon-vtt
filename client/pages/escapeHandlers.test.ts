@@ -7,7 +7,7 @@ function key(value: string): KeyboardEvent {
 }
 
 test("alerts overlay leaves an Escape already used by a popover alone", async () => {
-  const { overlayEscape } = await import("../features/encounter/InitiativeStrip.tsx");
+  const { overlayEscape } = await import("../features/encounter/FightAlerts.tsx");
   let closed = 0;
   const handler = overlayEscape(() => closed++);
   const used = key("Escape");

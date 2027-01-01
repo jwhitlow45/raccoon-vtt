@@ -5,7 +5,7 @@ import { lowerFloor, measureMapToasts, phoneToastRoom, placeRoomToasts, rowFootO
 import { columnFacts, DEFAULT_SPOT, EDGE, expandedRoom, freeArea, hangBox, NO_SIDES, NO_TOAST_PLACES, placeBar, restFloor, shareLane, SUMMARY_ROW, TOAST_MIN, toastsOverBars, type Box, type ColumnFacts, type Lane, type ToastPlace, type ToastPlaces } from "../canvas/barDock.ts";
 import { turnFitBy, type TurnFit } from "../features/encounter/turnFold.ts";
 
-const { alertColumnTop, heldAfter } = await import("../features/encounter/InitiativeStrip.tsx");
+const { alertColumnTop, heldAfter } = await import("../features/encounter/FightAlerts.tsx");
 
 /**
  * The alerts column, the token bar's lane and the toasts each measure the
