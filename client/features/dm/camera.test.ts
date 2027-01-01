@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ephEventSchema, type EphEvent } from "#shared/protocol.ts";
 import { scene } from "#shared/testutil.ts";
+import { FOLLOW_STEP } from "#shared/undoContract.ts";
 import { cameraForView, WHOLE_FLOOR } from "../../lib/camera.ts";
 import { isometric, TOP_DOWN, toView } from "../../lib/view.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
@@ -196,5 +197,20 @@ describe("a page owes the players its view only for what its own DM did", () => 
     const heard = { confirmed: ON, view: ON };
     assert.equal(turnedOnHere({ confirmed: OFF, view: OFF, pending: [undo] }, { ...heard, pending: [] }, "s1"), true);
     assert.equal(turnedOnHere({ confirmed: OFF, view: OFF, pending: [undo] }, { ...heard, pending: [undo] }, "s1"), false, "still waiting: another page's change");
+  });
+
+  test("an undo of something else, answered as another page turns Follow me on, owes nothing", () => {
+    const heard = { confirmed: ON, view: ON, pending: [] };
+    const head = (label: string | null) => ({ head: label === null ? null : { id: `id of ${label}`, label }, depth: label === null ? 0 : 1 });
+    const history = (undone: string | null, redone: string | null = null) => ({ summary: { play: { undo: head(undone), redo: head(redone) } } }) as never;
+    const waits = (t: "undo" | "redo", label: string) => [{ op: { t, head: `id of ${label}` } }];
+    for (const [undone, owes] of [["moving Goblin", false], [FOLLOW_STEP.off, true]] as const) {
+      assert.equal(turnedOnHere({ confirmed: OFF, view: OFF, pending: waits("undo", undone), history: history(undone) }, heard, "s1"), owes, undone);
+    }
+    assert.equal(turnedOnHere({ confirmed: OFF, view: OFF, pending: waits("redo", "moving Goblin"), history: history(FOLLOW_STEP.off, "moving Goblin") }, heard, "s1"), false);
+    assert.equal(turnedOnHere({ confirmed: OFF, view: OFF, pending: waits("redo", FOLLOW_STEP.on), history: history("moving Goblin", FOLLOW_STEP.on) }, heard, "s1"), true);
+    assert.equal(turnedOnHere({ confirmed: OFF, view: OFF, pending: waits("undo", "moving Goblin"), history: history("placing Ogre") }, heard, "s1"), true, "a step this page does not know may be Follow me's");
+    // With Follow me on already, an undo of a creature's move may bring the players to this floor.
+    assert.equal(turnedOnHere({ confirmed: room(true, { players: "s2" }), view: room(true, { players: "s2" }), pending: waits("undo", "moving Goblin"), history: history("moving Goblin") }, heard, "s1"), true);
   });
 });

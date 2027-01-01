@@ -11,6 +11,7 @@ import { LINK_LABELS, climbLabel, linkDir } from "#shared/rules/floorLinks.ts";
 import { sizeCategory } from "#shared/rules/footprint.ts";
 import { cellWord, SQUARES, type Grid } from "#shared/rules/grid.ts";
 import { cutText } from "#shared/storable.ts";
+import { FOLLOW_STEP } from "#shared/undoContract.ts";
 
 /**
  * What an undo step did, as a short phrase for the toast that says what an
@@ -52,7 +53,7 @@ export function describeOp(op: ClientOp, before: RoomState, viewer?: Viewer, aft
     case "room.setPlayerScene":
       return op.lift && before.meta.playerSceneId === op.sceneId ? "ending the blackout" : `moving players to ${scene(op.sceneId)}`;
     case "view.follow":
-      return op.follow ? "turning on Follow me" : "turning off Follow me";
+      return op.follow ? FOLLOW_STEP.on : FOLLOW_STEP.off;
     case "view.blackout":
       return op.blackout ? "blacking out players' screens" : "ending the blackout";
     case "member.update":

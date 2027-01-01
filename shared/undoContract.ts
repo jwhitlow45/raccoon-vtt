@@ -70,6 +70,9 @@ export type HistoryBlocker = {
   buried: boolean;
 };
 
+/** The labels of a step that turned Follow me on or off. A DM's page tells by them whether its own Undo was what turned Follow me on (client/features/dm/camera.ts turnedOnHere). */
+export const FOLLOW_STEP = { on: "turning on Follow me", off: "turning off Follow me" } as const;
+
 export type HistoryHead = {
   id: string;
   label: string;

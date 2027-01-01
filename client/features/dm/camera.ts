@@ -1,10 +1,12 @@
 import type { RoomState } from "#shared/model.ts";
 import type { EphEvent } from "#shared/protocol.ts";
 import { playersSee } from "#shared/rules/floors.ts";
+import { FOLLOW_STEP } from "#shared/undoContract.ts";
 import { scopeSlot, type RoomScope } from "../../state/scope.ts";
 import { sameCamera, WHOLE_FLOOR, type Camera, type Insets, type Point } from "../../lib/camera.ts";
 import { groundAtMiddle, type Live, type View } from "../../lib/view.ts";
 import { fitSlot } from "../../canvas/fitSlot.ts";
+import type { HistoryView } from "../../state/history.ts";
 import type { RoomActions, RoomView } from "../../state/types.ts";
 
 /**
@@ -125,7 +127,7 @@ export function followReach(room: RoomView["confirmed"] | RoomView["view"], scen
   return playersSee(room as RoomState, sceneId) ? 2 : 1;
 }
 
-type Held = Pick<RoomView, "view" | "confirmed"> & { pending?: readonly { op: { t: string } }[] };
+type Held = Pick<RoomView, "view" | "confirmed"> & { pending?: readonly { op: { t: string; head?: string; scope?: string } }[]; history?: Pick<HistoryView, "summary"> | undefined };
 
 /**
  * Whether the room has just taken a change this page asked for that turned
@@ -136,13 +138,24 @@ type Held = Pick<RoomView, "view" | "confirmed"> & { pending?: readonly { op: { 
  *
  * A page's own change stands in its view before the room takes it. An undo
  * does not, since only the server knows what it brings back, so the one
- * that was waiting for its answer counts.
+ * that was waiting for its answer counts. Its answer may come in one frame
+ * with another page's change. Follow me itself is brought back by nothing but
+ * a step about it, which this page's history names, so an undo of anything
+ * else has not turned it on.
  */
 export function turnedOnHere(was: Held, now: Held, sceneId: string): boolean {
   const reach = followReach(now.confirmed ?? now.view, sceneId);
   if (reach <= followReach(was.confirmed ?? was.view, sceneId)) return false;
   if (followReach(was.view, sceneId) >= reach) return true;
-  return was.pending?.some((p) => (p.op.t === "undo" || p.op.t === "redo") && !now.pending?.includes(p)) === true;
+  const wasOff = followReach(was.confirmed ?? was.view, sceneId) === 0;
+  return was.pending?.some((p) => (p.op.t === "undo" || p.op.t === "redo") && !now.pending?.includes(p) && !(wasOff && undoesOther(p.op, was.history))) === true;
+}
+
+/** Whether a waiting undo or redo is of a step that this page's history says is not about Follow me. One it does not know may be. */
+function undoesOther(op: { t: string; head?: string; scope?: string }, history: Held["history"]): boolean {
+  const scope = history?.summary?.[op.scope === "setup" ? "setup" : "play"];
+  const head = op.t === "redo" ? scope?.redo.head : scope?.undo.head;
+  return head != null && head.id === op.head && head.label !== FOLLOW_STEP.on && head.label !== FOLLOW_STEP.off;
 }
 
 const sameView = (a: View, b: View) => a.kind === b.kind && (a.kind === "topDown" || (b.kind === "isometric" && a.turn === b.turn));
