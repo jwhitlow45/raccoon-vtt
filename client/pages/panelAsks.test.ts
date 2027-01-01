@@ -496,12 +496,15 @@ describe("a page turned inside its panel", () => {
     await asksOnce(() => r.tap("Type several values"), form.holds, () => r.field("Goblin Initiative") !== undefined);
   });
 
-  test("a folder's new name kept under New scene's page comes back into sight to ask", async () => {
+  test("a folder's new name kept under New scene's page comes back into sight by Back, and to ask", async () => {
     const form = FORMS["a folder's new name"]!;
     r = await panelsPage(form.state!, "scenes");
     await form.fill();
     await r.tap("New scene");
     assert.deepEqual([r.asks(), form.holds()], [false, false], "out of sight, and not lost");
+    await r.tap("Back to Scenes");
+    assert.deepEqual([r.standing(), form.holds()], [0, true], "Back only brings it into sight");
+    await r.tap("New scene");
     await r.tap("Close Scenes");
     assert.deepEqual([r.questions(), form.holds(), r.local().panel], [1, true, "scenes"]);
     await r.tap("Discard");
@@ -1116,6 +1119,16 @@ describe("random forms and random ways out", () => {
       ],
       ["several values", async () => r.has("Type several values") && r.tap("Type several values")],
       ["Reorder", async () => r.has("Reorder") && r.tap("Reorder")],
+      ["New scene", async () => r.has("New scene") && r.tap("New scene")],
+      [
+        "Back from New scene",
+        async () => {
+          if (!r.has("Back to Scenes")) return;
+          const stood = r.standing();
+          await r.tap("Back to Scenes");
+          assert.equal(r.standing(), stood, `${told()}: Back from New scene asks nothing`);
+        },
+      ],
       ["its own Cancel", async () => r.has("Cancel") && r.tap("Cancel")],
       [
         "a creature deleted",

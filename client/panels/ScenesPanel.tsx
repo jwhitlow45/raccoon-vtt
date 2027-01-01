@@ -45,7 +45,7 @@ export default function ScenesPanel(props: PanelProps) {
     setMaking(page);
     draft.setState({ open: page });
   };
-  usePanelHeader(role === "dm" && making ? { title: "New scene", parent: "Scenes", id: NEW_SCENE_PAGE, onBack: () => show(false), backTo: [NEW_SCENE] } : null);
+  usePanelHeader(role === "dm" && making ? { title: "New scene", parent: "Scenes", id: NEW_SCENE_PAGE, onBack: () => show(false), backTo: [NEW_SCENE], keeps: true } : null);
   const uploading = useStore(useScoped(roomPasteSlot), (s) => s.busy.scene);
   /*
    * A scene is one row, by its main floor (docs/design/design-v1-floors.md 7.1,

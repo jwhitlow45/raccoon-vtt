@@ -340,6 +340,8 @@ export type PanelHeader = {
   onBack(): void;
   id?: string;
   backTo?: readonly string[];
+  /** Back takes nothing away: both pages stay mounted, so a form on the other one only comes back into sight and has nothing to ask. */
+  keeps?: boolean;
   menu?: HeaderMenu | null;
 } & HeaderAsks;
 
@@ -422,6 +424,7 @@ export function usePanelHeader(header: PanelHeader | null): void {
   const title = header?.title ?? null;
   const parent = header?.parent ?? null;
   const armed = header?.armed ?? null;
+  const keeps = header?.keeps === true;
   const id = header?.id;
   // By value, so a list made anew on every render publishes nothing new.
   const backTo = header?.backTo?.join("\n");
@@ -432,13 +435,13 @@ export function usePanelHeader(header: PanelHeader | null): void {
       title,
       parent,
       armed,
-      onBack: () => leaveFirst(() => onBack.current?.()),
+      onBack: () => (keeps ? onBack.current?.() : leaveFirst(() => onBack.current?.())),
       onStay: () => onStay.current?.(),
       ...(id === undefined ? null : { id }),
       ...(backTo === undefined ? null : { backTo: backTo.split("\n") }),
       ...(menu === null ? null : { menu: menuFrom(menu, (...pick) => onPick.current?.(...pick)) }),
     });
-  }, [publish, leaveFirst, title, parent, armed, id, backTo, menu]);
+  }, [publish, leaveFirst, title, parent, armed, keeps, id, backTo, menu]);
 }
 
 /** What a page's menu shows, as one value to compare: a menu is made anew on every render. Its items hold nothing but words and marks. Null for none, and for one with nothing in it. */
