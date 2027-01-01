@@ -1,6 +1,6 @@
 import { keys } from "../keys.ts";
-import type { CustomMonster, SrdImage } from "../model.ts";
-import type { OpOf } from "../protocol.ts";
+import type { CompanionBlock, CustomMonster, SrdImage } from "../model.ts";
+import type { MonsterPatch, OpOf } from "../protocol.ts";
 import { gone, invalid, type Tx } from "./tx.ts";
 import { ownEntry } from "../records.ts";
 
@@ -14,11 +14,10 @@ export function monsterCreate(tx: Tx, op: OpOf<"monster.create">): void {
   tx.write(keys.monster(op.monster.id), { ...op.monster, rev: 0 });
 }
 
-export function monsterUpdate(tx: Tx, op: OpOf<"monster.update">): void {
-  const monster = ownEntry(tx.state.monsters, op.monsterId);
-  if (!monster) throw gone("monster");
-  const next: CustomMonster = { ...monster };
-  const { sizeAlt, xpInLair, defaultImage, ...lines } = op.patch;
+/** A stat block with an edit's lines: a field left out stays, and null takes off one the block may lack. */
+export function patchedLines<T extends CustomMonster | CompanionBlock>(block: T, patch: MonsterPatch): T {
+  const next: T = { ...block };
+  const { sizeAlt, xpInLair, defaultImage, ...lines } = patch;
   for (const [field, value] of Object.entries(lines)) {
     if (value !== undefined) (next as Record<string, unknown>)[field] = value;
   }
@@ -28,7 +27,13 @@ export function monsterUpdate(tx: Tx, op: OpOf<"monster.update">): void {
   else if (xpInLair !== undefined) next.xpInLair = xpInLair;
   if (defaultImage === null) delete next.defaultImage;
   else if (defaultImage !== undefined) next.defaultImage = defaultImage;
-  tx.write(keys.monster(monster.id), next);
+  return next;
+}
+
+export function monsterUpdate(tx: Tx, op: OpOf<"monster.update">): void {
+  const monster = ownEntry(tx.state.monsters, op.monsterId);
+  if (!monster) throw gone("monster");
+  tx.write(keys.monster(monster.id), patchedLines(monster, op.patch));
 }
 
 export function monsterDelete(tx: Tx, op: OpOf<"monster.delete">): void {

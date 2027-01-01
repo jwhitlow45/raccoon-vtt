@@ -3,6 +3,7 @@ import type { CompanionBlock } from "../model.ts";
 import type { OpOf } from "../protocol.ts";
 import { gone, invalid, type Tx } from "./tx.ts";
 import { ownEntry } from "../records.ts";
+import { patchedLines } from "./monsters.ts";
 
 /**
  * The stat blocks a character keeps for its companions
@@ -18,22 +19,11 @@ export function companionBlockCreate(tx: Tx, op: OpOf<"companionBlock.create">):
   tx.write(keys.companionBlock(block.id), block);
 }
 
-/** The changed lines, as a monster's edit applies them. Its character and its SRD source never change. */
+/** The changed lines. Its character and its SRD source never change. */
 export function companionBlockUpdate(tx: Tx, op: OpOf<"companionBlock.update">): void {
   const block = ownEntry(tx.state.companionBlocks, op.blockId);
   if (!block) throw gone("stat block");
-  const next: CompanionBlock = { ...block };
-  const { sizeAlt, xpInLair, defaultImage, ...lines } = op.patch;
-  for (const [field, value] of Object.entries(lines)) {
-    if (value !== undefined) (next as Record<string, unknown>)[field] = value;
-  }
-  if (sizeAlt === null) delete next.sizeAlt;
-  else if (sizeAlt !== undefined) next.sizeAlt = sizeAlt;
-  if (xpInLair === null) delete next.xpInLair;
-  else if (xpInLair !== undefined) next.xpInLair = xpInLair;
-  if (defaultImage === null) delete next.defaultImage;
-  else if (defaultImage !== undefined) next.defaultImage = defaultImage;
-  tx.write(keys.companionBlock(block.id), next);
+  tx.write(keys.companionBlock(block.id), patchedLines(block, op.patch));
 }
 
 export function companionBlockDelete(tx: Tx, op: OpOf<"companionBlock.delete">): void {
