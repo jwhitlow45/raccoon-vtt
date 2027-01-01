@@ -7,6 +7,7 @@ import { sightOf } from "#shared/keys.ts";
 import { footprintRect } from "#shared/rules/footprint.ts";
 import { sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { useTreeShownView } from "../../canvas/relief/context.ts";
+import { hostileInnerRing } from "../../canvas/tokenMarks.ts";
 import { FogRaster } from "../../lib/fogTiles.ts";
 import { boardTheme } from "../../lib/theme.ts";
 import { BOARD_DISPOSITION_RING } from "../../lib/tokenView.ts";
@@ -129,8 +130,16 @@ function FarFloor(props: { far: Scene; holes: HoleSpec[]; grid: Grid; role: "dm"
   );
 }
 
-/** A creature on the floor below, flat: its picture in its round, or its square for an object, ringed in its side's color. */
-function FlatToken(props: { token: Token; grid: Grid }) {
+/** How wide a flat creature's ring draws, in screen px. */
+const FLAT_RING_PX = 2;
+
+/**
+ * A creature on the floor below, flat: its picture in its round, or its
+ * square for an object, ringed in its side's color, and a hostile one's ring
+ * doubled as on the board (canvas/tokenMarks.ts hostileInnerRing). Exported
+ * for its test.
+ */
+export function FlatToken(props: { token: Token; grid: Grid }) {
   const { token } = props;
   const assets = useAssets();
   const url = tokenUrl(assets, token);
@@ -155,12 +164,22 @@ function FlatToken(props: { token: Token; grid: Grid }) {
         perfectDrawEnabled={false}
         sceneFunc={(ctx, shape) => {
           const px = 1 / (shape.getAbsoluteScale().x || 1);
-          ctx.beginPath();
-          if (square) ctx.rect(r.x, r.y, r.w, r.h);
-          else ctx.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, Math.PI * 2);
-          ctx.lineWidth = 2 * px;
-          ctx.strokeStyle = ring;
-          ctx.stroke();
+          /** One ring `by` px in from the token's edge. */
+          const stroke = (by: number, widthPx: number, color: string) => {
+            const d = by * px;
+            ctx.beginPath();
+            if (square) ctx.rect(r.x + d, r.y + d, r.w - 2 * d, r.h - 2 * d);
+            else ctx.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2 - d, r.h / 2 - d, 0, 0, Math.PI * 2);
+            ctx.lineWidth = widthPx * px;
+            ctx.strokeStyle = color;
+            ctx.stroke();
+          };
+          const inner = hostileInnerRing(token.disposition, r.w / px, r.h / px, FLAT_RING_PX);
+          if (inner) {
+            stroke(inner.insetPx, inner.bandPx, boardTheme.color.textHalo);
+            stroke(inner.insetPx, inner.widthPx, ring);
+          }
+          stroke(0, FLAT_RING_PX, ring);
         }}
       />
     </Group>
