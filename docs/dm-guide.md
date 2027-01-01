@@ -268,7 +268,7 @@ The new scene still gets the automatic walls that suit its kind, so a map image 
 
 Below the scene list (**All scenes**) and **New scene**, the panel shows the settings of the scene on your screen, under **This scene**. The **Scene name** comes first, and players can see it, so don't name a scene after a surprise. Everything else sits in groups that fold. **Floors** comes first and picks which floor the groups below it set (see [Several floors](#several-floors)). The rest follow, with the settings you change during play first and the ones you set up once below:
 
-- **Light and weather**: the scene's **Light**, **Light per phase** on a map with phases, and then its weather. They are the two things you are most likely to change in the middle of a session, so this group alone starts open. See [Light and party vision](#light-and-party-vision) and [Weather](#weather).
+- **Light and weather**: the scene's **Light**, **Light per phase** on a map with phases, and then its weather. They are the two things you are most likely to change in the middle of a session. See [Light and party vision](#light-and-party-vision) and [Weather](#weather).
 - **Scene sound**: the music and background sounds the scene starts when you move the players there, with **Play it**, **Use what's playing**, **Use silence** and **Clear**. It shows while your server offers sound files. See [Music and sound](#music-and-sound).
 - **Fog and vision**: **Players see**, **Sight** and who lends the party sight, the **Switches** fold with the Fog and Party vision switches, and **Copy to other scenes…**. Everything that decides how much of this scene your players see is here. See [Light and party vision](#light-and-party-vision).
 - **Map image**: **Add a map image**, or **Replace map image** and **Remove map image** once the scene has one, and then its **Map phases** (see [Map phases, imports and exports](#map-phases-imports-and-exports)).
@@ -281,7 +281,7 @@ Tap a group's name to fold it or open it again. A folded group tells you what it
 
 Only Light and weather starts open, so the settings you reach for during play sit right under the scene's name. Each group then stays the way you left it on that device, on every scene and the next time you open the room. Folding a group never interrupts anything in it: an image still uploading carries on, and squares you typed but haven't applied are still there when you open it again.
 
-![The forest road's settings: under This scene, the scene's name, then every group folded, from Floors to Export, each with its icon and what it holds, such as "Reveal by hand" for Fog and vision and "30 × 20 squares" for Size and view.](dm-guide/scene-settings-folded.webp)
+![The forest road's settings: under This scene, the scene's name, then every group, all of them folded by hand, from Floors to Export, each with its icon and what it holds, such as "Reveal by hand" for Fog and vision and "30 × 20 squares" for Size and view.](dm-guide/scene-settings-folded.webp)
 
 ![The forest road's Map image group open: a 2100 × 1400 px image with Replace map image, Paste an image and Remove map image, then Map phases with the Day phase showing now and the ways to add another, and the Grid group folded under them.](dm-guide/scene-settings-map.webp)
 
@@ -542,7 +542,7 @@ A picture you have copied pastes wherever the app asks for an image, so you don'
 
 A phone may ask your permission the first time, or show its own small **Paste** button for you to tap. If it won't let the app read the clipboard, press and hold in the box that appears and tap **Paste** there.
 
-On a computer you can also press Ctrl+V over the map, and the app asks what the picture is for: a new scene, the selected token's picture, a stamp or a handout. Nothing uploads until you choose. If you pick a new scene, **New scene** opens with the picture in it. If you pick a handout, **Show a handout** opens with it. A scene's **Map image** and **Add a phase** take Ctrl+V only while one of their own buttons has focus, and on the players' scene only after you've confirmed, so a stray Ctrl+V never replaces the map your players are looking at. Their **Paste an image** buttons work whenever their other buttons do.
+On a computer you can also press Ctrl+V over the map, and the app asks what the picture is for: a new scene, the selected token's picture, a stamp or a handout. Nothing uploads until you choose. If you pick a new scene, **New scene** opens with the picture in it. If you pick a handout, **Show a handout** opens with it. A scene's **Map image** and **Add a phase** take Ctrl+V only while one of their own buttons has focus. On the players' scene the app also asks before a pasted picture replaces the map image, so a stray Ctrl+V never changes the map your players are looking at. A pasted phase goes in without a question, since players don't see it until you show it. The **Paste an image** buttons work whenever the buttons beside them do.
 
 ![Use the pasted image, over a cave map: an owlbear picture pasted with the Owlbear token selected, offered first as its picture, then as a new scene, a stamp or a handout.](dm-guide/paste-offer.webp)
 
@@ -754,9 +754,9 @@ To add one, open the creature's **Image** group in the Token panel and press **3
 
 The preview shows the model on its ring as it will stand on the map. **Turn left** and **Turn right** turn it a view at a time, as do Left and Right once the preview has focus. If the model comes in lying on its back or upside down, press **Stand it up** until it stands, and **Turn its front** turns it a quarter so it faces away up the map at Facing 0°. **Size** makes it larger or smaller than its square, for a dragon whose wings should spread past its space, say. An STL or OBJ has no color of its own, so **Color** paints it **Stone**, like an unpainted miniature, **Bronze**, **Bone**, **Iron** or **Picture's color**. A GLB keeps its own colors and textures. Press **Save** to put the model on the picture. A creature with no picture also takes the model's front view as its picture, so Top-down shows the figure too.
 
-![The 3D model sheet for the Bronze knight on a computer, its file read: the preview of a figure on a round base in bronze over four squares, Turn left and Turn right, Color on Bronze, Stand it up and Turn its front with their help, Size at 100%, and Cancel and Save.](dm-guide/models-sheet.webp)
+![The 3D model sheet for the Bronze knight on a computer, its file read: the preview of a knight with shield and sword on a round base, in bronze over four squares, Turn left and Turn right, Color on Bronze, Stand it up and Turn its front with their help, Size at 100%, and Cancel and Save.](dm-guide/models-sheet.webp)
 
-![Three knights in Isometric on the DM's screen, each a 3D model of a figure on a round base: a Medium one in Stone, another in Bronze facing east, and a Large one in Iron, standing beside a goblin that keeps its pink icon.](dm-guide/models-isometric.webp)
+![Three knights in Isometric on the DM's screen, each a 3D model with shield and sword on a round base: a Medium one in Stone, another in Bronze facing east, and a Large one in Iron, standing beside a goblin that keeps its pink icon.](dm-guide/models-isometric.webp)
 
 Once a model is in the room, **Or use one from this room**, under Choose a file, reuses it with one tap and no file to find. The room keeps only the views, so to change a model's color, size or which way is up, choose its file again. **Remove model** asks for a second tap, and **Undo setup** brings it back. Your players can add models to their own characters, and a player can't undo removing one, which is why the second tap is there for everyone.
 
@@ -1881,7 +1881,7 @@ The label tells you a few more things:
 
 **Between squares.** Sometimes a token should sit a little off its square, such as a rider leaning forward on a mount or a swarm spread across a room. Hold Alt (Option on a Mac) while you drag it, or on a phone press **Place freely once** under **More** in its bar and then drag it. The button stays lit until that drag, and pressing it again before then lets go of it. It stays where you let go, up to 3/8 of a square off its square, or 1/8 for a Tiny token, which already sits on half squares. The rules still count it in the square it would snap to, so its distance, its reach, the areas it stands in and the walls it crosses all read that square. A dashed outline shows that square whenever it matters: while the token is selected or being dragged, while a ruler starts or stops on it, and while an area you are aiming covers it. Tap **Snap to grid** under **More** to put it back, or drag it to another square, which snaps it as every drag does. On a phone with a large map fitted to the screen a square is only about 17 px wide, so zoom in first to place a token within its own square.
 
-![The goblin and Bree, each placed toward the other, one square apart on the map. A dashed outline marks the square the rules count the goblin in, and the goblin's window shows Place freely once and Snap to grid under More.](dm-guide/between-squares.webp)
+![The goblin and Bree, each placed toward the other, one square apart on the map. A dashed outline marks the square the rules count the goblin in, and the goblin's window shows Place freely once and Snap to grid.](dm-guide/between-squares.webp)
 
 - A token you let go within a hair of where it is drawn stays as it is, so a shaky finger never undoes a careful placement.
 - Players can place the tokens they are allowed to drag in the same way.
@@ -2161,14 +2161,14 @@ The **Outliner** lists everything on the scene you are viewing, along with what 
 
 - Everything is sorted into groups that fold: **Creatures and objects**, **Map** (stamps, labels, pins and lights), **Areas**, **Drawings**, **Doors** (windows too) and **Traps**. On a scene with floors, **Other floors** comes last. The row at the top shows one group at a time.
 - Each row says what the players get of it: **Hidden**, **Under fog**, **Out of the party's sight**, **DM only**, **Only Pat** (only that one player gets it, such as a pin linked to a page only Pat can read), **Secret door, hidden** or **Secret door, found**. A trap's row reads **Hidden** until the players have found it and **Found** after, with **Armed**, **Sprung** or **Disarmed** under its name. On a scene you are preparing, the rows read as they will once the players move there, so you can check a scene before anyone arrives.
-- **Search the scene** filters the list as you type. Every word must match a row's name or the line under it, so `companion` finds every companion and `secret` finds secret doors. The marks themselves aren't searched, so use the chips and scan the marks to find, say, everything under fog.
+- **Search the scene** filters the list as you type. Every word must match a row's name or the line under it, so `companion` finds every companion and `secret` finds secret doors. The marks themselves aren't searched, so pick a group in the row at the top and scan the marks to find, say, everything under fog.
 - Tap a row to find it on the map, in the middle of the part no panel or token window covers. A token is selected, with its action bar open. A label, pin, stamp, light or trap opens in its tool. A drawing, door or window flashes so you can spot it, and a door's row also opens the door's pill.
 - A creature's row names where it stands by column letter and row number, the way a spreadsheet does: **Monster, D5**. A creature that fills several squares reads its first and last cell, such as **D5 through E6**, and one off the ground adds **10 ft up**. A door's row says which cells it lies between, such as **Closed, between D7 and D8**. Searching `D5` finds whatever stands there, and the same letters and numbers are what a screen reader says for a creature's place.
 - The list works from the keyboard as a tree. Tab goes into it, Up and Down move along the lines, Home and End jump to the first and last, Right and Left open and fold a group, and Enter picks the line. The arrow keys move along the list and never move a selected token.
 
-**Other floors** lists the creatures and objects standing on the scene's other floors, one row each with its cell and that floor's name under it, lowest floor first. Search finds a row by its cell or its floor's name, and a creature you hid is marked **Hidden**. Press a row to show that floor, select the creature, and frame it, which is how you find who is in the cellar without leaving the floor you are on. The chip appears only on a scene with more than one floor.
+**Other floors** lists the creatures and objects standing on the scene's other floors, one row each with its cell and that floor's name under it, lowest floor first. Search finds a row by its cell or its floor's name, and a creature you hid is marked **Hidden**. Press a row to show that floor, select the creature, and frame it, which is how you find who is in the cellar without leaving the floor you are on. The choice appears only on a scene with more than one floor.
 
-![The Outliner on Upper floor with the Other floors chip chosen: Goblin, Kobold, Lurker marked Hidden, and Thorn under Ground floor, and Rat under Attic.](dm-guide/floors-outliner-other.webp)
+![The Outliner on Upper floor with Other floors chosen: Goblin, Kobold, Lurker marked Hidden, and Thorn under Ground floor, and Rat under Attic.](dm-guide/floors-outliner-other.webp)
 
 A companion whose character has no token on this scene reads **Away from Bree**, which is how you find companions left behind when the party moves on. A character on another floor of the same scene does not count as away. See [The party travels between scenes](#the-party-travels-between-scenes).
 
@@ -2767,7 +2767,7 @@ Open the Menu, then **Room settings** (DM only). Each switch takes effect at onc
 - **Areas of effect**: **Which squares an area covers** (**At least half the square**, the 2024 rule) and **Which creatures an area catches** (**Any square the creature is in**).
 - **New scenes**: **Players see on new scenes** (**Explore** in a new room). See [What players see on new scenes](#what-players-see-on-new-scenes).
 
-With **Players can apply damage and healing** on, a player can change the HP of any creature they can see, not only their own.
+With **Players can apply damage and healing** on, a player can use **Damage** and **Heal** on any creature they can see, not only their own. **Temp HP** and **Set** stay with you and the creature's owner.
 
 With **Players may type their roll totals** on, players can roll real dice and type what they got. If you turn it off, players answer every roll you ask for with **Roll**, and the app rolls for them. Their Initiative is rolled too, with the **Roll** in their row. A save still offers **Fail without rolling**, for a player who chooses to fail. Totals players typed before you changed the setting still stand.
 

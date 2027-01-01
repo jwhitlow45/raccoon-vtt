@@ -390,7 +390,7 @@ Files are disjoint, except that FT-B edits pages/ChipMenus.tsx after FT-A's cont
 - **D-261127-423** On a character's own page the slot parts count as held when it has classes or the viewer may add them. Rejected: classes only (a classless character lost its Classes way back).
 - **D-261127-424** `<Module>` marks a single DOM child, wraps otherwise, and a gated component spreads `partMark` itself. Rejected: a wrapper always (moves markup), marking left to each author unchecked.
 - **D-261127-425** FT-A generates the first surfaces list once from the scan and places every file in that commit. Rejected: each lane listing its own files (a file no lane touches would never be placed).
-- **D-261127-426** The controls scan computes its primitive set to a fixed point and fails when a new primitive appears. Rejected: a named list of primitives (it missed ConfirmButton, OptButton, ChipButton, ValueChip and Row).
+- **D-261127-426** The controls scan computes its primitive set to a fixed point and fails when a new primitive appears. Rejected: a named list of primitives (it missed ConfirmButton, OptButton, ChipButton, ValueChip and Row). Since D-261231-769 the set is no longer compared with a list: the scan holds each file's count of controls.
 - **D-261127-428** The scan's seeds include every interactive role the controls golden counts, conditional role expressions included, so Menu and a Menu-only wrapper are primitives. Rejected: seeding native controls and role="button" only (Menu's items escape).
 - **D-261127-427** `ChipMenuBody` is exported in FT-A's contract commit. Rejected: landing the chip menus fixture after FT-B (serializes two lanes for one export).
 
