@@ -58,7 +58,7 @@ export class StandingQuestion {
 export const questionSlot = scopeSlot(() => new StandingQuestion());
 
 /** Why what a form holds can no longer be saved, as a sentence: its creature was given away, say. Null while it can. */
-export type Stops = (s: Pick<RoomView, "view" | "you">) => string | null;
+export type Stops = (s: Pick<RoomView, "view" | "you" | "projectedSceneId">) => string | null;
 
 /** What a form holds, in words that go on from "Not saved:", and what stops it. */
 export type HeldForm = { of: string; stops: Stops };
@@ -76,7 +76,7 @@ export class HeldForms {
     else this.forms.delete(key);
   }
   /** Lets go of those that the room as it is now stops, and returns them by why. */
-  takeStopped(s: Pick<RoomView, "view" | "you">): Map<string, string[]> {
+  takeStopped(s: Parameters<Stops>[0]): Map<string, string[]> {
     const lost = new Map<string, string[]>();
     for (const [key, { of, stops }] of [...this.forms]) {
       const why = stops(s);

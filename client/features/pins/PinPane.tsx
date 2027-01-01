@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { JournalPage, Member, Pin } from "#shared/model.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
 import { Held } from "../../components/Held.tsx";
+import { useHeldForm } from "../../components/heldForms.ts";
 import { ActionRow, ChooseLong, Foot, Go, Main, Remove, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
@@ -14,6 +15,7 @@ import { isCoarsePointer } from "../../lib/device.ts";
 import { MEMBER_COLORS, theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
+import { mapThingStops } from "../tokens/formStops.ts";
 import { placementSlot } from "../tokens/placement.ts";
 import { MapPane } from "../builder/MapPane.tsx";
 import { accessText, groupPages } from "../journal/draft.ts";
@@ -87,6 +89,8 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
   }, []);
   const fieldRef = useRef<HTMLDivElement>(null);
   const ordered = useMemo(() => groupPages(Object.values(pages)).flatMap((g) => g.pages), [pages]);
+  // The pane goes with its pin, which another DM may delete meanwhile. Of a save under way its answer tells.
+  const letGo = useHeldForm(saving || commit.kind === "unchanged" ? null : { of: `your changes to the pin${pin.label ? ` ${pin.label}` : ""}`, stops: mapThingStops("pin", pin) });
   const audience = pinAudience({ visibility: draft.dmOnly ? "dm" : "all", pageId: draft.pageId }, pages, members);
 
   useEffect(() => {
@@ -147,6 +151,7 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
   };
   props.dismissRef.current = close;
   const remove = () => {
+    letGo();
     actions.dispatch({ t: "pin.remove", pinId: pin.id });
     props.onClose();
   };

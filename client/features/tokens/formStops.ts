@@ -1,5 +1,6 @@
 import type { ActorTarget } from "#shared/protocol.ts";
 import type { Stops } from "../../lib/drafts.ts";
+import { heldHere } from "../floors/follow.ts";
 import { ownsCharacter, ownsToken } from "./access.ts";
 import type { PanelForm } from "./characterPage.ts";
 
@@ -14,6 +15,15 @@ export const LEFT_FIGHT = "The creature is no longer in the fight.";
 
 /** A form that is the DM's alone. */
 export const seatStops: Stops = ({ you }) => (you?.role === "player" ? NOT_DM : null);
+
+/** What is changed of a label or a pin in its pane on the map. A DM who goes to another scene holds neither of the one they left, which is no reason to say that it was deleted. */
+export const mapThingStops =
+  (kind: "label" | "pin", thing: { id: string; sceneId: string }): Stops =>
+  (s) => {
+    const scene = sceneStops(thing.sceneId)(s);
+    if (scene !== null || !s.view || !heldHere(s.view, s.projectedSceneId).some((floor) => floor.id === thing.sceneId)) return scene;
+    return s.view[kind === "label" ? "labels" : "pins"][thing.id] ? null : `The ${kind} was deleted.`;
+  };
 
 /** A value typed for creatures in the order, which stands while one of them is left. */
 export const entryStops =

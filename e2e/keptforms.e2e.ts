@@ -9,7 +9,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { ConsoleWatch, mapCanvasBox, openNewScene, openPage, openSceneGroup, openSideTab, OpSocket, pickOption, pickTool, pressOption, reopenRoom, sceneGroupFold, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { ConsoleWatch, mapCanvasBox, openNewScene, openPage, openSceneGroup, openSideTab, OpSocket, pickOption, pickTool, pressOption, reopenRoom, sceneGroupFold, Shots, sleep, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
@@ -270,6 +270,75 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
     assert.ok(await wholeInReach(question), `${screen}: the question in reach`);
   };
   const notAsked = (root: Locator) => root.getByText("Throw away your changes?", { exact: true }).waitFor({ state: "detached" });
+
+  test("fd125-7. a label's or a pin's changes not sent are told of as the other DM deletes it or its scene, and not where this DM deletes it", async () => {
+    const [ford, sign, cave] = [uuidv7(), uuidv7(), uuidv7()];
+    const label = (labelId: string, sceneId: string, text: string | null) => ops.send({ t: "build.label", sceneId, labelId, label: text === null ? null : { x: 9.5, y: 9.5, text, size: 0.7 } });
+    const pin = (sceneId: string) => ops.send({ t: "pin.put", pin: { id: sign, sceneId, x: 14.5, y: 9.5, label: "Old sign", color: "#30a46c", visibility: "dm" } });
+    const pinPane = dm.getByRole("dialog", { name: "Edit pin" });
+    const openPin = async () => {
+      await pickTool(dm, "Pin");
+      await clickSquare(dm, 14, 9);
+      await pinPane.waitFor();
+      await pinPane.getByRole("textbox", { name: "Pin label" }).fill("The ferry");
+    };
+    const notSaved = (words: string) => toast(dm, `Not saved: your changes to ${words}`);
+
+    await pin(run.sceneId);
+    await openPin();
+    await shots.take(dm, "fd125-7-pin-typed");
+    await ops.send({ t: "pin.remove", pinId: sign });
+    await pinPane.waitFor({ state: "detached" });
+    await notSaved("the pin Old sign. The pin was deleted.").waitFor();
+    await shots.take(dm, "fd125-7-pin-deleted");
+
+    await label(ford, run.sceneId, "Ford");
+    await pickTool(dm, "Map builder");
+    await pickOption(dm, "Map builder", "Builder mode", "Label");
+    const labelPane = dm.getByRole("dialog", { name: "Edit label" });
+    const openLabel = async () => {
+      await clickSquare(dm, 9, 9);
+      await labelPane.waitFor();
+      await labelPane.getByRole("textbox", { name: "Label text" }).fill("Flooded ford");
+    };
+    await openLabel();
+    await label(ford, run.sceneId, null);
+    await labelPane.waitFor({ state: "detached" });
+    await notSaved("the label Ford. The label was deleted.").waitFor();
+
+    // Its own Delete says nothing of the kind.
+    await label(ford, run.sceneId, "Shallows");
+    await openLabel();
+    await labelPane.getByRole("button", { name: "Delete", exact: true }).click();
+    await pressSettled();
+    await labelPane.getByRole("button", { name: /^Delete/ }).last().click();
+    await labelPane.waitFor({ state: "detached" });
+    await sleep(400);
+    assert.equal(await notSaved("the label Shallows").count(), 0);
+
+    // Nor does another scene shown by this DM, whose own way out it was. Its deletion under the pane does.
+    await ops.send({ t: "scene.create", scene: { id: cave, name: "Cave", bounds: { w: 30, h: 20 } } });
+    await pin(cave);
+    const show = async (sceneId: string, name: RegExp) => {
+      const scenes = await panel(dm, "Scenes");
+      await scenes.getByRole("button", { name }).first().click();
+      await waitFor("the scene shown", () => dmSocket.you?.sceneId === sceneId || null);
+      await sleep(500);
+    };
+    const home = new RegExp(`^${dmSocket.state!.scenes[run.sceneId]!.name}`);
+    await show(cave, /^Cave/);
+    await openPin();
+    await show(run.sceneId, home);
+    await sleep(400);
+    assert.equal(await notSaved("the pin Old sign. The pin").count() + (await notSaved("the pin Old sign. The scene").count()), 0, "the DM left it");
+    await show(cave, /^Cave/);
+    await openPin();
+    await ops.send({ t: "scene.delete", sceneId: cave });
+    await notSaved("the pin Old sign. The scene was deleted.").waitFor();
+    await shots.take(dm, "fd125-7-scene-deleted");
+    await waitFor("the DM on another scene", () => dmSocket.you?.sceneId === run.sceneId || null);
+    await pickTool(dm, "Select");
+  });
 
   test("la-1. a condition half made on a phone: the browser's Back, the sheet's close, Escape and the header's Back each ask once, and pressed again take the question back", async () => {
     for (const at of PHONES) {

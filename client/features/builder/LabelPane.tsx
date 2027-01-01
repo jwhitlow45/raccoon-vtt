@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { Label } from "#shared/model.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
+import { useHeldForm } from "../../components/heldForms.ts";
 import { ActionRow, ChooseOne, Foot, Main, Remove, TypeAlone } from "../../components/kinds/index.ts";
 import { Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
@@ -10,6 +11,7 @@ import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
+import { mapThingStops } from "../tokens/formStops.ts";
 import { commitDraft, paneSizes, type LabelDraft } from "./labelEdit.ts";
 import { labelScreenBox, type LabelLook } from "./labelPaneFrame.ts";
 import { MapPane } from "./MapPane.tsx";
@@ -43,6 +45,8 @@ function LabelEditor(props: { label: Label; onClose(): void; sheet: boolean; con
   const [draft, setDraft] = useState<LabelDraft>({ text: label.text, size: label.size });
   // Only Done sends it, so a swipe springs back once the text or the size changed (docs/design/design-v1-sheet-swipe.md 4.5).
   useUnsavedSince(draft);
+  // The pane goes with its label, which another DM may delete meanwhile.
+  const letGo = useHeldForm(commitDraft(label, draft).kind === "unchanged" ? null : { of: `your changes to the label ${label.text}`, stops: mapThingStops("label", label) });
   const fieldRef = useRef<HTMLDivElement>(null);
 
   // With a keyboard at hand the text is ready to retype. A phone would
@@ -60,6 +64,7 @@ function LabelEditor(props: { label: Label; onClose(): void; sheet: boolean; con
     if (commit.kind === "update" || commit.kind === "unchanged") props.onClose();
   };
   const remove = () => {
+    letGo();
     actions.dispatch({ t: "build.label", sceneId: label.sceneId, labelId: label.id, label: null });
     props.onClose();
   };
