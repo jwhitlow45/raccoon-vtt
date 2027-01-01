@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import { dismissNextStep } from "./helpers/nextStep.ts";
 import { ConsoleWatch, openSideTab, OpSocket, pagePoint, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
@@ -224,8 +223,6 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     for (const scale of [1, 1.3]) {
       // Two lines and the composer fill the resting sheet of a phone 844 px tall to the last pixel.
       await setUp(pat, { width: 412, height: 915, scale });
-      // Pat has no character, and the notice that says so takes a row of the open sheet.
-      await dismissNextStep(pat);
       const sheet = await logSheet(pat);
       await waitFor("the chat in Pat's Log", async () => ((await sheet.getByText("Something moves behind the pillars.").count()) > 0 ? true : null));
       // At 130% two lines fill the resting sheet.
@@ -407,7 +404,6 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     ]) {
       const where = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
       await setUp(pat, view);
-      if (view.width < view.height) await pat.locator("[data-rvtt-next-step]").waitFor();
       const sheet = await logSheet(pat);
       const row = (text: string) => sheet.getByRole("listitem").filter({ hasText: text });
       await sheet.getByText(NEWEST).last().waitFor({ state: "attached" });

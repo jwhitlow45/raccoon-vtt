@@ -10,7 +10,6 @@ import { applyHp, barControl, ConsoleWatch, diceFoldsOpen, openSideTab, pressFit
 import { nextRoll, nextRollOf } from "./helpers/nextRoll.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup, previewAs, foldPart } from "./helpers/groups.ts";
-import { dismissNextStep } from "./helpers/nextStep.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
 import { release, routedSocket, sentOps, type Wire } from "./helpers/wire.ts";
@@ -377,8 +376,6 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await player.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
       await player.goto(`${server.origin}/r/${run.roomId}`);
       await player.getByRole("status", { name: "Connected" }).first().waitFor();
-      // Pat has no token here, so the next step would stand in the sheet and take a row of the room measured below.
-      await dismissNextStep(player);
       await openDicePhone(player);
       await rollWithEnter(player, playerSocket, "1d20+3");
       await settled(player);
@@ -420,8 +417,6 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
         await player.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
         await player.goto(`${server.origin}/r/${run.roomId}`);
         await player.getByRole("status", { name: "Connected" }).first().waitFor();
-        // The next step's row would take its room from the sheet's body, as in step 6.
-        await dismissNextStep(player);
         await openDicePhone(player);
         await rollWithEnter(player, playerSocket, "1d20+3");
         await settled(player);
@@ -441,7 +436,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     }
   });
 
-  test("ds-1. the newest roll's line stands in the Dice sheet before the first roll, which then moves nothing, and where the next step's row leaves the smallest phone at 130% no room for it over the quick dice, it waits for a roll", async () => {
+  test("ds-1. the newest roll's line stands in the Dice sheet before the first roll, which then moves nothing, also on the smallest phone at 130%, where no next step stands in the sheet", async () => {
     const sheet = player.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
     const last = sheet.locator("[data-dice-last]");
     const d20 = sheet.getByRole("button", { name: "Add a d20", exact: true });
@@ -472,12 +467,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await shots.take(player, "ds-1-first-roll");
 
       await at(320, 568, 1.3);
-      await player.locator("[data-rvtt-next-step]").waitFor();
-      await waitFor("no empty line over the quick dice", async () => ((await last.count()) === 0 ? true : null), 3_000);
-      await d20Whole("with the next step's row");
-      await shots.take(player, "ds-1-next-step-row");
-      await dismissNextStep(player);
       await words.waitFor();
+      assert.equal(await player.locator("[data-rvtt-next-step]").count(), 0, "the next step stands with the sheet open");
       await d20Whole("with the line");
       assert.deepEqual(alignmentLines(await measureAlignment(last), "the empty line 320x568 130%"), []);
     } finally {
@@ -789,7 +780,10 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
         await chip.scrollIntoViewIfNeeded();
         await chip.tap();
       }
-      await rolls.getByRole("button", { name: `Critical Hit for ${name}'s next damage` }).tap();
+      const critical = rolls.getByRole("button", { name: `Critical Hit for ${name}'s next damage` });
+      // Clear of the newest roll's line, which sticks over the smallest phone's rows: a tap that Playwright puts on the line first never comes.
+      await critical.evaluate((el) => (el as unknown as { scrollIntoView(how: object): void }).scrollIntoView({ block: "center" }));
+      await critical.tap();
       const count = diceLines(playerSocket).length;
       await rolls.getByRole("button", { name: new RegExp(`^Damage, ${name}, Critical: max plus a roll`) }).tap();
       const line = await waitFor("the critical damage's line", () => diceLines(playerSocket).slice(count).find((l) => l.data.rolls[0]?.crit !== undefined)?.data ?? null);

@@ -33,9 +33,9 @@ import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/
  * - fe-nextstep-11: Dismiss puts focus on the map and lasts until a reload, or for the fight until a new one, even one that starts in the same moment.
  * - fe-nextstep-12: moved to another scene mid-fight, Pat places Thistle and is not asked to join. A page loaded after the move asks once, hears why not, and asks no more.
  * - fe-nextstep-13: with a slow server nothing is said of the token Pat placed until the server has it.
- * - fe-nextstep-14: in an upright phone's open sheet it is one row under the header, clear of the title and Close, and a very short sheet hides it.
+ * - fe-nextstep-14: it waits while an upright phone's sheet is open, or a very short one, and stands again once it closes.
  * - fe-nextstep-15: at every window and interface size, with and without a fight, every button is whole, 44 px, on the screen and clear of the toolbar, and the notice is in line.
- * - fe-notices-6: a map that is all black says why once that has lasted three seconds: nothing revealed, too dark for Thistle, else to ask the DM. What ends the black ends it, and it lines up at every size and in a phone's sheet. The way to a light that it names is there on a phone and on a computer.
+ * - fe-notices-6: a map that is all black says why once that has lasted three seconds: nothing revealed, too dark for Thistle, else to ask the DM. What ends the black ends it, and it lines up at every size. The way to a light that it names is there on a phone and on a computer.
  * - fe-notices-7: Dana, looking at that scene, is told so too, with the reason and the way to what changes it.
  * - fe-notices-8: a Dismiss and a Not now hold for the scene and its reason, so the next reason speaks, and that nobody of the party is there is told once, by the arrival notice or by this one.
  * - fe-nextstep-16: no page logged an error.
@@ -801,37 +801,23 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     }
   });
 
-  test("fe-nextstep-14. in an upright phone's open sheet it is one row under the header, clear of the title and Close, and a very short sheet hides it", async () => {
+  test("fe-nextstep-14. it waits while an upright phone's sheet is open, or a very short one, and stands again once it closes", async () => {
     await fresh();
     const thistle = await give("Thistle");
     await step(pat, "place").waitFor();
+    for (const panel of ["Chat", "Menu"]) {
+      await openPanel(panel);
+      await noStep(`${panel}'s sheet is open`);
+      await shots.take(pat, `fe-nextstep-14-${panel.toLowerCase()}`);
+      await closeSheets();
+      await stepIs("place", PLACE);
+    }
     await openPanel("Chat");
-    const inside = step(openSheet(), "place");
-    await inside.waitFor();
-    assert.equal(await step().count(), 1, "it stands over the map too");
-    assert.deepEqual(await buttonNames(), ["Place Thistle", "Dismiss"]);
-    assert.equal(await button("Dismiss").textContent(), "", "its Dismiss is not the X of the one row");
-    const box = (await inside.boundingBox())!;
-    assert.ok(box.height < 2 * theme.touch, `the one row is ${box.height.toFixed(1)} px high`);
-    // Each takes a tap at its middle, which a notice over it would take instead.
-    const close = openSheet().getByRole("button", { name: "Close Chat", exact: true });
-    await close.tap({ trial: true });
-    const under = (await close.boundingBox())!;
-    assert.ok(box.y >= under.y + under.height - 0.5, `the notice starts ${(under.y + under.height - box.y).toFixed(1)} px over Close's foot`);
-    for (const name of await buttonNames()) await button(name).tap({ trial: true });
-    assert.deepEqual(alignmentLines(await measureAlignment(step()), "in the Log's sheet"), []);
-    await shots.take(pat, "fe-nextstep-14-sheet");
-    // Focus in it as it leaves goes to the sheet's title, not off the page.
-    await button("Dismiss").focus();
     const token = await putCharacter(thistle, "Thistle", { x: 4, y: 4 });
-    await noStep("Dana placed Thistle");
-    assert.equal(await focusOn(), "sheet");
+    await closeSheets();
+    await noStep("Dana placed Thistle while the sheet was open");
     await ops.send({ t: "token.delete", tokenId: token });
-    await inside.waitFor();
-    await close.tap();
-    await openSheet().waitFor({ state: "detached" });
     await stepIs("place", PLACE);
-    assert.equal(await button("Dismiss").textContent(), "Dismiss", "it did not go back to its full form over the map");
     try {
       await patAt({ width: 480, height: 320 }, 1.3);
       await step(pat, "place").waitFor();
@@ -932,12 +918,6 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
         off.push(...misses(at, view, await drawnStep(), ["Dismiss"]), ...alignmentLines(await measureAlignment(step()), at));
         await shots.take(pat, `fe-notices-black-player-${at}`);
       }
-      await patAt(PHONE, 1);
-      await openPanel("Chat");
-      await openSheet().locator('[data-rvtt-next-step="black"]').waitFor();
-      off.push(...alignmentLines(await measureAlignment(step()), "in Chat's sheet"));
-      await shots.take(pat, "fe-notices-black-player-sheet");
-      await closeSheets();
       assert.deepEqual(off, []);
       // The way that the words name. A phone's bar rests with Light behind Expand, and a computer's keeps it folded under More.
       for (const size of [PHONE, DESK]) {

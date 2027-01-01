@@ -10,7 +10,6 @@ import { sceneGate } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
 import { useLastingCount } from "../../pages/lasting.ts";
 import { focusMap, mapFocusSlot } from "../../pages/mapFocus.ts";
-import { inModal, useModalSlot } from "../../pages/modalSlot.tsx";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useIsDisplay, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { useLayoutSize } from "../device/layout.ts";
@@ -30,10 +29,11 @@ import { takeStep } from "./take.ts";
  * map, nor a player with one a way into the fight (nextStep.ts). It is the
  * quietest of those notices: it gives way to any other, to a panel that
  * holds the same action (`shows`, Room's own test of what is on screen) and
- * to a sheet over the whole screen (`covered`), and comes back after them.
- * With an upright phone's sheet open it stands inside the sheet, under the
- * header, as the other lasting notices do (pages/modalSlot.tsx). Of a map
- * that is all black it speaks only once that has lasted (BLACK_MS).
+ * to a sheet over the whole screen or on an upright phone (`covered`), and
+ * comes back after them. The other lasting notices stand in that phone's
+ * sheet (pages/modalSlot.tsx), where this one would take room from what the
+ * player opened the panel for. Of a map that is all black it speaks only
+ * once that has lasted (BLACK_MS).
  *
  * Never for a DM, a table's display or View as a player.
  */
@@ -64,7 +64,6 @@ function PlayersStep(props: { shows(panelId: string): boolean; covered: boolean 
   const dismissed = useStore(memory.store, (s) => s.dismissed);
   const away = useJoinsAway();
   const adding = useAddsOut();
-  const slot = useModalSlot("quiet");
   const others = useLastingCount();
   const form = noticeForm(useLayoutSize().height);
 
@@ -105,21 +104,18 @@ function PlayersStep(props: { shows(panelId: string): boolean; covered: boolean 
     // The home the notice stood in, a sheet's title, else the page's, the map, as a life notice's OK does.
     focusThere(nearestHome(button) ?? pageHome(button));
   };
-  // In a sheet on a phone the notice takes room from the panel, so it is one row there at any height, with the one button a row has.
-  const row = form.row || slot !== null;
-  return inModal(
+  return (
     <StepBox
       // A box of its own for each step and form, so one that leaves under focus hands it on, and one that comes up under a finger, as Join the fight does after Place Thistle, takes no press at first (components/Notice.tsx `float`).
-      key={`${drawn.kind} ${drawn.subject} ${row}`}
+      key={`${drawn.kind} ${drawn.subject} ${form.row}`}
       box={box}
       step={drawn}
-      row={row}
-      places={row ? 1 : form.places}
+      row={form.row}
+      places={form.places}
       busy={drawn.kind === "join" ? adding.has(drawn.subject) : undefined}
       onTake={(button) => takeStep({ scope, room, actions, ui }, button.does)}
       onDismiss={dismiss}
-    />,
-    slot,
+    />
   );
 }
 
