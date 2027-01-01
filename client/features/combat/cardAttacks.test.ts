@@ -169,8 +169,8 @@ describe("AttackRows", () => {
   const rows = { attack: `t:m1|${bite.key}|attack`, damage: `t:m1|${bite.key}|damage` };
   const line = (id: string, tag: string, rolls: object[], by = "dm1"): LogEntry => ({ id, at: "2026-11-06T20:00:00.000Z", kind: "event", data: { type: "dice", tag, by, to: "dm", rolls } as never });
 
-  /** The card's rows with an attack and a damage roll landed at room seq `since`, the attack's d20 showing `face`, and its Critical `over` once its damage was rolled. `reloaded`, this page knows them from the log alone. */
-  function render(since: number | null, opts: { view?: RoomState; face?: number; over?: true; reloaded?: true; you?: typeof DM; said?: string } = {}): string {
+  /** The card's rows with an attack and a damage roll landed at room seq `since`, the attack's d20 showing `face`, and its Critical `over` once its damage was rolled. `reloaded`, this page knows them from the log alone. `again`, how an attack sent after that damage stands. */
+  function render(since: number | null, opts: { view?: RoomState; face?: number; over?: true; reloaded?: true; you?: typeof DM; said?: string; again?: "sending" | "taken" | "refused" } = {}): string {
     const view = opts.view ?? table();
     const face = opts.face ?? 13;
     const scope = new RoomScope();
@@ -179,6 +179,7 @@ describe("AttackRows", () => {
       log.push(line("12:0", "tag-a", [{ formula: "1d20+4", faces: [face], total: face + 4, label: "Bite", tokenId: "m1" }], opts.you?.memberId));
       log.push(line("13:0", "tag-d", [{ formula: "1d10+2", faces: [5], total: 7, label: "Bite damage, Piercing", type: "piercing", tokenId: "m1" }], opts.you?.memberId));
     }
+    if (opts.again === "taken") log.push(line("14:0", "tag-e", [{ formula: "1d20+4", faces: [2], total: 6, label: "Bite", tokenId: "m1" }], opts.you?.memberId));
     if (since !== null && !opts.reloaded) {
       const tracker = scope.get(receiptsSlot);
       tracker.env = { lookup: async () => ({ parts: [] }), log: () => log };
@@ -188,7 +189,11 @@ describe("AttackRows", () => {
       }
       // A server render reads a store's first state, so the remembered tags are made the first.
       const options = scope.get(optionSlot);
-      options.setState({ tags: { [rows.attack]: "tag-a", [rows.damage]: "tag-d" }, since: { [rows.attack]: since, [rows.damage]: since }, attacks: [{ tag: "tag-a", key: rows.attack, alone: true, turn: "1|e1", at: 0, ...(opts.over ? { over: true } : {}) }] });
+      if (opts.again !== undefined) {
+        tracker.sending("tag-e", 0);
+        if (opts.again !== "sending") tracker.answer("tag-e", 0, opts.again, { code: "rate", message: "Slow down." } as never);
+      }
+      options.setState({ tags: { [rows.attack]: opts.again === undefined ? "tag-a" : "tag-e", [rows.damage]: "tag-d" }, since: { [rows.attack]: since, [rows.damage]: since }, attacks: [{ tag: "tag-a", key: rows.attack, alone: true, turn: "1|e1", at: 0, ...(opts.over ? { over: true } : {}) }] });
       options.getInitialState = options.getState;
       if (opts.said !== undefined) {
         const drawn = scope.get(attackSlot);
@@ -309,6 +314,25 @@ describe("AttackRows", () => {
       assert.equal(spoken(html), "Rolled 17: Bite, Normal, Secret. The DM decides if it hits.");
       assert.doesNotMatch(html, /AC/);
     }
+  });
+
+  test("the next attack takes the last hit's damage and its Apply to away as it is sent, so the old amount never goes to the new target (LP3-D10)", () => {
+    const damage = /Piercing damage, Secret<|aria-label="Apply to"/;
+    assert.match(render(12), damage);
+    const sending = render(12, { again: "sending" });
+    assert.match(sending, /aria-label="Attack, Bite" aria-busy="true"/);
+    assert.doesNotMatch(sending, damage, "gone before the answer");
+    const landed = render(12, { again: "taken" });
+    assert.match(drawnWords(landed), /^6 to hit, Secret/);
+    assert.doesNotMatch(landed, damage);
+    const reloaded = render(12, { again: "taken", reloaded: true });
+    assert.match(drawnWords(reloaded), /^6 to hit, Secret/);
+    assert.doesNotMatch(reloaded, damage, "read back from the log after a reload as well");
+  });
+
+  test("an attack the server refused was never made, so the last damage stands again", () => {
+    const html = render(12, { again: "refused" });
+    assert.match(html, /aria-label="Apply 7 Piercing damage to Thorn"/);
   });
 
   test("a roll from before the turn began never shows, so its chips never come back", () => {

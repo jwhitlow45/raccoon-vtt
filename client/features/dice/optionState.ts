@@ -155,6 +155,20 @@ export function logSeq(log: readonly { id: string }[] | undefined): number {
   return Number.isFinite(seq) ? seq : 0;
 }
 
+/** A roll as a row shows it: its tag, and its lines once they are in the log. */
+type ShownRoll = { tag: string; receipt: { state: string; lines?: readonly { id: string }[] } | null };
+
+/**
+ * Whether the roll `a` was made before the roll `b`. Once both stand in the
+ * log their lines say it, also where another device of this person made one
+ * of them. Until then their tags do, which carry the time each was sent.
+ */
+export function madeBefore(a: ShownRoll, b: ShownRoll): boolean {
+  const landed = (roll: ShownRoll) => (roll.receipt?.lines?.length ? logSeq(roll.receipt.lines.slice(0, 1)) : null);
+  const [x, y] = [landed(a), landed(b)];
+  return x !== null && y !== null ? x < y : a.tag < b.tag;
+}
+
 /** The store's change that remembers a row's new tag with the room seq it went at. */
 export function remembered(s: Pick<OptionState, "tags" | "since">, row: string, tag: string, seq: number): Pick<OptionState, "tags" | "since"> {
   return { tags: { ...s.tags, [row]: tag }, since: { ...s.since, [row]: seq } };

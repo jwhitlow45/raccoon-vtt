@@ -88,7 +88,7 @@ import {
   type Route,
 } from "./options.ts";
 import { findRolls, rollsOf } from "./logic.ts";
-import { keepsBonus, useOption, useOptionStore, withoutBonuses } from "./optionState.ts";
+import { keepsBonus, madeBefore, useOption, useOptionStore, withoutBonuses } from "./optionState.ts";
 import { presetFor } from "./presets.ts";
 import { attackRow, namedAttackKey, useRowCritical } from "./rowCritical.ts";
 import { marksTest } from "./proficiencyPresentation.ts";
@@ -1478,7 +1478,8 @@ function resultLine(kind: "attack" | "damage", result: CardResult, critical: boo
  * A turn card row's newest attack and damage results (QOL audit Q1),
  * under its controls, "17 to hit  6 Slashing damage", each "Rolling…"
  * while it waits or its refusal's words, then Apply to under a damage
- * result. What the attack means (against.ts) takes a line of its own
+ * result. A damage shows only under the attack it was rolled for, so a
+ * newer attack takes it away. What the attack means (against.ts) takes a line of its own
  * between the two, so it never reads as part of the damage. The live
  * regions stay mounted, so each result is said once as it lands, the
  * attack's with its line.
@@ -1487,10 +1488,12 @@ function CardResults(props: { attackRow: string | null; damageRow: string | null
   const attack = useCardResult(props.attackRow, props.after, { creature: props.creature, name: props.name, others: props.others.filter((r) => r.attack !== undefined).map((r) => r.name), kind: "attack" });
   const damage = useCardResult(props.damageRow, props.after, { creature: props.creature, name: props.name, others: props.others.filter((r) => r.damage.length > 0).map((r) => r.name), kind: "damage" });
   const attackLine = resultLine("attack", attack, props.critical);
-  const damageLine = resultLine("damage", damage, props.critical);
+  // The last hit's damage goes as the next attack is sent, and its chips with it: left under that attack, they would read as its damage and give the old amount to the new target. It stays in the Log. A refused attack was never made.
+  const past = attack.tag !== null && damage.tag !== null && attack.receipt?.state !== "refused" && madeBefore({ tag: damage.tag, receipt: damage.receipt }, { tag: attack.tag, receipt: attack.receipt });
+  const damageLine = past ? null : resultLine("damage", damage, props.critical);
   const against = useAttackLine("card", attack.receipt?.state === "committed" ? attack.receipt.lines : null);
   const dm = useRoomView((s) => s.you?.role === "dm");
-  const damageLines = damage.receipt?.state === "committed" && cardOffersApplyTo(damage.readBack, dm) ? damage.receipt.lines : null;
+  const damageLines = !past && damage.receipt?.state === "committed" && cardOffersApplyTo(damage.readBack, dm) ? damage.receipt.lines : null;
   const result = useRef<HTMLDivElement>(null);
   // A press on a row near the card's foot lands its result under the fold, where the card scrolls. The newest result, and the chips under it, come into view as they land. Only a roll this page sent moves anything: one read back after a reload stays where it was.
   const sent = (attack.tag !== null && !attack.readBack ? attack.tag : "") + (damage.tag !== null && !damage.readBack ? damage.tag : "");
