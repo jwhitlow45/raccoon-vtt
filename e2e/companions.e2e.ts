@@ -791,7 +791,6 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
   });
 
   test("lp1-comp-b. a number typed into the add form and still focused counts: Back and Cancel pressed without moving focus ask first, a number changed after they ask takes the question back, and the second press leaves", async () => {
-    const focusedLabel = () => ana.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null } | null } }).document.activeElement?.getAttribute("aria-label") ?? "none");
     await openGroup(ana.locator("body"), "Companions");
     const add = ana.locator(`[data-opener="companion:${run.bree.characterId}"]`);
     await add.click();
@@ -799,13 +798,13 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
     const hp = ana.getByRole("textbox", { name: "HP", exact: true });
     const back = ana.getByRole("button", { name: "Back to Bree" });
     const asks = ana.getByRole("button", { name: "Discard changes?" });
-    // A click sent to the button alone takes no focus, as a press may not: the field keeps it, and its number is not yet committed.
+    // A click sent to the button alone takes no focus from the field, and its number is not yet committed. The page then saves it and hands the focus on (client/lib/fieldFirst.ts).
     await hp.fill("7");
     await back.dispatchEvent("click");
     await asks.first().waitFor();
     const discard = ana.getByRole("button", { name: "Discard", exact: true });
     assert.deepEqual([await asks.count(), await discard.count()], [1, 0], "Back asks, and the form's own row asks nothing beside it");
-    assert.equal(await focusedLabel(), "HP", "the field kept focus");
+    assert.ok(await asks.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement), "the button pressed has the focus");
     await hp.fill("8");
     await back.waitFor();
     assert.deepEqual([await asks.count(), await discard.count()], [0, 0], "a number changed after the question takes it back");

@@ -576,7 +576,7 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     await noSideScroll(sheet, "the list at 130%");
   });
 
-  test("lp1-page-c. New character counts a number still being typed: Back and Cancel pressed without moving focus ask first, a number changed after they ask takes the question back, and the second press leaves", async () => {
+  test("lp1-page-c. New character counts a number still being typed: Back and Cancel pressed as on an iPhone, which gives a tapped button no focus, ask first, a number changed after they ask takes the question back, and the second press leaves", async () => {
     const panel = await openCharacters(dm);
     const back = dm.getByRole("button", { name: "Back to Characters" });
     if (await back.isVisible()) await backToList(panel);
@@ -584,13 +584,13 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     await dm.getByRole("heading", { name: "New character" }).waitFor();
     const hp = panel.getByRole("textbox", { name: "Max HP", exact: true });
     const asks = dm.getByRole("button", { name: "Discard changes?" });
-    // A click sent to the button alone takes no focus, as a press may not: the field keeps it, and its number is not yet committed.
+    // A click sent to the button alone takes no focus from the field, and its number is not yet committed. The page then saves it and hands the focus on (client/lib/fieldFirst.ts).
     await hp.fill("20");
     await back.dispatchEvent("click");
     await asks.waitFor();
     const discard = panel.getByRole("button", { name: "Discard", exact: true });
     assert.deepEqual([await asks.count(), await discard.count()], [1, 0], "Back asks, and the form's own row asks nothing beside it");
-    await focusStartsWith(dm, "input [] Max HP", "the field kept focus");
+    await focusStartsWith(dm, "button [] Discard changes?", "the button pressed has the focus");
     await hp.fill("30");
     await back.waitFor();
     assert.deepEqual([await asks.count(), await discard.count()], [0, 0], "a number changed after the question takes it back");
