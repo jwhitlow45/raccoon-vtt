@@ -42,8 +42,9 @@ const ABILITY_OPTIONS = ABILITY_KEYS.map((key) => ({ value: key, label: ABILITY_
  * `follows` is the group save's (5.4): an empty DC there is the page's DC,
  * which a repeated save takes, shown as the field's placeholder, and the
  * page's own "Against a spell" covers the spell, so this form leaves it out.
+ * `onPending` hears the DC as it is typed (ui.tsx NumberField).
  */
-export function SaveEndsFields(props: { form: SaveEndsForm; onChange(form: SaveEndsForm): void; follows?: { dc: number | null } }) {
+export function SaveEndsFields(props: { form: SaveEndsForm; onChange(form: SaveEndsForm): void; onPending?(dc: number | null | undefined): void; follows?: { dc: number | null } }) {
   const { form, follows } = props;
   return (
     <div style={{ display: "grid", gap: theme.space(1) }}>
@@ -67,6 +68,7 @@ export function SaveEndsFields(props: { form: SaveEndsForm; onChange(form: SaveE
               nullable
               placeholder={follows ? (follows.dc !== null ? String(follows.dc) : "DC") : "15"}
               onCommit={(dc) => props.onChange({ ...form, dc })}
+              onPending={props.onPending}
               width={88}
             />
           </FieldRow>

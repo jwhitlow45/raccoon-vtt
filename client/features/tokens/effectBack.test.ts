@@ -148,6 +148,30 @@ describe("Back on a condition's page", () => {
     }
   });
 
+  test("and where that change was a number still being typed", async () => {
+    const exhausted: Effect = { id: "e2", key: "exhaustion", level: 1 } as Effect;
+    const saved: Effect = { ...poisoned, save: { ability: "con", dc: 12 } } as Effect;
+    for (const [effect, open, label, number] of [
+      [poisoned, "Poisoned", "Counter", "3"],
+      [exhausted, "Exhaustion", "Exhaustion level", "4"],
+      [saved, "Poisoned", "DC of the save that ends it", "15"],
+    ] as const) {
+      const r = await drawn([effect]);
+      await r.tap(open);
+      const field = r.field(label)!;
+      field.focus();
+      await typeText(number);
+      await r.draw([]);
+      assert.equal(r.said.length, 1, label);
+      leave();
+    }
+    const r = await drawn([poisoned]);
+    await r.tap("Poisoned");
+    r.field("Counter")!.focus();
+    await r.draw([]);
+    assert.deepEqual(r.said, [], "a field that was only tapped holds nothing");
+  });
+
   test("a change made while it asks takes the question back", async () => {
     const r = await drawn();
     await r.tap("Add a condition");

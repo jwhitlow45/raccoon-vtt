@@ -42,6 +42,7 @@ import {
   type SelfRef,
   type SpanUnit,
 } from "./durations.ts";
+import { usePendingNumbers } from "./characterPage.ts";
 import { conditionLoss } from "./conditionLoss.ts";
 import { effectDirty } from "./effectDirty.ts";
 import { EffectIcon } from "./EffectIcon.tsx";
@@ -401,7 +402,11 @@ function EffectDetail(props: {
     : start.current;
   const baseSave = existing ? saveEndsForm(existing.save) : saveEndsForm(undefined);
   const baseForm = existing ? openingForm(existing, view, options) : startForm.current;
-  const dirty = effectDirty({ touched: touched.current, values, base, save: saveForm, baseSave, durationEdited: edited, form, baseForm });
+  const numbers = { level, counter, dc: saveForm.dc };
+  const { typed, pending } = usePendingNumbers(numbers);
+  /** A number still in its field, which the form has only once the field is left. Taken off by someone else before that, the effect takes the field with it. Rounds show only once Duration is a change already. */
+  const typing = (Object.keys(numbers) as (keyof typeof numbers)[]).some((k) => typed[k] !== numbers[k]);
+  const dirty = typing || effectDirty({ touched: touched.current, values, base, save: saveForm, baseSave, durationEdited: edited, form, baseForm });
   useUnsavedSince({ dirty });
   const { onDirty } = props;
   useEffect(() => {
@@ -549,12 +554,12 @@ function EffectDetail(props: {
         <>
           {key === "exhaustion" ? (
             <FieldRow label="Exhaustion level" hint={level >= EXHAUSTION_MAX_LEVEL ? "Level 6 is death." : `−${2 * level} to D20 Tests, −${5 * level} ft Speed`}>
-              <Step label="Exhaustion level" value={level} min={1} max={EXHAUSTION_MAX_LEVEL} onChange={setLevel} />
+              <Step label="Exhaustion level" value={level} min={1} max={EXHAUSTION_MAX_LEVEL} onChange={setLevel} onPending={pending("level")} />
             </FieldRow>
           ) : null}
           {key !== "exhaustion" ? (
             <FieldRow label="Counter" hint="A number on its icon, such as rounds or charges left. Empty for none.">
-              <NumberField label="Counter" value={counter ?? undefined} min={0} max={MAX_EFFECT_LEVEL} nullable placeholder="None" onCommit={setCounter} width={88} />
+              <NumberField label="Counter" value={counter ?? undefined} min={0} max={MAX_EFFECT_LEVEL} nullable placeholder="None" onCommit={setCounter} onPending={pending("counter")} width={88} />
             </FieldRow>
           ) : null}
           {key === "readied" ? (
@@ -593,7 +598,7 @@ function EffectDetail(props: {
               help="On a creature no player owns, players otherwise see only that it readied."
             />
           ) : null}
-          {dm ? <SaveEndsFields form={saveForm} onChange={setSaveForm} /> : null}
+          {dm ? <SaveEndsFields form={saveForm} onChange={setSaveForm} onPending={pending("dc")} /> : null}
           {dm ? (
             <TickBox
               checked={hidden}
