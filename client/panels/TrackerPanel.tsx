@@ -7,7 +7,7 @@ import { creatureKey, orderRevealOf } from "#shared/rules/initiative.ts";
 import { CutName } from "../components/CutName.tsx";
 import { Empty } from "../components/Empty.tsx";
 import { aboutOf, Act, Acts, ActionRow, ChooseLong, ChooseOne, Fold, Foot, Line, Main, Part, Parts, Remove, Together, TurnOn } from "../components/kinds/index.ts";
-import { QuickStartLink } from "../features/guide/GuideLink.tsx";
+import { QuickStartLink, YourTurnLink } from "../features/guide/GuideLink.tsx";
 import { Help } from "../components/Panel.tsx";
 import { usePressGuard } from "../components/rowsInPlace.ts";
 import { useSoundOn, setSoundOn } from "../features/encounter/alerts.ts";
@@ -110,7 +110,7 @@ export default function TrackerPanel(props: PanelProps) {
     return (
       <div ref={box} {...guard} style={TEXT}>
         <Parts>
-          <Empty action={dm ? <QuickStartLink /> : undefined}>No fight is running.</Empty>
+          <Empty action={dm ? <QuickStartLink section="the-fight" /> : <YourTurnLink />}>No fight is running.</Empty>
           {dm ? <StartFight selectedTokenId={props.selectedTokenId} onPress={pressed} /> : null}
           <ThisDevice />
         </Parts>

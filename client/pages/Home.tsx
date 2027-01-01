@@ -13,7 +13,8 @@ import { setUiScale, UI_SCALES, uiScaleLabel, useChosenUiScale, useUiScale, type
 import { SecretLink } from "../features/dm/controls.tsx";
 import { weakPasswordText } from "../features/dm/invite.ts";
 import { PlayerLinkShare } from "../features/dm/PlayerLinkShare.tsx";
-import { DOCS_PATH } from "../features/guide/docs.ts";
+import { DOCS_PATH, QUICK_START_PATH } from "../features/guide/docs.ts";
+import { NewHereLine } from "../features/guide/GuideLink.tsx";
 import { ImportRoomCard } from "../features/settings/ImportRoomCard.tsx";
 import { api, ApiError, type LocalServerConfig } from "../lib/api.ts";
 import { useLocalConfig, useShareOrigin } from "../lib/shareOrigin.ts";
@@ -512,6 +513,7 @@ function CreateCard(props: { onCreated(created: CreatedRoom): void }) {
           }
         />
       </form>
+      <NewHereLine href={QUICK_START_PATH}>DM quick start</NewHereLine>
     </Card>
   );
 }

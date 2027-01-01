@@ -8,6 +8,7 @@ import { usePressGuard } from "../components/rowsInPlace.ts";
 import ThisDevice from "../features/device/ThisDevice.tsx";
 import { forgetDmLink } from "../features/dm/newDmLink.ts";
 import { NOT_IN_PREVIEW, usePreview } from "../features/dm/previewContext.ts";
+import { PLAYER_GUIDE_PATH, QUICK_START_PATH } from "../features/guide/docs.ts";
 import { GUIDE_PATH } from "../features/guide/guide.ts";
 import { holdInPane } from "../features/encounters/holdInPane.ts";
 import { keptEditsSlot, onDevice } from "../features/edits/kept.ts";
@@ -190,10 +191,20 @@ export default function MenuPanel(props: PanelProps) {
         </Part>
         <Part title="Help">
           <Lines>
-            {/* A new tab, so the room stays connected and where it was. */}
-            <GoRow line out leading={lineIcon("guide")} detail="Maps and fights, step by step" onClick={() => window.open(GUIDE_PATH, "_blank", "noopener")}>
-              DM guide
-            </GoRow>
+            {role === "dm" ? (
+              <>
+                <GoRow line out leading={lineIcon("guide")} detail="Your first game in five steps" onClick={() => openDoc(QUICK_START_PATH)}>
+                  DM quick start
+                </GoRow>
+                <GoRow line out leading={lineIcon("guide")} detail="Every tool in full, with examples" onClick={() => openDoc(GUIDE_PATH)}>
+                  DM guide
+                </GoRow>
+              </>
+            ) : (
+              <GoRow line out leading={lineIcon("guide")} detail="Your character, your turn and your rolls" onClick={() => openDoc(PLAYER_GUIDE_PATH)}>
+                Player guide
+              </GoRow>
+            )}
             <GoRow line leading={lineIcon("about")} detail="Credits and licenses" opener="menu-about" onClick={() => setPage("about")}>
               About
             </GoRow>
@@ -226,6 +237,11 @@ export default function MenuPanel(props: PanelProps) {
       <div ref={foot} aria-hidden="true" />
     </nav>
   );
+}
+
+/** Opens a doc in a new tab, so the room stays connected and where it was. */
+function openDoc(path: string): void {
+  window.open(path, "_blank", "noopener");
 }
 
 /** Everything the copy button can say, so it keeps one width: a DM's label changes once the player link has loaded. */

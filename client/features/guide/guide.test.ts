@@ -7,13 +7,14 @@ import { member, room } from "#shared/testutil.ts";
 import type { Block, Inline } from "../../components/markdown.ts";
 import { parseRoute } from "../../lib/router.ts";
 import { PANELS } from "../panels.ts";
+import { STARTS } from "./docs.ts";
 import { GUIDE_PATH, guideHref, guideImageName, guideImageSize, startImageName } from "./guide.ts";
 import { parseDoc } from "./parseDoc.ts";
 import { webpSize } from "./webpSize.testutil.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { PanelGuideLink, QuickStartLink } = await import("./GuideLink.tsx");
+const { PanelGuideLink, QuickStartLink, YourTurnLink } = await import("./GuideLink.tsx");
 
 const DOCS = new URL("../../../docs/", import.meta.url);
 const SOURCE = readFileSync(new URL("dm-guide.md", DOCS), "utf8");
@@ -83,7 +84,7 @@ describe("the DM guide's page", () => {
     for (const p of linked) assert.ok(IDS.has(p.guide!), `${p.id}: #${p.guide}`);
     // Time and Sound link the sections they linked before Ambiance (docs/design/design-v1-sound-layout.md 4.4).
     assert.deepEqual(Object.fromEntries(linked.filter((p) => p.id === "sound" || p.id === "time").map((p) => [p.id, p.guide])), { sound: "music-and-sound", time: "time-and-the-calendar" });
-    assert.ok(IDS.has("quick-start"), "the empty states' link");
+    assert.ok(IDS.has("quick-start"), "the address links outside the app hold");
   });
 
   test("Library in the Sound panel has no Guide link of its own: the panel's, at its foot, serves both views", async () => {
@@ -129,15 +130,26 @@ describe("the DM guide's page", () => {
   });
 });
 
-test("the way into the guide at a panel's foot is a Go in the text's color with the sign for a new tab, and in a sentence the link alone is underlined", () => {
+test("the way into the guide at a panel's foot is a Go in the text's color with the sign for a new tab", () => {
   const tagOf = (markup: string) => /<a[^>]*>/.exec(markup)?.[0] ?? "";
   const foot = renderToStaticMarkup(createElement(PanelGuideLink, { section: "scenes", panel: "Scenes" }));
   assert.ok(tagOf(foot).includes(`href="${guideHref("scenes")}"`) && tagOf(foot).includes('aria-label="Guide, Scenes in the DM guide (opens in a new tab)"') && tagOf(foot).includes('target="_blank"'), foot);
   assert.match(tagOf(foot), /data-kind="go"/);
   assert.doesNotMatch(tagOf(foot), /underline|color:[^;"]*accent/);
   assert.match(foot, /<svg/);
-  const sentence = renderToStaticMarkup(createElement(QuickStartLink));
-  assert.match(sentence, /^<p[^>]*>New here\? Start with <a/);
-  assert.ok(tagOf(sentence).includes(`href="${guideHref("quick-start")}"`) && tagOf(sentence).includes('target="_blank"') && tagOf(sentence).includes("underline"), sentence);
-  assert.match(sentence, /<\/a>\.<\/p>$/);
+});
+
+test("an empty panel's way into the quick starts opens a new tab at a section the page has, the link alone underlined", () => {
+  const links = [
+    { markup: renderToStaticMarkup(createElement(QuickStartLink, {})), doc: STARTS.dm, section: null, says: "New here? Start with the DM quick start (opens in a new tab)." },
+    { markup: renderToStaticMarkup(createElement(QuickStartLink, { section: "the-fight" })), doc: STARTS.dm, section: "the-fight", says: "New here? Start with the DM quick start (opens in a new tab)." },
+    { markup: renderToStaticMarkup(createElement(YourTurnLink)), doc: STARTS.player, section: "your-turn", says: "New here? See how a turn goes (opens in a new tab)." },
+  ];
+  for (const { markup, doc, section, says } of links) {
+    const tag = /<a[^>]*>/.exec(markup)?.[0] ?? "";
+    assert.ok(tag.includes(`href="${doc.path}${section ? `#${section}` : ""}"`) && tag.includes('target="_blank"') && tag.includes("underline"), markup);
+    assert.equal(markup.replace(/<[^>]*>/g, ""), says);
+    const ids = parseDoc(readFileSync(new URL(doc.file, DOCS), "utf8")).flatMap((b) => (b.kind === "heading" ? [b.id] : []));
+    assert.ok(section === null || ids.includes(section), `${doc.file} has #${section}`);
+  }
 });

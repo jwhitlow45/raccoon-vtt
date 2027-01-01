@@ -228,6 +228,9 @@
     "you": "core"
   },
   "search": {
+    "action:/docs/dm-guide": "core",
+    "action:/docs/dm-quick-start": "core",
+    "action:/docs/player-guide": "core",
     "action:characters.party-long-rest": "core",
     "action:dice.formula": "core",
     "action:dm.display.add": "tableDisplay",
@@ -443,6 +446,9 @@
     "wing": "dungeon"
   },
   "anchor": {
+    "/docs/dm-guide": "core",
+    "/docs/dm-quick-start": "core",
+    "/docs/player-guide": "core",
     "character.ac": "core",
     "character.classes": "core",
     "character.companions": "companions",

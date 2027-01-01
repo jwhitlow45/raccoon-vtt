@@ -288,6 +288,10 @@ describe("what a pick does (design-v1-qol.md 5, Acting, D-261106-144)", () => {
     for (const only of [false, true]) assert.deepEqual(pickStep({ t: "floor", sceneId: "upper" }, only), { t: "floor", sceneId: "upper" });
   });
 
+  test("a written doc opens its page by Enter and by Shift+Enter alike", () => {
+    for (const only of [false, true]) assert.deepEqual(pickStep({ t: "doc", path: "/docs/player-guide" }, only), { t: "doc", path: "/docs/player-guide" });
+  });
+
   test("a Move to floor row moves on Enter, and on Shift+Enter selects and frames the creature", () => {
     const act = { t: "moveToFloor", tokenId: "thorn", floorId: "attic" } as const;
     assert.deepEqual(pickStep(act, false), { t: "moveToFloor", tokenId: "thorn", floorId: "attic" });

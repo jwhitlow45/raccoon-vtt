@@ -67,6 +67,8 @@ export type SearchAct =
   | { t: "moveToFloor"; tokenId: string; floorId: string }
   /** `twin` is the panel control that does the same, which Shift+Enter goes to without pressing (design-v1-qol.md 5, Acting). Null for an item that no panel holds and that only goes somewhere itself, as Find my token does: Shift+Enter runs it too. */
   | { t: "item"; itemId: string; twin: SearchRoute | null }
+  /** A written doc's page, in a new tab, so the room stays connected (features/guide/docs.ts). */
+  | { t: "doc"; path: string }
   /** The formula with the words typed after it, as the Dice field takes and reads it (dice/logic.ts typedRolls). */
   | { t: "roll"; text: string };
 

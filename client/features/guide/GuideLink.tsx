@@ -1,5 +1,6 @@
 import { Go, GoLink, Line } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
+import { PLAYER_GUIDE_PATH, QUICK_START_PATH } from "./docs.ts";
 import { guideHref } from "./guide.ts";
 
 /**
@@ -17,16 +18,50 @@ export function GuideLink(props: { section?: string; name: string; children: str
   );
 }
 
-/** For the DM's empty states, where a DM new to the app first looks: the way into the guide's quick start. */
-export function QuickStartLink() {
+/** A panel's empty state is where someone new to the app first looks, so it holds the way into the page written for them, at the section on what the panel does. */
+function NewHere(props: { lead?: string; href: string; children: string }) {
   return (
     <p style={{ margin: 0, fontSize: theme.font.body14, lineHeight: theme.leading.body, color: theme.color.textMuted }}>
-      New here? Start with{" "}
-      <GoLink out href={guideHref("quick-start")}>
-        the DM guide's quick start
+      New here?{props.lead ? ` ${props.lead}` : null}{" "}
+      <GoLink out href={props.href}>
+        {props.children}
       </GoLink>
       .
     </p>
+  );
+}
+
+/** For a DM: the quick start, or its step on what the panel does. */
+export function QuickStartLink(props: { section?: "the-fight" }) {
+  return (
+    <NewHere lead="Start with the" href={props.section ? `${QUICK_START_PATH}#${props.section}` : QUICK_START_PATH}>
+      DM quick start
+    </NewHere>
+  );
+}
+
+/** For a player in Initiative before a fight: how their own turn goes. */
+export function YourTurnLink() {
+  return <NewHere href={`${PLAYER_GUIDE_PATH}#your-turn`}>See how a turn goes</NewHere>;
+}
+
+/**
+ * The same on the pages outside a room, Home and Join, where the link is a
+ * control of a finger's height. Its name stays on one line: where the two
+ * don't fit side by side, the words before it stand over it. The link has a
+ * Line of its own, which puts its letters, not its tap area, at the edge
+ * and beside the words.
+ */
+export function NewHereLine(props: { href: string; children: string }) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: theme.space(1) }}>
+      <span style={{ fontSize: theme.font.body14, color: theme.color.textMuted }}>New here? Start with the</span>
+      <Line>
+        <Go out href={props.href}>
+          {props.children}
+        </Go>
+      </Line>
+    </div>
   );
 }
 

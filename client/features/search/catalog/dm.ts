@@ -7,6 +7,8 @@ import type { RoomView } from "../../../state/types.ts";
 import { TIME_ENTRIES } from "../../clock/search.ts";
 import { DM_MEMBERS_ENTRIES, DM_PANEL_ENTRIES } from "../../dm/search.ts";
 import { TRACKER_ENTRIES } from "../../encounter/search.ts";
+import { DM_GUIDE, STARTS } from "../../guide/docs.ts";
+import { docRow } from "../../guide/search.ts";
 import { entryKey } from "../../handouts/recentList.ts";
 import { moveQuestion } from "../../scenes/movePlayers.ts";
 import { SCENES_ENTRIES } from "../../scenes/search.ts";
@@ -23,8 +25,9 @@ import { onOff } from "./write.ts";
  * The DM's part of the search (docs/design/design-v1-qol.md 5, Loading and Players): the DM
  * panel, Room settings, the DM's part of Members, Scenes, Time, Sound,
  * Initiative, Characters' party rest, the token panel's DM fields, the DM's
- * panels' words, the adapter from the DM menu's items with their twins, and
- * the "Show" results of the DM's own parts hidden on this device.
+ * panels' words, the docs a DM reads, the adapter from the DM menu's items
+ * with their twins, and the "Show" results of the DM's own parts hidden on
+ * this device.
  * Only dmCatalog.ts loads it, by a dynamic import behind a strict role
  * check, so it is a chunk of its own that a player's device never asks
  * for. A static import anywhere else would fold it into the room's chunk,
@@ -166,8 +169,14 @@ export function dmMenuViewOf(state: Pick<RoomView, "view" | "sceneId">): DmMenuV
   };
 }
 
+/** The quick start leads for the words a new DM types. The DM guide still comes first by its own name. */
+const DOC_ENTRIES: readonly CatalogEntry[] = [
+  docRow(STARTS.dm, { names: ["first game", "tutorial", "getting started"], bets: ["guide", "help"] }),
+  docRow(DM_GUIDE, { names: ["help", "manual"] }),
+];
+
 export const DM_CATALOG: Catalog = {
-  entries: [...DM_PANEL_ENTRIES, ...ROOM_SETTINGS_ENTRIES, ...DM_MEMBERS_ENTRIES, ...SCENES_ENTRIES, ...TIME_ENTRIES, ...SOUND_ENTRIES, ...TRACKER_ENTRIES, ...DM_CHARACTERS_ENTRIES],
+  entries: [...DM_PANEL_ENTRIES, ...ROOM_SETTINGS_ENTRIES, ...DM_MEMBERS_ENTRIES, ...SCENES_ENTRIES, ...TIME_ENTRIES, ...SOUND_ENTRIES, ...TRACKER_ENTRIES, ...DM_CHARACTERS_ENTRIES, ...DOC_ENTRIES],
   fields: DM_TOKEN_FIELDS,
   panels: { dm: { names: ["dm tools"] }, monsters: { names: ["creatures", "bestiary"] }, scenes: { names: ["maps"] } },
   // The DM menu's items, and the "Show" results of the DM's own parts that this device hides (modules/search.ts).

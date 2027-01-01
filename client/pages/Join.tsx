@@ -8,6 +8,8 @@ import { Swatches } from "../components/Swatches.tsx";
 import { Tag } from "../components/Tag.tsx";
 import { useTurnstile } from "../components/Turnstile.tsx";
 import { api, ApiError, type JoinMode, type JoinPlayer, type JoinStep, type Me, type MyJoinRequest } from "../lib/api.ts";
+import { PLAYER_GUIDE_PATH } from "../features/guide/docs.ts";
+import { NewHereLine } from "../features/guide/GuideLink.tsx";
 import { rememberedName, rememberName } from "../lib/device.ts";
 import { readKnownRooms } from "../lib/knownRooms.ts";
 import { freeColor, memberSwatches } from "../lib/memberColor.ts";
@@ -196,6 +198,8 @@ export function Join(props: {
       {wasDm ? dmEntry : null}
       {body}
       {wasDm ? null : dmEntry}
+      {/* On every step, the wait for the DM's answer among them, and in a new tab, so a name typed here stays. */}
+      <NewHereLine href={PLAYER_GUIDE_PATH}>Player guide</NewHereLine>
     </Page>
   );
 }

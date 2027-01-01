@@ -140,6 +140,40 @@ describe("golden queries, the DM's flows (design-v1-qol.md 2) and the rest of th
   });
 });
 
+describe("golden queries, the written docs", () => {
+  const dm = indexOf(DM_VIEW());
+  const pat = indexOf(PAT_VIEW());
+  const titles = (index: typeof dm, text: string) => rowsOf(index, text).map((e) => e.title);
+
+  test("guide and help: the page each role starts from first, and for a DM the guide next", () => {
+    for (const text of ["guide", "help", "Help"]) {
+      assert.deepEqual(first(rowsOf(dm, text), 2), ["action:DM quick start · Opens in a new tab", "action:DM guide · Opens in a new tab"], text);
+      assert.deepEqual(first(rowsOf(pat, text), 1), ["action:Player guide · Opens in a new tab"], text);
+    }
+  });
+
+  test("a creature named Guide stands under the page, for the DM and for a player who sees it", () => {
+    const state = seededRoom();
+    state.tokens["g1"] = { ...state.tokens["g1"]!, name: "Guide", kind: "npc" };
+    for (const [who, page] of [[DM, "DM quick start"], [P1, "Player guide"]] as const) {
+      const rows = rowsOf(indexOf(viewOf(state, who)), "guide").map((e) => e.title);
+      assert.equal(rows[0], page);
+      assert.ok(rows.some((t) => t.startsWith("Guide")), rows.join(", "));
+    }
+  });
+
+  test("what someone new types finds their page first, and the DM guide answers to its own names", () => {
+    for (const text of ["first game", "tutorial", "getting started"]) assert.equal(titles(dm, text)[0], "DM quick start", text);
+    for (const text of ["how to play", "my turn", "take my turn"]) assert.equal(titles(pat, text)[0], "Player guide", text);
+    for (const text of ["dm guide", "manual"]) assert.equal(titles(dm, text)[0], "DM guide", text);
+  });
+
+  test("each role finds its own docs alone", () => {
+    assert.ok(!titles(dm, "player guide").includes("Player guide"));
+    for (const text of ["dm guide", "quick start", "manual", "tutorial"]) assert.ok(!titles(pat, text).some((t) => t.startsWith("DM ")), text);
+  });
+});
+
 describe("golden queries, a player (Pat, who plays Bree)", () => {
   const pat = indexOf(PAT_VIEW());
 

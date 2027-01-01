@@ -144,7 +144,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/sound/panel/controls.tsx", sites: 2, ...ROOM_PANELS },
   { file: "client/panels/LogPanel.tsx", sites: 27, ...ROOM_PANELS },
   { file: "client/panels/MembersPanel.tsx", sites: 11, ...ROOM_PANELS },
-  { file: "client/panels/TrackerPanel.tsx", sites: 53, ...ROOM_PANELS },
+  { file: "client/panels/TrackerPanel.tsx", sites: 54, ...ROOM_PANELS },
   // Characters
   { file: "client/features/pcstats/PcStatBlock.tsx", sites: 13, ...CHARACTERS },
   { file: "client/features/pcstats/Resync.tsx", sites: 18, ...CHARACTERS },
@@ -194,7 +194,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // ft-2: the side tab row and its More menu
   { file: "client/pages/SideTabs.tsx", sites: 6, ...SIDE_TABS },
   // ft-2: Menu's View row
-  { file: "client/panels/MenuPanel.tsx", sites: 19, ...MENU_VIEW },
+  { file: "client/panels/MenuPanel.tsx", sites: 21, ...MENU_VIEW },
   // ft-2: the top bar's view chip and its menu
   { file: "client/features/view/ViewMenu.tsx", sites: 5, ...VIEW_MENU },
   // ft-2: the top bar's now playing chip
@@ -329,8 +329,8 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/admin/StorageCard.tsx", sites: 2, ...APP },
   { file: "client/main.tsx", sites: 1, ...APP },
   { file: "client/pages/Admin.tsx", sites: 9, ...APP },
-  { file: "client/pages/Home.tsx", sites: 38, ...APP },
-  { file: "client/pages/Join.tsx", sites: 15, ...APP },
+  { file: "client/pages/Home.tsx", sites: 39, ...APP },
+  { file: "client/pages/Join.tsx", sites: 16, ...APP },
   // Development pages
   { file: "client/dev/DevRoom.tsx", sites: 4, ...DEV },
   { file: "client/dev/Kinds.tsx", sites: 266, ...DEV },
@@ -506,7 +506,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/guide/DocsFrame.tsx", sites: 2, ...CHROME },
   { file: "client/features/guide/GuideContents.tsx", sites: 10, ...CHROME },
   { file: "client/features/guide/GuideDocument.tsx", sites: 16, ...CHROME },
-  { file: "client/features/guide/GuideLink.tsx", sites: 3, ...CHROME },
+  { file: "client/features/guide/GuideLink.tsx", sites: 6, ...CHROME },
   { file: "client/features/modules/FeaturesPage.tsx", sites: 9, ...CHROME },
   { file: "client/features/modules/Gate.tsx", sites: 1, ...CHROME },
   { file: "client/features/search/SearchSheet.tsx", sites: 17, ...CHROME },
@@ -996,8 +996,11 @@ export const PRIMITIVES: readonly string[] = [
   "client/features/guide/GuideDocument.tsx#PartEnd",
   "client/features/guide/GuideDocument.tsx#SectionHeading",
   "client/features/guide/GuideLink.tsx#GuideLink",
+  "client/features/guide/GuideLink.tsx#NewHere",
+  "client/features/guide/GuideLink.tsx#NewHereLine",
   "client/features/guide/GuideLink.tsx#PanelGuideLink",
   "client/features/guide/GuideLink.tsx#QuickStartLink",
+  "client/features/guide/GuideLink.tsx#YourTurnLink",
   "client/features/handouts/HandoutLists.tsx#HandoutLists",
   "client/features/handouts/HandoutPopup.tsx#HandoutPopup",
   "client/features/handouts/HandoutViewer.tsx#HandoutViewer",

@@ -259,6 +259,7 @@ export type PickStep =
   | { t: "condition"; condition: string; remove: boolean }
   | { t: "moveToFloor"; tokenId: string; floorId: string }
   | { t: "item"; itemId: string }
+  | { t: "doc"; path: string }
   | { t: "roll"; text: string }
   /** The text the Dice field takes: the formula, then any words typed after it. */
   | { t: "fill"; formula: string };
@@ -287,6 +288,9 @@ export function pickStep(act: SearchAct, only: boolean): PickStep {
       return only ? { t: "token", tokenId: act.tokenId } : { t: "moveToFloor", tokenId: act.tokenId, floorId: act.floorId };
     case "item":
       return only && act.twin ? { t: "route", route: onlyGoes(act.twin) } : { t: "item", itemId: act.itemId };
+    case "doc":
+      // Opening a page only goes there, so both keys do it.
+      return { t: "doc", path: act.path };
     case "roll":
       return only
         ? { t: "fill", formula: act.text }
@@ -739,6 +743,11 @@ function SearchDialog(props: BodyProps & { items: readonly ChipItem[]; env: Chip
         return;
       case "item":
         runItem(step.itemId, pressedAt);
+        return;
+      case "doc":
+        // In the press's own handler, or a browser takes the new tab for a pop-up and blocks it.
+        window.open(step.path, "_blank", "noopener");
+        close();
         return;
       case "roll": {
         // As the Dice panel's Roll, with its next-roll choices, then the panel, where the roll's line shows.

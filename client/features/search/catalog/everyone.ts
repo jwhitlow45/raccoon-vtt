@@ -2,6 +2,8 @@ import { itemsOf, youMenuSections, type ChipItem } from "../../../pages/chipMenu
 import { CHIP_WORDS } from "../../../pages/chipWords.ts";
 import { DEVICE_ENTRIES } from "../../device/search.ts";
 import { DICE_ENTRIES } from "../../dice/search.ts";
+import { STARTS } from "../../guide/docs.ts";
+import { docRow } from "../../guide/search.ts";
 import { LOG_ENTRIES } from "../../log/search.ts";
 import { findable } from "../../find/findToken.ts";
 import { FEATURES_ENTRIES, showEntries } from "../../modules/search.ts";
@@ -16,7 +18,7 @@ import { action, page, type Place } from "./write.ts";
  * things (docs/design/design-v1-qol.md 5, What keeps it current): Menu's
  * pages, This device and its Features, your own color in Members, the Dice panel, the Log's
  * Chat, the fields and groups of a creature's panel and page, and a player's
- * You menu items. Initiative's rows are a DM's: a player's Initiative holds
+ * You menu items and guide. Initiative's rows are a DM's: a player's Initiative holds
  * their own creatures to add and This device's Turn sound, found in This
  * device. It ships in the room's chunk, so it holds nothing only a DM may
  * know: the DM's entries live in catalog/dm.ts.
@@ -62,6 +64,7 @@ export const EVERYONE: Catalog = {
     action(MEMBERS, "menu.members.color", "Change your color", { names: ["your color"] }),
     ...DICE_ENTRIES,
     ...LOG_ENTRIES,
+    { ...docRow(STARTS.player, { names: ["how to play", "my turn", "take my turn"], bets: ["guide", "help"] }), when: (ctx) => ctx.role === "player" },
   ],
   fields: CREATURE_FIELDS,
   panels: {
