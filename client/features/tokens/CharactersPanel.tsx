@@ -23,7 +23,7 @@ import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { dispatchGesture } from "../../state/actions.ts";
 import { randomTag } from "../../state/ids.ts";
 import type { OpAnswer } from "../../state/types.ts";
-import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
+import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { ImageField, type ImageRef } from "../images/ImageField.tsx";
 import { ImagePreview } from "../images/IconDisk.tsx";
 import { hiddenModules } from "../modules/gate.ts";
@@ -43,7 +43,7 @@ import { newCharacter, sizeFootprint } from "./factory.ts";
 import { howStarted } from "../placing/start.ts";
 import { startPlacing } from "./placement.ts";
 import { dmOwners, offersParty } from "./panelDraws.ts";
-import { restedText } from "./partyRestNews.ts";
+import { restedText, restsHere } from "./partyRestNews.ts";
 import { newCharacterState, placementScene } from "./playerCharacters.ts";
 import { LeaveRow } from "./LeaveRow.tsx";
 import { ownSpotRefusal } from "./ownSpot.ts";
@@ -288,6 +288,7 @@ function useDeleteHandOff(root: RefObject<HTMLDivElement | null>, mine: readonly
 export function PartyLongRest() {
   const actions = useRoomActions();
   const ui = useRoomUi();
+  const store = useRoomStore();
   /** Who would rest and how many, as last drawn, or null while the card is shut. */
   const [asked, setAsked] = useState<{ who: string; count: number } | null>(null);
   const asking = asked !== null;
@@ -376,9 +377,11 @@ export function PartyLongRest() {
               if (!answers(e.timeStamp)) return;
               const ops = partyRestOps(resting.map((c) => c.id), moveClock, randomTag());
               const heard: { op: ClientOp; answer: OpAnswer }[] = [];
+              const own = restsHere(store, resting.map((c) => c.id));
               dispatchGesture(actions, ops, {
                 onAnswer(op, answer) {
                   heard.push({ op, answer });
+                  if (op.t === "actor.rest" && "characterId" in op.target) own.answered(op.target.characterId, answer);
                   const said = heard.length === ops.length ? partyRestText(heard, resting) : null;
                   if (said) ui.notify(said, "info");
                 },

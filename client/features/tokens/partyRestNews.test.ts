@@ -8,7 +8,7 @@ import { actor, character, DM, P1, room, token } from "#shared/testutil.ts";
 import { endPages, roomPage } from "../../components/testing/roomPage.ts";
 
 const { createElement } = await import("react");
-const { REST_TOGETHER_MS, usePartyRestNews } = await import("./partyRestNews.ts");
+const { REST_TOGETHER_MS, restsHere, usePartyRestNews } = await import("./partyRestNews.ts");
 
 /* The party's Long Rest as the real reducer writes it and the real projection hands it to a player's page. */
 
@@ -40,6 +40,7 @@ async function table(you: Viewer, hidden = false) {
   const told = () => page.store.store.getState().toasts.map((t) => t.text);
   return {
     told,
+    store: page.store.store,
     takes: async (...ops: Op[]) => {
       for (const op of ops) {
         const r = applyOp(state, op, { memberId: "dm1", role: "dm" }, { seq: ++seq, at: "2027-01-01T00:00:00.000Z" } as never);
@@ -55,7 +56,36 @@ async function table(you: Viewer, hidden = false) {
 const rest = (characterId: string, kind: "long" | "short" = "long"): Op => ({ t: "actor.rest", target: { characterId }, kind, ...(kind === "short" ? { heal: 1 } : {}) });
 const advance: Op = { t: "clock.advance", by: 8 * 3_600, why: "longRest" };
 
-describe("a player's page as the DM finishes the party's Long Rest", () => {
+describe("a page as the DM finishes the party's Long Rest", () => {
+  test("tells every other DM, once, with each character that rested", async () => {
+    const t = await table(DM);
+    await t.takes(advance, rest("Thistle"), rest("Strahd"), rest("Bree"));
+    t.wait(10 * REST_TOGETHER_MS);
+    assert.deepEqual(t.told(), ["3 characters finished a Long Rest."]);
+  });
+
+  test("tells the DM who finished it nothing more, and hears of the next one from a co-DM", async () => {
+    const t = await table(DM);
+    const own = restsHere(t.store, ["Thistle", "Bree", "Thorn"]);
+    own.answered("Thorn", "refused");
+    await t.takes(advance, rest("Thistle"));
+    own.answered("Thistle", "taken");
+    await t.takes(rest("Bree"));
+    own.answered("Bree", "taken");
+    t.wait(REST_TOGETHER_MS);
+    assert.deepEqual(t.told(), []);
+    await t.takes(rest("Thistle"), rest("Bree"), rest("Thorn"));
+    t.wait(REST_TOGETHER_MS);
+    assert.deepEqual(t.told(), ["3 characters finished a Long Rest."]);
+  });
+
+  test("says nothing to a player none of whose characters rested", async () => {
+    const t = await table(P1);
+    await t.takes(rest("Bree"), rest("Thorn"));
+    t.wait(REST_TOGETHER_MS);
+    assert.deepEqual(t.told(), []);
+  });
+
   test("says it once, in the DM's words, however the lines come in", async () => {
     const t = await table(P1);
     await t.takes(rest("Thistle"), rest("Bree"));
@@ -82,11 +112,11 @@ describe("a player's page as the DM finishes the party's Long Rest", () => {
     assert.deepEqual(alone.told(), ["Thistle finished a Long Rest."], "a party of one rests with the clock");
   });
 
-  test("stays silent for one character's own rest, Short Rests, the DM's page and a page with the log on screen", async () => {
+  test("stays silent for one character's own rest, Short Rests, and a page with the log on screen", async () => {
     for (const [what, you, hidden, ops] of [
       ["one rest", P1, false, [rest("Thistle")]],
       ["Short Rests", P1, false, [rest("Thistle", "short"), rest("Bree", "short")]],
-      ["the DM", DM, false, [rest("Thistle"), rest("Bree")]],
+      ["a DM with the log on screen", DM, true, [rest("Thistle"), rest("Bree")]],
       ["the log on screen", P1, true, [rest("Thistle"), rest("Bree")]],
     ] as const) {
       const t = await table(you, hidden);

@@ -1,24 +1,42 @@
 import { useEffect, useRef } from "react";
 import type { LogEntry } from "#shared/model.ts";
 import { labelsOf } from "../../state/labels.ts";
+import type { OpAnswer } from "../../state/types.ts";
 import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { arrivals } from "../areas/reminders.ts";
 import { useConfirmedSeq } from "../encounter/hooks.ts";
 import { creatureName } from "../log/format.ts";
+import { ownsCharacter } from "./access.ts";
 
-/** "Bree finished a Long Rest." or "3 characters finished a Long Rest.", as the DM who rested them and their players read it. */
+/** "Bree finished a Long Rest." or "3 characters finished a Long Rest.", as the DM who rested them, every other DM and their players read it. */
 export const restedText = (names: readonly string[]): string => `${names.length === 1 ? names[0]! : `${names.length} characters`} finished a Long Rest.`;
 
 /** How soon after one line of a Long Rest the next one is still of the same rest. The party's goes as one op a character, which one page sends at once. */
 export const REST_TOGETHER_MS = 1_000;
 
+/** The characters each page is resting itself, whose own toast says what came of it. No line says who sent it. */
+const restingHere = new WeakMap<object, Set<string>>();
+
+/** Keeps a page's own Long Rest of the party out of its news, until each character's line is in or a moment after its answer. */
+export function restsHere(store: object, ids: readonly string[]): { answered(id: string, answer: OpAnswer): void } {
+  const here = restingHere.get(store) ?? new Set();
+  restingHere.set(store, here);
+  for (const id of ids) here.add(id);
+  return {
+    answered(id, answer) {
+      if (answer === "taken") setTimeout(() => here.delete(id), REST_TOGETHER_MS);
+      else here.delete(id);
+    },
+  };
+}
+
 /**
- * What the lines of a moment tell a player of the party's Long Rest, or
- * null. No line says that the whole party rested: several characters who
- * finish at once did, and so did one beside the clock's own line of a Long
- * Rest. One character alone is that player's own doing or the DM's for that
- * sheet, which the log keeps. It reads the viewer's own copy of the lines,
- * so a creature they don't see resting is not counted.
+ * What the lines of a moment tell of the party's Long Rest, or null. No
+ * line says that the whole party rested: several characters who finish at
+ * once did, and so did one beside the clock's own line of a Long Rest. One
+ * character alone is that player's own doing or the DM's for that sheet,
+ * which the log keeps. It reads the viewer's own copy of the lines, so a
+ * creature they don't see resting is not counted.
  */
 export function partyRestNews(lines: readonly LogEntry[], nameOf: (ref: { tokenId?: string; characterId?: string }) => string): string | null {
   const rested = new Map<string, string>();
@@ -31,10 +49,14 @@ export function partyRestNews(lines: readonly LogEntry[], nameOf: (ref: { tokenI
   return rested.size > 1 || (rested.size === 1 && clock) ? restedText([...rested.values()]) : null;
 }
 
-/** Tells a player that the party finished a Long Rest, since their sheets change with no other word. `hidden` while the log is on screen, whose lines say it. */
+/**
+ * Tells that the party finished a Long Rest, since sheets change with no
+ * other word: each player with a character among those who rested, and each
+ * DM but the one who pressed Finish. `hidden` while the log is on screen,
+ * whose lines say it.
+ */
 export function usePartyRestNews(hidden: boolean): void {
   const log = useRoomView((s) => s.view?.log);
-  const player = useRoomView((s) => s.you?.role === "player");
   const confirmedSeq = useConfirmedSeq();
   const ui = useRoomUi();
   const store = useRoomStore();
@@ -51,16 +73,24 @@ export function usePartyRestNews(hidden: boolean): void {
     const { seen: next, fresh } = arrivals(seen.current, log, confirmedSeq);
     seen.current = next;
     const lines = fresh.filter(({ data }) => (data?.type === "rest" && data.kind === "long") || (data?.type === "clock" && data.why === "longRest"));
-    if (!player || lines.length === 0) return;
-    held.current.lines.push(...lines);
+    const here = restingHere.get(store);
+    const others = lines.filter(({ data }) => !(data?.type === "rest" && data.characterId !== undefined && here?.delete(data.characterId)));
+    if (others.length === 0) return;
+    held.current.lines.push(...others);
     clearTimeout(held.current.timer);
     held.current.timer = setTimeout(() => {
       const told = held.current.lines.splice(0);
       const s = store.getState();
-      if (!s.view || logShown.current) return;
+      if (!s.view || !s.you || logShown.current) return;
+      const { view, you } = s;
+      const isMine = ({ data }: LogEntry) => {
+        const character = data?.type === "rest" && data.characterId !== undefined ? view.characters[data.characterId] : undefined;
+        return character !== undefined && ownsCharacter(you.memberId, character);
+      };
+      if (you.role !== "dm" && !told.some(isMine)) return;
       const names = { ...s.view, tokenLabels: labelsOf(s) };
       const text = partyRestNews(told, (ref) => creatureName(names, ref));
       if (text !== null) ui.notify(text, "info", undefined, undefined, true);
     }, REST_TOGETHER_MS);
-  }, [log, confirmedSeq, player, ui, store]);
+  }, [log, confirmedSeq, ui, store]);
 }

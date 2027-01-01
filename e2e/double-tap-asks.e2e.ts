@@ -75,6 +75,7 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     assert.equal(await open.count(), 1, "and its card is shut");
     // Ana, whose two characters are all of the party, is told of it in the DM's words.
     await ana.locator("[data-toast]").filter({ hasText: /^2 characters finished a Long Rest\./ }).waitFor({ timeout: 5_000 });
+    assert.equal(await dm.locator("[data-toast]").filter({ hasText: /finished a Long Rest\./ }).count(), 1, "and the DM who finished it only by their own");
     await open.focus();
     await dm.waitForTimeout(SETTLED_MS);
     const first = Date.now() / 1000;
