@@ -3,7 +3,7 @@ import { cutName, wrapWhole, type Measure } from "../../lib/boardText.ts";
 import { theme } from "../../lib/theme.ts";
 import { UI_SCALES, type UiScale } from "../device/fit.ts";
 import type { BarButton } from "./logic.ts";
-import { HANDOUT_PER_SIZE, sizeFor, TV_BUTTON_HEIGHT, TV_ICON, TV_TEXT } from "./tvType.ts";
+import { HANDOUT_PER_SIZE, sizeFor, TV_BUTTON_HEIGHT, TV_SIGN, TV_TEXT } from "./tvType.ts";
 
 /*
  * How a handout's words, its picture and its bar share the page they stand
@@ -44,7 +44,7 @@ export const barGap = (size: number): number => theme.space(2) * size;
 
 /** The width of the bar's buttons in a row: Close with its words, and the two that step the pages with theirs or as icons alone. */
 function barWidth(pages: number, size: number, iconsAlone: boolean, measure: (text: string, px: number, weight: number) => number): number {
-  const withWords = (is: BarButton) => 2 * theme.space(4) * size + 2 * theme.line.border + TV_ICON * size + barGap(size) + Math.ceil(measure(BAR_WORDS[is], TV_TEXT.body * size, theme.weight.strong));
+  const withWords = (is: BarButton) => 2 * theme.space(4) * size + 2 * theme.line.border + TV_SIGN * size + barGap(size) + Math.ceil(measure(BAR_WORDS[is], TV_TEXT.body * size, theme.weight.strong));
   if (pages < 2) return withWords("close");
   const steps = iconsAlone ? 2 * TV_BUTTON_HEIGHT * size : withWords("previous") + withWords("next");
   return steps + withWords("close") + 2 * barGap(size);

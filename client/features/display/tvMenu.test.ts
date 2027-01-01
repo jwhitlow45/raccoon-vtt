@@ -2,7 +2,7 @@ import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
-import { TV_BUTTON_HEIGHT, TV_TEXT } from "./tvType.ts";
+import { TV_BUTTON_HEIGHT, TV_ICON, TV_SIGN, TV_TEXT } from "./tvType.ts";
 
 const { createElement } = await import("react");
 const { live } = await import("../../components/testing/live.ts");
@@ -40,6 +40,7 @@ describe("the controls of the TV's menu", () => {
       const [button] = buttons(page);
       assert.deepEqual([styleOf(button!).minHeight, styleOf(button!).fontSize], [84, 27]);
       assert.deepEqual([button!.shown, button!.props["aria-label"]], alone ? ["", "Next page"] : ["Next page", undefined]);
+      assert.equal(page.page.body.all().find((n) => n.type === "svg")?.props["width"], (alone ? TV_ICON : TV_SIGN) * 1.5, "beside words as large as any sign of the menu's");
       page.unmount();
     }
   });

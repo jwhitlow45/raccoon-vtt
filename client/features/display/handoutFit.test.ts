@@ -63,7 +63,8 @@ describe("a handout on its page", () => {
     assert.equal(fit(1920, 980, { picked: 1.5 }).size, 1.5);
     assert.equal(fit(1280, 720, { picked: 2 }).size, 1.3);
     assert.equal(fit(390, 844, { picked: 2 }).size, 1.5);
-    assert.equal(fit(390, 844, { picked: 2, ...PAGES }).size, 1.3, "the three buttons stand on one line");
+    assert.equal(fit(390, 844, { picked: 2, ...PAGES }).size, 1.5);
+    assert.equal(fit(375, 844, { picked: 2, ...PAGES }).size, 1.3, "the three buttons stand on one line");
     assert.equal(fit(844, 390, { picked: 2, ...PAGES }).size, 1);
     assert.equal(fit(1920, 300, { picked: 0.85 }).size, 0.85, "a size under 100% is a pick of its own");
   });
@@ -93,7 +94,7 @@ describe("a handout on its page", () => {
             const under = pages > 1 ? PAGES.under : ["Handout shown by the DM"];
             const at = `${width} x ${height}, ${picked}, ${pages} pages`;
             const { size, title, side, gap, iconsAlone } = fit(width, height, { picked, pages, under, title: LONG });
-            const button = (words: string) => 32 * size + 2 + 28 * size + 8 * size + Math.ceil(half(words, 18 * size));
+            const button = (words: string) => 32 * size + 2 + 20 * size + 8 * size + Math.ceil(half(words, 18 * size));
             const steps = iconsAlone ? 112 * size : button("Previous page") + button("Next page");
             assert.ok((pages > 1 ? steps + 16 * size : 0) + button("Close") <= width - 32, at);
             const words = title.length * 28 * size * 1.2 + (title.length ? 4 : 0) + Math.ceil(half(under.join(" · "), 18 * size) / (width - 32)) * 18 * size * 1.2;

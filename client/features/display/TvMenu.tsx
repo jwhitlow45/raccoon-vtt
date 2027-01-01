@@ -164,7 +164,7 @@ export function TvBarButton(props: { is: BarButton; size: number; alone?: boolea
   return (
     <>
       <button type="button" data-bar={is} {...marks} {...(alone ? { "aria-label": words, ...tooltip.anchor() } : null)} disabled={props.disabled} onClick={(e) => props.onClick(e.timeStamp)} style={{ ...style, ...CENTERED, gap: barGap(size), whiteSpace: "nowrap", ...(alone ? { paddingInline: 0 } : null) }}>
-        <Icon name={icon} size={TV_ICON * size} />
+        <Icon name={icon} size={(alone ? TV_ICON : TV_SIGN) * size} />
         {alone ? null : <Words>{words}</Words>}
       </button>
       {alone ? tooltip.tip : null}
