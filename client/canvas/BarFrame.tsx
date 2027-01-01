@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { useStore } from "zustand";
 import { RETURN_RANK, useSheetReturnFocus } from "../components/sheetFocus.ts";
 import { Icon } from "../components/Icon.tsx";
@@ -71,6 +72,8 @@ export type FrameControls = {
   raiseViewAs(on: boolean): void;
   /** The strip's own controls for its header, while the bar spans an upright phone. */
   strip: StripControls | null;
+  /** The frame's place for what stands outside its scroller, which would clip it (BarHeader's note). Null outside a frame, and until it is drawn. */
+  outside: HTMLElement | null;
   /** The frame is folded under a portrait sheet, its controls out of reach, so no key opens anything in it. */
   folded: boolean;
   /** Whether a row that comes with a step of the elevation goes over the stepper (barDock.ts rowsGoOver). `measured` once the bar's own height says so, not the last bar's. */
@@ -93,7 +96,7 @@ const WHOLE_HEADER: HeaderLayout = { grip: "button", menu: true, badge: true };
 
 const NO_RAISE = () => {};
 
-export const FrameContext = createContext<FrameControls>({ handle: null, sticky: false, place: null, rest: null, header: WHOLE_HEADER, pinTop: null, openerRow: null, short: false, ways: "frame", onHpHolds: () => {}, raiseAttach: NO_RAISE, raiseViewAs: NO_RAISE, strip: null, folded: false, comingRows: { over: false, measured: false } });
+export const FrameContext = createContext<FrameControls>({ handle: null, sticky: false, place: null, rest: null, header: WHOLE_HEADER, pinTop: null, openerRow: null, short: false, ways: "frame", onHpHolds: () => {}, raiseAttach: NO_RAISE, raiseViewAs: NO_RAISE, strip: null, outside: null, folded: false, comingRows: { over: false, measured: false } });
 
 /**
  * The strip's width, in layout px, from which Expand and Collapse show
@@ -262,11 +265,14 @@ export function BarHeader(props: { title: string; label?: Label; status?: ReactN
         sticky={frame.sticky}
         lines={status === null && sentence?.place !== "title" ? 2 : undefined}
       />
-      {sentence?.place === "note" ? (
-        <div aria-hidden data-rest-note="" style={{ ...NOTE_BOX, color: sentence.error ? theme.color.dangerText : theme.color.text }}>
-          <span style={SENTENCE_LINES}>{sentence.text}</span>
-        </div>
-      ) : null}
+      {sentence?.place === "note" && frame.outside
+        ? createPortal(
+            <div aria-hidden data-rest-note="" style={{ ...NOTE_BOX, color: sentence.error ? theme.color.dangerText : theme.color.text }}>
+              <span style={SENTENCE_LINES}>{sentence.text}</span>
+            </div>,
+            frame.outside,
+          )
+        : null}
     </>
   );
 }
@@ -285,8 +291,9 @@ export const SENTENCE_LINES: CSSProperties = { display: "-webkit-box", WebkitLin
 /**
  * The strip's note (3.3): on its top edge across the frame, its words
  * barDock.ts NOTE_INSET in from each side and 8 px from its top and foot, so two
- * lines take the 52 px the band and the gap hold above the strip. Its
- * containing block is the frame, so the scroller never clips it.
+ * lines take the 52 px the band and the gap hold above the strip. It is
+ * drawn in the frame and not in the scroller, which places what it holds
+ * (globals.css) and would clip it whole.
  */
 const NOTE_BOX: CSSProperties = {
   position: "absolute",
@@ -450,6 +457,8 @@ export function BarFrame(props: {
   const restState: RestState = spans && expanded && offered ? "expanded" : "rest";
   const scrolls = spans && !offered;
   const barRef = useRef<HTMLDivElement>(null);
+  // State, not a ref, so what stands there is drawn once it is on the page.
+  const [outside, setOutside] = useState<HTMLElement | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -929,7 +938,7 @@ export function BarFrame(props: {
           ways: waysAs ?? "frame",
         }
       : null;
-  const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, pinTop, openerRow: pad.row > 0 ? { top: pad.top, height: pad.row } : null, short, ways: cardWaysForm({ short, width: placed.hang.width }), onHpHolds: setTyped, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
+  const controls: FrameControls = { handle, sticky: mode === "dock" || (mode === "span" && !scrolls), place, rest, header, pinTop, openerRow: pad.row > 0 ? { top: pad.top, height: pad.row } : null, short, ways: cardWaysForm({ short, width: placed.hang.width }), onHpHolds: setTyped, raiseAttach: setAttachRaised, raiseViewAs: setViewAsRaised, strip, outside, folded, comingRows: { over: rowsGoOver(placed.hang, mode, barHeight), measured: contentMeasured } };
 
   const { hang } = placed;
   // Placed on the page as it is while someone types, which a browser may have made shorter than the room it keeps (barDock.ts Typing).
@@ -1019,6 +1028,7 @@ export function BarFrame(props: {
         </FrameContext.Provider>
         {fades ? <ScrollForMore height={fade} /> : null}
       </div>
+      <div ref={setOutside} style={{ display: "contents" }} />
       {resizable && !folded ? (
         <>
           <div aria-hidden data-resize-band="" {...resizeHandlers("height")} style={bandStyle(handleAt, "height")} />

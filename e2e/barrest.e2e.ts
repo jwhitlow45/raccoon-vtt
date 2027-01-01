@@ -8,6 +8,7 @@ import { barControl, expandBar, multiSelect, pickTool, readCamera, sleep, Touche
 import { openGroup } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { isSeen } from "./helpers/seen.ts";
 import { boardLabel, numberScope, previewNumbers } from "../shared/numbering.ts";
 
 /**
@@ -795,6 +796,7 @@ restFile(null, () => {
             const note = goblin.locator("[data-rest-note]");
             await note.waitFor();
             await lined(note, "the strip's note");
+            assert.ok(await isSeen(note), "the strip's note is on the page and not seen");
             await shots.take(dm, "br-f-11-dm-note");
           } finally {
             await ops.send({ t: "room.update", settings: { healRevives: true } });
@@ -2055,6 +2057,7 @@ restFile(null, () => {
         await field.fill("+5");
         await until("the note", () => drawnSentence(bar), (d) => d?.place === "note");
         assert.deepEqual(await drawnSentence(bar), { place: "note", text: DEAD_LINE, cut: false });
+        assert.ok(await isSeen(bar.locator("[data-rest-note]")), "the note is on the page and not seen");
         assert.deepEqual(await alignmentOf(dm, bar, "the dead line's note at 320 x 568 at 130%"), []);
         await shots.take(dm, "br-c-4-note");
 
@@ -2146,8 +2149,10 @@ restFile(null, () => {
           await dm.waitForTimeout(150);
           const drawn = (await drawnSentence(bar))!;
           assert.deepEqual({ text: drawn.text, cut: drawn.cut }, { text: DEAD_LINE, cut: false }, label);
-          if (drawn.place === "note") assert.equal(await titleWouldCut(bar), true, `${label}: the note stands where the title holds the sentence`);
-          else assert.deepEqual(await alignmentOf(dm, bar, `the title's sentence, ${label}`), []);
+          if (drawn.place === "note") {
+            assert.equal(await titleWouldCut(bar), true, `${label}: the note stands where the title holds the sentence`);
+            assert.ok(await isSeen(bar.locator("[data-rest-note]")), `${label}: the note is not seen`);
+          } else assert.deepEqual(await alignmentOf(dm, bar, `the title's sentence, ${label}`), []);
           seen.add(drawn.place);
           await shots.take(dm, `br-c-5-${label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${drawn.place}`);
         };
@@ -2198,6 +2203,7 @@ restFile(null, () => {
             await field.fill(typed.text);
             const drawn = (await until(`${label}, ${typed.text}: a sentence`, () => drawnSentence(bar), (d) => d !== null))!;
             assert.equal(drawn.cut, false, `${label}, ${typed.text}: the ${drawn.place} cuts "${drawn.text}"`);
+            if (drawn.place === "note") assert.ok(await isSeen(bar.locator("[data-rest-note]")), `${label}, ${typed.text}: the note is not seen`);
             assert.ok(drawn.text.startsWith(typed.warning) && drawn.text.endsWith(typed.recovery), `${label}, ${typed.text}: "${drawn.text}"`);
             assert.deepEqual(await alignmentOf(dm, bar, `the ${drawn.place} with an 80-letter name at ${label}, ${typed.text}`), []);
             await shots.take(dm, `br-c-6-${typed.text === "+5" ? "heal" : "set"}-${view.width}${view.scale > 1 ? "-130" : ""}`);
@@ -2205,6 +2211,17 @@ restFile(null, () => {
           await field.fill("");
           await closeBars(dm);
         }
+        // A number at the name's end stays where the name is cut, since it tells two creatures apart.
+        await rename(run.thorn, "Goblin Skirmisher of the Broken Tooth 12");
+        await setUp(dm, PHONES[3]);
+        const numbered = await tapToken(dm, run.thorn, "Goblin Skirmisher of the Broken Tooth 12 actions");
+        await numbered.locator("[data-rest-row]").getByRole("textbox", { name: "HP change" }).fill("+5");
+        const cutName = (await until("the numbered name", () => drawnSentence(numbered), (d) => d !== null))!;
+        assert.match(cutName.text, /^Healing does nothing while G[a-zA-Z ]*… 12 is dead\. Revive first\.$/);
+        assert.deepEqual([cutName.place, cutName.cut], ["note", false]);
+        assert.ok(await isSeen(numbered.locator("[data-rest-note]")), "the numbered name's note is not seen");
+        await shots.take(dm, "br-c-6-numbered-320-130");
+        await closeBars(dm);
         await rename(run.thorn, "Thorn");
         await thornAlive();
 
@@ -2219,6 +2236,7 @@ restFile(null, () => {
           await group.locator("[data-rest-row]").getByRole("textbox", { name: "HP change" }).fill("7");
           const drawn = (await until(`${label}: a sentence`, () => drawnSentence(group), (d) => d !== null))!;
           assert.equal(drawn.cut, false, `${label}: the ${drawn.place} cuts "${drawn.text}"`);
+          if (drawn.place === "note") assert.ok(await isSeen(group.locator("[data-rest-note]")), `${label}: the note is not seen`);
           assert.ok(drawn.text.startsWith("7 damage, not Kethryllia"), `${label}: "${drawn.text}"`);
           assert.deepEqual(await alignmentOf(pat, group, `the group's ${drawn.place} with an 80-letter name at ${label}`), []);
           await shots.take(pat, `br-c-6-group-${view.width}${view.scale > 1 ? "-130" : ""}`);
