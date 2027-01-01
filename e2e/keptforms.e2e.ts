@@ -9,7 +9,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { ConsoleWatch, mapCanvasBox, openPage, openSceneGroup, openSideTab, OpSocket, pickOption, pickTool, pressOption, reopenRoom, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, mapCanvasBox, openPage, openSceneGroup, openSideTab, OpSocket, pickOption, pickTool, pressOption, reopenRoom, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 
 /**
  * Forms that keep what was typed, on the real server serving the production
@@ -145,10 +145,7 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
       const why = sheet.getByText("This roll is not spent yet. Spend it, or clear it to finish without it.");
       await why.waitFor();
       assert.equal(await field.evaluate((el) => el === (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument.activeElement), true, "the focus is in the field");
-      assert.ok(await why.evaluate((el) => {
-        const box = (el as unknown as { getBoundingClientRect(): { top: number; bottom: number } }).getBoundingClientRect();
-        return box.top >= 0 && box.bottom <= (globalThis as unknown as { innerHeight: number }).innerHeight;
-      }), "and its words are in sight");
+      assert.ok(await wholeInReach(why), "and its words are in sight");
       await measure(sheet.locator("[data-rest-card]"), `kf-2 the rest card at ${size}`);
       await shots.take(pat, `kf-2-typed-roll-${size}`);
       assert.equal(thorn()!.actor.hp.cur, hp, "nothing was sent");

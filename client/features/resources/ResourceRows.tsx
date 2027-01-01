@@ -5,6 +5,7 @@ import { CountPips, countWords, NameLine } from "../../components/CountPips.tsx"
 import { Act, Leave, Line, Main, TypeAlone } from "../../components/kinds/index.ts";
 import { isComposing } from "../../lib/composing.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
+import { nearInScrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OnAnswer } from "../../state/types.ts";
 import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -363,8 +364,14 @@ export function RowButton(props: { ref?: Ref<HTMLButtonElement>; label?: string;
  */
 export function AmountForm(props: { ref: Ref<HTMLInputElement>; label: string; placeholder: string; verb: string; text: string; error: string | null; busy: boolean; onText(text: string): void; onFocused?(on: boolean): void; onSubmit(): void; onCancel(): void }) {
   const errorId = useId();
+  const form = useRef<HTMLFormElement>(null);
+  // At the foot of a phone's sheet the words would come up under the tool bar.
+  useLayoutEffect(() => {
+    if (props.error !== null && form.current) nearInScrollBox(form.current);
+  }, [props.error]);
   return (
     <form
+      ref={form}
       onSubmit={(e) => {
         e.preventDefault();
         props.onSubmit();
