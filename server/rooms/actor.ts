@@ -4064,7 +4064,7 @@ export class RoomActor {
     conn.helloPending = false;
     conn.helloAllowed = false;
     admission.sent(bytes);
-    conn.send(this.#presenceFor(conn, this.#online(), this.#displayCount()));
+    this.#sendPresence(conn, this.#online(), this.#displayCount());
     if (conn.display && !this.#shownDisplays.has(conn)) {
       this.#shownDisplays.add(conn);
       this.#broadcastPresence(conn);
@@ -5134,16 +5134,29 @@ export class RoomActor {
     return n;
   }
 
-  /** DM sockets also learn how many table displays are open, so a DM device sends its camera only while one is. */
-  #presenceFor(conn: Connection, online: string[], displays: number): Extract<ServerMessage, { t: "presence" }> {
-    return conn.role === "dm" ? { t: "presence", online, displays } : { t: "presence", online };
+  /**
+   * DM sockets also learn how many table displays are open, so a DM device sends its camera only while one is. They get
+   * a frame each time a socket comes or goes, the same list too: the list of DM devices asks again on it, and a second
+   * device of one DM changes nothing in it (client/features/dm/Access.tsx).
+   * Anyone else is sent no frame like their last one. It says nothing new, and its arrival alone would tell their page
+   * that something had connected or gone, such as a table display or somebody's second device.
+   */
+  #sendPresence(conn: Connection, online: string[], displays: number): void {
+    if (conn.role === "dm") {
+      conn.send({ t: "presence", online, displays });
+      return;
+    }
+    const said = online.join();
+    if (said === conn.presenceSaid) return;
+    conn.presenceSaid = said;
+    conn.send({ t: "presence", online });
   }
 
   #broadcastPresence(except?: Connection): void {
     const online = this.#online();
     const displays = this.#displayCount();
     for (const conn of this.#connections) {
-      if (conn !== except && conn.held !== null) conn.send(this.#presenceFor(conn, online, displays));
+      if (conn !== except && conn.held !== null) this.#sendPresence(conn, online, displays);
     }
   }
 

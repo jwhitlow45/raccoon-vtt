@@ -120,12 +120,18 @@ describe("view as a player's socket", () => {
     await tv.snapshot("tv-device");
     const others = [["a player", quinSocket], ["the TV", tv], ["the DM's own page", dmSocket]] as const;
     for (const [, socket] of others) while (await socket.maybe("presence"));
+    /** How many frames of any kind each has been sent and no one read, once all are quiet. */
+    const quiet = async () => {
+      for (const [, socket] of others) assert.equal(await socket.maybe("presence", () => false), null);
+      return others.map(([who, socket]) => [who, socket.received.map((m) => m.t)]);
+    };
+    const before = await quiet();
     const s = await preview(t, dm, roomId, pipId);
     await s.snapshot("preview-device");
-    for (const [who, socket] of others) assert.equal(await socket.maybe("presence"), null, `${who} as a preview opens`);
+    assert.deepEqual(await quiet(), before, "as a preview opens");
     s.close();
     await s.waitClosed();
-    for (const [who, socket] of others) assert.equal(await socket.maybe("presence"), null, `${who} as a preview closes`);
+    assert.deepEqual(await quiet(), before, "as a preview closes");
     // A player who leaves is still told to everyone.
     quinSocket.close();
     for (const [who, socket] of others.slice(1)) assert.ok(await socket.next("presence"), `${who} as a player leaves`);

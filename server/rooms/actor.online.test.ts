@@ -132,3 +132,42 @@ test("over random arrivals and departures it lists exactly whom presence lists",
     await actor.shutdown({ code: 1012, snapshot: false });
   }
 });
+
+test("a player and a table display are sent who is online only when that changed, and a DM each time a socket comes or goes, for the list of DM devices", async () => {
+  const { actor, dm, players, open } = await sit();
+  const [kim, lee] = players as [Member, Member];
+  const here = { "the DM": await open("dm", dm.id), Kim: await open("player", kim.id), "the TV": await open("display", "") };
+  await settle();
+  const read = new Map(Object.values(here).map((o) => [o, o.sent.length]));
+  /** What each was sent since the last look: every frame, and of a DM's, who hears a table display come and then show, the last. */
+  const heard = async (what: string, expected: Partial<Record<keyof typeof here, object>>) => {
+    await settle();
+    for (const [who, o] of Object.entries(here) as [keyof typeof here, Open][]) {
+      const news = o.sent.slice(read.get(o)).slice(o.kind === "dm" ? -1 : 0);
+      read.set(o, o.sent.length);
+      assert.deepEqual(news, expected[who] ? [{ t: "presence", ...expected[who] }] : [], `${who}, ${what}`);
+    }
+  };
+  const gone = (o: Open) => {
+    o.conn.close(4003, "test");
+    actor.detach(o.conn);
+  };
+  const two = [dm.id, kim.id].sort();
+  const three = [...two, lee.id].sort();
+  const second = await open("display", "");
+  await heard("as a second TV connects", { "the DM": { online: two, displays: 2 } });
+  gone(second);
+  await heard("as it goes", { "the DM": { online: two, displays: 1 } });
+  const same = { "the DM": { online: two, displays: 1 } };
+  for (const [whose, kind, id] of [["Kim's tablet", "player", kim.id], ["the DM's phone", "dm", dm.id]] as const) {
+    const device = await open(kind, id);
+    await heard(`as ${whose} connects`, same);
+    gone(device);
+    await heard("as it goes", same);
+  }
+  const other = await open("player", lee.id);
+  await heard("as Lee connects", { "the DM": { online: three, displays: 1 }, Kim: { online: three }, "the TV": { online: three } });
+  gone(other);
+  await heard("as Lee goes", { "the DM": { online: two, displays: 1 }, Kim: { online: two }, "the TV": { online: two } });
+  await actor.shutdown({ code: 1012, snapshot: false });
+});
