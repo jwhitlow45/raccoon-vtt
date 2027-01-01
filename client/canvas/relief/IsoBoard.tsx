@@ -23,6 +23,7 @@ import { isoLayersOf, type LayerProps } from "../../features/layers.ts";
 import { SightOverlay } from "../../features/vision/SightOverlay.tsx";
 import type { SightMode } from "../../features/vision/sightMode.ts";
 import type { AssetVariant } from "../../lib/api.ts";
+import { scaleBox } from "../../lib/boardText.ts";
 import { cameraOfStage, NO_INSETS, screenToView, type Camera, type Size } from "../../lib/camera.ts";
 import { BOARD_DISPOSITION_RING } from "../../lib/tokenView.ts";
 import { footprint, rulesSpot, type ViewToken } from "../../lib/scene.ts";
@@ -45,7 +46,7 @@ import { MapContent, useReadableMap, type DrawnMap } from "../layers/MapLayer.ts
 import { RemoteDrags, type EasedDrags, type IsoGhost } from "../RemoteDrags.tsx";
 import { DragMarks } from "../DragMarks.tsx";
 import { useBoardText, type BoardTextInput, type TokenText } from "../useBoardText.ts";
-import { decorPlace, IsoNamesContext, isoTokenBoxes, mapLabelInk, pixelsOf, tokenLayoutPills, viewPill } from "./isoText.ts";
+import { decorPlace, IsoNamesContext, isoTokenBoxes, mapLabelInk, tokenLayoutPills, viewPill } from "./isoText.ts";
 import { BoardViewContext, boardPillsSlot, boardPxOf, boardViewsOf, useRestView, type BoardViews } from "../boardView.ts";
 import { useDraggedIds } from "../draggedIds.ts";
 import type { IsoModel, IsoToken } from "../TokenNode.tsx";
@@ -711,7 +712,7 @@ function IsoBoardImpl(props: IsoBoardProps) {
   );
   // The clear board where the camera last stood still, as the names over the traps and the stairs read it, since a pan lays out nothing until it stops (5.8).
   const rest = useRestView();
-  const within = useMemo(() => (rest ? pixelsOf(rest, cam.scale) : undefined), [rest, cam.scale]);
+  const within = useMemo(() => (rest ? scaleBox(rest, cam.scale) : undefined), [rest, cam.scale]);
   const isoText = useBoardText({ ...props.text, tokens: hidden ? NO_TOKENS : props.tokens, scale: cam.scale, pills: viewPills, boardPx, mapLabels: labelInk, place: placeOf, within });
   const names = useMemo(() => ({ view, ground: groundAt, boxes: isoTokenBoxes(hidden ? NO_TOKENS : props.tokens, isoText, cam.scale, placeOf), boardPx }), [view, groundAt, hidden, props.tokens, isoText, cam.scale, placeOf, boardPx]);
   const onText = props.onText;

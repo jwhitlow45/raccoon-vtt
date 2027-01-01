@@ -2,7 +2,7 @@ import { useMemo, useRef, useSyncExternalStore } from "react";
 import type { Actor, Character } from "#shared/model.ts";
 import { hpLess } from "#shared/rules/hp.ts";
 import { boardScale, boardSizes, subscribeBoardScale } from "../lib/boardScale.ts";
-import { focusLines, focusStyle, grow, holds, labelStyle, overlaps, placeLabels, showsNumberBadge, type Box, type LabelInput, type LabelLine, type Obstacle, type PlacedLabel } from "../lib/boardText.ts";
+import { focusLines, focusStyle, grow, holds, labelStyle, overlaps, placeLabels, scaleBox, showsNumberBadge, type Box, type LabelInput, type LabelLine, type Obstacle, type PlacedLabel } from "../lib/boardText.ts";
 import { badgeNumber, labelOf, type Label, type Labels } from "../lib/labels.ts";
 import { drawnAt, footprint, type ViewToken } from "../lib/scene.ts";
 import { DECOR_MIN_PX, healthState, hpDisplay, type HpDisplay } from "../lib/tokenView.ts";
@@ -47,7 +47,7 @@ export function pillObstacles(pills: readonly PillSpec[], scale: number, boardPx
   const view = within && { x0: within.x0 / scale, y0: within.y0 / scale, x1: within.x1 / scale, y1: within.y1 / scale };
   return pills.map((spec) => {
     const p = pillReach({ ...spec, scale, boardPx }, view);
-    return { box: { x0: p.x0 * scale, y0: p.y0 * scale, x1: p.x1 * scale, y1: p.y1 * scale }, kind: "pill" };
+    return { box: scaleBox(p, scale), kind: "pill" };
   });
 }
 
@@ -286,7 +286,7 @@ export function layoutBoardText(input: Omit<BoardTextInput, "plateIds"> & { /** 
   const labelInputs: LabelInput[] = [];
   const pillRooms = pillObstacles(pills, scale, boardPx, within);
   const obstacles: Obstacle[] = [];
-  for (const b of mapLabels) obstacles.push({ box: { x0: b.x0 * scale, y0: b.y0 * scale, x1: b.x1 * scale, y1: b.y1 * scale }, kind: "map" });
+  for (const b of mapLabels) obstacles.push({ box: scaleBox(b, scale), kind: "map" });
   const meta = new Map<string, { widthPx: number; seat: Seat; hpLine: string | null; image: boolean; number: number | undefined; preview: boolean }>();
   let plate: string | null = null;
   for (const t of tokens) {
@@ -303,7 +303,7 @@ export function layoutBoardText(input: Omit<BoardTextInput, "plateIds"> & { /** 
     const box: Box = { x0: ox, y0: oy, x1: ox + widthPx, y1: oy + heightPx };
     obstacles.push({ box, owner: t.id, kind: "body" });
     // A standee's ring lies under its frame, where no other label may land and its own goes below it.
-    const ring = at?.ring ? { x0: at.ring.x0 * scale, y0: at.ring.y0 * scale, x1: at.ring.x1 * scale, y1: at.ring.y1 * scale } : null;
+    const ring = at?.ring ? scaleBox(at.ring, scale) : null;
     if (ring) obstacles.push({ box: ring, owner: t.id, kind: "body" });
     const actor: Partial<Actor> | undefined = "inline" in t.actor ? t.actor.inline : characters?.[t.actor.ref]?.actor;
     const fullAccess = role === "dm" || ownsToken(t);
