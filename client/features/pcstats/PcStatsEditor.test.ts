@@ -340,14 +340,14 @@ describe("a Save while someone else adds rolls to the same character", () => {
     await e.now(...fits);
     await e.answer(0, ...refused(CHARACTER_CHANGED));
     assert.equal(e.sent.length, 1, "nothing the room would refuse is sent");
-    assert.match(e.words(), /With yours it would take 12\.\d KiB, and it holds at most 12 KiB\. Remove a few rolls here, then save again\./);
+    assert.match(e.words(), /With yours it would be \d% too large\. Remove a few rolls here, then save again\./);
     await e.now();
     await e.save();
     await e.unmount();
     await e.now(...fits);
     await e.answer(1, ...refused(CHARACTER_CHANGED));
     assert.equal(e.sent.length, 2);
-    assert.match(e.told.join(), /^Bree's stat block was not saved\. Bree's stat block changed while you edited it\. With yours it would take 12\.\d KiB, and it holds at most 12 KiB\.$/);
+    assert.match(e.told.join(), /^Bree's stat block was not saved\. Bree's stat block changed while you edited it\. With yours it would be \d% too large\.$/);
   });
 });
 

@@ -28,6 +28,7 @@ import { useGoneFocus, useMovedFocus } from "../../components/movedFocus.ts";
 import { Help } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { useAskedClose } from "../../components/useAskedClose.ts";
+import { fullWords } from "../../lib/fullWords.ts";
 import { theme } from "../../lib/theme.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useIdsNow, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
@@ -365,7 +366,7 @@ export function MonsterEditor(props: {
           ) : null}
           {bytes > byteLimit * 0.75 ? (
             <Notice tone={bytes > byteLimit ? "danger" : "warning"}>
-              {`This stat block is ${(bytes / 1024).toFixed(1)} KiB of the ${byteLimit / 1024} KiB ${target ? "a stat block" : "a monster"} may hold.`}
+              {`This stat block is ${fullWords(bytes, byteLimit)}.`}
             </Notice>
           ) : null}
           {clash ? (

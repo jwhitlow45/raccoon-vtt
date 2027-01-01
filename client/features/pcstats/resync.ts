@@ -7,6 +7,7 @@ import type { FillResource } from "#shared/rules/pcFill.ts";
 import { sensesWords, type AlsoItem, type FieldItem, type FieldKey, type FieldValue, type ResourceItem, type RollItem, type SyncItem, type SyncPlan, type SyncResult } from "#shared/rules/pcSync.ts";
 import { countWords, RESET_WORDS } from "../resources/logic.ts";
 import { signed } from "#shared/statBlock.ts";
+import { fullWords } from "../../lib/fullWords.ts";
 import { speedText, whose } from "../tokens/companionBlocks.ts";
 import { becomes, classesWords, readLine } from "./fill.ts";
 import { rollReading, rollTitle } from "./reading.ts";
@@ -476,7 +477,7 @@ export function doneLine(counts: SyncResult["counts"]): string {
 
 /** Why Apply is off for size (3.3). */
 export function blockTooBigText(name: string, bytes: number): string {
-  return `This would make ${whose(name)} stat block ${(bytes / 1024).toFixed(1)} KiB of the ${LIMITS.pcStatsBytes / 1024} KiB it may hold. Remove a few of your own rolls first.`;
+  return `This would make ${whose(name)} stat block ${fullWords(bytes, LIMITS.pcStatsBytes)}. Remove a few of your own rolls first.`;
 }
 
 export function recordTooBigText(name: string): string {

@@ -5,6 +5,7 @@ import { stableStringify } from "#shared/project.ts";
 import { MAX_PC_ROLLS, type CharacterPatch, type DdbSyncPatch, type PcStatsPatch } from "#shared/protocol.ts";
 import { rekeySync } from "#shared/rules/pcSync.ts";
 import { applyPcStatsPatch, EMPTY_PC_STATS, pcDerived, pcRollFits, type PcNumber } from "#shared/rules/pcStats.ts";
+import { fullWords } from "../../lib/fullWords.ts";
 import type { OpAnswer, OpRefusal } from "../../state/types.ts";
 
 /**
@@ -237,7 +238,7 @@ export function sizeOf(stats: PcStats): { bytes: number; near: boolean; over: bo
 }
 
 export function sizeText(bytes: number): string {
-  return `This stat block is ${(bytes / 1024).toFixed(1)} KiB of the ${LIMITS.pcStatsBytes / 1024} KiB it may hold.`;
+  return `This stat block is ${fullWords(bytes, LIMITS.pcStatsBytes)}.`;
 }
 
 /**
@@ -319,8 +320,7 @@ export function rollsOver(patch: CharacterPatch, name: string, live: Pick<Charac
   }
   const { bytes, over } = sizeOf(applyPcStatsPatch(live?.stats ?? (EMPTY_PC_STATS as PcStats), patch.stats));
   if (!over) return null;
-  // Rounded up, so one just past the bound never reads as the bound itself.
-  const why = `${name}'s stat block changed while you edited it. With yours it would take ${(Math.ceil((bytes / 1024) * 10) / 10).toFixed(1)} KiB, and it holds at most ${LIMITS.pcStatsBytes / 1024} KiB.`;
+  const why = `${name}'s stat block changed while you edited it. With yours it would be ${fullWords(bytes, LIMITS.pcStatsBytes)}.`;
   return open ? `${why} Remove a few rolls here, then save again.` : why;
 }
 

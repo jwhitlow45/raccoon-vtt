@@ -3,6 +3,7 @@ import { LIMITS, serializedBytes } from "#shared/limits.ts";
 import { clientOpSchema, MAX_NAME, type ClientOp } from "#shared/protocol.ts";
 import { cleanFolderName } from "../scenes/folders.ts";
 import { wellFormedDeep } from "#shared/storable.ts";
+import { fullWords } from "../../lib/fullWords.ts";
 
 /**
  * The journal's rules on this side (docs/design/design-v1-dm-tools.md 3.7): the
@@ -153,18 +154,8 @@ export function saveDraft(page: JournalPage | null, typed: PageDraft, pageId: st
   return { kind: "op", op };
 }
 
-/**
- * KiB to one decimal, rounded away from the limit: up when over it, down
- * when under, so a page just past 32 KiB never reads "32.0 KiB, over the
- * 32 KiB" and one just under never reads as full.
- */
-function kib(bytes: number, round: "up" | "down"): string {
-  const tenths = (bytes / 1024) * 10;
-  return ((round === "up" ? Math.ceil(tenths) : Math.floor(tenths)) / 10).toFixed(1);
-}
-
 function pageTooBig(bytes: number): string {
-  return `This page is ${kib(bytes, "up")} KiB, over the ${LIMITS.journalPageBytes / 1024} KiB a page may hold. Move some of it to a page of its own.`;
+  return `This page is ${fullWords(bytes, LIMITS.journalPageBytes)}. Move some of it to a page of its own.`;
 }
 
 /**
@@ -179,7 +170,7 @@ export function sizeNote(current: JournalPage | null, draft: PageDraft, pageId: 
   const bytes = Math.max(serializedBytes(stored), serializedBytes({ t: "journal.create", page: { ...sent, blocks: asSent } }));
   if (bytes <= LIMITS.journalPageBytes * 0.75) return null;
   const over = bytes > LIMITS.journalPageBytes;
-  return { text: over ? pageTooBig(bytes) : `This page is ${kib(bytes, "down")} KiB of the ${LIMITS.journalPageBytes / 1024} KiB a page may hold.`, over };
+  return { text: over ? pageTooBig(bytes) : `This page is ${fullWords(bytes, LIMITS.journalPageBytes)}.`, over };
 }
 
 /** Whether the draft differs from what it was opened with, so leaving asks first. */

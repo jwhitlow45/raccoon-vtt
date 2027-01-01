@@ -270,7 +270,7 @@ describe("the done line, the size refusals and the answers (3.4, 3.5)", () => {
   });
 
   test("too big, refused, and answered after closing", () => {
-    assert.equal(blockTooBigText("Bree", 12.4 * 1024), "This would make Bree's stat block 12.4 KiB of the 12 KiB it may hold. Remove a few of your own rolls first.");
+    assert.equal(blockTooBigText("Bree", 12.4 * 1024), "This would make Bree's stat block 4% too large. Remove a few of your own rolls first.");
     assert.equal(recordTooBigText("Bree"), "Bree's sync record would be too large to save. Remove a few rolls first.");
     assert.equal(refusalText("Not re-synced", "that is not yours"), "Not re-synced: That is not yours.");
     assert.equal(lateApplyText("Bree", "refused", "the room is too full."), "Bree was not re-synced. The room is too full.");

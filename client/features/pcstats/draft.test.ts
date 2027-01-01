@@ -233,13 +233,13 @@ describe("a Save's rolls over the ones there now", () => {
     assert.deepEqual([draftProblems(draft), draftProblems({ stats: live.stats, level: 3 })], [[], []], "each fits");
     const patch = savePatch(opened, had, draft, live)!;
     assert.equal(patch.stats!.rolls!.length, 28);
-    const big = /^Bree's stat block changed while you edited it\. With yours it would take 1[3-9]\.\d KiB, and it holds at most 12 KiB\./;
+    const big = /^Bree's stat block changed while you edited it\. With yours it would be \d+% too large\./;
     assert.match(rollsOver(patch, "Bree", live, true)!, new RegExp(`${big.source} Remove a few rolls here, then save again\\.$`));
     assert.match(rollsOver(patch, "Bree", live, false)!, new RegExp(`${big.source}$`));
     // What is there counts too: a patch without rolls over a block near its bound.
     const near = stats({ rolls: theirs });
     while (serializedBytes(near) <= LIMITS.pcStatsBytes - 60) near.rolls = [...near.rolls, roll({ id: `f${near.rolls.length}`, name: "F", dice: [] })];
-    assert.match(rollsOver({ stats: { defenses: { acid: "resistant", cold: "resistant", fire: "resistant" } } }, "Bree", { stats: near }, true)!, /would take 12\.1 KiB/);
+    assert.match(rollsOver({ stats: { defenses: { acid: "resistant", cold: "resistant", fire: "resistant" } } }, "Bree", { stats: near }, true)!, /With yours it would be 1% too large\./);
   });
 });
 
@@ -280,11 +280,11 @@ describe("the problems that keep Save off", () => {
     assert.equal(draftProblems({ stats: { ...DEX16, rolls: [flood] }, level: 5 }).length, 1, "108 dice at slot 9");
   });
 
-  test("a block past 12 KiB, in its size", () => {
+  test("a block past its limit, and by how much", () => {
     const rolls = Array.from({ length: 40 }, (_, i) => roll({ id: `r${i}`, name: "x".repeat(60), dice: Array.from({ length: 4 }, () => ({ formula: "1d6+1d6+1d6+1d6+1d6+1d6+1d6+1d6+1d6+1d6", type: "fire" as const })) }));
     const problems = draftProblems({ stats: { ...DEX16, rolls }, level: 5 });
     assert.equal(problems.length, 1);
-    assert.match(problems[0]!, new RegExp(`of the ${LIMITS.pcStatsBytes / 1024} KiB it may hold\\. Remove a few rolls\\.$`));
+    assert.match(problems[0]!, /^This stat block is \d+% too large\. Remove a few rolls\.$/);
   });
 });
 

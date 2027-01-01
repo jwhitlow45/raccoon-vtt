@@ -98,9 +98,9 @@ describe("journal drafts", () => {
     const draft: PageDraft = { title: "Long", folder: "", access: "dm", blocks };
     const result = saveDraft(null, draft, "pg3");
     assert.equal(result.kind, "invalid");
-    assert.match(result.kind === "invalid" ? result.problems[0]! : "", /over the 32 KiB a page may hold/);
+    assert.match(result.kind === "invalid" ? result.problems[0]! : "", /^This page is 1[0-9]% too large\. Move some of it to a page of its own\.$/);
     assert.equal(sizeNote(null, draft, "pg3")?.over, true);
-    assert.equal(sizeNote(null, { ...draft, blocks: blocks.slice(0, 7) }, "pg3")?.over, false);
+    assert.deepEqual(sizeNote(null, { ...draft, blocks: blocks.slice(0, 7) }, "pg3"), { text: "This page is 86% full.", over: false });
     assert.equal(sizeNote(null, { ...draft, blocks: blocks.slice(0, 2) }, "pg3"), null);
   });
 
@@ -167,7 +167,7 @@ describe("journal drafts", () => {
     assert.equal(serializedBytes(storedPage(null, draft, "pg9")), serializedBytes(stored));
     const result = saveDraft(null, draft, "pg9");
     assert.equal(result.kind, "invalid");
-    assert.match(result.kind === "invalid" ? result.problems[0]! : "", /^This page is 32\.1 KiB, over the 32 KiB a page may hold/);
+    assert.match(result.kind === "invalid" ? result.problems[0]! : "", /^This page is 1% too large\./);
     assert.equal(sizeNote(null, draft, "pg9")?.over, true);
   });
 
