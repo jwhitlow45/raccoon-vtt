@@ -456,14 +456,16 @@ describe("the field", () => {
   });
 
   test("divided dice roll nothing, and a half says how it is taken", () => {
-    for (const text of ["10d6 / 2", "10d6/2", "10d6 \u00f7 2", "10d6 fire / 2", "10d6 / 2 fire damage", "8d6 fire damage /2", "(2d6+3)/2", "Fireball 8d6 / 2", "2d6 slashing + 3d6 fire / 2", "4d6kh3 / 2"]) {
+    for (const text of ["10d6 / 2", "10d6/2", "10d6 \u00f7 2", "10d6 fire / 2", "10d6 / 2 fire damage", "8d6 fire damage /2", "(2d6+3)/2", "Fireball 8d6 / 2", "2d6 slashing + 3d6 fire / 2", "4d6kh3 / 2", "2d6 plus 3 / 2", "2d6 minus 1 / 2", "2d6 plus2 fire / 2", "8d6 plus a d4 / 2", "10d6 fire / 2,1d4 cold", "10d6 / 2,10d6 cold", "10d6 / 2;1d4"]) {
       assert.deepEqual(typedRolls(text), { ok: false, error: "Roll it whole, then enter half." }, text);
       assert.deepEqual(readingOf(text), typedRolls(text), text);
     }
-    for (const divisor of ["4", "-2", "\u22122", "- 2", "+2", "2.5", "2,5", ".5", "0.5"]) for (const sign of ["/", "\u00f7"]) for (const text of [`2d6 ${sign} ${divisor}`, `2d6 fire ${sign} ${divisor}`, `2d6 ${sign}${divisor} fire`]) {
+    for (const divisor of ["4", "-2", "\u22122", "- 2", "+2", "2.5", "2,5", "2,51", ".5", "0.5", "minus 2"]) for (const sign of ["/", "\u00f7"]) for (const text of [`2d6 ${sign} ${divisor}`, `2d6 fire ${sign} ${divisor}`, `2d6 ${sign}${divisor} fire`]) {
       assert.deepEqual(typedRolls(text), { ok: false, error: `Not understood: ${text.includes(`${sign} `) ? `${sign} ${divisor}` : `${sign}${divisor}`}` }, text);
     }
-    for (const [text, label] of [["1d8 / 2 goblins", "/ 2 goblins"], ["2d6 1/2 cover", "1/2 cover"], ['2d6 "cut / 2"', '"cut / 2"']] as const) assert.deepEqual(sentFor(text), { formula: text.slice(0, 3), label, sources: [] }, text);
+    assert.deepEqual(typedRolls("2d6 plus 3 / -2"), { ok: false, error: "Not understood: / -2" });
+    assert.deepEqual(typedRolls("10d6 fire / 4,1d4 cold"), { ok: false, error: "Not understood: / 4" });
+    for (const [text, label] of [["1d8 / 2 goblins", "/ 2 goblins"], ["2d6 1/2 cover", "1/2 cover"], ["2d6 surplus 3 / 2", "surplus 3 / 2"], ['2d6 "cut / 2"', '"cut / 2"']] as const) assert.deepEqual(sentFor(text), { formula: text.slice(0, 3), label, sources: [] }, text);
   });
 
   test("a d20 and damage in one text are told to be two rolls, and rolls in a list to go one at a time", () => {
