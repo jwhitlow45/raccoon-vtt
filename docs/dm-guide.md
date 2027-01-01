@@ -2157,9 +2157,9 @@ This part covers the tools for a long campaign: the Outliner, the DM panel, join
 
 The **Outliner** lists everything on the scene you are viewing, along with what the players get of each thing. It is the place to find one token in a crowd, check what is still hidden, and track down things you have lost. The `/` key opens it with the search ready to type in. Your players have an Outliner too, with only the creatures and objects they can see.
 
-![The Outliner on the crypt: Search the scene (/) with its key, the chips that show one group, groups that fold, and each row with what players get, such as Out of the party's sight.](dm-guide/outliner.webp)
+![The Outliner on the crypt: the search, the choices that show one group, the Creatures and objects group open with each creature's place and what players get of it, such as Out of the party's sight, and Map folded under it.](dm-guide/outliner.webp)
 
-- Everything is sorted into groups that fold: **Creatures and objects**, **Map** (stamps, labels, pins and lights), **Areas**, **Drawings**, **Doors** (windows too) and **Traps**. On a scene with floors, **Other floors** comes last. The chips at the top show one group at a time.
+- Everything is sorted into groups that fold: **Creatures and objects**, **Map** (stamps, labels, pins and lights), **Areas**, **Drawings**, **Doors** (windows too) and **Traps**. On a scene with floors, **Other floors** comes last. The row at the top shows one group at a time.
 - Each row says what the players get of it: **Hidden**, **Under fog**, **Out of the party's sight**, **DM only**, **Only Pat** (only that one player gets it, such as a pin linked to a page only Pat can read), **Secret door, hidden** or **Secret door, found**. A trap's row reads **Hidden** until the players have found it and **Found** after, with **Armed**, **Sprung** or **Disarmed** under its name. On a scene you are preparing, the rows read as they will once the players move there, so you can check a scene before anyone arrives.
 - **Search the scene** filters the list as you type. Every word must match a row's name or the line under it, so `companion` finds every companion and `secret` finds secret doors. The marks themselves aren't searched, so use the chips and scan the marks to find, say, everything under fog.
 - Tap a row to find it on the map, in the middle of the part no panel or token window covers. A token is selected, with its action bar open. A label, pin, stamp, light or trap opens in its tool. A drawing, door or window flashes so you can spot it, and a door's row also opens the door's pill.
@@ -2176,7 +2176,7 @@ A companion whose character has no token on this scene reads **Away from Bree**,
 
 The **DM** panel holds the tools that act on your players' screens.
 
-![The top of the DM panel: Show a handout and Bring everyone here, then the switches Follow me and Black out players' screens, then Recent handouts holding one handout with its Show button.](dm-guide/dm-panel.webp)
+![The DM panel: Show a handout and Bring everyone here, then the switches Follow me and Black out players' screens, then Recent handouts with one handout and its Show button, and Preview, Player link and Table display folded.](dm-guide/dm-panel.webp)
 
 - **Show a handout** opens a dialog that shows an image or a PDF as a popup, to **Everyone** or to **Chosen players**. Pick a picture from your room's library, which is there as you open it, press **Upload a file**, or press **From starter packs** to choose one of the pictures that come with the app (see [Starter art](#starter-art)). Give it a **Title** (a starter picture fills in its own name if you haven't typed one), then press **Show**. For a PDF, the app asks which pages to include (up to 100), and a PDF that waits on you stands in the DM panel too, if you close the dialog.
 - **Bring everyone here**: moves every player's map to what you see right now, once.
@@ -2231,9 +2231,9 @@ The line at the top reads "Viewing as the party on Crypt of Bones", with the nam
 
 **View as a player** shows you the scene exactly as one player sees it, fog, party vision and their own map included, and nothing they can't see. Use it to check whether the fog really hides the vault, whether Mara's torch reaches the goblin, or what Ben can see of a scene where each player sees for themselves. It is drawn on your own device and isn't a mirror of their phone: the preview keeps its own framing of the map and its own panels, so it shows what they can see, not where they are looking right now. It always shows the players' scene, whichever scene you are on, so you can check on the table while you prepare the next map.
 
-There are two ways in. The quickest is a creature the player owns: their character, a creature you lent them, or their companion. Tap it and open the three dots in its action bar's header, which hold **View as** and the player's name, such as **View as Pat** (on a phone, expand the bar to find them). The same button sits in the creature's Token panel under the quick numbers, where a character's page keeps **Place a token**. When several players own the creature, the button reads **View as a player** and opens a short list of them to choose from. In the Token panel's **Owners** group, each player has the same eye beside their name, so you can see what any player can see of this creature, owner or not. Monsters and NPCs that no player owns don't have the button, and your players never see any of it.
+There are two ways in. The quickest is a creature the player owns: their character, a creature you lent them, or their companion. Tap it and open the three dots in its action bar's header, which hold **View as** and the player's name, such as **View as Pat** (on a phone, expand the bar to find them). When several players own the creature, the line reads **View as a player** and opens a short list of them to choose from. In the Token panel's **Owners** group, each player has the same icon of a person beside their name, so you can see what any player can see of this creature, owner or not. Monsters and NPCs that no player owns don't have the line, and your players never see any of it.
 
-![Thorn's Token panel: under his name and "Level 5 character · Medium (5 ft)", his quick numbers, then the View as Pat button with its eye in a row of its own, then his stat block.](dm-guide/token-view-as.webp)
+![Thorn's action bar in the crypt with the three dots in its header open: Details, and View as Pat under it.](dm-guide/token-view-as.webp)
 
 The other way is the DM panel's **Preview**, for a player who has no token on the scene. Once someone has joined, pick them under **View as a player** and press **View as** and their name.
 
@@ -2337,7 +2337,7 @@ The **Characters** panel lists every character in the room, the party's and the 
 - A character counts as one of the party before anyone plays it if you turn on **In the party** (see [A character nobody plays yet](#a-character-nobody-plays-yet)).
 - Tap a character to open its page, which reads like the Token panel: the picture, name, level and size, the quick numbers and **Place a token**, then the HP with its entry and spell slots, then a new character's **First steps**, then the stat block, its conditions, then **Uses and rest**, **Companions**, **Notes**, **Image**, **Stats** and **Players**. **Uses and rest** stands open, and so does **Companions** once the character has one. The others are folded until you need them. Your device remembers which ones you open and close. To rename the character, change **Character name** in **Stats**: if it is one of the party, its tokens on the scene you are viewing take the new name too, except one you gave a name of its own, such as a disguise. The tokens of a character you [keep to yourself](#a-character-you-keep-to-yourself) keep their own names. At the foot of the page, **Delete**, at the right, deletes the character with its tokens, its companions and its place in a fight. It asks first and says what will go. A player can delete a character only they play, even in the middle of a fight, and their delete can't be undone, so the page warns them first and your log says who deleted what. A character they share with another player stays yours to delete. The chevron before the character's name at the top of the panel (**Back to Characters**) returns to the list. A player who plays a single character goes straight to its page, until they go back to the list, which then stays until they leave the room or reload the page.
 
-![Thorn's page in the Characters panel: his picture, level and quick numbers, Place a token under them, then his stat block, each ability box with its small mark, Strength and Constitution, his proficient saves, outlined, then his skills and weapons.](dm-guide/pc-stats.webp)
+![Thorn's page in the Characters panel, scrolled to his stat block, with his HP and its entry still at the top: the six ability boxes, Strength and Constitution, his proficient saves, outlined, then his skills and his weapons.](dm-guide/pc-stats.webp)
 
 **Stat blocks.** A character can have a stat block of its own: its level, ability scores, save and skill proficiencies, spellcasting, defenses, and its weapons, spells and other rolls, with riders such as Sneak Attack. As in a monster's, an outlined ability box is a saving throw the character is proficient in. A stat block feeds the rest of the app: the Dice panel offers its rolls, **Roll attacks** and **Roll spells**, over its lists of weapons and spells, open the panel right at them, its ability boxes roll right on its page (see [Rolling from a stat block](#rolling-from-a-stat-block)), roll requests know its bonuses, and the group save knows its resistances and Evasion. Only you and the character's own players see the block, never other players or the table display, and only you and they get **Add a stat block**, **Edit**, **Take a shape** and **End the shape**. Folded, the **Stat block** row says what it holds, such as "Level 5, PB +3", or "Wild Shape: Brown Bear" while the character is in a shape.
 
@@ -2352,11 +2352,11 @@ When the character changes in D&D Beyond later, such as at a level-up, use [Re-s
 
 **Take a shape** turns a character into an SRD creature. A druid's player can set **Druid level** in the picker, beside **Beasts only**, to see only the forms that level allows: nothing above CR 1/4 at levels 2 and 3, CR 1/2 from 4, CR 1 from 8, and no creature with a Fly Speed before 8. The list then runs from the highest CR down. **Any** removes the Druid level filter, which is what Polymorph wants. **Wild Shape** keeps the druid's Intelligence, Wisdom, Charisma and proficiencies, while **Polymorph or another shape** takes all of the creature's numbers. Either way, the token takes the creature's AC, Speeds and attacks, the HP stay the character's own, and the app offers the Temporary HP the 2024 rules give. **End the shape** turns the character back.
 
-**Known forms.** A druid knows four Beast forms for Wild Shape at level 2, six at level 4 and eight at level 8. In **Take a shape**, the druid's player presses **Choose known forms** and taps each form the druid knows, with the search, **Beasts only** and **Druid level** to narrow the list. From then on those forms sit at the top of the picker, where one tap takes the form as Wild Shape, and **Change** beside them picks them again. Once a druid knows some forms, the button on the **Stat block** row reads their count, such as **6 shapes**, and opens the same picker. In Wild Shape the button stays, so a druid can change to another known form, or change what she knows, without leaving her shape. In Polymorph or another shape it waits until you **End the shape**.
+**Known forms.** A druid knows four Beast forms for Wild Shape at level 2, six at level 4 and eight at level 8. In **Take a shape**, the druid's player presses **Choose known forms** and taps each form the druid knows, with the search, **Beasts only** and **Druid level** to narrow the list. From then on those forms sit at the top of the picker, where one tap takes the form as Wild Shape, and **Change** beside them picks them again. **Take a shape** stands at the end of the stat block, beside **Edit**. In Wild Shape it stands first, with how many forms the druid knows under it, so she can change to another known form, or change what she knows, without leaving her shape. In Polymorph or another shape it waits until you **End the shape**.
 
 With a **Druid level** picked, the app counts the forms against what that level knows and marks any form above its CR limit or with a Fly Speed too soon, but it never stops one: the rules let you allow other Beasts, so the call is yours. It doesn't track the one form a druid may swap after a Long Rest either. Each device remembers the **Druid level** its player last picked for the character, **Any** included. Until a level is picked on a device, a druid with known forms starts at the character's level, so a player who uses Polymorph picks **Any** once, and the device keeps it. Wild Shape's Temporary HP follow the picked level, which matters for a druid who has taken levels in another class.
 
-![Take a shape for Wren, a level 5 druid, opened from the "6 shapes" button on her Stat block row: her six known forms first, with "6 of 6 at Druid level 5" and Change, then Beasts only and Druid level 5, which allows up to CR 1/2 and no Fly Speed.](dm-guide/known-forms.webp)
+![Take a shape for Wren, a level 5 druid, opened from her stat block: her six known forms first, with "6 of 6 at Druid level 5" and Change, then Beasts only and Druid level 5, which allows up to CR 1/2 and no Fly Speed.](dm-guide/known-forms.webp)
 
 ### A character nobody plays yet
 
@@ -2416,7 +2416,7 @@ To add them, press **Add a class resource** under **Uses**. **By class** lists a
 
 Each resource then shows its name with its count: for Rage's 3, three pips at the right end of the line, one filled for each use left, and for a count of more than 6 or a pool of points, words at the same place, such as "25 of 25". Under it come **Use**, **Restore** (which gives one back) and **Edit** (a pencil), to change or remove it. A pool such as Lay on Hands has **Use…** and **Restore…**, which ask how many points. When the character's level goes up, a question over the line of **Uses and rest** asks for each class whether to update its counts, and waits there even while that part is shut ("Your level went up. Update Barbarian resources?"), and once the character has classes (below), it asks when that class's own level rises: "Your Barbarian level is now 6. Update Barbarian resources?" Class resources also show in the **Uses** of the character's action bar and tracker row, and on its turn card, so a player can spend Rage without leaving the fight (see [Uses and Legendary Actions](#uses-and-legendary-actions)). Only you and the character's players see them.
 
-![Thorn's page, a level 5 fighter, after one Second Wind: Uses lists Second Wind 2 of 3 and Action Surge 1 of 1, each with Use, Restore and its pencil, then Add your classes and Add a class resource, and Rest's Short Rest and Long Rest under them.](dm-guide/class-resources.webp)
+![Thorn's page, a level 5 fighter, after one Second Wind: Uses lists Second Wind 2 of 3 and Action Surge 1 of 1, each with Use, Restore and its pencil, then Add your classes and Add a class resource.](dm-guide/class-resources.webp)
 
 A character from D&D Beyond doesn't need its resources typed in at all. The D&D Beyond import and [Re-sync from D&D Beyond](#re-sync-from-dd-beyond) bring in the limited uses of its classes, species and feats, each with its count, the rest that brings it back, and the uses already spent there. Magic items' charges and spells stay out.
 
@@ -2444,13 +2444,13 @@ The app remembers what the last sync brought in, so it can tell a change made in
 
 - **Changes from D&D Beyond** lists what changed only in D&D Beyond, such as a higher Wisdom or a new spell. These come in.
 - **Other fields** lists the level, the classes, max HP, AC, Speed and senses, ticked, as they are on an import, and the name, unticked. Untick any line you want to leave as it is. The max HP line also says how many HP the character keeps.
-- **Kept changes** lists what was changed here since the last sync, such as a druid who casts with Charisma rather than Wisdom, or a weapon the player renamed. Each one stays as it is, with what D&D Beyond says beside it, unless you tick **Overwrite** on it, or press **Overwrite all**. A change made in both places is marked **Also changed in D&D Beyond**, so you can choose between the two. A roll the player deleted stays deleted, with **Add it back** if they want it again.
+- **Kept changes** lists what was changed here since the last sync, such as a druid who casts with Charisma rather than Wisdom, or a weapon the player renamed. Each one stays as it is, with what D&D Beyond says beside it, unless you tick the box beside it, such as **Overwrite with Wisdom**, or tick **Overwrite all**. A change made in both places is marked **Also changed in D&D Beyond**, so you can choose between the two. A roll the player deleted stays deleted, with **Add it back** if they want it again.
 
-![Re-sync review for Wren after a level-up in D&D Beyond: Wisdom 18, a stronger Shillelagh and Moonbeam come in, Level 6, Max HP 45 and Classes: Druid 6 are ticked under Other fields while the name is not, and her Charisma spellcasting and AC 15, changed here, are kept, each with Overwrite.](dm-guide/resync.webp)
+![Re-sync review for Wren after a level-up in D&D Beyond: Wisdom 18, a stronger Shillelagh and Moonbeam come in, Level 6, Max HP 45 and Classes: Druid 6 are ticked under Other fields while the name is not, and her Charisma spellcasting and AC 15, changed here, are kept unless a box is ticked.](dm-guide/resync.webp)
 
-Class resources come in the same way, each on a line of its own, such as "Updates Rage: 3 uses, becomes 4" after a level-up. One changed here is kept, with **Overwrite**, like any other change. Spending them, though, is play rather than the sheet. If a player spent a use here that D&D Beyond still shows as unspent, the review lists it unticked under **Other fields**, such as "Rage 3 of 4 left, becomes 4 of 4", so a re-sync never hands back a use spent in a fight. Tick it to take D&D Beyond's count.
+Class resources come in the same way, each on a line of its own, such as "Updates Rage: 3 uses, becomes 4" after a level-up. One changed here is kept, with a box to overwrite it, like any other change. Spending them, though, is play rather than the sheet. If a player spent a use here that D&D Beyond still shows as unspent, the review lists it unticked under **Other fields**, such as "Rage 3 of 4 left, becomes 4 of 4", so a re-sync never hands back a use spent in a fight. Tick it to take D&D Beyond's count.
 
-![Re-sync review for Kael, a barbarian who spent a Rage here and then reached level 6 in D&D Beyond: "Updates Rage: 4 uses, now 3" comes in, and under Other fields, Level 6, Max HP 78 and Classes: Barbarian 6 are ticked while "Rage 4 of 4 left, now 3 of 4" is not, so the Rage spent here stays spent.](dm-guide/ddb-resources.webp)
+![Re-sync review for Kael, a barbarian who spent a Rage here and then reached level 6 in D&D Beyond: "Updates Rage: 3 uses, becomes 4" comes in, and under Other fields, Level 6, Max HP 78 and Barbarian 6 are ticked while "Rage 3 of 4 left, becomes 4 of 4" is not, so the Rage spent here stays spent.](dm-guide/ddb-resources.webp)
 
 Press **Apply** to make the changes. The app tells you how many came in and how many of your changes stayed, and **Undo the re-sync** takes it all back, the exact HP included, until you close the dialog. For you, a re-sync is also a step in **Setup history**, and so is that Undo. If you press **Undo setup** after the dialog's own Undo, it puts the sync back again, which the top bar's **Undo** never does. See [Undo, Redo and Setup history](#undo-redo-and-setup-history).
 
@@ -2474,7 +2474,7 @@ A companion is a token that belongs to a character: a familiar, a summoned spiri
 
 **Add and place** puts the companion next to the character's token. When the character has more than one token on the scene, it goes beside the one you have selected, or else the topmost one. Players add their own companions the same way. The form's chevron at the top (**Back to Ivo**, named for the character) or **Cancel** at its foot returns to the character's page, and asks first if you typed anything. To turn a token that is already on the map into a companion, use **Make a companion** in its **Token settings**.
 
-![Add a companion for Ivo, a page of its own with Back to Ivo at the top: Hoot, a creature with the SRD Owl's stat block, taking its own turn, with 3D model beside its picture, and the Fireball's area from the fight still drawn on the map behind it.](dm-guide/companion.webp)
+![Add a companion for Ivo, a page of its own with Back to Ivo at the top: Hoot, a creature with the SRD Owl's stat block, taking its own turn, with its size, HP and AC filled in from the block, and the Fireball's area from the fight still drawn on the map behind it.](dm-guide/companion.webp)
 
 **Stat blocks (N)**, on the character's page, opens a page of its own that keeps the character's own companion stat blocks, pasted or typed, up to 100 of them. That way a creature summoned again starts from the same block. An SRD creature doesn't need keeping, since you can pick it again.
 
@@ -2757,15 +2757,17 @@ If two people at your table use the same name, the app numbers them, "Alex" and 
 
 ## Room settings for fights and maps
 
-Open the Menu, then **Room settings** (DM only). Each switch takes effect at once. These are the settings that shape maps and fights, each with its default in parentheses:
+Open the Menu, then **Room settings** (DM only). Each switch takes effect at once. A setting with more than two choices is a line that says what is picked, and a press opens its choices. These are the settings that shape maps and fights, each with its default in parentheses:
 
-![Room settings: the Combat settings, each switch with its help line.](dm-guide/room-settings.webp)
+![Room settings: the Combat settings, each switch with its help line, and Initiative order players see, Critical Hit damage and Turn timer as lines that say what is picked.](dm-guide/room-settings.webp)
 
 - **Players**: **Who can move any token** (No one), **Who can draw** (Every player), **Players can create their own characters** (on), **Players can apply damage and healing** (off), **Players may type their roll totals** (on), **Players see the party's HP** (on) and **Players see each other's areas** (on).
 - **Combat**: **Monsters die at 0 HP** (on), **Healing brings back the dead** (on), **Skip defeated creatures** (on), **Use Initiative scores for monsters** (off), **Reveal hidden combatants on their turn** (on), **Initiative order players see** (**Player characters, the rest on their turn** in a new room), **Critical Hit damage** (**Roll the dice twice**), **Turn timer** (Off) and **Opportunity Attack notices** (on, see [Opportunity Attacks](#opportunity-attacks)).
 - **Grid and distance**: **Feet per square** (5) and **Diagonal moves**, which can be **Every square is 5 ft** (the 2024 rule, and the default), **Alternate 5 ft and 10 ft**, or **True distance**. **Grid on new scenes** (**Squares**) is the shape a new Battle mat or Map image starts with: **Squares**, **Hex rows** or **Hex columns**. See [Hex grids](#hex-grids).
 - **Areas of effect**: **Which squares an area covers** (**At least half the square**, the 2024 rule) and **Which creatures an area catches** (**Any square the creature is in**).
 - **New scenes**: **Players see on new scenes** (**Explore** in a new room). See [What players see on new scenes](#what-players-see-on-new-scenes).
+
+With **Players can apply damage and healing** on, a player can change the HP of any creature they can see, not only their own.
 
 With **Players may type their roll totals** on, players can roll real dice and type what they got. If you turn it off, players answer every roll you ask for with **Roll**, and the app rolls for them. Their Initiative is rolled too, with the **Roll** in their row. A save still offers **Fail without rolling**, for a player who chooses to fail. Totals players typed before you changed the setting still stand.
 
@@ -2888,12 +2890,12 @@ Goblins and wolves wait in the trees beside a road, and the party is about to wa
 
 1. In **Scenes**, under **New scene**, pick **Map image**, choose the forest road image, and press **Upload and create**. If its file name has no size in it, **Line up grid** opens: fit the box over 3 by 3 squares and press **Apply**.
 2. In **Encounters**, press **New encounter…** and name it "Road ambush". Add Goblin Warrior ×4, Goblin Boss ×1 and Wolf ×2. The XP budget shows how hard the fight is for the party. Press **Save**.
-3. In **Placement**, tick **Hidden from players**, press **Place on the map**, and tap the trees north of the road. Then drag the wolves to the south side. Hidden tokens look translucent to you, and they never reach the players.
+3. Open **Placement**, turn on **Hidden from players**, press **Place on the map**, and tap the trees north of the road. Then drag the wolves to the south side. Hidden tokens look translucent to you, and they never reach the players.
 4. In **Characters**, use **Place a token** to put each character at the west end of the road.
 5. Pick the **Fog** tool with **Remove fog** and **Rectangle**, drag over the road, the party and the trees where the goblins wait, and press **Reveal to players**. Removing the fog doesn't reveal the goblins, because hidden tokens stay hidden even on open ground. You remove the fog from their ground now because a token that is revealed later still can't be seen while it stands under fog.
 6. In **Scenes**, open the three dots beside the forest road and press **Move players here**.
 
-![The ambush in round 1: the four goblin warriors and the boss selected, with Hidden in the group's bar, and the rows of those still hidden tagged Hidden in the tracker, just before the reveal.](dm-guide/ambush-reveal.webp)
+![The ambush in round 1, after the first goblin warrior came out on its own turn: the three still hidden and the boss selected, with "Hidden from players" and Show in the group's bar, and their rows tagged Hidden in the tracker, just before the reveal.](dm-guide/ambush-reveal.webp)
 
 **Running it**
 
@@ -2901,13 +2903,13 @@ Goblins and wolves wait in the trees beside a road, and the party is about to wa
 2. In **Initiative**, under **New fight**, press **Everyone here**. Use this rather than "Visible to players", which would leave the hidden goblins out.
 3. The players roll their own Initiative. The monsters roll as the fight starts, so the four goblin warriors share one roll ("One per kind"), and so do the two wolves. Then press **Start**.
 4. The hidden goblins appear on their first turn, thanks to "Reveal hidden combatants on their turn". If you would rather spring them all at once, select them and press **Show to players** in the group's bar, and their tokens appear together. If one of them has already appeared on its own turn, the button reads **Hide from players** and hides that one again along with the rest, so press it once more to bring them all out. Their rows still join the players' order one by one, on each goblin's first turn, unless you set **Initiative order players see** to **Everyone** in Room settings before the fight (see [What players see of the order](#what-players-see-of-the-order)).
-5. On a goblin's turn, its turn card lists its attacks (see [A creature's turn](#a-creatures-turn)), as do its roll options when you tap it and press **Roll** in its bar. On its Scimitar line ("+4 to hit"), press **Attack** to roll against Thorn's AC, then **Damage**, and tap **Apply to Thorn** under the damage. Or tap Thorn, use the **Use 5** chip in his HP entry, and press **Damage**.
+5. On a goblin's turn, its turn card lists its attacks (see [A creature's turn](#a-creatures-turn)), as do its roll options when you tap it and press **Roll** in its bar. On its Scimitar line ("+4 to hit"), press **Attack** to roll against Thorn's AC, then **Damage**, and tap **Apply to Thorn** under the damage. Or tap Thorn, use the **Use 5** chip in his HP entry, and press **Apply**.
 6. A wolf hits Mara and knocks her down: open **Conditions** on her token and tap **Prone**.
 7. Ivo casts Fireball. His player picks the **Area** tool, searches "fireball", and places the 20 ft Sphere among the goblins. Your screen shows the area, with "In area (4): …" naming who it catches.
 8. Press **Save and damage** on the area, and the group save fills itself in from Ivo's stat block (see [The group save](#the-group-save)). Press the roll button, and the goblins roll on the server. Take Ivo's own damage roll ("Use Ivo's 28") or press **Roll**, check the rows, and press **Apply**.
 9. Press **Next** through the turns. When the fight ends, press **End the fight** and tap it again to confirm.
 
-![Ivo's Fireball over the goblins: the foot of the group save, with a row for each creature and Roll 4 saves and damage above Discard.](dm-guide/ambush-fireball.webp)
+![Ivo's Fireball over the goblins: the foot of the group save, with Monsters roll on Server, a row for each creature with Fail, Pass and Skip, and Roll 4 saves and damage beside Discard.](dm-guide/ambush-fireball.webp)
 
 ## A dungeon crawl in the dark
 
@@ -2923,14 +2925,14 @@ The party explores a crypt by torchlight, and the players should see only what t
 6. In **Lights**, pick **Torch** and tap the hall. Place two more torches in the chamber to serve as braziers, then tap each one, rename it "Brazier" and set it **Out**. Put a **Candle** in the hidden room.
 7. With **Stamp**, place a table, barrels and a chest. Set the chest to **DM only** until the party finds it.
 8. In the scene's **Fog and vision** settings, check that **Players see** is on **Explore**, where a new room starts builder scenes, and in **Light and weather** set **Light** to **Dark**.
-9. Place the party in the hall. Thorn has Darkvision out to 60 ft from his senses. To give Mara a torch, tap her token, press **Light**, and pick **Torch**.
+9. Place the party in the hall. Thorn has Darkvision out to 60 ft from his senses. To give Mara a torch, tap her token, open **More** in its bar, press **Light**, and pick **Torch**.
 10. Place skeletons in the chamber. Under party vision they appear to players only when a character can see them, so they don't need to be hidden.
 
 ![The crypt from the DM's side: rooms, corridor, doors, pillars, the secret door marked S, and the lights as suns.](dm-guide/crypt-build.webp)
 
 **Running it**
 
-1. Bring the players to the crypt with **Move players here**, in the three dots beside it in **Scenes**. To check what they see, tap Mara's token and press **View as** and her player's name to see the scene as that player sees it, or turn on **Party sight** in the DM panel: the hall by torchlight, and darkness everywhere else.
+1. Bring the players to the crypt with **Move players here**, in the three dots beside it in **Scenes**. To check what they see, tap Mara's token, open the three dots in her bar, and press **View as** and her player's name to see the scene as that player sees it, or turn on **Party sight** in the DM panel: the hall by torchlight, and darkness everywhere else.
 2. The players move and see more as they go (see [Light and party vision](#light-and-party-vision)), and they can open the closed door themselves, by tapping it or with **Open door** in their token's action bar.
 3. The chamber door is locked. When Mara picks the lock, use **Select**, tap the door, and press **Unlock**, then **Open**.
 4. When a character lights a brazier, go to the builder's **Lights** mode, tap the brazier, and set it **Lit**. The chamber lights up for everyone who can see it.
@@ -2982,7 +2984,7 @@ The party faces an adult red dragon in its lair. It has Multiattack, Fire Breath
 - To take a Legendary Action, tap the dragon and press **Uses** in its action bar, or open its row's **⋯**, and tap the action by name, such as **Fiery Rays**. The count goes down, and Fiery Rays stays off until the start of the dragon's next turn, when they all come back. If you tap the wrong one, **Undo** in the top bar takes it back (see [Uses and Legendary Actions](#uses-and-legendary-actions)).
 - When the dragon fails a save in a group save, its row offers **Use Legendary Resistance (4 left)**, and a save-ends or Concentration card offers the same. For a save you roll yourself from its roll options, press **Use** beside **Legendary Resistance** in its **Uses**.
 
-![The dragon's turn after its Fire Breath and a Rend: its action bar with "Use 18 (Rend damage)" and the breakdown of that roll, which every HP entry now offers, and the Dice panel with the Rend damage on top, Apply to on Mara, Rend's Attack, Damage and Critical, and Fire Breath marked Used.](dm-guide/boss.webp)
+![The dragon's turn after a Rend: its action bar with "Use 18 (Rend damage)" and the breakdown of that roll, which every HP entry now offers, and the Dice panel with the Rend damage on top, Apply to for the four characters, Rend's Attack, Damage and Critical, and Fire Breath with its Used switch.](dm-guide/boss.webp)
 
 ## Spirit Guardians and a summoned companion
 
