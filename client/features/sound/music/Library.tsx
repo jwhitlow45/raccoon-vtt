@@ -5,6 +5,7 @@ import { Menu, type MenuAct, type MenuPickBy } from "../../../components/Menu.ts
 import { Help } from "../../../components/Panel.tsx";
 import { Popover, usePopover } from "../../../components/Popover.tsx";
 import { Row, RowList } from "../../../components/Row.tsx";
+import { readKey, writeKey } from "../../../lib/deviceStorage.ts";
 import { GAPS } from "../../../lib/kindLooks.ts";
 import { theme } from "../../../lib/theme.ts";
 import { useScoped } from "../../../state/scope.ts";
@@ -114,20 +115,8 @@ const SORTS: readonly Sort[] = ["name", "long", "short"];
 
 /** The sort this device keeps (4.4). Storage may be off, as in a private window: Name then, every time. */
 export function readSort(): Sort {
-  try {
-    const kept = localStorage.getItem(SORT_KEY);
-    return SORTS.includes(kept as Sort) ? (kept as Sort) : "name";
-  } catch {
-    return "name";
-  }
-}
-
-function keepSort(sort: Sort): void {
-  try {
-    localStorage.setItem(SORT_KEY, sort);
-  } catch {
-    // Kept for this visit only.
-  }
+  const kept = readKey(SORT_KEY);
+  return SORTS.includes(kept as Sort) ? (kept as Sort) : "name";
 }
 
 /** Whether Add to queue has nothing to do for a track: it plays now, or it is still to come in this run (6.4). */
@@ -205,7 +194,7 @@ export function Library(props: { onOpenTrack(soundId: SoundId): void }) {
   const queue = (from: QueueLists, edit: Parameters<typeof queueOp>[1]) => send(actions, queueOp(from, edit));
   const setSort = (next: Sort) => {
     setSortState(next);
-    keepSort(next);
+    writeKey(SORT_KEY, next);
   };
   /*
    * The room search's route to a playlist or a track (features/search/route.ts)

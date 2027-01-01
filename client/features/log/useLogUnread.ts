@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { newestWords } from "#shared/chatEdits.ts";
 import type { LogEntry } from "#shared/model.ts";
+import { readKey, writeKey } from "../../lib/deviceStorage.ts";
 import { useScoped } from "../../state/scope.ts";
 import type { ToastAction } from "../../state/types.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
@@ -18,21 +19,8 @@ function seenKey(roomId: string, memberId: string): string {
   return `rvtt.logSeen.${roomId}.${memberId}`;
 }
 
-function readSeen(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
 function writeSeen(key: string, id: string | null): void {
-  if (id === null) return;
-  try {
-    localStorage.setItem(key, id);
-  } catch {
-    // Storage blocked: the count still works for this page load.
-  }
+  if (id !== null) writeKey(key, id);
 }
 
 /**
@@ -66,7 +54,7 @@ export function useLogUnread(logVisible: boolean): number {
   // seen, unless this device remembers reading less.
   useEffect(() => {
     if (!loaded || !key || seen?.key === key) return;
-    setSeen({ key, id: readSeen(key) ?? latest });
+    setSeen({ key, id: readKey(key) ?? latest });
     checked.current = latest;
   }, [loaded, key, seen, latest]);
 

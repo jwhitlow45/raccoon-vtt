@@ -9,6 +9,7 @@ import { Pill, PILL_FOCUS, PILL_HEIGHT, PILL_HOST } from "../../components/Heade
 import { Icon } from "../../components/Icon.tsx";
 import { ScrollStrip } from "../../components/ScrollStrip.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { readKey, writeKey } from "../../lib/deviceStorage.ts";
 import { theme } from "../../lib/theme.ts";
 import { ChipFace } from "../tokens/EffectIcon.tsx";
 import { effectChip } from "../../lib/tokenView.ts";
@@ -43,20 +44,12 @@ const ASK = "Ask the party";
  * bar left the open panel almost no body.
  */
 function readFolded(short: boolean): boolean {
-  try {
-    const stored = localStorage.getItem(FOLD_KEY);
-    return stored === null ? short : stored === "1";
-  } catch {
-    return short;
-  }
+  const stored = readKey(FOLD_KEY);
+  return stored === null ? short : stored === "1";
 }
 
 function storeFolded(folded: boolean): void {
-  try {
-    localStorage.setItem(FOLD_KEY, folded ? "1" : "0");
-  } catch {
-    // Private mode or storage full: the fold lasts until the page closes.
-  }
+  writeKey(FOLD_KEY, folded ? "1" : "0");
 }
 
 /**

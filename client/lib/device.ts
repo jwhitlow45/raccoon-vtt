@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { readKey, writeKey } from "./deviceStorage.ts";
 
 /**
  * Facts about this device that change what the client loads or how it
@@ -27,12 +28,8 @@ export function preferredMapVariant(input: {
 }
 
 export function readMapVariantSetting(): MapVariantSetting {
-  try {
-    const value = localStorage.getItem(MAP_VARIANT_KEY);
-    return value === "full" || value === "mobile" ? value : "auto";
-  } catch {
-    return "auto";
-  }
+  const value = readKey(MAP_VARIANT_KEY);
+  return value === "full" || value === "mobile" ? value : "auto";
 }
 
 export function deviceMapVariant(): "full" | "mobile" {
@@ -152,17 +149,9 @@ const NAME_KEY = "rvtt.name";
 
 /** The last display name used on this device, as a convenience for the next form. */
 export function rememberedName(): string {
-  try {
-    return localStorage.getItem(NAME_KEY) ?? "";
-  } catch {
-    return "";
-  }
+  return readKey(NAME_KEY) ?? "";
 }
 
 export function rememberName(name: string): void {
-  try {
-    localStorage.setItem(NAME_KEY, name);
-  } catch {
-    // Private mode or storage full. Only a convenience is lost.
-  }
+  writeKey(NAME_KEY, name);
 }

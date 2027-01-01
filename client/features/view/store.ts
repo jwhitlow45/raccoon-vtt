@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Scene } from "#shared/model.ts";
+import { readKey, writeKey } from "../../lib/deviceStorage.ts";
 import { isometric, TOP_DOWN, type Turn, type View, type ViewKind } from "../../lib/view.ts";
 
 /**
@@ -128,24 +129,14 @@ const cache = new Map<string, StoredView>();
 export function readView(key: string): StoredView {
   const known = cache.get(key);
   if (known) return known;
-  let raw: string | null = null;
-  try {
-    raw = localStorage.getItem(key);
-  } catch {
-    // Storage blocked: Follow the scene until picked here.
-  }
-  const stored = parseStoredView(raw);
+  const stored = parseStoredView(readKey(key));
   cache.set(key, stored);
   return stored;
 }
 
 function writeView(key: string, next: StoredView): void {
   cache.set(key, next);
-  try {
-    localStorage.setItem(key, serializeStoredView(next));
-  } catch {
-    // The pick lasts until the page closes.
-  }
+  writeKey(key, serializeStoredView(next));
   for (const listener of listeners) listener();
 }
 

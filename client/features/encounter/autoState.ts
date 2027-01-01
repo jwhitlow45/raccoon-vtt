@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
+import { readKey, writeKey } from "../../lib/deviceStorage.ts";
 import { dispatchGesture } from "../../state/actions.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { OpAnswer } from "../../state/types.ts";
@@ -35,14 +36,7 @@ export type AutoState = {
 // Per Room page, so the card survives the tracker sheet closing and "view as a player" never sees it.
 const autoSlot = scopeSlot(() => createStore<AutoState>(() => ({ key: null, mode: DEFAULT_ROLL_MODE, last: null, start: null, startKey: null, startOn: true })));
 
-function readMode(key: string): RollMode {
-  try {
-    return decodePrefs(localStorage.getItem(key)).mode;
-  } catch {
-    // Storage blocked: the default for this page load.
-    return DEFAULT_ROLL_MODE;
-  }
-}
+const readMode = (key: string): RollMode => decodePrefs(readKey(key)).mode;
 
 /** The sharing mode as the tracker shows it now, for a roll that starts outside render: the store's, else storage's for the room. */
 export function modeIn(state: Pick<AutoState, "key" | "mode">, roomId: string): RollMode {
@@ -62,11 +56,7 @@ export function useAuto(): { store: StoreApi<AutoState>; mode: RollMode; setMode
   }, [store, key]);
   const setMode = (next: RollMode) => {
     store.setState({ key, mode: next });
-    try {
-      localStorage.setItem(key, encodePrefs({ mode: next }));
-    } catch {
-      // As above: the choice lasts until the page closes.
-    }
+    writeKey(key, encodePrefs({ mode: next }));
   };
   return { store, mode, setMode };
 }
@@ -87,14 +77,7 @@ export function parseStartRoll(raw: string | null): boolean {
   return raw !== "off";
 }
 
-function readStartRoll(key: string): boolean {
-  try {
-    return parseStartRoll(localStorage.getItem(key));
-  } catch {
-    // Storage blocked: on, the default, for this page load.
-    return true;
-  }
-}
+const readStartRoll = (key: string): boolean => parseStartRoll(readKey(key));
 
 export function useStartRoll(): { on: boolean; setOn(on: boolean): void } {
   const store = useScoped(autoSlot);
@@ -108,11 +91,7 @@ export function useStartRoll(): { on: boolean; setOn(on: boolean): void } {
   }, [store, key]);
   const setOn = (next: boolean) => {
     store.setState({ startKey: key, startOn: next });
-    try {
-      localStorage.setItem(key, next ? "on" : "off");
-    } catch {
-      // As above: the choice lasts until the page closes.
-    }
+    writeKey(key, next ? "on" : "off");
   };
   return { on, setOn };
 }

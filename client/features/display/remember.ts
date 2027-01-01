@@ -1,4 +1,5 @@
 import { useLayoutEffect } from "react";
+import { readKey, writeKey } from "../../lib/deviceStorage.ts";
 import { formatRoomId } from "../../lib/roomId.ts";
 import {
   applyAnimatedMaps,
@@ -30,27 +31,17 @@ export function displayPath(roomId: string): string {
 const KEY = "rvtt.display.room";
 
 export function rememberDisplayRoom(roomId: string): void {
-  try {
-    localStorage.setItem(KEY, roomId);
-  } catch {
-    // Storage blocked: Home simply does not offer it.
-  }
+  writeKey(KEY, roomId);
 }
 
-export function rememberedDisplayRoom(): string | null {
-  try {
-    return localStorage.getItem(KEY);
-  } catch {
-    return null;
-  }
-}
+export const rememberedDisplayRoom = (): string | null => readKey(KEY);
 
 /** Forgets this room, and only this one: another tab or window may have paired this device with another room since. */
 export function forgetDisplayRoom(roomId: string): void {
   try {
     if (localStorage.getItem(KEY) === roomId) localStorage.removeItem(KEY);
   } catch {
-    // As above.
+    // Storage blocked: Home simply does not offer it.
   }
 }
 

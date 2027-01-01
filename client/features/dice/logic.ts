@@ -10,6 +10,7 @@ import { DAMAGE_TYPES, damageTypeName, type DamageType } from "#shared/rules/dam
 import { ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
 import { parseParts } from "#shared/rules/typedDamage.ts";
 import { cutText } from "#shared/storable.ts";
+import { writeKey } from "../../lib/deviceStorage.ts";
 import { distance } from "../search/match.ts";
 import { BRACKETS, corrected, termsOf } from "./amounts.ts";
 import { keepWords, NUMBER_WORD } from "./keepWords.ts";
@@ -1018,11 +1019,7 @@ export function withHistory(history: readonly string[], text: string): string[] 
 }
 
 export function writeHistory(roomId: string, history: readonly string[]): void {
-  try {
-    localStorage.setItem(historyKey(roomId), JSON.stringify(history.slice(0, HISTORY_SIZE)));
-  } catch {
-    // Storage blocked or full: the history lasts until the page closes.
-  }
+  writeKey(historyKey(roomId), JSON.stringify(history.slice(0, HISTORY_SIZE)));
 }
 
 /**

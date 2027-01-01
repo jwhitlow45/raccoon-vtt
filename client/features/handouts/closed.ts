@@ -1,6 +1,7 @@
 import type { StoreApi } from "zustand/vanilla";
 import { createStore } from "zustand/vanilla";
 import type { Handout } from "#shared/model.ts";
+import { readKey, writeKey } from "../../lib/deviceStorage.ts";
 import { scopeSlot } from "../../state/scope.ts";
 import { decodeDismissed, encodeDismissed, keepShowing, seenOnLoad, showingKey } from "./handouts.ts";
 
@@ -42,24 +43,13 @@ export function closedStorageKey(roomId: string, memberId: string): string {
 
 /** Reads the list this device keeps for `storageKey`. With `stored` false, as in every preview, it starts empty and stays in memory. */
 export function loadClosed(store: StoreApi<ClosedHandouts>, storageKey: string, stored = true): void {
-  let raw: string | null = null;
-  try {
-    raw = stored ? localStorage.getItem(storageKey) : null;
-  } catch {
-    // Storage blocked: closing still works for this page load.
-  }
-  store.setState({ storageKey, stored, closed: decodeDismissed(raw), preferId: null, asked: null });
+  store.setState({ storageKey, stored, closed: decodeDismissed(stored ? readKey(storageKey) : null), preferId: null, asked: null });
 }
 
 function save(store: StoreApi<ClosedHandouts>, closed: ReadonlySet<string>, preferId: string | null): void {
   const { storageKey, stored } = store.getState();
   store.setState({ closed, preferId });
-  if (!storageKey || !stored) return;
-  try {
-    localStorage.setItem(storageKey, encodeDismissed(closed));
-  } catch {
-    // As above.
-  }
+  if (storageKey && stored) writeKey(storageKey, encodeDismissed(closed));
 }
 
 export function closeHandout(store: StoreApi<ClosedHandouts>, key: string, handouts: Record<string, Handout | undefined>): void {

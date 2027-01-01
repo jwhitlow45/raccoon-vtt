@@ -1,6 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { createStore } from "zustand/vanilla";
 import type { JournalPage } from "#shared/model.ts";
+import { readKey, writeKey } from "../../lib/deviceStorage.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { usePreview } from "../dm/previewContext.ts";
@@ -25,22 +26,14 @@ const listeners = new Set<() => void>();
 function readSeen(key: string): SeenPages {
   let seen = seenCache.get(key);
   if (seen) return seen;
-  try {
-    seen = parseSeen(localStorage.getItem(key));
-  } catch {
-    seen = {};
-  }
+  seen = parseSeen(readKey(key));
   seenCache.set(key, seen);
   return seen;
 }
 
 function writeSeen(key: string, seen: SeenPages): void {
   seenCache.set(key, seen);
-  try {
-    localStorage.setItem(key, JSON.stringify(seen));
-  } catch {
-    // Remembered for this page load only.
-  }
+  writeKey(key, JSON.stringify(seen));
   for (const l of listeners) l();
 }
 
@@ -147,9 +140,5 @@ function readCollapsedFolders(roomId: string): Set<string> {
 }
 
 function writeCollapsedFolders(roomId: string, folders: ReadonlySet<string>): void {
-  try {
-    localStorage.setItem(collapsedKey(roomId), JSON.stringify([...folders]));
-  } catch {
-    // Remembered for this page load only.
-  }
+  writeKey(collapsedKey(roomId), JSON.stringify([...folders]));
 }

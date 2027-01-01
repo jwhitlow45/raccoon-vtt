@@ -12,6 +12,7 @@ import { CONDITIONS } from "#shared/srd/conditions.ts";
 import { pendingSaves } from "#shared/rules/saveEnds.ts";
 import { NO_INPUTS, type RollInputs } from "./card.ts";
 import { displayName } from "../../lib/scene.ts";
+import { readKey, writeKey } from "../../lib/deviceStorage.ts";
 import type { Labels } from "../../lib/labels.ts";
 
 /**
@@ -531,19 +532,11 @@ export function recentOf(input: AskInput): RecentAsk {
 
 /** This device's recent requests in a room. Storage can be missing or blocked, as in a private window: then there are none. */
 export function readRecent(roomId: string): RecentAsk[] {
-  try {
-    return parseRecent(typeof localStorage === "undefined" ? null : localStorage.getItem(recentKey(roomId)));
-  } catch {
-    return [];
-  }
+  return parseRecent(readKey(recentKey(roomId)));
 }
 
 export function writeRecent(roomId: string, list: readonly RecentAsk[]): void {
-  try {
-    localStorage.setItem(recentKey(roomId), JSON.stringify(list.slice(0, RECENT_SIZE)));
-  } catch {
-    // Storage blocked or full: the request is sent, only not offered again.
-  }
+  writeKey(recentKey(roomId), JSON.stringify(list.slice(0, RECENT_SIZE)));
 }
 
 /** A recent request's button: "DEX save, DC 15", "WIS (Perception) check". */
@@ -598,20 +591,12 @@ export function withRecentDc(list: readonly number[], dc: number): number[] {
 }
 
 export function readRecentDcs(roomId: string): number[] {
-  try {
-    return parseRecentDcs(typeof localStorage === "undefined" ? null : localStorage.getItem(saveDcsKey(roomId)));
-  } catch {
-    return [];
-  }
+  return parseRecentDcs(readKey(saveDcsKey(roomId)));
 }
 
 /** Keeps a save's DC once it is sent. Storage blocked or full: the save goes, its DC is only not offered again. */
 export function rememberSaveDc(roomId: string, dc: number): void {
-  try {
-    localStorage.setItem(saveDcsKey(roomId), JSON.stringify(withRecentDc(readRecentDcs(roomId), dc)));
-  } catch {
-    // As above.
-  }
+  writeKey(saveDcsKey(roomId), JSON.stringify(withRecentDc(readRecentDcs(roomId), dc)));
 }
 
 /** The recent DCs as they stand beside a save's DC field: lowest first, so each keeps its place while the same few come back. */

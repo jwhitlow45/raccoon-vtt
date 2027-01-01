@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { EphEvent } from "#shared/protocol.ts";
 import { screenToView } from "../../lib/camera.ts";
+import { readKey, writeKey } from "../../lib/deviceStorage.ts";
 import { groundAtMiddle, toWorld, type Live } from "../../lib/view.ts";
 
 /**
@@ -16,23 +17,14 @@ const cache = new Map<string, boolean>();
 function read(roomId: string): boolean {
   const known = cache.get(roomId);
   if (known !== undefined) return known;
-  let on = false;
-  try {
-    on = localStorage.getItem(key(roomId)) === "on";
-  } catch {
-    // Storage blocked: off until switched on here.
-  }
+  const on = readKey(key(roomId)) === "on";
   cache.set(roomId, on);
   return on;
 }
 
 export function setShowView(roomId: string, on: boolean): void {
   cache.set(roomId, on);
-  try {
-    localStorage.setItem(key(roomId), on ? "on" : "off");
-  } catch {
-    // The switch lasts until the page closes.
-  }
+  writeKey(key(roomId), on ? "on" : "off");
   for (const listener of listeners) listener();
 }
 

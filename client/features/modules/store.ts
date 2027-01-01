@@ -1,3 +1,4 @@
+import { readKey } from "../../lib/deviceStorage.ts";
 import { setting } from "../device/settings.ts";
 import { modulesFor, moduleById, needsOf, simpleFor, isModuleId, type ModuleId, type Role } from "./registry.ts";
 
@@ -108,18 +109,10 @@ export function migratedChoices(features: string | null, rollAnimation: string |
   return { dm: { diceAnimation: false }, player: { diceAnimation: false } };
 }
 
-function read(key: string): string | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
 const featuresSetting = setting(FEATURES_KEY, parseFeatures, formatFeatures);
 
 {
-  const migrated = migratedChoices(read(FEATURES_KEY), read(OLD_ROLL_ANIMATION_KEY));
+  const migrated = migratedChoices(readKey(FEATURES_KEY), readKey(OLD_ROLL_ANIMATION_KEY));
   if (migrated) featuresSetting.set(migrated);
 }
 
