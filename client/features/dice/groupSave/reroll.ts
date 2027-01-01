@@ -203,6 +203,6 @@ export function settleAskAgain(page: Page, rollId: string, answer: { ok: true } 
     ...page,
     ...(refs ? { rows: page.rows.map(row => refs[row.holder] ? { ...row, askRef: refs[row.holder]! } : row) } : {}),
     states,
-    requests: page.requests.map(ask => ask.rollId === rollId ? { ...ask, state: "open" } : request.replaces?.includes(ask.rollId) ? { ...ask, state: "closed" } : ask),
+    requests: page.requests.map(ask => ask.rollId === rollId ? { ...ask, state: "open" } : ask),
   };
 }

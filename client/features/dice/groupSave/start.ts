@@ -159,10 +159,10 @@ export function useStartGroupSave(): (input: StartInput, opts?: { replace?: bool
       restoreDraft(store, roomId, room.getState().you?.memberId);
       const old = store.getState().page;
       if (!opts.replace && holdsWork(old)) return false;
-      const out = replace(old);
+      const view = room.getState().view;
+      const out = replace(old, view?.rolls ?? {});
       if (!out.ok) return false;
       for (const c of out.send) if (c.kind === "op") actions.dispatch(c.op);
-      const view = room.getState().view;
       const pageScene = sourceScene(input, view, sceneId);
       const page = newPage({
         id: uuidv7(),

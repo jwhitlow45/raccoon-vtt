@@ -38,7 +38,7 @@ const listed = (page: Page, selected: string[], opts: { view?: RoomState; caught
 };
 
 const at = (state: SaveOutcomeRecord["state"], revision: number, plan: string) => ({
-  ready: true, seq: 100, memberId: "dm1", sceneAvailable: true,
+  ready: true, seq: 100, memberId: "dm1", sceneAvailable: true, rolls: {},
   ledger: { [FIRST]: { memberId: "dm1", plan, revision, state, firstAppliedAt: "2026-12-26T00:00:00.000Z", seq: revision } },
 });
 /** Rolls the page and applies it to all its creatures. */

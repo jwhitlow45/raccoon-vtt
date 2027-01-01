@@ -5,7 +5,8 @@ import { describe, test } from "node:test";
 import { theme } from "../../../lib/theme.ts";
 import { damageSummary } from "../damageSummaryLines.ts";
 import { createStore } from "zustand/vanilla";
-import { actor, apply, character, customMonster, DM, diceLine, room, scene, template, token } from "#shared/testutil.ts";
+import type { RollRequest, RoomState } from "#shared/model.ts";
+import { actor, apply, AT, character, customMonster, DM, diceLine, room, scene, template, token } from "#shared/testutil.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { newPage, setAmount, type Page } from "./chain.ts";
@@ -221,6 +222,9 @@ test("a group damage label cuts at 60 units without splitting an emoji across th
   }
 });
 
+/** A room with this request for a save still open. */
+const asking = (view: RoomState, id: string, target: RollRequest["targets"][number]): RoomState => ({ ...view, rolls: { ...view.rolls, [id]: { id, rev: 1, test: { kind: "save", choices: [{ ability: "dex" }] }, dcShown: true, resultShown: true, at: AT, targets: [target] } } });
+
 /** A press, which Apply reads the time of. */
 const PRESS = { timeStamp: 1_000 };
 
@@ -277,7 +281,7 @@ for (const override of ["adv", "dis", "secret", "normal"] as const) test(`group 
   assert.equal(resent.rolls[0]!.mode, override === "adv" || override === "dis" ? override : undefined);
   assert.deepEqual({ ...retry.choices.getState(), last: null }, retry.initial);
   const known = room({ monsters: { wolf: customMonster("wolf") }, tokens: { g1: token("g1", { name: "Guard", actor: { inline: actor({ monsterId: "wolf" }) } }) } });
-  const waiting = captureRolls({ ...rolled, rows: rolled.rows.map((r) => ({ ...r, askRef: { tokenId: "g1" } })), states: { "token:g1": { way: "ask", asked: { rollId: "request" } } } }, known);
+  const waiting = captureRolls({ ...rolled, rows: rolled.rows.map((r) => ({ ...r, askRef: { tokenId: "g1" } })), states: { "token:g1": { way: "ask", asked: { rollId: "request" } } } }, asking(known, "request", { tokenId: "g1" }));
   const button = waiting.buttons.find((b) => b.name === "Guard's requested roll")!;
   button.onRoll(override);
   button.onRoll(override);
@@ -461,21 +465,23 @@ test("checking and unverifiable pages lock editing and storage failure retains t
 });
 
 
-test("Apply captures before any close, embeds recharge, and blocks a second tap", () => {
+test("Apply captures first, embeds recharge, closes the page's open request in the outcome, and blocks a second tap", () => {
   const view = structuredClone(VIEW);
   view.monsters.dragon = customMonster("dragon", { actions: [{ name: "Fire Breath (Recharge 5-6)", text: "Dexterity Saving Throw: DC 15. Failure: 9 (2d6 + 2) Fire damage. Success: Half damage." }] });
   view.tokens.g1!.actor = { inline: actor({ monsterId: "dragon", hp: { cur: 30, max: 30, temp: 0 } }) };
   const base = damagePage("9 fire");
-  const page: Page = { ...base, fill: { name: "Fire Breath", from: "Fire Breath", recharge: { holder: "t:g1", key: "actions:fire-breath" } }, requests: [{ rollId: "old", holders: ["token:g1"], state: "open" }] };
+  const page: Page = { ...base, fill: { name: "Fire Breath", from: "Fire Breath", recharge: { holder: "t:g1", key: "actions:fire-breath" } }, requests: [{ rollId: "old", holders: ["token:g1"], state: "open" }, { rollId: "gone", holders: ["token:g1"], state: "open" }] };
+  view.rolls.old = { id: "old", rev: 1, test: { kind: "save", choices: [{ ability: "dex" }] }, dcShown: true, resultShown: true, at: "2026-10-31T00:00:00.000Z", targets: [{ tokenId: "g1" }] };
   const ui = captureRolls(page, view);
   const button = ui.controls.find(control => typeof control.children === "string" && control.children.startsWith("Apply:"));
   assert.ok(button?.onClick);
   button.onClick(PRESS);
   button.onClick(PRESS);
-  assert.deepEqual(ui.sent.map(op => op.t), ["roll.close", "actor.outcome"]);
+  assert.deepEqual(ui.sent.map(op => op.t), ["actor.outcome"]);
   assert.equal(ui.snapshots[0]?.reopen?.beforeApply?.choices.phase, "setup");
   assert.equal(ui.snapshots[0]?.reopen?.beforeApply?.choices.requests[0]?.rollId, "old");
-  const outcome = ui.sent[1] as import("#shared/protocol.ts").OpOf<"actor.outcome"> & import("#shared/saveOutcomeContract.ts").SaveOutcomeFields;
+  const outcome = ui.sent[0] as import("#shared/protocol.ts").OpOf<"actor.outcome"> & import("#shared/saveOutcomeContract.ts").SaveOutcomeFields;
+  assert.deepEqual(outcome.closes, ["old"], "the room has the other one closed already");
   assert.deepEqual(outcome.page, { id: outcome.plan, expectRevision: 0 });
   assert.deepEqual(outcome.recharge, { target: { tokenId: "g1" }, use: { kind: "ability", key: "actions:fire-breath", name: "Fire Breath", limit: "recharge", max: 1, min: 5, ifReady: true } });
 });
@@ -490,13 +496,15 @@ test("a page Redo locked again draws Done alone in its foot, with no empty line 
 
 test("a reopened row waiting on its ask keeps the typed bonus with its roll, and its switches in a group that fills a line it wraps onto", () => {
   const page: Page = { ...PAGE, phase: "rolled", outcome: { ...PAGE.outcome, damage: "9 fire", onPass: "half" }, rows: groupRows(DICE, ["g1"], PAGE.test, false, new Map()).map((row) => ({ ...row, askRef: { tokenId: "g1" }, bonus: null })), states: { "token:g1": { way: "ask", asked: { rollId: "request" } } } };
-  const markup = drawPage(page, [], "open", { check: "undone", notice: OUTCOME_UNDONE });
+  const draw = (view: RoomState) => drawPage(page, [], "open", { check: "undone", notice: OUTCOME_UNDONE }, {}, undefined, view);
+  const markup = draw(asking(VIEW, "request", { tokenId: "g1" }));
   const gap = theme.space(1);
   const typed = new RegExp(`<div style="display:flex;align-items:center;gap:${gap}px;flex:none"><div style="width:64px;flex:none"><input[^>]*aria-label="Bonus for Guard"[^>]*/></div><button`).exec(markup);
   assert.ok(typed, "the typed bonus and its roll in one box");
   const after = markup.slice(typed.index);
   assert.ok(buttonAt(after, "Roll d20") > 0 && buttonAt(after, "Roll d20") < buttonAt(after, "Ask again"));
   assert.match(after, new RegExp(`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:${gap}px;flex:1 1 auto"><label[^>]*>(?:(?!</label>).)*Evasion`));
+  assert.equal(buttonAt(draw(VIEW), "Roll d20"), -1, "the room closed the request, so nothing waits on it");
 });
 
 test("a page that can no longer be checked drops a refused request's note, which asks for steps the page no longer offers", () => {
@@ -611,7 +619,7 @@ test("a row that was on Skip as the others rolled gets its own roll, ask, bonus 
   const rows = groupRows({ ...DICE, view }, ["w1", "g1", "b1"], test, false, new Map());
   const draw = (id: string, held: import("./rows.ts").HeldRow, reopen: SaveReopen | null = null) => {
     const row = rows.find((r) => r.tokenId === id)!;
-    return drawPage({ ...damagePage("9 fire"), phase: "rolled", test, dc: 13, rows: [row], states: { [row.holder]: held } }, [], "open", reopen, {}, undefined, view);
+    return drawPage({ ...damagePage("9 fire"), phase: "rolled", test, dc: 13, rows: [row], states: { [row.holder]: held } }, [], "open", reopen, {}, undefined, asking(view, "r", { characterId: "bree" }));
   };
   for (const reopen of [null, { check: "undone", notice: OUTCOME_UNDONE } as SaveReopen]) {
     assert.ok(buttonAt(draw("w1", { way: "server" }, reopen), "Roll \\+2") > 0);

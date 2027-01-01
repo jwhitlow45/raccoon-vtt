@@ -35,7 +35,7 @@ test("seeded replacement, keep, reload and mixed-ask sequences isolate every inv
         assert.deepEqual(page, before, "reload retains only the created page's existing shape");
       } else if (event === "replace" && pending) {
         const invocation: ReturnType<typeof quickRollNow> = pending;
-        assert.ok(replace(page).ok);
+        assert.ok(replace(page, {}).ok);
         page = newPage({ ...page, id: `p${seed}-${i}`, secret: invocation.secret, rollNow: { sources: invocation.sources } });
         pending = null;
         assert.equal(page.secret, invocation.secret, "the fresh visible switch matches the invocation");

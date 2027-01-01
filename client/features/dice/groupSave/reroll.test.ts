@@ -21,7 +21,7 @@ const request = (id: string, targets: RollTarget[]): RollRequest => ({ id, rev: 
 function askedPage(): Page {
   const page = base();
   page.rows = [row("alice"), row("bob"), row("carol")];
-  page.requests = [{ rollId: "old", holders: page.rows.map(r => r.holder), state: "closed" }];
+  page.requests = [{ rollId: "old", holders: page.rows.map(r => r.holder), state: "open" }];
   for (const r of page.rows) page.states[r.holder] = { way: "ask", asked: { rollId: "old", dc: 12 } };
   page.states["token:alice"] = { ...page.states["token:alice"]!, answer: { tokenId: "alice", total: 19 }, mark: "pass", legendary: true, amount: 4 };
   page.states["token:carol"] = { ...page.states["token:carol"]!, answer: { tokenId: "carol", total: 18 } };
@@ -120,7 +120,6 @@ test("acceptance replaces selected references and marks while carried rows retai
   const page = askedPage();
   const pending = askAgain(page, { holders: ["token:alice"], requests: { old: oldRequest() }, requestIds: () => "fresh" }).page;
   const settled = settleAskAgain({ ...pending, dc: 20 }, "fresh", { ok: true });
-  assert.equal(settled.requests[0]!.state, "closed");
   assert.equal(settled.requests[1]!.state, "open");
   assert.deepEqual(settled.states["token:alice"], { way: "ask", amount: 4, asked: { rollId: "fresh", dc: 16 } });
   assert.deepEqual(settled.states["token:bob"], { way: "ask", asked: { rollId: "fresh", dc: 16 } });
@@ -162,7 +161,7 @@ test("each old request is retired in one command and new-only targets form separ
   const page = base();
   page.rows = [row("alice"), row("bob"), row("new")];
   page.states = { "token:alice": { way: "ask", asked: { rollId: "a" } }, "token:bob": { way: "ask", asked: { rollId: "b" } }, "token:new": { way: "ask" } };
-  page.requests = [{ rollId: "a", state: "closed", holders: ["token:alice"] }, { rollId: "b", state: "closed", holders: ["token:bob"] }];
+  page.requests = [{ rollId: "a", state: "open", holders: ["token:alice"] }, { rollId: "b", state: "open", holders: ["token:bob"] }];
   let next = 0;
   const step = askAgain(page, { holders: page.rows.map(r => r.holder), requests: { a: request("a", [{ tokenId: "alice" }]), b: request("b", [{ tokenId: "bob" }]) }, requestIds: () => `fresh${++next}` });
   assert.equal(step.send.length, 3);
@@ -186,7 +185,7 @@ test("capacity is checked after retirement and before any command is sent", () =
 
 test("overlapping restored requests refuse unchanged if selected and carried targets cannot fit together", () => {
   const page = askedPage();
-  page.requests.push({ rollId: "also", state: "closed", holders: ["token:alice"] });
+  page.requests.push({ rollId: "also", state: "open", holders: ["token:alice"] });
   page.rows.push(...Array.from({ length: 49 }, (_, i) => row(`left${i}`)), row("extra"));
   const old = request("old", [{ tokenId: "alice", total: 19 }, ...Array.from({ length: 49 }, (_, i) => ({ tokenId: `left${i}` }))]);
   const also = request("also", [{ tokenId: "alice", total: 19 }, { tokenId: "extra" }]);
@@ -365,7 +364,7 @@ describe("an ask of creatures whose tokens went since (US-12)", () => {
     assert.deepEqual(op.request.targets, [{ tokenId: "r2" }, { tokenId: "wolf" }]);
     const after = apply(state, op, DM, 9);
     const next = read(step.page, after);
-    assert.deepEqual(next.requests.map((r) => r.state), ["closed", "open"]);
+    assert.deepEqual(next.requests.map((r) => r.state), ["open", "open"], "the room took both, and says which still waits");
     assert.deepEqual(next.states[ROOK]!.asked, { rollId: "fresh", dc: 16 });
     assert.equal(next.states["token:owl"]!.asked, undefined);
     const returned = read(next, { ...after, tokens: { ...after.tokens, owl: table().tokens.owl! } });

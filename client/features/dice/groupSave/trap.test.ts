@@ -1,7 +1,7 @@
 import "../../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { RoomState, Trap } from "#shared/model.ts";
+import type { RollRequest, RoomState, Trap } from "#shared/model.ts";
 import { opSchema } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { SETTLED_MEANWHILE } from "#shared/reducer/traps.ts";
@@ -117,9 +117,9 @@ describe("a trap's group save", () => {
     assert.equal(first.state.traps[t.id]!.rig!.due, undefined, "the occurrence is settled");
     const again = applyOp(first.state, { ...plan, plan: "0192f0a8-6c1e-7a4b-9c3d-00000000000f" }, DM, env(31));
     assert.ok(!again.ok && again.message === SETTLED_MEANWHILE);
-    // The page's open requests close with it, as with any Apply.
+    // The page's open requests close in the same op, as with any Apply.
     const asked: Page = { ...rolled, requests: [{ rollId: "r1", holders: ["character:c1"], state: "open" }] };
-    assert.deepEqual(apply(asked, plan).send.map((c) => (c.kind === "op" ? c.op.t : c.kind)), ["roll.close", "outcome"]);
+    assert.deepEqual(apply(asked, plan, { r1: {} as RollRequest }).send.map((c) => (c.kind === "outcome" ? c.op.closes : c.kind)), [["r1"]]);
     const area: Page = { ...rolled, source: { kind: "area", templateId: "a1" } };
     assert.equal(buildPlan(area, dice, null, { plan: "0192f0a8-6c1e-7a4b-9c3d-000000000010", newId: () => "x" }), null, "any other page that changes nothing has no plan");
   });

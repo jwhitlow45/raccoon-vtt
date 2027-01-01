@@ -55,6 +55,7 @@ export function authorityOf(room: RoomView, page: Page): SaveAuthority {
     seq: seq ?? 0,
     memberId: room.you?.memberId ?? "",
     ledger: confirmed?.saveOutcomes ?? {},
+    rolls: confirmed?.rolls ?? {},
     sceneAvailable: !!confirmed && holdsPageScene(confirmed, room.sceneId ?? null, page) && !!confirmed.scenes[page.sceneId] && !room.sceneLoad?.requested,
     now: serverTime(room),
     pendingPlans: new Set(room.pending?.flatMap(pending => pending.op.t === "actor.outcome" ? [pending.op.plan] : []) ?? []),

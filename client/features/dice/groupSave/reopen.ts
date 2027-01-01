@@ -1,7 +1,7 @@
 import { SAVE_OUTCOME_RETENTION_MS, saveOutcomeRecordSchema, type SaveOutcomeFields, type SaveOutcomeLedger } from "#shared/saveOutcomeContract.ts";
 import type { OpOf } from "#shared/protocol.ts";
 import { stableStringify } from "#shared/project.ts";
-import { apply, newPage, pressed, type Page, type Source, type Step } from "./chain.ts";
+import { apply, newPage, pressed, type OpenRolls, type Page, type Source, type Step } from "./chain.ts";
 import { saveChoicesSchema, saveCheckpointSchema, type SaveChoices, type SaveDraft, type SaveOutcomeCheck } from "./reopenContract.ts";
 
 export const OUTCOME_UNDONE = "Outcome undone. Change the DC, roll again, or apply again.";
@@ -27,6 +27,8 @@ export type SaveAuthority = {
   memberId: string;
   ledger: SaveOutcomeLedger;
   sceneAvailable: boolean;
+  /** The room's open requests, which an Apply closes (chain.ts openRequests). */
+  rolls: OpenRolls;
   /** The server's time as this device reckons it (lifecycle.ts serverTime), against which a record's retention ends. */
   now?: number;
   /** Plans of outcomes still in this device's queue, which may yet be answered. */
@@ -82,14 +84,14 @@ function copiedChoices(page: Page): SaveChoices {
     ...fields, source, ...(page.source.kind === "area" ? { named: namedBy(page) } : {}), phase: page.test.kind === "none" && page.phase === "setup" ? "setup" : "rolled",
     states: Object.fromEntries(Object.entries(page.states).map(([key, { batch: _batch, status: _status, says: _why, ...state }]) => [key, state])),
     rolls: page.rolls.filter(r => r.state === "committed").map(({ tag, holders }) => ({ tag, holders })),
-    requests: page.requests.filter(r => r.state === "open" || r.state === "closed").map(({ rollId, holders }) => ({ rollId, holders })),
+    requests: page.requests.filter(r => r.state === "open").map(({ rollId, holders }) => ({ rollId, holders })),
     dmRolls: page.dmRolls.filter(r => r.state === "committed").map(({ tag, holder }) => ({ tag, holder })),
     damage: page.damage?.state === "committed" ? { tag: page.damage.tag, amounts: page.damage.amounts?.map(n => n ?? null) ?? [], ...(page.damage.imported ? { imported: true as const } : {}), ...(page.damage.by !== undefined ? { by: page.damage.by } : {}) } : null,
     ...(cast ? { cast } : {}),
   });
 }
 
-/** An Apply checkpoint must fit the persisted contract before any command. */
+/** An Apply checkpoint must fit the persisted contract before the outcome goes out. */
 export function captureChoices(page: Page): SaveChoices {
   return saveChoicesSchema.parse(copiedChoices(page));
 }
@@ -98,7 +100,7 @@ function restoredChoices(pageId: string, copied: SaveChoices): Page {
   return {
     ...copied, id: pageId, plan: null, apply: "idle", touched: true,
     rolls: copied.rolls.map(r => ({ ...r, state: "committed" })),
-    requests: copied.requests.map(r => ({ ...r, state: "closed" })),
+    requests: copied.requests.map(r => ({ ...r, state: "open" })),
     dmRolls: copied.dmRolls.map(r => ({ ...r, state: "committed" })),
     damage: copied.damage ? { ...copied.damage, state: "committed", amounts: copied.damage.amounts.map(n => n ?? undefined) } : null,
   };
@@ -258,7 +260,7 @@ export function prepareSave(input: SaveSession, plan: OpOf<"actor.outcome"> & Sa
   if (!beforeApply.success) return { ...current, send: [], error: "This save's choices could not be kept. Check the save before applying." };
   const tracking = current.reopen?.tracking ?? { id: plan.plan, plan: plan.plan, revision: 0 };
   const op = { ...plan, page: { id: tracking.id, expectRevision: tracking.revision } };
-  const step = apply(current.page, op);
+  const step = apply(current.page, op, authority.rolls);
   if (!step.send.length) return { ...current, send: [], ...(step.error ? { error: step.error } : {}) };
   return {
     page: step.page, send: step.send,

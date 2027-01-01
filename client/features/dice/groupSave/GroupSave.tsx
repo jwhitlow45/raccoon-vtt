@@ -609,7 +609,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       setAsked(next);
       if (next !== null) { setError(null); return; }
     }
-    // Publish the checkpoint synchronously before any request close or outcome.
+    // Publish the checkpoint synchronously before the outcome.
     pageRef.current = step.page;
     groupStore.setState({ page: step.page, reopen: step.reopen });
     setError(null);
@@ -641,11 +641,12 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const closeAsk = () => {
     if (!editableNow() && !pageRef.current.cast?.closing || blocked || offScene) return;
     const base = page.phase === "setup" ? { ...pageRef.current, rows } : pageRef.current;
-    run(closeTheAsk(asPressed(base, { ...dice, view: confirmedRoom() ?? view })));
+    const confirmed = confirmedRoom() ?? view;
+    run(closeTheAsk(asPressed(base, { ...dice, view: confirmed }), confirmed.rolls));
   };
 
   const close = () => {
-    send(discard(page));
+    send(discard(page, view.rolls));
     groupStore.setState({ page: null, reopen: null });
     props.onBack();
   };
@@ -682,7 +683,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
     const current = held.page;
     if (!current || current.id !== page.id || blocked) return;
     if (current.phase === "applying" && (held.reopen?.check !== "unavailable" || roomStore.getState().pending.some(pending => pending.op.t === "actor.outcome" && pending.op.plan === current.plan?.plan))) return;
-    send(discard(current));
+    send(discard(current, view.rolls));
     const next = startedOver(current, uuidv7());
     pageRef.current = next;
     groupStore.setState({ page: next, reopen: null });
@@ -868,6 +869,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
             run(dmRoll(pageRef.current, row.holder, op), row.holder);
           }}
           reopened={reopen?.check === "undone"}
+          asking={page.requests.some((r) => r.state === "sending" && r.holders.includes(row.holder)) || view.rolls[stateOf(page, row).asked?.rollId ?? ""] !== undefined}
           askable={askNow(page, row, view) !== null}
           onRoll={(override) => {
             if (!editableNow() || blocked || offScene) return;
@@ -1295,6 +1297,8 @@ function GroupRow(props: {
   /** The DM's roll of an asked row, with the bonus typed for a creature with no stat block. */
   onDmRoll(typed?: number, override?: RollModeOverride): void;
   onRollAgain(override?: RollModeOverride): void;
+  /** The row's ask for a save is open, or on its way. */
+  asking: boolean;
   /** The server would take an ask for the row's creature now (plan.ts askNow). */
   askable: boolean;
   /** The first roll of a row that was on Skip as the others rolled. */
@@ -1324,7 +1328,7 @@ function GroupRow(props: {
   if (s.amount !== undefined && outcome.damage && outcome.computed !== null) details.push(`Typed override, worked out ${outcome.computed}`);
   // The control shows the DM's own mark alone: a computed pass or fail is the verdict beside the total, which a DC change judges again.
   const markValue: Mark | null = s.mark ?? null;
-  const waitingAsk = s.asked && !s.answer && !page.requests.some(request => request.rollId === s.asked?.rollId && (request.state === "closed" || request.state === "refused"));
+  const waitingAsk = s.asked && !s.answer && props.asking;
   const set = (patch: Partial<HeldRow>) => props.onChange(withState(page, row.holder, patch));
   const conditionsAnyway = outcome.skips.length > 0 || (s.conditions === "off" && page.outcome.conditions.length > 0);
   const switches = outcome.legendaryLeft > 0 || outcome.evasionApplies || outcome.qualified.length > 0 || conditionsAnyway;

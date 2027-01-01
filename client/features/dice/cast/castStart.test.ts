@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { CastAsk, PcStats, RoomState } from "#shared/model.ts";
+import type { CastAsk, PcStats, RollRequest, RoomState } from "#shared/model.ts";
 import { ASK_CLOSED } from "#shared/permissions.ts";
 import { castAsk, castTable, character, scene, template } from "#shared/testutil.ts";
 import type { DiceView } from "../creature.ts";
@@ -166,7 +166,8 @@ describe("the page and its ask", () => {
 
   test("Close the ask closes the page's open requests, then the ask as done, and settles as Applied", () => {
     const page = { ...rolled(castAsk("c1", { area: undefined, targets: ["g1"], roll: "hp", spell: "Hold Person", slot: 2 })), requests: [{ rollId: "q1", holders: ["c:bree-c"], state: "open" as const }] };
-    const step = closeTheAsk(page);
+    const rolls = { q1: {} as RollRequest };
+    const step = closeTheAsk(page, rolls);
     assert.deepEqual(
       step.send.map((c) => (c.kind === "op" ? c.op : null)),
       [
@@ -176,19 +177,18 @@ describe("the page and its ask", () => {
       ],
     );
     assert.equal(step.page.phase, "applying");
-    assert.ok(step.page.requests.every((q) => q.state === "closed"));
-    assert.deepEqual(closeTheAsk(step.page).send, [], "never twice while it is on its way");
+    assert.deepEqual(closeTheAsk(step.page, rolls).send, [], "never twice while it is on its way");
     assert.equal(closeSettled(step.page, { state: "taken" }).phase, "applied");
     const refused = closeSettled(step.page, { state: "refused", says: "The ask was closed meanwhile.", message: ASK_CLOSED });
     assert.deepEqual([refused.phase, refused.applySays], ["rolled", "Thorn's ask was closed meanwhile."]);
   });
 
   test("an unknown close is settled by the view, or sent again, which the server refuses once the first one landed", () => {
-    const sent = closeTheAsk(rolled(castAsk("c2"))).page;
+    const sent = closeTheAsk(rolled(castAsk("c2")), {}).page;
     const unknown = closeSettled(sent, { state: "unknown" });
     assert.equal(unknown.apply, "unknown");
     assert.equal(castSeen(unknown, { present: false, end: "done" }).phase, "applied");
-    assert.equal(closeTheAsk(unknown).send.length, 1, "Close the ask again");
+    assert.equal(closeTheAsk(unknown, {}).send.length, 1, "Close the ask again");
     // A reload loses the answer, so a close on its way reads as unknown.
     assert.equal(restoredPage(sent).apply, "unknown");
   });
@@ -207,7 +207,7 @@ describe("the page and its ask", () => {
     assert.equal(done.cast?.blocked, RESOLVED_ELSEWHERE);
     const pruned = castSeen(page, { present: false, end: null });
     assert.equal(pruned.cast?.blocked, CLOSED_UNREAD);
-    assert.deepEqual(closeTheAsk(pruned).send, []);
+    assert.deepEqual(closeTheAsk(pruned, {}).send, []);
     assert.equal(castSeen(pruned, { present: true }).cast?.blocked, undefined, "an undo brought it back");
   });
 

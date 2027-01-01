@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { HARD } from "#shared/limits.ts";
-import { FALL_RIDERS_MOST } from "#shared/model.ts";
+import { FALL_RIDERS_MOST, type RollRequest } from "#shared/model.ts";
 import type { SaveOutcomeLedger, SaveOutcomeRecord } from "#shared/saveOutcomeContract.ts";
 import { castSeen, closeSettled, closeTheAsk, newPage, setDc, type Page, stateOf } from "./chain.ts";
 import { castAsk } from "#shared/testutil.ts";
@@ -12,16 +12,17 @@ import { saveDraftSchema } from "./reopenContract.ts";
 const A = "019a3df0-1000-7000-8000-000000000001";
 const B = "019a3df0-1000-7000-8000-000000000002";
 const page = (): Page => ({ ...newPage({ id: "page", sceneId: "s1", source: { kind: "selection", tokenIds: ["t1", "t2"], live: true }, test: { kind: "save", ability: "dex" }, dc: 15, secret: true, spell: true, switches: { dcShown: true, resultShown: false }, outcome: { damage: "2d6 fire", conditions: ["prone"] } }), phase: "rolled", rows: ["t1", "t2"].map(tokenId => ({ holder: `token:${tokenId}`, tokenId, target: { tokenId }, name: tokenId, ways: ["server"], bonus: 2, skip: false })), states: { "token:t1": { way: "server", typed: 14, batch: { tag: "old", part: 0 } }, "token:t2": { way: "server", mark: "pass", typed: 10 } }, damage: { tag: "damage", state: "committed", amounts: [9] }, rolls: [{ tag: "old", holders: ["token:t1"], state: "committed" }], requests: [{ rollId: "asked", holders: ["token:t2"], state: "open" }] });
-const authority = (ledger: SaveOutcomeLedger = {}, seq = 10, ready = true) => ({ ledger, seq, ready, memberId: "dm", sceneAvailable: true });
+const authority = (ledger: SaveOutcomeLedger = {}, seq = 10, ready = true) => ({ ledger, seq, ready, memberId: "dm", sceneAvailable: true, rolls: {} });
 const record = (state: "applied" | "undone", revision: number, plan = A, seq = revision): SaveOutcomeRecord => ({ memberId: "dm", plan, revision, state, firstAppliedAt: "2026-10-31T00:00:00.000Z", seq });
 const plan = (id = A) => ({ t: "actor.outcome" as const, plan: id, targets: [{ target: { tokenId: "t1" }, amount: 9 }] });
 const start = () => prepareSave({ page: page(), reopen: null }, plan(), authority());
 
-test("capture precedes closes and Apply, strips transient state and freezes the source", () => {
+test("capture precedes Apply, which closes the open request itself, strips transient state and freezes the source", () => {
   const initial = page();
-  const sent = prepareSave({ page: initial, reopen: null }, plan(), authority());
-  assert.equal(sent.send.length, 2);
-  assert.equal(sent.send[0]?.kind, "op");
+  const sent = prepareSave({ page: initial, reopen: null }, plan(), { ...authority(), rolls: { [initial.requests[0]!.rollId]: {} as RollRequest, other: {} as RollRequest } });
+  assert.deepEqual(sent.send.map((c) => c.kind), ["outcome"]);
+  assert.deepEqual(sent.page.plan?.closes, [initial.requests[0]!.rollId]);
+  assert.equal(prepareSave({ page: initial, reopen: null }, plan(), authority()).page.plan?.closes, undefined, "the room has it closed already");
   assert.equal(sent.reopen?.beforeApply?.choices.phase, "rolled");
   assert.deepEqual(sent.reopen?.beforeApply?.choices.source, { kind: "selection", tokenIds: ["t1", "t2"] });
   assert.equal("batch" in sent.reopen!.beforeApply!.choices.states["token:t1"]!, false);
@@ -33,6 +34,12 @@ test("capture precedes closes and Apply, strips transient state and freezes the 
   assert.deepEqual((outcome.op as typeof outcome.op & { page: unknown }).page, { id: A, expectRevision: 0 });
 });
 
+test("a draft from before the room was asked which requests are open reads those it had closed itself as ones the server took", () => {
+  const { page: held } = draftOf({ page: page(), reopen: null });
+  const old = JSON.parse(JSON.stringify({ version: 3, page: { ...held, requests: [{ ...held.requests[0], state: "closed" }] } }));
+  assert.equal(saveDraftSchema.parse(old).page.requests[0]!.state, "open");
+});
+
 test("whole Undo restores exact choices and DC rejudges totals while explicit marks survive", () => {
   const applied = reconcileSave(start(), authority({ [A]: record("applied", 1) }));
   assert.equal(applied.page.phase, "applied");
@@ -42,7 +49,7 @@ test("whole Undo restores exact choices and DC rejudges totals while explicit ma
   assert.equal(undone.reopen?.notice, OUTCOME_UNDONE);
   assert.equal(undone.page.plan, null);
   assert.equal(undone.page.apply, "idle");
-  assert.equal(undone.page.requests[0]?.state, "closed");
+  assert.equal(undone.page.requests[0]?.state, "open", "the server took it once, and whether it is open is the room's to say");
   assert.deepEqual(undone.page.damage?.amounts, [9]);
   const edited = setDc(undone.page, 12);
   assert.equal(rowResult(edited.rows[0]!, stateOf(edited, edited.rows[0]!), edited.test, edited.dc), "pass");
@@ -223,7 +230,7 @@ test("an undone record past its retention reads unavailable before the server pr
 test("a final Close the ask after Undo is its own step: pending, closed and refused, apart from the outcome it reopened from", () => {
   const undone = reconcileSave(start(), authority({ [A]: record("undone", 2) }));
   const asked: Page = { ...setDc(undone.page, 19), cast: { ask: castAsk("ask"), who: "Thorn" } };
-  const closing = closeTheAsk(asked);
+  const closing = closeTheAsk(asked, {});
   assert.ok(closing.send.some(command => command.kind === "op" && command.op.t === "cast.close"));
   const sent = reconcileSave({ ...undone, page: closing.page }, authority({ [A]: record("undone", 2) }));
   assert.equal(sent.page.phase, "applying");

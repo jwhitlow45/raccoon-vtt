@@ -294,10 +294,10 @@ describe("a player's ask for saves (docs/design/design-v1-player-save-spell.md 3
     const page: Page = { ...sunburst(13), cast: { ask: castAsk("k1", { area: undefined, targets: ["g1"] }), who: "Thorn" } };
     const plan = buildPlan(page, DICE, [], { plan: "plan-1", newId: () => "e1" })!;
     const { cast: _held, ...free } = page;
-    const sent = apply(free, plan).send.find((c) => c.kind === "outcome");
+    const sent = apply(free, plan, {}).send.find((c) => c.kind === "outcome");
     assert.ok(sent && sent.kind === "outcome");
     assert.equal(sent.op.cast, undefined, "withdrawn meanwhile: a plain outcome");
-    const blocked = apply({ ...page, cast: { ...page.cast!, blocked: "Resolved on another device." } }, plan);
+    const blocked = apply({ ...page, cast: { ...page.cast!, blocked: "Resolved on another device." } }, plan, {});
     assert.deepEqual([blocked.send, blocked.error], [[], "Resolved on another device."]);
   });
 });

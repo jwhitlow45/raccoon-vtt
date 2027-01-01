@@ -75,7 +75,7 @@ test("Apply sends the outcome's creatures and a fall card's by id", () => {
   const applied = (rows: readonly RowBase[]) => {
     const p = rolled(monsters).page;
     const plan: OpOf<"actor.outcome"> & SaveOutcomeFields = { t: "actor.outcome", plan: "plan", label: "Pit", fall: { fallId: "fall", tokenIds: rows.map((r) => r.tokenId) }, targets: rows.map((r) => ({ target: r.target, amount: 3 })) };
-    return apply(p, plan);
+    return apply(p, plan, {});
   };
   const [a, b] = [applied(monsters), applied([...monsters].reverse())];
   assert.deepEqual(a.send, b.send);
@@ -96,7 +96,7 @@ test("a reroll's dice line and Ask again's request list creatures by id", () => 
   assert.deepEqual(creaturesIn(a.send)[0], ["t:m0", "t:m1", "t:m2", "t:m3"]);
 
   const asked = (rows: readonly RowBase[]) => {
-    const p: Page = { ...page(), phase: "rolled", rows: [...rows], requests: [{ rollId: "old", holders: rows.map((r) => r.holder), state: "closed" }] };
+    const p: Page = { ...page(), phase: "rolled", rows: [...rows], requests: [{ rollId: "old", holders: rows.map((r) => r.holder), state: "open" }] };
     for (const r of rows) p.states[r.holder] = { way: "ask", asked: { rollId: "old", dc: 14 } };
     // The old request lists its creatures in another order again, as a stored one may.
     const old: RollRequest = { id: "old", rev: 1, test: { kind: "save", choices: [{ ability: "dex" }] }, dc: 14, dcShown: false, resultShown: false, at: "2026-11-25T00:00:00.000Z", targets: [{ characterId: "c1" }, { characterId: "c2" }, { characterId: "c0" }] };

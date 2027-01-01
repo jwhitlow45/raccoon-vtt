@@ -50,7 +50,7 @@ function asking(): Page {
     rows: held.rows.map(row => ({ ...row, ways: ["ask"], askRef: { tokenId: "g1" } })),
     states: { "token:g1": { way: "ask", asked: { rollId: "old", dc: 12 }, answer: { tokenId: "g1", total: 19 }, mark: "pass" } },
     requests: [
-      { rollId: "old", holders: ["token:g1"], state: "closed" },
+      { rollId: "old", holders: ["token:g1"], state: "open" },
       { rollId: "fresh", holders: ["token:g1"], selected: ["token:g1"], replaces: ["old"], dc: 15, state: "sending" },
     ],
   };
@@ -291,9 +291,9 @@ test("live refusal waits for its confirmed sequence before restoring Apply choic
 });
 
 /*
- * A reopened page restores its requests as closed. An explicit Undo can
- * bring one back to the room, and a row that still names it must take its
- * new answers, or Ask again retires it without the answered creature.
+ * An explicit Undo can bring a closed request back to the room, and a row
+ * of a reopened page that still names it must take its new answers, or Ask
+ * again retires it without the answered creature.
  */
 function restoredAsk(bobFirst?: number) {
   const room = createRoomStore({ roomId: "room", you: DM, clock: new FakeClock() });
@@ -324,7 +324,7 @@ test("a reopened page takes an unselected creature's answer on a request an expl
   const f = restoredAsk();
   f.snapshot({ [PLAN]: record("undone", 2, 11) }, { old: f.request(12, undefined) }, 11);
   assert.equal(f.store.getState().page!.phase, "rolled");
-  assert.equal(f.store.getState().page!.requests[0]!.state, "closed", "the restored request stays closed on the page");
+  assert.equal(f.store.getState().page!.requests[0]!.state, "open", "the server took it once, and the room has it open again");
   f.snapshot({ [PLAN]: record("undone", 2, 11) }, { old: f.request(12, 18, 2) }, 12);
   assert.equal(f.bob(), 18, "Bob's answer reaches the reopened page");
   const again = askAgain(f.store.getState().page!, { holders: ["token:a"], requests: f.room.store.getState().confirmed!.rolls, requestIds: () => "fresh" });

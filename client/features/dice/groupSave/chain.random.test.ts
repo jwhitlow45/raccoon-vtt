@@ -26,6 +26,7 @@ import {
   markGone,
   mayApplyAgain,
   newPage,
+  pressed,
   replace,
   settleTag,
   waitingTags,
@@ -64,7 +65,8 @@ const NOW = parseInt("0192f0a86c1e", 16) + 60 * 60 * 1000;
  * another went, discard, and a reload. The invariants, after every step:
  *
  * 1. The outcome commits at most once.
- * 2. After discard nothing is sent but one `roll.close` per open request.
+ * 2. After discard nothing is sent but one `roll.close` of the requests the
+ *    room has open, or that are on their way.
  * 3. No creature is rolled twice by the server, except a refused row, or an
  *    unknown one the DM rolls again by hand.
  * 4. Nothing rolls or applies again on its own while a receipt is pending
@@ -87,7 +89,13 @@ const NOW = parseInt("0192f0a86c1e", 16) + 60 * 60 * 1000;
  *     page, and none undoes another (ASTRA-03).
  * 13. Replacing the page closes every request it has open, sends nothing
  *     else, and never replaces a page Applying (ASTRA-05).
+ * 14. Apply sends its outcome alone, which closes every request the page
+ *     has open. Refused it closes none, and until it is answered no answer
+ *     to one of them changes the page (docs/design/design-v1-one-roll-once.md 1.6).
  */
+
+/** The page's requests that wait for answers, read off the room itself. */
+const openNow = (page: Page, rolls: RoomState["rolls"]) => page.requests.filter((x) => x.state === "sending" || x.rollId in rolls).map((x) => x.rollId).sort();
 
 const SEEDS = 2_000;
 const STEPS = 40;
@@ -274,7 +282,13 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
             count(`away:${change}`);
             break;
           }
+          const plannedOn = page;
           page = syncRequests(page, view.rolls, key);
+          if (pressed(page)) {
+            assert.equal(page, plannedOn, `${at}: 14, an answer changed a page whose plan is sent`);
+            count("sync:pressed");
+            break;
+          }
           // The oracle reads the request as the view holds it: an answer it holds is the row's, and a reopened target has none.
           if (holder) {
             if (change === "reopen") {
@@ -408,7 +422,12 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
             assert.notEqual(stateOf(page, row).mark, "skip", `${at}: 7, a skipped row`);
             assert.ok(!stateOf(page, row).gone, `${at}: 7, a creature that is gone`);
           }
-          const out = apply(page, plan);
+          const out = apply(page, plan, view.rolls);
+          if (out.send.length > 0) {
+            assert.deepEqual(out.send.map((c) => c.kind), ["outcome"], `${at}: 14`);
+            assert.deepEqual([...(out.page.plan!.closes ?? [])].sort(), openNow(page, view.rolls), `${at}: 14, Apply left a request open`);
+            if (out.page.plan!.closes) count("apply:closes");
+          }
           if (out.send.length > 0) frozen = out.page.plan;
           page = out.page;
           send = out.send;
@@ -418,10 +437,27 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
         case "applySettle": {
           if (page.phase !== "applying" || !page.plan) break;
           const outcome = pick(r, ["committed", "refused", "unknown"] as const);
-          if (outcome === "committed") committedPlans.add(page.plan.plan);
+          if (outcome === "committed") {
+            committedPlans.add(page.plan.plan);
+            const closes = page.plan.closes ?? [];
+            view = { ...view, rolls: Object.fromEntries(Object.entries(view.rolls).filter(([id]) => !closes.includes(id))) };
+          }
           // A receipt that reads refused says the plan never applied, so a new one may go.
           if (outcome === "refused") mayHave.delete(page.plan.plan);
+          const open = Object.keys(view.rolls);
           page = applySettled(page, outcome === "refused" ? { state: "refused", says: "Too much for one step." } : { state: outcome });
+          if (outcome === "refused") {
+            assert.deepEqual(openNow(page, view.rolls), openNow(before, view.rolls), `${at}: 14, a refused Apply closed a request`);
+            if (openNow(page, view.rolls).length > 0) count("apply:refused:open");
+            // The page reads what was answered meanwhile as it comes back.
+            page = syncRequests(page, view.rolls, key);
+            for (const row of page.rows) {
+              const s = page.states[row.holder];
+              if (!s?.asked || !open.includes(s.asked.rollId)) continue;
+              if (s.answer) (oracle[row.holder] ??= {}).answer = s.answer;
+              else delete (oracle[row.holder] ??= {}).answer;
+            }
+          }
           count(`apply:${outcome}`);
           break;
         }
@@ -458,7 +494,7 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
           break;
         }
         case "replace": {
-          const out = replace(page);
+          const out = replace(page, view.rolls);
           // 13.
           if (page.phase === "applying") {
             assert.equal(out.ok, false, `${at}: 13, a page Applying was replaced`);
@@ -466,7 +502,7 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
             break;
           }
           assert.ok(out.ok);
-          const open = page.requests.filter((x) => x.state === "open" || x.state === "sending").map((x) => x.rollId);
+          const open = openNow(page, view.rolls);
           const closed = out.send.flatMap((c) => (c.kind === "op" && c.op.t === "roll.close" ? c.op.rollIds : []));
           assert.equal(out.send.length, closed.length > 0 ? 1 : 0, `${at}: 13, replacing sent something else`);
           assert.deepEqual([...closed].sort(), [...open].sort(), `${at}: 13, replacing left a request open`);
@@ -475,9 +511,9 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
           break;
         }
         case "discard": {
-          const cmds = discard(page);
+          const cmds = discard(page, view.rolls);
           // 2.
-          const open = page.requests.filter((x) => x.state === "open" || x.state === "sending").map((x) => x.rollId);
+          const open = openNow(page, view.rolls);
           if (page.phase !== "applying") {
             assert.ok(cmds.every((c) => c.kind === "op" && c.op.t === "roll.close"), `${at}: 2, discard sent something else`);
             const closed = cmds.flatMap((c) => (c.kind === "op" && c.op.t === "roll.close" ? c.op.rollIds : []));
@@ -526,7 +562,7 @@ test("the group save's page keeps its invariants over 2,000 random sequences", (
     }
     void applies;
   }
-  for (const k of ["rollRefused", "settle:all", "settle:some", "settle:refused", "settle:unknown", "askTaken", "askRefused", "sync:typed", "sync:rolled", "sync:mark", "sync:reopen", "closedElsewhere", "dmRoll", "dmSettle", "together", "again", "apply", "apply:committed", "apply:refused", "apply:unknown", "applyAgain", "gone", "reload", "reload:tap", "discard", "replace", "replace:refused", "leave", "return", "away:reopen", "dmSettle:away", "dmRoll:again"]) {
+  for (const k of ["rollRefused", "settle:all", "settle:some", "settle:refused", "settle:unknown", "askTaken", "askRefused", "sync:typed", "sync:rolled", "sync:mark", "sync:reopen", "closedElsewhere", "dmRoll", "dmSettle", "together", "again", "apply", "apply:committed", "apply:refused", "apply:unknown", "apply:closes", "apply:refused:open", "sync:pressed", "applyAgain", "gone", "reload", "reload:tap", "discard", "replace", "replace:refused", "leave", "return", "away:reopen", "dmSettle:away", "dmRoll:again"]) {
     assert.ok((reached[k] ?? 0) > 0, `never reached ${k}`);
   }
 });
@@ -613,6 +649,8 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
     // What the page sent and has no answer for yet: outcomes by plan (their receipts survive a reload), and the close (whose answer does not).
     const outcomes = new Map<string, OpOf<"actor.outcome">>();
     let close: { castId: string } | null = null;
+    const closedIds = new Set<string>();
+    const openRolls = () => Object.fromEntries([...openRequests].map((id) => [id, {} as RollRequest]));
     let closeLanded = false;
     const damage = () => (page?.outcome.damage ? [{ amount: 9, type: "fire" as const }] : []);
 
@@ -629,7 +667,7 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
           if (!ask || away || deskAsks({ [ask.id]: ask }, page && page.phase !== "applied" ? (page.cast?.ask.id ?? null) : null).length === 0) break;
           if (page && holdsWork(page)) {
             if (!chance(r, 0.5)) break;
-            const out = replace(page);
+            const out = replace(page, openRolls());
             if (!out.ok) break;
             send = out.send;
             count("open:replace");
@@ -661,7 +699,8 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
           if (!page || sending.length === 0) break;
           const q = pick(r, sending);
           page = askAnswered(page, q.rollId, { ok: true });
-          openRequests.add(q.rollId);
+          // The room takes a page's ops in their order, so an ask whose close went out after it is open for a moment alone.
+          if (!closedIds.has(q.rollId)) openRequests.add(q.rollId);
           break;
         }
         case "mark": {
@@ -674,7 +713,7 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
           // Most often the DM marks what is left, then applies.
           if (page.phase === "rolled" && chance(r, 0.7)) for (const row of rows) page = mark(page, row.holder, chance(r, 0.5) ? "pass" : "fail");
           const plan = buildPlan(page, { ...DICE }, damage(), { plan: newId(), newId });
-          const out: Step = plan ? apply(page, plan) : closeTheAsk(page);
+          const out: Step = plan ? apply(page, plan, openRolls()) : closeTheAsk(page, openRolls());
           if (out.error) error = out.error;
           page = out.page;
           send = out.send;
@@ -684,7 +723,7 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
         case "again": {
           if (!page || away) break;
           const closing = page.cast?.closing !== undefined;
-          const out: Step = closing ? closeTheAsk(page) : applyAgain(page, NOW);
+          const out: Step = closing ? closeTheAsk(page, openRolls()) : applyAgain(page, NOW);
           page = out.page;
           send = out.send;
           if (send.length > 0) count(closing ? "closeAgain" : "applyAgain");
@@ -699,6 +738,7 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
             end("done");
             closedBy = "done";
           }
+          if (taken) for (const id of op.closes ?? []) openRequests.delete(id);
           const lost = chance(r, 0.25);
           if (page && !away) page = settleTag(page, planId, lost ? { state: "unknown" } : taken ? { state: "committed", lines: [] } : { state: "refused", says: "The ask was closed meanwhile.", message: ASK_CLOSED }, key);
           count(lost ? "outcome:unknown" : taken ? "outcome:taken" : "outcome:refused");
@@ -720,7 +760,7 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
         }
         case "discard": {
           if (!page || page.phase === "applying") break;
-          send = discard(page);
+          send = discard(page, openRolls());
           page = null;
           count("discard");
           break;
@@ -821,7 +861,7 @@ test("a player's ask through the DM's page keeps its invariants over 1,500 rando
 
       // The room takes what was sent.
       for (const c of send) {
-        if (c.kind === "op" && c.op.t === "roll.close") for (const id of c.op.rollIds) openRequests.delete(id);
+        if (c.kind === "op" && c.op.t === "roll.close") for (const id of c.op.rollIds) (openRequests.delete(id), closedIds.add(id));
         if (c.kind === "op" && c.op.t === "cast.close") close = { castId: c.op.castId };
         if (c.kind === "outcome") outcomes.set(c.op.plan, c.op);
       }

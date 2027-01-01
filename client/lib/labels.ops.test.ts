@@ -112,7 +112,7 @@ describe("ops a DM's screens build hold no bracketed number", () => {
     const plan = buildPlan(page, dice, [{ amount: 9, type: "fire" }], { plan: "0199f0a0-0000-7000-8000-0000000000a1", newId: () => `0199f0a0-0000-7000-8000-${String(++n).padStart(12, "0")}` });
     assert.ok(plan, "the outcome is built");
     holdsNone([plan], shown, "the outcome");
-    holdsNone(opsOf(closeTheAsk(page).send), shown, "the ask's close");
+    holdsNone(opsOf(closeTheAsk(page, view.rolls).send), shown, "the ask's close");
   });
 
   test("group HP, a fight's rows and a duplicate, built from creatures the board names in brackets", () => {

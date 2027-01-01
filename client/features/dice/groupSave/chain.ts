@@ -206,8 +206,8 @@ export type Page = {
   outcome: OutcomeForm;
   /** Each server roll the page sent, with the rows it rolled. */
   rolls: { tag: string; holders: string[]; state: Settle; says?: string }[];
-  /** `refs` holds the rows a replacement on its way asks by another token than their last ask named (reroll.ts askAgain), which each takes as its own once the server has it. */
-  requests: { rollId: string; holders: string[]; state: "sending" | "open" | "refused" | "closed"; says?: string; selected?: string[]; replaces?: string[]; dc?: number; refs?: Record<string, ActorTarget> }[];
+  /** What became of each ask for saves. Whether one the server took still waits for answers is the room's to say (openRequests): its `open` is no more than that the room had it. `refs` holds the rows a replacement on its way asks by another token than their last ask named (reroll.ts askAgain), which each takes as its own once the server has it. */
+  requests: { rollId: string; holders: string[]; state: "sending" | "open" | "refused"; says?: string; selected?: string[]; replaces?: string[]; dc?: number; refs?: Record<string, ActorTarget> }[];
   /** The DM's one tap on an asked row (5.2). */
   dmRolls: { tag: string; holder: string; state: Settle; says?: string }[];
   /** The damage line. `imported` is the caster's own roll an ask brought (castFill), which the page never sent, and `by` its roller, kept here since the page can let go of its ask. */
@@ -491,17 +491,16 @@ export function askAnswered(page: Page, rollId: string, answer: { ok: true } | {
  * request holds unanswered again, after Reopen, has no answer here either,
  * so its row waits, and the DM's one tap on it may go again (dmRoll).
  *
- * A request the page holds as closed still counts while the view holds it
- * and a row still names it: a reopened page restores its requests as
- * closed, and an explicit Undo can bring one back, whose new answers the
- * page must take before Ask again retires it. An applied page's answers
- * stay as its plan read them.
+ * A request counts while the view holds it and a row still names it, one
+ * that an explicit Undo brought back too, whose new answers the page must
+ * take before Ask again retires it. The answers of a page whose Apply was
+ * pressed stay as its plan read them, and its requests close with it.
  */
-export function syncRequests(page: Page, rolls: Readonly<Record<string, RollRequest | undefined>>, key: (t: { tokenId?: string; characterId?: string }) => string): Page {
+export function syncRequests(page: Page, rolls: OpenRolls, key: (t: { tokenId?: string; characterId?: string }) => string): Page {
+  if (pressed(page)) return page;
   let next = page;
-  const settled = pressed(page);
   for (const request of page.requests) {
-    if (request.state === "refused" || request.state === "closed" && settled) continue;
+    if (request.state === "refused") continue;
     const live = rolls[request.rollId];
     if (!live) continue;
     if (request.state === "sending") next = askAnswered(next, request.rollId, { ok: true });
@@ -700,13 +699,21 @@ export function damageSettled(page: Page, tag: string, settled: { state: "commit
   return { ...page, damage: { tag, state: settled.state, ...(settled.state === "committed" ? { amounts: settled.amounts } : {}), ...(settled.state === "refused" ? { says: settled.says } : {}) } };
 }
 
+/** The room's open requests by id, as its confirmed state or its view holds them. */
+export type OpenRolls = Readonly<Record<string, RollRequest | undefined>>;
+
+/** The page's requests that still wait for answers: those the room has open, and one on its way, which can come to be. */
+export function openRequests(page: Pick<Page, "requests">, rolls: OpenRolls): string[] {
+  return page.requests.filter((r) => r.state === "sending" || (r.state === "open" && rolls[r.rollId] !== undefined)).map((r) => r.rollId);
+}
+
 /**
- * Apply (5.5): the frozen plan, sent after the page's open requests are
- * closed, alone, so the outcome is the newest undo step. The plan's id is
- * its receipt's tag. Refused leaves the rows as they were, and Apply
- * builds a new plan next time.
+ * Apply (5.5): the frozen plan, which closes the page's open requests in
+ * the same op (docs/design/design-v1-one-roll-once.md 1.6), so a refused one
+ * closes none. The plan's id is its receipt's tag. Refused leaves the rows
+ * as they were, and Apply builds a new plan next time.
  */
-export function apply(page: Page, plan: OpOf<"actor.outcome"> & SaveOutcomeFields): Step {
+export function apply(page: Page, plan: OpOf<"actor.outcome"> & SaveOutcomeFields, rolls: OpenRolls): Step {
   if (page.phase !== "rolled" && !(page.phase === "setup" && page.test.kind === "none")) return { page, send: [] };
   if (page.apply === "sending" || page.apply === "unknown" || page.apply === "taken") return { page, send: [] };
   // An ask resolved elsewhere, or closed with an end the page cannot read, is never applied (docs/design/design-v1-player-save-spell.md 3.3).
@@ -714,12 +721,9 @@ export function apply(page: Page, plan: OpOf<"actor.outcome"> & SaveOutcomeField
   // The plan closes the ask the page holds now, and only that one, so a page that let its ask go closes none.
   const { cast: _built, ...built } = plan;
   const rest = { ...built, targets: [...built.targets].sort(byCreature((t) => t.target)), ...(built.fall ? { fall: { ...built.fall, tokenIds: [...built.fall.tokenIds].sort() } } : {}) };
-  const op: OpOf<"actor.outcome"> & SaveOutcomeFields = page.cast ? { ...rest, cast: page.cast.ask.id } : rest;
-  const open = page.requests.filter((r) => r.state === "open" || r.state === "sending").map((r) => r.rollId);
-  const send: Command[] = [];
-  if (open.length > 0) send.push({ kind: "op", op: { t: "roll.close", rollIds: open, reason: "savePage" } });
-  send.push({ kind: "outcome", op });
-  return { page: { ...page, phase: "applying", plan: op, apply: "sending", requests: page.requests.map((r) => (open.includes(r.rollId) ? { ...r, state: "closed" } : r)) }, send };
+  const closes = openRequests(page, rolls);
+  const op: OpOf<"actor.outcome"> & SaveOutcomeFields = { ...rest, ...(page.cast ? { cast: page.cast.ask.id } : {}), ...(closes.length > 0 ? { closes } : {}) };
+  return { page: { ...page, phase: "applying", plan: op, apply: "sending" }, send: [{ kind: "outcome", op }] };
 }
 
 /**
@@ -779,22 +783,16 @@ export const CLOSED_UNREAD = "This ask was closed. Check Chat.";
  * sends the same close again, which the server refuses as closed if the
  * first one landed, so the ask never closes twice.
  */
-export function closeTheAsk(page: Page): Step {
+export function closeTheAsk(page: Page, rolls: OpenRolls): Step {
   const cast = page.cast;
   if (!cast) return { page, send: [] };
   if (cast.blocked) return { page, send: [], error: cast.blocked };
   const again = page.phase === "applying" && page.apply === "unknown" && cast.closing !== undefined;
   if (!again && (pressed(page) || page.apply === "sending" || page.apply === "unknown")) return { page, send: [] };
   if (!again && page.phase === "setup" && page.test.kind !== "none") return { page, send: [] };
-  const open = page.requests.filter((r) => r.state === "open" || r.state === "sending").map((r) => r.rollId);
-  const send: Command[] = [];
-  if (open.length > 0) send.push({ kind: "op", op: { t: "roll.close", rollIds: open, reason: "savePage" } });
-  send.push({ kind: "op", op: { t: "cast.close", castId: cast.ask.id, end: "done" } });
+  const send: Command[] = [...closing(page, rolls), { kind: "op", op: { t: "cast.close", castId: cast.ask.id, end: "done" } }];
   const from = again ? cast.closing! : (page.phase as "setup" | "rolled");
-  return {
-    page: { ...page, phase: "applying", apply: "sending", plan: null, cast: { ...cast, closing: from }, requests: page.requests.map((r) => (open.includes(r.rollId) ? { ...r, state: "closed" } : r)) },
-    send,
-  };
+  return { page: { ...page, phase: "applying", apply: "sending", plan: null, cast: { ...cast, closing: from } }, send };
 }
 
 /** The close's answer: taken settles the page as Applied, refused goes back with the words, unknown waits for the view or Close the ask again. */
@@ -859,11 +857,15 @@ export function castEndOf(log: readonly LogEntry[], castId: string): CastEnd | n
   return null;
 }
 
-/** Discard (5.1): closes the requests the page opened, if open, and nothing else. */
-export function discard(page: Page): Command[] {
-  if (page.phase === "applying") return [];
-  const open = page.requests.filter((r) => r.state === "open" || r.state === "sending").map((r) => r.rollId);
+/** Closes the page's open requests, where nothing else does it. */
+function closing(page: Page, rolls: OpenRolls): Command[] {
+  const open = openRequests(page, rolls);
   return open.length > 0 ? [{ kind: "op", op: { t: "roll.close", rollIds: open, reason: "savePage" } }] : [];
+}
+
+/** Discard (5.1): closes the requests the page opened, if open, and nothing else. */
+export function discard(page: Page, rolls: OpenRolls): Command[] {
+  return page.phase === "applying" ? [] : closing(page, rolls);
 }
 
 /**
@@ -871,10 +873,10 @@ export function discard(page: Page): Command[] {
  * as Discard closes them, so no player is left asked and no open place is
  * spent. A page Applying is never replaced, since its outcome may still land.
  */
-export function replace(old: Page | null): { ok: true; send: Command[] } | { ok: false; error: string } {
+export function replace(old: Page | null, rolls: OpenRolls): { ok: true; send: Command[] } | { ok: false; error: string } {
   if (!old) return { ok: true, send: [] };
   if (old.phase === "applying") return { ok: false, error: APPLYING };
-  return { ok: true, send: discard(old) };
+  return { ok: true, send: discard(old, rolls) };
 }
 
 export const APPLYING = "The open group save is applying. Wait for it to finish.";
