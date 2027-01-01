@@ -275,8 +275,8 @@ export function StripWait(props: { text: string }) {
  * Every slot that may stand in the row is drawn once more in a hidden,
  * inert measuring layer, in each of its forms, and its widths are read in
  * layout px before paint. The fit runs again whenever the room, the slots
- * or a width change. It holds while a press that began on the row is
- * down, whose click counts only for the control it began on
+ * or a width change. It holds from a press that begins on the row to the
+ * end of its click, which counts only for the control it began on
  * (lib/ownClick.ts), and while ⋯ is open, never moves the focused control or the anchor
  * of an open popover out of the row, and when the focused control leaves,
  * focus goes to the slot in its place, never to the page (6.4).
@@ -364,19 +364,32 @@ export function OptionsStrip(props: {
   const rowEl = useRef<HTMLDivElement | null>(null);
   const focus = useFocusKeeper({ fit, order: inRow.map((s) => s.id), row: rowEl, moreButton, toolButton, onFocused: setFocused });
 
-  // The row refits once the press that began on it ends, which is before its click.
+  // The row refits once the click of the press that began on it is done: a press on ⋯ takes the focus that kept ⋯ in the row, and ⋯ would go before its click.
   const [own] = useState(ownClick);
+  const press = useRef<AbortController | null>(null);
   const onPointerDown = (e: ReactPointerEvent) => {
     own.down(e.nativeEvent, e.currentTarget);
-    if (pressed) return;
+    if (pressed && !e.isPrimary) return;
+    press.current?.abort();
+    const { signal } = (press.current = new AbortController());
     setPressed(true);
+    const how = { capture: true, signal };
     const end = () => {
-      window.removeEventListener("pointerup", end, true);
-      window.removeEventListener("pointercancel", end, true);
+      // A press since holds the row itself.
+      if (signal.aborted) return;
+      press.current?.abort();
       setPressed(false);
     };
-    window.addEventListener("pointerup", end, true);
-    window.addEventListener("pointercancel", end, true);
+    window.addEventListener("pointercancel", end, how);
+    window.addEventListener(
+      "pointerup",
+      () => {
+        // A press that slid off its control clicks nothing.
+        const waits = setTimeout(end, CLICK_COMES_MS);
+        window.addEventListener("click", () => void (clearTimeout(waits), setTimeout(end)), how);
+      },
+      { ...how, once: true },
+    );
   };
 
   const opened = useCallback((id: string, open: boolean) => setAnchor((prev) => (open ? id : prev === id ? null : prev)), []);
@@ -456,6 +469,9 @@ export function OptionsStrip(props: {
     </StripContext.Provider>
   );
 }
+
+/** How long after a finger lifts its click may come. */
+const CLICK_COMES_MS = 350;
 
 function sameWidths(a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>): boolean {
   const keys = Object.keys(b);
