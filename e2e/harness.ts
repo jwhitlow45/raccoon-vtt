@@ -1327,8 +1327,9 @@ export class OpSocket {
    * (client/state/store.ts retryOps). The server can answer a later op
    * busy before an earlier one, and the answers to the rest of the burst
    * ride on the resend already waiting. Each resend in a row waits longer,
-   * and never less than the room needs to take every op it holds: a quicker
-   * one is answered busy again, and ten seconds of those close the socket.
+   * and never less than the room needs to take every op it holds, or as many
+   * as it takes at once: a quicker one is answered busy again, and ten
+   * seconds of those close the socket.
    * A run's setup sends faster than one socket's op rate whenever the room
    * answers quickly, so it meets busy as a member's device can.
    */
@@ -1339,7 +1340,7 @@ export class OpSocket {
       this.resend = null;
       if (this.gone) return;
       for (const [, text] of [...this.unanswered].sort((a, b) => a[0] - b[0])) this.ws.send(text);
-    }, Math.max(longer, (this.unanswered.size / OP_RATE.perSec) * 1_000));
+    }, Math.max(longer, (Math.min(this.unanswered.size, OP_RATE.burst) / OP_RATE.perSec) * 1_000));
   }
 
   private end(why: string): void {
