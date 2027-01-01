@@ -10,6 +10,7 @@ import {
   defaultAnchorKey,
   describeDuration,
   describeEnds,
+  DURATION_MODES,
   durationChange,
   durationEdit,
   durationInput,
@@ -44,6 +45,10 @@ function fixture(withEncounter: boolean): RoomState {
 }
 
 describe("duration form options", () => {
+  test("the choices say a length of turns in words, with no letter that stands for a creature or a number", () => {
+    assert.deepEqual(DURATION_MODES.map((m) => m.label), ["No duration", "Start of its next turn", "End of its next turn", "A number of rounds"]);
+  });
+
   test("outside combat only the creature itself is offered", () => {
     const state = fixture(false);
     const options = anchorOptions(state, { tokenId: "g1" }, "Goblin 1", new Map());

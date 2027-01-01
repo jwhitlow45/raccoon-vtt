@@ -220,9 +220,9 @@ describe("time spans on effects", () => {
     const duration = await startAdd(section, /Blessed/);
     assert.deepEqual(await duration.locator("option").allInnerTexts(), [
       "No duration",
-      "Start of X's next turn",
-      "End of X's next turn",
-      "N rounds",
+      "Start of its next turn",
+      "End of its next turn",
+      "A number of rounds",
       "1 minute",
       "10 minutes",
       "1 hour",
@@ -295,7 +295,7 @@ describe("time spans on effects", () => {
     const section = conditions(panel);
     const duration = await startAdd(section, /Blessed/);
     await duration.selectOption({ label: "1 minute" });
-    await section.getByText("A length of time ends at the start of the round it reaches. N rounds ends on a creature's turn.", { exact: true }).waitFor();
+    await section.getByText("A length of time ends at the start of the round it reaches. A number of rounds ends on a creature's turn.", { exact: true }).waitFor();
     await finishAdd(section);
     await section.getByText("Lasts 1 minute, to the start of round 11", { exact: true }).waitFor();
 
@@ -339,7 +339,7 @@ describe("time spans on effects", () => {
     await patSection.getByRole("button", { name: "Add a condition", exact: true }).click();
     await patSection.getByRole("button", { name: /Hasted/ }).first().click();
     const options = await patSection.getByRole("combobox", { name: "Duration", exact: true }).locator("option").allInnerTexts();
-    assert.deepEqual(options, ["No duration", "Start of X's next turn", "End of X's next turn", "N rounds"], "no time span while the clock is hidden");
+    assert.deepEqual(options, ["No duration", "Start of its next turn", "End of its next turn", "A number of rounds"], "no time span while the clock is hidden");
     await patSection.getByRole("button", { name: "Back", exact: true }).click();
 
     await ops.send({ t: "clock.update", shown: true });

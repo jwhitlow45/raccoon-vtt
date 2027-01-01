@@ -6,10 +6,11 @@ import { displayName } from "../../lib/scene.ts";
 import type { Labels } from "../../lib/labels.ts";
 
 /**
- * The duration form for effects (design section 9.5): "Start of X's next
- * turn", "End of X's next turn", or "N rounds", with X picked from the
- * encounter or the creature itself, or a time span, which counts the room's
- * clock and names no creature (docs/design/design-v1-calendar-c2c3.md 3.1).
+ * The duration form for effects (design section 9.5): the start or the end
+ * of a creature's next turn, or a number of rounds, with whose turn it is
+ * picked under it from the encounter or the creature itself, or a time span,
+ * which counts the room's clock and names no creature
+ * (docs/design/design-v1-calendar-c2c3.md 3.1).
  * The reducer turns a turn choice into boundary crossings
  * (shared/rules/durations.ts) and a span into an end on the clock, so the
  * client only builds the input and later describes what was stored.
@@ -42,9 +43,9 @@ type View = Pick<RoomState, "tokens" | "characters" | "encounter">;
 
 export const DURATION_MODES: readonly { mode: DurationMode; label: string }[] = [
   { mode: "none", label: "No duration" },
-  { mode: "turnStart", label: "Start of X's next turn" },
-  { mode: "turnEnd", label: "End of X's next turn" },
-  { mode: "rounds", label: "N rounds" },
+  { mode: "turnStart", label: "Start of its next turn" },
+  { mode: "turnEnd", label: "End of its next turn" },
+  { mode: "rounds", label: "A number of rounds" },
 ];
 
 /** The time spans, listed after the turn choices while the viewer's room view holds a clock. */

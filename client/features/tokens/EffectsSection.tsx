@@ -607,7 +607,7 @@ function durationHint(o: {
   if (!o.clock) {
     if (o.dm) lines.push("Start the clock in Time to count minutes and hours.");
   } else {
-    if (fightStarted(o.encounter)) lines.push("A length of time ends at the start of the round it reaches. N rounds ends on a creature's turn.");
+    if (fightStarted(o.encounter)) lines.push("A length of time ends at the start of the round it reaches. A number of rounds ends on a creature's turn.");
     if (o.dm && o.clock.shown === false) lines.push("Players don't see the date and time, but they see how long this lasts and when it ends.");
   }
   return lines.length > 0 ? lines.join(" ") : undefined;
@@ -635,7 +635,7 @@ export function DurationFields(props: {
         <Select<DurationMode> label="Duration" value={form.mode} options={modes} onChange={(mode) => props.onChange({ ...form, mode })} />
       </FieldRow>
       {namesCreature(form.mode) ? (
-        <FieldRow label={form.mode === "rounds" ? "Counted on" : "X is"} stack>
+        <FieldRow label={form.mode === "rounds" ? "Counted on" : "Whose turn"} stack>
           <Select<string>
             label={form.mode === "rounds" ? "Counted on whose turns" : "Whose turn"}
             value={form.anchorKey}
