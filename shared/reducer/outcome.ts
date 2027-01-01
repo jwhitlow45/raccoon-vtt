@@ -1,5 +1,5 @@
 import type { OpOf } from "../protocol.ts";
-import { actorHp, effectAdd, effectRemove } from "./actors.ts";
+import { actorHp, effectAdd, effectRemove, keptRoll } from "./actors.ts";
 import { ASK_CLOSED } from "../permissions.ts";
 import { closeCast } from "./casts.ts";
 import { settleTrapOutcome } from "./traps.ts";
@@ -29,7 +29,7 @@ export const NO_RESISTANCE_LEFT = "it has no Legendary Resistance left";
  */
 export function actorOutcome(tx: Tx, op: OpOf<"actor.outcome">): void {
   const tracked = prepareSaveOutcome(tx, op);
-  const origin = originOf(tx, op);
+  const save = { origin: originOf(tx, op), batch: keptRoll(tx, op.roll) };
   if (tracksSaveOutcomes(tx.env.opVersion) && op.recharge !== undefined) {
     if (tx.actor.role !== "dm") throw new Refuse("forbidden", "only the DM can apply a save recharge");
     if (!saveRechargeSpendSchema.safeParse(op.recharge).success) throw invalid("the save recharge is invalid");
@@ -62,8 +62,8 @@ export function actorOutcome(tx: Tx, op: OpOf<"actor.outcome">): void {
       }
     }
     for (const effectId of item.remove ?? []) effectRemove(tx, { t: "actor.effect.remove", target: item.target, effectId });
-    if (item.amount !== undefined) actorHp(tx, { t: "actor.hp", target: item.target, change: { kind: "damage", amount: item.amount, ...(item.types ? { types: item.types } : {}) } }, undefined, origin);
-    if (item.damage) actorHp(tx, { t: "actor.hp", target: item.target, change: { kind: "damage", amount: item.damage.parts.reduce((sum, part) => sum + part.amount, 0), parts: item.damage.parts } }, item.damage, origin);
+    if (item.amount !== undefined) actorHp(tx, { t: "actor.hp", target: item.target, change: { kind: "damage", amount: item.amount, ...(item.types ? { types: item.types } : {}) } }, undefined, save);
+    if (item.damage) actorHp(tx, { t: "actor.hp", target: item.target, change: { kind: "damage", amount: item.damage.parts.reduce((sum, part) => sum + part.amount, 0), parts: item.damage.parts } }, item.damage, save);
     for (const effect of item.effects ?? []) effectAdd(tx, { t: "actor.effect.add", target: item.target, effect });
   }
   if (op.check !== undefined && resistPasses(tx.env.opVersion)) tx.passCheck(op.check);

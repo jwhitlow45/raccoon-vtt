@@ -71,6 +71,7 @@ import {
 } from "./model.ts";
 import { handoutPages } from "./handouts.ts";
 import { imageAssetIds } from "./imageRef.ts";
+import { creatureSeen, hitsOfRolls, linesOfRoll } from "./landings.ts";
 import { checkPassed, inLiveLog, lineAudience, lineNumber, linesPastStart, liveStart, neverRead, takenBackLines } from "./logRings.ts";
 import { clipsByHeldWalls, companionByCopy, dmCharacters, revealSeenAnywhere } from "./migrate.ts";
 import type { Change } from "./protocol.ts";
@@ -775,6 +776,8 @@ type Ctx = {
   storedCharacters?: true;
   /** The tokens that play each character, by its id, worked out when first asked (playedBy). */
   played?: ReadonlyMap<string, readonly Token[]>;
+  /** The dice of each roll the viewer reads, by its `batch`, worked out when first asked (diceRead). */
+  dice?: Map<string, readonly { on: string | null; by: string }[]>;
 };
 
 /** The older rules a stored op's read takes (Ctx). A live read, and an op of today's version, takes neither. */
@@ -4563,6 +4566,10 @@ function sourceCandidates(source: HpSource, views: Record<string, number[]>, mem
  * cannot read, records nothing, and someone else's secret roll reads as the
  * bare line.
  *
+ * `batch` is the roll itself, as the HP line keeps it from change format 79
+ * (docs/design/design-v1-one-roll-once.md 1.1), where the citer reads a die
+ * of it: the bare line says none.
+ *
  * A player's lines are read by the walls and companion rules of the op's
  * version (ctxForOp), as lineReader reads, so a later projection rule never
  * changes what a stored op recorded (D-261222-263). That holds only while
@@ -4570,7 +4577,7 @@ function sourceCandidates(source: HpSource, views: Record<string, number[]>, mem
  * the op's version, as lineReader already requires, or never reaches a
  * stored op's read (Ctx `forOp`).
  */
-export function citedSource(state: RoomState, viewer: Viewer, rollId: string, opVersion: number | undefined): { creatures: SourceRef[]; roller?: string } {
+export function citedSource(state: RoomState, viewer: Viewer, rollId: string, opVersion: number | undefined): { creatures: SourceRef[]; roller?: string; batch?: string } {
   const ctx = viewer.role === "dm" ? null : ctxForOp(state, viewer, { sceneId: null }, { opVersion });
   const read = (line: LogEntry): Extract<LogEvent, { type: "dice" }> | null => {
     if (!ctx) return line.copyOf === undefined && line.data?.type === "dice" ? line.data : null;
@@ -4608,7 +4615,53 @@ export function citedSource(state: RoomState, viewer: Viewer, rollId: string, op
       creatures.push(ref);
     }
   }
-  return roller === undefined ? { creatures } : { creatures, roller };
+  return { creatures, ...(roller === undefined ? {} : { roller }), ...(cited.batch === undefined ? {} : { batch: cited.batch }) };
+}
+
+/**
+ * A creature that a line names to a player, whose token is in their sight,
+ * as they see it now (shared/landings.ts creatureSeen): by their copy of
+ * the token, which says whom it plays unless it is covered
+ * (projectPlayerToken).
+ */
+function creatureRead(ctx: Ctx, ref: { tokenId?: string; characterId?: string }): string {
+  const token = ref.tokenId === undefined ? undefined : ownEntry(ctx.state.tokens, ref.tokenId);
+  const told = token !== undefined && (ownsToken(ctx.state, ctx.viewer, token) || !coveredCharacter(ctx, token));
+  return creatureSeen(told ? { [token.id]: token } : {}, ref);
+}
+
+/** The dice of one roll a player reads in their live log: whom each is for, null for a die that names no creature, and who rolled it. */
+function diceRead(ctx: Ctx, batch: string): readonly { on: string | null; by: string }[] {
+  const kept = ctx.dice?.get(batch);
+  if (kept) return kept;
+  const dice = linesOfRoll(ctx.state.log, batch).dice.flatMap((line) => {
+    const data = projectLiveLineCtx(ctx, line)?.data;
+    return data?.type === "dice" ? data.rolls.map((r) => ({ on: r.tokenId === undefined && r.characterId === undefined ? null : creatureRead(ctx, r), by: data.by })) : [];
+  });
+  (ctx.dice ??= new Map()).set(batch, dice);
+  return dice;
+}
+
+/**
+ * Whether a player reads which roll an HP line came from
+ * (docs/design/design-v1-one-roll-once.md 1.2): while they read, in their
+ * live log, a die of that roll by someone the line names to them. `source`
+ * is the line's as they read it. A die that names a creature counts when
+ * the line names that creature, both as they see it now. A die that names
+ * none counts when the roller the line names rolled it, or, for a group
+ * save whose acting creature the line names, the one who applied it, since
+ * the save's own panel rolls its damage without a creature.
+ *
+ * It is worked out from their own view of the two lines each time they are
+ * sent, and nothing is stored about it, so a line that names nobody to them
+ * reads as one typed by hand, whatever it came from and whatever they saw
+ * before.
+ */
+function readsRollOf(ctx: Ctx, batch: string, source: HpSource | undefined): boolean {
+  if (source === undefined || (source.creatures === undefined && source.roller === undefined)) return false;
+  const named = new Set((source.creatures ?? []).map((ref) => creatureRead(ctx, ref)));
+  const applier = source.rolled ? undefined : source.by;
+  return diceRead(ctx, batch).some((die) => (die.on === null ? die.by === source.roller || die.by === applier : named.has(die.on)));
 }
 
 /**
@@ -4879,6 +4932,8 @@ function projectEventCtx(ctx: Ctx, data: LogEvent, copy = false, line?: number):
       if (data.crit !== undefined) out.crit = data.crit;
       if (data.back) out.back = true;
       if (data.source !== undefined) out.source = sourceView(ctx, data.source, line);
+      // A line being written keeps its roll on every copy, and each read of one says whether its reader is told.
+      if (data.batch !== undefined && (ctx.written || ctx.settling || readsRollOf(ctx, data.batch, out.source))) out.batch = data.batch;
       if (access !== "none" && data.label !== undefined) out.label = data.label;
       if (access === "exact") {
         if (data.amount !== undefined) out.amount = data.amount;
@@ -6347,10 +6402,17 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
  * where a ring of the viewer's own fills (shared/logRings.ts), which the
  * roster bounds, so they come and go. The server's fan-out and the
  * development server's both project these and no others.
+ *
+ * Whether a player reads which roll a hit came from goes by the dice they
+ * read, so the hits of every roll with a dice line among these keys join
+ * them last, whether the line was touched, depends on what was, or was
+ * passed by (shared/landings.ts hitsOfRolls).
  */
 export function keysToProject(before: RoomState, after: RoomState, touched: EntityKey[], viewers: Iterable<Viewer>): Set<EntityKey> {
   const passed = linesPastStart(before, after, viewers).map((id) => keys.log(id));
-  return new Set([...touched, ...dependents(before, touched, after), ...dependents(after, touched, before), ...passed]);
+  const out = new Set([...touched, ...dependents(before, touched, after), ...dependents(after, touched, before), ...passed]);
+  for (const key of hitsOfRolls([before, after], out)) out.add(key);
+  return out;
 }
 
 /**

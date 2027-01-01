@@ -648,6 +648,18 @@ describe("a line's readers, fixed when it is written (shared/project.ts lineReac
     assert.equal(start({ dc: 100 }), `1:${PARTY_LINE_BASE}`, "a byte the reader gets does");
   });
 
+  test("which roll an HP change came from, which a copy keeps and its reader may not be told, never moves where their log starts", () => {
+    const members = Object.fromEntries(Array.from({ length: LIMITS.membersPerRoom }, (_, i) => [`p${i}`, member(`p${i}`)]));
+    const copy = (i: number, over: object): LogEntry => ({ id: `${i}:${PARTY_LINE_BASE}`, at: AT, kind: "event", to: ["p0"], copyOf: `${i}:${DM_LINE_BASE}`, ...over });
+    const hit = (over: object) => copy(1, { data: { type: "hp", tokenId: "g1", change: "damage", ...over } });
+    const room = memberRing("party", LIMITS.membersPerRoom).bytes - LIMITS.apartLineBytes;
+    const text = "x".repeat(room - serializedBytes(hit({})) - serializedBytes(copy(2, { text: "" })));
+    const start = (over: object) => liveStart({ log: [hit(over), copy(2, { text })], members }, { memberId: "p0", role: "player" });
+    assert.equal(start({}), null);
+    assert.equal(start({ batch: "B000000000000001" }), null);
+    assert.equal(start({ crit: true }), `1:${PARTY_LINE_BASE}`, "a byte the reader gets does");
+  });
+
   test("a member who leaves takes their copies, and the DM keeps every line, with no gap", () => {
     let state = base();
     state.members.g1 = member("g1");

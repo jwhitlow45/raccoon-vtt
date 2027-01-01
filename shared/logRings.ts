@@ -285,14 +285,22 @@ const sizes = new WeakMap<LogEntry, number>();
 
 /**
  * A line's serialized bytes, kept for the life of the line object, which is
- * replaced and never changed. What a copy keeps of a concentration check
- * and never gives its reader counts nothing, or an Undo they read nothing
- * of would move where their log starts.
+ * replaced and never changed. What a copy keeps and does not always give
+ * its reader counts nothing, or what they are not told would move where
+ * their log starts: what it keeps of a concentration check, such as an Undo
+ * they read nothing of, and which roll an HP change came from.
  */
 function lineBytes(e: LogEntry): number {
   let bytes = sizes.get(e);
-  if (bytes === undefined) sizes.set(e, (bytes = serializedBytes(e.parts?.check ? withCheck(e, undefined) : e)));
+  if (bytes === undefined) sizes.set(e, (bytes = serializedBytes(asToldOnly(e))));
   return bytes;
+}
+
+function asToldOnly(e: LogEntry): LogEntry {
+  const line = e.parts?.check ? withCheck(e, undefined) : e;
+  if (line.data?.type !== "hp" || line.data.batch === undefined) return line;
+  const { batch: _batch, ...data } = line.data;
+  return { ...line, data };
 }
 
 /** A check's line with what the room keeps of it replaced, and no empty parts left where it keeps nothing. */

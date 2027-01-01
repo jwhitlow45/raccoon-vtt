@@ -1,4 +1,4 @@
-import { classChangesWriteLines, clockTicks, combatUses, healRevivesDead, playerLimitsOps, reviveToOne, usesStamped } from "../migrate.ts";
+import { classChangesWriteLines, clockTicks, combatUses, healRevivesDead, keepsRoll, playerLimitsOps, reviveToOne, usesStamped } from "../migrate.ts";
 import { CLOCK_TOO_FAR, clockNow } from "../calendar.ts";
 import { HIDDEN_EFFECTS_FULL, LIMITS } from "../limits.ts";
 import type { Effect, EffectEnds, HpSource, RoomState, SourceRef } from "../model.ts";
@@ -58,15 +58,22 @@ function hpSourceOf(tx: Tx, op: OpOf<"actor.hp">, origin: SourceRef | undefined)
   return source;
 }
 
+/** The roll an op's `roll` names, as its HP lines keep it, for an op from change format 79. */
+export function keptRoll(tx: Tx, roll: string | undefined): string | undefined {
+  return roll !== undefined && keepsRoll(tx.env.opVersion) ? citedSource(tx.state, tx.actor, roll, tx.env.opVersion).batch : undefined;
+}
+
 /**
  * Save choices come only from the DM's outcome, never from a player's HP
- * change. `origin` is a group save's acting creature, which its HP lines
- * name as their source.
+ * change. `save` is what a group save's HP lines name as their source and
+ * keep of its roll: its acting creature, and the roll by itself, since an
+ * `op.roll` would name the roll's creatures as the source in its place.
  */
-export function actorHp(tx: Tx, op: OpOf<"actor.hp">, context?: Omit<OutcomeDamage, "parts">, origin?: SourceRef): void {
+export function actorHp(tx: Tx, op: OpOf<"actor.hp">, context?: Omit<OutcomeDamage, "parts">, save?: { origin: SourceRef | undefined; batch: string | undefined }): void {
   const resolved = tx.resolveActor(op.target);
-  const source = hpSourceOf(tx, op, origin);
-  const sourced = source ? { source } : {};
+  const source = hpSourceOf(tx, op, save?.origin);
+  const batch = save ? save.batch : op.change.kind === "damage" || op.change.kind === "heal" ? keptRoll(tx, op.roll) : undefined;
+  const sourced = { ...(batch !== undefined ? { batch } : {}), ...(source ? { source } : {}) };
   const settings = tx.state.meta.settings;
   const revivesDead = healRevivesDead(settings, tx.env.opVersion);
   let c = op.change;

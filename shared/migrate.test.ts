@@ -19,6 +19,8 @@ import {
   EDIT_EXPECT_OP_VERSION,
   UNDO_NAMES_OP_VERSION,
   CHECK_PASS_OP_VERSION,
+  keepsRoll,
+  ONE_ROLL_OP_VERSION,
   resistPasses,
   PARTY_OP_VERSION,
   PARTY_SNAPSHOT_VERSION,
@@ -2595,8 +2597,6 @@ describe("op version 78, a concentration check is settled once (CHECK_PASS_OP_VE
 
   test("is an identity step at 78, and the room format stays", () => {
     assert.equal(CHECK_PASS_OP_VERSION, 78);
-    assert.equal(OP_VERSION, CHECK_PASS_OP_VERSION);
-    assert.equal(SNAPSHOT_VERSION, DM_CHARACTERS_SNAPSHOT_VERSION);
     for (const op of [passed, resisted]) {
       assert.equal(runMigrations(op, 77, 78, opMigrations), op);
       assert.ok(opSchema.safeParse(op).success, JSON.stringify(op));
@@ -2609,5 +2609,28 @@ describe("op version 78, a concentration check is settled once (CHECK_PASS_OP_VE
 
   test("a Legendary Resistance stored before passes no check as it replays", () => {
     assert.deepEqual([76, 77, 78, undefined].map(resistPasses), [false, false, true, true]);
+  });
+});
+
+describe("op version 79, one roll lands once (ONE_ROLL_OP_VERSION)", () => {
+  const hit = { t: "actor.hp", target: { tokenId: "hag" }, change: { kind: "damage", amount: 4 }, roll: "12:0" };
+  const save = { t: "actor.outcome", plan: "plan", targets: [{ target: { tokenId: "hag" }, amount: 4 }], roll: "12:0" };
+
+  test("is an identity step at 79, and the room format stays", () => {
+    assert.equal(ONE_ROLL_OP_VERSION, 79);
+    assert.equal(OP_VERSION, ONE_ROLL_OP_VERSION);
+    assert.equal(SNAPSHOT_VERSION, DM_CHARACTERS_SNAPSHOT_VERSION);
+    for (const op of [hit, save]) {
+      assert.equal(runMigrations(op, 78, 79, opMigrations), op);
+      assert.ok(opSchema.safeParse(op).success, JSON.stringify(op));
+    }
+  });
+
+  test("a build at 78 refuses every op from this one by number", () => {
+    for (const op of [hit, save]) assert.throws(() => runMigrations(op, 79, 78, opMigrations), /cannot migrate from version 79 down to 78/);
+  });
+
+  test("an HP line stored before keeps no roll as it replays", () => {
+    assert.deepEqual([77, 78, 79, undefined].map(keepsRoll), [false, false, true, true]);
   });
 });

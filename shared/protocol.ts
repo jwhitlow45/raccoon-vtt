@@ -2675,6 +2675,12 @@ const stateClientOps = [
     quiet: z.literal(true).optional(),
     /** The creature acting, such as a dragon's Fire Breath or an area's caster, which the HP lines name as their source (docs/design/design-v1-damage-source.md 3.2). */
     origin: actorTarget.optional(),
+    /**
+     * The first line of the roll this outcome applies, from change format 79: each HP line it writes keeps that roll
+     * (docs/design/design-v1-one-roll-once.md 1.6), one with an amount typed by hand too, since a player could tell a typed
+     * one from the others.
+     */
+    roll: logId.optional(),
   })
     .refine((o) => serializedBytes(o) <= LIMITS.outcomeOpBytes, { message: OUTCOME_TOO_BIG })
     .refine((o) => [o.cast, o.trap, o.fall].filter((settled) => settled !== undefined).length <= 1, { message: "an outcome settles one thing" })

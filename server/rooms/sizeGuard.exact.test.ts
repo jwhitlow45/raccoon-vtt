@@ -1144,6 +1144,32 @@ describe("an HP change that cites a roll (D-261222-261, D-261222-273)", () => {
     }
   });
 
+  test("a log full of the DM's hits by a roll P1 is not told of holds P1's exact part, and answers them, as the same hits typed by hand", () => {
+    const state = table();
+    state.meta.settings = { ...state.meta.settings, playersApplyDamage: true };
+    state.tokens.gob = token("gob", { name: "Goblin", x: 7, y: 2, actor: { inline: actor({ hp: { cur: 500, max: 500, temp: 0 }, dmNotes: "" }) } });
+    const op = { t: "sys.dice", asked: { t: "dice.roll", tag: "tag", to: "dm", rolls: [{ formula: "1d6" }] }, batch: "B000000000000001", results: [{ formula: "1d6", faces: [3], total: 3 }] } as unknown as Op;
+    const result = applyOp(state, op, DM, env(3_100_000));
+    assert.ok(result.ok);
+    const [cited, typed] = [result.log[0]!.id, undefined].map((id) => {
+      let next = result.state;
+      for (let i = 0; i < 60; i++) {
+        const hurt = applyOp(next, hit("gob", 1, id), DM, env(3_100_001 + i));
+        assert.ok(hurt.ok);
+        next = hurt.state;
+      }
+      return next;
+    }) as [RoomState, RoomState];
+    assert.equal(cited.log.filter((l) => l.data?.type === "hp" && l.data.batch === "B000000000000001").length, 60);
+    const parts = (s: RoomState) => [...exactCopies(s, "p1")].filter(([key]) => key.startsWith("log:")).map(([key, part]) => [key, part.shown, part.hidden]);
+    assert.deepEqual(parts(cited), parts(typed));
+    for (const offset of [FAR.byteStep / 2, -BOOKKEEPING_RESERVE.room / 2, -FAR.byteStep]) {
+      const twins = [structuredClone(cited), structuredClone(typed)];
+      parked(twins, "room", "s1", offset);
+      assert.equal(farAnswer(twins[0]!, hit("gob", 4), P1, 3_300_000).said, farAnswer(twins[1]!, hit("gob", 4), P1, 3_300_000).said, `${offset} from the line`);
+    }
+  });
+
   test("citing a roll for three creatures in P1's sight keeps the count the DM reads inside the source's width", () => {
     const state = table();
     state.meta.settings = { ...state.meta.settings, playersApplyDamage: true };

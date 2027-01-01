@@ -271,6 +271,25 @@ describe("ops stored at change format 78 replay to the bytes they made (oneRoll)
     for (const t of ["actor.hp", "actor.outcome", "actor.damageMany", "sys.restore", "encounter.next", "encounter.prev", "encounter.remove", "encounter.end", "clock.update", "clock.stop", "room.setPlayerScene", "view.blackout", "fog.publish", "scene.delete"]) assert.ok(applied.has(t as Op["t"]), t);
   });
 
+  /** A case's ops with the first `until` of them at 78 and the rest at today's version, by the lines each wrote. */
+  const mixed = (c: Case, until: number): { at: number; line: LogEntry }[] => {
+    let state = c.initial;
+    return c.ops.flatMap(({ op, who }, i) => {
+      const result = applyOp(state, op, who, { ...env(i + 1), ...(i < until ? { opVersion: STORED } : {}) });
+      if (!result.ok) return [];
+      state = result.state;
+      return result.log.map((line) => ({ at: i, line }));
+    });
+  };
+  const byRoll = (lines: readonly { at: number; line: LogEntry }[]) => new Set(lines.flatMap(({ at, line }) => (line.data?.type === "hp" && "batch" in line.data ? [at] : [])));
+
+  test("one tail of ops at 78 and then at today's version: only the later ones keep their roll", () => {
+    const c = pinned.find((p) => p.name === "hits")!;
+    const all = byRoll(mixed(c, 0));
+    assert.ok(all.size > 8, `${all.size} hits by a roll`);
+    for (const until of [0, 1, 6, 12, 20, c.ops.length]) assert.deepEqual(byRoll(mixed(c, until)), new Set([...all].filter((at) => at >= until)), `${until} of them at 78`);
+  });
+
   for (const c of pinned) {
     test(`${c.name}: every op leaves the room and the lines the build at 78 stored, refusals included`, () => {
       let state = c.initial;

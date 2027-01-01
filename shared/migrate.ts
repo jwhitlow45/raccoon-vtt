@@ -12,7 +12,7 @@ import { ownEntry } from "./records.ts";
  * no old ops at all. The op pipeline is here for the crash case.
  */
 export const SNAPSHOT_VERSION = 55;
-export const OP_VERSION = 78;
+export const OP_VERSION = 79;
 
 export type MigrationStep = {
   from: number;
@@ -1725,6 +1725,16 @@ export const opMigrations: MigrationStep[] = [
     to: 78,
     apply: (op) => op,
   },
+  {
+    // One roll lands once (ONE_ROLL_OP_VERSION, docs/design/design-v1-one-roll-once.md): from this version an HP line
+    // keeps the roll it came from (keepsRoll). No stored op changes shape, so the step is the identity. The snapshot
+    // format stays: an older build copies a player's HP line field by field, so it gives none of them the new mark.
+    // Deploy: back up the database just before. Rollback needs the backup for any room with changes at this version after
+    // its last snapshot, which an older build refuses.
+    from: 78,
+    to: 79,
+    apply: (op) => op,
+  },
 ];
 
 /**
@@ -3092,4 +3102,12 @@ export function resistPasses(opVersion: number | undefined): boolean {
 /** Whether a concentration check's line names the concentrations it asks about (Tx.addActorEvents). Ops stored before write none, and replay so. */
 export function checksName(opVersion: number | undefined): boolean {
   return !(opVersion !== undefined && opVersion < UNDO_NAMES_OP_VERSION);
+}
+
+/** The first op version at which one roll lands once on a creature (docs/design/design-v1-one-roll-once.md). The room format is unchanged. */
+export const ONE_ROLL_OP_VERSION = 79;
+
+/** Whether an HP line keeps which roll it came from (reducer/actors.ts actorHp). Ops stored before write none, and replay so. */
+export function keepsRoll(opVersion: number | undefined): boolean {
+  return !(opVersion !== undefined && opVersion < ONE_ROLL_OP_VERSION);
 }

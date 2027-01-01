@@ -863,6 +863,8 @@ const hpSource = z.strictObject({
     .optional(),
   more: z.number().int().min(1).max(SOURCE_MORE_MOST).optional(),
 });
+/** Which roll a dice line is part of, and which one an HP line came from. */
+const rollBatch = z.string().regex(/^[A-Za-z0-9_-]{16}$/);
 const logEvent = z.discriminatedUnion("type", [
   correctionLogEventSchema,
   z.strictObject({
@@ -888,6 +890,7 @@ const logEvent = z.discriminatedUnion("type", [
     back: z.literal(true).optional(),
     of: z.string().regex(/^\d{1,18}:\d{1,6}$/).optional(),
     undone: z.literal(true).optional(),
+    batch: rollBatch.optional(),
     source: hpSource.optional(),
   }),
   z.strictObject({ type: z.literal("life"), ...holder, life: lifeState }),
@@ -982,7 +985,7 @@ const logEvent = z.discriminatedUnion("type", [
     type: z.literal("dice"),
     tag: id.optional(),
     part: z.number().int().min(0).max(LIMITS.diceBatchesPerTag - 1).optional(),
-    batch: z.string().regex(/^[A-Za-z0-9_-]{16}$/).optional(),
+    batch: rollBatch.optional(),
     by: id,
     to: z.enum(["all", "dm"]),
     openTo: z.array(id).max(LIMITS.membersPerRoom).optional(),

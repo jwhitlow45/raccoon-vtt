@@ -2442,6 +2442,8 @@ export const OWN_WRITTEN: Readonly<Record<CopiedKind, readonly OwnField[]>> = {
     // Whether an Undo took an HP change back, which only the DM's copy says, and that a check no longer stands, as its reader's says.
     lineField("undone", ["hp"], serializedBytes(true)),
     copyOnly("data", "gone"),
+    // Which roll an HP change came from, which a player's copy says only while they read the roll and who the change names.
+    lineField("batch", ["hp"], serializedBytes("x".repeat(16))),
     lineField("ok", ["deathSave"], 1),
     lineField("fail", ["deathSave"], 1),
     // The character a token on the line may play, at its widest whether it plays one or not, which their copy says only

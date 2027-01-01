@@ -3132,6 +3132,10 @@ export type LogEvent =
    * viewers who see the numbers. `back` is the DM taking the change in `of`
    * back from the log, which only the DM's projection names. `undone` says
    * there, from change format 77, that an Undo took this change back.
+   * `batch` is the roll whose total was applied, from change format 79: the
+   * `batch` its dice lines have (docs/design/design-v1-one-roll-once.md 1).
+   * A player reads it only while they read a die of that roll by someone the
+   * line names to them (project.ts readsRollOf).
    */
   | (AboutCreature & {
       type: "hp";
@@ -3144,6 +3148,7 @@ export type LogEvent =
       back?: true;
       of?: string;
       undone?: true;
+      batch?: string;
       /** Where the change came from, from change format 72 (HpSource). Lines before it and take-backs have none. A line a rule writes has one unless all its readers also read what caused it. */
       source?: HpSource;
     })

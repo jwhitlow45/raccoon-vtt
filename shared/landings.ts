@@ -1,0 +1,86 @@
+import { keys, type EntityKey } from "./keys.ts";
+import { takenBackLines } from "./logRings.ts";
+import type { LogEntry, RoomState } from "./model.ts";
+import { ownEntry } from "./records.ts";
+import { isWritable } from "./writable.ts";
+
+/**
+ * Where a roll has landed (docs/design/design-v1-one-roll-once.md 1.3), one
+ * question for the page and the room. An HP line keeps the `batch` of the
+ * roll it came from, and everything here reads only what a viewer holds:
+ * their live log, and the character a token plays where their copy of it
+ * says so. The page asks it of its confirmed room, and the room of the
+ * sender's own projection (project.ts rollView), so two rooms that read
+ * alike to a player answer them alike.
+ */
+
+/** What a viewer holds: their live log and their copies of the tokens. */
+export type LandingsView = { log: readonly LogEntry[]; tokens: SeenTokens };
+export type SeenTokens = Readonly<Record<string, { actor: { ref: string } | { inline: unknown } }>>;
+
+/** One landing of a roll: the HP line, and the creature it is on (creatureSeen). */
+export type Landing = { id: string; creature: string };
+
+/**
+ * The creature a line, a die or a press names, as its viewer sees it now:
+ * the character it names, or whom their copy of the token says it plays,
+ * else the token itself. So a hit on a cloaked figure is on the character
+ * once the disguise comes off, and a disguise that stands stays apart. By
+ * its entity key, as the pages' chips, HP entries and save rows name their
+ * `holder` (client/features/dice/targets.ts holderOf).
+ */
+export function creatureSeen(tokens: SeenTokens, ref: { tokenId?: string; characterId?: string }): string {
+  if (ref.characterId !== undefined) return keys.character(ref.characterId);
+  const actor = ownEntry(tokens, ref.tokenId!)?.actor;
+  return actor && "ref" in actor ? keys.character(actor.ref) : keys.token(ref.tokenId!);
+}
+
+/** The HP lines that came from a roll, each with its creature, without those taken back, which only a DM's copy says. */
+export function landings(view: LandingsView, batch: string): Landing[] {
+  const { takenBack } = rollsOf(view.log);
+  return linesOfRoll(view.log, batch).hits.flatMap(({ id, data }) => (data?.type === "hp" && !takenBack.has(id) ? [{ id, creature: creatureSeen(view.tokens, data) }] : []));
+}
+
+type RollLines = { dice: LogEntry[]; hits: LogEntry[] };
+const NO_LINES: RollLines = { dice: [], hits: [] };
+type LogRolls = { rolls: ReadonlyMap<string, RollLines>; takenBack: ReadonlySet<string> };
+
+/** Each log's lines by the roll they belong to, and the hits taken back, kept per log, which is replaced and never changed once an op is done. */
+const kept = new WeakMap<readonly LogEntry[], LogRolls>();
+
+function rollsOf(log: readonly LogEntry[]): LogRolls {
+  const held = kept.get(log);
+  if (held) return held;
+  const rolls = new Map<string, RollLines>();
+  for (const line of log) {
+    const data = line.data;
+    if ((data?.type !== "dice" && data?.type !== "hp") || data.batch === undefined) continue;
+    let lines = rolls.get(data.batch);
+    if (!lines) rolls.set(data.batch, (lines = { dice: [], hits: [] }));
+    (data.type === "dice" ? lines.dice : lines.hits).push(line);
+  }
+  const out = { rolls, takenBack: takenBackLines(log) };
+  if (!isWritable(log)) kept.set(log, out);
+  return out;
+}
+
+/** A roll's dice lines and the HP lines that came from it, in the log's order. */
+export function linesOfRoll(log: readonly LogEntry[], batch: string): Readonly<RollLines> {
+  return rollsOf(log).rolls.get(batch) ?? NO_LINES;
+}
+
+/**
+ * The HP lines of every roll with a dice line among `touched`, in either
+ * room of a batch. Whether a player reads which roll a hit came from goes
+ * by the dice they read (project.ts readsRollOf), so a dice line that
+ * changes for them, or enters or leaves their live log, takes its hits with
+ * it, on creatures the batch did not touch too.
+ */
+export function hitsOfRolls(rooms: readonly Pick<RoomState, "log">[], touched: Iterable<EntityKey>): EntityKey[] {
+  const ids = new Set<string>();
+  for (const key of touched) if (key.startsWith("log:")) ids.add(key.slice("log:".length));
+  if (ids.size === 0) return [];
+  const batches = new Set<string>();
+  for (const { log } of rooms) for (const [batch, { dice }] of rollsOf(log).rolls) if (dice.some((line) => ids.has(line.id))) batches.add(batch);
+  return [...batches].flatMap((batch) => rooms.flatMap(({ log }) => linesOfRoll(log, batch).hits.map((line) => keys.log(line.id))));
+}
