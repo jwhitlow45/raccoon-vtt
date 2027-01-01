@@ -666,14 +666,11 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     assert.ok(Math.abs((await gap()) - 8) <= 1, `the taller band leaves the note ${await gap()} px under it`);
     await goes(uses, rolled.total, "the note in focus");
 
-    // On a phone the band scrolls away with the panel. The amount from before the load is used up in the band first.
+    // On a phone the band scrolls away with the panel. The roll went before the load, and the log says so to the page that opens now.
     await at(dm, PHONE);
     const sheet = await panelOf(dm, run.lirael, "Lirael");
-    await bandOf(sheet).getByRole("button", { name: new RegExp(`^Use .*${rolled.total}`) }).click();
-    await applyHp(bandOf(sheet), "Damage");
-    await sheet.locator("[data-hp-amounts]").waitFor({ state: "detached" });
-    // Whole again, so no roll brings Lirael to 0 HP and Crit onto the line.
-    await healed();
+    await bandOf(sheet).waitFor();
+    assert.equal(await sheet.locator("[data-hp-amounts]").count(), 0, "a load offers the amount that went before it once more");
     await scrollTo(sheet, 0);
     await dm.waitForTimeout(OWN_PRESS_MS);
     rolled = await rolls(sheet, foldLine(sheet, "Uses and rest"), "on a phone");
