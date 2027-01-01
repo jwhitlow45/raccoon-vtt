@@ -59,7 +59,7 @@ export function worstCase(
   rows: readonly ActorTarget[],
   conditions: readonly OutcomeCondition[] | ((target: ActorTarget) => readonly OutcomeCondition[]),
   label?: string,
-  more: { types?: readonly DamageType[]; quiet?: boolean; damage?: (target: ActorTarget) => OutcomeDamage | undefined } & Pick<OpOf<"actor.outcome">, "cast" | "trap" | "fall"> = {},
+  more: { types?: readonly DamageType[]; quiet?: boolean; damage?: (target: ActorTarget) => OutcomeDamage | undefined } & Pick<OpOf<"actor.outcome">, "cast" | "trap" | "fall" | "roll" | "landed" | "closes"> = {},
 ): string | null {
   if (rows.length > LIMITS.outcomeTargets) return "At most 100 creatures in one group save.";
   const of = typeof conditions === "function" ? conditions : () => conditions;
@@ -73,6 +73,8 @@ export function worstCase(
     ...(more.cast ? { cast: more.cast } : {}),
     ...(more.trap ? { trap: more.trap } : {}),
     ...(more.fall ? { fall: more.fall } : {}),
+    ...(more.roll ? { roll: more.roll, landed: more.landed ?? [] } : {}),
+    ...(more.closes ? { closes: more.closes } : {}),
     targets: planTargets(
       rows.map((target) => {
         const damage = more.damage?.(target);

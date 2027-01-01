@@ -6,7 +6,8 @@ import { actor, customMonster, DM, P1, room, token } from "#shared/testutil.ts";
 import type { RoomState, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp, HpChange } from "#shared/protocol.ts";
-import { deadHealLine, deadLines, entryOperation, entryRefusal, groupAccess, groupNotes, hpOps, hpReach, hpTargets, sendHpEntry, unchangedWords, type EntryOperation, type HpTarget } from "./groupHp.ts";
+import { deadHealLine, deadLines, entryOperation, entryRefusal, groupAccess, groupNotes, hpOps, hpReach, hpTargets, sendHpEntry, unchangedWords, type EntryOperation, type HpAnswers, type HpTarget } from "./groupHp.ts";
+import type { OnAnswer } from "../../state/types.ts";
 import { parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
 
 const target = (id: string, over: Partial<HpTarget> = {}): HpTarget => ({
@@ -283,44 +284,50 @@ describe("the HP entry's lines on the dead (docs/design/design-v1-combat-flow.md
 });
 
 describe("hpOps cites the roll a chip filled the amount from (docs/design/design-v1-damage-source.md 3.5)", () => {
-  test("damage and healing carry it, Temporary HP and Set never do", () => {
-    const roll = (change: Parameters<typeof hpOps>[1]) => hpOps([target("a")], change, false, "9:0").map((o) => (o.t === "actor.hp" ? o.roll : null));
-    assert.deepEqual(roll({ kind: "damage", amount: 7 }), ["9:0"]);
-    assert.deepEqual(roll({ kind: "heal", amount: 7 }), ["9:0"]);
-    assert.deepEqual(roll({ kind: "temp", amount: 7 }), [undefined]);
-    assert.deepEqual(roll({ kind: "set", cur: 7 }), [undefined]);
+  const CITED = { line: "9:0", landed: (holder: string) => (holder === "token:b" ? ["12:0"] : []) };
+
+  test("damage and healing carry it with the landings they were told of, Temporary HP and Set never do", () => {
+    const roll = (change: Parameters<typeof hpOps>[1]) => hpOps([target("a")], change, false, CITED).map((o) => (o.t === "actor.hp" ? [o.roll, o.landed] : null));
+    assert.deepEqual(roll({ kind: "damage", amount: 7 }), [["9:0", []]]);
+    assert.deepEqual(roll({ kind: "heal", amount: 7 }), [["9:0", []]]);
+    assert.deepEqual(roll({ kind: "temp", amount: 7 }), [[undefined, undefined]]);
+    assert.deepEqual(roll({ kind: "set", cur: 7 }), [[undefined, undefined]]);
     assert.equal("roll" in hpOps([target("a")], { kind: "damage", amount: 7 }, false)[0]!, false, "a typed entry cites nothing");
   });
 
   test("sendHpEntry passes it to every op of the gesture", () => {
     const sent: ClientOp[] = [];
-    sendHpEntry({ dispatch: (op: ClientOp) => sent.push(op), newId: () => "g" }, [target("a"), target("b")], { kind: "damage", amount: 7 }, false, undefined, "9:0");
-    assert.deepEqual(sent.map((op) => clientOpSchema.parse(op)).map((op) => (op.t === "actor.hp" ? op.roll : null)), ["9:0", "9:0"]);
+    sendHpEntry({ dispatch: (op: ClientOp) => sent.push(op), newId: () => "g" }, [target("a"), target("b")], { kind: "damage", amount: 7 }, false, { roll: CITED });
+    assert.deepEqual(sent.map((op) => clientOpSchema.parse(op)).map((op) => (op.t === "actor.hp" ? [op.roll, op.landed] : null)), [["9:0", []], ["9:0", ["12:0"]]], "each creature its own");
   });
 });
 
-describe("sendHpEntry's numbers and answers (QOL audit Q2)", () => {
-  test("it returns each queued op's number, and every op of the gesture hears its answer under the one group", () => {
+describe("sendHpEntry's numbers", () => {
+  test("it returns each queued op's number, and the ops of the gesture share one group", () => {
     const sent: { op: ClientOp; opts: Record<string, unknown> | undefined }[] = [];
     const actions = { dispatch: (op: ClientOp, opts?: Record<string, unknown>) => (sent.push({ op, opts }), sent.length + 40), newId: () => "g1" };
-    const onAnswer = () => {};
-    assert.deepEqual(sendHpEntry(actions, [target("a"), target("b")], { kind: "damage", amount: 6 }, false, { onAnswer, quiet: true }), [41, 42]);
-    assert.deepEqual(sent.map((s) => s.opts), [
-      { group: "g1", onAnswer, quiet: true },
-      { group: "g1", onAnswer, quiet: true },
-    ]);
-    // One creature is one op with no group, and an entry with no answer passes nothing new.
-    sent.length = 0;
-    assert.deepEqual(sendHpEntry(actions, [target("a")], { kind: "damage", amount: 6 }, false, { onAnswer }), [41]);
-    assert.deepEqual(sent[0]!.opts, { onAnswer });
+    assert.deepEqual(sendHpEntry(actions, [target("a"), target("b")], { kind: "damage", amount: 6 }, false), [41, 42]);
+    assert.deepEqual(sent.map((s) => s.opts?.group), ["g1", "g1"]);
+    // One creature is one op with no group.
     sent.length = 0;
     sendHpEntry(actions, [target("a")], { kind: "damage", amount: 6 }, false);
-    assert.equal(sent[0]!.opts, undefined);
+    assert.equal("group" in sent[0]!.opts!, false);
   });
 
   test("an op the store would not queue is left out of the numbers", () => {
     const actions = { dispatch: () => null, newId: () => "g" };
-    assert.deepEqual(sendHpEntry(actions, [target("a")], { kind: "damage", amount: 6 }, false, { onAnswer() {} }), []);
+    assert.deepEqual(sendHpEntry(actions, [target("a")], { kind: "damage", amount: 6 }, false, { done: () => assert.fail() }), []);
+  });
+
+  test("the answers come once, when the last one is in, by creature, and one the store would not queue counts as refused", () => {
+    const sent: OnAnswer[] = [];
+    const actions: Parameters<typeof sendHpEntry>[0] = { dispatch: (op, opts) => (op.t === "actor.hp" && "tokenId" in op.target && op.target.tokenId === "b" ? null : sent.push(opts!.onAnswer!)), newId: () => "g" };
+    const heard: HpAnswers[] = [];
+    sendHpEntry(actions, [target("a"), target("none", { access: "none" }), target("b"), target("c")], { kind: "damage", amount: 6 }, false, { done: (answers) => heard.push(answers) });
+    sent[1]!("unknown");
+    assert.equal(heard.length, 0);
+    sent[0]!("taken");
+    assert.deepEqual(heard.map((answers) => Object.fromEntries([...answers].map(([holder, { answer }]) => [holder, answer]))), [{ "token:a": "taken", "token:b": "refused", "token:c": "unknown" }]);
   });
 });
 

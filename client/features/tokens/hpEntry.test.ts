@@ -2,10 +2,10 @@ import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, mock, test } from "node:test";
 import { createStore } from "zustand/vanilla";
-import type { DiceRoll, LogEntry, RoomState } from "#shared/model.ts";
-import type { ClientOp } from "#shared/protocol.ts";
+import type { RoomState, Token, Viewer } from "#shared/model.ts";
+import type { Op } from "#shared/protocol.ts";
 import type { Live, LiveNode } from "../../components/testing/live.ts";
-import type { OnAnswer } from "../../state/types.ts";
+import type { Die, Rolled } from "../dice/rollTable.testutil.ts";
 import type { HpRest } from "./HpSection.tsx";
 
 /*
@@ -21,6 +21,7 @@ const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { DeathSaves, HpEntry, HpSection, oneTarget } = await import("./HpSection.tsx");
 const { actor, character, customMonster, diceLine, DM, entry, room, token } = await import("#shared/testutil.ts");
 const { projectState } = await import("#shared/project.ts");
+const { ALREADY_APPLIED } = await import("#shared/landings.ts");
 const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
 const { hpDraftKey, hpDraftSlot } = await import("./hpDraft.ts");
 const { hpTargets } = await import("./groupHp.ts");
@@ -28,6 +29,7 @@ const { ApplyTo } = await import("../dice/ApplyTo.tsx");
 const { applySlot } = await import("../dice/apply.ts");
 const { tagKey } = await import("../dice/targets.ts");
 const { live } = await import("../../components/testing/live.ts");
+const { refusalOf, RollTable } = await import("../dice/rollTable.testutil.ts");
 
 function render(access: "all" | "relative", vitals = { name: "Thorn", dead: false, max: 20 as number | undefined }, settings: { healRevives?: boolean } = {}, role: "dm" | "player" = "dm", rest?: HpRest, ways?: "frame" | "word" | "sign"): string {
   const target = oneTarget({ tokenId: "t1" }, access, false, vitals, token("t1"));
@@ -284,38 +286,39 @@ describe("an amount a roll filled in lands on a creature once", () => {
     mock.restoreAll();
   });
   const DAMAGE = "Longsword damage, Slashing";
-  const roll = (by: string, id = "9:0", over: Partial<DiceRoll> = {}, batch = "b1"): LogEntry => diceLine(id, "tag", [{ formula: "1d8+4", faces: [3], total: 7, label: DAMAGE, type: "slashing", ...over }], { by, batch });
+  const roll = (by: Viewer, over: Partial<Die> = {}, more: Partial<Rolled> = {}): Rolled => ({ by, tag: "tag", rolls: [{ total: 7, label: DAMAGE, type: "slashing", ...over }], ...more });
   type Place = { ids: string[]; place: "bar" | "panel"; character?: string };
-  type You = { memberId: string; role: "dm" | "player" };
 
-  function mount(entries: Place[], opts: { you?: You; log?: LogEntry[]; view?: Partial<RoomState>; paused?: boolean } = {}) {
-    const you = opts.you ?? { memberId: "dm1", role: "dm" };
+  /** Entries and the roll's own chips on one page of a real room (rollTable.testutil.ts). */
+  function mount(entries: Place[], opts: { you?: Viewer | undefined; rolled?: Rolled[]; view?: Partial<RoomState> } = {}) {
+    const you = opts.you ?? DM;
     const base = room({
       tokens: Object.fromEntries(["Thistle", "Morgan", "Bree"].map((name, i) => [name, token(name, { name, x: i, y: 0, ownerIds: ["p1"], disposition: "neutral" })])),
       ...opts.view,
     });
-    const view = { ...base, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage: true } }, log: opts.log ?? [roll(you.memberId)] };
-    const sent: { op: ClientOp; opts?: { group?: string }; answer: OnAnswer }[] = [];
-    let gestures = 0;
-    const store = createStore(() => ({ view, you, sceneId: "s1", roomId: "r1", connection: "open", pending: [], local: { selectedIds: entries[0]!.ids, multi: false, panel: null, panelList: false, sheetHidden: false } }));
+    const table = new RollTable({ ...base, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage: true } } }, opts.rolled ?? [roll(you)]);
+    const device = table.page(you);
+    const { sent } = device;
+    const toasts: string[] = [];
+    const store = createStore(() => ({ view: device.held, confirmed: device.held, you, sceneId: "s1", roomId: "r1", connection: "open", pending: [], local: { selectedIds: entries[0]!.ids, multi: false, panel: null, panelList: false, sheetHidden: false } }));
     const scope = new RoomScope();
-    const actions = { dispatch: (op: ClientOp, o: { onAnswer?: OnAnswer; group?: string }) => (sent.push({ op, opts: o, answer: o?.onAnswer ?? (() => {}) }), sent.length), newId: () => `g${++gestures}` };
+    const lines = [...device.held.log];
     const tree = (at: Place[], gate = false) =>
       createElement(RoomProvider, {
         store: store as never,
-        actions: actions as never,
-        ui: { tap: () => {}, closeSheets: () => {}, setMultiSelect: () => {}, holdReload: () => {} } as never,
+        actions: device.env.actions as never,
+        ui: { tap: () => {}, closeSheets: () => {}, setMultiSelect: () => {}, holdReload: () => {}, notify: (text: string) => void toasts.push(text) } as never,
         assets: { url: () => "" } as never,
         children: createElement(RoomScopeProvider, {
           scope,
           children: gate
             ? null
             : [
-                createElement(ApplyTo, { key: "chips", lines: view.log }),
+                createElement(ApplyTo, { key: "chips", lines }),
                 ...at.map((e, i) => {
                   const targets = e.character
-                    ? [oneTarget({ characterId: e.character }, "all", false, { name: view.characters[e.character]!.name, dead: false, max: 20 })]
-                    : hpTargets(e.ids.map((id) => store.getState().view.tokens[id]!), { role: you.role, memberId: you.memberId, characters: view.characters, playersApplyDamage: true, labels: new Map() });
+                    ? [oneTarget({ characterId: e.character }, "all", false, { name: table.state.characters[e.character]!.name, dead: false, max: 20 })]
+                    : hpTargets(e.ids.map((id) => store.getState().view.tokens[id] as Token), { role: you.role, memberId: you.memberId, characters: table.state.characters, playersApplyDamage: true, labels: new Map() });
                   return createElement(HpEntry, { key: `e${i}`, targets, access: "all", place: e.place });
                 }),
               ],
@@ -326,6 +329,8 @@ describe("an amount a roll filled in lands on a creature once", () => {
     mock.method(performance, "now", () => clock);
     const page = live(tree(entries));
     mounted.push(page);
+    device.onHeard = (held) => page.settled(() => store.setState({ view: held, confirmed: held }));
+    device.settled = (run) => page.settled(run);
     const entry = (i = 0) => {
       const form = page.page.body.children.filter((n) => n.type === "form")[i]!;
       const field = form.all().find((n) => n.props["aria-label"] === "HP change")!;
@@ -354,9 +359,9 @@ describe("an amount a roll filled in lands on a creature once", () => {
       };
     };
     const chip = (name: string) => page.page.body.all().find((n) => n.type === "button" && n.shown === name);
-    const setView = (next: Partial<RoomState>) => page.settled(() => store.setState((s) => ({ view: { ...s.view, ...next } })));
     return {
-      page, sent, scope, entry, setView, store,
+      page, room: table, sent, toasts, scope, entry, store,
+      waiting: () => entry().button().props["aria-busy"] === true,
       show: (at: Place[]) => {
         store.setState((s) => ({ local: { ...s.local, selectedIds: at[0]!.ids } }));
         page.show(tree(at));
@@ -366,14 +371,23 @@ describe("an amount a roll filled in lands on a creature once", () => {
       press: (name: string) => page.click(chip(name)!, (clock += 1_000)),
       checked: (name: string) => chip(name)!.props["aria-disabled"] === true,
       busy: (name: string) => chip(name)!.props["aria-busy"] === true,
-      answer: (i: number, ...a: Parameters<OnAnswer>) => page.settled(() => sent[i]!.answer(...a)),
+      /** The room takes the press, or refuses it, or the connection is lost before it comes. */
+      taken: (i: number) => assert.equal(device.take(i), null),
+      refused: (i: number) => device.answer(i, "refused", refusalOf("no")),
+      lost: (i: number) => device.lose(i),
+      crossed: (i: number) => assert.equal(device.take(i), ALREADY_APPLIED),
+      /** Another DM's device applies the roll. */
+      elsewhere: (tokenId: string) => {
+        assert.equal(table.take({ memberId: "dm2", role: "dm" }, { t: "actor.hp", target: { tokenId }, change: { kind: "damage", amount: 7 }, roll: lines[0]!.id, landed: [] } as Op), null);
+        table.tell();
+      },
       targets: () => sent.map((s) => (s.op as { target: { tokenId?: string; characterId?: string } }).target.tokenId ?? "character"),
       tick: (ms: number) => (clock += ms),
     };
   }
   const T: Place = { ids: ["Thistle"], place: "bar" };
   const T2: Place = { ids: ["Thistle"], place: "panel" };
-  const PAT: You = { memberId: "p1", role: "player" };
+  const PAT: Viewer = { memberId: "p1", role: "player" };
 
   test("two entries filled from one roll, for the DM and a player: the second says the first is on its way, then that it landed, and Apply again sends once more", () => {
     for (const you of [undefined, PAT]) {
@@ -381,19 +395,85 @@ describe("an amount a roll filled in lands on a creature once", () => {
       t.entry(0).fill();
       t.entry(1).fill();
       t.entry(0).apply();
-      assert.ok(t.busy("Thistle"));
+      assert.ok(t.busy("Thistle") && t.waiting());
+      assert.equal(t.entry(0).value(), "7", "the number stays until the answer");
       t.entry(1).apply();
-      assert.equal(t.entry(1).said(), "Already applying to Thistle. Press Apply again to send it anyway.");
-      assert.deepEqual([t.sent.length, t.entry(1).value()], [1, "7"], "nothing went, and the number stays");
-      t.answer(0, "taken");
-      assert.ok(t.checked("Thistle"));
+      assert.equal(t.entry(1).said(), "Already applying to Thistle.");
+      assert.deepEqual([t.sent.length, t.entry(1).value()], [1, "7"], "nothing went");
+      t.taken(0);
+      assert.ok(t.checked("Thistle") && !t.waiting());
+      assert.equal(t.entry(0).value(), "");
+      t.entry(1).apply();
+      assert.equal(t.entry(1).said(), "Already applied to Thistle. Press Apply again to send it anyway.");
       t.entry(1).apply();
       assert.equal(t.sent.length, 2, "the go-ahead");
-      assert.deepEqual(t.sent[1]!.op, t.sent[0]!.op, "the same number, type and roll");
+      const [first, second] = t.sent.map((x) => x.op as { landed: string[] });
+      assert.equal(second!.landed.length, 1);
+      assert.deepEqual({ ...second, landed: [] }, first, "the same number, type and roll, and the hit it was told of");
+      t.taken(1);
       assert.deepEqual([t.entry(1).value(), t.entry(1).said()], ["", ""]);
-      t.answer(1, "taken");
       assert.ok(t.checked("Thistle"));
     }
+  });
+
+  test("another device's hit: Use goes, an entry that holds the number asks, and one whose press crossed it says so in its place, with no toast", () => {
+    const t = mount([T, T2]);
+    t.entry(0).fill();
+    t.entry(1).fill();
+    t.entry(0).apply();
+    t.elsewhere("Thistle");
+    t.entry(1).apply();
+    assert.equal(t.entry(1).said(), "Already applying to Thistle.");
+    t.page.settled(() => undefined);
+    assert.equal(t.sent.length, 1);
+    t.crossed(0);
+    assert.deepEqual([t.entry(0).value(), t.entry(0).said(), t.toasts], ["7", "Already applied to Thistle. Press Apply again to send it anyway.", []]);
+    assert.ok(t.checked("Thistle"));
+    assert.equal(t.entry(0).use(), undefined);
+    t.entry(0).apply();
+    t.taken(1);
+    assert.deepEqual([t.entry(0).value(), t.entry(0).said()], ["", ""]);
+  });
+
+  test("a press whose entry moved on before the answer: what it came to is a toast, and a number typed since stays", () => {
+    const t = mount([T]);
+    t.entry().fill();
+    t.entry().apply();
+    t.entry().type("3");
+    t.elsewhere("Thistle");
+    t.crossed(0);
+    assert.deepEqual([t.entry().value(), t.entry().said(), t.toasts], ["3", "", ["Already applied to Thistle."]]);
+    const gone = mount([T]);
+    gone.entry().fill();
+    gone.entry().apply();
+    gone.show([{ ids: ["Morgan"], place: "panel" }]);
+    gone.refused(0);
+    assert.deepEqual(gone.toasts, ["Not saved. No."], "a refusal's own words, as any other change's");
+    // A panel's entry stays as its group changes, and the number with it.
+    const group = mount([{ ids: ["Thistle"], place: "panel" }]);
+    group.entry().fill();
+    group.entry().apply();
+    group.elsewhere("Thistle");
+    group.show([{ ids: ["Morgan"], place: "panel" }]);
+    assert.ok(!group.waiting(), "the press was for other creatures");
+    group.crossed(0);
+    assert.deepEqual([group.entry().value(), group.entry().said(), group.toasts], ["7", "", ["Already applied to Thistle."]]);
+  });
+
+  test("while a press waits, Crit neither comes nor goes with the hit this page only expects, so nothing moves under a tap", () => {
+    const t = mount([T]);
+    const crit = () => t.entry().form.all().some((n) => n.type === "button" && n.props["aria-label"] === "Critical Hit (two failed Death Saves)");
+    const dying = () => {
+      t.page.settled(() => t.store.setState((s) => ({ view: { ...s.view, tokens: { ...s.view.tokens, Thistle: { ...s.view.tokens.Thistle!, actor: { inline: actor({ hp: { cur: 0, max: 7, temp: 0 }, life: "dying" }) } } } } })));
+      t.open();
+    };
+    t.entry().fill();
+    t.entry().apply();
+    dying();
+    assert.ok(!crit());
+    t.taken(0);
+    dying();
+    assert.ok(crit(), "once the answer is in, the next hit can be one");
   });
 
   test("after the answer the words say it landed, and the Apply again double-tapped sends one", () => {
@@ -401,14 +481,14 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.entry(0).fill();
     t.entry(1).fill();
     t.entry(0).apply();
-    t.answer(0, "taken");
+    t.taken(0);
     t.entry(1).apply();
     assert.equal(t.entry(1).said(), "Already applied to Thistle. Press Apply again to send it anyway.");
     t.entry(1).apply(PRESS_AGAIN_MS - 1);
     assert.equal(t.sent.length, 1, "the press that asked, tapped twice");
     t.entry(1).apply(1);
     t.entry(1).apply(50);
-    assert.equal(t.sent.length, 2, "the go-ahead tapped twice finds an empty field");
+    assert.equal(t.sent.length, 2, "the go-ahead tapped twice waits on the first");
   });
 
   test("an entry filled, then the DM's chip applies the roll: the entry says so before and after the chip's answer", () => {
@@ -416,9 +496,9 @@ describe("an amount a roll filled in lands on a creature once", () => {
       const t = mount([T]);
       t.entry().fill();
       t.press("Thistle");
-      if (taken) t.answer(0, "taken");
+      if (taken) t.taken(0);
       t.entry().apply();
-      assert.equal(t.entry().said(), `Already ${taken ? "applied" : "applying"} to Thistle. Press Apply again to send it anyway.`);
+      assert.equal(t.entry().said(), taken ? "Already applied to Thistle. Press Apply again to send it anyway." : "Already applying to Thistle.");
       assert.equal(t.sent.length, 1);
     }
   });
@@ -430,7 +510,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
       t.press("Thistle");
       assert.equal(t.entry(0).value(), "7", "the chip filled the bar");
       t.entry(0).apply();
-      if (taken) t.answer(0, "taken");
+      if (taken) t.taken(0);
       t.entry(1).apply();
       assert.match(t.entry(1).said(), taken ? /^Already applied to Thistle\./ : /^Already applying to Thistle\./);
       assert.equal(t.sent.length, 1);
@@ -442,7 +522,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
       const t = mount([T, T2]);
       t.entry(1).fill();
       t.press("Thistle");
-      t.answer(0, "taken");
+      t.taken(0);
       const node = () => (where === "field" ? t.entry(1).field : t.entry(1).button());
       const start = t.tick(1_000);
       t.page.key(node(), "Enter", start);
@@ -461,18 +541,18 @@ describe("an amount a roll filled in lands on a creature once", () => {
       const t = mount([two]);
       t.entry().fill();
       t.press("Thistle");
-      t.answer(0, "taken");
+      t.taken(0);
       t.press("Morgan");
-      t.answer(1, "taken");
+      t.taken(1);
       t.entry().apply();
       assert.equal(t.entry().said(), "Already applied to Thistle and Morgan. Press Apply again to send it anyway.");
       t.show([{ ids: ["Thistle", "Morgan", "Bree"], place }]);
       assert.deepEqual([t.entry().said(), t.entry().value()], ["", "7"]);
       t.entry().apply();
       assert.deepEqual(t.targets().slice(2), ["Bree"]);
-      assert.equal(t.entry().said(), "Already applied to Thistle and Morgan. Sent to the others only.");
-      assert.equal(t.entry().value(), "");
-      t.answer(2, "taken");
+      assert.deepEqual([t.entry().said(), t.entry().value()], ["", "7"]);
+      t.taken(2);
+      assert.deepEqual([t.entry().said(), t.entry().value()], ["Already applied to Thistle and Morgan. Sent to the others only.", ""]);
       assert.ok(t.checked("Bree"));
     }
   });
@@ -481,7 +561,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     const two: Place = { ids: ["Thistle", "Morgan"], place: "bar" };
     const t = mount([two]);
     t.entry().fill();
-    for (const [i, name] of ["Thistle", "Morgan"].entries()) (t.press(name), t.answer(i, "taken"));
+    for (const [i, name] of ["Thistle", "Morgan"].entries()) (t.press(name), t.taken(i));
     t.entry().apply();
     t.show([T]);
     assert.equal(t.entry().said(), "");
@@ -495,15 +575,18 @@ describe("an amount a roll filled in lands on a creature once", () => {
     assert.equal(t.sent.length, 2);
   });
 
-  test("three selected, one landed: two ops in one undo step, the entry clears and says whom it left out", () => {
+  test("three selected, one landed: two ops in one undo step, and once both are in the entry clears and says whom it left out", () => {
     const all: Place = { ids: ["Thistle", "Morgan", "Bree"], place: "bar" };
     const t = mount([all]);
     t.entry().fill();
     t.press("Thistle");
-    t.answer(0, "taken");
+    t.taken(0);
     t.entry().apply();
     assert.deepEqual(t.targets().slice(1), ["Morgan", "Bree"]);
-    assert.ok(t.sent[1]!.opts?.group !== undefined && t.sent[1]!.opts.group === t.sent[2]!.opts?.group, "one undo takes both back");
+    assert.ok(t.sent[1]!.group !== undefined && t.sent[1]!.group === t.sent[2]!.group, "one undo takes both back");
+    t.taken(1);
+    assert.equal(t.entry().value(), "7");
+    t.taken(2);
     assert.deepEqual([t.entry().value(), t.entry().said()], ["", "Already applied to Thistle. Sent to the others only."]);
     t.entry().type("3");
     assert.equal(t.entry().said(), "", "the words go at the next edit");
@@ -516,11 +599,11 @@ describe("an amount a roll filled in lands on a creature once", () => {
       t.entry(1).fill();
       t.entry(0).apply();
       if (told) t.entry(1).apply();
-      t.answer(0, "refused", { code: "invalid", message: "no", text: "No." });
+      t.refused(0);
       assert.ok(!t.checked("Thistle") && !t.busy("Thistle"));
       t.entry(1).apply();
       assert.equal(t.sent.length, 2);
-      t.answer(1, "taken");
+      t.taken(1);
       assert.ok(t.checked("Thistle"));
     }
   });
@@ -530,7 +613,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.entry(0).fill();
     t.entry(1).fill();
     t.entry(0).apply();
-    t.answer(0, "unknown");
+    t.lost(0);
     t.entry(1).apply();
     assert.equal(t.entry(1).said(), "This may have happened to Thistle. Check Chat. Press Apply again to send it anyway.");
     assert.equal(t.sent.length, 1);
@@ -543,27 +626,26 @@ describe("an amount a roll filled in lands on a creature once", () => {
       const t = mount([T]);
       if (how !== "typed") t.entry().fill();
       t.press("Thistle");
-      t.answer(0, "taken");
+      t.taken(0);
       if (how !== "healed") t.entry().type(how === "typed" ? "7" : "8");
       if (how === "healed") t.entry().pick("Heal");
       t.entry().apply();
-      assert.deepEqual([t.sent.length, "roll" in t.sent[1]!.op, t.entry().said()], [2, false, ""], how);
+      assert.deepEqual([t.sent.length, "roll" in t.sent[1]!.op, t.entry().said(), t.entry().value()], [2, false, "", ""], how);
     }
   });
 
   test("a healing roll in two entries lands once", () => {
-    const t = mount([T, T2], { log: [diceLine("9:0", "tag", [{ formula: "1d8+3", faces: [6], total: 9, label: "Cure Wounds healing" }], { by: "dm1", batch: "b1" })] });
+    const t = mount([T, T2], { rolled: [roll(DM, { total: 9, label: "Cure Wounds healing", type: undefined })] });
     for (const i of [0, 1]) t.entry(i).fill();
     t.entry(0).apply();
-    t.answer(0, "taken");
+    t.taken(0);
     t.entry(1).apply();
     assert.equal(t.sent.length, 1);
     assert.equal(t.entry(1).said(), "Already applied to Thistle. Press Apply again to send it anyway.");
   });
 
   test("a rolled heal picks Heal as it fills the field, and once applied the entry is back on Damage", () => {
-    const heals = diceLine("9:1", "tag2", [{ formula: "1d8+3", faces: [6], total: 9, label: "Cure Wounds healing" }], { by: "dm1", batch: "b2" });
-    const t = mount([T], { log: [roll("dm1"), heals] });
+    const t = mount([T], { rolled: [roll(DM), roll(DM, { total: 9, label: "Cure Wounds healing", type: undefined }, { tag: "tag2" })] });
     const e = t.entry();
     const use = (amount: number) => t.page.click(e.form.all().find((n) => n.type === "button" && n.words.startsWith(`Use ${amount}`))!, t.tick(1_000));
     assert.deepEqual([e.picked(), e.off(), e.enterSays()], ["Damage", true, ""]);
@@ -574,19 +656,19 @@ describe("an amount a roll filled in lands on a creature once", () => {
     use(9);
     t.page.key(e.field, "Enter", t.tick(1_000));
     assert.deepEqual((t.sent[0]!.op as { change: object }).change, { kind: "heal", amount: 9 });
+    t.taken(0);
     assert.deepEqual([e.value(), e.picked(), e.off(), e.enterSays()], ["", "Damage", true, ""], "a Heal left standing would heal the next hit");
   });
 
   test("whatever fills the field, Apply never sends a Critical Hit that is not in view, ticked", () => {
-    const line = (id: string, over: Partial<DiceRoll>, by = "dm1") => diceLine(id, `tag${id}`, [{ formula: "1d8", faces: [6], total: 6, label: DAMAGE, type: "slashing", ...over }], { by, batch: `b${id}` });
     const dying = (name: string) => token(name, { name, ownerIds: ["p1"], actor: { inline: actor({ hp: { cur: 0, max: 7, temp: 0 }, life: "dying" }) } });
     const view = { tokens: { Thistle: dying("Thistle"), Morgan: token("Morgan", { name: "Morgan", ownerIds: ["p1"] }) } };
-    const log = [line("9:0", { total: 7 }), line("9:1", { total: 9, label: "Cure Wounds healing", type: undefined }), line("9:2", { total: 14, label: "Longsword critical damage, Slashing" }, "p2")];
+    const rolled = [roll(DM), roll(DM, { total: 9, label: "Cure Wounds healing", type: undefined }, { tag: "tag1" }), roll({ memberId: "p2", role: "player" }, { total: 14, label: "Longsword critical damage, Slashing" })];
     let ticked = 0;
     for (const ids of [["Thistle"], ["Thistle", "Morgan"]]) {
       for (const [tick, back] of [[true, true], [true, false], [false, true]] as const) {
         for (const fill of [["7"], ["Use 7"], ["Use 9"], ["Use 14"], ["Use 14", "Use 9"], ["Use 14", "8", "Use 9"], ["+5", "5"], ["Use 9", "Use 7"]]) {
-          const t = mount([{ ids, place: "bar" }], { view, log });
+          const t = mount([{ ids, place: "bar" }], { view, rolled });
           const e = t.entry();
           const crit = () => e.form.all().find((n) => n.type === "button" && n.props["aria-label"] === "Critical Hit (two failed Death Saves)");
           assert.ok(!e.form.all().some((n) => n.props.type === "checkbox"), "the same toggle as in the sheet's band and a phone's strip (LP2-C17)");
@@ -690,7 +772,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     const t = mount([{ ids: ["Thistle"], place: "panel", character: "c1" }], { view });
     t.entry().fill();
     t.press("Thistle");
-    t.answer(0, "taken");
+    t.taken(0);
     t.entry().apply();
     assert.match(t.entry().said(), /^Already applied to Thistle\./);
     assert.equal(t.sent.length, 1);
@@ -702,51 +784,50 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.entry(0).fill();
     t.entry(0).apply();
     assert.equal(t.entry(1).use(), undefined);
-    t.answer(0, "refused", { code: "invalid", message: "no", text: "No." });
+    t.refused(0);
     assert.ok(t.entry(1).use());
     t.press("Thistle");
     assert.equal(t.entry(1).use(), undefined, "a chip waits");
-    t.answer(1, "taken");
+    t.taken(1);
     assert.equal(t.entry(1).use(), undefined);
   });
 
   test("a player's Apply waits and one line of its roll is hidden from them: the roll is still that roll, and shown again it still is", () => {
-    const lines = [roll("p1", "9:0"), roll("p1", "9:1", { total: 3 })];
-    const t = mount([T, T2], { you: PAT, log: lines });
+    const t = mount([T, T2], { you: PAT, rolled: [roll(PAT, {}, { batch: "two" }), roll(PAT, { total: 3 }, { batch: "two", part: 1 })] });
+    const shown = (all: boolean) => t.room.set((state) => ({ ...state, log: [...(all ? [first] : []), ...state.log.filter((l) => l.id !== first.id)] }));
+    const first = t.room.state.log[0]!;
+    // Hidden from a player, the line is as gone, and they are not told that the other is a later part.
+    t.room.set((state) => ({ ...state, log: state.log.map((l) => (l.data?.type === "dice" ? { ...l, data: { ...l.data, part: undefined } } : l)) as typeof state.log }));
     t.entry(0).fill();
     t.entry(1).fill();
     t.entry(0).apply();
-    t.setView({ log: lines.slice(1) });
+    shown(false);
     assert.ok(t.busy("Thistle"));
     assert.equal(t.entry(1).use(), undefined, "no Use for the smaller amount left");
     t.entry(1).apply();
     assert.match(t.entry(1).said(), /^Already applying to Thistle\./);
-    t.setView({ log: lines });
+    shown(true);
     assert.ok(t.busy("Thistle"));
-    t.answer(0, "taken");
-    t.setView({ log: lines.slice(1) });
+    t.taken(0);
+    shown(false);
     assert.ok(t.checked("Thistle"));
     assert.equal(t.entry(0).use(), undefined);
     assert.equal(t.sent.length, 1);
   });
 
-  test("the roll lands on Thistle, then its line leaves the live log: the filled entry still says so, and the chip still sends nothing", () => {
-    const t = mount([T, T2]);
-    t.entry(0).fill();
-    t.entry(1).fill();
+  test("the roll lands on Thistle, then its line leaves the live log: the filled entry says it is too old to check, and the next Apply sends it as a typed amount, with its type", () => {
+    const t = mount([T]);
+    t.entry().fill();
     t.press("Thistle");
-    t.answer(0, "taken");
-    t.setView({ log: [] });
-    for (const i of [0, 1]) {
-      t.entry(i).apply();
-      assert.match(t.entry(i).said(), /^Already applied to Thistle\. Press Apply again/);
-    }
-    t.press("Thistle");
-    assert.ok(t.checked("Thistle"));
-    assert.equal(t.sent.length, 1);
-    t.entry(1).apply();
-    t.answer(1, "taken");
-    assert.deepEqual(Object.keys(t.scope.get(applySlot).getState().rolls), [tagKey("dm1", "tag")], "the go-ahead still counts as the same roll");
+    t.taken(0);
+    t.room.set((state) => ({ ...state, log: [] }));
+    t.entry().apply();
+    assert.equal(t.entry().said(), "That roll is too old to check, so nothing changed. Press Apply again to send it anyway.");
+    assert.deepEqual([t.sent.length, t.entry().value()], [1, "7"]);
+    t.entry().apply();
+    assert.deepEqual(t.sent[1]!.op, { t: "actor.hp", target: { tokenId: "Thistle" }, change: { kind: "damage", amount: 7, parts: [{ amount: 7, type: "slashing" }] } });
+    assert.equal(t.entry().value(), "", "a typed amount is done at once");
+    assert.ok(t.checked("Thistle"), "this page still knows what its chip did");
   });
 
   test("a linked entry behind a blackout while the roll is applied: the number comes back linked, without old words, and Apply says so", () => {
@@ -755,8 +836,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     const blackout = (on: boolean) => t.store.setState((s) => ({ view: { ...s.view, meta: { ...s.view.meta, view: { ...s.view.meta.view, blackout: on } } } }));
     blackout(true);
     t.gate();
-    const applies = t.scope.get(applySlot);
-    applies.setState({ rolls: { [tagKey("p1", "tag")]: { applied: [{ holder: "token:Thistle", name: "Thistle", tokenId: "Thistle" }], busy: null, said: null } } });
+    t.elsewhere("Thistle");
     blackout(false);
     t.open();
     assert.deepEqual([t.entry().value(), t.entry().said()], ["7", ""]);
@@ -769,7 +849,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
     const t = mount([T]);
     t.entry().fill();
     t.press("Thistle");
-    t.answer(0, "taken");
+    t.taken(0);
     t.entry().apply();
     assert.ok(t.entry().shown().includes("Already applied to Thistle. Press Apply again to send it anyway."));
     assert.equal(t.page.page.activeElement, t.entry().button());

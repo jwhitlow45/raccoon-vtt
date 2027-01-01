@@ -34,7 +34,6 @@ import {
   initiativeOp,
   initiativeRow,
   initiativeTag,
-  cardOffersApplyTo,
   loggedRowTag,
   markOf,
   markOnRoll,
@@ -484,14 +483,12 @@ describe("recharge and X/Day as room state (docs/design/design-v1-combat-control
   });
 });
 
-describe("HP chips once applied", () => {
-  test("an applied line goes, and no older line of its side takes its place", async () => {
+describe("HP chips of a roll whose first part has left the log", () => {
+  test("a line that says it is a later part goes, and no older line of its side takes its place", async () => {
     const { hpChips } = await import("./options.ts");
-    const line = (id: string, by: string, total: number) => ({ id, at: "", kind: "event" as const, data: { type: "dice" as const, by, to: "all" as const, rolls: [{ formula: "1d8", faces: [total], total, label: "Longsword damage, slashing" }] } });
-    const log = [line("1:0", "p1", 3), line("2:0", "p1", 7), line("3:0", "dm1", 5)];
-    const nameOf = () => "Bree";
-    assert.deepEqual(hpChips(log, "p1", "damage", { applied: new Set(), nameOf }).map((c) => c.lineId), ["2:0", "3:0"]);
-    assert.deepEqual(hpChips(log, "p1", "damage", { applied: new Set(["2:0"]), nameOf }).map((c) => c.lineId), ["3:0"]);
+    const line = (id: string, by: string, total: number, part?: number) => ({ id, at: "", kind: "event" as const, data: { type: "dice" as const, by, to: "all" as const, ...(part === undefined ? {} : { part }), rolls: [{ formula: "1d8", faces: [total], total, label: "Longsword damage, slashing" }] } });
+    const log = (part?: number) => [line("1:0", "p1", 3), line("2:0", "p1", 7, part), line("3:0", "dm1", 5)];
+    for (const [part, left] of [[undefined, ["2:0", "3:0"]], [0, ["2:0", "3:0"]], [1, ["3:0"]]] as const) assert.deepEqual(hpChips(log(part), "p1", "damage", () => "Bree").map((c) => c.lineId), left);
   });
 });
 
@@ -880,13 +877,6 @@ describe("a turn card's results after a reload (LP32-B-CARD-2)", () => {
     const cutAttack = attack(15, { label: cutLabel(long) });
     assert.equal(loggedRowTag([line(11, { tag: "swing", rolls: [cutAttack] })], { ...blade, name: long }), null, "a cut attack label is no damage");
     assert.equal(loggedRowTag([line(11, { tag: "d20cut", rolls: [{ ...d20damage, label: cutLabel(`${long} damage, Force`) }] })], { ...blade, name: long }), "d20cut", "a cut label with a damage type is damage");
-  });
-
-  test("Apply to: a DM's read-back result offers none, a player's keeps it, and a live result keeps it for both (D-261107-287)", () => {
-    assert.equal(cardOffersApplyTo(true, true), false, "a DM's card read back after a reload could apply twice");
-    assert.equal(cardOffersApplyTo(true, false), true, "a player's chip only fills the HP entry");
-    assert.equal(cardOffersApplyTo(false, true), true);
-    assert.equal(cardOffersApplyTo(false, false), true);
   });
 
   test("nothing another member rolled, nothing for another creature, no line without a tag, and no plain roll under the same name", () => {

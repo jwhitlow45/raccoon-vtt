@@ -115,8 +115,9 @@ const WAYS: { what: string; asks: RegExp; files: readonly string[] }[] = [
 const WORDS = /\b(?:(?:Tap|Click|Press) (?:Apply )?again|press again|Sure\?)/;
 const WORDS_ONLY: Record<string, string> = {
   "client/components/kinds/asking.ts": "a Remove's",
-  "client/features/dice/apply.ts": "Apply counts a second press half a second after it said so (told)",
-  "client/features/dice/groupSave/landings.ts": "the same, for a group save",
+  "client/features/dice/apply.ts": "a chip or a toast's button counts a second press half a second after the first (pressed)",
+  "client/features/dice/groupSave/landings.ts": "the same, for a group save (GroupSave.tsx doApply)",
+  "client/features/tokens/hpDraft.ts": "the same, for an HP entry (applyEntry)",
   "client/pages/Room.tsx": "a tool's own button, which shows and hides its options",
 };
 

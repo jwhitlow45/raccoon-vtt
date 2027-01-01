@@ -3,7 +3,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import type { AdvantageSource } from "#shared/dice/formula.ts";
 import type { RoomState } from "#shared/model.ts";
 import { closeAlertsOverlay } from "../../../canvas/barDock.ts";
-import { useRoomScope, useScoped } from "../../../state/scope.ts";
+import { useRoomScope } from "../../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../../state/view.ts";
 import { askSwitches } from "../../rolls/logic.ts";
 import { newPage, replace, restoredPage, type Fill, type OutcomeForm, type Page, type PageCast, type Source } from "./chain.ts";
@@ -13,8 +13,6 @@ import { sessionOfDraft } from "./reopen.ts";
 import { rollModeSources, rollModeTo, type RollModeOverride } from "../rollMode.ts";
 import type { Taken } from "../useDicePanel.ts";
 import { useReceipts } from "../useReceipt.ts";
-import { applySlot } from "../apply.ts";
-import { followOutcomes } from "./landings.ts";
 import type { GroupTest } from "./rows.ts";
 import { useGroupSaveStore } from "./store.ts";
 import { pageFloors } from "../../areas/through.ts";
@@ -45,14 +43,12 @@ export function useRestoreGroupSave(): void {
   const memberId = useRoomView((s) => s.you?.memberId);
   const room = useRoomStore();
   const receipts = useReceipts();
-  const applies = useScoped(applySlot);
   const ui = useRoomUi();
   useEffect(() => {
     if (!dm || memberId === undefined) return;
     restoreDraft(store, roomId, memberId);
     return bindSaveLifecycle({ store, room, memberId, receipts, notify: (text) => ui.notify(text, "info") });
   }, [dm, roomId, memberId, store, room, receipts, ui]);
-  useEffect(() => (dm ? followOutcomes({ applies, room, receipts }) : undefined), [dm, applies, room, receipts]);
 }
 
 /**

@@ -4,8 +4,9 @@ import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { RoomState, Token } from "#shared/model.ts";
 import type { ClientOp, HpChange } from "#shared/protocol.ts";
-import { P1, P2, actor, character, entry, pick as oneOf, rng, room, token } from "#shared/testutil.ts";
+import { P1, P2, actor, character, diceLine, entry, pick as oneOf, rng, room, token } from "#shared/testutil.ts";
 import type { WaysForm } from "../../canvas/barButtons.ts";
+import type { OnAnswer } from "../../state/types.ts";
 import type { HpDraft, HpPlace } from "./hpDraft.ts";
 import type { HpMode } from "./hpInput.ts";
 import type { HpRest } from "./HpSection.tsx";
@@ -59,11 +60,19 @@ async function table(start: { ids: string[]; form?: Form; draft?: HpDraft; appli
     },
     characters: { kim: character("kim", { ownerIds: [P1.memberId], actor: actor({ hp: { cur: 9, max: 20, temp: 0 } }) }) },
   });
-  const view: RoomState = { ...base, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage: start.applies ?? true } } };
+  // The roll of the drafts that a rolled amount filled in (`rolled`).
+  const log = [diceLine("9:0", "tag", [{ formula: "1d6", faces: [6], total: 6 }], { batch: "b1" })];
+  const view: RoomState = { ...base, log, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage: start.applies ?? true } } };
   const store = createStore<Record<string, unknown>>(() => ({ view, confirmed: view, you: P1, sceneId: "s1", roomId: "r1", connection: "open", pending: [], local: { selectedIds: start.ids, actionBar: true, tool: "select", multi: false, panel: null, panelList: false, sheetHidden: false } }));
   const sent: ClientOp[] = [];
   let putBarAside = () => {};
-  const actions = { dispatch: (op: ClientOp) => (store.getState().connection === "closed" ? null : sent.push(op)), newId: () => "g" };
+  /** The server takes each change at once, as the entry of a rolled amount waits for. */
+  const dispatch = (op: ClientOp, opts?: { onAnswer?: OnAnswer }) => {
+    if (store.getState().connection === "closed") return null;
+    queueMicrotask(() => opts?.onAnswer?.("taken"));
+    return sent.push(op);
+  };
+  const actions = { dispatch, newId: () => "g" };
   const scope = new RoomScope();
   if (start.draft) scope.get(hpDraftSlot).set(hpDraftKey("bar", start.ids.map((id) => ({ holder: `token:${id}` }))), start.draft);
   let form: Form = start.form ?? "frame";
@@ -197,7 +206,7 @@ type Typed = { name: string; way: HpMode; change: HpChange; put(t: Table): Promi
 type Table = Awaited<ReturnType<typeof table>>;
 const changeOf = (way: HpMode, n: number): HpChange => (way === "set" ? { kind: way, cur: n } : { kind: way, amount: n });
 const fire: HpChange = { kind: "damage", amount: 10, parts: [{ amount: 10, type: "fire" }] };
-const rolled = (mode: "damage" | "heal"): HpDraft => ({ mode, text: "6", crit: false, chipMode: mode, chip: { amount: 6, lineId: "9:0", lineIds: ["9:0"], text: "Use 6", critical: false, ...(mode === "damage" ? { parts: [{ amount: 6, type: "cold" as const }] } : {}) } });
+const rolled = (mode: "damage" | "heal"): HpDraft => ({ mode, text: "6", crit: false, chipMode: mode, chip: { amount: 6, lineId: "9:0", lineIds: ["9:0"], batch: "b1", text: "Use 6", critical: false, ...(mode === "damage" ? { parts: [{ amount: 6, type: "cold" as const }] } : {}) } });
 const typed = (text: string, change: HpChange, picked: HpMode = "damage"): Typed => ({
   name: `"${text}" with ${labelOf(picked)} picked`,
   way: change.kind,

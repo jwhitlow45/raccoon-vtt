@@ -10,8 +10,9 @@ import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { useAskHpFill } from "../tokens/hpDraft.ts";
-import { fillEntry, keepOrder, keptChips, NOTHING_YET, onItsWay, pressChip, rowLine, turnChips, useApplyEnv, type RollApplied } from "./apply.ts";
+import { appliedTo, fillEntry, keepOrder, keptChips, NOTHING_YET, onItsWay, pressChip, rollApplied, rowLine, turnChips, useApplyEnv, type RollApplied } from "./apply.ts";
 import { useChipsRoom, type ShownRoll } from "./chipsRoom.ts";
+import { landingsRoom } from "./roomLandings.ts";
 import { appliedName, applyTargets, chipKey, chipName, MAX_APPLY_CHIPS, moreWords, offersChips, onView, rollChip, rollOrigin, stableTargets, type ApplyTarget } from "./targets.ts";
 import { useLabels } from "../../state/labels.ts";
 
@@ -91,7 +92,8 @@ function ChipPlace(props: { targets: readonly ApplyTarget[]; space: RefObject<HT
 /**
  * The chips under one roll's result, its lines as the receipt holds them:
  * four at a time in the order they were first drawn in, all alike, one the
- * roll landed on with a check in its place. Nothing where the roll is no
+ * roll is applied to with a check in its place, whichever device did it.
+ * Nothing where the roll is no
  * damage, where this viewer gets none (targets.ts offersChips), or once
  * nobody is left to name and nothing is left to say. Pinned at the top of
  * a short Dice panel they scroll in a space of their own (chipsRoom.ts),
@@ -112,14 +114,16 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice p
   const chip = useMemo(() => rollChip(props.lines), [props.lines]);
   const key = chip ? chipKey(chip) : null;
   const state: RollApplied = useStore(env.applies, (s) => (key !== null ? (s.rolls[key] ?? NOTHING_YET) : NOTHING_YET));
+  const known = useRoomView(landingsRoom);
+  const applied = useMemo(() => appliedTo(known, chip?.batch, state), [known, chip?.batch, state]);
   const first = props.lines[0]?.data;
   const mine = first?.type === "dice" && you !== null && first.by === you.memberId;
   const offered = you !== null && view !== null && chip !== null && offersChips(you, mine, view.meta.settings.playersApplyDamage);
   const { targets, from } = useMemo(() => {
     if (!offered || !view || !you) return { targets: [] as ApplyTarget[], from: undefined };
     const input = { labels, view, you, sceneId, origin: rollOrigin(props.lines), selected };
-    return stableTargets(state, applyTargets({ ...input, cap: Infinity }), keptChips(state), input);
-  }, [offered, view, you, sceneId, props.lines, selected, state, labels]);
+    return stableTargets(state, applyTargets({ ...input, cap: Infinity }), keptChips(state, applied), input);
+  }, [offered, view, you, sceneId, props.lines, selected, state, applied, labels]);
   // The order is kept as it is drawn, so the card, the newest roll and a later draw of either show the same.
   const order = targets.map((t) => t.holder);
   const orderKey = JSON.stringify([order, from]);
@@ -152,7 +156,17 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice p
     focused.current = null;
   }, [more]);
 
-  const line = view ? rowLine(state, view, labels) : { text: "", error: false };
+  const line = view ? rowLine(state, applied, view, labels) : { text: "", error: false };
+  /*
+   * The line is said aloud for what this page pressed, and not where another
+   * device's hit or Undo changes it. `heard` is the line as this page's own
+   * part of it last changed, null once the log alone changed it.
+   */
+  const ownPart = JSON.stringify([state.said, state.again, state.taken]);
+  const [heard, setHeard] = useState<{ part: string; line: string | null }>({ part: ownPart, line: line.text });
+  if (heard.part !== ownPart) setHeard({ part: ownPart, line: line.text });
+  else if (heard.line !== null && heard.line !== line.text) setHeard({ part: ownPart, line: null });
+  const spoken = heard.part === ownPart && heard.line === line.text;
   // What More creatures said on this surface, until the visible line next changes: the old line is not said again after it.
   const [turned, setTurned] = useState<{ words: string; line: string } | null>(null);
   const standing = turned !== null && turned.line === line.text;
@@ -167,12 +181,12 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice p
   if (!offered || !chip || !you || !view || key === null) return null;
   if (targets.length === 0 && line.text === "") return null;
   const dm = you.role === "dm";
-  const applied = new Set(state.applied.map((a) => a.holder));
+  const checked = new Set(applied.map((hit) => hit.holder));
   const turn = (at: number) => {
     if (justCame(at)) return;
     const next = turnChips(env.applies, key, targets, at);
     if (!next) return;
-    setTurned({ words: moreWords(next.shown.map((t) => t.name), next.start), line: rowLine(env.applies.getState().rolls[key] ?? NOTHING_YET, view, labels).text });
+    setTurned({ words: moreWords(next.shown.map((t) => t.name), next.start), line: rowLine(rollApplied(env.applies, key), applied, view, labels).text });
     // In a space of their own the new four start at their first chip. Nothing else may scroll on this press: a chip would take the button's place under the finger.
     if (chips.current) chips.current.scrollTop = 0;
   };
@@ -185,7 +199,7 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice p
               <RowLabel />
               {onView(targets, from).map((to) => {
                 const busy = onItsWay(state, to.holder);
-                const landed = !busy && applied.has(to.holder);
+                const landed = !busy && checked.has(to.holder);
                 return (
                   <span key={to.holder} style={CHIP}>
                     <Chip
@@ -212,13 +226,13 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice p
         </>
       ) : null}
       {line.text ? (
-        <p aria-hidden="true" style={{ margin: 0, ...(beside ? { alignSelf: "center" } : null), fontSize: theme.font.small, lineHeight: theme.leading.body, color: line.error ? theme.color.dangerText : theme.color.textMuted, overflowWrap: "anywhere" }}>
+        <p aria-hidden={spoken || standing ? true : undefined} style={{ margin: 0, ...(beside ? { alignSelf: "center" } : null), fontSize: theme.font.small, lineHeight: theme.leading.body, color: line.error ? theme.color.dangerText : theme.color.textMuted, overflowWrap: "anywhere" }}>
           {line.text}
         </p>
       ) : null}
       {/* Always mounted, so the line is said once as it changes, as an HP Apply's is. */}
       <span role="status" style={VISUALLY_HIDDEN}>
-        {standing ? turned.words : line.text}
+        {standing ? turned.words : spoken ? line.text : ""}
       </span>
     </div>
   );

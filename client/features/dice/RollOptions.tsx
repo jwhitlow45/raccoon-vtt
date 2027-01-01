@@ -81,7 +81,6 @@ import {
   testLabel,
   typedTap,
   typedText,
-  cardOffersApplyTo,
   loggedRowTag,
   type Marks,
   type Pickable,
@@ -1493,8 +1492,7 @@ function CardResults(props: { attackRow: string | null; damageRow: string | null
   const past = attack.tag !== null && damage.tag !== null && attack.receipt?.state !== "refused" && madeBefore({ tag: damage.tag, receipt: damage.receipt }, { tag: attack.tag, receipt: attack.receipt });
   const damageLine = past ? null : resultLine("damage", damage, props.critical);
   const against = useAttackLine("card", attack.receipt?.state === "committed" ? attack.receipt.lines : null);
-  const dm = useRoomView((s) => s.you?.role === "dm");
-  const damageLines = !past && damage.receipt?.state === "committed" && cardOffersApplyTo(damage.readBack, dm) ? damage.receipt.lines : null;
+  const damageLines = !past && damage.receipt?.state === "committed" ? damage.receipt.lines : null;
   const result = useRef<HTMLDivElement>(null);
   // A press on a row near the card's foot lands its result under the fold, where the card scrolls. The newest result, and the chips under it, come into view as they land. Only a roll this page sent moves anything: one read back after a reload stays where it was.
   const sent = (attack.tag !== null && !attack.readBack ? attack.tag : "") + (damage.tag !== null && !damage.readBack ? damage.tag : "");

@@ -836,7 +836,7 @@ const damage = (seq: number, by: string, total: number, label: string): LogEntry
     id: `${seq}:0`,
     at: "2026-12-22T20:00:00.000Z",
     kind: "event",
-    data: { type: "dice", by, to: "all", rolls: [{ formula: "2d6", faces: [total - 4], total: total - 4, label, type: "fire" }, { formula: "1d4", faces: [4], total: 4, label, type: "cold" }] },
+    data: { type: "dice", by, to: "all", batch: `b${seq}`, rolls: [{ formula: "2d6", faces: [total - 4], total: total - 4, label, type: "fire" }, { formula: "1d4", faces: [4], total: 4, label, type: "cold" }] },
   }) as LogEntry;
 
 describe("where focus is after the button that sends an amount", () => {
@@ -1080,7 +1080,7 @@ describe("the rolled amounts in the band", () => {
     assert.equal(p.button("Critical Hit (two failed Death Saves)", p.band())!.getAttribute("aria-pressed"), "true");
     await pointer(p.button(/^Use 44/, p.band())!);
     await p.apply();
-    assert.deepEqual(p.sent, [{ t: "actor.hp", target: { tokenId: "t1" }, change: { kind: "damage", amount: 44, crit: true, parts: [{ amount: 40, type: "fire" }, { amount: 4, type: "cold" }] }, roll: "2:0" }]);
+    assert.deepEqual(p.sent, [{ t: "actor.hp", target: { tokenId: "t1" }, change: { kind: "damage", amount: 44, crit: true, parts: [{ amount: 40, type: "fire" }, { amount: 4, type: "cold" }] }, roll: "2:0", landed: [] }]);
   });
 });
 

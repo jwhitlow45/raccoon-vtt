@@ -217,9 +217,11 @@ function namesCreatures(page: Page): page is Page & { source: { tokenIds: string
  * Whether the page's whole outcome fits one `actor.outcome` (5.5), sized
  * as Apply would send it: each row's conditions with their end and the
  * save that ends them, at the widest DC, so a plan that passes here never
- * meets the op's bound after the rolls and requests went. Null when it fits.
+ * meets the op's bound after the rolls and requests went. `beside` is what
+ * it names as the room stands now (landings.ts namedBeside). Null when it
+ * fits.
  */
-export function pageBound(page: Page, rows: readonly RowBase[]): string | null {
+export function pageBound(page: Page, rows: readonly RowBase[], beside: Pick<OpOf<"actor.outcome">, "roll" | "landed" | "closes"> = {}): string | null {
   const ends = page.outcome.saveEnds;
   const save = ends ? { ability: ends.ability, dc: 50, ...(page.spell ? { spell: true as const } : {}) } : undefined;
   const conditions = page.outcome.conditions as ConditionKey[];
@@ -245,6 +247,7 @@ export function pageBound(page: Page, rows: readonly RowBase[]): string | null {
     {
       ...(types.length > 0 ? { types } : {}), quiet: page.secret,
       ...closingOf(page),
+      ...beside,
       damage: (target) => {
         const row = rows.find((r) => r.target === target)!;
         const state = stateOf(page, row);

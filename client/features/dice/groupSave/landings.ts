@@ -1,150 +1,144 @@
-import type { StoreApi } from "zustand/vanilla";
-import type { RoomState } from "#shared/model.ts";
-import type { SaveOutcomeLedger } from "#shared/saveOutcomeContract.ts";
-import { PRESS_AGAIN_MS } from "../../../lib/pressAgain.ts";
-import type { RoomViewStore } from "../../../state/view.ts";
+import { creatureSeen } from "#shared/landings.ts";
+import { LIMITS, serializedBytes } from "#shared/limits.ts";
+import { lineNumber } from "#shared/logRings.ts";
+import type { LogEntry, RoomState } from "#shared/model.ts";
+import type { Op, OpOf } from "#shared/protocol.ts";
+import { applyOp } from "#shared/reducer.ts";
+import type { OnRemint } from "../../../state/types.ts";
+import { APPLY_OLD, appliedNow, askAbout, onTheWay, standing, TOLD_OLD, type ApplyEnv, type Ask, type Claim, type RollRef, type Told } from "../apply.ts";
+import { rollHits, rollLine, type RollHit } from "../roomLandings.ts";
+import { tagKey } from "../targets.ts";
 import type { ReceiptTracker } from "../useReceipt.ts";
-import { APPLY_UNKNOWN, claim, claimWords, heardOf, patchRoll, rollApplied, standing, toldOf, without, wordsOnLanding, type Applies, type Landed, type RollApplied, type SaveLanding, type Told } from "../apply.ts";
-import { holderOf, tagKey } from "../targets.ts";
-import type { Page } from "./chain.ts";
-import type { RowOutcome } from "./plan.ts";
+import { openRequests, type Page } from "./chain.ts";
+import { prepareSave, type SaveAuthority, type SaveSession } from "./reopen.ts";
 
 /*
  * A group save's outcome and the one landing a roll gets per creature
- * (docs/design/design-v1-roll-clarity.md C8). The page sends one outcome
- * for everyone, so it asks the damage roll's record about all of them at
- * once: free, it takes them and sends, and with any already hit it sends
- * nothing and says so. What became of the outcome then comes from its
- * receipt and from the room's confirmed record of it, so an Undo takes back
- * exactly what this outcome landed and a Redo puts it back, with the panel
- * open or closed.
+ * (docs/design/design-v1-one-roll-once.md 1.6). The page sends one outcome
+ * for everyone, so it asks about all of them at once, and the room takes it
+ * whole or not at all. Whom it would hit is worked out by the room's own
+ * reducer, so a save passed for nothing asks nothing, and a hit that
+ * defenses take to 0 does.
  */
 
 /**
- * The page's damage roll as its record knows it, or null for a typed total
- * and a roll still on its way, which nothing here can have applied. Its tag
- * and its roller give it, `me` or the asker for a roll an ask brought, so an
- * ask for saves that comes after the roll's lines left the live log still
- * finds what a chip, a toast's button or an entry did. Null too for an
- * ask's roll in an older draft that names no roller, which asks nothing
- * rather than about another member's roll.
+ * The roll whose damage the page applies, or null for a typed amount and a
+ * roll still on its way, which name none. Its tag and its roller give it,
+ * `me` or the asker for a roll an ask brought. Its batch is unknown once its
+ * line left the live log. Null too for an ask's roll in an older draft that
+ * names no roller, which asks nothing rather than about another member's
+ * roll.
  */
-export function damageRollKey(page: Pick<Page, "damage" | "cast">, me: string): string | null {
+export function damageRoll(page: Pick<Page, "damage" | "cast">, me: string, log: readonly LogEntry[]): RollRef | null {
   const damage = page.damage;
   if (damage?.state !== "committed") return null;
   const by = damage.imported ? (damage.by ?? page.cast?.ask.by) : me;
-  return by === undefined ? null : tagKey(by, damage.tag);
+  if (by === undefined) return null;
+  const line = log.find(({ data }) => data?.type === "dice" && data.by === by && data.tag === damage.tag)?.data;
+  return { key: tagKey(by, damage.tag), batch: line?.type === "dice" ? line.batch : undefined };
 }
 
-/** The creatures a plan deals damage to, by the rows it was built from. One that was skipped, or takes nothing, is left out and keeps its free chip. */
-export function damagedBy(page: Pick<Page, "rows">, plan: NonNullable<Page["plan"]>, view: Pick<RoomState, "tokens">, outcomeOf: (row: Page["rows"][number]) => Pick<RowOutcome, "amount">): Landed[] {
-  const out: Landed[] = [];
-  for (const { target } of plan.targets) {
-    const token = "tokenId" in target && target.tokenId !== undefined ? view.tokens[target.tokenId] : undefined;
-    const row = token ? page.rows.find((r) => r.holder === holderOf(token)) : undefined;
-    if (token && row && outcomeOf({ ...row, tokenId: token.id, target: { tokenId: token.id } }).amount > 0) out.push({ holder: row.holder, name: row.name, tokenId: token.id });
-  }
-  return out;
-}
-
-/** What the last Apply said, for the choices it was pressed on (`about`), and what it said of each creature, for which the next one is a go-ahead (apply.ts Told). */
-export type SaveAsk = { words: string; at: number; about: string; covers: Told };
-
-/**
- * An outcome's choices as one string, for the words about them: the save
- * itself, since another one with the same roll never hears them, the whole
- * op as Apply would send it, so a choice added to the op later is in it
- * too, the damage roll it came from, and the marks, which can change with
- * nothing in the op, as with a pass that a typed amount overrides.
- */
-export function choicesOf(page: Pick<Page, "id" | "damage" | "rows" | "states">, op: NonNullable<Page["plan"]> | null): string {
-  return JSON.stringify([page.id, page.damage?.tag ?? null, page.rows.map((r) => [r.holder, page.states[r.holder]?.mark ?? null]), op]);
-}
-
-/** The words for these choices now: once any of them changes, they go for good, and the go-ahead with them. */
-export function askFor(ask: SaveAsk | null, about: string): SaveAsk | null {
-  return ask !== null && ask.about === about ? ask : null;
+/** The creatures an outcome writes an HP line on as the room stands, by the name its landings there would have. None where the room would refuse it for something else. Without its page, whose record the room alone keeps. */
+function hitBy(room: RoomState, me: string, { page: _page, ...op }: NonNullable<Page["plan"]>): string[] {
+  const dry = applyOp(room, op as Op, { memberId: me, role: "dm" }, { seq: lineNumber(room.log.at(-1)?.id ?? "0:0") + 1, at: new Date().toISOString() });
+  return dry.ok ? [...new Set(dry.log.flatMap(({ data }) => (data?.type === "hp" ? [creatureSeen(room.tokens, data)] : [])))] : [];
 }
 
 /**
- * The outcome's question, asked before it sends. Null means go: every
- * creature it damages is taken for `plan`. Otherwise nothing is sent and
- * the page says these words, and the next Apply sends the whole outcome
- * while every creature still stands as they said.
- * A press just after them is the press that asked.
+ * What the page's foot says of creatures its roll is on already, for the
+ * page as it stood (`page`). The next Apply is the go-ahead for them while
+ * nothing on the page changed. `at` is when the words came, on the page's
+ * clock, so a press just after them is the press that asked.
  */
-export function askOutcome(applies: StoreApi<Applies>, by: { key: string; plan: string; id: string; to: readonly Landed[]; about: string; at: number }, was: SaveAsk | null): SaveAsk | null {
-  const ask = askFor(was, by.about);
-  if (ask !== null && by.at - ask.at < PRESS_AGAIN_MS) return ask;
-  const holders = by.to.map((t) => t.holder);
-  if (holders.length === 0) return null;
-  const claimed = claim(applies, by.key, holders, "save", ask?.covers);
-  if (claimed.free.length === holders.length) {
-    applies.setState((s) => ({ outcomes: { ...s.outcomes, [by.plan]: { id: by.id, key: by.key, to: by.to.map((t) => ({ ...t, by: by.plan })), phase: "waits" } } }));
-    return null;
-  }
-  const roll = rollApplied(applies, by.key);
-  const said = standing(roll, holders);
-  const nameOf = (holder: string) => by.to.find((t) => t.holder === holder)!.name;
-  const kept = [...said.landed, ...said.going, ...said.lost];
-  const skip = kept.length === 1 ? nameOf(kept[0]!) : "them";
-  return { words: `${claimWords(said, nameOf).join(" ")} Press Apply again to send it anyway, or Skip ${skip}.`, at: by.at, about: by.about, covers: toldOf(roll, kept) };
-}
+export type SaveAsk = Ask & { page: Page; at: number };
 
-/**
- * One outcome's landings after what is now known of it. Each step undoes
- * only what this outcome wrote before, so a creature a chip or an entry
- * also hit stays recorded. A refused outcome is forgotten, and an undone
- * one is kept for its Redo.
- */
-export function moveOutcome(applies: StoreApi<Applies>, plan: string, phase: SaveLanding["phase"] | "refused"): void {
-  const outcome = applies.getState().outcomes?.[plan];
-  if (!outcome || outcome.phase === phase) return;
-  const holders = outcome.to.map((t) => t.holder);
-  const roll = rollApplied(applies, outcome.key);
-  const lost = roll.lost?.filter((l) => l.by !== plan) ?? [];
-  const next: Partial<RollApplied> = {
-    applied: roll.applied.filter((a) => a.by !== plan),
-    waits: outcome.phase === "waits" ? without(roll.waits, holders) : roll.waits,
-    lost: lost.length > 0 ? lost : undefined,
+/** The foot's words, whose go-ahead also covers what the last words told of. */
+function worded(applied: readonly RollHit[], rows: Page["rows"], left: Omit<Claim, "free">, last: Told | null): Ask | null {
+  const nameOf = (holder: string) => rows.find((row) => row.holder === holder)?.name ?? "a creature";
+  const ask = askAbout(applied, left, nameOf);
+  if (!ask?.told) return ask;
+  const named = [...left.landed, ...left.going, ...left.lost];
+  return {
+    words: `${ask.words} Press Apply again to send it anyway, or Skip ${named.length === 1 ? nameOf(named[0]!) : "them"}.`,
+    told: { ids: [...(last?.ids ?? []), ...ask.told.ids], bare: [...(last?.bare ?? []), ...ask.told.bare] },
   };
-  if (phase === "landed") Object.assign(next, wordsOnLanding(roll), { applied: [...next.applied!, ...outcome.to] });
-  if (phase === "landed" || phase === "lost" || phase === "refused") next.news = heardOf(roll, holders);
-  if (phase === "waits") next.waits = [...(next.waits ?? []), ...holders];
-  if (phase === "lost") Object.assign(next, { again: undefined, said: APPLY_UNKNOWN, lost: [...lost, ...holders.map((holder) => ({ holder, by: plan }))] });
-  patchRoll(applies, outcome.key, next);
-  applies.setState((s) => {
-    const { [plan]: was, ...others } = s.outcomes ?? {};
-    return { outcomes: phase === "refused" || !was ? others : { ...others, [plan]: { ...was, phase } } };
+}
+
+const OLD: Ask = { words: `${APPLY_OLD} Press Apply again to send it anyway.`, told: TOLD_OLD };
+
+/**
+ * The outcome as it goes out, citing its roll and the landings on the
+ * creatures it hits that the last words told of (`last`), or the question
+ * that comes first. One whose roll is too old to check goes, once that was
+ * said, as typed amounts do, citing nothing.
+ */
+function citedOutcome(env: Pick<ApplyEnv, "room" | "applies">, room: RoomState, me: string, page: Page, op: OpOf<"actor.outcome">, last: Told | null): OpOf<"actor.outcome"> | Ask {
+  const ref = damageRoll(page, me, room.log);
+  if (ref === null || last?.old) return op;
+  const line = rollLine(room, ref.batch);
+  if (line === undefined) return OLD;
+  const cites = { ...op, roll: line };
+  const hit = hitBy(room, me, cites);
+  const left = standing(env, ref, hit, last ?? undefined);
+  const told = rollHits(room, ref.batch).flatMap((on) => (hit.includes(on.holder) ? on.ids.filter((id) => last?.ids.includes(id)) : []));
+  return worded(appliedNow(env, ref), page.rows, left, last) ?? { ...cites, landed: told };
+}
+
+/**
+ * A press on Apply, with the outcome the page would send and what the last
+ * words told of: the question that comes first, why nothing goes, or the
+ * page with its checkpoint and its outcome on the way (reopen.ts prepareSave).
+ */
+export function pressApply(env: Pick<ApplyEnv, "room" | "applies">, room: RoomState, me: string, session: SaveSession, op: NonNullable<Page["plan"]>, authority: SaveAuthority, last: Told | null): { ask: Ask } | { error: string } | (SaveSession & { outcome: NonNullable<Page["plan"]> }) {
+  const cited = citedOutcome(env, room, me, session.page, op, last);
+  if ("words" in cited) return { ask: cited };
+  const { page, reopen, error, send } = prepareSave(session, { ...op, ...cited }, authority);
+  const outcome = send.find((command) => command.kind === "outcome")?.op;
+  if (error !== undefined || !outcome) return { error: error ?? "Nothing would change." };
+  return serializedBytes(outcome) > LIMITS.outcomeOpBytes ? { error: "That outcome is too large. Use fewer creatures or conditions." } : { page, reopen, outcome };
+}
+
+/** Sends an outcome, tagged by its plan (doc 1 1.2), so its receipt settles it. Until the answer its roll is on its way, on every surface, to the creatures it hits. */
+export function sendOutcome(env: ApplyEnv, me: string, page: Page, op: NonNullable<Page["plan"]>, receipts: Pick<ReceiptTracker, "sending" | "answer">, onRemint?: OnRemint): void {
+  const room = env.room().confirmed as RoomState | null | undefined;
+  const ref = op.roll !== undefined && room ? damageRoll(page, me, room.log) : null;
+  const settle = ref && room ? onTheWay(env, ref, hitBy(room, me, op), "save") : undefined;
+  receipts.sending(op.plan, 0);
+  const n = env.actions.dispatch(op, {
+    quiet: true,
+    onAnswer: (answer, refusal, cause) => {
+      settle?.(() => answer);
+      receipts.answer(op.plan, 0, answer, refusal, cause);
+    },
+    ...(onRemint ? { onRemint } : {}),
   });
+  if (n !== null) return;
+  settle?.(() => "refused");
+  receipts.answer(op.plan, 0, "refused", { code: "invalid", message: "Not sent.", text: "Not sent." });
 }
 
 /**
- * Follows every outcome this page sent: the room's confirmed record of it
- * where it names this plan, else its receipt. The record comes first, since
- * a receipt still reads committed after an Undo. Bound for the room rather
- * than the page, so an Undo after the save is closed counts too. Returns
- * what stops it.
+ * The question after the room refused an outcome whose roll it had landed
+ * already, or could no longer check, which names whom it met by `ids`. A
+ * refusal read from a receipt names nobody, and then it is every creature of
+ * the outcome that the roll is on. Null for any other refusal, and where an
+ * Undo came with it and nobody is left to ask about.
  */
-export function followOutcomes(on: { applies: StoreApi<Applies>; room: Pick<RoomViewStore, "getState" | "subscribe">; receipts: Pick<ReceiptTracker, "state" | "subscribe"> }): () => void {
-  const update = () => {
-    const outcomes = on.applies.getState().outcomes;
-    if (!outcomes) return;
-    const confirmed = on.room.getState().confirmed as { saveOutcomes?: SaveOutcomeLedger } | null | undefined;
-    for (const [plan, outcome] of Object.entries(outcomes)) {
-      const record = confirmed?.saveOutcomes?.[outcome.id];
-      const receipt = on.receipts.state(plan)?.state;
-      if (record?.plan === plan) moveOutcome(on.applies, plan, record.state === "applied" ? "landed" : "undone");
-      else if (outcome.phase === "waits" || outcome.phase === "lost") {
-        if (receipt === "committed") moveOutcome(on.applies, plan, "landed");
-        else if (receipt === "refused") moveOutcome(on.applies, plan, "refused");
-        else if (receipt === "unknown") moveOutcome(on.applies, plan, "lost");
-        // Apply again after a lost answer sends the same plan, which the server takes at most once.
-        else if (receipt === "sending") moveOutcome(on.applies, plan, "waits");
-      }
-    }
-  };
-  const stops = [on.room.subscribe(update), on.receipts.subscribe(update)];
-  update();
-  return () => stops.forEach((stop) => stop());
+export function refusedOutcome(room: RoomState, me: string, sent: Page, old: boolean, ids: readonly string[] | undefined): Ask | null {
+  if (old) return OLD;
+  const ref = damageRoll(sent, me, room.log);
+  if (ref === null || !sent.plan) return null;
+  const names = sent.plan.targets.map(({ target }) => creatureSeen(room.tokens, target));
+  const hits = rollHits(room, ref.batch);
+  const landed = hits.filter((on) => names.includes(on.holder) && (!ids || on.ids.some((id) => ids.includes(id)))).map((on) => on.holder);
+  return worded(hits, sent.rows, { landed, going: [], lost: [] }, { ids: sent.plan.landed ?? [], bare: [] });
+}
+
+/** What the outcome would name beside its creatures as the room stands, for its size (plan.ts pageBound): its roll, every landing of it on a row, and the requests it closes. */
+export function namedBeside(room: RoomState, me: string, page: Page, rows: Page["rows"]): Pick<OpOf<"actor.outcome">, "roll" | "landed" | "closes"> {
+  const batch = damageRoll(page, me, room.log)?.batch;
+  const line = rollLine(room, batch);
+  const closes = openRequests(page, room.rolls);
+  const landed = rollHits(room, batch).flatMap((on) => (rows.some((row) => row.holder === on.holder) ? on.ids : []));
+  return { ...(line !== undefined ? { roll: line, landed } : {}), ...(closes.length > 0 ? { closes } : {}) };
 }

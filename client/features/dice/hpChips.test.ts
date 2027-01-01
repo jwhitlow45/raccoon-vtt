@@ -35,7 +35,7 @@ function table(hidden: boolean): RoomState {
 }
 const pats = (state: RoomState) => projectState(state, P1, { sceneId: "s1" }).log as LogEntry[];
 const anas = (state: RoomState) => projectState(state, P2, { sceneId: "s1" }).log as LogEntry[];
-const chipOf = (log: readonly LogEntry[], me: string) => keyedChips(log, me, "damage", { applied: new Set(), nameOf: () => "Pat" })[0]!;
+const chipOf = (log: readonly LogEntry[], me: string) => keyedChips(log, me, "damage", () => "Pat")[0]!;
 
 describe("a roll's key", () => {
   test("three lines in the DM's copy, and in the player's with the first hidden and shown again: one key, each copy's own amount", () => {

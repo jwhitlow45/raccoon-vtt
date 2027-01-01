@@ -419,17 +419,6 @@ export function loggedRowTag(log: readonly LogEntry[], row: { by: string; creatu
 }
 
 /**
- * Whether a turn card's damage result offers Apply to. A DM's chip applies at
- * one tap, so a result read back from the log after a reload offers none,
- * since the damage may already have been applied before it and one tap would
- * apply it twice (D-261107-287). A player's chip only fills the HP entry,
- * which is safe to offer again.
- */
-export function cardOffersApplyTo(readBack: boolean, dm: boolean): boolean {
-  return !(readBack && dm);
-}
-
-/**
  * What a row says under it once its line lands (4.2, 4.3). `mode` is the
  * roll's own words, such as "Secret", which stand with what the die shows,
  * so what a critical hit calls for next is a sentence of its own at the end.
@@ -598,6 +587,8 @@ export type HpChip = {
   lineIds: string[];
   /** The roll it came from, by its key (targets.ts rollKey), so one roll stays one roll whichever of its lines are in view. */
   roll?: string;
+  /** What its dice lines and the hits it made are kept under, by which the log says where it landed (roomLandings.ts). */
+  batch?: string;
   amount: number;
   text: string;
   critical: boolean;
@@ -630,17 +621,18 @@ function chipWhat(roll: DiceRoll): string {
  * in that mode. A chip sums every roll of its lines: a roll the splitter
  * sent as several lines (one `batch`), such as 21 hits' damage, is one
  * chip. A plain roll is never one, since only a damage or healing label or
- * a damage type counts. A roll this device has applied goes, and no older
- * one of its side takes its place.
+ * a damage type counts. One whose first line here says that it is a later
+ * part goes, since the room cannot check where it landed, and no older roll
+ * of its side takes its place.
  */
-export function hpChips(log: readonly LogEntry[], me: string, kind: "damage" | "heal", opts: { applied: ReadonlySet<string>; nameOf(memberId: string): string }): HpChip[] {
+export function hpChips(log: readonly LogEntry[], me: string, kind: "damage" | "heal", nameOf: (memberId: string) => string): HpChip[] {
   type Line = { entry: LogEntry; data: Extract<LogEvent, { type: "dice" }> };
   const counts = (entry: LogEntry): Line | null => {
     const data = entry.data;
     if (entry.kind !== "event" || data?.type !== "dice" || data.rolls.length === 0) return null;
     return data.rolls.every((r) => isOf(kind, r)) ? { entry, data } : null;
   };
-  // Null once the newest roll of its side is applied: that side then shows nothing, never an older roll.
+  // Null where the newest roll of its side cannot be offered: that side then shows nothing, never an older roll.
   let mine: HpChip | null | undefined;
   let theirs: HpChip | null | undefined;
   for (let i = log.length - 1; i >= 0 && (mine === undefined || theirs === undefined); i--) {
@@ -657,15 +649,15 @@ export function hpChips(log: readonly LogEntry[], me: string, kind: "damage" | "
     const ids = lines.map((l) => l.entry.id);
     const rolls = lines.flatMap((l) => l.data.rolls);
     let chip: HpChip | null = null;
-    if (!ids.some((id) => opts.applied.has(id))) {
+    if ((lines[0]!.data.part ?? 0) === 0) {
       const damageParts = kind === "damage" ? nonnegativeDamageParts(rolls.map((r): PartAmount => ({ amount: r.total, ...(r.type ? { type: r.type } : {}) }))) : undefined;
       const parts = damageParts?.some((part) => part.type !== undefined) ? damageParts : undefined;
       const breakdown = damageParts && (damageParts.length > 1 || parts) ? damageSummary(damageParts) : undefined;
       const amount = damageParts ? damageParts.reduce((n, part) => n + part.amount, 0) : rolls.reduce((n, r) => n + r.total, 0);
       const what = chipWhat(data.rolls[0]!);
-      const text = own ? `Use ${amount} (${what})` : `Use ${amount} (${opts.nameOf(data.by)}'s ${what})`;
+      const text = own ? `Use ${amount} (${what})` : `Use ${amount} (${nameOf(data.by)}'s ${what})`;
       // A line rolled before the server marked a crit says so only in its label.
-      chip = { lineId: entry.id, lineIds: ids, amount, text, critical: rolls.some((r) => r.crit !== undefined || /\bcritical\b/i.test(r.label ?? "")), ...(parts ? { parts } : {}), ...(breakdown ? { breakdown } : {}) };
+      chip = { lineId: entry.id, lineIds: ids, ...(batch !== undefined ? { batch } : {}), amount, text, critical: rolls.some((r) => r.crit !== undefined || /\bcritical\b/i.test(r.label ?? "")), ...(parts ? { parts } : {}), ...(breakdown ? { breakdown } : {}) };
     }
     if (own) mine = chip;
     else theirs = chip;

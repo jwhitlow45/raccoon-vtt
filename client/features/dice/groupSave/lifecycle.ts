@@ -1,4 +1,5 @@
 import type { StoreApi } from "zustand/vanilla";
+import { ALREADY_APPLIED, ROLL_TOO_OLD } from "#shared/landings.ts";
 import type { RoomState } from "#shared/model.ts";
 import type { SaveOutcomeLedger } from "#shared/saveOutcomeContract.ts";
 import type { HistoryMessage } from "#shared/undoContract.ts";
@@ -9,6 +10,7 @@ import type { ReceiptTracker } from "../useReceipt.ts";
 import { creatureKey } from "../options.ts";
 import { askAnswered, holdsPageScene, markGone, rowPresent, syncRequests, type Page } from "./chain.ts";
 import { writeSaveDraft } from "./draftStorage.ts";
+import { refusedOutcome } from "./landings.ts";
 import { SAVE_ANNOUNCED, type SaveDraft } from "./reopenContract.ts";
 import { draftOf, reconcileSave, SAVE_MEMORY_ONLY, type SaveAuthority, type SaveHistory, type SaveReceipt, type SaveReopen, type SaveSession } from "./reopen.ts";
 import type { GroupSaveState } from "./store.ts";
@@ -144,7 +146,7 @@ export function bindSaveLifecycle(options: SaveLifecycleOptions): () => void {
                 plan,
                 state: receipt.state,
                 ...((receipt.state === "committed" || receipt.state === "refused") && receipt.seq !== undefined ? { seq: receipt.seq } : {}),
-                ...(receipt.state === "refused" ? { says: receipt.text } : {}),
+                ...(receipt.state === "refused" ? { says: receipt.text, ...(receipt.ids ? { ids: receipt.ids } : {}) } : {}),
               };
               if (!sameReceipt(current.reopen?.receipt, next)) current = { ...current, reopen: { ...current.reopen, check: current.reopen?.check ?? "checking", receipt: next } };
             }
@@ -173,10 +175,19 @@ export function bindSaveLifecycle(options: SaveLifecycleOptions): () => void {
             current = { ...current, page };
           }
 
+          // A refusal over what the roll has hit brings the page back with a question in its foot. That holds to the page as it stands now.
+          const answered = held.page.phase === "applying" && current.page.apply === "refused" && view.confirmed;
+          const old = receipt?.says === ROLL_TOO_OLD;
+          const asked = answered && (old || receipt?.says === ALREADY_APPLIED) ? refusedOutcome(view.confirmed as RoomState, memberId, held.page, old, receipt!.ids) : null;
+          if (asked) {
+            const { applySays: _raw, ...page } = current.page;
+            current = { ...current, page: { ...page, apply: "idle" } };
+          }
+
           // The page's own announcements, chosen before the draft is written, so a reload that restores the draft never makes them again.
           const said: { key: string; text: string }[] = [];
           // The receipt as it stood before reconciliation, which drops it once a refusal has restored the choices.
-          if (receipt?.state === "refused" && receipt.says && authority.ready && (receipt.seq === undefined || authority.seq >= receipt.seq)) said.push({ key: JSON.stringify([current.page.id, receipt.plan, "refused"]), text: receipt.says });
+          if (receipt?.state === "refused" && receipt.says && authority.ready && (receipt.seq === undefined || authority.seq >= receipt.seq)) said.push({ key: JSON.stringify([current.page.id, receipt.plan, "refused"]), text: asked?.words ?? receipt.says });
           const tracked = current.reopen?.tracking;
           if (current.reopen?.notice) said.push({ key: JSON.stringify([current.page.id, tracked?.id, tracked?.plan, tracked?.revision, current.reopen.notice]), text: current.reopen.notice });
           else if (tracked && current.reopen?.check === "applied") said.push({ key: JSON.stringify([current.page.id, tracked.id, tracked.plan, tracked.revision, "applied"]), text: `${current.page.fill?.name ?? "Group save"}: ${appliedWords(current.page)}` });
@@ -190,7 +201,9 @@ export function bindSaveLifecycle(options: SaveLifecycleOptions): () => void {
             savedPage = current.page;
             savedReopen = current.reopen;
           }
-          if (current.page !== held.page || current.reopen !== held.reopen) store.setState(current);
+          // Nothing may stand over a page that a refusal brought back (store.ts asking).
+          const shown = answered ? { asking: null, ...(asked ? { ask: { ...asked, page: current.page, at: performance.now() } } : {}) } : {};
+          if (current.page !== held.page || current.reopen !== held.reopen) store.setState({ ...current, ...shown });
           for (const item of fresh) announce(item.key, item.text);
           if (current.reopen?.memoryOnly) announce(`${current.page.id}:memory`, SAVE_MEMORY_ONLY);
         } while (again);

@@ -11,7 +11,7 @@ export const OUTCOME_APPLIED = "Applied. Start a new group save to change it.";
 export const OUTCOME_UNAVAILABLE = "This save's outcome cannot be checked. Start a new group save to continue.";
 export const SAVE_MEMORY_ONLY = "This save can reopen here until this tab closes.";
 
-export type SaveReceipt = { plan: string; state: "sending" | "checking" | "unknown" | "committed" | "refused"; seq?: number; says?: string };
+export type SaveReceipt = { plan: string; state: "sending" | "checking" | "unknown" | "committed" | "refused"; seq?: number; says?: string; /** What the room refused it for, such as the hits its roll had made already, where the refusal named any. */ ids?: readonly string[] };
 export type SaveReopen = Omit<SaveDraft, "version" | "page"> & {
   check: SaveOutcomeCheck | null;
   receipt?: SaveReceipt;

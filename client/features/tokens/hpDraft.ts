@@ -7,9 +7,9 @@ import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { RoomView } from "../../state/types.ts";
 import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { critSent } from "../../canvas/barButtons.ts";
-import { sendFilledEntry, type ApplyEnv, type Told } from "../dice/apply.ts";
+import { sendFilledEntry, sendTypedEntry, type ApplyEnv, type Ask, type EntryHeard, type Told } from "../dice/apply.ts";
 import type { HpChip } from "../dice/options.ts";
-import { entryRefusal, groupAccess, hpReach, hpTargets, leftOut, sendHpEntry, unchangedWords, type HpTarget, type RoomCreatures } from "./groupHp.ts";
+import { entryRefusal, groupAccess, hpReach, hpTargets, leftOut, type HpTarget } from "./groupHp.ts";
 import { bareNumber, parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
 
 /**
@@ -25,13 +25,19 @@ export type HpDraft = { mode: HpMode; text: string; crit: boolean; typed?: strin
  * An HP entry as it is being filled in. `pickedFor` holds the creatures that
  * its way was picked for (pickTargets), as long as they are in the entry and
  * their HP takes it. `told` is what its last press said of creatures the roll
- * was not free to land on (dice/apply.ts claim): when, for which creatures
- * the entry then held (`key`), and what the words said of each, for which the
- * next press is a go-ahead (Told). Null `covers` means the press sent to the
- * others, or changed nobody (groupHp.ts unchangedWords), and the entry is
- * clear, so there is nothing to go ahead with.
+ * was not free to land on (dice/apply.ts standing): when, for which creatures
+ * the entry then held (`key`), and what the words told of them, for which the
+ * next press is a go-ahead (Told). Null `covers` leaves nothing to go ahead
+ * with: the press sent to the others, or changed nobody (groupHp.ts
+ * unchangedWords), and the entry is clear, or the roll is still on its way.
+ * `waits` is the last press while its answers are not in, for the creatures
+ * the entry then held, until the entry moves on from it. A rolled amount
+ * `holds` its number until they are, and Apply is busy. It keeps whether one
+ * of the creatures was at 0 HP, so that Crit neither comes nor goes with a
+ * hit this page only expects.
  */
-export type HpEntryState = HpDraft & { pickedFor: readonly string[]; error: string | null; told: { words: string; at: number; key: string; covers: Told | null } | null };
+export type HpEntryState = HpDraft & { pickedFor: readonly string[]; error: string | null; told: { words: string; at: number; key: string; covers: Told | null } | null; waits: EntryPress | null };
+export type EntryPress = { key: string; holds: { atZero: boolean } | null };
 
 /** What an entry starts from, and what it leaves behind a blackout or an alert. A draft that doesn't say whom its way was picked for keeps it for its number alone. */
 export type HpStart = HpDraft & { pickedFor?: readonly string[] };
@@ -41,13 +47,18 @@ export type HpStart = HpDraft & { pickedFor?: readonly string[] };
  * (HpSection.tsx) and the random test (dice/apply.random.test.ts) run the
  * same code. An amount a roll filled in stays linked to that roll until it
  * is edited, and only a linked amount that goes the roll's own way is
- * checked against what the roll already did. The words of the last press go
- * at every step but a tick of Crit.
+ * checked against what the roll already did. Its number stays until the
+ * answers are in, so a press the room refuses loses nothing. The words of the
+ * last press go at every step but a tick of Crit, and a press still waiting
+ * is then no longer this entry's: whom it left out is said in a toast
+ * (HpSection.tsx), and that it changed nobody is not said.
  */
+const QUIET = { error: null, told: null, waits: null } satisfies Partial<HpEntryState>;
+const CLEAR: HpEntryState = { mode: "damage", pickedFor: [], text: "", crit: false, ...QUIET };
 
 /** A new entry, or one with what was typed before a blackout or an alert. Its words do not come back, so the next press checks again. */
 export function startEntry(kept?: HpStart): HpEntryState {
-  return { mode: "damage", text: "", crit: false, pickedFor: [], ...kept, error: null, told: null };
+  return { ...CLEAR, ...kept, ...QUIET };
 }
 
 /** What the entry leaves behind a blackout or an alert: what was typed, whom its way was picked for, and the roll it came from. */
@@ -55,9 +66,9 @@ export function keptDraft(entry: HpEntryState): HpStart {
   return { mode: entry.mode, pickedFor: entry.pickedFor, text: entry.text, crit: entry.crit, ...(entry.typed !== undefined ? { typed: entry.typed } : {}), ...(entry.chip ? { chip: entry.chip, ...(entry.chipMode ? { chipMode: entry.chipMode } : {}) } : {}) };
 }
 
-/** The entry for these creatures now: words about other ones go for good, and the go-ahead with them. */
+/** The entry for these creatures now: words about other ones go for good, and the go-ahead with them, and a press on other ones is no longer its own. */
 export function entryFor(entry: HpEntryState, key: string): HpEntryState {
-  return entry.told !== null && entry.told.key !== key ? { ...entry, told: null } : entry;
+  return (entry.told ?? entry.waits ?? { key }).key !== key ? { ...entry, told: null, waits: null } : entry;
 }
 
 /**
@@ -93,7 +104,7 @@ export function settlePick(entry: HpEntryState, targets: readonly HpTarget[]): H
 
 /** Typing changes no pick. A sign shows its way while it stands in the field (entryWay), and the pick holds again once it is gone. */
 export function editEntry(entry: HpEntryState, text: string): HpEntryState {
-  return { ...entry, text, typed: undefined, chip: undefined, chipMode: undefined, error: null, told: null };
+  return { ...entry, text, typed: undefined, chip: undefined, chipMode: undefined, ...QUIET };
 }
 
 /**
@@ -106,7 +117,7 @@ export function pickWay(entry: HpEntryState, mode: HpMode, targets: readonly HpT
   if ((typedMode(entry.text) ?? entry.mode) === mode) return entry;
   const typed = entry.typed ?? entry.text;
   const text = typedMode(typed) === mode ? typed : bareNumber(typed);
-  return { ...entry, mode, pickedFor: pickTargets(targets, mode), text, typed: text === typed ? undefined : typed, error: null, told: null };
+  return { ...entry, mode, pickedFor: pickTargets(targets, mode), text, typed: text === typed ? undefined : typed, ...QUIET };
 }
 
 /**
@@ -135,103 +146,71 @@ export function fillByUse(entry: HpEntryState, chip: HpChip, targets: readonly H
   // A critical hit counts for damage alone, so this is when the critical box shows for it.
   const critical = chip.critical && targets.some((t) => t.atZero) && mode === "damage";
   // The previous chip's tick goes with it, so picking another chip never carries its critical hit over.
-  return { ...entry, mode, pickedFor: pickTargets(targets, mode), text: String(chip.amount), typed: undefined, chip, chipMode: mode, crit: critical || (entry.crit && !entry.chip?.critical), error: null, told: null };
+  return { ...entry, mode, pickedFor: pickTargets(targets, mode), text: String(chip.amount), typed: undefined, chip, chipMode: mode, crit: critical || (entry.crit && !entry.chip?.critical), ...QUIET };
 }
 
 /** A player's Apply to chip filling the entry (HpFill): always damage. */
 export function fillByChip(entry: HpEntryState, chip: HpChip, targets: readonly HpTarget[]): HpEntryState {
-  return { ...entry, mode: "damage", pickedFor: [], text: String(chip.amount), typed: undefined, chip, chipMode: "damage", crit: chip.critical && targets.some((t) => t.atZero), error: null, told: null };
+  return { ...entry, mode: "damage", pickedFor: [], text: String(chip.amount), typed: undefined, chip, chipMode: "damage", crit: chip.critical && targets.some((t) => t.atZero), ...QUIET };
 }
 
-/** What an Apply needs. `key` names the entry's creatures (hpDraftKey), and `at` is the press's time on the page's clock (Event.timeStamp). */
-export type EntryApply = {
-  env: Pick<ApplyEnv, "actions" | "applies" | "markApplied">;
-  targets: readonly HpTarget[];
-  access: "all" | "relative";
-  key: string;
-  at: number;
-  /** The room as it last told this page, read at the press and again once it has answered, for what an entry that changed nothing says (groupHp.ts unchangedWords). */
-  room?(): RoomCreatures | null;
-  /** Changes the entry once those answers are in. */
-  later?(change: (now: HpEntryState) => HpEntryState): void;
-};
+/** What an Apply needs. `key` names the entry's creatures (hpDraftKey), `at` is the press's time on the page's clock (Event.timeStamp), and `heard` is told once what became of a press that went out. */
+export type EntryApply = { env: ApplyEnv; targets: readonly HpTarget[]; access: "all" | "relative"; key: string; at: number; heard(press: EntryPress, heard: EntryHeard): void };
 
-/** `actions`, and `sent` to call once everything went out through them. `then` runs when the room has taken all of it, and never where one was refused, lost or not queued. */
-function whenAllTaken(actions: EntryApply["env"]["actions"], then: () => void): { actions: EntryApply["env"]["actions"]; sent(): void } {
-  let waits = 1;
-  let all = true;
-  const heard = (taken: boolean) => {
-    all &&= taken;
-    if (--waits === 0 && all) then();
-  };
-  return {
-    actions: {
-      newId: () => actions.newId(),
-      dispatch: (op, opts) => {
-        // One that is not queued never answers, so the count never ends.
-        waits++;
-        return actions.dispatch(op, {
-          ...opts,
-          onAnswer: (answer, ...how) => {
-            opts?.onAnswer?.(answer, ...how);
-            heard(answer === "taken");
-          },
-        });
-      },
-    },
-    sent: () => heard(true),
-  };
-}
-
-/** The entry saying `words` of the press at `at`, beside what it said of whom that press left out, unless something was typed, picked or pressed since. */
-function saidLater(now: HpEntryState, words: string, by: Pick<EntryApply, "at" | "key">): HpEntryState {
-  if (now.text !== "" || now.error !== null || (now.told !== null && now.told.at !== by.at)) return now;
-  return { ...now, told: { words: now.told ? `${now.told.words} ${words}` : words, at: by.at, key: by.key, covers: null } };
+/** An entry's words, of whom its press left out and that it changed nobody, and the go-ahead where they leave one. */
+function toldBy(ask: Ask | null, unchanged: string | null, at: number, key: string): HpEntryState["told"] {
+  const words = [ask && (ask.told ? `${ask.words} Press Apply again to send it anyway.` : ask.words), unchanged].filter((w) => w !== null).join(" ");
+  return words === "" ? null : { words, at, key, covers: ask?.told ?? null };
 }
 
 /**
  * A press on Apply, or Enter in the field. It sends a typed amount as it
- * stands. One a roll filled in goes only to creatures that roll is free to
- * land on, and where there are none the entry keeps everything and says so,
- * and the next press is a go-ahead for exactly the creatures it named that
- * still stand as it said. A press just after such words is the press that
- * asked for them. A rolled amount sent as something else, such as rolled
- * damage healed, is a number like any other. `applied` says the entry is
- * done with what was typed, and the pick is back on damage, healing too: a
- * way left standing would turn the next hit into healing. A press that
- * queued nothing, as under "view as a player", is not done: the entry keeps
- * everything, any go-ahead included. One that left everyone as they were
- * says so beside those words, once the room has taken it for all of them.
+ * stands, and is done with it at once. One a roll filled in goes only to
+ * creatures that roll is free to land on, and keeps its number until their
+ * answers are in (answerEntry). Where there are none the entry keeps
+ * everything and says so, and the next press is a go-ahead for exactly what
+ * those words told. A press just after such words is the press that asked
+ * for them, and one while that number waits does nothing. A rolled amount
+ * sent as something else, such as rolled damage healed, is a number like any
+ * other, and so is one whose roll the words called too old to check.
+ * `applied` says the entry is done with what was typed, and the pick is back
+ * on damage, healing too: a way left standing would turn the next hit into
+ * healing. A press that queued nothing, as under "view as a player", is not
+ * done: the entry keeps everything, any go-ahead included. One that left
+ * everyone as they were says so beside those words, once the room has taken
+ * it for all of them.
  */
 export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryState; applied: boolean } {
   const entry = entryFor(now, by.key);
-  if (entry.told !== null && by.at - entry.told.at < PRESS_AGAIN_MS) return { state: entry, applied: false };
+  if (entry.waits?.holds || (entry.told !== null && by.at - entry.told.at < PRESS_AGAIN_MS)) return { state: entry, applied: false };
   const way = entryWay(entry, by.access);
   const chip = linkedChip(entry, way);
   const parsed = parseHpInput(entry.text, way, chip ?? null);
   const refused = entryRefusal(by.access, { kind: way }, hpReach(by.targets).length) ?? (parsed.ok ? null : parsed.error);
-  if (!parsed.ok || refused !== null) return { state: { ...entry, error: refused, told: null }, applied: false };
-  const crit = critSent({ crit: entry.crit, atZero: by.targets.some((t) => t.atZero), mode: way, preview: parsed });
-  const clear: HpEntryState = { mode: "damage", pickedFor: [], text: "", crit: false, error: null, told: null };
+  if (!parsed.ok || refused !== null) return { state: { ...entry, ...QUIET, error: refused }, applied: false };
+  const atZero = by.targets.some((t) => t.atZero);
+  const crit = critSent({ crit: entry.crit, atZero, mode: way, preview: parsed });
   const unsent = { state: { ...entry, error: null }, applied: false };
-  const told = (words: string | null, covers: Told | null) => (words === null ? null : { words, at: by.at, key: by.key, covers });
-  const before = by.room?.() ?? null;
-  let reached = by.targets;
-  const { actions, sent: allSent } = whenAllTaken(by.env.actions, () => {
-    const after = by.room?.() ?? null;
-    const words = before && after ? unchangedWords(reached, parsed.change, before, after) : null;
-    if (words !== null) by.later?.((now) => saidLater(now, words, by));
-  });
-  if (!chip) {
-    const queued = sendHpEntry(actions, by.targets, parsed.change, crit);
-    allSent();
-    return queued.length > 0 ? { state: clear, applied: true } : unsent;
+  if (!chip || entry.told?.covers?.old) {
+    const press: EntryPress = { key: by.key, holds: null };
+    const sent = sendTypedEntry(by.env, by.targets, parsed.change, crit, (heard) => by.heard(press, heard));
+    return sent ? { state: { ...CLEAR, waits: press }, applied: true } : unsent;
   }
-  const { sent, kept, words } = sendFilledEntry({ ...by.env, actions }, by.targets, parsed.change, crit, chip, entry.told?.covers ?? undefined);
-  reached = by.targets.filter((t) => sent.includes(t.holder));
-  allSent();
-  if (sent.length === 0) return words === null ? unsent : { state: { ...entry, error: null, told: told(words, kept) }, applied: false };
-  return { state: { ...clear, told: told(words, null) }, applied: true };
+  const press: EntryPress = { key: by.key, holds: { atZero } };
+  const sent = sendFilledEntry(by.env, by.targets, parsed.change, crit, chip, entry.told?.covers ?? null, (heard) => by.heard(press, heard));
+  if (sent === "unsent") return unsent;
+  return { state: { ...entry, ...QUIET, ...(sent === "sent" ? { waits: press } : { told: toldBy(sent, null, by.at, by.key) }) }, applied: false };
+}
+
+/**
+ * The entry once the answers of its press are in, with what they leave to
+ * say: whom it left out, and that it changed nobody. A rolled amount goes
+ * where any creature took it, and else stays. An entry that moved on
+ * meanwhile, as by a number typed or a later press, stays as it is.
+ */
+export function answerEntry(now: HpEntryState, press: EntryPress, { taken, ask, unchanged }: EntryHeard, at: number): HpEntryState {
+  if (now.waits !== press) return now;
+  return { ...(taken && press.holds ? CLEAR : now), waits: null, told: toldBy(ask, unchanged, at, press.key) };
 }
 
 /**

@@ -131,15 +131,14 @@ export function applyTargets(input: ApplyInput & { leave?: ReadonlySet<string>; 
 /** What a roll's chips keep from their first draw: every creature offered, in that draw's order, and the one the four on view start at, none for the start. */
 export type ChipOrder = { order?: readonly string[]; from?: string };
 
-/** Creatures whose chip stays though the roll may no longer offer them, since it landed on them or is on its way, each with the token it was pressed at where one is known. */
-export type KeptChips = ReadonlyMap<string, string | undefined>;
+/** Creatures whose chip stays though the roll may no longer offer them, since it landed on them or is on its way. */
+export type KeptChips = ReadonlySet<string>;
 
 /** The token a kept creature's chip stands for: its own on this scene, and in a list that follows the selection only one still selected. */
-function keptToken(input: ApplyInput, holder: string, tokenId: string | undefined): Token | null {
+function keptToken(input: ApplyInput, holder: string): Token | null {
   const on = rollOnScene(input);
   if (!on) return null;
-  const mine = on.here.filter((t) => holderOf(t) === holder && (on.origins.length > 0 || input.selected.includes(t.id))).sort((a, b) => byText(a.id, b.id));
-  return mine.find((t) => t.id === tokenId) ?? mine[0] ?? null;
+  return on.here.filter((t) => holderOf(t) === holder && (on.origins.length > 0 || input.selected.includes(t.id))).sort((a, b) => byText(a.id, b.id))[0] ?? null;
 }
 
 /**
@@ -158,15 +157,15 @@ export function stableTargets(prev: ChipOrder, live: readonly ApplyTarget[], kep
   const was = prev.order ?? [];
   const now = new Map<string, ApplyTarget>();
   for (const holder of was) {
-    const token = offered.has(holder) || !kept.has(holder) ? null : keptToken(input, holder, kept.get(holder));
+    const token = offered.has(holder) || !kept.has(holder) ? null : keptToken(input, holder);
     const target = offered.get(holder) ?? (token ? targetAt(token, input.labels) : undefined);
     if (target) now.set(holder, target);
   }
   for (const t of live) if (!now.has(t.holder)) now.set(t.holder, t);
   // A creature the roll killed that comes back in sight. Never the roller, or one no chip would name alive.
-  for (const [holder, tokenId] of kept) {
+  for (const holder of kept) {
     if (now.has(holder) || holder === rollOnScene(input)?.roller) continue;
-    const token = keptToken(input, holder, tokenId);
+    const token = keptToken(input, holder);
     if (token && changesHp(input.view, input.you, token, true)) now.set(holder, targetAt(token, input.labels));
   }
   const targets = [...now.values()];
@@ -208,8 +207,6 @@ export function rollOrigin(lines: readonly LogEntry[]): RollOrigin {
   return {};
 }
 
-const NONE_APPLIED: ReadonlySet<string> = new Set();
-
 /**
  * The key of the roll this member sent under this tag. A tag names one of
  * its roller's rolls for good, and the server takes the same one from
@@ -247,19 +244,21 @@ export function chipKey(chip: Pick<HpChip, "roll" | "lineId">): string {
  * was a critical hit, and its lines, so a chip and Use never disagree.
  * A bare formula typed with no words, such as 2d6+3, counts too: it is
  * damage rolled by hand, with no label to say so and no d20 to make it a
- * test. Null for anything else, and for an amount of nothing.
+ * test. Null for anything else, for an amount of nothing, and for lines
+ * whose first says that it is a later part of its roll, since the room
+ * cannot check a press of those (shared/landings.ts rollBatch).
  */
 export function rollChip(lines: readonly LogEntry[]): HpChip | null {
   const first = lines[0]?.data;
-  if (first?.type !== "dice") return null;
-  const [labeled] = hpChips(lines, first.by, "damage", { applied: NONE_APPLIED, nameOf: () => "" });
+  if (first?.type !== "dice" || (first.part ?? 0) > 0) return null;
+  const [labeled] = hpChips(lines, first.by, "damage", () => "");
   if (labeled) return labeled.amount > 0 ? { ...labeled, roll: rollKey(lines[0]!) } : null;
   const rolls = lines.flatMap((line) => (line.data?.type === "dice" ? line.data.rolls : []));
   if (rolls.length === 0 || rolls.some((r) => r.label !== undefined || keptD20(r) !== null)) return null;
   const amount = rolls.reduce((n, r) => n + r.total, 0);
   if (amount <= 0) return null;
   const ids = lines.map((line) => line.id);
-  return { lineId: ids.at(-1)!, lineIds: ids, roll: rollKey(lines[0]!), amount, text: `Use ${amount}`, critical: false };
+  return { lineId: ids.at(-1)!, lineIds: ids, roll: rollKey(lines[0]!), ...(first.batch !== undefined ? { batch: first.batch } : {}), amount, text: `Use ${amount}`, critical: false };
 }
 
 /** A chip's amount as the HP entry's preview says it: "6 Slashing damage", "6 Slashing damage + 3 Fire damage", "9 damage". */
@@ -272,12 +271,12 @@ export function chipName(chip: Pick<HpChip, "amount" | "parts">, name: string, a
   return applies ? `Apply ${chipWords(chip)} to ${name}` : `Fill ${chipWords(chip)} for ${name}`;
 }
 
-/** The name of a chip the roll landed on: "Applied 7 Piercing damage to Thistle". */
+/** The name of a checked chip: "Applied 7 Piercing damage to Thistle". */
 export function appliedName(chip: Pick<HpChip, "amount" | "parts">, name: string): string {
   return `Applied ${chipWords(chip)} to ${name}`;
 }
 
-/** What a press on such a chip says instead of landing the roll again, which stays true after an Undo. */
+/** What a press on such a chip says instead of landing the roll again. */
 export function appliedAlready(name: string): string {
   return `Already applied to ${name}. Type the amount in its HP entry to apply it again.`;
 }

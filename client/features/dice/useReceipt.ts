@@ -29,7 +29,7 @@ import { findRolls } from "./logic.ts";
 export type PartState =
   | { state: "sending" }
   | { state: "committed"; lines: LogEntry[]; seq?: number }
-  | { state: "refused"; code: string; message: string; text: string; seq?: number }
+  | { state: "refused"; code: string; message: string; text: string; seq?: number; /** What the room named in a refusal it just gave (OpRefusal). One read back names nothing. */ ids?: readonly string[] }
   | { state: "checking" }
   | { state: "unknown" };
 
@@ -37,7 +37,7 @@ export type ReceiptState =
   | { state: "sending" }
   | { state: "checking" }
   | { state: "unknown" }
-  | { state: "refused"; code: string; message: string; text: string; seq?: number }
+  | { state: "refused"; code: string; message: string; text: string; seq?: number; ids?: readonly string[] }
   | { state: "committed"; lines: LogEntry[]; seq?: number; refused?: { code: string; message: string; text: string } };
 
 function committedPart(lines: LogEntry[], seq?: number): Extract<PartState, { state: "committed" }> {
@@ -61,7 +61,7 @@ export function refusalWords(refusal: Pick<OpRefusal, "text" | "message"> | unde
 
 /** A refused part's words from a live answer, as the server words them, the same as a lookup gives them. */
 function liveRefusal(refusal: OpRefusal | undefined, seq?: number): PartState {
-  return { state: "refused", code: refusal?.code ?? "invalid", message: refusal?.message ?? "", text: refusalWords(refusal), ...(seq !== undefined ? { seq } : {}) };
+  return { state: "refused", code: refusal?.code ?? "invalid", message: refusal?.message ?? "", text: refusalWords(refusal), ...(seq !== undefined ? { seq } : {}), ...(refusal?.ids ? { ids: refusal.ids } : {}) };
 }
 
 type Entry = {

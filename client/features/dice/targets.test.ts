@@ -197,12 +197,12 @@ describe("stableTargets: a roll's chips keep their places", () => {
   function row() {
     let prev: ChipOrder = {};
     return {
-      draw(at: ApplyInput, kept: KeptChips = new Map()) {
+      draw(at: ApplyInput, kept: KeptChips = new Set()) {
         const next = stableTargets(prev, applyTargets({ ...at, cap: Infinity }), kept, at);
         prev = { order: next.targets.map((t) => t.holder), from: next.from };
         return { all: names(next.targets), shown: names(onView(next.targets, next.from)), targets: next.targets, from: next.from };
       },
-      turn(at: ApplyInput, kept: KeptChips = new Map()) {
+      turn(at: ApplyInput, kept: KeptChips = new Set()) {
         prev = { ...prev, from: nextFrom(this.draw(at, kept).targets, prev.from) };
         return this.draw(at, kept);
       },
@@ -226,7 +226,7 @@ describe("stableTargets: a roll's chips keep their places", () => {
   test("an applied creature keeps its place, dead of the hit too, and an unapplied one that dies leaves it to the next at the end", () => {
     const r = row();
     r.draw(input(table()));
-    const landed: KeptChips = new Map([["token:g2", "g2"], ["character:c-bree", "bree"]]);
+    const landed: KeptChips = new Set(["token:g2", "character:c-bree"]);
     assert.deepEqual(r.draw(input(table()), landed).all, EVERY);
     const bree = table({ characters: { ...table().characters, "c-bree": character("c-bree", { name: "Bree", ownerIds: ["p2"], actor: actor({ life: "dead", hp: { cur: 0, max: 7, temp: 0 } }) }) } });
     assert.deepEqual(r.draw(input(bree), landed).shown, ["Thorn", "Bree", "Wren", "Ash"]);
@@ -269,7 +269,7 @@ describe("stableTargets: a roll's chips keep their places", () => {
     const pick = (...selected: string[]) => input(table(), { origin: {}, selected });
     const r = row();
     assert.deepEqual(r.draw(pick("thorn", "bree", "wren", "ash", "lee", "g2")).shown, ["Thorn", "Bree", "Wren", "Ash"]);
-    const landed: KeptChips = new Map([["character:c-bree", "bree"]]);
+    const landed: KeptChips = new Set(["character:c-bree"]);
     assert.deepEqual(r.draw(pick("thorn", "wren", "ash", "lee", "g2"), landed).shown, ["Thorn", "Wren", "Ash", "Lee"]);
     assert.deepEqual(r.draw(pick("bree", "thorn", "wren", "ash", "lee", "g2"), landed).all, ["Thorn", "Wren", "Ash", "Lee", "Goblin Warrior 2", "Bree"]);
     assert.deepEqual(r.draw(pick("wren")).all, ["Wren"], "a player's press selects that creature alone");
@@ -284,7 +284,7 @@ describe("stableTargets: a roll's chips keep their places", () => {
     const allowed = { ...state, meta: { ...state.meta, settings: { ...state.meta.settings, playersApplyDamage: true } } };
     const seen = (s: RoomState) => input(projectState(s, P1, { sceneId: "s1" }) as unknown as RoomState, { you: pat, origin: { tokenId: "thorn" } });
     const hidden = { ...allowed, tokens: { ...allowed.tokens, g1: { ...allowed.tokens.g1!, visibility: "dm" as const } } };
-    const landed: KeptChips = new Map([["token:g1", "g1"]]);
+    const landed: KeptChips = new Set(["token:g1"]);
     const r = row();
     const first = r.draw(seen(allowed), landed).targets.map((t) => t.holder);
     assert.ok(first.includes("token:g1") && !first.includes("token:bugbear"));
@@ -298,7 +298,7 @@ describe("stableTargets: a roll's chips keep their places", () => {
   });
 
   test("the roller gets no chip though the roll was applied to it by hand, nor does an object", () => {
-    const got = row().draw(input(table()), new Map([["token:g1", "g1"], ["token:crate", "crate"]]));
+    const got = row().draw(input(table()), new Set(["token:g1", "token:crate"]));
     assert.deepEqual(got.all, EVERY);
   });
 
@@ -324,7 +324,7 @@ describe("rollChip: what a chip carries, the HP entry's Use's own", () => {
   test("a damage roll's chip is the one Use offers for it, its parts and words included", () => {
     const lines = [line("9:0", [slash, { formula: "1d6", faces: [3], total: 3, label: "Scimitar damage, Fire", type: "fire", tokenId: "g1" }])];
     const chip = rollChip(lines)!;
-    assert.deepEqual(chip, { ...hpChips(lines, "dm1", "damage", { applied: new Set(), nameOf: () => "" })[0], roll: tagKey("dm1", "tag") });
+    assert.deepEqual(chip, { ...hpChips(lines, "dm1", "damage", () => "")[0], roll: tagKey("dm1", "tag") });
     assert.equal(chip.amount, 9);
     assert.equal(chipWords(chip), "6 Slashing damage + 3 Fire damage");
     assert.equal(chipName(chip, "Thorn", true), "Apply 6 Slashing damage + 3 Fire damage to Thorn");

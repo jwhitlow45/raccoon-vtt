@@ -5,7 +5,7 @@ import { hpLess, shownLife } from "#shared/rules/hp.ts";
 import { rowDamage } from "#shared/rules/typedDamage.ts";
 import { displayName } from "../../lib/scene.ts";
 import { dispatchGesture } from "../../state/actions.ts";
-import type { OnAnswer, RoomActions } from "../../state/types.ts";
+import type { OpAnswer, OpRefusal, RoomActions } from "../../state/types.ts";
 import { tokenAccess, type Role } from "./access.ts";
 import { withCrit, type HpMode, type HpParse } from "./hpInput.ts";
 import { holderOf } from "../dice/targets.ts";
@@ -123,40 +123,69 @@ export function groupAccess(targets: readonly HpTarget[]): "all" | "relative" | 
 }
 
 /**
+ * The roll whose total a change applies: its first line in this viewer's
+ * log, for the HP line's source (docs/design/design-v1-damage-source.md
+ * 3.5), and the landings of it on a creature that whoever presses was told
+ * of, none on a first press. The room refuses a hit beside any other one
+ * (docs/design/design-v1-one-roll-once.md 1.4).
+ */
+export type RollCited = { line: string; landed(holder: string): string[] };
+
+/**
  * One `actor.hp` per creature the entry reaches (hpReach). A critical hit counts only where it means something: at 0 HP.
  * Typed parts remain incoming damage. Each creature's defenses are applied by the server.
- * `roll` is the first line of the roll whose total this applies, for the HP line's source
- * (docs/design/design-v1-damage-source.md 3.5). Temporary HP and Set cite nothing.
+ * Temporary HP and Set cite no roll.
  */
-export function hpOps(targets: readonly HpTarget[], change: HpChange, crit: boolean, roll?: string): ClientOp[] {
+export function hpOps(targets: readonly HpTarget[], change: HpChange, crit: boolean, roll?: RollCited): ClientOp[] {
+  return hpSends(targets, change, crit, roll).map((send) => send.op);
+}
+
+function hpSends(targets: readonly HpTarget[], change: HpChange, crit: boolean, roll?: RollCited): { holder: string; op: ClientOp }[] {
   const relative = change.kind === "damage" || change.kind === "heal";
-  const ops: ClientOp[] = [];
+  const sends: { holder: string; op: ClientOp }[] = [];
   for (const t of hpReach(targets)) {
     if (t.access === "relative" && !relative) continue;
-    ops.push({ t: "actor.hp", target: t.target, change: withCrit(change, crit && t.atZero), ...(roll !== undefined && relative ? { roll } : {}) });
+    sends.push({ holder: t.holder, op: { t: "actor.hp", target: t.target, change: withCrit(change, crit && t.atZero), ...(roll !== undefined && relative ? { roll: roll.line, landed: roll.landed(t.holder) } : {}) } });
   }
-  return ops;
+  return sends;
 }
+
+/** What became of an entry's change to each creature it went to. One the store would not queue counts as refused. */
+export type HpAnswers = ReadonlyMap<string, { answer: OpAnswer; refusal?: OpRefusal | undefined }>;
 
 /**
  * Sends one entry's ops as one gesture, so one undo takes the whole entry
  * back from every creature it reached, not from the last of them alone
  * (docs/design/design-v1-dm-tools.md 3.5). Returns the numbers of the ops
- * it queued, and `answer` goes with each, so a control that applies at
- * once, as a DM's Apply to chip (QOL audit Q2), can show busy until the
- * server answers and say a refusal where it was pressed. `roll` cites the
- * roll a chip filled the amount from (hpOps).
+ * it queued. `roll` cites the roll a chip filled the amount from, `quiet`
+ * leaves a refusal to the caller's own words, and `done` is told once every
+ * answer is in, and never where nothing was queued.
  */
-export function sendHpEntry(
-  actions: Pick<RoomActions, "dispatch" | "newId">,
-  targets: readonly HpTarget[],
-  change: HpChange,
-  crit: boolean,
-  answer?: { onAnswer: OnAnswer; quiet?: boolean },
-  roll?: string,
-): number[] {
-  const answered: Pick<RoomActions, "dispatch" | "newId"> = answer ? { newId: () => actions.newId(), dispatch: (op, opts) => actions.dispatch(op, { ...opts, ...answer }) } : actions;
-  return dispatchGesture(answered, hpOps(targets, change, crit, roll));
+export function sendHpEntry(actions: Pick<RoomActions, "dispatch" | "newId">, targets: readonly HpTarget[], change: HpChange, crit: boolean, opts: { roll?: RollCited; quiet?: true; done?(answers: HpAnswers): void } = {}): number[] {
+  const sends = hpSends(targets, change, crit, opts.roll);
+  const answers = new Map<string, { answer: OpAnswer; refusal?: OpRefusal | undefined }>();
+  let out = false;
+  const finish = () => {
+    if (out && answers.size === sends.length) opts.done?.(answers);
+  };
+  let next = 0;
+  const dispatch: RoomActions["dispatch"] = (op, how) => {
+    const { holder } = sends[next++]!;
+    const n = actions.dispatch(op, {
+      ...how,
+      ...(opts.quiet ? { quiet: true } : {}),
+      onAnswer: (answer, refusal) => {
+        answers.set(holder, { answer, refusal });
+        finish();
+      },
+    });
+    if (n === null) answers.set(holder, { answer: "refused" });
+    return n;
+  };
+  const queued = dispatchGesture({ newId: () => actions.newId(), dispatch }, sends.map((send) => send.op));
+  out = queued.length > 0;
+  finish();
+  return queued;
 }
 
 /** The room's creatures as it last told this page of them, without what the page shows ahead of its answers. */

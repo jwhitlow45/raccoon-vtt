@@ -1,14 +1,16 @@
 import "../../../components/testing/register.ts";
 import { registerHooks } from "node:module";
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, mock, test } from "node:test";
 import { theme } from "../../../lib/theme.ts";
 import { damageSummary } from "../damageSummaryLines.ts";
 import { createStore } from "zustand/vanilla";
+import { ALREADY_APPLIED, ROLL_TOO_OLD } from "#shared/landings.ts";
 import type { RollRequest, RoomState } from "#shared/model.ts";
-import { actor, apply, AT, character, customMonster, DM, diceLine, room, scene, template, token } from "#shared/testutil.ts";
+import { actor, apply, AT, character, customMonster, DM, diceLine, member, room, scene, template, token } from "#shared/testutil.ts";
 import { applyOp } from "#shared/reducer.ts";
-import { clientOpSchema } from "#shared/protocol.ts";
+import { clientOpSchema, type OpOf } from "#shared/protocol.ts";
+import { refusalOf, RollTable } from "../rollTable.testutil.ts";
 import { newPage, setAmount, type Page } from "./chain.ts";
 import { amountsOf, asPressed, buildPlan, MISSED_WORDS, rowOutcome } from "./plan.ts";
 import { groupRows } from "./rows.ts";
@@ -41,7 +43,7 @@ const { PRESS_AGAIN_MS } = await import("../../../lib/pressAgain.ts");
 const { RoomProvider } = await import("../../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../../state/scope.ts");
 const { live } = await import("../../../components/testing/live.ts");
-const { applySlot } = await import("../apply.ts");
+const { applySlot, patchRoll, standing } = await import("../apply.ts");
 const { holdsWork, useRestoreGroupSave } = await import("./start.ts");
 const VIEW = room({ tokens: { g1: token("g1", { name: "Guard", actor: { inline: actor({ hp: { cur: 30, max: 30, temp: 0 } }) } }) } });
 const DICE = { view: VIEW, you: DM, srd: { monsters: [], rolls: {} } };
@@ -770,8 +772,18 @@ test("Discard asks with no \"the\" before a name, which already says whose save 
   assert.equal(groupSave.discardQuestion({ ...damagePage("9 fire") }), "Discard the damage for 1?");
 });
 
-/** Two goblins on a page whose damage roll already landed on Goblin 1, drawn live with the room's part of it (useRestoreGroupSave). */
-function hitBefore(run: (t: ReturnType<typeof drawHit>) => void, over: Partial<Page> = {}): void {
+/** What the room did to one creature's HP. */
+const hpOf = (state: RoomState, id: string) => (state.tokens[id]!.actor as { inline: { hp: { cur: number } } }).inline.hp.cur;
+const HIT = "Already applied to Goblin 1. Press Apply again to send it anyway, or Skip Goblin 1.";
+const DM2 = { memberId: "dm2", role: "dm" as const };
+
+/**
+ * A group save of 28 Fire on Goblins 1 to 3, drawn live on the DM's page of a
+ * real room (rollTable.testutil.ts), with the room's own part of it
+ * (useRestoreGroupSave). Another DM's device has applied the same roll to
+ * the goblins in `hit`.
+ */
+function rolledSave(run: (t: ReturnType<typeof drawSave>) => void | Promise<void>, over: Partial<Page> = {}, hit = ["g1"], monsters: RoomState["monsters"] = {}): Promise<void> {
   // Its number fields ask the page what has focus as they mount, and its rows measure their names, here by their letters alone.
   const browser = globalThis as { document?: unknown; ResizeObserver?: unknown };
   browser.document = { activeElement: null, createElement: () => ({ getContext: () => null }) };
@@ -780,30 +792,49 @@ function hitBefore(run: (t: ReturnType<typeof drawHit>) => void, over: Partial<P
     observe() {}
     disconnect() {}
   };
-  const t = drawHit(over);
-  try {
-    run(t);
-  } finally {
+  const t = drawSave(over, hit, monsters);
+  const end = () => {
     t.drawn.unmount();
+    mock.restoreAll();
     delete browser.document;
     delete browser.ResizeObserver;
-  }
+  };
+  return Promise.resolve()
+    .then(() => run(t))
+    .finally(end);
 }
 
-function drawHit(over: Partial<Page>) {
-  const hurt = () => actor({ hp: { cur: 30, max: 30, temp: 0 } });
-  const view = { ...room({ tokens: { g1: token("g1", { name: "Goblin 1", actor: { inline: hurt() } }), g2: token("g2", { name: "Goblin 2", actor: { inline: hurt() } }) } }), log: [diceLine("9:0", "dmg", [{ formula: "8d6", faces: [28], total: 28, label: "Fire", type: "fire" }], { by: DM.memberId, batch: "b1" })] };
-  const dice = { view, you: DM, srd: { monsters: [], rolls: {} } };
-  const page: Page = { ...damagePage("8d6 fire"), source: { kind: "selection", tokenIds: ["g1", "g2"] }, phase: "rolled", rows: groupRows(dice, ["g1", "g2"], { kind: "none" }, false, new Map()), damage: { tag: "dmg", state: "committed", amounts: [28] }, ...over };
+function drawSave(over: Partial<Page>, hit: string[], monsters: RoomState["monsters"]) {
+  const ids = ["g1", "g2", "g3"];
+  const state = room({
+    members: { dm1: member("dm1", "dm"), dm2: member("dm2", "dm"), p1: member("p1") },
+    monsters,
+    tokens: Object.fromEntries(ids.map((id, i) => [id, token(id, { name: `Goblin ${i + 1}`, x: i, actor: { inline: actor({ hp: { cur: 90, max: 90, temp: 0 }, ...(monsters[id] ? { monsterId: id } : {}) }) } })])),
+  });
+  const table = new RollTable(state, [{ by: DM, tag: "dmg", rolls: [{ formula: "8d6", total: 28, label: "Fire", type: "fire" }] }]);
+  const [device, other] = [table.page(DM), table.page(DM2)];
+  const roll = table.state.log[0]!.id;
+  /** Another DM's device applies the roll, for 1 so that the two differ. */
+  const elsewhere = (tokenId: string, landed: string[] = []) => {
+    other.dispatch({ t: "actor.hp", target: { tokenId }, change: { kind: "damage", amount: 1 }, roll, landed });
+    assert.equal(other.take(), null);
+  };
+  hit.forEach((id) => elsewhere(id));
+  const dice = { view: table.state, you: DM, srd: { monsters: [], rolls: {} } };
+  const page: Page = { ...damagePage("8d6 fire"), source: { kind: "selection", tokenIds: ids }, phase: "rolled", rows: groupRows(dice, ids, { kind: "none" }, false, new Map()), damage: { tag: "dmg", state: "committed", amounts: [28] }, ...over };
   const scope = new RoomScope();
-  const applies = scope.get(applySlot);
-  const roll = tagKey(DM.memberId, "dmg");
-  applies.setState({ rolls: { [roll]: { busy: null, applied: [{ holder: "token:g1", name: "Goblin 1", tokenId: "g1" }], said: null } } });
   const saves = scope.get(groupSaveSlot);
   saves.setState({ page, reopen: null });
-  const sent: { op: import("#shared/protocol.ts").ClientOp; answer: import("../../../state/types.ts").OnAnswer }[] = [];
-  const store = createStore(() => ({ view, confirmed: view, confirmedReady: true, seq: 0, pending: [], ended: null, roomId: "r1", connection: "open", you: DM, sceneId: "s1", local: { selectedIds: ["g1", "g2"], multi: false }, history: { summary: null, ready: false, pending: 0, slow: false, result: null } }));
-  let ids = 0;
+  const receipts = scope.get(receiptsSlot);
+  /** What the server's own record of an answer says, asked for once one was lost. */
+  let found: import("../../../lib/api.ts").ReceiptLookup = { parts: [] };
+  receipts.env = { lookup: async () => found, log: () => device.held.log, seq: () => table.t.seq };
+  const store = createStore(() => ({
+    view: device.held, confirmed: device.held, confirmedReady: true, seq: table.t.seq, serverOffset: Date.parse(AT), pending: [], ended: null, roomId: "r1", connection: "open", you: DM, sceneId: "s1",
+    local: { selectedIds: ids, multi: false }, history: { summary: null, ready: false, pending: 0, slow: false, result: null },
+  }));
+  let made = 0;
+  const notices: string[] = [];
   function Room() {
     useRestoreGroupSave();
     return createElement(groupSave.GroupSave, { parent: "Dice", onBack() {} });
@@ -811,121 +842,296 @@ function drawHit(over: Partial<Page>) {
   const drawn = live(
     createElement(RoomProvider, {
       store: store as never,
-      actions: { newId: () => `id${++ids}`, dispatch: (op: import("#shared/protocol.ts").ClientOp, opts: { onAnswer: import("../../../state/types.ts").OnAnswer }) => sent.push({ op, answer: opts?.onAnswer }) } as never,
-      ui: { notify() {} } as never,
+      actions: { newId: () => `id${++made}`, dispatch: device.env.actions.dispatch } as never,
+      // The tests have no session storage to keep a draft in, which the page says once.
+      ui: { notify: (text: string) => (text === SAVE_MEMORY_ONLY ? undefined : notices.push(text)) } as never,
       assets: { url: () => "" } as never,
       children: createElement(RoomScopeProvider, { scope, children: createElement(Room) }),
     }),
   );
+  device.onHeard = (held) => drawn.settled(() => store.setState({ view: held, confirmed: held, seq: table.t.seq }));
+  device.settled = (act) => drawn.settled(act);
   const all = () => drawn.page.body.all();
+  // The page's clock, which presses and draws share.
+  let now = 0;
+  mock.method(performance, "now", () => now);
+  const applies = scope.get(applySlot);
   return {
-    drawn, applies, roll, sent, all,
-    apply: () => all().find((n) => n.type === "button" && n.words.startsWith("Apply:"))!,
+    drawn, table, device, other, sent: device.sent, all, saves, notices, elsewhere, roll,
+    button: () => all().find((n) => n.type === "button" && n.words.startsWith("Apply:"))!,
+    /** A press of Apply a second after the last, unless told how long after. */
+    apply(after = 1_000) {
+      drawn.click(this.button(), (now += after));
+    },
     said: () => all().filter((n) => n.props.role === "alert").map((n) => n.words),
-    /** The page with these choices for its rows, as the row's own controls leave them. */
-    choose: (states: Page["states"]) => drawn.settled(() => saves.setState({ page: { ...saves.getState().page!, states } })),
+    outcome: (i: number) => device.sent[i]!.op as OpOf<"actor.outcome">,
+    find: (what: typeof found) => void (found = what),
+    /** How a chip of the roll would stand beside the page. */
+    chips: () => {
+      const ref = { key: tagKey(DM.memberId, "dmg"), batch: (table.state.log.find((l) => l.id === roll)?.data as { batch?: string } | undefined)?.batch };
+      const env = { applies, room: () => store.getState() as never };
+      const { free: _free, ...kept } = standing(env, ref, ids.map((id) => `token:${id}`));
+      return kept;
+    },
+    /** A chip of the roll on its way to a creature. */
+    busy: (holder: string) => patchRoll(applies, tagKey(DM.memberId, "dmg"), { busy: holder }),
+    page: () => saves.getState().page!,
     setPage: (next: Partial<Page>) => drawn.settled(() => saves.setState({ page: { ...saves.getState().page!, ...next } })),
-    /** The live log holds the newest lines only, so in a long fight the roll's line goes. */
-    dropLine: () => drawn.settled(() => store.setState((s) => ({ view: { ...s.view, log: [] }, confirmed: { ...s.confirmed, log: [] } }))),
-    words: "Already applied to Goblin 1. Press Apply again to send it anyway, or Skip Goblin 1.",
+    log: () => device.held.log.filter((l) => l.data?.type === "hp"),
   };
 }
 
-test("a damage roll that already landed on one creature: Apply says so above itself and sends nothing, a held key or a double tap says it once, and Apply again sends the whole outcome", () => {
-  hitBefore(({ drawn, applies, roll, sent, all, apply, said, choose, words }) => {
-    drawn.key(apply(), "Enter", 1_000);
-    assert.deepEqual([said(), sent.length], [[words], 0]);
-    assert.ok(all().indexOf(all().find((n) => n.props.role === "alert")!) < all().indexOf(apply()), "the words stand above the button");
-    for (let at = 1_500; at < 3_000; at += 33) drawn.key(apply(), "Enter", at, true);
-    assert.equal(sent.length, 0, "Enter held is the same press");
-    choose({ "token:g2": { way: "type", mark: "skip" } });
-    assert.deepEqual(said(), [], "the words go with a change of marks");
-    choose({});
-    assert.deepEqual(said(), [], "and stay gone once it is changed back");
-    drawn.click(apply(), 2_999);
-    assert.deepEqual([said(), sent.length], [[words], 0], "so Apply asks again");
-    drawn.click(apply(), 2_999 + PRESS_AGAIN_MS);
-    assert.deepEqual([said(), sent.map((s) => s.op.t)], [[], ["actor.outcome"]]);
-    assert.deepEqual(applies.getState().rolls[roll]!.waits, ["token:g1", "token:g2"]);
-    drawn.settled(() => sent[0]!.answer("taken"));
-    assert.deepEqual(applies.getState().rolls[roll]!.applied.map((a) => [a.holder, a.by !== undefined]), [["token:g1", false], ["token:g1", true], ["token:g2", true]]);
+describe("a damage roll that is on a creature of the page already", () => {
+  test("Apply says so above itself and sends nothing, a held key or a double tap says it once, and Apply again sends the whole outcome with the hit it was told of", () =>
+    rolledSave((t) => {
+      const { drawn, sent, all, button, said, setPage } = t;
+      drawn.key(button(), "Enter", 1_000);
+      assert.deepEqual([said(), sent.length], [[HIT], 0]);
+      assert.ok(all().indexOf(all().find((n) => n.props.role === "alert")!) < all().indexOf(button()), "the words stand above the button");
+      for (let at = 1_500; at < 3_000; at += 33) drawn.key(button(), "Enter", at, true);
+      assert.equal(sent.length, 0, "Enter held is the same press");
+      setPage({ states: { "token:g2": { way: "type", mark: "skip" } } });
+      assert.deepEqual(said(), [], "the words go with a change of marks");
+      setPage({ states: {} });
+      assert.deepEqual(said(), [], "and stay gone once it is changed back");
+      drawn.click(button(), 2_999);
+      assert.deepEqual([said(), sent.length], [[HIT], 0], "so Apply asks again");
+      drawn.click(button(), 2_998 + PRESS_AGAIN_MS);
+      assert.equal(sent.length, 0, "a press just after the words is the press that asked");
+      drawn.click(button(), 2_999 + PRESS_AGAIN_MS);
+      assert.deepEqual([said(), sent.map((s) => s.op.t)], [[], ["actor.outcome"]]);
+      assert.deepEqual([t.outcome(0).roll, t.outcome(0).landed], [t.roll, [t.log()[0]!.id]]);
+      assert.deepEqual(t.chips(), { landed: [], going: ["token:g1", "token:g2", "token:g3"], lost: [] }, "every chip of the roll waits with it");
+      assert.equal(t.device.take(), null);
+      assert.deepEqual([t.page().phase, t.chips().landed], ["applied", ["token:g1", "token:g2", "token:g3"]]);
+      assert.deepEqual(["g1", "g2", "g3"].map((id) => hpOf(t.table.state, id)), [61, 62, 62]);
+    }));
+
+  test("one that passes for nothing is no question, and lands with the others, and one that takes half is", () => {
+    const save = (onPass: "half" | "none"): Partial<Page> => ({ test: { kind: "save", ability: "dex" }, dc: 13, outcome: { ...damagePage("8d6 fire").outcome, conditions: [], onPass }, states: { "token:g1": { way: "type", mark: "pass" }, "token:g2": { way: "type", mark: "fail" }, "token:g3": { way: "type", mark: "fail" } } });
+    return rolledSave((t) => {
+      t.apply();
+      assert.deepEqual([t.said(), t.sent.length, t.outcome(0).landed], [[], 1, []]);
+      assert.equal(t.device.take(), null);
+      assert.equal(hpOf(t.table.state, "g1"), 89);
+    }, save("none")).then(() =>
+      rolledSave((t) => {
+        t.apply();
+        assert.deepEqual([t.said(), t.sent.length], [[HIT], 0]);
+        t.apply();
+        assert.equal(t.device.take(), null);
+        assert.deepEqual(["g1", "g2"].map((id) => hpOf(t.table.state, id)), [75, 62]);
+      }, save("half")),
+    );
   });
+
+  test("a second hit that came after the words: Apply names it alone, and the go-ahead after that covers both", () =>
+    rolledSave((t) => {
+      t.apply();
+      t.elsewhere("g2");
+      t.apply();
+      assert.deepEqual([t.said(), t.sent.length], [["Already applied to Goblin 2. Press Apply again to send it anyway, or Skip Goblin 2."], 0]);
+      t.apply();
+      assert.deepEqual(t.outcome(0).landed, t.log().map((l) => l.id));
+      assert.equal(t.device.take(), null);
+    }));
+
+  test("one on its way from this page's own chip: nothing goes, and no go-ahead is offered", () =>
+    rolledSave((t) => {
+      t.drawn.settled(() => t.busy("token:g2"));
+      t.apply();
+      assert.deepEqual([t.said(), t.sent.length], [["Already applying to Goblin 2."], 0]);
+    }, {}, []));
+
+  test("a typed amount names no roll, and a typed row in a save that names one is held to it like the rest", () =>
+    rolledSave((t) => {
+      t.apply();
+      assert.deepEqual([t.said(), t.sent.length, "roll" in t.outcome(0), "landed" in t.outcome(0)], [[], 1, false, false]);
+    }, { outcome: { ...damagePage("28 fire").outcome }, damage: null }).then(() =>
+      rolledSave((t) => {
+        t.apply();
+        assert.deepEqual([t.said(), t.sent.length], [[HIT], 0]);
+      }, { states: { "token:g1": { way: "type", amount: 5 } } }),
+    ));
+
+  test("a roll whose line left the log: Apply says it is too old to check, and the next one sends the amounts with no roll", () =>
+    rolledSave((t) => {
+      t.table.set((state) => ({ ...state, log: [] }));
+      t.apply();
+      assert.deepEqual([t.said(), t.sent.length], [["That roll is too old to check, so nothing changed. Press Apply again to send it anyway."], 0]);
+      t.apply();
+      assert.deepEqual([t.sent.length, "roll" in t.outcome(0)], [1, false]);
+      assert.equal(t.device.take(), null);
+    }));
 });
 
-test("a damage roll whose line left the live log since: Apply still asks about the creature it landed on, and records what it sends", () => {
-  hitBefore(({ drawn, applies, roll, sent, apply, said, dropLine, words }) => {
-    dropLine();
-    drawn.click(apply(), 1_000);
-    assert.deepEqual([said(), sent.length], [[words], 0]);
-    drawn.click(apply(), 2_000);
-    assert.equal(sent.length, 1);
-    assert.deepEqual(applies.getState().rolls[roll]!.waits, ["token:g1", "token:g2"]);
+describe("an outcome the room refuses over a hit that crossed it", () => {
+  const ASK: RollRequest = { id: "q1", rev: 1, test: { kind: "save", choices: [{ ability: "dex" }] }, dcShown: true, resultShown: true, at: AT, targets: [{ tokenId: "g1" }] };
+  const withAsk = (t: { table: RollTable }) => t.table.set((state) => ({ ...state, rolls: { q1: ASK } }));
+  const requests: Page["requests"] = [{ rollId: "q1", holders: ["token:g1"], state: "open" }];
+
+  test("names whom it met, keeps its requests open and its choices, and the next Apply is the go-ahead under a new plan", () =>
+    rolledSave((t) => {
+      withAsk(t);
+      t.apply();
+      assert.deepEqual(t.outcome(0).closes, ["q1"]);
+      t.elsewhere("g2");
+      const held = t.table.state;
+      assert.equal(t.device.take(), ALREADY_APPLIED);
+      assert.equal(t.table.state, held, "nothing changed, the request included");
+      const words = "Already applied to Goblin 2. Press Apply again to send it anyway, or Skip Goblin 2.";
+      assert.deepEqual([t.said(), t.notices, t.page().phase], [[words], [words], "rolled"]);
+      assert.ok(!t.drawn.page.body.words.includes("This roll was already applied there"), "the room's sentence is not said beside it");
+      assert.deepEqual(t.chips(), { landed: ["token:g2"], going: [], lost: [] });
+      t.apply();
+      assert.notEqual(t.outcome(1).plan, t.outcome(0).plan);
+      assert.deepEqual([t.outcome(1).landed, t.outcome(1).closes], [[t.log()[0]!.id], ["q1"]]);
+      assert.equal(t.device.take(), null);
+      assert.deepEqual([Object.keys(t.table.state.rolls), t.page().phase], [[], "applied"]);
+    }, { requests }, []));
+
+  test("a go-ahead for one while another is hit: the foot names the other, and the next go-ahead covers both", () =>
+    rolledSave((t) => {
+      t.apply();
+      t.apply();
+      t.elsewhere("g2");
+      assert.equal(t.device.take(), ALREADY_APPLIED);
+      assert.deepEqual(t.said(), ["Already applied to Goblin 2. Press Apply again to send it anyway, or Skip Goblin 2."]);
+      t.apply();
+      assert.equal(t.sent.length, 2);
+      assert.equal(t.device.take(), null);
+    }));
+
+  test("one immune, one that passes for nothing and one typed, all hit before: live it names the immune and the typed one, and read from a receipt all three", async () => {
+    const over: Partial<Page> = { test: { kind: "save", ability: "dex" }, dc: 13, outcome: { ...damagePage("8d6 fire").outcome, conditions: [], onPass: "none" }, states: { "token:g1": { way: "type", mark: "fail" }, "token:g2": { way: "type", mark: "pass" }, "token:g3": { way: "type", mark: "fail", amount: 5 } } };
+    const immune = { g1: customMonster("g1", { immunities: "Fire" }) };
+    const crossed = (t: ReturnType<typeof drawSave>) => {
+      t.apply();
+      assert.equal(t.sent.length, 1);
+      for (const id of ["g1", "g2", "g3"]) t.elsewhere(id);
+    };
+    await rolledSave((t) => {
+      crossed(t);
+      assert.equal(t.device.take(), ALREADY_APPLIED);
+      assert.deepEqual(t.said(), ["Already applied to Goblin 1 and Goblin 3. Press Apply again to send it anyway, or Skip them."]);
+      t.apply();
+      assert.equal(t.device.take(), null, "the one that passed is hit by nothing");
+    }, over, [], immune);
+    await rolledSave(async (t) => {
+      crossed(t);
+      t.find({ parts: [{ part: 0, state: "refused", code: "invalid", message: ALREADY_APPLIED, seq: t.table.t.seq }] } as never);
+      t.device.lose(0);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      t.drawn.settled(() => undefined);
+      assert.deepEqual(t.said(), ["Already applied to 3 of these creatures. Press Apply again to send it anyway, or Skip them."]);
+    }, over, [], immune);
   });
+
+  test("its roll went out of the log on the way: the foot says it is too old to check, and the next Apply sends the amounts with no roll", () =>
+    rolledSave((t) => {
+      t.apply();
+      for (let i = 0; i < 200; i++) assert.equal(t.table.take(DM2, { t: "log.chat", text: `c${i}` }), null);
+      assert.equal(t.device.take(), ROLL_TOO_OLD);
+      assert.deepEqual(t.said(), ["That roll is too old to check, so nothing changed. Press Apply again to send it anyway."]);
+      t.apply();
+      assert.equal("roll" in t.outcome(1), false);
+      assert.equal(t.device.take(), null);
+    }, {}, []));
+
+  test("the hit it met is undone in the same message: the room's own sentence stands, and the next Apply goes", () =>
+    rolledSave((t) => {
+      t.apply();
+      t.elsewhere("g2");
+      assert.equal(t.device.take(0, () => t.table.t.restore(DM2, "undo")), ALREADY_APPLIED);
+      assert.deepEqual([t.said(), t.page().applySays], [[], ALREADY_APPLIED]);
+      t.apply();
+      assert.equal(t.device.take(), null);
+    }, {}, []));
+
+  test("any other refusal says its own words, as before, and lets the chips go", () =>
+    rolledSave((t) => {
+      t.apply();
+      t.device.answer(0, "refused", refusalOf("the save changed"));
+      assert.deepEqual([t.said(), t.page().applySays, t.chips()], [[], "The save changed.", { landed: [], going: [], lost: [] }]);
+    }, {}, []));
+
+  test("whatever stood over the page goes as the refusal brings it back", () =>
+    rolledSave((t) => {
+      t.apply();
+      t.drawn.settled(() => t.saves.setState({ asking: "area" }));
+      t.elsewhere("g2");
+      t.device.take();
+      assert.equal(t.saves.getState().asking, null);
+    }, {}, []));
 });
 
-describe("the words of an Apply that asked are about everything it would send", () => {
+describe("an outcome whose answer was lost", () => {
+  test("with no hit in the log: its chips warn first, and the page says that it cannot be checked", () =>
+    rolledSave(async (t) => {
+      t.apply();
+      t.device.lose(0);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      t.drawn.settled(() => undefined);
+      assert.deepEqual(t.chips(), { landed: [], going: [], lost: ["token:g1", "token:g2", "token:g3"] });
+      assert.ok(t.drawn.page.body.words.includes(OUTCOME_UNAVAILABLE));
+    }, {}, []));
+
+  test("where the log shows the hits it is no question, for a chip or for the page", () =>
+    rolledSave(async (t) => {
+      t.apply();
+      t.device.lose(0, true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.deepEqual(t.chips(), { landed: ["token:g1", "token:g2", "token:g3"], going: [], lost: [] });
+      assert.equal(t.page().phase, "applied");
+    }, {}, []));
+});
+
+describe("the words of an Apply that asked are about the page as it stood", () => {
   const SAVE: Partial<Page> = {
     test: { kind: "save", ability: "dex" },
     dc: 13,
-    outcome: { ...damagePage("8d6 fire").outcome, conditions: ["prone"] },
-    states: { "token:g1": { way: "type", mark: "fail", amount: "28 fire" }, "token:g2": { way: "type", mark: "pass" } },
+    states: { "token:g1": { way: "type", mark: "fail", amount: "28 fire" }, "token:g2": { way: "type", mark: "pass" }, "token:g3": { way: "type", mark: "pass" } },
   };
+  const outcome = damagePage("8d6 fire").outcome;
   const g1 = (amount: string | number): Partial<Page> => ({ states: { ...SAVE.states, "token:g1": { way: "type", mark: "fail", amount } } });
-  /** The page before the change, where it is not SAVE as it stands. */
-  const changes: [string, Partial<Page>, Partial<Page>?][] = [
+  const changes: [string, Partial<Page>][] = [
     ["a row's damage from Fire to Cold, the same number", g1("28 cold")],
-    ["a row's damage split in two types, the same total", g1("14 fire + 14 cold")],
-    ["a row's typed damage to the bare number", g1(28)],
-    ["a pass from half damage to none", { outcome: { ...SAVE.outcome!, onPass: "none" } }],
-    ["the condition on a fail", { outcome: { ...SAVE.outcome!, conditions: [] } }],
+    ["a pass from half damage to none", { outcome: { ...outcome, onPass: "none" } }],
     ["a row's Evasion", { states: { ...SAVE.states, "token:g2": { way: "type", mark: "pass", evasion: true } } }],
-    ["a mark, where the amount is typed and the op stays the same", { states: { ...SAVE.states, "token:g1": { way: "type", mark: "pass", amount: "28 fire" } } }, { ...SAVE, outcome: { ...SAVE.outcome!, conditions: [] } }],
     ["whether players read it", { secret: true }],
-    ["the roll, with the same total", { damage: { tag: "again", state: "committed", amounts: [28] } }],
   ];
-  for (const [what, change, base = SAVE] of changes) {
-    test(`they go with ${what}, stay gone once it is changed back, and Apply asks again`, () => {
-      hitBefore(({ drawn, sent, apply, said, setPage, words }) => {
-        drawn.click(apply(), 1_000);
-        assert.deepEqual([said(), sent.length], [[words], 0]);
-        setPage(change);
-        assert.deepEqual(said(), []);
-        setPage(Object.fromEntries(Object.keys(change).map((k) => [k, k in base ? base[k as keyof Page] : k === "damage" ? { tag: "dmg", state: "committed", amounts: [28] } : false])));
-        assert.deepEqual(said(), []);
-        drawn.click(apply(), 2_000);
-        assert.deepEqual([said(), sent.length], [[words], 0]);
-      }, base);
-    });
+  for (const [what, change] of changes) {
+    test(`they go with ${what}, stay gone once it is changed back, and Apply asks again`, () =>
+      rolledSave((t) => {
+        t.apply();
+        assert.deepEqual([t.said(), t.sent.length], [[HIT], 0]);
+        const was = t.page();
+        t.setPage(change);
+        assert.deepEqual(t.said(), []);
+        t.setPage(Object.fromEntries(Object.keys(change).map((k) => [k, was[k as keyof Page]])));
+        assert.deepEqual(t.said(), []);
+        t.apply();
+        assert.deepEqual([t.said(), t.sent.length], [[HIT], 0]);
+      }, SAVE));
   }
 
-  test("and are no go-ahead for another save with the same roll in its place, also where the first was refused (FE103-48)", () => {
-    hitBefore(({ drawn, sent, apply, said, setPage, words }) => {
-      drawn.click(apply(), 1_000);
-      setPage({ id: "next" });
-      assert.deepEqual(said(), []);
-      drawn.click(apply(), 2_000);
-      assert.deepEqual([said(), sent.length], [[words], 0]);
-      // Confirmed, sent and refused: the same save asks again, and so does one after it.
-      drawn.click(apply(), 3_000);
-      assert.equal(sent.length, 1);
-      drawn.settled(() => sent[0]!.answer("refused", { code: "invalid", message: "No.", text: "No." }));
-      for (const [id, at] of [["next", 4_000], ["third", 6_000]] as const) {
-        setPage({ id, phase: "rolled", apply: "idle", plan: null });
-        drawn.click(apply(), at);
-        assert.deepEqual([said(), sent.length], [[words], 1], id);
-      }
-    }, SAVE);
-  });
+  test("and are no go-ahead for another save with the same roll in its place (FE103-48)", () =>
+    rolledSave((t) => {
+      t.apply();
+      t.setPage({ id: "next" });
+      assert.deepEqual(t.said(), []);
+      t.apply();
+      assert.deepEqual([t.said(), t.sent.length], [[HIT], 0]);
+    }, SAVE));
 
-  test("and stay through a change that sends nothing else, so the next Apply is still the go-ahead", () => {
-    hitBefore(({ drawn, sent, apply, said, setPage, words }) => {
-      drawn.click(apply(), 1_000);
-      setPage({ switches: { dcShown: false, resultShown: false } });
-      assert.deepEqual(said(), [words]);
-      drawn.click(apply(), 2_000);
-      assert.equal(sent.length, 1);
-    }, SAVE);
-  });
+  test("a hit elsewhere in the room, or a creature that moves, leaves them standing", () =>
+    rolledSave((t) => {
+      t.apply();
+      t.table.set((state) => ({ ...state, tokens: { ...state.tokens, g1: { ...state.tokens.g1!, x: 9 } } }));
+      assert.deepEqual(t.said(), [HIT]);
+      t.apply();
+      assert.equal(t.sent.length, 1);
+    }, SAVE));
 });
 
 /** A device's localStorage for one test, holding `items`, put back as it was after. */
@@ -1044,8 +1250,10 @@ test("the notice of a taken Apply counts whom it hurt, whether the damage was ty
   };
   // The drake is immune to the fire, and falls Prone with the others.
   assert.deepEqual(notices(failed, /^Apply:/), ["Group save: 2 took damage, 3 gained Prone. Undo takes it all back."]);
+  view.log = [diceLine("1:0", "roll", [{ formula: "2d6", faces: [9], total: 9, label: "Fireball damage, Fire", type: "fire" }], { by: DM.memberId, batch: "b1" })];
   const rolled: Page = { ...failed, outcome: { ...failed.outcome, damage: "2d6 fire", conditions: [] }, damage: { tag: "roll", state: "committed", amounts: [9] }, fill: { name: "Fireball", from: "Fireball" } };
   assert.deepEqual(notices(rolled, /^Apply:/), ["Fireball: 2 took damage. Undo takes it all back."]);
+  view.log = [];
   const byRow = setAmount({ ...failed, outcome: { ...failed.outcome, damage: "" } }, "token:d1", 5);
   assert.deepEqual(notices(byRow, /^Apply:/), ["Group save: 1 took damage, 3 gained Prone. Undo takes it all back."]);
   const passed: Page = { ...failed, states: Object.fromEntries(tokenIds.map((id) => [`token:${id}`, { way: "type", typed: 19 }])), outcome: { ...failed.outcome, onPass: "none" } };

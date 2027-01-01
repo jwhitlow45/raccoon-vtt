@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { createPortal } from "react-dom";
 import { useStore } from "zustand";
 import { healRevivesDead } from "#shared/migrate.ts";
-import type { Actor, HpVisibility, LifeState, RoomState, Token, TokenKind } from "#shared/model.ts";
+import type { Actor, HpVisibility, LifeState, Token, TokenKind } from "#shared/model.ts";
 import { hpLess } from "#shared/rules/hp.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { createStore } from "zustand/vanilla";
@@ -24,13 +24,14 @@ import { hpDisplay, hpLabel, hpText, type HpView } from "../../lib/tokenView.ts"
 import { theme } from "../../lib/theme.ts";
 import { useTypedText } from "../../state/reloadHold.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
-import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
+import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { useUiScale } from "../device/settings.ts";
-import { applySlot, offeredChips } from "../dice/apply.ts";
-import { useChipOwners, useHpChips, useMarkChipApplied } from "../dice/hpChips.ts";
+import { offeredChips, useApplyEnv, type EntryHeard } from "../dice/apply.ts";
+import { useChipOwners, useHpChips } from "../dice/hpChips.ts";
 import { defenseSummaryText } from "../dice/damageSummaryLines.ts";
 import { DamageSummary } from "../dice/DamageSummary.tsx";
 import { resultWords, type HpChip } from "../dice/options.ts";
+import { landingsRoom } from "../dice/roomLandings.ts";
 import { characterHolder, holderOf } from "../dice/targets.ts";
 import { returnedRollMode, RollResultLine } from "../rolls/card.ts";
 import { useDicePanel, useRollPresses } from "../dice/useDicePanel.ts";
@@ -43,7 +44,7 @@ import { useTurnWait } from "../combat/turnWait.ts";
 import { actorOf, openRecord } from "../combat/logic.ts";
 import { useDeathSaveWaits, WAITS_FOR_REGENERATION } from "../combat/state.ts";
 import { damagePreview, deadCase, deadLines, entryOperation, entryRefusal, hpReach, leftOut, type HpTarget } from "./groupHp.ts";
-import { applyEntry, editEntry, entryFor, entryWay, fillByChip, fillByUse, hpDraftKey, keptDraft, linkedChip, pickWay, settlePick, startEntry, useHpFill, useKeepHpDraft, useKeptHpDraft, useStandingPick, type HpEntryState, type HpPlace } from "./hpDraft.ts";
+import { answerEntry, applyEntry, editEntry, entryFor, entryWay, fillByChip, fillByUse, hpDraftKey, keptDraft, linkedChip, pickWay, settlePick, startEntry, useHpFill, useKeepHpDraft, useKeptHpDraft, useStandingPick, type EntryPress, type HpEntryState, type HpPlace } from "./hpDraft.ts";
 import { FIELD_HINT, SHORT_HINT, wholeHintFits } from "./entryWords.ts";
 import { whose } from "./companionBlocks.ts";
 import { hpFocusSpot } from "./hpFocusSpot.ts";
@@ -128,7 +129,6 @@ export function HpEntry(props: {
   access: Exclude<HpAccessLevel, "none">;
   /** Where it stands, so the token bar and a panel showing the same creature each keep their own typing through a blackout (hpDraft.ts). */
   place: HpPlace;
-  onApplied?(): void;
   rest?: HpRest;
   /** How the entry shows the ways while it doesn't rest: a short card folds them into the field's row (canvas/barButtons.ts cardWaysForm). The frame where it isn't said. */
   ways?: WaysForm;
@@ -151,8 +151,8 @@ export function HpEntry(props: {
   /** Hears whether the field holds something, before paint, and that it no longer does as the entry goes. */
   onHolds?(holds: boolean): void;
 }) {
-  const actions = useRoomActions();
-  const room = useRoomStore();
+  const ui = useRoomUi();
+  const env = useApplyEnv();
   // What was typed before a blackout unmounted the entry comes back with it (hpDraft.ts).
   const key = hpDraftKey(props.place, props.targets);
   const kept = useKeptHpDraft(key);
@@ -175,7 +175,7 @@ export function HpEntry(props: {
   const { dice } = useDiceView(typedDamage ? reached.map((target) => target.target) : []);
   const damage = preview?.ok ? damagePreview(props.targets, preview.change, dice) : null;
   // At 0 HP and dying or stable, damage can be a critical hit: two failed death saves.
-  const atZero = props.targets.some((t) => t.atZero);
+  const atZero = entry.waits?.holds?.atZero ?? props.targets.some((t) => t.atZero);
   const showCrit = atZero && way === "damage";
   const sendsCrit = critSent({ crit, atZero, mode: way, preview });
   const reach = reached.length;
@@ -190,12 +190,11 @@ export function HpEntry(props: {
   // The newest rolled damage and the newest rolled healing, this viewer's own and another's (docs/design/design-v1-roll-options.md 4.3).
   const rolledDamage = useHpChips("damage");
   const rolledHealing = useHpChips("heal");
-  const markApplied = useMarkChipApplied();
-  const applies = useScoped(applySlot);
-  const rolls = useStore(applies, (s) => s.rolls);
+  const rolls = useStore(env.applies, (s) => s.rolls);
+  const known = useRoomView(landingsRoom);
   const offers: readonly Offer[] = [
-    ...offeredChips(rolledDamage, rolls, props.targets).map((chip): Offer => ({ chip, mode: "damage" })),
-    ...offeredChips(rolledHealing, rolls, props.targets).map((chip): Offer => ({ chip, mode: "heal" })),
+    ...offeredChips(rolledDamage, rolls, known, props.targets).map((chip): Offer => ({ chip, mode: "damage" })),
+    ...offeredChips(rolledHealing, rolls, known, props.targets).map((chip): Offer => ({ chip, mode: "heal" })),
   ];
   const rest = props.rest;
   const resting = rest?.resting === true;
@@ -214,17 +213,30 @@ export function HpEntry(props: {
   }, [fill, take, props.targets]);
 
   const fillFrom = (offer: Offer) => setEntry((now) => fillByUse(now, offer.chip, props.targets, offer.mode));
+  // The entry and what it hears as they stand now, for an answer that comes long after its press. None once it is gone.
+  const latest = useRef<{ entry: HpEntryState; used?: (() => void) | undefined } | null>(null);
+  useLayoutEffect(() => {
+    latest.current = { entry, used: props.brief?.onUsed };
+  });
+  useLayoutEffect(() => () => void (latest.current = null), []);
   const apply = (at: number, pressed?: HTMLElement) => {
-    const used = (lineIds: readonly string[]) => {
-      markApplied(lineIds);
-      props.brief?.onUsed();
-    };
-    const next = applyEntry(entry, { env: { actions, applies, markApplied: used }, targets: props.targets, access: props.access, key, at, room: () => (room.getState().confirmed as RoomState | null | undefined) ?? null, later: setEntry });
-    setEntry(next.state);
-    if (!next.applied) return;
     // Apply goes quiet with the field empty again. The field is where the next amount goes, as after Enter in it.
-    if (pressed && keyboardFocus(pressed)) field.current?.focus();
-    props.onApplied?.();
+    const cleared = () => {
+      if (pressed?.isConnected && keyboardFocus(pressed)) field.current?.focus();
+    };
+    const heard = (press: EntryPress, answer: EntryHeard) => {
+      for (const words of new Set(answer.refusals.map((refusal) => refusal.text))) ui.notify(words, "error");
+      const mine = latest.current?.entry.waits === press;
+      // The number was changed meanwhile, or the entry is gone with the selection, so nothing else says what its press came to.
+      if (!mine && answer.ask) ui.notify(answer.ask.words, "info");
+      if (mine) setEntry((now) => answerEntry(now, press, answer, performance.now()));
+      if (!answer.taken || !press.holds) return;
+      if (mine) cleared();
+      latest.current?.used?.();
+    };
+    const next = applyEntry(entry, { env, targets: props.targets, access: props.access, key, at, heard });
+    setEntry(next.state);
+    if (next.applied) cleared();
   };
   // Why nothing went, whom the last press left out, or that it changed nothing, where the entry's errors stand.
   const why = entry.error ?? refusal ?? entry.told?.words ?? null;
@@ -301,7 +313,7 @@ export function HpEntry(props: {
           }}
         />
       </div>
-      <Main why={text.trim() === "" ? "Type a number first." : refusal !== null ? "What is typed can't be sent." : undefined} onClick={(e) => apply(e.timeStamp, e.currentTarget)}>
+      <Main busy={entry.waits?.holds != null} busyWords="Applying" busyIn="words" why={text.trim() === "" ? "Type a number first." : refusal !== null ? "What is typed can't be sent." : undefined} onClick={(e) => apply(e.timeStamp, e.currentTarget)}>
         Apply
       </Main>
     </>

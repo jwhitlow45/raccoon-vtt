@@ -3,8 +3,9 @@ import { describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
 import { actor, token } from "#shared/testutil.ts";
 import type { OnAnswer, OpAnswer } from "../../state/types.ts";
+import type { EntryHeard } from "../dice/apply.ts";
 import type { HpTarget } from "./groupHp.ts";
-import { applyEntry, behindBlackout, editEntry, entryWay, fillByChip, fillByUse, fillWaits, hpDraftKey, keptDraft, leaveHpDraft, linkedChip, pickedWay, pickTargets, pickWay, settlePick, startEntry, takeHpDraft, type HpDraft } from "./hpDraft.ts";
+import { answerEntry, applyEntry, behindBlackout, editEntry, entryWay, fillByChip, fillByUse, fillWaits, hpDraftKey, keptDraft, leaveHpDraft, linkedChip, pickedWay, pickTargets, pickWay, settlePick, startEntry, takeHpDraft, type HpDraft } from "./hpDraft.ts";
 
 describe("HP drafts through a blackout (LPD-PLAYER-7)", () => {
   test("one draft per place and set of creatures, whatever order they were selected in", () => {
@@ -93,10 +94,10 @@ describe("which way an entry goes", () => {
 
   test("every way falls back to Damage once it is applied, and one that queued nothing keeps it", () => {
     const sent: unknown[] = [];
-    const env = (took: boolean) => ({ actions: { dispatch: (op: unknown) => (took ? (sent.push(op), sent.length) : null), newId: () => "g" }, applies: null, markApplied() {} }) as never;
+    const env = (took: boolean) => ({ actions: { dispatch: (op: unknown) => (took ? (sent.push(op), sent.length) : null), newId: () => "g" }, room: () => ({ confirmed: null }), applies: null }) as never;
     for (const mode of ["damage", "heal", "temp", "set"] as const) {
       const entry = editEntry(pickWay(startEntry(), mode, targets), "4");
-      const by = { targets, access: "all" as const, key: "bar:token:t1", at: 0 };
+      const by = { targets, access: "all" as const, key: "bar:token:t1", at: 0, heard: assert.fail };
       const stuck = applyEntry(entry, { ...by, env: env(false) });
       assert.deepEqual([stuck.applied, ways(stuck.state)], [false, [mode, mode, "4"]]);
       const done = applyEntry(entry, { ...by, env: env(true) });
@@ -112,8 +113,8 @@ describe("which way an entry goes", () => {
     function heal(of: readonly HpTarget[], to = 20) {
       const answers: OnAnswer[] = [];
       let now = at(20, 1);
-      const env = { actions: { dispatch: (_op: unknown, opts?: { onAnswer?: OnAnswer }) => answers.push(opts!.onAnswer!), newId: () => "g" }, applies: null, markApplied() {} } as never;
-      const press = applyEntry(editEntry(pickWay(startEntry(), "heal", of), "4"), { env, targets: of, access: "all", key: "k", at: 5_000, room: () => now, later: (change) => void (entry = change(entry)) });
+      const env = { room: () => ({ view: now, confirmed: now }), actions: { dispatch: (_op: unknown, opts?: { onAnswer?: OnAnswer }) => answers.push(opts!.onAnswer!), newId: () => "g" }, applies: null } as never;
+      const press = applyEntry(editEntry(pickWay(startEntry(), "heal", of), "4"), { env, targets: of, access: "all", key: "k", at: 5_000, heard: (press, heard) => void (entry = answerEntry(entry, press, heard, 6_000)) });
       let entry = press.state;
       return {
         applied: press.applied,
@@ -121,7 +122,7 @@ describe("which way an entry goes", () => {
         says: () => entry.told?.words ?? null,
         type: (text: string) => void (entry = editEntry(entry, text)),
         /** A later press left these words. */
-        told: (words: string) => void (entry = { ...entry, told: { words, at: 9_000, key: "k", covers: null } }),
+        told: (words: string) => void (entry = { ...entry, told: { words, at: 9_000, key: "k", covers: null }, waits: null }),
         answer(i: number, answer: OpAnswer) {
           now = at(to, 2);
           answers[i]!(answer);
@@ -167,10 +168,10 @@ describe("which way an entry goes", () => {
     });
 
     test("nor where one of them was never sent", () => {
-      const env = { actions: { dispatch: (() => { let n = 0; return (_op: unknown, opts?: { onAnswer?: OnAnswer }) => (++n === 1 ? (opts!.onAnswer!("taken"), n) : null); })(), newId: () => "g" }, applies: null, markApplied() {} } as never;
-      let later = 0;
-      applyEntry(editEntry(pickWay(startEntry(), "heal", two), "4"), { env, targets: two, access: "all", key: "k", at: 5_000, room: () => at(20, 1), later: () => void later++ });
-      assert.equal(later, 0);
+      const env = { room: () => ({ confirmed: at(20, 1) }), actions: { dispatch: (() => { let n = 0; return (_op: unknown, opts?: { onAnswer?: OnAnswer }) => (++n === 1 ? (opts!.onAnswer!("taken"), n) : null); })(), newId: () => "g" }, applies: null } as never;
+      const heard: EntryHeard[] = [];
+      applyEntry(editEntry(pickWay(startEntry(), "heal", two), "4"), { env, targets: two, access: "all", key: "k", at: 5_000, heard: (_press, answer) => void heard.push(answer) });
+      assert.deepEqual(heard, [{ taken: true, ask: null, unchanged: null, refusals: [] }]);
     });
   });
 
@@ -212,8 +213,8 @@ describe("which way an entry goes", () => {
       assert.equal(pickedWay({ mode, text: "" }, "relative"), mode === "heal" ? "heal" : "damage");
       assert.equal(pickedWay({ mode, text: "8" }, "relative"), mode, "under a number it is still what was picked, and refused");
       const sent: unknown[] = [];
-      const env = { actions: { dispatch: (op: unknown) => sent.push(op), newId: () => "g" }, applies: null, markApplied() {} } as never;
-      const { state } = applyEntry(editEntry(pickWay(startEntry(), mode, targets), "8"), { env, targets, access: "relative", key: "bar:token:t1", at: 0 });
+      const env = { room: () => ({ confirmed: null }), actions: { dispatch: (op: unknown) => sent.push(op), newId: () => "g" }, applies: null } as never;
+      const { state } = applyEntry(editEntry(pickWay(startEntry(), mode, targets), "8"), { env, targets, access: "relative", key: "bar:token:t1", at: 0, heard: assert.fail });
       const refused = mode === "temp" || mode === "set";
       assert.deepEqual([sent.map((op) => (op as { change: { kind: string } }).change.kind), state.error], refused ? [[], "You can only deal damage to or heal this creature."] : [[mode], null]);
     }
