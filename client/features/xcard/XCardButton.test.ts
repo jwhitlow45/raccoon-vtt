@@ -13,6 +13,7 @@ import { DM, room } from "#shared/testutil.ts";
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider } = await import("../../state/view.ts");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { api } = await import("../../lib/api.ts");
 const { XCardButton } = await import("./XCardButton.tsx");
 
@@ -33,7 +34,7 @@ async function mount(over: boolean) {
       actions: {} as never,
       ui: { closePanel: () => void closed.sheets++ } as never,
       assets: {} as never,
-      children: createElement(XCardButton, { over }),
+      children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(XCardButton, { over }) }),
     }),
   );
   await settled();

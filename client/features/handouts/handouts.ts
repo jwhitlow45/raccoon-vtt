@@ -66,7 +66,8 @@ export function seenOnLoad(handouts: Record<string, Handout | undefined>, open: 
  * (docs/design/design-v1-dm-tools.md 3.11): both are modal dialogs, and the one
  * opened last draws on top, so a handout that would open or reopen while a
  * card shows (the DM shows one, or a pause ends) waits until the card is
- * dismissed. A popup already open stays open, under the card that opened
+ * dismissed. So it does while the player has the card open to send it
+ * (xcard/asking.ts), until they send it or leave it. A popup already open stays open, under the card that opened
  * over it, and goes on to the next handout as usual.
  */
 export function popupShows(input: { handout: boolean; open: boolean; xcard: boolean }): boolean {

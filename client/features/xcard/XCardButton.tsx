@@ -9,6 +9,7 @@ import { ESCAPE_FIRST } from "../../lib/escapeFirst.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { NOT_IN_PREVIEW, usePreview } from "../dm/previewContext.ts";
+import { useAsksWithX } from "./asking.ts";
 import { sendXcard, type SendState } from "./send.ts";
 
 /** How high the closed card is at least, whose place the open one keeps in the Menu. */
@@ -112,6 +113,8 @@ export function XCardCard(props: { words: RefObject<HTMLParagraphElement | null>
   const roomId = useRoomView((s) => s.roomId);
   const [state, setState] = useState<SendState>({ kind: "idle" });
   const live = useRef(true);
+  const card = useRef<HTMLElement>(null);
+  useAsksWithX(card);
   useEffect(() => {
     live.current = true;
     return () => {
@@ -136,6 +139,7 @@ export function XCardCard(props: { words: RefObject<HTMLParagraphElement | null>
   const sending = state.kind === "sending";
   return (
     <section
+      ref={card}
       aria-label="X-card"
       {...{ [ESCAPE_FIRST]: props.framed && !sending ? "" : undefined }}
       onKeyDown={(e) => {

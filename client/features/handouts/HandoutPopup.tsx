@@ -9,6 +9,7 @@ import { useScoped } from "../../state/scope.ts";
 import { useAssets, useRoomView } from "../../state/view.ts";
 import { closedSlot, closedStorageKey, closeHandout, forgetAsked, loadClosed, markSeen, openStorageKey, rememberOpen } from "./closed.ts";
 import { usePreview } from "../dm/previewContext.ts";
+import { xcardAskingSlot } from "../xcard/asking.ts";
 import { useXCard } from "../xcard/XCardHost.tsx";
 import { prefersShare, shareFile } from "../mapexport/save.ts";
 import {
@@ -72,7 +73,8 @@ export function HandoutPopup() {
   // Whether the dialog was open after the last render, so a handout that would open under the X-card waits for it (handouts.ts popupShows).
   const openRef = useRef(false);
   const xcard = useXCard();
-  const shows = popupShows({ handout: next !== null, open: openRef.current, xcard: xcard.showing });
+  const asking = useStore(useScoped(xcardAskingSlot), (s) => s.open > 0);
+  const shows = popupShows({ handout: next !== null, open: openRef.current, xcard: xcard.showing || asking });
   useEffect(() => {
     openRef.current = shows;
   });
