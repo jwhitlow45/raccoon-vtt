@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
+import { commands, readerOf, readWorkflow, runBash } from "./workflowTestutil.ts";
 
 /*
  * .github/workflows/desktop.yml, which builds the desktop app, tests it on
@@ -16,35 +16,11 @@ import { after, describe, test } from "node:test";
  * that made it, and a release is only ever added to.
  */
 
-const read = (file: string) => readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), "utf8");
-const workflow = read("desktop.yml");
+const workflow = readWorkflow("desktop.yml");
+const { jobBlock, stepScript } = readerOf(workflow);
 
 /** The jobs, in order: the keys under `jobs:`. */
 const jobs = [...workflow.split("\njobs:\n")[1]!.matchAll(/^ {2}([\w-]+):$/gm)].map((m) => m[1]!);
-
-/** A job's YAML block, so a check cannot match another job. */
-function jobBlock(name: string, text = workflow): string {
-  const block = text.split(`\n  ${name}:\n`)[1];
-  assert.ok(block, `no job named ${name}`);
-  return block.split(/\n {2}[\w-]+:\n/)[0]!;
-}
-
-/** A step's script within `text`: the lines of its `run: |` block, or its one-line `run:`, as GitHub hands them to bash. */
-function stepScript(step: string, text = workflow): string {
-  const lines = text.split("\n");
-  const name = lines.findIndex((l) => l.trim() === `- name: ${step}`);
-  assert.ok(name >= 0, `no step named "${step}"`);
-  const run = lines.findIndex((l, i) => i > name && /^ +run: /.test(l));
-  const first = lines[run]!.trim();
-  if (first !== "run: |") return first.slice("run: ".length);
-  const indent = lines[run + 1]!.length - lines[run + 1]!.trimStart().length;
-  const body: string[] = [];
-  for (const line of lines.slice(run + 1)) {
-    if (line.trim() !== "" && line.length - line.trimStart().length < indent) break;
-    body.push(line.slice(indent));
-  }
-  return body.join("\n").trimEnd();
-}
 
 /** A job's steps, each as its block of YAML, in order. */
 function steps(job: string): string[] {
@@ -67,24 +43,10 @@ function scratch(): string {
 /** A step run as GitHub's default bash runs it, with `tools` as stand-in commands ahead on PATH. */
 function runStep(script: string, env: Record<string, string>, tools: Record<string, string> = {}, cwd?: string) {
   const dir = scratch();
-  for (const [name, body] of Object.entries(tools)) {
-    writeFileSync(path.join(dir, name), `#!/bin/bash\n${body}`);
-    chmodSync(path.join(dir, name), 0o755);
-  }
-  writeFileSync(path.join(dir, "output"), "");
-  writeFileSync(path.join(dir, "calls"), "");
-  const run = spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script], {
-    encoding: "utf8",
-    cwd: cwd ?? dir,
-    env: { PATH: `${dir}:${process.env.PATH ?? ""}`, GITHUB_REPOSITORY: "example/raccoon-vtt", GITHUB_OUTPUT: path.join(dir, "output"), CALLS: path.join(dir, "calls"), RUNNER_TEMP: dir, ...env },
-  });
-  const lines = (file: string) => readFileSync(path.join(dir, file), "utf8").split("\n").filter(Boolean);
-  const output = Object.fromEntries(lines("output").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
-  return { status: run.status, out: run.stdout + run.stderr, output, calls: lines("calls"), dir };
+  const run = runBash(dir, script, { env, tools, cwd, pipefail: true });
+  const output = Object.fromEntries(run.outputs.map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+  return { status: run.status, out: run.out, output, calls: run.calls, dir };
 }
-
-/** The workflow commands a run printed: lines starting "::". */
-const commands = (out: string) => out.split("\n").filter((l) => l.startsWith("::"));
 
 /** Design 11.5's assets for version 1.2.3, in the plan's order. */
 const FILES = [
@@ -456,7 +418,7 @@ describe("tokens and permissions", () => {
     }
     const pins = new Map<string, string>();
     for (const file of ["ci.yml", "release-assets.yml", "image.yml"]) {
-      for (const [, action, sha] of read(file).matchAll(/uses: ([\w./-]+)@([0-9a-f]{40}) # \S+/g)) pins.set(action!, sha!);
+      for (const [, action, sha] of readWorkflow(file).matchAll(/uses: ([\w./-]+)@([0-9a-f]{40}) # \S+/g)) pins.set(action!, sha!);
     }
     const uses = [...workflow.matchAll(/^\s+(?:- )?uses: (.+)$/gm)].map((m) => m[1]!);
     assert.ok(uses.length > 0);
@@ -796,13 +758,13 @@ describe("each asset comes from the job that made it", () => {
 
 describe("shared with the other release workflows", () => {
   test("Cosign is the same checksum-pinned download as image.yml's", () => {
-    assert.equal(stepScript("Install Cosign"), stepScript("Install Cosign", read("image.yml")));
+    assert.equal(stepScript("Install Cosign"), stepScript("Install Cosign", readWorkflow("image.yml")));
   });
 
   test("the provenance predicate is release-assets.yml's, naming this workflow as the builder", () => {
     const ours = stepScript("The provenance predicate");
     assert.ok(ours.includes(".github/workflows/desktop.yml@"));
-    assert.equal(ours.replace("desktop.yml@", "release-assets.yml@"), stepScript("The provenance predicate", read("release-assets.yml")));
+    assert.equal(ours.replace("desktop.yml@", "release-assets.yml@"), stepScript("The provenance predicate", readWorkflow("release-assets.yml")));
     assert.match(jobBlock("sign"), /\n {10}COMMIT: \$\{\{ needs\.plan\.outputs\.commit \}\}\n/);
   });
 });
@@ -823,7 +785,7 @@ describe("Dependabot", () => {
 describe("image.yml's call", () => {
   test("runs this workflow with the tag once image.yml's release job made the release", () => {
     assert.ok(existsSync(new URL("../.github/workflows/desktop.yml", import.meta.url)));
-    const caller = jobBlock("desktop", read("image.yml"));
+    const caller = jobBlock("desktop", readWorkflow("image.yml"));
     assert.match(caller, /^(?: {4}#.*\n)* {4}needs: release\n {4}if: github\.event_name == 'push' && github\.ref_type == 'tag' && needs\.release\.result == 'success'\n/);
     assert.match(caller, /\n {4}permissions:\n {6}contents: write\n {6}id-token: write\n {6}attestations: write\n/);
     assert.match(caller, /\n {4}uses: \.\/\.github\/workflows\/desktop\.yml\n {4}with:\n {6}tag: \$\{\{ github\.ref_name \}\}\n?$/);

@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
+import { commands, readerOf, readWorkflow, runBash } from "./workflowTestutil.ts";
 
 /*
  * .github/workflows/release-assets.yml, which signs a release's source
@@ -14,30 +15,8 @@ import { after, describe, test } from "node:test";
  * tag from the environment only after checking it.
  */
 
-const read = (file: string) => readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), "utf8");
-const workflow = read("release-assets.yml");
-
-/** A job's YAML block, so a check cannot match another job. */
-function jobBlock(text: string, name: string): string {
-  const block = text.split(`\n  ${name}:\n`)[1];
-  assert.ok(block, `no job named ${name}`);
-  return block.split(/\n {2}[\w-]+:\n/)[0]!;
-}
-
-/** A step's script: the lines of its `run: |` block, as GitHub hands them to bash. */
-function stepScript(step: string, text = workflow): string {
-  const lines = text.split("\n");
-  const name = lines.findIndex((l) => l.trim() === `- name: ${step}`);
-  assert.ok(name >= 0, `no step named "${step}"`);
-  const run = lines.findIndex((l, i) => i > name && l.trim() === "run: |");
-  const indent = lines[run + 1]!.length - lines[run + 1]!.trimStart().length;
-  const body: string[] = [];
-  for (const line of lines.slice(run + 1)) {
-    if (line.trim() !== "" && line.length - line.trimStart().length < indent) break;
-    body.push(line.slice(indent));
-  }
-  return body.join("\n");
-}
+const workflow = readWorkflow("release-assets.yml");
+const { jobBlock, stepScript } = readerOf(workflow);
 
 const made: string[] = [];
 after(() => {
@@ -52,20 +31,9 @@ function scratch(): string {
 /** A step run as GitHub's default bash runs it, with `tools` as stand-in commands ahead on PATH. */
 function runStep(step: string, env: Record<string, string>, tools: Record<string, string> = {}, cwd?: string, text = workflow) {
   const dir = scratch();
-  for (const [name, body] of Object.entries(tools)) {
-    writeFileSync(path.join(dir, name), `#!/bin/bash\n${body}`);
-    chmodSync(path.join(dir, name), 0o755);
-  }
-  writeFileSync(path.join(dir, "output"), "");
-  writeFileSync(path.join(dir, "calls"), "");
   mkdirSync(path.join(dir, "assets"));
-  const run = spawnSync("bash", ["--noprofile", "--norc", "-e", "-c", stepScript(step, text)], {
-    encoding: "utf8",
-    cwd: cwd ?? dir,
-    env: { PATH: `${dir}:${process.env.PATH ?? ""}`, GITHUB_REPOSITORY: "example/raccoon-vtt", GITHUB_OUTPUT: path.join(dir, "output"), CALLS: path.join(dir, "calls"), RUNNER_TEMP: dir, ...env },
-  });
-  const lines = (file: string) => readFileSync(path.join(dir, file), "utf8").split("\n").filter(Boolean);
-  return { status: run.status, out: run.stdout + run.stderr, output: lines("output"), calls: lines("calls"), dir };
+  const run = runBash(dir, stepScript(step, text), { env, tools, cwd });
+  return { status: run.status, out: run.out, output: run.outputs, calls: run.calls, dir };
 }
 
 const ASSETS = ["raccoon-vtt-1.2.3.tar.gz", "raccoon-vtt-1.2.3.tar.gz.sigstore.json", "raccoon-vtt-1.2.3.cdx.json", "raccoon-vtt-1.2.3.cdx.json.sigstore.json", "raccoon-vtt-1.2.3.intoto.jsonl"];
@@ -81,9 +49,6 @@ case "$1 $2" in
   *) exit 9 ;;
 esac
 `;
-
-/** The workflow commands a run printed: lines starting "::". */
-const commands = (out: string) => out.split("\n").filter((l) => l.startsWith("::"));
 
 describe("the check of the tag and its release", () => {
   const check = (tag: string, held: readonly string[] | { fails: string }) =>
@@ -293,10 +258,10 @@ describe("the provenance predicate", { skip: jq ? false : "jq is not installed" 
     const r = runStep("The tagged commit", { VERSION: "1.2.3" }, {}, repo);
     assert.equal(r.status, 0, r.out);
     assert.deepEqual(r.output, [`commit=${git("rev-parse", "HEAD")}`]);
-    const build = jobBlock(workflow, "source");
+    const build = jobBlock("source");
     assert.match(build, /\n {4}outputs:\n {6}commit: \$\{\{ steps\.source\.outputs\.commit \}\}\n/);
     assert.ok(build.indexOf("ref: refs/tags/${{ inputs.tag }}") < build.indexOf("- name: The tagged commit"));
-    const sign = jobBlock(workflow, "sign");
+    const sign = jobBlock("sign");
     assert.match(sign, /COMMIT: \$\{\{ needs\.source\.outputs\.commit \}\}\n/);
     assert.match(sign, /\n {10}predicate-type: https:\/\/slsa\.dev\/provenance\/v1\n {10}predicate-path: \$\{\{ runner\.temp \}\}\/provenance\.json\n/);
     assert.ok(sign.indexOf("- name: The provenance predicate") < sign.indexOf("- name: Attest the build provenance"));
@@ -343,37 +308,37 @@ printf '%s\\n' "$*" >> "$CALLS"
   });
 
   test("Cosign is the same checksum-pinned download as image.yml's", () => {
-    assert.equal(stepScript("Install Cosign"), stepScript("Install Cosign", read("image.yml")));
+    assert.equal(stepScript("Install Cosign"), stepScript("Install Cosign", readWorkflow("image.yml")));
   });
 });
 
 describe("release-assets.yml's jobs", () => {
   test("each job holds only the permissions it uses, under none at the top", () => {
     assert.match(workflow, /\npermissions: \{\}\n/);
-    const permissions = (job: string) => /\n {4}permissions:\n((?: {6}[\w-]+: \w+\n)+)/.exec(`\n${jobBlock(workflow, job)}`)?.[1]?.trim().split(/\n\s*/);
+    const permissions = (job: string) => /\n {4}permissions:\n((?: {6}[\w-]+: \w+\n)+)/.exec(`\n${jobBlock(job)}`)?.[1]?.trim().split(/\n\s*/);
     assert.deepEqual(permissions("check"), ["contents: read"]);
     assert.deepEqual(permissions("source"), ["contents: read"]);
-    assert.match(jobBlock(workflow, "sbom"), /\n {4}permissions: \{\}\n/);
+    assert.match(jobBlock("sbom"), /\n {4}permissions: \{\}\n/);
     assert.deepEqual(permissions("sign"), ["id-token: write", "attestations: write"]);
     assert.deepEqual(permissions("upload"), ["contents: write"]);
   });
 
   test("only GitHub's own actions run where a token can sign or write the release", () => {
     for (const job of ["source", "sign", "upload"]) {
-      for (const [, uses] of jobBlock(workflow, job).matchAll(/uses: (\S+)/g)) assert.match(uses!, /^actions\/[\w-]+@[0-9a-f]{40}$/, `${job}: ${uses}`);
+      for (const [, uses] of jobBlock(job).matchAll(/uses: (\S+)/g)) assert.match(uses!, /^actions\/[\w-]+@[0-9a-f]{40}$/, `${job}: ${uses}`);
     }
   });
 
   test("the checkout and the archive never share a job with the package manager", () => {
-    const source = jobBlock(workflow, "source").replace(/^ *#.*$/gm, "");
+    const source = jobBlock("source").replace(/^ *#.*$/gm, "");
     assert.match(source, /actions\/checkout@/);
     assert.match(source, /git archive/);
     assert.doesNotMatch(source, /pnpm|setup-node|\bnode\b/);
-    const sbom = jobBlock(workflow, "sbom").replace(/^ *#.*$/gm, "");
+    const sbom = jobBlock("sbom").replace(/^ *#.*$/gm, "");
     assert.match(sbom, /pnpm sbom/);
     assert.doesNotMatch(sbom, /actions\/checkout|git archive|\$\{\{ *(github\.token|secrets)/);
-    for (const job of ["check", "source", "sbom"]) assert.doesNotMatch(jobBlock(workflow, job), /id-token|attestations|contents: write/, job);
-    assert.match(jobBlock(workflow, "sign"), /needs: \[check, source, sbom\]/);
+    for (const job of ["check", "source", "sbom"]) assert.doesNotMatch(jobBlock(job), /id-token|attestations|contents: write/, job);
+    assert.match(jobBlock("sign"), /needs: \[check, source, sbom\]/);
   });
 
   test("the SBOM job unpacks the archive that is signed, not a second checkout", () => {
@@ -388,14 +353,14 @@ describe("release-assets.yml's jobs", () => {
     const r = runStep("Unpack the archive", { VERSION: "1.2.3", RUNNER_TEMP: work, GITHUB_WORKSPACE: workspace });
     assert.equal(r.status, 0, r.out);
     assert.equal(readFileSync(path.join(workspace, "pnpm-lock.yaml"), "utf8"), "lock\n");
-    const sbom = jobBlock(workflow, "sbom");
+    const sbom = jobBlock("sbom");
     assert.ok(sbom.indexOf("name: release-source") < sbom.indexOf("- name: Unpack the archive"));
     assert.ok(sbom.indexOf("- name: Unpack the archive") < sbom.indexOf("pnpm/action-setup@"));
   });
 
   test("it is called by image.yml after the release job, and by hand with a tag", () => {
     assert.match(workflow, /\non:\n {2}workflow_call:\n {4}inputs:\n {6}tag:\n[\s\S]*\n {2}workflow_dispatch:\n {4}inputs:\n {6}tag:\n/);
-    const caller = jobBlock(read("image.yml"), "release-assets");
+    const caller = jobBlock("release-assets", readWorkflow("image.yml"));
     assert.match(caller, /^ {4}needs: release\n {4}if: github.event_name == 'push' && github.ref_type == 'tag' && needs.release.result == 'success'\n/);
     assert.match(caller, /\n {4}permissions:\n {6}contents: write\n {6}id-token: write\n {6}attestations: write\n/);
     assert.match(caller, /\n {4}uses: \.\/\.github\/workflows\/release-assets\.yml\n {4}with:\n {6}tag: \$\{\{ github\.ref_name \}\}\n?$/);
@@ -418,7 +383,7 @@ const DIGESTS = { ARCHIVE_SHA256: sha256("source\n"), SBOM_SHA256: sha256("sbom\
 describe("each asset comes from the job that made it", () => {
   /** A job's artifact downloads, as [artifact, folder] pairs. */
   function downloads(job: string) {
-    const block = jobBlock(workflow, job);
+    const block = jobBlock(job);
     const pairs = [...block.matchAll(/- uses: actions\/download-artifact@[0-9a-f]{40} # \S+\n {8}with:\n {10}name: (release-[\w-]+)\n {10}path: \$\{\{ runner\.temp \}\}\/from\/([\w-]+)\n/g)].map((m) => [m[1]!, m[2]!]);
     assert.equal(pairs.length, block.split("actions/download-artifact@").length - 1, `${job}: every download names one artifact and its own folder`);
     return pairs;
@@ -426,7 +391,7 @@ describe("each asset comes from the job that made it", () => {
 
   /** What a job's "Take each job's files" step takes, as [folder, files] pairs. */
   function takes(job: string) {
-    return [...stepScript("Take each job's files", jobBlock(workflow, job)).matchAll(/^take (\w+) (.+)$/gm)].map((m) => [m[1]!, [...m[2]!.matchAll(/"([^"]+)"/g)].map((f) => f[1]!.replaceAll("$VERSION", "1.2.3"))]);
+    return [...stepScript("Take each job's files", jobBlock(job)).matchAll(/^take (\w+) (.+)$/gm)].map((m) => [m[1]!, [...m[2]!.matchAll(/"([^"]+)"/g)].map((f) => f[1]!.replaceAll("$VERSION", "1.2.3"))]);
   }
 
   test("the sign and upload jobs download each job's artifact into its own folder, never merged", () => {
@@ -442,21 +407,21 @@ describe("each asset comes from the job that made it", () => {
     assert.deepEqual(takes("sign"), [["source", source], ["sbom", sbom]]);
     assert.deepEqual(takes("upload"), [["source", source], ["sbom", sbom], ["signatures", signatures]]);
     assert.deepEqual([...source, ...sbom, ...signatures].toSorted(), ASSETS.toSorted());
-    const helpers = (job: string) => /^shopt[\s\S]*?\n(?=mkdir )/.exec(stepScript("Take each job's files", jobBlock(workflow, job)))?.[0];
+    const helpers = (job: string) => /^shopt[\s\S]*?\n(?=mkdir )/.exec(stepScript("Take each job's files", jobBlock(job)))?.[0];
     assert.match(helpers("sign") ?? "", /\ntake\(\) \{\n[\s\S]*\nsame\(\) \{\n/);
     assert.equal(helpers("upload"), helpers("sign"));
     for (const job of ["sign", "upload"]) {
-      const block = jobBlock(workflow, job);
+      const block = jobBlock(job);
       assert.ok(block.indexOf("- name: Take each job's files") > block.lastIndexOf("actions/download-artifact@"), job);
     }
-    const sign = jobBlock(workflow, "sign");
+    const sign = jobBlock("sign");
     assert.ok(sign.indexOf("- name: Take each job's files") < sign.indexOf("- name: Sign the archive and the SBOM"));
   });
 
   test("each job uploads only the files it makes, by name", () => {
     /** The paths a job's upload-artifact step names, one a line after `path: |` or alone after `path:`. */
     const uploaded = (job: string) => {
-      const [, many, one] = /actions\/upload-artifact@[0-9a-f]{40} # \S+\n {8}with:\n {10}name: release-[\w-]+\n {10}path: (?:\|\n((?: {12}.+\n)+)|(.+)\n)/.exec(jobBlock(workflow, job))!;
+      const [, many, one] = /actions\/upload-artifact@[0-9a-f]{40} # \S+\n {8}with:\n {10}name: release-[\w-]+\n {10}path: (?:\|\n((?: {12}.+\n)+)|(.+)\n)/.exec(jobBlock(job))!;
       return (many ?? one)!.trim().split(/\n\s*/).map((p) => p.replace("${{ runner.temp }}/assets/", "").replace("${{ needs.check.outputs.version }}", "1.2.3"));
     };
     assert.deepEqual(uploaded("source"), ["raccoon-vtt-1.2.3.tar.gz"]);
@@ -473,7 +438,7 @@ describe("each asset comes from the job that made it", () => {
       for (const file of files) writeFileSync(path.join(from, producer, file), `${producer}\n`);
     }
     lay(from);
-    const r = runStep("Take each job's files", { VERSION: "1.2.3", RUNNER_TEMP: temp, ...digests }, {}, undefined, jobBlock(workflow, job));
+    const r = runStep("Take each job's files", { VERSION: "1.2.3", RUNNER_TEMP: temp, ...digests }, {}, undefined, jobBlock(job));
     const assets = path.join(temp, "assets");
     const taken = Object.fromEntries((existsSync(assets) ? readdirSync(assets) : []).map((f) => [f, readFileSync(path.join(assets, f), "utf8").trim()]));
     return { ...r, taken };
@@ -528,7 +493,7 @@ describe("the archive and the SBOM are the very files their jobs made", () => {
       mkdirSync(path.join(temp, "from", producer), { recursive: true });
       writeFileSync(path.join(temp, "from", producer, file), replace[file] ?? text);
     }
-    return runStep("Take each job's files", { VERSION: "1.2.3", RUNNER_TEMP: temp, ...digests }, {}, undefined, jobBlock(workflow, job));
+    return runStep("Take each job's files", { VERSION: "1.2.3", RUNNER_TEMP: temp, ...digests }, {}, undefined, jobBlock(job));
   }
 
   for (const job of ["sign", "upload"] as const) {
@@ -555,13 +520,13 @@ describe("the archive and the SBOM are the very files their jobs made", () => {
   });
 
   test("the digests pass from the job that made each file, as job outputs, to the jobs that check it", () => {
-    const source = jobBlock(workflow, "source");
+    const source = jobBlock("source");
     assert.match(source, /\n {4}outputs:\n(?: {6}.+\n)* {6}archive-sha256: \$\{\{ steps\.archive\.outputs\.sha256 \}\}\n/);
     assert.match(source, /\n {6}- name: Source archive\n {8}id: archive\n/);
-    const sign = jobBlock(workflow, "sign");
+    const sign = jobBlock("sign");
     assert.match(sign, /\n {4}outputs:\n {6}sbom-sha256: \$\{\{ steps\.take\.outputs\.sbom-sha256 \}\}\n/);
     assert.match(sign, /\n {6}- name: Take each job's files\n {8}id: take\n {8}env:\n {10}ARCHIVE_SHA256: \$\{\{ needs\.source\.outputs\.archive-sha256 \}\}\n/);
-    const upload = jobBlock(workflow, "upload");
+    const upload = jobBlock("upload");
     assert.match(upload, /^ {4}needs: \[check, source, sign\]\n/);
     assert.match(upload, /\n {10}ARCHIVE_SHA256: \$\{\{ needs\.source\.outputs\.archive-sha256 \}\}\n {10}SBOM_SHA256: \$\{\{ needs\.sign\.outputs\.sbom-sha256 \}\}\n/);
   });

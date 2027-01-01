@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { SHARDS } from "./ci-scope.ts";
 import { plan, SLOW, type Durations } from "./e2e-shard-plan.ts";
+import { readerOf, readWorkflow, runAfter } from "./workflowTestutil.ts";
 
 /*
  * .github/workflows/ci.yml's pull request rule and its CI passed job, the
@@ -13,7 +14,8 @@ import { plan, SLOW, type Durations } from "./e2e-shard-plan.ts";
  * the file's own design.
  */
 
-const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+const workflow = readWorkflow("ci.yml");
+const { jobBlock, stepScript } = readerOf(workflow);
 
 /** The condition, as ci.yml writes it, for a pull request whose commit the push run tests. */
 const PUSH_TESTED = "startsWith(github.head_ref, 'ci/') && github.event.pull_request.head.repo.full_name == github.repository";
@@ -21,25 +23,9 @@ const PUSH_TESTED = "startsWith(github.head_ref, 'ci/') && github.event.pull_req
 /** The jobs, in order: the keys under `jobs:`. */
 const jobs = [...workflow.split("\njobs:\n")[1]!.matchAll(/^ {2}([\w-]+):$/gm)].map((m) => m[1]!);
 
-/** A job's YAML block, so a check cannot match another job. */
-function jobBlock(name: string, text = workflow): string {
-  const block = text.split(`\n  ${name}:\n`)[1];
-  assert.ok(block, `no job named ${name}`);
-  return block.split(/\n {2}[\w-]+:\n/)[0]!;
-}
-
 /** The gate step's script: the lines of its `run: |` block, as GitHub hands them to bash. */
 function gateScript(): string {
-  const lines = jobBlock("ci-passed").split("\n");
-  const run = lines.findIndex((l) => l.trim() === "run: |");
-  assert.ok(run >= 0, "the CI passed job has no run block");
-  const indent = lines[run + 1]!.length - lines[run + 1]!.trimStart().length;
-  const body: string[] = [];
-  for (const line of lines.slice(run + 1)) {
-    if (line.trim() !== "" && line.length - line.trimStart().length < indent) break;
-    body.push(line.slice(indent));
-  }
-  return body.join("\n");
+  return runAfter(jobBlock("ci-passed").split("\n"), -1);
 }
 
 type Results = { build: string; "typecheck-int": string; "int-clock": string; unit: string; e2e: string; "e2e-macos": string; "lan-webkit": string };
@@ -208,22 +194,8 @@ describe("the lan-webkit job", () => {
   /** The limit of the step that installs WebKit's system packages. */
   const packagesLimit = () => Number(/- name: WebKit's system packages\n {8}timeout-minutes: (\d+)\n/.exec(jobBlock("lan-webkit"))?.[1]);
 
-  /** A step's `run:` script within one job of ci.yml, or of `text`, as GitHub hands it to bash. */
-  function stepIn(job: string, name: string, text = workflow): string {
-    const lines = jobBlock(job, text).split("\n");
-    const at = lines.findIndex((l) => l.trim() === `- name: ${name}`);
-    assert.ok(at >= 0, `${job} has no step named "${name}"`);
-    const run = lines.findIndex((l, i) => i > at && /^ +run: /.test(l));
-    const first = lines[run]!.trim();
-    if (first !== "run: |") return first.slice("run: ".length);
-    const indent = lines[run + 1]!.length - lines[run + 1]!.trimStart().length;
-    const body: string[] = [];
-    for (const line of lines.slice(run + 1)) {
-      if (line.trim() !== "" && line.length - line.trimStart().length < indent) break;
-      body.push(line.slice(indent));
-    }
-    return body.join("\n");
-  }
+  /** A step's `run:` script within one job of ci.yml, or of `text`. */
+  const stepIn = (job: string, name: string, text = workflow): string => stepScript(name, jobBlock(job, text));
 
   test("runs e2e/local-lan.e2e.ts after the build in Chromium and WebKit, skipped only for a docs-only push", () => {
     const block = jobBlock("lan-webkit");
@@ -272,19 +244,7 @@ describe("the browser the e2e jobs run", () => {
   const nightly = readFileSync(new URL("../.github/workflows/nightly-chrome.yml", import.meta.url), "utf8");
 
   /** The `run:` script of the step named `name` in a job of ci.yml. */
-  function stepRun(job: string, name: string): string {
-    const lines = jobBlock(job).split("\n");
-    const at = lines.findIndex((l) => l.trim() === `- name: ${name}`);
-    assert.ok(at >= 0, `${job} has no step named "${name}"`);
-    const run = lines.findIndex((l, i) => i > at && /^ +run: \|$/.test(l));
-    const indent = lines[run + 1]!.length - lines[run + 1]!.trimStart().length;
-    const body: string[] = [];
-    for (const line of lines.slice(run + 1)) {
-      if (line.trim() !== "" && line.length - line.trimStart().length < indent) break;
-      body.push(line.slice(indent));
-    }
-    return body.join("\n");
-  }
+  const stepRun = (job: string, name: string): string => stepScript(name, jobBlock(job));
 
   test("pins one Chrome for Testing version with a checksum for each platform's zip", () => {
     assert.match(workflow, /\n {2}CHROME_VERSION: \d+\.\d+\.\d+\.\d+\n/);

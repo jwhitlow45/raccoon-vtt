@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
+import { commands, escaped, readerOf, readWorkflow } from "./workflowTestutil.ts";
 
 /*
  * The image workflow's check of what Docker Hub already holds for a
@@ -16,24 +17,10 @@ import { describe, test } from "node:test";
  */
 
 const STEP = "What Docker Hub holds for this version";
+const { jobBlock, stepScript } = readerOf(readWorkflow("image.yml"));
 const REVISION = "0123456789abcdef0123456789abcdef01234567";
 const SOURCE = "https://github.com/example/raccoon-vtt";
 const BOTH = "linux/amd64 linux/arm64";
-
-/** The step's script: the lines of its `run: |` block, as GitHub hands them to bash. */
-function stepScript(step = STEP): string {
-  const lines = readFileSync(new URL("../.github/workflows/image.yml", import.meta.url), "utf8").split("\n");
-  const name = lines.findIndex((l) => l.trim() === `- name: ${step}`);
-  assert.ok(name >= 0, `no step named "${step}"`);
-  const run = lines.findIndex((l, i) => i > name && l.trim() === "run: |");
-  const indent = lines[run + 1]!.length - lines[run + 1]!.trimStart().length;
-  const body: string[] = [];
-  for (const line of lines.slice(run + 1)) {
-    if (line.trim() !== "" && line.length - line.trimStart().length < indent) break;
-    body.push(line.slice(indent));
-  }
-  return body.join("\n");
-}
 
 type Held = { revision: string; version: string; source: string; platforms: readonly string[] };
 
@@ -68,7 +55,7 @@ function check(held: Held | { fails: string }): { status: number | null; out: st
       ].join("\n"),
     );
     chmodSync(path.join(dir, "docker"), 0o755);
-    writeFileSync(path.join(dir, "step.sh"), stepScript());
+    writeFileSync(path.join(dir, "step.sh"), stepScript(STEP));
     writeFileSync(path.join(dir, "env"), "");
     const run = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", path.join(dir, "step.sh")], {
       encoding: "utf8",
@@ -92,11 +79,6 @@ function check(held: Held | { fails: string }): { status: number | null; out: st
 
 const SAME: Held = { revision: REVISION, version: "0.2.0", source: SOURCE, platforms: ["linux/amd64", "linux/arm64"] };
 
-/** A value as a workflow command carries it: %, CR and LF escaped. */
-const escaped = (v: string) => v.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
-
-/** The workflow commands a run printed: lines starting "::". */
-const commands = (out: string) => out.split("\n").filter((l) => l.startsWith("::"));
 const jq = spawnSync("jq", ["--version"]).status === 0;
 
 describe("the image workflow's check of a version Docker Hub holds already", { skip: jq ? false : "jq is not installed" }, () => {
@@ -149,14 +131,6 @@ describe("the image workflow's check of a version Docker Hub holds already", { s
     assert.deepEqual(commands(r.out), [`::error::Could not tell whether 0.2.0 is on Docker Hub: ${escaped("ERROR: 500 at 100%\n::warning::injected annotation")}`]);
   });
 });
-
-/** A job's YAML block, so permission and dependency checks cannot match another job. */
-function jobBlock(name: string): string {
-  const workflow = readFileSync(new URL("../.github/workflows/image.yml", import.meta.url), "utf8");
-  const block = workflow.split(`\n  ${name}:\n`)[1];
-  assert.ok(block, `no job named ${name}`);
-  return block.split(/\n  [\w-]+:\n/)[0]!;
-}
 
 function publishRelease(state: "exists" | "missing" | "unreachable", notes = "Release notes\n\nWith paragraphs."): { status: number | null; calls: string[]; body: string | undefined } {
   const dir = mkdtempSync(path.join(tmpdir(), "raccoon-release-step-"));

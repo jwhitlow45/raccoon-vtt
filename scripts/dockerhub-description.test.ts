@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { commands, escaped, readerOf } from "./workflowTestutil.ts";
 
 /*
  * The Docker Hub description workflow (.github/workflows/dockerhub-description.yml)
@@ -25,6 +26,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 const WORKFLOW = ".github/workflows/dockerhub-description.yml";
 const STEP = "Set the description";
+const { stepScript } = readerOf(read(WORKFLOW));
 const FULL = "selfhost/DOCKERHUB.md";
 const SHORT = "selfhost/DOCKERHUB-short.txt";
 /** How the overview names the repository's address, which the step fills in. */
@@ -37,21 +39,6 @@ const PAT = "test-docker-hub-token";
 const BEARER = "test-bearer-value";
 const AUTH_URL = "https://hub.docker.com/v2/auth/token";
 const PATCH_URL = "https://hub.docker.com/v2/repositories/example/raccoon-vtt";
-
-/** The step's script: the lines of its `run: |` block, as GitHub hands them to bash. */
-function stepScript(): string {
-  const lines = read(WORKFLOW).split("\n");
-  const name = lines.findIndex((l) => l.trim() === `- name: ${STEP}`);
-  assert.ok(name >= 0, `no step named "${STEP}"`);
-  const run = lines.findIndex((l, i) => i > name && l.trim() === "run: |");
-  const indent = lines[run + 1]!.length - lines[run + 1]!.trimStart().length;
-  const body: string[] = [];
-  for (const line of lines.slice(run + 1)) {
-    if (line.trim() !== "" && line.length - line.trimStart().length < indent) break;
-    body.push(line.slice(indent));
-  }
-  return body.join("\n");
-}
 
 /** How the stand-in answers one try of one of the two calls: an HTTP status and body, or curl failing outright. */
 type Answer = { status: number; body: string } | { curlExit: number };
@@ -160,7 +147,7 @@ function run(opts: { auth?: Answer | Answer[]; patch?: Answer | Answer[]; files?
         }
       });
     }
-    writeFileSync(path.join(dir, "step.sh"), stepScript());
+    writeFileSync(path.join(dir, "step.sh"), stepScript(STEP));
     // As GitHub runs a step with no shell named: bash -e.
     const r = spawnSync("bash", ["-e", path.join(dir, "step.sh")], {
       cwd: work,
@@ -182,12 +169,10 @@ function run(opts: { auth?: Answer | Answer[]; patch?: Answer | Answer[]; files?
   }
 }
 
-/** A value as a workflow command carries it: %, CR and LF escaped. */
-const escaped = (v: string) => v.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
 /** The mask the step asks for once it holds the bearer token, a line the runner hides rather than prints. */
 const MASK = `::add-mask::${BEARER}`;
 /** The workflow commands a run printed, lines starting "::", apart from that mask. */
-const commands = (out: string) => out.split("\n").filter((l) => l.startsWith("::") && l !== MASK);
+const unmasked = (out: string) => commands(out).filter((l) => l !== MASK);
 
 /** Neither token in what the step printed, but in the mask, or on any command line or URL it used. */
 function assertNoTokenLeaks(r: Run): void {
@@ -207,7 +192,7 @@ describe("the Docker Hub description step", { skip: jq ? false : "jq is not inst
   test("signs in with the token in the body, then sends the files as the descriptions with the bearer token in the header alone", () => {
     const r = run();
     assert.equal(r.status, 0, r.out);
-    assert.deepEqual(commands(r.out), [], r.out);
+    assert.deepEqual(unmasked(r.out), [], r.out);
     assert.equal(r.calls.length, 2, r.out);
     const [signIn, update] = r.calls as [Call, Call];
 
@@ -253,7 +238,7 @@ describe("the Docker Hub description step", { skip: jq ? false : "jq is not inst
       const r = run({ repositoryUrl });
       assert.equal(r.status, 1, repositoryUrl);
       assert.equal(r.calls.length, 0, repositoryUrl);
-      assert.deepEqual(commands(r.out), [`::error::REPOSITORY_URL is '${repositoryUrl}', not the repository's https address, which the overview's links need.`]);
+      assert.deepEqual(unmasked(r.out), [`::error::REPOSITORY_URL is '${repositoryUrl}', not the repository's https address, which the overview's links need.`]);
     }
   });
 
@@ -262,14 +247,14 @@ describe("the Docker Hub description step", { skip: jq ? false : "jq is not inst
       const r = run({ files: { [FULL]: text, [SHORT]: "Short\n" } });
       assert.equal(r.status, 1, text);
       assert.equal(r.calls.length, 0, text);
-      assert.deepEqual(commands(r.out), ["::error::selfhost/DOCKERHUB.md holds a placeholder other than {{REPOSITORY_URL}}, which would reach Docker Hub as it is."], text);
+      assert.deepEqual(unmasked(r.out), ["::error::selfhost/DOCKERHUB.md holds a placeholder other than {{REPOSITORY_URL}}, which would reach Docker Hub as it is."], text);
     }
   });
 
   test("tries a sign-in again after an HTML 503, each try's answer read on its own", () => {
     const r = run({ auth: [UNAVAILABLE, SIGNED_IN] });
     assert.equal(r.status, 0, r.out);
-    assert.deepEqual(commands(r.out), [], r.out);
+    assert.deepEqual(unmasked(r.out), [], r.out);
     assert.deepEqual([r.tries, r.sleeps], [{ auth: 2, patch: 1 }, ["2"]]);
     assert.deepEqual(r.calls[2]!.headers.filter((h) => /^authorization:/i.test(h)), [`Authorization: Bearer ${BEARER}`]);
     assertNoTokenLeaks(r);
@@ -289,14 +274,14 @@ describe("the Docker Hub description step", { skip: jq ? false : "jq is not inst
     const busy = run({ patch: UNAVAILABLE });
     assert.equal(busy.status, 1, busy.out);
     assert.deepEqual([busy.tries.patch, busy.sleeps], [3, ["2", "4"]]);
-    assert.deepEqual(commands(busy.out), ["::error::Docker Hub did not set the description of example/raccoon-vtt (HTTP 503): <html><body>503 Service Unavailable</body></html>"]);
+    assert.deepEqual(unmasked(busy.out), ["::error::Docker Hub did not set the description of example/raccoon-vtt (HTTP 503): <html><body>503 Service Unavailable</body></html>"]);
     const signIn = run({ auth: UNAVAILABLE });
     assert.equal(signIn.status, 1, signIn.out);
     assert.deepEqual([signIn.tries, signIn.calls.length], [{ auth: 3, patch: 0 }, 3]);
-    assert.match(commands(signIn.out)[0] ?? "", /^::error::Docker Hub refused to sign in .*\(HTTP 503\)/);
+    assert.match(unmasked(signIn.out)[0] ?? "", /^::error::Docker Hub refused to sign in .*\(HTTP 503\)/);
     const gone = run({ auth: { curlExit: 6 } });
     assert.equal(gone.status, 1, gone.out);
-    assert.deepEqual([gone.tries.auth, commands(gone.out)], [3, ["::error::Could not reach Docker Hub to sign in."]]);
+    assert.deepEqual([gone.tries.auth, unmasked(gone.out)], [3, ["::error::Could not reach Docker Hub to sign in."]]);
   });
 
   for (const status of [400, 401, 403, 404, 422, 429, 500, 301]) {
@@ -304,7 +289,7 @@ describe("the Docker Hub description step", { skip: jq ? false : "jq is not inst
       const detail = `refused: ${PAT} and ${BEARER} echoed back`;
       const r = run({ patch: { status, body: JSON.stringify({ detail }) } });
       assert.equal(r.status, 1, r.out);
-      const lines = commands(r.out);
+      const lines = unmasked(r.out);
       assert.equal(lines.length, 1, r.out);
       assert.ok(lines[0]!.startsWith("::error::") && lines[0]!.includes(`(HTTP ${status})`), lines[0]);
       assert.ok(lines[0]!.includes("refused: *** and *** echoed back"), lines[0]);
@@ -321,7 +306,7 @@ describe("the Docker Hub description step", { skip: jq ? false : "jq is not inst
       assert.equal(r.status, 1, r.out);
       // A 401 is final, and a 500 is tried three times. Either way no update follows.
       assert.deepEqual(r.tries, { auth: status === 401 ? 1 : 3, patch: 0 });
-      assert.deepEqual(commands(r.out), [`::error::Docker Hub refused to sign in with DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (HTTP ${status}): Incorrect authentication credentials`]);
+      assert.deepEqual(unmasked(r.out), [`::error::Docker Hub refused to sign in with DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (HTTP ${status}): Incorrect authentication credentials`]);
       assertNoTokenLeaks(r);
     });
   }
@@ -331,17 +316,17 @@ describe("the Docker Hub description step", { skip: jq ? false : "jq is not inst
       const r = run({ auth: { status: 200, body } });
       assert.equal(r.status, 1, r.out);
       assert.equal(r.calls.length, 1, body);
-      assert.deepEqual(commands(r.out), ["::error::Docker Hub's answer to signing in held no access token."], body);
+      assert.deepEqual(unmasked(r.out), ["::error::Docker Hub's answer to signing in held no access token."], body);
     }
   });
 
   test("names what failed when curl cannot reach Docker Hub", () => {
     const signIn = run({ auth: { curlExit: 6 } });
     assert.equal(signIn.status, 1, signIn.out);
-    assert.deepEqual(commands(signIn.out), ["::error::Could not reach Docker Hub to sign in."]);
+    assert.deepEqual(unmasked(signIn.out), ["::error::Could not reach Docker Hub to sign in."]);
     const update = run({ patch: { curlExit: 28 } });
     assert.equal(update.status, 1, update.out);
-    assert.deepEqual(commands(update.out), ["::error::Could not reach Docker Hub to set the description of example/raccoon-vtt."]);
+    assert.deepEqual(unmasked(update.out), ["::error::Could not reach Docker Hub to set the description of example/raccoon-vtt."]);
     assertNoTokenLeaks(update);
   });
 
@@ -349,10 +334,10 @@ describe("the Docker Hub description step", { skip: jq ? false : "jq is not inst
     const detail = "bad at 100%\r\n::warning::injected annotation\n::add-mask::x";
     const r = run({ patch: { status: 422, body: JSON.stringify({ message: detail }) } });
     assert.equal(r.status, 1, r.out);
-    assert.deepEqual(commands(r.out), [`::error::Docker Hub did not set the description of example/raccoon-vtt (HTTP 422): ${escaped(detail)}`]);
+    assert.deepEqual(unmasked(r.out), [`::error::Docker Hub did not set the description of example/raccoon-vtt (HTTP 422): ${escaped(detail)}`]);
     // An answer that is not JSON reaches the error line as text, cut short and escaped.
     const html = run({ patch: { status: 502, body: `<html>\n::warning::x${"y".repeat(400)}` } });
-    const line = commands(html.out);
+    const line = unmasked(html.out);
     assert.equal(line.length, 1, html.out);
     assert.ok(line[0]!.startsWith("::error::") && line[0]!.length < 450, line[0]);
   });
@@ -360,7 +345,7 @@ describe("the Docker Hub description step", { skip: jq ? false : "jq is not inst
   test("warns, and still passes, when Docker Hub's answer does not show the text sent", () => {
     const r = run({ patch: { status: 200, body: JSON.stringify({ description: "something else", full_description: "" }) } });
     assert.equal(r.status, 0, r.out);
-    assert.deepEqual(commands(r.out).map((l) => l.split("::")[1]), ["warning"], r.out);
+    assert.deepEqual(unmasked(r.out).map((l) => l.split("::")[1]), ["warning"], r.out);
   });
 
   test("refuses a short description Docker Hub would not take, before signing in", () => {
@@ -368,7 +353,7 @@ describe("the Docker Hub description step", { skip: jq ? false : "jq is not inst
       const r = run({ files: { [FULL]: "# Overview\n", [SHORT]: short } });
       assert.equal(r.status, 1, JSON.stringify(short));
       assert.equal(r.calls.length, 0, JSON.stringify(short));
-      assert.match(commands(r.out)[0] ?? "", /DOCKERHUB-short\.txt must be one line of 1 to 100 characters/);
+      assert.match(unmasked(r.out)[0] ?? "", /DOCKERHUB-short\.txt must be one line of 1 to 100 characters/);
     }
     assert.equal(run({ files: { [FULL]: "# Overview\n", [SHORT]: `${"x".repeat(100)}\n` } }).status, 0);
   });
@@ -377,13 +362,13 @@ describe("the Docker Hub description step", { skip: jq ? false : "jq is not inst
     const r = run({ files: { [FULL]: "x".repeat(25001), [SHORT]: "Short\n" } });
     assert.equal(r.status, 1, r.out);
     assert.equal(r.calls.length, 0);
-    assert.deepEqual(commands(r.out), ["::error::selfhost/DOCKERHUB.md is 25001 bytes with the repository's address in its links, and Docker Hub takes at most 25000 for a full description."]);
+    assert.deepEqual(unmasked(r.out), ["::error::selfhost/DOCKERHUB.md is 25001 bytes with the repository's address in its links, and Docker Hub takes at most 25000 for a full description."]);
     assert.equal(run({ files: { [FULL]: "x".repeat(25000), [SHORT]: "Short\n" } }).status, 0);
     // Counted with the address filled in, which is longer than the token.
     const grows = `${"x".repeat(25000 - TOKEN.length)}${TOKEN}`;
     const over = run({ files: { [FULL]: grows, [SHORT]: "Short\n" } });
     assert.equal(over.status, 1, over.out);
-    assert.match(commands(over.out)[0] ?? "", new RegExp(`is ${25000 - TOKEN.length + REPOSITORY_URL.length} bytes`));
+    assert.match(unmasked(over.out)[0] ?? "", new RegExp(`is ${25000 - TOKEN.length + REPOSITORY_URL.length} bytes`));
   });
 });
 
@@ -473,13 +458,13 @@ describe("the Docker Hub description workflow", () => {
   });
 
   test("sets bash's strict mode and never turns on tracing", () => {
-    const script = stepScript();
+    const script = stepScript(STEP);
     assert.equal(script.split("\n")[0], "set -euo pipefail");
     assert.ok(!/set -[a-z]*x|set -o xtrace/.test(script));
   });
 
   test("reads the token only from jq's environment, and expands it in the shell only to scrub it from an error", () => {
-    const lines = stepScript().split("\n");
+    const lines = stepScript(STEP).split("\n");
     // jq is not stood in for, so this is how a token on jq's command line would show.
     assert.deepEqual(lines.filter((l) => l.includes("env.DOCKERHUB_TOKEN")).length, 1);
     assert.deepEqual(
