@@ -21,7 +21,7 @@ import { visionOn } from "../vision/sightMode.ts";
 import { usePartyReport } from "../vision/usePartyReport.ts";
 import { useStood } from "../vision/useStood.ts";
 import { arrivalShown, arrivalSlot, type ArrivalRecord } from "./arrival.ts";
-import { blackForPlayers, blackMapSlot, blackReason, blackSubject, dismissBlack, type BlackReason } from "./blackForPlayers.ts";
+import { blackForPlayers, blackMapSlot, blackReason, blackSubject, dismissBlack, nextBlack, type BlackReason, type BlackTimes } from "./blackForPlayers.ts";
 import { SCENE_GROUP_LABELS } from "./settingsFolds.ts";
 
 /**
@@ -63,12 +63,16 @@ export function BlackMapNotice() {
   const preview = usePreview() !== null;
   const record = useStore(useScoped(arrivalSlot));
   const id = useRoomView((s) => (display || preview ? null : blackMapScene(s, record)));
-  return id === null ? null : <Black key={id} sceneId={id} />;
+  // Counted whether or not it stands, since a tool that is out or the arrival notice hides it over a map that stays black.
+  const black = useRoomView((s) => (display || preview || s.you?.role !== "dm" ? null : blackForPlayers(s as Parameters<typeof blackForPlayers>[0])));
+  const counted = useRef<BlackTimes>({ id: null, times: 0 });
+  counted.current = nextBlack(counted.current, black);
+  return id === null ? null : <Black key={id} sceneId={id} times={counted.current.times} />;
 }
 
 /** The notice while the scene is black: told once that has lasted, for a reason the DM has not put away. */
-function Black(props: { sceneId: string }) {
-  const { sceneId } = props;
+function Black(props: { sceneId: string; times: number }) {
+  const { sceneId, times } = props;
   const dismissed = useStore(useScoped(blackMapSlot), (s) => s.dismissed);
   const scene = useRoomView((s) => (s.view ? ownEntry(s.view.scenes, sceneId) : undefined));
   const { rows } = usePartyReport(sceneId, scene !== undefined && visionOn(scene));
@@ -76,11 +80,11 @@ function Black(props: { sceneId: string }) {
   const open = reason !== null && !dismissed.has(blackSubject(sceneId, reason));
   // By the scene: a reason that changes while the notice stands shows the new words at once. Not now ends the count, so the next reason has to last too.
   const stood = useStood(open ? sceneId : null, BLACK_MS);
-  return open && stood ? <Told scene={scene!} reason={reason} /> : null;
+  return open && stood ? <Told scene={scene!} reason={reason} times={times} /> : null;
 }
 
-function Told(props: { scene: Scene; reason: BlackReason }) {
-  const { scene, reason } = props;
+function Told(props: { scene: Scene; reason: BlackReason; times: number }) {
+  const { scene, reason, times } = props;
   const sceneId = scene.id;
   const scope = useRoomScope();
   const ui = useRoomUi();
@@ -97,8 +101,9 @@ function Told(props: { scene: Scene; reason: BlackReason }) {
     };
   }, [line]);
   useEffect(() => {
-    announcer.say([{ key: `black-map:${sceneId}:${reason}`, text: line, channel: "room", kind: "notice", read: () => now.current }]);
-  }, [announcer, sceneId, reason]);
+    // Once for each time the map turns black: one that had cleared and is black again is news.
+    announcer.say([{ key: `black-map:${sceneId}:${reason}:${times}`, text: line, channel: "room", kind: "notice", read: () => now.current }]);
+  }, [announcer, sceneId, reason, times]);
   return inModal(
     <BlackMapBox
       // Another reason has other buttons, which stand where these did, so it comes up as a notice of its own and takes no press at first (components/Notice.tsx `float`).

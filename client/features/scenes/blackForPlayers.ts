@@ -1,7 +1,7 @@
 import { createStore } from "zustand/vanilla";
 import type { MemberId, RoomState, Scene } from "#shared/model.ts";
 import { ownEntry } from "#shared/records.ts";
-import { sameScene } from "#shared/rules/floors.ts";
+import { floorsOf, openFloor, sameScene } from "#shared/rules/floors.ts";
 import { partyMember } from "#shared/rules/vision.ts";
 import { scopeSlot, type RoomScope } from "../../state/scope.ts";
 import { mapIsBlack, needsLight } from "../vision/blackMap.ts";
@@ -14,25 +14,37 @@ import type { SourceRow } from "../vision/sources.ts";
 type DmRoom = { view: RoomState | null; confirmed?: unknown; sceneId: string | null; online: readonly MemberId[] };
 
 /**
- * The scene a DM looks at while every player's map of it is black, or null.
- * The DM's copy joins what any player explored and sees, so one player who
- * sees a spot keeps it null. A party member on another floor of the scene
- * sees that floor, which this copy does not hold, so then it says nothing.
+ * The scene, or the floor of it, that a DM looks at while every player's map
+ * of the scene is black, or null. The DM's copy joins what any player
+ * explored and sees, on every floor, so one player who sees a spot on any
+ * floor the players have keeps it null. With floors it is a floor one of the
+ * party stands on, whose black the DM can mend there, or the floor the
+ * players start on while nobody of the party is on any.
  */
 export function blackForPlayers(s: DmRoom): string | null {
   const { view, sceneId } = s;
   const taken = s.confirmed as Pick<RoomState, "meta"> | null | undefined;
-  if (!view || !taken || sceneId === null || taken.meta.playerSceneId !== sceneId || view.meta.view?.blackout === true) return null;
+  const start = taken?.meta.playerSceneId ?? null;
+  if (!view || !taken || sceneId === null || start === null || !sameScene(view, start, sceneId) || view.meta.view?.blackout === true) return null;
   const scene = ownEntry(view.scenes, sceneId);
   if (!scene || !mapIsBlack(view, scene)) return null;
   if (!s.online.some((id) => ownEntry(view.members, id)?.kind === "player")) return null;
-  return partyOn(view, sceneId, (floor) => floor !== sceneId) ? null : sceneId;
+  const party = partyFloors(view, sceneId);
+  if (party.size === 0 ? sceneId !== start : !party.has(sceneId)) return null;
+  const room = { ...view, meta: taken.meta };
+  return floorsOf(view, sceneId).every((f) => mapIsBlack(view, f) || !(party.has(f.id) || openFloor(room, f.id))) ? sceneId : null;
 }
 
-/** Whether a token of the party stands on the scene, on any floor of it that `counts`. */
-function partyOn(view: Pick<RoomState, "tokens" | "characters" | "scenes">, sceneId: string, counts: (floorId: string) => boolean = () => true): boolean {
-  return Object.values(view.tokens).some((t) => t !== undefined && counts(t.sceneId) && sameScene(view, t.sceneId, sceneId) && partyMember(view, t));
+/** The floors of the scene that a token of the party stands on. */
+function partyFloors(view: Pick<RoomState, "tokens" | "characters" | "scenes">, sceneId: string): ReadonlySet<string> {
+  return new Set(Object.values(view.tokens).flatMap((t) => (t !== undefined && sameScene(view, t.sceneId, sceneId) && partyMember(view, t) ? [t.sceneId] : [])));
 }
+
+/** How often a map has turned black on this page, and which one is black now. */
+export type BlackTimes = { id: string | null; times: number };
+
+/** The count as the black map is `id` now: the same map that turns black again counts anew, and one that stays black does not. */
+export const nextBlack = (was: BlackTimes, id: string | null): BlackTimes => (was.id === id ? was : { id, times: was.times + (id === null ? 0 : 1) });
 
 export type BlackReason = "reveal" | "nobody" | "dark" | "unseeing";
 
@@ -64,5 +76,5 @@ export function dismissBlack(scope: RoomScope, sceneId: string, reason: BlackRea
  */
 export function nobodyThereHeard(scope: RoomScope, s: { view: RoomState | null; confirmed?: unknown }): void {
   const on = (s.confirmed as Pick<RoomState, "meta"> | null | undefined)?.meta.playerSceneId ?? null;
-  if (s.view && on !== null && !partyOn(s.view, on)) dismissBlack(scope, on, "nobody");
+  if (s.view && on !== null && partyFloors(s.view, on).size === 0) dismissBlack(scope, on, "nobody");
 }
