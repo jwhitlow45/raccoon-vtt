@@ -13,6 +13,7 @@ import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldPart, openGroup } from "./helpers/groups.ts";
+import { pressSettled } from "./helpers/pressAgain.ts";
 
 /**
  * The DM's View as the party and View as the TV
@@ -45,6 +46,8 @@ import { foldPart, openGroup } from "./helpers/groups.ts";
  * - V13: a save asked of a character a player plays is sent to neither.
  * - V14: the TV's turn and a handout have a TV's size and stand under the
  *   strip, and only the handout's Close closes it, in the preview alone.
+ * - V15: on a phone Escape first answers a question open in the previewed
+ *   page's sheet, with the focus outside it, and then leaves the preview.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -999,6 +1002,38 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       await leave(preview);
     }
     await ops.send({ t: "roll.close", rollIds: [ask] });
+  });
+
+  test("held-2. V15: in View as Ana on a phone, Escape closes the question open in a panel's sheet, with the focus elsewhere in the page and on the banner, and the next one leaves the preview", async () => {
+    await reopenAt(PHONE);
+    const group = await previewGroup();
+    await paced();
+    await group.getByRole("button", { name: "View as Ana", exact: true }).click();
+    const preview = dm.locator('dialog[aria-label="Viewing as Ana"]');
+    await preview.locator(".konvajs-content").first().waitFor();
+    await preview.locator('button[title="Panels"]').click();
+    await preview.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Characters?$/ }).click();
+    const sheet = preview.locator("dialog[data-rvtt-sheet]").filter({ visible: true });
+    await sheet.getByText("Thorn", { exact: true }).first().click();
+    const asks = sheet.getByRole("button", { name: "Delete…", exact: true });
+    const question = sheet.getByRole("group").filter({ hasText: "Delete Thorn?" });
+    for (const from of ["page", "banner"] as const) {
+      // The place where the last question stood takes no press for a moment.
+      await pressSettled();
+      await asks.click();
+      await question.waitFor();
+      if (from === "banner") await exit(preview).focus();
+      else await sheet.getByRole("heading").first().click();
+      assert.equal(await question.evaluate((el) => (el as unknown as { contains(n: unknown): boolean }).contains((globalThis as unknown as { document: Doc }).document.activeElement)), false, `the focus is outside it, on the ${from}`);
+      await dm.keyboard.press("Escape");
+      await question.waitFor({ state: "detached", timeout: 3_000 });
+      assert.ok(await preview.isVisible(), `Escape from the ${from} answered the question alone`);
+      assert.ok(await sheet.isVisible());
+    }
+    await shots.take(dm, "held-2-question-closed");
+    await dm.keyboard.press("Escape");
+    await preview.waitFor({ state: "detached", timeout: 5_000 });
+    await reopenAt(WIDE);
   });
 
   test("tv-7. V14: the TV's page in the preview has a TV's size, frames its map right under the turn, and keeps a handout through a tap, whose Close stands whole under the strip and closes it there alone", async () => {

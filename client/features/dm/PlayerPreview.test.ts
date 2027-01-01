@@ -390,15 +390,23 @@ describe("Escape with a panel's sheet open in the previewed page", () => {
     page.body.removeChild(own);
   });
 
-  test("but not View as the TV while its menu is open, which the TV's page closes with that key", async () => {
-    const p = await sheeted(false, TV);
-    const menu = page.createElement("div");
-    menu.setAttribute("role", "menu");
-    const tv = p.dialog()!.querySelector("[data-preview-tv]")!;
-    tv.appendChild(menu);
-    assert.deepEqual([await p.press(), await p.press({}, p.button("Exit")!)], [false, false], "from the page and from the banner");
-    tv.removeChild(menu);
-    assert.equal(await p.press(), true, "the next one leaves");
+  test("but not while the page has a use for the key, an open question or the TV's menu, wherever the focus is and however late the page came to listen", async () => {
+    for (const target of [PARTY, TV]) {
+      const p = await sheeted(false, target);
+      let asks = 2;
+      // On the window, as the room's own handler and the TV's page listen.
+      const answers = (e: { defaultPrevented: boolean; preventDefault(): void }) => {
+        if (asks === 0 || e.defaultPrevented) return;
+        asks--;
+        e.preventDefault();
+      };
+      fakeWindow.addEventListener("keydown", answers as never);
+      assert.deepEqual([await p.press(), await p.press({}, p.button("Exit")!)], [false, false], "from the page and from the banner");
+      assert.equal(asks, 0, "each press answered one");
+      assert.equal(await p.press(), true, "the next one leaves");
+      fakeWindow.removeEventListener("keydown", answers as never);
+      await p.end();
+    }
   });
 
   test("but not a key that something else used, an input method's or another key, nor with the sheet closed, when the browser asks", async () => {

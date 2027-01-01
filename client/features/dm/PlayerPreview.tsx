@@ -370,12 +370,18 @@ function PreviewDialog(props: { label: string; onExit(): void; returnFocus: RefO
     const onKey = (e: KeyboardEvent) => {
       const el = dialog.current;
       if (!el || e.key !== "Escape" || !sheetHoldsEscape(el) || dialogAbove(el, under)) return;
-      // The TV's menu takes the key, in a listener of its page that hears it after this one.
-      if (el.querySelector("[data-preview-tv]")?.querySelector('[role="menu"]')) return;
       takeFreeEscape(e, e.target, () => exit.current());
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // The page under the banner listens on the window too, and much of it loads later than this. An open question or menu in it answers the key first, wherever the focus is, so this goes to the end of the line at every press.
+    const goLast = () => {
+      window.removeEventListener("keydown", onKey);
+      window.addEventListener("keydown", onKey);
+    };
+    window.addEventListener("keydown", goLast, true);
+    return () => {
+      window.removeEventListener("keydown", goLast, true);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [under]);
   useModalDialog(dialog, { onClose: props.onExit, returnFocus: props.returnFocus, zoom: false, holdsRoom: true });
   return createPortal(
