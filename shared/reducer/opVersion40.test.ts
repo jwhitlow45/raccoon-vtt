@@ -9,6 +9,7 @@ import { applyOp, type Applied, type Env } from "../reducer.ts";
 import { ownEntry, readsOwnKeys, withRecordReads } from "../records.ts";
 import { storedFogOff } from "../secretDoorTestutil.ts";
 import { DM, P1, P2, room, token } from "../testutil.ts";
+import { speedsOf } from "./tokens.ts";
 
 /**
  * Ops stored at op version 40 or lower that named a member of
@@ -151,6 +152,12 @@ describe("the version that reads records by own key (records.ts readsOwnKeys)", 
       const result = applyOp(start(), update, DM, env);
       assert.deepEqual(result.ok ? null : result.message, "token is not here", `opVersion ${env.opVersion ?? "live"} finds only the room's own tokens`);
     }
+  });
+
+  test("a walk's speeds fail on a character an older op left with no actor, as they did when the walk was sent", () => {
+    const state = room({ tokens: { a: token("a", { actor: { ref: "c1" } }) }, characters: { c1: { id: "c1", rev: 0, name: "C", ownerIds: [] } } as unknown as RoomState["characters"] });
+    assert.throws(() => speedsOf(state, state.tokens.a!), TypeError);
+    assert.equal(speedsOf({ ...state, characters: {} }, state.tokens.a!), undefined, "a character the room does not hold has none");
   });
 
   test("the reads go back to own keys after an older op, whether it applied, refused or threw", () => {

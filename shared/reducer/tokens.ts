@@ -35,7 +35,7 @@ import { resourcesAfter } from "../rules/classResources.ts";
 import { spentWithin } from "../rules/spellSlots.ts";
 import { applyPcStatsPatch, EMPTY_PC_STATS, pcNumbersFromBlock, pcStatsFits, pcStatsTooBig, WILD_SHAPE_ALONE, withPcActorNumbers, withUnshaped } from "../rules/pcStats.ts";
 import { gone, invalid, Refuse, type Env, type ResolvedActor, type Tx } from "./tx.ts";
-import { actorOfToken, coveredToken, givesToPage, partysCharacter, takesFromPage } from "../players.ts";
+import { coveredToken, givesToPage, partysCharacter, takesFromPage } from "../players.ts";
 import { ownEntry } from "../records.ts";
 import { compareById, sortedById } from "../order.ts";
 
@@ -772,9 +772,14 @@ function pointsOf(trace: WalkTrace): RoutePoint[] {
   return trace.map(({ x, y, elevation }) => ({ x, y, elevation }));
 }
 
-/** The speeds the token's actor holds: its own, or its character's. */
+/**
+ * The speeds the token's actor holds: its own, or its character's. A stored
+ * op on a character with no actor fails on this read when it replays, as it
+ * did when it was sent, so the read is not players.ts actorOfToken, which
+ * answers undefined there.
+ */
 export function speedsOf(state: RoomState, token: Token): Actor["speeds"] | undefined {
-  return actorOfToken(state, token)?.speeds;
+  return "inline" in token.actor ? token.actor.inline.speeds : ownEntry(state.characters, token.actor.ref)?.actor.speeds;
 }
 
 /** A path's first stop, where its turn began, with the turn start's marks of who saw it, its list included (docs/design/design-v1-per-player-vision.md 6.5). */
