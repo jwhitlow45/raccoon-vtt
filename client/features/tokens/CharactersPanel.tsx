@@ -42,6 +42,7 @@ import { newCharacter, sizeFootprint } from "./factory.ts";
 import { howStarted } from "../placing/start.ts";
 import { startPlacing } from "./placement.ts";
 import { dmOwners, offersParty } from "./panelDraws.ts";
+import { restedText } from "./partyRestNews.ts";
 import { newCharacterState, placementScene } from "./playerCharacters.ts";
 import { LeaveRow } from "./LeaveRow.tsx";
 import { ownSpotRefusal } from "./ownSpot.ts";
@@ -404,8 +405,7 @@ export function partyRestText(answers: readonly { op: ClientOp; answer: OpAnswer
   const taken = ended("taken").map(({ op }) => op);
   const rested = resting.filter((c) => taken.some((op) => op.t === "actor.rest" && "characterId" in op.target && op.target.characterId === c.id));
   if (rested.length === 0) return null;
-  const who = rested.length === 1 ? rested[0]!.name : `${rested.length} characters`;
-  return `${who} finished a Long Rest.${taken.some((op) => op.t === "clock.advance") ? " The clock moved on 8 hours." : ""}`;
+  return `${restedText(rested.map((c) => c.name))}${taken.some((op) => op.t === "clock.advance") ? " The clock moved on 8 hours." : ""}`;
 }
 
 /** A character's disk in the panel: its portrait, or its initials as the board and the tracker draw them (lib/tokenView.ts). */

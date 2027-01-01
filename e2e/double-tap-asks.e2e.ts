@@ -15,8 +15,8 @@ import { barControl, expandBar, openPage, openSceneMenu, openSideTab, movePlayer
  *
  * - DO6: Cancel in a changed Set the date and time stops at its question,
  *   whose Discard comes up clear of the finger, and never presses Set.
- * - DO17: Finish in the party's Long Rest rests once and leaves its card shut,
- *   and Enter twice on what opens the card rests nobody.
+ * - DO17: Finish in the party's Long Rest rests once, leaves its card shut and
+ *   tells the players, and Enter twice on what opens the card rests nobody.
  * - DO22 to DO25: a question asked in place, such as "Tap again: remove all fog",
  *   takes no answer from the second half of a double tap: on Remove all fog and
  *   End the fight, on a move that warns, and by Enter in the search. Nor does
@@ -59,7 +59,8 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
   test("do-17. two taps on Finish in the party's Long Rest rest once and leave its card shut, and Enter twice on what opens it rests nobody", async () => {
     // A list longer than its sheet, which scrolls up as the card at its end goes.
     const others = ["Bree", "Cade", "Dorn", "Elia", "Finn"].map((name) => ({ name, id: uuidv7() }));
-    for (const { id, name } of others) await ops.send({ t: "character.create", character: { id, name, size: "medium", ownerIds: [], actor: { ...actor(20), effects: [] } } });
+    for (const { id, name } of others) await ops.send({ t: "character.create", character: { id, name, size: "medium", ownerIds: name === "Bree" ? [run.ana] : [], actor: { ...actor(20), effects: [] } } });
+    await at(ana, TALL, 1);
     await at(dm, TALL, 1);
     const sheet = await openSheet(dm, "Characters");
     const open = sheet.getByRole("button", { name: "Long Rest for the party", exact: true });
@@ -72,6 +73,8 @@ doubleTapFile("double tap: a question asked in place waits for a tap that is mea
     await tapTwice(dm, finish, /^(Long Rest for the party|) @/);
     assert.equal(thorn().actor.hp.cur, thorn().actor.hp.max, "the party rested");
     assert.equal(await open.count(), 1, "and its card is shut");
+    // Ana, whose two characters are all of the party, is told of it in the DM's words.
+    await ana.locator("[data-toast]").filter({ hasText: /^2 characters finished a Long Rest\./ }).waitFor({ timeout: 5_000 });
     await open.focus();
     await dm.waitForTimeout(SETTLED_MS);
     const first = Date.now() / 1000;

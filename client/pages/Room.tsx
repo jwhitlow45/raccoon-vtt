@@ -99,6 +99,7 @@ import { toolbarSlot, toolChanged, toolVoiceSlot, tuckEvent } from "../state/too
 import { useDropHpDraftsOnSelect } from "../features/tokens/hpDraft.ts";
 import { useClearStatBlockOnSelect } from "../features/tokens/statBlockOpen.ts";
 import { panelFoldsSlot } from "../features/tokens/panelFolds.ts";
+import { usePartyRestNews } from "../features/tokens/partyRestNews.ts";
 import { SEARCH_ATTR } from "../features/search/entry.ts";
 import { landing, landOn, routeSlot, type RouteRequest } from "../features/search/route.ts";
 import { PanelsSearchField, SearchButton, SearchSheetHost } from "../features/search/SearchSheet.tsx";
@@ -669,6 +670,7 @@ function RoomPage() {
   const onScreen = wide ? sideShows : (id: string) => sheet?.id === id;
   // Clock lines as toasts while neither Chat nor Time is on screen (pages/timeSound.ts).
   useClockToasts(clockLinesShown(onScreen));
+  usePartyRestNews(onScreen(CHAT_PANEL));
   const journalUnread = useJournalUnread();
   // A PDF upload waiting on the DM badges the DM panel, and on a phone the Panels button too (docs/design/design-v1-pdf-handouts.md 4.1.1).
   const uploadWaiting = useJobWaiting() && role === "dm" ? 1 : 0;
