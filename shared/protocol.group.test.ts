@@ -11,7 +11,7 @@ import {
   groupFrameSchema,
   isGroupFrame,
   loneEphSchema,
-  rosterOf,
+  frameRoster,
   serverMessageSchema,
   type EphEvent,
   type GroupFrame,
@@ -44,7 +44,7 @@ function parsed(e: unknown): GroupFrame {
 /** Expands a frame by the roster it carries, as a device without group frames sends it. */
 const expandOwn = (e: unknown) => {
   const frame = parsed(e);
-  return expandGroup(frame, rosterOf(frame));
+  return expandGroup(frame, frameRoster(frame));
 };
 
 describe("group drag frames", () => {
@@ -259,7 +259,7 @@ describe("expandGroup", () => {
     const group = { k: "dragMove", tokenId: "p", g: 7, ...node, ft: 15, fts: [0, null, 35], with: followers.map((f) => ({ tokenId: f.id, ...f.was })), from: drawnFrom };
     sameWire(expandOwn(group), today);
     // Its next frames carry no roster and expand by the one the server holds.
-    const held = rosterOf(parsed(group));
+    const held = frameRoster(parsed(group));
     const next = { k: "dragMove", tokenId: "p", g: 7, x: 2.2, y: 3.3, ft: 20, fts: [5, null, null] };
     const cost2: Record<string, number | undefined> = { p: 20, a: 5 };
     sameWire(expandGroup(parsed(next), held), stageMove({ pressed: "p", node: { x: 2.2, y: 3.3 }, drawnFrom, free: false, followers, fields: (id) => (cost2[id] !== undefined ? { ft: cost2[id] } : {}) }));
@@ -312,7 +312,7 @@ describe("expandGroup", () => {
     ];
     for (const e of frames) {
       const frame = parsed(e);
-      for (const r of [rosterOf(frame), null]) {
+      for (const r of [frameRoster(frame), null]) {
         const all = expandGroup(frame, r);
         assert.equal(all.length, 1 + (r?.ids.length ?? 0));
         for (const [j, one] of all.entries()) assert.equal(JSON.stringify(expandAt(frame, r, j)), JSON.stringify(one), `${frame.k} ${j}`);
@@ -332,7 +332,7 @@ describe("expandGroup", () => {
   });
 
   test("a group end lands each token on its own landing or ends it as a cancel", () => {
-    const held = rosterOf(parsed({ k: "dragStart", tokenId: "p", g: 1, x: 0, y: 0, ...roster(3) }));
+    const held = frameRoster(parsed({ k: "dragStart", tokenId: "p", g: 1, x: 0, y: 0, ...roster(3) }));
     const end = parsed({ k: "groupEnd", tokenId: "p", g: 1, at: [{ x: 4, y: 5, squeeze: true }, null, { x: -3, y: 2.5 }, null] });
     sameWire(expandGroup(end, held), [
       { k: "dragEnd", tokenId: "p", x: 4, y: 5, squeeze: true },
@@ -350,7 +350,7 @@ describe("expandGroup", () => {
   });
 
   test("a tagged cancel ends every token of its gesture", () => {
-    const held = rosterOf(parsed({ k: "dragStart", tokenId: "p", g: 1, x: 0, y: 0, ...roster(2) }));
+    const held = frameRoster(parsed({ k: "dragStart", tokenId: "p", g: 1, x: 0, y: 0, ...roster(2) }));
     sameWire(expandGroup(parsed({ k: "dragCancel", tokenId: "p", g: 1 }), held), [
       { k: "dragCancel", tokenId: "p" },
       { k: "dragCancel", tokenId: "m0" },
@@ -364,7 +364,7 @@ describe("expandGroup", () => {
     sameWire(expandGroup(parsed({ k: "dragStart", tokenId: "p", g: 1, x: 2, y: 3 }), null), [{ k: "dragStart", tokenId: "p", x: 2, y: 3 }]);
     sameWire(expandGroup(parsed({ k: "groupEnd", tokenId: "p", g: 1, at: [null, { x: 1, y: 1 }] }), null), [{ k: "dragCancel", tokenId: "p" }]);
     sameWire(expandGroup(parsed({ k: "dragCancel", tokenId: "p", g: 1 }), null), [{ k: "dragCancel", tokenId: "p" }]);
-    assert.equal(rosterOf(parsed({ k: "dragMove", tokenId: "p", g: 1, x: 2, y: 3 })), null);
+    assert.equal(frameRoster(parsed({ k: "dragMove", tokenId: "p", g: 1, x: 2, y: 3 })), null);
   });
 
   test("a token whose frame falls outside a lone frame's bounds fails the lone check alone", () => {
@@ -382,7 +382,7 @@ describe("expandGroup", () => {
 
   test("a stored roster keeps each start exactly, in roster order", () => {
     const frame = parsed({ k: "dragStart", tokenId: "p", g: 1, x: 0.1, y: 0.2, with: [{ tokenId: "a", x: 0.7, y: -1e-300 }, { tokenId: "b", x: 5e300, y: 3 }], from: { x: 0.1, y: 0.2 } });
-    const held = rosterOf(frame);
+    const held = frameRoster(frame);
     assert.ok(held);
     assert.deepEqual(held.ids, ["a", "b"]);
     assert.deepEqual(Array.from(held.starts), [0.7, -1e-300, 5e300, 3]);

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { uuidv7 } from "#shared/ids.ts";
-import { clientMessageSchema, ephCaps, ephEventOutSchema, expandGroup, loneEphSchema, MAX_EPH_BYTES, outboundEph, rosterOf, type EphEvent, type GroupFrame } from "#shared/protocol.ts";
+import { clientMessageSchema, ephCaps, ephEventOutSchema, expandGroup, loneEphSchema, MAX_EPH_BYTES, outboundEph, frameRoster, type EphEvent, type GroupFrame } from "#shared/protocol.ts";
 import { serializedBytes } from "#shared/limits.ts";
 import { widestEscapedId } from "#shared/storableTestutil.ts";
 import { MAX_HELD_BYTES, MAX_HELD_BYTES_OFF, MAX_HELD_FRAMES, MAX_ROOM_HELD_SENDS, MEMBER_HELD_SHARE } from "./actor.ts";
@@ -139,7 +139,7 @@ describe("a held frame's kept form", () => {
       { k: "dragMove", tokenId: "v", x: 1, y: 2, path: [1, 2, 3.5, 4], ft: 10, free: true },
       { k: "aoe", id: "a", shape: "cone", origin: { x: 1, y: 2, z: 0 }, yaw: 45, size: 15 },
     ];
-    const roster = rosterOf(group({ k: "dragStart", tokenId: "p", g: 2, x: 0, y: 0, with: members(3), from: { x: 0, y: 0 } }));
+    const roster = frameRoster(group({ k: "dragStart", tokenId: "p", g: 2, x: 0, y: 0, with: members(3), from: { x: 0, y: 0 } }));
     for (const e of cases) {
       const sent = frame(e);
       const back = routedForm(heldForm(sent));
@@ -271,7 +271,7 @@ describe("what a held frame may send one receiver, at its widest (D-261126-265)"
   /** What a DM receiver is sent for the frame's tokens, each a lone frame that stands, with the widest scene id and a member id. */
   function sentToOne(e: GroupFrame, by: GroupFrame): number {
     let bytes = 0;
-    for (const lone of expandGroup(e, rosterOf(by))) {
+    for (const lone of expandGroup(e, frameRoster(by))) {
       if (!loneEphSchema.safeParse(lone).success) continue;
       bytes += Buffer.byteLength(JSON.stringify({ t: "eph", from: uuidv7(), sceneId: scene, e: outboundEph(lone) }));
     }

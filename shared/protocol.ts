@@ -3979,9 +3979,9 @@ export function isGroupFrame(e: EphEvent | GroupFrame): e is GroupFrame {
 export type GroupRoster = { readonly from: { readonly x: number; readonly y: number }; readonly ids: readonly string[]; readonly starts: ArrayLike<number> };
 
 /** The roster a frame carries, in its stored form, or null for a frame that carries none. */
-export function rosterOf(e: GroupFrame): GroupRoster | null {
+export function frameRoster(e: GroupFrame): GroupRoster | null {
   if (e.with === undefined || e.from === undefined) return null;
-  const starts = new Float64Array(e.with.length * 2);
+  const starts = new Array<number>(e.with.length * 2);
   for (const [i, m] of e.with.entries()) {
     starts[2 * i] = m.x;
     starts[2 * i + 1] = m.y;

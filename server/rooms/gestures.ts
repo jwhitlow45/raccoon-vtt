@@ -1,4 +1,4 @@
-import { ephCaps, isGroupFrame, MAX_DRAG_TOKENS, MAX_EPH_BYTES, MAX_PATH_NUMBERS, type EphEvent, type GroupFrame, type GroupRoster } from "#shared/protocol.ts";
+import { ephCaps, frameRoster, isGroupFrame, MAX_DRAG_TOKENS, MAX_EPH_BYTES, MAX_PATH_NUMBERS, type EphEvent, type GroupFrame, type GroupRoster } from "#shared/protocol.ts";
 import type { SentPreview } from "./connection.ts";
 import { dragKey, gestureKey, MOST_PREVIEWS_SENT } from "./ephemeral.ts";
 
@@ -33,17 +33,6 @@ export type RosterVersion = GroupRoster & {
   /** When a frame last bound it, in binding order, for the least recently framed to go first. */
   framed: number;
 };
-
-/** A frame's roster as a version keeps it: its ids, and its starts in an array of doubles, 8 bytes each. */
-function storedRoster(e: GroupFrame): GroupRoster | null {
-  if (e.with === undefined || e.from === undefined) return null;
-  const starts = new Array<number>(e.with.length * 2);
-  for (const [i, m] of e.with.entries()) {
-    starts[2 * i] = m.x;
-    starts[2 * i + 1] = m.y;
-  }
-  return { from: { x: e.from.x, y: e.from.y }, ids: e.with.map((m) => m.tokenId), starts };
-}
 
 /** A version's charge: its own, and each member's. */
 export function versionCharge(members: number): number {
@@ -273,7 +262,7 @@ export class GestureVersions {
   arrive(e: GroupFrame, at: number): RosterVersion | null | "refused" {
     this.#last.delete(e.g);
     this.#last.set(e.g, at);
-    const roster = storedRoster(e);
+    const roster = frameRoster(e);
     if (roster !== null) {
       const charge = versionCharge(roster.ids.length);
       if (!this.#makeRoom(charge)) return "refused";
