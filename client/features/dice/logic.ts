@@ -11,7 +11,7 @@ import { ABILITY_NAMES, SKILLS } from "#shared/rules/skills.ts";
 import { parseParts } from "#shared/rules/typedDamage.ts";
 import { cutText } from "#shared/storable.ts";
 import { distance } from "../search/match.ts";
-import { corrected, termsOf, without } from "./amounts.ts";
+import { BRACKETS, corrected, termsOf, without } from "./amounts.ts";
 import { keepWords, NUMBER_WORD } from "./keepWords.ts";
 import { DAMAGE_WORD } from "./options.ts";
 import { modesAhead, modesApart, modesSaid, signsRead, splitTyped } from "./modePlaces.ts";
@@ -330,12 +330,6 @@ export const TYPED_CHARS = 200;
 
 /** Words in quotes. A single one opens after a space and closes before one, since "d'oh" and "O'Brien" hold apostrophes. */
 const QUOTED = /"[^"]+"|\u201c[^\u201d]+\u201d|(?<![\p{L}\p{N}])\u2018(?:[^\u2019]|(?<=\p{L})\u2019(?=\p{L}))+\u2019(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])'(?:[^']|(?<=\p{L})'(?=\p{L}))+'(?![\p{L}\p{N}])/gu;
-/**
- * A closed pair of brackets and what stands in it. "<" and ">" are signs for
- * Disadvantage and Advantage too, so there a space stands before the pair and
- * no number after it, as one does in "<+5 if HP> 10".
- */
-const BRACKETS = /\[[^[\]]*\]|\{[^{}]*\}|\([^()]*\)|(?<=\s)<(?!\s)[^<>]+>(?!\s*\d)/g;
 /** The first of a run of letters nobody types here, each standing for one name in quotes, or for one remark in brackets (typedText). */
 const NAME_LETTER = 0xa000;
 const NAME_LETTERS = /([\ua000-\ua0ff])\1*/g;

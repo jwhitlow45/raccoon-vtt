@@ -37,8 +37,12 @@ const ENDS = `(?![\\d'\\u2019]|\\.\\d|(?!(?:${SOURCE}|${A_TEST})(?!\\p{L}))\\p{L
 
 const all = (pattern: string) => new RegExp(pattern, "giu");
 const has = (pattern: string) => new RegExp(pattern, "iu");
-/** A closed pair of brackets. "<" and ">" are signs for Disadvantage and Advantage too, so there a space stands before the pair and no number after it, as one does in "<+5 if HP> 10". */
-const PAIRS = /\[[^[\]]*\]|\{[^{}]*\}|\([^()]*\)|(?<=\s)<(?!\s)[^<>]+>(?!\s*\d)/g;
+/**
+ * A closed pair of brackets and what stands in it. "<" and ">" are signs for
+ * Disadvantage and Advantage too, so there a space stands before the pair and
+ * no number after it, as one does in "<+5 if HP> 10".
+ */
+export const BRACKETS = /\[[^[\]]*\]|\{[^{}]*\}|\([^()]*\)|(?<=\s)<(?!\s)[^<>]+>(?!\s*\d)/g;
 /** What the roll is against, and an ability's score, "DEX 14": neither holds a bonus. */
 const TARGET = /(?<!\p{L})(?:(?:DC|AC)\s*\d+|(?:vs\.?|versus|against)\s(?:(?!(?:plus|minus)\s)[^,;+\-\u2212()[\]{}])*)/giu;
 const SCORE = all(`(?<=${word(ABILITY)}\\s*)(?:[89]|[12]\\d|30)(?!d?\\d)`);
@@ -215,7 +219,7 @@ export type Read = readonly { terms: readonly string[]; test: boolean }[];
  */
 export function corrected(text: string, hide: (words: string) => string, read: (text: string) => Read | undefined): Corrected | undefined {
   const unmoded = withoutModes(text);
-  const marked = text.replace(/[^]/g, (letter, i: number) => (unmoded[i] === letter ? letter : MODE)).replace(PAIRS, (pair) => (wordless(pair) ? MODE : "]").repeat(pair.length));
+  const marked = text.replace(/[^]/g, (letter, i: number) => (unmoded[i] === letter ? letter : MODE)).replace(BRACKETS, (pair) => (wordless(pair) ? MODE : "]").repeat(pair.length));
   const words = marked.replace(SUM, blank);
   const [counted, remarks]: [string[], string[]] = [[], []];
   // `slot` is where the dice of the last roll end in `out`.
@@ -244,7 +248,7 @@ export function corrected(text: string, hide: (words: string) => string, read: (
   /** The roll of the last dice in front of a list, or undefined where the reader refuses what stands there. */
   const rollAt = (at: number, end: number): Roll | undefined => {
     const rolls = read(out);
-    for (const { 0: sum, index } of [...out.replace(PAIRS, blank).matchAll(SUM)].reverse()) {
+    for (const { 0: sum, index } of [...out.replace(BRACKETS, blank).matchAll(SUM)].reverse()) {
       slot = index + sum.length;
       // Dice that are a name take no number.
       const grown = read(`${out.slice(0, slot)} + 1 ${out.slice(slot)}`);
@@ -324,7 +328,7 @@ export function corrected(text: string, hide: (words: string) => string, read: (
     },
   });
 
-  const pairs = [...text.matchAll(PAIRS)].flatMap(({ 0: pair, index: at }) => {
+  const pairs = [...text.matchAll(BRACKETS)].flatMap(({ 0: pair, index: at }) => {
     const inside = pair.slice(1, -1);
     const amounts = amountsIn(inside, at + 1);
     return amounts.length > 0 ? [{ at, end: at + pair.length, aside: pair.startsWith("("), mode: withoutModes(inside) !== inside, amounts }] : [];
@@ -336,7 +340,7 @@ export function corrected(text: string, hide: (words: string) => string, read: (
   // What the reader counts of the amounts in brackets, and what it has without them.
   const before = read(text);
   const termsOfAll = (rolls: Read = []) => rolls.flatMap(({ terms }) => terms);
-  const outside = termsOfAll(read(text.replace(PAIRS, (pair) => pair[0] + hide(pair.slice(1, -1)) + pair.at(-1))));
+  const outside = termsOfAll(read(text.replace(BRACKETS, (pair) => pair[0] + hide(pair.slice(1, -1)) + pair.at(-1))));
   const asRead = without(termsOfAll(before), outside);
 
   while (pairs.length > 0) {
