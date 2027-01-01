@@ -38,9 +38,8 @@ desktop
 
 # Tests never run in the image, and the runtime stage copies server/,
 # shared/ and core/ whole, so leaving them out here keeps them out of
-# production. Their helpers go by the names scripts/coverage.ts finds them by.
-# The bench and guide scripts in scripts/ load some, so they run from a
-# checkout and never in the image.
+# production. Their helpers go by the names and folders scripts/coverage.ts
+# finds them by.
 **/*.test.ts
 **/*.itest.ts
 **/*[tT]esting.ts
@@ -49,6 +48,7 @@ desktop
 **/*[tT]estutil.tsx
 **/*[tT]estkit.ts
 **/*[tT]estkit.tsx
+**/testing
 e2e
 test-results
 playwright-report

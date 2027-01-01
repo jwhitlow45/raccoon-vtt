@@ -16,21 +16,21 @@ function scratch(): string {
 }
 
 describe("what the stage leaves out", () => {
-  for (const rel of ["server/rooms/actor.test.ts", "server/http/rooms.itest.ts", "server/rooms/testing.ts", "server/rooms/limitsTesting.ts", "shared/testutil.ts", "shared/rules/hexWalls.testkit.ts", "dist/assets/index-abc.js.map", "server/.env", "server/.env.local", "db/.envrc", "scripts/key.pem", "shared/x.key", "server/node_modules", "dist/.DS_Store", "scripts/run.log"]) {
+  for (const rel of ["server/rooms/actor.test.ts", "server/http/rooms.itest.ts", "server/rooms/testing.ts", "server/rooms/limitsTesting.ts", "shared/testutil.ts", "shared/rules/hexWalls.testkit.ts", "core/testing", "desktop/runtime/testing", "dist/assets/index-abc.js.map", "server/.env", "server/.env.local", "db/.envrc", "scripts/key.pem", "shared/x.key", "server/node_modules", "dist/.DS_Store", "scripts/run.log"]) {
     test(`leaves out ${rel}`, () => assert.equal(leftOut(rel), true));
   }
-  for (const rel of ["server/main.ts", "server/rooms/actor.ts", "dist/assets/index-abc.js", "dist/index.html", "scripts/admin.ts", "db/schema.sql", "desktop/runtime/main.ts", "desktop/contract.ts", "shared/srd/NOTICE.md", "scripts/map.ts", "client/canvas/relief/isoTest.ts"]) {
+  for (const rel of ["server/main.ts", "server/rooms/actor.ts", "dist/assets/index-abc.js", "dist/index.html", "scripts/admin.ts", "db/schema.sql", "desktop/runtime/main.ts", "desktop/contract.ts", "shared/srd/NOTICE.md", "client/canvas/relief/isoTest.ts"]) {
     test(`keeps ${rel}`, () => assert.equal(leftOut(rel), false));
   }
 
   test("copies what the image's runtime holds, the lockfile and workspace file for a frozen install, and the supervisor", () => {
-    assert.deepEqual([...STAGED], ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "server", "shared", "core", "scripts", "db", "dist", "desktop/runtime", "desktop/contract.ts"]);
+    assert.deepEqual([...STAGED], ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "server", "shared", "core", "scripts/admin.ts", "db", "dist", "desktop/runtime", "desktop/contract.ts"]);
   });
 
   test("copies a tree without its tests or the bundle's maps", () => {
     const root = scratch();
     const out = scratch();
-    for (const [rel, text] of Object.entries({ "server/main.ts": "a", "server/main.test.ts": "t", "server/rooms/a.itest.ts": "t", "server/rooms/a.ts": "b", "dist/index.js": "c", "dist/index.js.map": "m" })) {
+    for (const [rel, text] of Object.entries({ "server/main.ts": "a", "server/main.test.ts": "t", "server/rooms/a.itest.ts": "t", "server/testing/property.ts": "t", "server/rooms/a.ts": "b", "dist/index.js": "c", "dist/index.js.map": "m" })) {
       mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
       writeFileSync(path.join(root, rel), text);
     }

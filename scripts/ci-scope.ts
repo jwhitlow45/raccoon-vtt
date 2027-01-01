@@ -31,8 +31,9 @@ export const SHARDS = 14;
  * Whether a changed path is a doc: a Markdown file, a picture or a drawing's
  * source under docs/, which holds the design notes, the DM guide and its
  * pictures, or a Markdown file at the repository's root. Anything else may
- * reach the app or its image, as public/ ships in the bundle, scripts/ and
- * db/ go in the image, and shared/srd/NOTICE.md shows in the About panel.
+ * reach the app or its image, as public/ ships in the bundle, db/ and
+ * scripts/admin.ts go in the image, and shared/srd/NOTICE.md shows in the
+ * About panel.
  */
 export function isDoc(file: string): boolean {
   return /^docs\/.+\.(md|webp|png|jpg|svg|excalidraw)$/.test(file) || /^[^/]+\.md$/.test(file);

@@ -20,7 +20,7 @@ import { RESOURCES, SUPERVISOR_ENTRY } from "../contract.ts";
  *
  * It holds what the image's runtime stage holds (Dockerfile): package.json,
  * the lockfile and pnpm-workspace.yaml (whose overrides a frozen install
- * needs), server/, shared/, core/, scripts/, db/ and dist/, plus the supervisor
+ * needs), server/, shared/, core/, scripts/admin.ts, db/ and dist/, plus the supervisor
  * (desktop/runtime/ and desktop/contract.ts). Tests, source maps and what
  * .dockerignore keeps out of the image stay out. Then `pnpm install --prod`
  * there with the hoisted linker: a plain node_modules tree, with no
@@ -31,7 +31,7 @@ import { RESOURCES, SUPERVISOR_ENTRY } from "../contract.ts";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 /** What is copied, from the repository's root. */
-export const STAGED = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "server", "shared", "core", "scripts", "db", "dist", "desktop/runtime", "desktop/contract.ts"] as const;
+export const STAGED = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "server", "shared", "core", "scripts/admin.ts", "db", "dist", "desktop/runtime", "desktop/contract.ts"] as const;
 
 /** Written into the folder it makes, so a later run only ever empties a folder this script made. */
 export const MARKER = ".raccoonvtt-stage";
@@ -46,15 +46,15 @@ export function defaultOut(env: NodeJS.ProcessEnv = process.env): string {
 
 /**
  * Whether a file, by its path from the repository's root with forward
- * slashes, stays out: tests and their helpers (named as scripts/coverage.ts
- * finds them), source maps of the bundle, and the files
- * .dockerignore keeps out of any image (secrets, logs, editor litter).
+ * slashes, stays out: tests and their helpers (by the names and folders
+ * scripts/coverage.ts finds them by), source maps of the bundle, and the
+ * files .dockerignore keeps out of any image (secrets, logs, editor litter).
  */
 export function leftOut(rel: string): boolean {
   const name = rel.slice(rel.lastIndexOf("/") + 1);
   if (name.endsWith(".test.ts") || name.endsWith(".itest.ts") || /(testing|testutil|testkit)\.tsx?$/i.test(name)) return true;
   if (rel.startsWith("dist/") && name.endsWith(".map")) return true;
-  if (name === "node_modules" || name === ".DS_Store" || name.endsWith(".log")) return true;
+  if (name === "testing" || name === "node_modules" || name === ".DS_Store" || name.endsWith(".log")) return true;
   if (name === ".env" || name.startsWith(".env.") || name === ".envrc" || name.endsWith(".pem") || name.endsWith(".key")) return true;
   return false;
 }

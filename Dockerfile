@@ -132,7 +132,9 @@ COPY package.json ./
 COPY server ./server
 COPY shared ./shared
 COPY core ./core
-COPY scripts ./scripts
+# The operator's commands. Every other script runs from a checkout alone,
+# and some load test helpers, which .dockerignore leaves out.
+COPY scripts/admin.ts ./scripts/admin.ts
 COPY db ./db
 COPY --from=build /app/dist ./dist
 
