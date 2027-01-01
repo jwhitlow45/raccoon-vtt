@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import type { ComposedDate } from "#shared/calendar.ts";
 import { LIMITS } from "#shared/limits.ts";
 import type { Calendar } from "#shared/model.ts";
-import { calendarOf, calendarUpdate, draftOf, followMonth, pickStartKind, savedToStart, START_DATE, START_FORM, draftYearDays, sameCalendar, startingRows, weekNames, type CalendarDraft } from "./calendarDraft.ts";
+import { CHANGED_UNDER_DATE } from "../edits/kept.ts";
+import { calendarNews, calendarOf, calendarParts, draftOf, followMonth, pickStartKind, savedToStart, START_DATE, START_FORM, draftYearDays, sameCalendar, startingRows, weekNames, type CalendarDraft } from "./calendarDraft.ts";
 
 let key = 0;
 const next = () => ++key;
@@ -57,32 +59,48 @@ describe("the Calendar dialog's draft", () => {
   test("two calendars are the same when they read alike", () => {
     assert.equal(sameCalendar({ kind: "days" }, { kind: "days" }), true);
     assert.equal(sameCalendar({ kind: "days" }, { kind: "months", months: [{ name: "A", days: 1 }] }), false);
+    assert.equal(sameCalendar({ kind: "months", months: [{ name: "A", days: 1 }], era: "AF" }, { era: "AF", months: [{ days: 1, name: "A" }], kind: "months" }), true, "in whatever order its fields come");
   });
 });
 
-describe("what the Calendar dialog's Save sends (CALB-O-02, ASTRA-01)", () => {
+describe("what the Calendar dialog's Save saves (CALB-O-02, ASTRA-01)", () => {
+  const DAYS: Calendar = { kind: "days" };
   const MONTHS: Calendar = { kind: "months", months: [{ name: "Deepwinter", days: 30 }, { name: "Thaw", days: 30 }] };
   const RENAMED: Calendar = { kind: "months", months: [{ name: "Frost", days: 30 }, { name: "Thaw", days: 30 }] };
   // After a 3-round fight: 8:00:18 on the clock, 8:00 in the fields.
   const now = 8 * 3_600 + 18;
+  const parts = (before: Calendar, calendar: Calendar, today: ComposedDate | null, todayTouched: boolean, at = now) => calendarParts({ before, calendar, today, todayTouched, now: at, claim: "tag" });
 
-  test("a rename sends the calendar alone, whatever Today reads through it", () => {
-    assert.deepEqual(calendarUpdate({ before: MONTHS, calendar: RENAMED, today: { ok: true, t: now - 18 }, todayTouched: false, now }), { calendar: RENAMED });
+  test("a rename is the calendar alone, whatever Today reads through it", () => {
+    assert.deepEqual(parts(MONTHS, RENAMED, { ok: true, t: now - 18 }, false), { calendar: { base: MONTHS, mine: RENAMED } });
   });
 
-  test("an unchanged calendar sends nothing, at the lower bound too", () => {
-    assert.equal(calendarUpdate({ before: MONTHS, calendar: MONTHS, today: { ok: true, t: now - 18 }, todayTouched: false, now }), null);
-    const low = -LIMITS.clockSecondsMax;
-    assert.equal(calendarUpdate({ before: { kind: "days" }, calendar: { kind: "days" }, today: { ok: false, field: "day", reason: "Pick a day from 1." }, todayTouched: false, now: low }), null);
+  test("an unchanged calendar is nothing, at the lower bound too", () => {
+    assert.deepEqual(parts(MONTHS, MONTHS, { ok: true, t: now - 18 }, false), {});
+    assert.deepEqual(parts(DAYS, DAYS, { ok: false, field: "day", reason: "Pick a day from 1." }, false, -LIMITS.clockSecondsMax), {});
   });
 
-  test("an edited Today sends its moment only when it names another", () => {
-    assert.deepEqual(calendarUpdate({ before: MONTHS, calendar: MONTHS, today: { ok: true, t: now + 86_400 }, todayTouched: true, now }), { at: now + 86_400 });
-    assert.equal(calendarUpdate({ before: MONTHS, calendar: MONTHS, today: { ok: true, t: now }, todayTouched: true, now }), null);
+  test("an edited Today is its moment, made from the calendar it was typed in, only when it names another", () => {
+    assert.deepEqual(parts(MONTHS, MONTHS, { ok: true, t: now + 86_400 }, true), { at: { base: MONTHS, mine: { at: now + 86_400, claim: "tag", calendar: MONTHS } } });
+    assert.deepEqual(parts(MONTHS, MONTHS, { ok: true, t: now }, true), {});
   });
 
-  test("a kind change sends the first day's moment, untouched or not", () => {
-    assert.deepEqual(calendarUpdate({ before: { kind: "days" }, calendar: MONTHS, today: { ok: true, t: 60 * 86_400 + now }, todayTouched: false, now }), { calendar: MONTHS, at: 60 * 86_400 + now });
+  test("a kind change brings the first day's moment, untouched or not", () => {
+    const at = 60 * 86_400 + now;
+    assert.deepEqual(parts(DAYS, MONTHS, { ok: true, t: at }, false), { calendar: { base: DAYS, mine: MONTHS }, at: { base: DAYS, mine: { at, claim: "tag", calendar: MONTHS } } });
+  });
+
+  test("the open dialog says that both changed the calendar, or what it is over a date, and nothing where there is nothing to say", () => {
+    const other: Calendar = { kind: "months", months: [{ name: "Rime", days: 30 }] };
+    const both = "The calendar has changed where you changed it. Save shows both versions to choose from.";
+    for (const [what, o, says] of [
+      ["both", { now: other, mine: RENAMED, dateTyped: false }, both],
+      ["both, with a date", { now: other, mine: RENAMED, dateTyped: true }, both],
+      ["both, and mine is no calendar yet", { now: other, mine: null, dateTyped: false }, both],
+      ["a date alone", { now: other, mine: MONTHS, dateTyped: true }, CHANGED_UNDER_DATE],
+      ["the same change", { now: RENAMED, mine: RENAMED, dateTyped: true }, null],
+      ["mine alone", { now: MONTHS, mine: RENAMED, dateTyped: true }, null],
+    ] as const) assert.equal(calendarNews({ before: MONTHS, ...o }), says, what);
   });
 });
 

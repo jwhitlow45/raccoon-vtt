@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { clockNow, dateText, fightStarted } from "#shared/calendar.ts";
 import type { RoomClock } from "#shared/model.ts";
 import { LossRow } from "../../components/DeletePart.tsx";
@@ -40,29 +40,42 @@ export default function TimePanel(_props: PanelProps) {
   // The clock this device's own Start the clock asked for, until it shows.
   const startedHere = useRef<string | null>(null);
   const dateBlock = useRef<HTMLDivElement>(null);
+  // The clock whose Calendar is open. Kept here, since what is typed in it outlasts that clock.
+  const [editing, setEditing] = useState<RoomClock | null>(null);
+  const calendarButton = useRef<HTMLButtonElement>(null);
   const clockId = clock?.id ?? null;
   useLayoutEffect(() => {
     if (clockId !== null) landOnOwnStart(startedHere, clockId, dateBlock.current);
   }, [clockId]);
 
   if (role === undefined) return null;
-  if (!clock) return role === "dm" ? <StartClock onStart={(id) => void (startedHere.current = id)} /> : <Empty>{NOT_SHARING}</Empty>;
-
-  const now = clockNow(clock, encounter);
+  const now = clock ? clockNow(clock, encounter) : 0;
   return (
-    <Parts>
-      {/* A place for focus to land after this device's own start (landOnOwnStart), not a control, so it draws no ring (globals.css). */}
-      <div ref={dateBlock} tabIndex={-1} role="status" aria-live="polite" aria-atomic="true" style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
-        <span data-clock-date="" style={{ fontSize: theme.font.display, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>
-          {dateText(now, clock.calendar, "full")}
-        </span>
-        <span data-clock-time="" style={{ fontSize: theme.font.heading, color: theme.color.textMuted }}>
-          {timeLine(now, clock)}
-        </span>
-      </div>
-      {/* Keyed by the clock, so an armed Stop, an open dialog or Other amount's row goes with the clock it was for, however it went: a stop here or on another device, or an Undo (ASTRA-07). */}
-      {role === "dm" ? <RunningClock key={clock.id} clock={clock} now={now} fight={fightStarted(encounter)} /> : null}
-    </Parts>
+    <>
+      {!clock ? (
+        role === "dm" ? (
+          <StartClock onStart={(id) => void (startedHere.current = id)} />
+        ) : (
+          <Empty>{NOT_SHARING}</Empty>
+        )
+      ) : (
+        <Parts>
+          {/* A place for focus to land after this device's own start (landOnOwnStart), not a control, so it draws no ring (globals.css). */}
+          <div ref={dateBlock} tabIndex={-1} role="status" aria-live="polite" aria-atomic="true" style={{ display: "grid", gap: theme.space(1), minWidth: 0 }}>
+            <span data-clock-date="" style={{ fontSize: theme.font.display, fontWeight: theme.weight.bold, lineHeight: theme.leading.tight, overflowWrap: "anywhere" }}>
+              {dateText(now, clock.calendar, "full")}
+            </span>
+            <span data-clock-time="" style={{ fontSize: theme.font.heading, color: theme.color.textMuted }}>
+              {timeLine(now, clock)}
+            </span>
+          </div>
+          {/* Keyed by the clock, so an armed Stop, an open Set the date and time or Other amount's row goes with the clock it was for, however it went: a stop here or on another device, or an Undo (ASTRA-07). */}
+          {role === "dm" ? <RunningClock key={clock.id} clock={clock} now={now} fight={fightStarted(encounter)} calendarButton={calendarButton} onCalendar={() => setEditing(clock)} /> : null}
+        </Parts>
+      )}
+      {/* Beside both, so it stands as it is while the clock under it goes and another one comes. */}
+      {editing && role === "dm" ? <CalendarDialog key={editing.id} initial={editing.calendar} clock={editing} opener={calendarButton} onClose={() => setEditing(null)} /> : null}
+    </>
   );
 }
 
@@ -103,13 +116,12 @@ export function landOnOwnStart(startedHere: { current: string | null }, clockId:
 }
 
 /** The DM's controls of a running clock (4.2). */
-function RunningClock(props: { clock: RoomClock; now: number; fight: boolean }) {
+function RunningClock(props: { clock: RoomClock; now: number; fight: boolean; calendarButton: RefObject<HTMLButtonElement | null>; onCalendar(): void }) {
   const { clock } = props;
   const actions = useRoomActions();
   const pressed = usePressExpect({ t: "clock.stop" });
-  const [dialog, setDialog] = useState<"set" | "calendar" | null>(null);
+  const [setting, setSetting] = useState(false);
   const setButton = useRef<HTMLButtonElement>(null);
-  const calendarButton = useRef<HTMLButtonElement>(null);
   return (
     <>
       {props.fight || !clock.shown ? (
@@ -121,7 +133,7 @@ function RunningClock(props: { clock: RoomClock; now: number; fight: boolean }) 
       <Part title="Move the clock on" search="time.steps">
         <StepButtons now={props.now} clock={clock} />
         <Line>
-          <Act ref={setButton} search="time.set" onClick={() => setDialog("set")}>
+          <Act ref={setButton} search="time.set" onClick={() => setSetting(true)}>
             Set the date and time…
           </Act>
         </Line>
@@ -134,7 +146,7 @@ function RunningClock(props: { clock: RoomClock; now: number; fight: boolean }) 
       <EndRow
         value
         end={
-          <Act ref={calendarButton} search="time.calendar" onClick={() => setDialog("calendar")}>
+          <Act ref={props.calendarButton} search="time.calendar" onClick={props.onCalendar}>
             Calendar…
           </Act>
         }
@@ -151,8 +163,7 @@ function RunningClock(props: { clock: RoomClock; now: number; fight: boolean }) 
           </Remove>
         </LossRow>
       </div>
-      {dialog === "set" ? <SetTimeDialog clock={clock} opener={setButton} onClose={() => setDialog(null)} /> : null}
-      {dialog === "calendar" ? <CalendarDialog initial={clock.calendar} clock={clock} opener={calendarButton} onClose={() => setDialog(null)} /> : null}
+      {setting ? <SetTimeDialog clock={clock} opener={setButton} onClose={() => setSetting(false)} /> : null}
     </>
   );
 }

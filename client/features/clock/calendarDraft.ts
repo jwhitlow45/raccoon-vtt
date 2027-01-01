@@ -2,6 +2,9 @@ import { NAME_CHARS } from "#core/rules/text.ts";
 import { yearDays, type ComposedDate } from "#shared/calendar.ts";
 import { LIMITS } from "#shared/limits.ts";
 import type { Calendar } from "#shared/model.ts";
+import { CHANGED_UNDER_DATE, type KeptParts } from "../edits/kept.ts";
+import { editNews } from "../edits/news.ts";
+import { samePart, type TypedDate } from "../edits/parts.ts";
 import { composeDraft, firstDay, reconcileDate, type DateDraft } from "./words.ts";
 
 /**
@@ -68,23 +71,36 @@ export function calendarOf(draft: CalendarDraft): DraftResult {
 }
 
 export function sameCalendar(a: Calendar, b: Calendar): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return samePart(a, b);
 }
 
 /**
- * What the Calendar dialog's Save sends with a clock running (4.3): the
- * calendar when it changed, and a time only when the DM edited Today or the
- * kind changed and Today then names another moment than the clock's own.
- * Today read through a new calendar alone never moves the clock, so a
- * rename keeps the clock's seconds and writes no line (CALB-O-02). Null
- * when nothing changed.
+ * What the Calendar dialog's Save saves with a clock running (4.3), each as
+ * an edit of the calendar the dialog opened on (edits/kept.ts): the calendar
+ * when it changed, and a time only when the DM edited Today or the kind
+ * changed and Today then names another moment than the clock's own. Today
+ * read through a new calendar alone never moves the clock, so a rename keeps
+ * the clock's seconds and writes no line (CALB-O-02). Empty when nothing
+ * changed. A date writes a line, so it has a `claim` (claim.ts).
  */
-export function calendarUpdate(o: { before: Calendar; calendar: Calendar; today: ComposedDate | null; todayTouched: boolean; now: number }): { calendar?: Calendar; at?: number } | null {
-  const calendarChanged = !sameCalendar(o.calendar, o.before);
+export function calendarParts(o: { before: Calendar; calendar: Calendar; today: ComposedDate | null; todayTouched: boolean; now: number; claim: string }): KeptParts {
   const kindChanged = o.calendar.kind !== o.before.kind;
   const at = (o.todayTouched || kindChanged) && o.today?.ok === true && o.today.t !== o.now ? o.today.t : undefined;
-  if (!calendarChanged && at === undefined) return null;
-  return { ...(calendarChanged ? { calendar: o.calendar } : {}), ...(at !== undefined ? { at } : {}) };
+  return {
+    ...(sameCalendar(o.calendar, o.before) ? {} : { calendar: { base: o.before, mine: o.calendar } }),
+    ...(at === undefined ? {} : { at: { base: o.before, mine: { at, claim: o.claim, calendar: o.calendar } satisfies TypedDate } }),
+  };
+}
+
+/**
+ * What the open dialog says once another DM changed the calendar it opened
+ * on. `mine` is the calendar as Save would send it, and null while it is not
+ * one yet. Null with nothing to say, as where nothing was typed yet, since
+ * the dialog then shows the new one.
+ */
+export function calendarNews(o: { before: Calendar; now: Calendar; mine: Calendar | null; dateTyped: boolean }): string | null {
+  if (o.dateTyped && o.mine !== null && sameCalendar(o.mine, o.before) && !sameCalendar(o.now, o.before)) return CHANGED_UNDER_DATE;
+  return editNews("The calendar has", { t: "clock.update" }, [{ part: "calendar", base: o.before, now: o.now, mine: o.mine }]);
 }
 
 /**

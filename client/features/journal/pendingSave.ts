@@ -54,7 +54,7 @@ export function saveAnswered<D>(state: SaveState<D>, outcome: { kind: "kept"; pr
  * dialog does: closing takes nothing back, and a Discard would promise what
  * it cannot do.
  */
-export function pendingCloseText(what: "page" | "pin" | "stat block", connected: boolean): string {
+export function pendingCloseText(what: "page" | "pin" | "stat block" | "calendar", connected: boolean): string {
   return connected ? `The ${what} is still saving.` : `The ${what} will save when the connection is back.`;
 }
 

@@ -205,7 +205,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // ft-2: the top bar's clock chip
   { file: "client/features/clock/ClockChip.tsx", sites: 1, ...CLOCK_CHIP },
   // ft-2: the Time panel's rows and dialogs, hidden with the panel
-  { file: "client/features/clock/CalendarDialog.tsx", sites: 14, ...TIME_INSIDE },
+  { file: "client/features/clock/CalendarDialog.tsx", sites: 18, ...TIME_INSIDE },
   { file: "client/features/clock/DateFieldsEditor.tsx", sites: 4, ...TIME_INSIDE },
   { file: "client/features/clock/DaylightRow.tsx", sites: 5, ...TIME_INSIDE },
   { file: "client/features/clock/SetTimeDialog.tsx", sites: 5, ...TIME_INSIDE },

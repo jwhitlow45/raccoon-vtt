@@ -13,6 +13,7 @@ Object.assign(globalThis, { document: { body: {}, activeElement: null, querySele
 const { Dialog, DiscardQuestion } = await import("../../components/Dialog.tsx");
 const { AskRow, Main } = await import("../../components/kinds/index.ts");
 const { elementsIn, hookPage } = await import("../../components/testing/hooks.ts");
+const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { useMakerControl } = await import("../sound/music/Maker.tsx");
 const { CalendarDialog, STARTING_MONTHS } = await import("./CalendarDialog.tsx");
@@ -26,7 +27,7 @@ type Element = ReactElement<Record<string, unknown>>;
 /** One of the clock's dialogs with its hooks run: what its status line says, and its presses. */
 function opened(draw: () => ReactNode) {
   const store = createStore(() => ({ view: { encounter: null } }));
-  const page = hookPage(RoomProvider({ store: store as never, actions: { dispatch: () => null } as never, ui: { holdReload() {} } as never, children: null }) as ReactElement);
+  const page = hookPage(RoomProvider({ store: store as never, actions: { dispatch: () => null } as never, ui: { holdReload() {} } as never, children: null }) as ReactElement, RoomScopeProvider({ scope: new RoomScope(), children: null }));
   const dialog = page.mount(draw);
   const all = () => elementsIn(dialog.now);
   const props = () => all().find((e) => e.type === Dialog)!.props;
