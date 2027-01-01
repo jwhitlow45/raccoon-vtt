@@ -5,6 +5,7 @@ import { aboutOf } from "../components/kinds/asking.ts";
 import type { ModuleId } from "../features/modules/registry.ts";
 import { sendFollow, type FollowAt } from "../features/dm/followReceipt.ts";
 import { NOT_IN_PREVIEW } from "../features/dm/previewContext.ts";
+import type { Viewed } from "../features/dm/viewAs.tsx";
 import { showHandoutOp } from "../features/handouts/handouts.ts";
 import { offerable, reshowInput, type RecentHandout, type RecentRoom, type RecentShow } from "../features/handouts/recent.ts";
 import { entryKey, reshowProblem, shownOf } from "../features/handouts/recentList.ts";
@@ -52,9 +53,7 @@ export type ChipOpen =
   | { t: "view" }
   | { t: "floor" }
   | { t: "xcard" }
-  | { t: "viewAs"; memberId: string; name: string }
-  | { t: "viewAsParty" }
-  | { t: "viewAsTv" }
+  | { t: "viewAs"; whose: Viewed }
   | { t: "sheet"; characterId: string }
   | { t: "newCharacter" };
 
@@ -377,9 +376,9 @@ export function dmMenuSections(view: DmMenuView): ChipSection[] {
     .filter((m): m is Member => m !== undefined && m.kind === "player")
     .sort((a, b) => a.name.localeCompare(b.name));
   section("preview", [
-    { id: "viewAsParty", kind: "viewAsParty", title: CHIP_WORDS.viewAsParty, role: "action", run: openRun({ t: "viewAsParty" }) },
-    { id: "viewAsTv", kind: "viewAsTv", title: CHIP_WORDS.viewAsTv, role: "action", run: openRun({ t: "viewAsTv" }) },
-    ...members.map((m): ChipItem => ({ id: `viewAs:${m.id}`, kind: "viewAs", title: viewAs(m.name), role: "action", run: openRun({ t: "viewAs", memberId: m.id, name: m.name }) })),
+    { id: "viewAsParty", kind: "viewAsParty", title: CHIP_WORDS.viewAsParty, role: "action", run: openRun({ t: "viewAs", whose: { kind: "party" } }) },
+    { id: "viewAsTv", kind: "viewAsTv", title: CHIP_WORDS.viewAsTv, role: "action", run: openRun({ t: "viewAs", whose: { kind: "tv" } }) },
+    ...members.map((m): ChipItem => ({ id: `viewAs:${m.id}`, kind: "viewAs", title: viewAs(m.name), role: "action", run: openRun({ t: "viewAs", whose: { kind: "member", memberId: m.id, name: m.name } }) })),
   ]);
 
   // What gave way from the bar: only while its chip is off the bar.

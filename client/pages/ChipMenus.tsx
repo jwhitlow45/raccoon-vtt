@@ -186,9 +186,7 @@ export function useChipEnv(returnFocus: () => HTMLElement | null): ChipEnv {
       moveRoom: mover.room,
       open(what) {
         const back = latest.current();
-        if (what.t === "viewAs") viewAs.open({ kind: "member", memberId: what.memberId, name: what.name, returnFocus: back });
-        else if (what.t === "viewAsParty") viewAs.open({ kind: "party", returnFocus: back });
-        else if (what.t === "viewAsTv") viewAs.open({ kind: "tv", returnFocus: back });
+        if (what.t === "viewAs") viewAs.open({ ...what.whose, returnFocus: back });
         else if (what.t === "sheet") {
           openCharacterPage(scope.get(characterPageSlot), what.characterId);
           ui.openPanel("characters");

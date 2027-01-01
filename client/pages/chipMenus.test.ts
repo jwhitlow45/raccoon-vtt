@@ -217,7 +217,7 @@ describe("the DM menu (design-v1-qol.md 4, C1)", () => {
     const sections = dmMenuSections(viewOf());
     const room = fakeEnv();
     assert.deepEqual(item(sections, "viewAs:pat").run(room.env), { t: "opened" });
-    assert.deepEqual(room.opened, [{ t: "viewAs", memberId: "pat", name: "Pat" }]);
+    assert.deepEqual(room.opened, [{ t: "viewAs", whose: { kind: "member", memberId: "pat", name: "Pat" } }]);
     assert.ok(!itemsOf(sections).some((i) => i.id === "viewAs:dm"));
   });
 
@@ -226,7 +226,7 @@ describe("the DM menu (design-v1-qol.md 4, C1)", () => {
     assert.deepEqual(titles(sections).at(-1), ["Preview", ["View as the party", "View as the TV"]]);
     const room = fakeEnv();
     for (const id of ["viewAsParty", "viewAsTv"]) assert.deepEqual(item(sections, id).run(room.env), { t: "opened" });
-    assert.deepEqual(room.opened, [{ t: "viewAsParty" }, { t: "viewAsTv" }]);
+    assert.deepEqual(room.opened, [{ t: "viewAs", whose: { kind: "party" } }, { t: "viewAs", whose: { kind: "tv" } }]);
     assert.deepEqual([room.sent, room.brought], [[], []], "looking sends nothing");
   });
 

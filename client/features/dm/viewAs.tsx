@@ -18,16 +18,17 @@ import { tokenOwnerIds } from "../tokens/access.ts";
 /** The control that opened a preview, which takes focus back on Exit: a list's own button, not the list item, which has gone by then. */
 type Opener = { returnFocus: HTMLElement | null };
 
-/** Whose view the preview shows: one player's, what every player sees, or what a table display shows (docs/design/design-v1-audience-previews.md 2). */
-export type ViewAsTarget =
-  | ({
+/** Whose view a preview shows: one player's, what every player sees, or what a table display shows (docs/design/design-v1-audience-previews.md 2). */
+export type Viewed =
+  | {
       kind: "member";
       memberId: string;
       /** The name to show until the room's copy of the member is read, and after the member left. */
       name: string;
-    } & Opener)
-  | ({ kind: "party" } & Opener)
-  | ({ kind: "tv" } & Opener);
+    }
+  | { kind: "party" | "tv" };
+
+export type ViewAsTarget = Viewed & Opener;
 
 export type ViewAs = {
   readonly store: StoreApi<{ target: ViewAsTarget | null }>;
