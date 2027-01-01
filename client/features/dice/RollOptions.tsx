@@ -795,6 +795,11 @@ function OptionCell(props: { text: string; level?: Proficiency | undefined; tag?
         menu.kindProps.ref(node);
         popover?.handle.anchorProps.ref(node);
       }}
+      onClick={(e) => {
+        menu.kindProps.onClick?.(e);
+        // Also where the press machine dropped the click as a double tap's second half.
+        popover?.refocus();
+      }}
       type="button"
       aria-label={nameShowing(props.tag ? `${props.text} ${props.tag}` : props.text, props.name)}
       aria-busy={waiting ? true : undefined}

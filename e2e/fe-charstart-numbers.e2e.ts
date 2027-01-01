@@ -285,6 +285,17 @@ describe("fe-charstart-numbers: entering a number box selects its number", { con
     const dice = await openPatSheet("Dice");
     const attack = dice.locator("[data-roll-options]").getByRole("button", { name: /^Attack d20/ });
     await attack.scrollIntoViewIfNeeded();
+    // A double tap opens it once, with the focus in its field (ATTACK-D20-FOCUS).
+    const spot = (await attack.boundingBox())!;
+    for (let i = 0; i < 2; i++) await pat.touchscreen.tap(spot.x + spot.width / 2, spot.y + spot.height / 2);
+    const asked = bonusPopover(pat, "Attack");
+    await asked.field.waitFor();
+    await pat.keyboard.type("4");
+    await reads(asked.field, "4", "what was typed after a double tap went elsewhere");
+    await asked.field.fill("");
+    await pat.keyboard.press("Escape");
+    await asked.box.waitFor({ state: "detached" });
+    await sleep(APART_MS);
     await keepBonus(pat, attack, "Attack", "+3");
     await sleep(APART_MS);
     await attack.press("Shift+F10");

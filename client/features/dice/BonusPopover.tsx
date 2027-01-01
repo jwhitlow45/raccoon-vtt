@@ -31,6 +31,8 @@ export type BonusAsk = {
    * the popover as it closed by itself (`drop`).
    */
   tapped(): boolean;
+  /** Gives its field the focus back while it is open, which the other half of a double tap took to the button: what is typed next is the bonus. */
+  refocus(): void;
   /** Closes it for a roll. False where it had closed already, so one opening sends one roll. */
   finish(): boolean;
   /** Closes it with nothing sent, as its Roll no longer does what it did when it opened. */
@@ -94,6 +96,10 @@ export function useBonusAsk(row: string, means: string, onDrop?: (override: Roll
       if (openedAt.current === null) return at - closedAt.current < PRESS_AGAIN_MS;
       if (at - openedAt.current >= PRESS_AGAIN_MS) handle.close("anchor");
       return true;
+    },
+    refocus() {
+      const box = openedAt.current === null ? null : handle.box.current;
+      if (box && !box.contains(document.activeElement)) box.querySelector("input")?.focus();
     },
     finish() {
       if (openedAt.current === null) return false;
