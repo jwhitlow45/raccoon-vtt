@@ -18,11 +18,16 @@ import { joinList, joinText, markedLines, type ListRule, type Prefer } from "./j
 /**
  * What a page can save as an edit made from an older copy: each part the
  * room compares (shared/editParts.ts), a character's classes and class
- * resources, whose `expect` is older, and a stat block's picture, which goes
- * with its lines and whose newest one wins. For each: how it is read, sent,
- * joined with someone else's change and said in words.
+ * resources, whose `expect` is older, and two the room compares with
+ * nothing: a stat block's picture, which goes with its lines and whose newest
+ * one wins, and a trap's message, which is kept in case the trap is gone by
+ * the time it is saved. For each: how it is read, sent, joined with someone
+ * else's change and said in words.
  */
-export type SavedPart = Exclude<EditPart, "readers" | "shown"> | "classes" | "resources" | "defaultImage";
+export type SavedPart = Exclude<EditPart, "readers" | "shown"> | "classes" | "resources" | Uncompared;
+type Uncompared = "defaultImage" | "rig.message";
+
+const uncompared = (part: SavedPart): part is Uncompared => part === "defaultImage" || part === "rig.message";
 
 const TEXTS: ReadonlySet<SavedPart> = new Set<SavedPart>(["notes", "actor.notes", "actor.dmNotes", "rig.note"]);
 const isText = (part: SavedPart, value: unknown): value is string => TEXTS.has(part) && typeof value === "string";
@@ -30,6 +35,10 @@ const isEntries = (value: unknown): value is StatBlockEntry[] => Array.isArray(v
 
 /** The part as the room given holds it, or undefined once the thing is gone. */
 export function partNow(room: EditRoom, target: EditTarget, part: SavedPart): unknown {
+  if (target.t === "trap.update" && part === "rig.message") {
+    const trap = ownEntry(room.traps, target.trapId);
+    return trap && (trap.rig?.message ?? "");
+  }
   if (target.t !== "character.update" || (part !== "classes" && part !== "resources")) return editValue(room, target, part as EditPart);
   const character = ownEntry(room.characters, target.characterId);
   if (!character) return undefined;
@@ -43,7 +52,7 @@ type Parts = Readonly<Partial<Record<SavedPart, { readonly base: unknown; readon
 export function expectOf(room: EditRoom, target: EditTarget, parts: Parts, shares: boolean): Expect {
   const expect: Expect = target.t === "journal.update" ? editExpect(room, target, shares ? ["readers", "shown"] : ["readers"]) : {};
   for (const [part, { base }] of Object.entries(parts) as [SavedPart, { base: unknown }][]) {
-    if (part === "defaultImage") continue;
+    if (uncompared(part)) continue;
     // Hashed with the counts spent, which are no part of the value.
     const character = target.t === "character.update" && (part === "classes" || part === "resources") ? ownEntry(room.characters, target.characterId) : undefined;
     expect[part] = character ? expectHash(character, part as "classes" | "resources") : editHash(base);
@@ -59,7 +68,7 @@ export function saveOp(room: EditRoom, target: EditTarget, parts: Partial<Record
   const patch: Record<string, unknown> = {};
   for (const [part, value] of Object.entries(parts)) {
     const [outer, inner] = part.split(".") as [string, string | undefined];
-    const sent = value === "" && (part === "notes" || part === "rig.note") ? null : value;
+    const sent = value === "" && (part === "notes" || part === "rig.note" || part === "rig.message") ? null : value;
     if (inner === undefined) patch[outer] = sent;
     else patch[outer] = { ...(patch[outer] as object | undefined), [inner]: sent };
   }
@@ -210,6 +219,7 @@ const BLOCKS = (prefer: Prefer | undefined): ListRule<JournalBlockInput> => ({
 export function knownPart(t: string, part: string): part is SavedPart {
   if (t === "character.update" && (part === "classes" || part === "resources")) return true;
   if ((t === "monster.update" || t === "companionBlock.update") && part === "defaultImage") return true;
+  if (t === "trap.update" && part === "rig.message") return true;
   return Object.hasOwn(EDIT_PARTS, t) && (EDIT_PARTS[t as EditOpName] as readonly string[]).includes(part) && part !== "readers" && part !== "shown";
 }
 

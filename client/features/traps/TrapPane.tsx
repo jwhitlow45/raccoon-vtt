@@ -32,11 +32,13 @@ import { usePaneBack } from "../builder/usePaneBack.ts";
 import { usePaneHeight } from "../builder/usePaneHeight.ts";
 import { findDoor } from "../doors/doors.ts";
 import { NoteField } from "../edits/NoteField.tsx";
+import { useEdits } from "../edits/useEdits.ts";
 import { playTrapSound } from "../encounter/alerts.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { ChoiceRows, type RowOption } from "../measure/controls.tsx";
 import { openAsk } from "../rolls/open.ts";
 import { NumberInput } from "../scenes/controls.tsx";
+import { useDraft } from "../tokens/ui.tsx";
 import { diceLeft, diceRested, diceTyped, lineLeft, lineRested, lineTyped, NOTE_REST_MS, type DiceState, type LineState } from "./fieldNote.ts";
 import { trapScreenBox } from "./paneBox.ts";
 import { TRAP_INTO_ATTR } from "../floors/ids.ts";
@@ -90,7 +92,8 @@ const NO_CHUNKS: Readonly<Record<string, BuildChunk>> = {};
  * never overwrites what the server wrote on the trap (its uses, its found
  * mark, its waiting springings). Text is sent when its field is left. The
  * DM note also says what it was made from, so two DMs' notes are both kept
- * (docs/design/design.md 7.8).
+ * (docs/design/design.md 7.8). A note or a message typed as another DM deletes
+ * the trap is under Unsaved writing (features/edits).
  */
 export default function TrapPane(props: { trap: Trap; hidden: boolean; camera: Camera; viewport: Size; insets: Insets; onClose(): void }) {
   const { trap, camera, hidden } = props;
@@ -179,6 +182,7 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
   const shape = useRoomView((s) => s.view?.scenes[trap.sceneId]?.gridShape);
   const grid = sceneGrid({ gridShape: shape });
   const actions = useRoomActions();
+  const edits = useEdits();
   const scope = useRoomScope();
   const room = useRoomStore();
   const chunks = useRoomView((s) => s.view?.buildChunks ?? NO_CHUNKS);
@@ -372,7 +376,7 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
 
         <Fold title="Message" value={readSummary(rig)} {...fold("read")}>
           <Together>
-            <TextField label="What players read" placeholder="The floor gives way!" value={rig.message ?? ""} max={LIMITS.trapMessageChars} onSave={(message) => setRig({ message })} />
+            <TextField label="What players read" placeholder="The floor gives way!" value={rig.message ?? ""} max={LIMITS.trapMessageChars} onSave={(message) => edits.save({ name: `Message of ${trap.name}`, target: { t: "trap.update", trapId: trap.id }, parts: { "rig.message": { base: rig.message ?? "", mine: message ?? "" } } })} />
             {/* Play acts on the sound it follows, so it stands beside it rather than at the row's end, where a remove stands. */}
             <PartRow>
               <ChooseLong aria-label="Sound" value={rig.sound ?? ""} onChange={(e) => setRig({ sound: e.target.value === "" ? null : (e.target.value as TrapSound) })}>
@@ -493,24 +497,32 @@ const SOUND_NAMES: Record<TrapSound, string> = { click: "Click", rumble: "Rumble
  * the field goes back to the saved text, so an empty field never stands for
  * a name the trap still has. It says why in those words, as the label pane
  * does, once typing rests or on Enter, never on the blur (fieldNote.ts).
+ *
+ * What is typed stays as someone else changes the same line, and a field that
+ * goes with the pane or its fold saves it (ui.tsx useDraft).
  */
 function TextField(props: { label: string; value: string; max: number; placeholder?: string; required?: string; onSave(value: string | null): void }) {
-  const [field, setField] = useState<LineState>({ text: props.value, refused: false });
-  const { text, refused } = field;
+  const [text, setText, focus, leave, box] = useDraft(props.value);
+  const [refused, setRefused] = useState(false);
   const noteId = useId();
   const rest = useRest();
-  useEffect(() => setField((was) => ({ ...was, text: props.value })), [props.value]);
+  const required = props.required !== undefined;
+  const show = (next: LineState) => {
+    setText(next.text);
+    setRefused(next.refused);
+  };
   // Enter keeps the field focused, so it may say why at once: no press waits below it.
   const save = (entered: boolean) => {
     rest.stop();
-    const required = props.required !== undefined;
-    const next = lineLeft(entered ? lineRested(field, props.max, required) : field, props.value, props.max, required);
-    setField(next.state);
+    const next = lineLeft(entered ? lineRested({ text, refused }, props.max, required) : { text, refused }, props.value, props.max, required);
+    show(next.state);
     if (next.send !== undefined) props.onSave(next.send);
   };
+  leave.current = () => save(false);
   return (
     <>
       <TypeAlone
+        ref={box}
         type="text"
         aria-label={props.label}
         aria-describedby={refused ? noteId : undefined}
@@ -518,13 +530,22 @@ function TextField(props: { label: string; value: string; max: number; placehold
         maxLength={props.max}
         value={text}
         {...{ [SAVED_VALUE_ATTR]: props.value }}
+        onFocus={focus.onFocus}
         onChange={(e) => {
-          setField(lineTyped(e.target.value));
-          rest.start(() => setField((was) => lineRested(was, props.max, props.required !== undefined)));
+          const typed = lineTyped(e.target.value);
+          focus.onType();
+          show(typed);
+          rest.start(() => setRefused(lineRested(typed, props.max, required).refused));
         }}
-        onBlur={() => save(false)}
+        onBlur={() => {
+          if (focus.onBlur()) save(false);
+        }}
         onKeyDown={(e) => {
-          if (e.key === "Enter") save(true);
+          if (e.key === "Enter" && !isComposing(e.nativeEvent)) {
+            focus.onBlur();
+            save(true);
+          }
+          if (focus.onKeyDown(e)) rest.stop();
         }}
       />
       {refused ? <Note id={noteId}>{props.required}</Note> : null}

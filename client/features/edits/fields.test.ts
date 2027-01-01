@@ -216,6 +216,90 @@ describe("a trap's DM note", () => {
   });
 });
 
+describe("a trap's message", () => {
+  const TYPED = "The floor gives way!";
+  const frame = { hidden: false, camera: { x: 0, y: 0, scale: 1 }, viewport: { width: 1280, height: 800 }, insets: { top: 0, right: 0, bottom: 0, left: 0 }, onClose: () => {} };
+  /** As the map shows it: the pane goes with its trap (TrapPaneHost.tsx). */
+  const Pane = () => {
+    const trap = useRoomView((s) => s.view!.traps.pit);
+    return createElement("div", {}, trap ? createElement(TrapPane, { ...frame, trap }) : null, createElement(UnsavedHost));
+  };
+  const field = () => page.querySelectorAll("input").find((i) => i.getAttribute("aria-label") === "What players read") as PageInput;
+  const message = (w: Window) => w.server.state.traps.pit?.rig!.message;
+  async function opened(): Promise<Window> {
+    const w = new Window(new Server());
+    await draw(w, Pane);
+    await pointer(button("Message")!);
+    return w;
+  }
+  const typed = (w: Window) => w.unsaved().map((e) => [e.name, e.parts]);
+
+  test("typed as the other DM deletes the trap is kept as unsaved writing, and saved once an Undo brings the trap back", async () => {
+    const w = await opened();
+    await write(field(), TYPED);
+    const pit = structuredClone(w.server.state.traps.pit!);
+    w.server.change({ t: "trap.delete", trapId: "pit" });
+    w.hear();
+    await settled();
+    assert.equal(field(), undefined);
+    assert.deepEqual(typed(w), [["Message of Hidden Pit", { "rig.message": { base: "", mine: TYPED } }]]);
+    assert.deepEqual(w.says(), ["Not saved: Message of Hidden Pit. Your version is still here."]);
+    assert.equal(w.sent.length, 0);
+    w.server.state = { ...w.server.state, traps: { ...w.server.state.traps, pit } };
+    w.hear();
+    w.kept.store.setState({ open: true });
+    await settled();
+    await pointer(button("Save yours")!, { at: performance.now() + 2_000 });
+    w.answerAll();
+    assert.equal(message(w), TYPED);
+    assert.deepEqual(typed(w), []);
+  });
+
+  test("is saved as its field is left, and over what the other DM wrote there meanwhile, which never takes the field", async () => {
+    const w = await opened();
+    await write(field(), TYPED);
+    w.server.change({ t: "trap.update", trapId: "pit", patch: { rig: { message: "Click." } } });
+    w.hear();
+    await settled();
+    assert.equal(field().value, TYPED);
+    field().blur();
+    await settled();
+    w.answerAll();
+    assert.equal(message(w), TYPED);
+    await write(field(), " ");
+    field().blur();
+    await settled();
+    w.answerAll();
+    assert.equal(message(w), undefined);
+  });
+
+  test("still being typed goes to the trap as its fold shuts or the pane closes, and ahead of its own DM's Delete", async () => {
+    const shut = await opened();
+    await write(field(), TYPED);
+    button("Message")!.dispatchEvent(new PageEvent("click", { detail: 1, button: 0, pointerType: "touch", timeStamp: performance.now() + 2_000 }));
+    await settled();
+    shut.answerAll();
+    assert.equal(message(shut), TYPED);
+    await clear();
+    const gone = await opened();
+    await write(field(), TYPED);
+    const touch = async (name: string, at: number) => {
+      button(name)!.dispatchEvent(new PageEvent("click", { detail: 1, button: 0, pointerType: "touch", timeStamp: performance.now() + at }));
+      await settled();
+    };
+    await touch("Delete", 2_000);
+    field().focus();
+    await type("!");
+    const ask = page.querySelectorAll("button").find((b) => b.textContent.includes("Delete"))!;
+    ask.dispatchEvent(new PageEvent("click", { detail: 1, button: 0, pointerType: "touch", timeStamp: performance.now() + 6_000 }));
+    await settled();
+    ask.dispatchEvent(new PageEvent("click", { detail: 1, button: 0, pointerType: "touch", timeStamp: performance.now() + 9_000 }));
+    await settled();
+    assert.equal(gone.sent.at(-1)!.t, "trap.delete");
+    assert.deepEqual(typed(gone), []);
+  });
+});
+
 describe("Unsaved writing", () => {
   const Rows = () => createElement(Versions, { edit: useRoomView((s) => (s as unknown as { shown: KeptEdit }).shown) });
   /** A player's window whose save of the card's notes was refused as the card went to someone else. */
