@@ -525,7 +525,7 @@ describe("fe-prep: the panels a DM prepares from", { timeout: 900_000 }, () => {
         await player.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
         await openPage(player, `${server.origin}/r/${run.roomId}`);
         await player.getByRole("status", { name: "Connected" }).first().waitFor();
-        const shown = player.locator("dialog[open]").filter({ has: player.getByText("The DM shows you") });
+        const shown = player.locator("dialog[open]").filter({ has: player.getByText("Shown by the DM") });
         while ((await shown.waitFor({ timeout: 2_000 }).then(() => true, () => false))) {
           await shown.getByRole("button", { name: /^Close/ }).last().click();
           await player.waitForTimeout(PAST);

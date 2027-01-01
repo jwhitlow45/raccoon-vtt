@@ -140,7 +140,7 @@ export function HandoutViewer(props: {
    * muted, wrapping as it needs.
    */
   details?: ReactNode;
-  /** Lines between the header and the image, such as "The DM shows you". */
+  /** Lines between the header and the image, such as "Shown by the DM". */
   lead?: ReactNode;
   /** Android's Back closes the viewer (lib/backClose.ts). */
   backClose?: boolean;

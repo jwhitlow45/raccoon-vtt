@@ -93,6 +93,7 @@ describe("a settled death save card shows its result alone (CCB-OPUS-7)", () => 
       assert.match(markup, />Done</);
       assert.doesNotMatch(markup, DYING);
       assert.doesNotMatch(markup, PIPS);
+      assert.doesNotMatch(markup, /Skip/, "nothing left to skip");
     });
   }
 });
@@ -101,6 +102,8 @@ describe("while a turn change waits for its answer, the cards' record buttons ar
   test("the death save card: Roll and Skip busy, Dismiss live, and nothing busy once no turn change waits", () => {
     assert.deepEqual(buttons(deathCard({}, undefined, NEXT_WAITS)), [["Skip", true], ["Dismiss", false], ["Roll", true]]);
     assert.deepEqual(buttons(deathCard({}, undefined)), [["Skip", false], ["Dismiss", false], ["Roll", false]]);
+    assert.ok(deathCard({}, undefined).includes("Skip passes it over for everyone. Dismiss only hides it on this device."), "how its two ways out differ");
+    assert.ok(deathCard({}, undefined).indexOf("Skip passes it over") > deathCard({}, undefined).lastIndexOf("<button"), "under the buttons, so it pushes none of them out of sight");
     // A chat waiting is no turn change.
     assert.deepEqual(buttons(deathCard({}, undefined, [{ n: 1, op: { t: "log.chat", text: "hi" }, at: 0 }])), [["Skip", false], ["Dismiss", false], ["Roll", false]]);
   });
@@ -116,6 +119,7 @@ describe("while a turn change waits for its answer, the cards' record buttons ar
       prompt: { what: "regeneration", use: { kind: "regenerate", amount: 10, stops: [] } } as unknown as RegenerationPrompt,
     };
     const markup = (pending: readonly { n: number; op: ClientOp; at: number }[]) => render(state, createElement(RegenerationCard, { card, revives: false, onDismiss() {} }), pending);
+    assert.ok(markup([]).includes("Skip passes it over for everyone. Dismiss only hides it on this device."), "how its two ways out differ");
     assert.deepEqual(buttons(markup(NEXT_WAITS)), [["Skip", true], ["Dismiss", false], ["Apply", true]]);
     assert.deepEqual(buttons(markup([])), [["Skip", false], ["Dismiss", false], ["Apply", false]]);
   });

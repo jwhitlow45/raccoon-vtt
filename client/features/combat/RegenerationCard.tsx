@@ -5,6 +5,7 @@ import type { CardButton } from "../encounter/saveCards.ts";
 import type { PromptCard } from "./alerts.ts";
 import { promptOp, regeneratedWords, REGENERATION_NOTE_HELP, regenerateOp, regenerationNote, regenerationWords, type RegenerationPrompt } from "./logic.ts";
 import { useAnsweredSend } from "./send.ts";
+import { SKIP_HELP } from "./state.ts";
 import { useTurnWait } from "./turnWait.ts";
 
 type Action = "apply" | "skip" | "dismiss" | "done";
@@ -79,6 +80,8 @@ export function RegenerationCard(props: { card: PromptCard<RegenerationPrompt>; 
         </div>
       ) : null}
       <CardButtons buttons={buttons} busy={send.busy} rollBusy={false} blocked={null} turnWait={turnWait} onTap={tap} />
+      {/* Under the buttons, which a small phone then shows whole with no scroll. */}
+      {settled ? null : <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{SKIP_HELP}</div>}
     </section>
   );
 }

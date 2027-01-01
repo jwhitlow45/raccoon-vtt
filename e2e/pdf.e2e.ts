@@ -1646,7 +1646,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await popup.waitFor();
     await indicatorIs(popup, "2 of 3", "the showing's own page, as the popup left it");
     await popup.getByRole("button", { name: "Download", exact: true }).waitFor();
-    await popup.getByText("The DM shows you").waitFor();
+    await popup.getByText("Shown by the DM").waitFor();
     await shots.take(desk, "pdf-player-thumbnail-popup");
     // The DM closes it while the player looks: the popup closes with it.
     await ops.send({ t: "handout.close", handoutId: id });

@@ -222,6 +222,9 @@ export function useActsNow(target: ActorTarget | null): boolean {
   return useRoomView((s) => (target && s.view ? actsNow(s.view, target) : false));
 }
 
+/** How the two ways to leave a turn start card differ, said on each card that has both (docs/design/design-v1-combat-controls.md 4.3 and 4.4). */
+export const SKIP_HELP = "Skip passes it over for everyone. Dismiss only hides it on this device.";
+
 /** "Waiting for Regeneration", the reason every waiting death save Roll gives (4.4). */
 export const WAITS_FOR_REGENERATION = "Waiting for Regeneration";
 

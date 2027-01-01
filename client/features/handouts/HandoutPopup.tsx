@@ -299,7 +299,7 @@ export function HandoutPopup() {
       }
       lead={
         <>
-          <Help>The DM shows you</Help>
+          <Help>Shown by the DM</Help>
           <PdfSpoken said={spoken.said} build={pdfMine} />
           {pdfMine?.t === "building" ? (
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space(2), fontSize: theme.font.body14, color: theme.color.textMuted }}>

@@ -15,7 +15,7 @@ import { turnPending } from "../../state/store.ts";
 import type { PromptCard } from "./alerts.ts";
 import { actorOf, openRecord, deathSaveResult, deathSaveWords, promptOp, type DeathSavePrompt } from "./logic.ts";
 import { useAnsweredSend } from "./send.ts";
-import { WAITS_FOR_REGENERATION } from "./state.ts";
+import { SKIP_HELP, WAITS_FOR_REGENERATION } from "./state.ts";
 
 type Action = "roll" | "skip" | "dismiss" | "done";
 
@@ -111,6 +111,8 @@ export function DeathSaveCard(props: { card: PromptCard<DeathSavePrompt>; waits:
         valid: () => send.busy === null && !settled && valid(), fallbackFocus: () => root.current,
         onTap: () => tap("roll"), onRoll: (override) => tap("roll", override),
       }} />
+      {/* Under the buttons, which a small phone then shows whole with no scroll. */}
+      {settled ? null : <div style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>{SKIP_HELP}</div>}
     </section>
   );
 }
