@@ -937,10 +937,11 @@ describe("whoever takes a page away asks all its forms, one after the other, in 
 
 /*
  * The class of it: random forms on a page, in two panels and of two
- * creatures, one of which may be deleted meanwhile, and random presses.
+ * creatures, and random presses, while others delete the creatures, give
+ * them and the character to another player, end the fight or take the DM seat.
  */
 describe("random forms and random ways out", () => {
-  const state = (fights: boolean) => table({ ...(fights ? { encounter: fight } : null), monsters: { m1: customMonster("m1", { name: "Bog thing" }) }, scenes: { s1: scene("s1", { folder: "Act one" }), s2: scene("s2", { order: 1, folder: "Act one" }) } });
+  const state = (fights: boolean, ownerIds: string[]) => table({ tokens: { gob: { ...gob, ownerIds }, orc: { ...orc, ownerIds } }, ...(fights ? { encounter: fight } : null), monsters: { m1: customMonster("m1", { name: "Bog thing" }) }, scenes: { s1: scene("s1", { folder: "Act one" }), s2: scene("s2", { order: 1, folder: "Act one" }) } });
   const rest = async (hp: string) => {
     if (!r.has("Short Rest")) await r.tap("Uses and rest");
     await r.tap("Short Rest");
@@ -970,7 +971,20 @@ describe("random forms and random ways out", () => {
     },
     scenes: { "Act nine": async () => (await r.tap("Rename folder"), await r.type("Folder name", "Act nine")) },
   };
-  const OF_TOKEN: Readonly<Record<string, readonly string[]>> = { gob: ["71", "61"], orc: ["72", "62"] };
+  const OF_TOKEN: Readonly<Record<string, readonly string[]>> = { gob: ["71", "61", "the door opens"], orc: ["72", "62"] };
+  const SAID: Readonly<Record<string, string>> = {
+    "71": "Poisoned on Goblin",
+    "61": "the Short Rest of Goblin",
+    "72": "Poisoned on Orc",
+    "62": "the Short Rest of Orc",
+    "73": "Poisoned on Thorn",
+    "63": "the Short Rest of Thorn",
+    "18": "the initiative values you typed",
+    "the door opens": "the Ready trigger for Goblin",
+    "Act nine": "the new name of the folder Act one",
+  };
+  /** A player has no Scenes, types no values for others, and rests only outside a fight. */
+  const playersToo = (value: string, fights: boolean) => value !== "18" && value !== "Act nine" && !(fights && value.startsWith("6"));
 
   type Way = { name: string; go(): Promise<void>; ends(): boolean };
 
@@ -978,13 +992,14 @@ describe("random forms and random ways out", () => {
     const random = rng(seed);
     const pick = <T,>(from: readonly T[]): T => from[Math.floor(random() * from.length)]!;
     const wide = random() < 0.5;
-    const top = pick(Object.keys(SITES));
-    const below = wide && random() < 0.7 ? pick(Object.keys(SITES).filter((id) => id !== top)) : null;
-    const done: string[] = [`${wide ? "computer" : "phone"} ${top}${below === null ? "" : ` over ${below}`}`];
+    const player = random() < 0.4;
+    const panels = Object.keys(SITES).filter((id) => !player || id !== "scenes");
+    const top = pick(panels);
+    const below = wide && random() < 0.7 ? pick(panels.filter((id) => id !== top)) : null;
+    const done: string[] = [`${player ? "player" : "DM"} ${wide ? "computer" : "phone"} ${top}${below === null ? "" : ` over ${below}`}`];
     const told = () => `seed ${seed}: ${done.join(", ")}`;
-    // In a fight a delete waits for the server, so a creature goes at once only outside one.
     const fights = top === "tracker" || below === "tracker";
-    r = await panelsPage(state(fights), top, { wide, selected: "gob" });
+    r = await panelsPage(state(fights, player ? ["p1"] : []), top, { wide, selected: "gob", you: player ? P1 : DM });
     r.scope.get(routeSlot).room = { offers: () => true, ask() {} };
     if (below !== null) {
       await r.act(() => {
@@ -998,8 +1013,9 @@ describe("random forms and random ways out", () => {
     for (const panel of [top, ...(below === null ? [] : [below])]) {
       r.within(wide ? panel : null);
       // The values take the place of the rows, so Initiative holds one or the other.
-      const sites = panel === "tracker" ? [pick(Object.entries(SITES.tracker!))] : Object.entries(SITES[panel]!).filter(() => random() < 0.75);
-      for (const [value, fill] of sites.length > 0 ? sites : Object.entries(SITES[panel]!).slice(0, 1)) {
+      const mine = Object.entries(SITES[panel]!).filter(([value]) => !player || playersToo(value, fights));
+      const sites = panel === "tracker" ? [pick(mine)] : mine.filter(() => random() < 0.75);
+      for (const [value, fill] of sites.length > 0 ? sites : mine.slice(0, 1)) {
         await fill();
         live.push(value);
         done.push(`typed ${value}`);
@@ -1030,7 +1046,7 @@ describe("random forms and random ways out", () => {
           { name: "close", go: async () => (r.local().sheetHidden ? r.act(() => r.ui.closeSheets()) : WAYS["the sheet's close"]!.go()), ends: () => r.local().panel === null },
         ];
     const search = (panel: string, page: string): Way => ({ name: `search ${panel}`, go: () => r.act(() => void openAt(r.scope, r.ui, { panel, page })), ends: () => open(panel) && !Object.keys(SITES[panel] ?? {}).some((value) => live.includes(value)) });
-    WAYS_OUT.push(search("monsters", "monster:m1"), search("characters", "character:bree"));
+    WAYS_OUT.push(search("characters", "character:bree"), ...(player ? [] : [search("monsters", "monster:m1")]));
 
     /** One way out: with no question up before, it has gone, or asks where that can be seen. */
     const leave = async (way: Way) => {
@@ -1049,16 +1065,32 @@ describe("random forms and random ways out", () => {
       check("Discard drops the form it was asked about, and no other");
     };
     const tokens = new Set(["gob", "orc"]);
+    /** What somebody else does to the room, which takes `taken` along, and says so. */
+    const loses = async (name: string, taken: readonly string[], happens: () => Promise<void>) => {
+      const lost = live.filter((value) => taken.includes(value));
+      live = live.filter((value) => !lost.includes(value));
+      for (const toast of r.store.store.getState().toasts) r.ui.dismissToast(toast.id);
+      await happens();
+      done.push(name);
+      check("only what the change took is gone");
+      const said = r.told().join("|");
+      // A value typed for a creature that has left the order stands for nothing.
+      const silent = lost.length === 0 || (lost.join() === "18" && name.startsWith("without"));
+      assert.ok(silent ? said === "" : lost.every((value) => said.includes(SAID[value]!)), `${told()}: told of ${lost.join()}: ${said}`);
+    };
+    const ofToken = (id: string) => [...OF_TOKEN[id]!, ...(id === "gob" ? ["18"] : [])];
+    const everything = Object.keys(SAID);
     /** A Delete in the Token panel, which closes the sheet in the same press. */
     const deleteAndClose = async () => {
       const id = r.local().selectedId;
-      if (wide || fights || r.local().panel !== "token" || id === null || !tokens.delete(id)) return;
-      live = live.filter((value) => !OF_TOKEN[id]!.includes(value));
-      await r.act(() => {
-        r.store.dispatch({ t: "token.delete", tokenId: id });
-        r.ui.closePanel();
-      });
-      done.push(`without ${id}`);
+      // A player deletes no token, and in a fight a delete waits for the server.
+      if (player || wide || fights || r.local().panel !== "token" || id === null || !tokens.delete(id)) return;
+      await loses(`without ${id}`, ofToken(id), () =>
+        r.act(() => {
+          r.store.dispatch({ t: "token.delete", tokenId: id });
+          r.ui.closePanel();
+        }),
+      );
       if (live.length === 0) assert.equal(r.local().panel, null, `${told()}: the sheet went with its creature`);
       else assert.equal(r.questions(), 1, `${told()}: the other creature's form asks`);
     };
@@ -1075,7 +1107,13 @@ describe("random forms and random ways out", () => {
       ["fold", async () => r.has("Uses and rest") && r.tap("Uses and rest")],
       ["keep", async () => r.has("Keep editing") && r.tap("Keep editing")],
       ["its own Back", async () => r.has("Rules text") && r.tap(/^Back$/)],
-      ["a row's options", async () => r.has("Goblin options") && r.tap(pick(["Goblin options", "Orc options"]))],
+      [
+        "a row's options",
+        async () => {
+          const row = pick(["Goblin options", "Orc options"]);
+          if (r.has(row)) await r.tap(row);
+        },
+      ],
       ["several values", async () => r.has("Type several values") && r.tap("Type several values")],
       ["Reorder", async () => r.has("Reorder") && r.tap("Reorder")],
       ["its own Cancel", async () => r.has("Cancel") && r.tap("Cancel")],
@@ -1083,12 +1121,20 @@ describe("random forms and random ways out", () => {
         "a creature deleted",
         async () => {
           const id = pick([...tokens, "none"]);
-          if (fights || !tokens.delete(id)) return;
-          await r.act(() => void r.store.dispatch({ t: "token.delete", tokenId: id }));
-          live = live.filter((value) => !OF_TOKEN[id]!.includes(value));
-          done.push(`without ${id}`);
+          if (tokens.delete(id)) await loses(`without ${id}`, ofToken(id), () => r.elsewhere(op(DM, { t: "token.delete", tokenId: id })));
         },
       ],
+      [
+        "a creature given away",
+        async () => {
+          const id = pick([...tokens, "none"]);
+          if (player && id !== "none") await loses(`${id} given away`, OF_TOKEN[id]!, () => r.elsewhere(op(DM, { t: "token.update", tokenId: id, patch: { ownerIds: ["p2"] } })));
+        },
+      ],
+      ["a character given away", async () => player && loses("Thorn given away", ["73", "63"], () => r.elsewhere(op(DM, given("thorn"))))],
+      ["the fight ends", async () => random() < 0.3 && loses("no fight", ["18", "the door opens"], () => r.elsewhere((now) => ({ ...now, encounter: null })))],
+      ["the folder goes", async () => random() < 0.3 && loses("no folder", ["Act nine"], () => r.elsewhere((now) => ({ ...now, scenes: { s1: scene("s1"), s2: scene("s2", { order: 1 }) } })))],
+      ["the DM seat goes", async () => !player && random() < 0.3 && loses("no seat", everything, () => r.elsewhere((now) => now, { memberId: "dm1", role: "player" }))],
     ];
     for (let i = 0; i < 30 && live.length > 0; i++) {
       const at = random();
