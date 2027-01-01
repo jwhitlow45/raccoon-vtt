@@ -10,6 +10,7 @@ import { enforce, HttpError, parseBody, roomParam, type AuthKit, accessErrors } 
 import { formatRoomId, parseRoomId } from "../auth/roomId.ts";
 import { verifyTurnstile } from "../auth/turnstile.ts";
 import { deleteRoomAndFiles } from "./rooms.ts";
+import { formatBytes } from "#shared/text.ts";
 
 /**
  * The admin page's routes (docs/design/design-v1-dm-tools.md 3.18), which exist
@@ -148,23 +149,15 @@ export function backupWarning(last: BackupRun | null, lastGood: BackupRun | null
  * add members, so the floor stays the bound and the operator acts on it.
  */
 export function archiveWarning(largest: LargestArchive | null, quotaBytes: number, freeBytes: number | null, floorBytes: number): string | null {
-  const room = largest && largest.bytes > 0 ? `The largest log archive is the room ${largest.name} (${formatRoomId(largest.id)}), at ${bytesText(largest.bytes)}.` : null;
+  const room = largest && largest.bytes > 0 ? `The largest log archive is the room ${largest.name} (${formatRoomId(largest.id)}), at ${formatBytes(largest.bytes)}.` : null;
   if (freeBytes !== null && freeBytes < 2 * floorBytes) {
     const where = freeBytes < floorBytes ? "is under its" : "is near its";
-    return [`Free space on the database's disk (${bytesText(freeBytes)}) ${where} ${bytesText(floorBytes)} floor. Under it, log lines are not archived in any room. Image uploads stop at the same floor on the image volume, so they stop too when images are stored on this disk.`, room].filter(Boolean).join(" ");
+    return [`Free space on the database's disk (${formatBytes(freeBytes)}) ${where} ${formatBytes(floorBytes)} floor. Under it, log lines are not archived in any room. Image uploads stop at the same floor on the image volume, so they stop too when images are stored on this disk.`, room].filter(Boolean).join(" ");
   }
   if (largest && largest.bytes > quotaBytes) {
-    return `The room ${largest.name} (${formatRoomId(largest.id)}) has a log archive of ${bytesText(largest.bytes)}, more than a room's storage quota of ${bytesText(quotaBytes)}. Log archives are kept outside the quota, so one can grow until the database's disk reaches its floor, where log lines stop being archived in every room. Image uploads stop there too when images are stored on that disk.`;
+    return `The room ${largest.name} (${formatRoomId(largest.id)}) has a log archive of ${formatBytes(largest.bytes)}, more than a room's storage quota of ${formatBytes(quotaBytes)}. Log archives are kept outside the quota, so one can grow until the database's disk reaches its floor, where log lines stop being archived in every room. Image uploads stop there too when images are stored on that disk.`;
   }
   return null;
-}
-
-/** Sizes as the admin page words them (client/features/settings/backup.ts formatBytes). */
-function bytesText(bytes: number): string {
-  if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`;
-  if (bytes >= 1_000_000) return `${Math.round(bytes / 1_000_000)} MB`;
-  if (bytes >= 1_000) return `${Math.round(bytes / 1_000)} KB`;
-  return `${bytes} bytes`;
 }
 
 type RunRow = {

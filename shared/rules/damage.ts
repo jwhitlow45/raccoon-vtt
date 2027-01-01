@@ -1,3 +1,4 @@
+import { capitalized } from "../text.ts";
 /**
  * The SRD 5.2.1 damage types, one list for every reader: the monster
  * filters, the stat block readers and the dice's damage parts
@@ -27,5 +28,5 @@ export type DamageType = (typeof DAMAGE_TYPES)[number];
  * lowercases it first, since labels already in rooms hold the lowercase.
  */
 export function damageTypeName(type: string): string {
-  return type.charAt(0).toUpperCase() + type.slice(1);
+  return capitalized(type);
 }

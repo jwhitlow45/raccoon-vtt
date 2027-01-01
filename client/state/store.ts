@@ -48,6 +48,7 @@ import { canonicalPanelId, panelById } from "../features/panels.ts";
 import { claimShown, toolShown } from "../features/modules/gate.ts";
 import { changesIn } from "../lib/chunkLoad.ts";
 import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, measureSplit, panelChanges, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSwap, type Ended, type FloorAim, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHold, type PanelHow, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type SideStand, type TakenHow, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons, holdsPlace } from "./types.ts";
+import { capitalized } from "#shared/text.ts";
 
 export type { PendingOp } from "./types.ts";
 
@@ -706,7 +707,7 @@ const SAVES_NOTHING: ReadonlySet<string> = new Set([...Object.values(PRESS_CHANG
  */
 export function refusalText(code: RefusalCode, message: string): string {
   const detail = tapRefusalWords(message).trim().replace(/\.$/, "");
-  const sentence = detail ? detail[0]!.toUpperCase() + detail.slice(1) + "." : "";
+  const sentence = detail ? `${capitalized(detail)}.` : "";
   if (SAVES_NOTHING.has(message)) return sentence;
   switch (code) {
     case "quota":

@@ -1,5 +1,6 @@
 import type { AbilityKey, ConditionKey, SkillKey, TrapCheck, TrapRig, TrapSound } from "../model.ts";
 import type { DamageType } from "../rules/damage.ts";
+import { capitalized } from "../text.ts";
 
 /**
  * The SRD 5.2.1's example traps (Gameplay Toolbox, "Traps", pages 199 to
@@ -317,7 +318,7 @@ export function trapPresetFacts(): { name: string; trigger: string; fragments: (
     }
     for (const c of spec.find) fragments.push(`DC ${c.dc} ${ABILITY_WORDS[c.ability]} (${SKILL_WORDS[c.skill]})`);
     if (spec.disarm.check?.skill) fragments.push(`DC ${spec.disarm.check.dc} ${ABILITY_WORDS[spec.disarm.check.ability]} (${SKILL_WORDS[spec.disarm.check.skill]})`);
-    for (const c of spec.conditions ?? []) fragments.push(`${c[0]!.toUpperCase()}${c.slice(1)} condition`);
+    for (const c of spec.conditions ?? []) fragments.push(`${capitalized(c)} condition`);
     if (spec.resets === "nextTurn") fragments.push("resets at the start of the next turn");
     if (spec.uses !== undefined) fragments.push("fewer than three times");
     return { name: spec.name, trigger, fragments };

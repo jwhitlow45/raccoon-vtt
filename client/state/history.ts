@@ -2,6 +2,7 @@ import type { DiscardHistoryCommand, HistoryBlocker, HistoryDirection, HistoryMe
 import { endSentence } from "#shared/logText.ts";
 import type { OnAnswer } from "./types.ts";
 import { Timer, type Clock } from "./timing.ts";
+import { capitalized } from "#shared/text.ts";
 
 export type HistoryCommand = StackHistoryCommand | DiscardHistoryCommand;
 export type HistoryActivation = {
@@ -49,7 +50,7 @@ export function refusalSentence(message: string): string {
   const detail = message.trim().replace(/\.$/, "");
   if (!detail) return "";
   // A question, such as the forget question, keeps its own mark.
-  return endSentence(detail[0]!.toUpperCase() + detail.slice(1));
+  return endSentence(capitalized(detail));
 }
 
 export function blockerText(blocker: HistoryBlocker): string {

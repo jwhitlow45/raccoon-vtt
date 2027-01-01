@@ -1,6 +1,7 @@
 import type { BuildChunk, CellRect, FogDraft, GridShape, RoomState, Scene, Token, Trap } from "../model.ts";
 import { hexInScene, hexKey, parseHexKey, sceneHexSpan, type HexGrid } from "./hex.ts";
 import { ownEntry } from "../records.ts";
+import { listWords } from "../text.ts";
 
 /**
  * A scene's grid (docs/design/design-v1-hex-grids.md section 7). Rule functions
@@ -306,8 +307,7 @@ function holdingWords(h: ShapeHeld): string {
 
 /** "a, b and c": the list the refusals name. */
 export function heldList(held: readonly ShapeHeld[]): string {
-  const words = held.map(holdingWords);
-  return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+  return listWords(held.map(holdingWords));
 }
 
 /** A shape in words, as a refusal names where data stands: "squares", "hexes", or the orientation when both sides are hexes. */

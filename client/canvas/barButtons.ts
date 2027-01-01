@@ -5,6 +5,7 @@ import type { DeadCase } from "../features/tokens/groupHp.ts";
 import { waysOf, type HpMode, type HpParse } from "../features/tokens/hpInput.ts";
 import { compactHang, expandOffered, FRAME_SIDES, freeArea, heldOrOpenMode, placeBar, restOrder, spanRoomAtWorst, type BarMode, type Box } from "./barDock.ts";
 import { measureWords } from "./measureText.ts";
+import { capitalized } from "#shared/text.ts";
 
 /*
  * The single-token bar's buttons and its short layout
@@ -137,7 +138,7 @@ export function barButtons(input: BarButtonInput): BarRows {
 /** What the line of the folded More says it holds. Light comes first, since the notice to a player in the dark sends them to it. */
 export function moreHolds(rows: Pick<BarRows, "deeds">, elevates: boolean): string {
   const words = [rows.deeds.includes("light") ? "light" : null, elevates ? "elevation" : null, "size", "placement"].filter((word) => word !== null).join(", ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return capitalized(words);
 }
 
 /** A token that belongs to a character as its companion (docs/design/design-v1-combat-flow.md 3.6), whose owners who are not the DM dismiss it. */

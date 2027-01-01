@@ -4,6 +4,7 @@ import type { AbilityKey, ConditionKey, Effect, RollTest, StatusKey } from "../m
 import type { SceneWeather } from "../weather.ts";
 import { INCAPACITATING_KEYS } from "./hp.ts";
 import { weatherPreset, weatherReminders, type WeatherRuleKey } from "./weather.ts";
+import { capitalized } from "../text.ts";
 
 /**
  * What a creature's conditions and statuses do to a d20 roll
@@ -91,10 +92,6 @@ function autoFail(key: "paralyzed" | "petrified" | "stunned" | "unconscious", na
     does: { kind: "fails" },
     text: () => `${name}: automatically fail Strength and Dexterity saving throws.`,
   };
-}
-
-function conditionName(key: string): string {
-  return key.charAt(0).toUpperCase() + key.slice(1);
 }
 
 /** In the order the card lists them: what fails or hinders a roll first, then what helps. */
@@ -220,7 +217,7 @@ export const ROLL_REMINDER_RULES: readonly Rule[] = [
     applies: INITIATIVE,
     does: DIS,
     hint: true,
-    text: (effect) => (effect.key === "incapacitated" ? "Incapacitated: Disadvantage on Initiative." : `${conditionName(effect.key)}: Disadvantage on Initiative, as Incapacitated.`),
+    text: (effect) => (effect.key === "incapacitated" ? "Incapacitated: Disadvantage on Initiative." : `${capitalized(effect.key)}: Disadvantage on Initiative, as Incapacitated.`),
   },
   {
     // A D20 Test is any check, save or attack roll, so Exhaustion bears on every d20 roll.

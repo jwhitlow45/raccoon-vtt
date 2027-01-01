@@ -1,5 +1,6 @@
 import { LIMITS } from "./limits.ts";
 import type { Calendar, CalendarMonth, Daylight, Encounter, LightLevel, RoomClock } from "./model.ts";
+import { listWords } from "./text.ts";
 
 /**
  * Calendar math for the room's clock (docs/design/design-v1-calendar.md 5),
@@ -165,7 +166,7 @@ export function spanText(seconds: number): string {
     [minutes % 60, "minute"],
   ];
   const parts = counts.filter(([n]) => n > 0).map(([n, unit]) => `${n.toLocaleString("en-US")} ${unit}${n === 1 ? "" : "s"}`);
-  return parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)!}`;
+  return listWords(parts);
 }
 
 /** The fields of a date as the DM types them: `month` and `year` for Months only, `time` in seconds since midnight. */

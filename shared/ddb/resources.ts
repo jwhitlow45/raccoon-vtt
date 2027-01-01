@@ -3,6 +3,7 @@ import { fillResourceSchema, MAX_FILL_RESOURCES } from "../protocol.ts";
 import { CLASS_IDS, CLASS_NAMES, presetCount, presetReset, presetsAt, type ClassId, type ClassPreset } from "../rules/classResources.ts";
 import type { FillResource } from "../rules/pcFill.ts";
 import { pcProficiency } from "../rules/pcStats.ts";
+import { listWords } from "../text.ts";
 
 /**
  * A D&D Beyond character's limited uses read as class resources
@@ -267,7 +268,7 @@ function names(list: readonly string[], room: number): string {
   for (;;) {
     const shown = list.slice(0, n);
     const more = list.length > n;
-    const text = more ? `${shown.join(", ")} and others` : shown.length <= 1 ? shown.join("") : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
+    const text = more ? `${shown.join(", ")} and others` : listWords(shown);
     if (text.length <= room || n <= 1) return text;
     n--;
   }

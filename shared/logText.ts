@@ -13,6 +13,7 @@ import { STATUSES } from "./srd/statuses.ts";
 import { ownEntry } from "./records.ts";
 import { labelText as tokenLabelText, ownLabel, type TokenLabel } from "./numbering.ts";
 import { compareText } from "./order.ts";
+import { capitalized, counted, listWords } from "./text.ts";
 
 /**
  * How log entries read, on a device and in the session log export
@@ -104,7 +105,7 @@ const UNNAMED_AREA = /^(\d+(?:\.\d+)? ft )(cone|sphere|cylinder|cube|line|emanat
  * then, and old lines and new read alike.
  */
 function areaShown(area: string): string {
-  return area.replace(UNNAMED_AREA, (_, size: string, shape: string) => `${size}${shape.charAt(0).toUpperCase()}${shape.slice(1)}`);
+  return area.replace(UNNAMED_AREA, (_, size: string, shape: string) => `${size}${capitalized(shape)}`);
 }
 
 /** "Goblin 2 ended its turn in Spirit Guardians." */
@@ -508,9 +509,7 @@ function sourceName(names: LogNames, ref: SourceRef, player: string | null): str
 
 /** "Goblin 1", "Goblin 1 and Goblin 2", for the DM "Goblin 1, Goblin 2 and 3 more". */
 function sourceList(shown: readonly string[], more: number): string {
-  const parts = more > 0 ? [...shown, `${more} more`] : [...shown];
-  if (parts.length <= 1) return parts[0] ?? "";
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return listWords(more > 0 ? [...shown, `${more} more`] : shown);
 }
 
 /**
@@ -574,10 +573,6 @@ function sourcedHpText(data: HpLine, source: HpSource, line: { who: string; numb
   return `${applier} applied ${amount} to ${whom}${crit ? " from a Critical Hit" : ""}${left}${label}.`;
 }
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 /**
  * A clock line (docs/design/design-v1-calendar.md 4.7), from the date it
  * stored when written, so a calendar renamed later never rewrites it.
@@ -589,7 +584,7 @@ export function clockText(data: Extract<LogEvent, { type: "clock" }>): string {
   const span = spanText(data.by ?? 0);
   // "1 hour passes." but "2 days and 3 hours pass.": one unit of one, or under a minute, takes the singular.
   const verb = /^(1 [a-z]+|less than a minute)$/.test(span) ? "passes" : "pass";
-  return `${span.charAt(0).toUpperCase()}${span.slice(1)} ${verb}${data.why === "longRest" ? " in a Long Rest" : ""}. It is now ${data.date}.`;
+  return `${capitalized(span)} ${verb}${data.why === "longRest" ? " in a Long Rest" : ""}. It is now ${data.date}.`;
 }
 
 /**
@@ -702,7 +697,7 @@ function eventText(data: LogEvent, names: LogNames, dm: boolean): string {
     case "deathSave": {
       const who = creatureName(names, data);
       if (data.ok === undefined || data.fail === undefined) return `${who}'s Death Saving Throws changed.`;
-      return `${who}'s Death Saving Throws: ${plural(data.ok, "success", "successes")}, ${plural(data.fail, "failure", "failures")}.`;
+      return `${who}'s Death Saving Throws: ${counted(data.ok, "success", "successes")}, ${counted(data.fail, "failure", "failures")}.`;
     }
     case "turn": {
       const who = entryName(names, data.entryId);
@@ -850,8 +845,7 @@ function creatureList(names: LogNames, ids: readonly string[], more = 0): string
   });
   const parts = once.map((id) => creatureName(names, { tokenId: id }));
   if (more > 0) parts.push(`${more} more`);
-  if (parts.length <= 1) return parts[0] ?? "";
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return listWords(parts);
 }
 
 function possessive(name: string): string {
@@ -876,12 +870,10 @@ export function castText(data: { spell: string; slot?: number; end?: "done" | "d
 /** ", with 2 tokens, 1 companion and its place in the fight", or nothing when the character had none of them. */
 function deletedWith(data: { tokens: number; companions: number; rows: number }): string {
   const parts: string[] = [];
-  if (data.tokens > 0) parts.push(data.tokens === 1 ? "1 token" : `${data.tokens} tokens`);
-  if (data.companions > 0) parts.push(data.companions === 1 ? "1 companion" : `${data.companions} companions`);
+  if (data.tokens > 0) parts.push(counted(data.tokens, "token", "tokens"));
+  if (data.companions > 0) parts.push(counted(data.companions, "companion", "companions"));
   if (data.rows > 0) parts.push(data.rows === 1 ? "its place in the fight" : `its ${data.rows} places in the fight`);
-  if (parts.length === 0) return "";
-  const list = parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)!}`;
-  return `, with ${list}`;
+  return parts.length === 0 ? "" : `, with ${listWords(parts)}`;
 }
 
 /** Members the viewer may whisper to, as the composer's choices. */
@@ -961,8 +953,7 @@ export function whisperHeading(entry: Pick<LogEntry, "from" | "to">, members: Re
   const names = to.map((id) => (id === me ? "you" : personName(members, id)));
   // "you" first reads naturally: "to you and Thorn".
   names.sort((a, b) => (a === "you" ? -1 : b === "you" ? 1 : 0));
-  if (names.length <= 2) return `Whisper to ${names.join(" and ")}`;
-  return `Whisper to ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `Whisper to ${listWords(names)}`;
 }
 
 /**

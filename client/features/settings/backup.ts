@@ -1,5 +1,6 @@
 import { ApiError, MAX_IMPORT_BYTES } from "../../lib/api.ts";
 import { IMPORT_MEMBERS_FULL } from "#shared/limits.ts";
+import { formatBytes } from "#shared/text.ts";
 import { weakPasswordText } from "../dm/invite.ts";
 
 /**
@@ -13,12 +14,7 @@ import { weakPasswordText } from "../dm/invite.ts";
 export const ADMIN_IMPORT_COMMAND =
   "docker compose -f docker-compose.server.yml exec raccoon node scripts/admin.ts import /data/assets/import/<file>.zip";
 
-export function formatBytes(bytes: number): string {
-  if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`;
-  if (bytes >= 1_000_000) return `${Math.round(bytes / 1_000_000)} MB`;
-  if (bytes >= 1_000) return `${Math.round(bytes / 1_000)} KB`;
-  return `${bytes} bytes`;
-}
+export { formatBytes };
 
 const TOO_BIG = `The site takes room exports up to ${formatBytes(MAX_IMPORT_BYTES)}. The server owner can restore a bigger one with the admin import command.`;
 

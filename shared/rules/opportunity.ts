@@ -16,6 +16,7 @@ import { APART, AREAS, PIECE, contact, onSegment, orient } from "./segments.ts";
 import { parseSenses } from "./vision.ts";
 import { pieceTouches, sceneWalls, type WallSet } from "./walls.ts";
 import { actorOfToken } from "../players.ts";
+import { listWords } from "../text.ts";
 
 /**
  * Opportunity Attack notices (docs/design/design-v1-opportunity-attacks.md 4):
@@ -884,7 +885,7 @@ export function reachWords(names: readonly string[], verb: "Leaves" | "left", fi
   const shown = n > max ? Math.max(0, max - 1) : n;
   if (shown === 0) return fiveFt ? `${verb} 5 ft of ${n} creatures` : `${verb} ${n} creatures' reach`;
   const list = shown < n ? [...names.slice(0, shown), `${n - shown} more`] : [...names];
-  const joined = list.length === 1 ? list[0]! : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]!}`;
+  const joined = listWords(list);
   if (fiveFt) return `${verb} 5 ft of ${joined}`;
   return list.length === 1 ? `${verb} ${joined}'s reach` : `${verb} the reach of ${joined}`;
 }

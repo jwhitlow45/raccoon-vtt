@@ -39,6 +39,7 @@ import { useRoomActions, useRoomRoleIfAny, useRoomStore, useRoomUi } from "./vie
 import { labelsOf } from "./labels.ts";
 import { claimShown } from "../features/modules/gate.ts";
 import type { FeatureChoices } from "../features/modules/store.ts";
+import { listWords } from "#shared/text.ts";
 
 /**
  * The room's keyboard shortcuts (features 13, docs/design/design-v1-dm-tools.md
@@ -1651,11 +1652,6 @@ const SURFACE_INTRO: Partial<Record<Surface, string>> = {
 
 /** What the sheet writes for a row whose default key another row's change took (keyBindings.ts UNBOUND). */
 export const NO_KEY = "No key";
-
-/** "a", "a and b", "a, b and c". */
-function listWords(parts: readonly string[]): string {
-  return parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
-}
 
 function keyRow(s: Shortcut, keys: KeyMap): SheetRow {
   if (s.key === undefined) {

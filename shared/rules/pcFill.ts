@@ -2,6 +2,7 @@ import type { AbilityKey, Actor, ClassLevel, ClassResource, PcRoll, PcStats } fr
 import { MAX_PC_ROLLS, pcFillSchema, pcStatsForImport } from "../protocol.ts";
 import type { ClassId } from "./classResources.ts";
 import { EMPTY_PC_STATS } from "./pcStats.ts";
+import { counted, listWords } from "../text.ts";
 
 /**
  * What a fill read (docs/design/design-v1-pc-stats.md 6.1): pasted text through
@@ -146,15 +147,6 @@ const PART_WORDS: { key: keyof PcFillStats; words: string }[] = [
   { key: "defenses", words: "the defenses" },
 ];
 
-function list(items: readonly string[]): string {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}
-
-function rolls(n: number): string {
-  return n === 1 ? "1 roll" : `${n} rolls`;
-}
-
 /**
  * "Replaces the scores, the saving throws and the 14 rolls from the last
  * import. Keeps your 2 own rolls." or, for pasted text, "Replaces the
@@ -164,13 +156,13 @@ export function fillSummary(fill: PcFill, merge: FillMerge): string {
   const parts = PART_WORDS.filter((p) => fill.stats[p.key] !== undefined).map((p) => p.words);
   const sentences: string[] = [];
   if (fill.source === "ddb") {
-    if (merge.replaced > 0) parts.push(`the ${rolls(merge.replaced)} from the last import`);
-    if (parts.length > 0) sentences.push(`Replaces ${list(parts)}.`);
-    if (merge.added > 0) sentences.push(`Adds ${rolls(merge.added)}.`);
+    if (merge.replaced > 0) parts.push(`the ${counted(merge.replaced, "roll", "rolls")} from the last import`);
+    if (parts.length > 0) sentences.push(`Replaces ${listWords(parts)}.`);
+    if (merge.added > 0) sentences.push(`Adds ${counted(merge.added, "roll", "rolls")}.`);
     if (merge.kept > 0) sentences.push(`Keeps your ${merge.kept} own ${merge.kept === 1 ? "roll" : "rolls"}.`);
   } else {
-    if (parts.length > 0) sentences.push(`Replaces ${list(parts)}.`);
-    if (merge.added > 0) sentences.push(`Adds ${rolls(merge.added)}.`);
+    if (parts.length > 0) sentences.push(`Replaces ${listWords(parts)}.`);
+    if (merge.added > 0) sentences.push(`Adds ${counted(merge.added, "roll", "rolls")}.`);
   }
   if (merge.dropped > 0) sentences.push(`${merge.dropped} more ${merge.dropped === 1 ? "roll was" : "rolls were"} left out. At most ${MAX_PC_ROLLS} rolls fit.`);
   return sentences.length > 0 ? sentences.join(" ") : "Changes nothing in the stat block.";

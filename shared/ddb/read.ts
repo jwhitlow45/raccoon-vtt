@@ -10,6 +10,7 @@ import { abilityMod } from "../statBlock.ts";
 import { ddbSheetUrl } from "#core/rules/dnd5e/ddbLink.ts";
 import { actionsWhole, readResources } from "./resources.ts";
 import { cutText, wellFormedDeep } from "../storable.ts";
+import { capitalized } from "../text.ts";
 
 /**
  * A D&D Beyond character's JSON read into a fill (docs/design/design-v1-pc-stats.md
@@ -461,7 +462,7 @@ function spellRolls(data: Obj, ctx: Ctx, characterLevel: number, casting: Abilit
       const first = parts.findIndex((p) => p.type !== "healing");
       dice = parts.filter((p, i) => p.type === "healing" || i === first);
       const read = dice.find((p) => p.type !== "healing")?.type;
-      ctx.warnings.push(`${sname} deals one of several damage types. ${read ? `${read[0]!.toUpperCase()}${read.slice(1)}` : "The first"} was read. Change it as you cast.`);
+      ctx.warnings.push(`${sname} deals one of several damage types. ${read ? capitalized(read) : "The first"} was read. Change it as you cast.`);
     }
     if (dice.length > MAX_PC_DICE_PARTS) {
       ctx.warnings.push(`${sname} has more dice than a roll holds, so some were left out.`);

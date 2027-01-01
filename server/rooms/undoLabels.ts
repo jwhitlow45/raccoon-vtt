@@ -14,6 +14,7 @@ import { cellWord, SQUARES, type Grid } from "#shared/rules/grid.ts";
 import { cutText } from "#shared/storable.ts";
 import { FOLLOW_STEP } from "#shared/undoContract.ts";
 import { actorOfTarget } from "#shared/players.ts";
+import { capitalized, counted } from "#shared/text.ts";
 
 /**
  * What an undo step did, as a short phrase for the toast that says what an
@@ -330,7 +331,7 @@ export function describeOp(op: ClientOp, before: RoomState, viewer?: Viewer, aft
       const count = op.cells?.length ?? 0;
       // The scene's own cell word: "3 hexes" on a hex scene (docs/design/design-v1-hex-grids.md section 8).
       const g = gridOfScene(before, op.sceneId);
-      const cells = count === 1 ? `1 ${cellWord(g)}` : `${count} ${cellWord(g, true)}`;
+      const cells = counted(count, cellWord(g), cellWord(g, true));
       return op.on ? `marking ${cells} as difficult ground on ${scene(op.sceneId)}` : `clearing difficult ground from ${cells} on ${scene(op.sceneId)}`;
     }
     case "door.set":
@@ -826,7 +827,7 @@ function tokenName(token: (NumberToken & Pick<Token, "id">) | undefined, room: R
 function srdName(srdId: string): string {
   return srdId
     .split("-")
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .map(capitalized)
     .join(" ");
 }
 
@@ -845,8 +846,7 @@ function effectName(key: string, label: string | undefined): string {
   const custom = quoted(label, "");
   if (custom) return custom;
   if (key === "custom") return "an effect";
-  const words = key.replaceAll("-", " ");
-  return words[0]!.toUpperCase() + words.slice(1);
+  return capitalized(key.replaceAll("-", " "));
 }
 
 /**
@@ -947,12 +947,11 @@ function doorPhrase(op: OpOf<"door.set">, before: RoomState): string {
  * 4.2), so its step names that.
  */
 function sizeWords(patch: TokenPatch, token: Token | undefined, grid: Grid): string {
-  const named = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const size = patch.size ?? token?.size ?? "medium";
-  if (size !== "custom") return named(size);
+  if (size !== "custom") return capitalized(size);
   const w = patch.w ?? token?.w ?? 1;
   const h = patch.h ?? token?.h ?? 1;
-  if (grid.shape === "hex") return named(sizeCategory({ size, w, h }));
+  if (grid.shape === "hex") return capitalized(sizeCategory({ size, w, h }));
   return `${w} by ${h} squares`;
 }
 
