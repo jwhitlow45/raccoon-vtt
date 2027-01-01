@@ -58,6 +58,9 @@ test("DGFIX-FU-1: the errors share the pinned foot with the fog warning, and the
   assert.doesNotMatch(choices, /<ErrorText>/);
   const pinned = source.slice(source.indexOf("...PINNED_FOOT") - 200, source.indexOf("</Dialog>"));
   assert.match(pinned, /errorLine/);
+  // So does Bring them back, since Reroll is pressed with the choices scrolled.
+  assert.doesNotMatch(choices, /\{droppedLine\}/);
+  assert.match(pinned, /\{droppedLine\}/);
 });
 
 /*

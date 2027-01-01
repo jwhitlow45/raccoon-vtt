@@ -118,8 +118,8 @@ export function drawable<T extends { drawn: object }>(f: Flow<T>): T["drawn"] | 
  * so a randomized test walks them. Edits freeze the layout of the plan
  * they were first made on. A changed choice, a Reroll or a new seed drops
  * them, and Bring them back restores the choices, the seed and the edits
- * from before that change, for one step: any later change or edit forgets
- * it. An edit that takes a hex plan past its wall budget is undone, with a
+ * from before that change, however many changes follow it. The next edit
+ * forgets it, since it starts edits of its own. An edit that takes a hex plan past its wall budget is undone, with a
  * report on its room. A wing base whose geometry changed drops them with
  * no way back.
  */
@@ -178,7 +178,8 @@ export function editsStep<C>(s: EditsState<C>, e: EditsEvent<C>): EditsState<C> 
       return { edits, last: { room: e.room, before: s.edits?.rooms[e.room] }, dropped: null, undone, gone: false };
     }
     case "change":
-      if (!s.edits) return s.dropped || s.gone ? { ...s, dropped: null, gone: false } : s;
+      // A second Reroll is no answer to what the first one dropped.
+      if (!s.edits) return s.gone ? { ...s, gone: false } : s;
       return { edits: null, last: null, dropped: { before: e.before, edits: s.edits }, undone: {}, gone: false };
     case "bringBack":
       return s.dropped ? { edits: s.dropped.edits, last: null, dropped: null, undone: {}, gone: false } : s;

@@ -192,18 +192,21 @@ test("DG3-EDITS: Reset room or pins set back to none leave no edit, and the last
   assert.equal(s.edits, null);
 });
 
-test("DG3-EDITS: a change drops the edits, Bring them back restores them with what stood before, once", () => {
+test("DG3-EDITS: a change drops the edits, Bring them back restores them with what stood before, however many changes follow", () => {
   const before = { choices: "dense", seed: "A" };
-  let s = runEdits([edit(2, { ground: 5 }), { k: "change", before }]);
+  const s = runEdits([edit(2, { ground: 5 }), { k: "change", before }]);
   assert.equal(s.edits, null);
   assert.deepEqual(s.dropped, { before, edits: { layout: LAYOUT(1), rooms: { 2: { ground: 5 } } } });
   const back = editsStep(s, { k: "bringBack" });
   assert.deepEqual(back.edits, { layout: LAYOUT(1), rooms: { 2: { ground: 5 } } });
   assert.equal(back.dropped, null);
-  // One step: a second change forgets the way back.
-  s = editsStep(s, { k: "change", before: { choices: "sparse", seed: "A" } });
-  assert.equal(s.dropped, null);
-  assert.equal(editsStep(s, { k: "bringBack" }), s);
+  // A second Reroll, and a third, still lead back to the dungeon that was edited.
+  let on = editsStep(s, { k: "change", before: { choices: "sparse", seed: "A" } });
+  on = editsStep(on, { k: "change", before: { choices: "sparse", seed: "B" } });
+  assert.deepEqual(editsStep(on, { k: "bringBack" }), back);
+  // An edit of the new dungeon starts anew.
+  assert.equal(editsStep(on, edit(1, { lit: true })).dropped, null);
+  assert.equal(editsStep(back, { k: "bringBack" }), back);
 });
 
 test("DG3-EDITS: the wall budget undoes only the newest edit and reports it on its room", () => {
@@ -227,7 +230,7 @@ test("DG3-EDITS: a wing base with other geometry drops the edits with no Bring t
   assert.equal(editsStep(startEdits<Before>(), { k: "baseChanged" }).gone, false, "nothing to drop, nothing said");
 });
 
-test("DG3-EDITS-PROP: any sequence keeps the layout frozen, no empty pins, Bring them back exact and one step", () => {
+test("DG3-EDITS-PROP: any sequence keeps the layout frozen, no empty pins, Bring them back exact until the next edit", () => {
   const pins = fc.oneof(fc.constant(null), fc.record({ ground: fc.constantFrom(-10, -5, 0, 5, 10) }), fc.record({ lit: fc.boolean() }), fc.constant({ trap: undefined }));
   const event: fc.Arbitrary<EditsEvent<Before>> = fc.oneof(
     fc.record({ k: fc.constant("edit" as const), room: fc.integer({ min: 0, max: 5 }), edit: pins, layout: fc.integer({ min: 1, max: 4 }).map(LAYOUT) }),
@@ -251,7 +254,7 @@ test("DG3-EDITS-PROP: any sequence keeps the layout frozen, no empty pins, Bring
         // The layout is frozen while edits stand: only a first edit, or Bring them back, sets one.
         if (prev.edits && s.edits && e.k !== "bringBack") assert.equal(s.edits.layout, prev.edits.layout);
         if (e.k === "change" && prev.edits) assert.deepEqual(s.dropped, { before: e.before, edits: prev.edits });
-        if (e.k === "change" && !prev.edits) assert.equal(s.dropped, null, "one step: a second change forgets the way back");
+        if (e.k === "change" && !prev.edits) assert.equal(s.dropped, prev.dropped, "a change with no edits standing drops none");
         if (e.k === "edit" || e.k === "drop" || e.k === "baseChanged") assert.equal(s.dropped, null);
         if (e.k === "bringBack" && prev.dropped) assert.equal(s.edits, prev.dropped.edits);
         if (e.k === "overBudget" && prev.edits && prev.last) assert.deepEqual(s.edits?.rooms[prev.last.room], prev.last.before);

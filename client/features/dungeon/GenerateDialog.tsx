@@ -552,19 +552,6 @@ export function GenerateDialog(props: {
     <div style={{ display: "grid", gap: theme.space(4), minWidth: 0, alignContent: "start" }}>
       {problem === null && !ready.pictureFailed && fit ? <Note>{fit}</Note> : null}
       {cornerEdit ? null : <Line>{editButton(false)}</Line>}
-      {edits.dropped ? (
-        <div data-edits-dropped="">
-          <EndRow
-            end={
-              <Act disabled={locked} onClick={bringBack}>
-                {BRING_BACK}
-              </Act>
-            }
-          >
-            <Help>{EDITS_DROPPED}</Help>
-          </EndRow>
-        </div>
-      ) : null}
       <ChoiceRows
         value={settings}
         onChange={(next) => set(changed(settings, next))}
@@ -633,6 +620,20 @@ export function GenerateDialog(props: {
       />
     </div>
   );
+  // Pinned too: Reroll stands over the scrolled choices, whose top may be out of sight, and so may a choice at their foot.
+  const droppedLine = edits.dropped ? (
+    <div data-edits-dropped="">
+      <EndRow
+        end={
+          <Act disabled={locked} onClick={bringBack}>
+            {BRING_BACK}
+          </Act>
+        }
+      >
+        <Help>{EDITS_DROPPED}</Help>
+      </EndRow>
+    </div>
+  ) : null;
   // The room panel takes the choices' place while a room is picked (4.1, D-261110-097).
   const panel =
     picked === null ? null : (
@@ -717,8 +718,9 @@ export function GenerateDialog(props: {
         </div>
         {panel ?? choicesBox}
         {/* Above the foot whatever the scroll, so it is read before Make. */}
-        {errorLine || previewError || fogWarning ? (
+        {droppedLine || errorLine || previewError || fogWarning ? (
           <div style={{ ...PINNED_FOOT, display: "grid", gap: theme.space(2) }}>
+            {droppedLine}
             {errorLine}
             {previewError}
             {fogWarning ? <Note>{fogWarning}</Note> : null}
