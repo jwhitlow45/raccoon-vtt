@@ -170,6 +170,9 @@ and for how to use it, the [DM guide](../dm-guide.md).
 - [design-v1-roll-clarity.md](design-v1-roll-clarity.md): what a roll means:
   Apply to chips that keep their places, an attack read against the likely
   targets' AC for the DM alone, and one roll that lands on a creature once.
+- [design-v1-one-roll-once.md](design-v1-one-roll-once.md): one roll that
+  lands once on a creature, whichever device applied it, and presses, such
+  as Show players and End the fight, that name what they were pressed on.
 
 ## Panels, tools and layout
 

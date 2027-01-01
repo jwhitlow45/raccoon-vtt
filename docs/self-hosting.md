@@ -793,6 +793,28 @@ newest first.
 
 **Since v0.6.7**
 
+- **One roll lands once, and a press that came too late is refused**: change
+  format 79, room format unchanged. An HP line keeps which roll it came from.
+  A DM's device, and a player's that shows both the roll and who dealt the
+  hit, asks before it applies the same damage or healing again. Moving the
+  players, ending a fight, stopping the clock, deleting a scene, revealing a
+  fog draft and saving the calendar are refused when somebody else changed the
+  same thing first. Lowering a maximum to 0 no longer knocks a creature out,
+  and a combatant hidden by hand after its first turn stays hidden. Back up
+  the database just before the update, and reload DM pages first, then every
+  other open page, since the change format rises. Until a page reloads, its
+  presses land as they did. Damage dealt before the update shows no check on
+  its roll, so the chips of such a roll stand there as if nothing was applied.
+  After a clean stop an older build at the same room format opens every room
+  this version saved, as [Going back to an older
+  build](#going-back-to-an-older-build) says for the change format, and makes
+  no use of the new marks. A page left open from this version is refused
+  damage from a roll there until it reloads. After a crash or a forced stop,
+  an older build serves a room with changes at format 79 after its last
+  snapshot read-only, as it stood before the first of them. Going back then
+  needs the backup taken just before the update. An older build refuses to
+  import an export from this version whose Log holds damage or healing applied
+  from a roll since the update.
 - **A concentration save is settled once**: change format 78, room format
   unchanged. Passed, Failed or Legendary Resistance settles a save on every page
   that shows it, and the room refuses a later answer. The save is asked of
