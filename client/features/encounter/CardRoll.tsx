@@ -3,7 +3,7 @@ import type { RoomState } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { Act, ActionRow, ChooseOne, Leave, Line, Main, TypeAlone } from "../../components/kinds/index.ts";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
-import { refitOn } from "../../components/WholeParts.tsx";
+import { refitOn } from "../../components/refitOn.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { forgotten, logSeq, remembered, useOptionStore } from "../dice/optionState.ts";

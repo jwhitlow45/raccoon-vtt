@@ -5,7 +5,7 @@ import { GAPS, KIND_SIZES } from "../../lib/kindLooks.ts";
 import { theme } from "../../lib/theme.ts";
 import { briefNoticesPx } from "../briefNotices.ts";
 import { paneFootRoom, stickyPaneFoot } from "../Sheet.tsx";
-import { refitOn } from "../WholeParts.tsx";
+import { refitOn } from "../refitOn.ts";
 import { fitGroup, fitRow, inColumn } from "./fitRows.ts";
 import { BIN_CLEAR } from "./look.ts";
 import { BeforeFootContext, StandContext, TurnContext } from "./stand.ts";

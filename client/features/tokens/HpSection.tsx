@@ -14,7 +14,7 @@ import { Act, Acts, ChooseFolded, ChooseOne, FillIn, Line, Main, Pill, Remove, T
 import { Help, Section, SectionLabel } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
-import { refitOn } from "../../components/WholeParts.tsx";
+import { refitOn } from "../../components/refitOn.ts";
 import { critSent, REST_FIELD_MIN, type EntryStatus, type WaysForm } from "../../canvas/barButtons.ts";
 import { measureLabel } from "../../canvas/measureText.ts";
 import { RestRow, type RestItem } from "../../canvas/RestRow.tsx";

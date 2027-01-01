@@ -16,7 +16,7 @@ import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { TAG_TONES } from "../../components/tones.ts";
 import { useAnswersOnceRead } from "../../components/useAnswers.ts";
 import { useAsked } from "../../components/useArmed.ts";
-import { refitOn } from "../../components/WholeParts.tsx";
+import { refitOn } from "../../components/refitOn.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { deviceStorage } from "../../lib/deviceStorage.ts";
 import { GAPS } from "../../lib/kindLooks.ts";

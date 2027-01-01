@@ -2,7 +2,7 @@ import "./testing/register.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { refitOn } = await import("./WholeParts.tsx");
+const { refitOn } = await import("./refitOn.ts");
 
 /** A row whose width the test sets, a ResizeObserver it can fire, and a font set that loads when told. */
 function fakes() {
