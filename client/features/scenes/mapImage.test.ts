@@ -269,11 +269,33 @@ describe("a new map image whose row is out of sight in Scene settings as it land
         r.does(type, where);
         await r.uploaded();
         await r.found(SQUARES(0.3));
-        const left = OUT.includes(top);
+        // At -150 a quarter of the row shows at the panel's top, which nobody reads.
+        const left = top !== 40;
         assert.equal(r.map().assetId, "b");
         assert.deepEqual([r.said, r.closed.length], left ? [["Crypt has its map image. Its grid is not lined up yet."], 0] : [[], 1], `${type} on ${where}, the row at ${top} px`);
         leave();
       }
+    }
+  });
+
+  test("says over the page why it failed or what its video needs, also where the page moved the row", async () => {
+    for (const top of [40, -150, 420]) {
+      const r = await picked({});
+      await r.uploaded();
+      await r.found(SQUARES(0.3));
+      r.scrolled(top);
+      api.uploadAsset = (() => Promise.reject(new Error("no server"))) as never;
+      await r.pick(PNG());
+      assert.ok(r.line().some((words: string) => words !== ""), "its row says so");
+      assert.equal(r.said.length, top === 40 ? 0 : 1, `failed, the row at ${top} px`);
+      leave();
+
+      const asks: RunOutcome = { t: "ask", lowPower: false, problem: null };
+      const v = await picked({}, false, [asks, asks]);
+      v.scrolled(top);
+      await v.pick(new File([new Uint8Array(40)], "Sea.webm", { type: "video/webm" }));
+      assert.equal(v.said.length, top === 40 ? 0 : 1, `needs a still, the row at ${top} px`);
+      leave();
     }
   });
 
@@ -288,7 +310,7 @@ describe("a new map image whose row is out of sight in Scene settings as it land
     api.uploadAsset = (() => Promise.reject(new Error("no server"))) as never;
     await r.pick(PNG());
     assert.ok(r.line().some((words: string) => words !== ""), "the next one failed, which its row says");
-    assert.equal(r.said.length, 1, "and the page does not, for a DM who waits there");
+    assert.equal(r.said.length, 2, "and so does the page, since the row is out of sight");
   });
 });
 

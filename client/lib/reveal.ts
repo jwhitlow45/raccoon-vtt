@@ -203,6 +203,24 @@ export function visibleInScrollBox(target: HTMLElement | Node, style: StyleOf = 
 }
 
 /**
+ * Whether a person can read `el` where its scroll box stands: all of it
+ * shows, or as much as fills half the box, for what is higher than that. A
+ * few px of it at the box's edge tell nobody anything.
+ */
+export function readableInScrollBox(target: HTMLElement | Node, style: StyleOf = styleOf): boolean {
+  const el = target as Node;
+  const box = scrollBox(el, style);
+  if (!box) return true;
+  const b = box.getBoundingClientRect();
+  const zoom = effectiveZoom(box, b.width);
+  const viewTop = b.top + coveredTop(el, box, style) * zoom;
+  const viewBottom = b.top + (box.clientHeight - (parseFloat(style(box).scrollPaddingBottom) || 0)) * zoom;
+  const r = el.getBoundingClientRect();
+  const shows = Math.min(r.bottom, viewBottom) - Math.max(r.top, viewTop);
+  return shows >= Math.min(r.bottom - r.top, (viewBottom - viewTop) / 2) - 1;
+}
+
+/**
  * Brings `el` into view in its scroll box, then focuses it without moving
  * anything else. True when focus landed on it and it shows.
  */

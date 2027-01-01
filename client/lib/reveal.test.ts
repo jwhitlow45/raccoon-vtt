@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { belowScrollBox, coveredTop, nearInScrollBox, revealInScrollBox, scrollBox, shiftScrollBox, showOpened, startInScrollBox, visibleInScrollBox } from "./reveal.ts";
+import { belowScrollBox, coveredTop, nearInScrollBox, readableInScrollBox, revealInScrollBox, scrollBox, shiftScrollBox, showOpened, startInScrollBox, visibleInScrollBox } from "./reveal.ts";
 
 /**
  * A column 200 px tall that holds cards 100 px tall, 8 px apart, laid out
@@ -99,6 +99,20 @@ describe("bringing a card into view inside the column that scrolls it", () => {
     col.scrollTop = 100;
     revealInScrollBox(items[1]!, style);
     assert.equal(col.scrollTop, 100);
+  });
+
+  test("a card can be read with all of it in view, or with half the column full of a higher one, and not by its edge", () => {
+    const { col, items } = column(4);
+    assert.equal(readableInScrollBox(items[0]!, style), true);
+    assert.equal(visibleInScrollBox(items[1]!, style), true, "some of the second card shows");
+    assert.equal(readableInScrollBox(items[1]!, style), false);
+    col.scrollTop = 36;
+    assert.equal(readableInScrollBox(items[1]!, style), true);
+    assert.equal(readableInScrollBox(items[0]!, style), false);
+    // 400 px high, from the column's head to 80 px over its foot, then past it but for 80 px.
+    const tall = { ...items[1]!, getBoundingClientRect: () => ({ top: 140, bottom: 540, left: 0, right: 300, width: 300 }) };
+    assert.equal(readableInScrollBox(tall, style), true);
+    assert.equal(readableInScrollBox({ ...tall, getBoundingClientRect: () => ({ top: 170, bottom: 570, left: 0, right: 300, width: 300 }) }, style), false);
   });
 
   test("an element in no box that scrolls is shown as it is", () => {

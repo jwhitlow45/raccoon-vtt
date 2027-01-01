@@ -4,7 +4,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import type { RoomState } from "#shared/model.ts";
 import { panelIsOpen } from "../../lib/folds.ts";
 import { inSight } from "../../lib/inSight.ts";
-import { scrollBox, visibleInScrollBox } from "../../lib/reveal.ts";
+import { readableInScrollBox, scrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
 import { followReloadHold } from "../../state/reloadHold.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
@@ -105,16 +105,18 @@ export const mapUploadsSlot = scopeSlot(
     }),
 );
 
+/** Whether the row is on the screen with its words where the person can read them. It stays drawn in a hidden sheet, in a folded group and under New scene's page, and may be scrolled out of its panel. */
+const readable = (upload: MapUpload): boolean => shows(upload) && readableInScrollBox(rowOf(upload.host.current!));
+
+const shows = ({ place, host: { current: host } }: MapUpload): boolean => place !== null && !place.away && host !== null && inSight(host);
+
 /**
- * Whether the person is still at the row, which stays drawn in a hidden
- * sheet, in a folded group and under New scene's page. One that is scrolled
- * out of the panel counts as left only once they have gone on there
+ * Whether the person still waits at the row for the next step. One that is
+ * scrolled out of the panel counts as left only once they have gone on there
  * themselves (`followOn`): the page can move it too, as on a phone once the
- * file is picked, and then the next step is what they wait for.
+ * file is picked.
  */
-function seen({ place, movedOn, host: { current: host } }: MapUpload): boolean {
-  return place !== null && !place.away && host !== null && inSight(host) && !(movedOn && !visibleInScrollBox(rowOf(host)));
-}
+const waitedFor = (upload: MapUpload): boolean => shows(upload) && !(upload.movedOn && !readable(upload));
 
 const rowOf = (host: HTMLElement): HTMLElement => host.parentElement ?? host;
 
@@ -261,7 +263,7 @@ export function useMapUpload(key: string, roomId: string, place: Place, { stops 
         };
         const onWaiting = (waiting: boolean) => step({ waiting });
         const say = (text: string, kind?: "error") => {
-          if (!seen(upload)) ui.notify(text, kind);
+          if (!readable(upload)) ui.notify(text, kind);
         };
         const fail = (error: string) => {
           store.setState({ now: { ...REST, error } });
@@ -292,7 +294,7 @@ export function useMapUpload(key: string, roomId: string, place: Place, { stops 
           signal.throwIfAborted();
           upload.abort = null;
           store.setState({ now: REST });
-          const inView = seen(upload);
+          const inView = waitedFor(upload);
           const { kept, problem, words } = how.land(brought, found, inView);
           if (kept) hold.taken();
           else hold.release();
