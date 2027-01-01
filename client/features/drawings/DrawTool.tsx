@@ -19,7 +19,7 @@ import { FILLS, HIDES, OptAct, OptLeave, OptMain, OptRemove, OptTurnOn } from ".
 import { CANCEL, FINISH } from "../../pages/optionsLayout.ts";
 import { DRAWING_TURNED_OFF } from "./gate.ts";
 import { eraseTarget, estimateEm, fillable, fillFor, simplifyStroke } from "./geometry.ts";
-import { accessOf, DRAW_MODES, drawSlot, pickDrawMode, type DrawMode, type DrawToolState } from "./store.ts";
+import { accessOf, DRAW_MODES, drawingLeft, drawSlot, hasText, pickDrawMode, textSpot, type DrawMode, type DrawToolState } from "./store.ts";
 import { drawCycle } from "../toolChoices.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
 import { cutText } from "#shared/storable.ts";
@@ -133,7 +133,7 @@ function onDown(p: ToolPointer, ctx: ToolContext): void {
     ctx.ui.setTool("select");
     return;
   }
-  if (access === "erase" && drawStore.getState().mode !== "erase") drawStore.setState({ mode: "erase", draft: null, textAt: null });
+  if (access === "erase" && drawStore.getState().mode !== "erase") pickDrawMode(ctx.scope, "erase");
   const st = drawStore.getState();
   tool.gesture = { screen: p.screen, lastScreen: p.screen, moved: false, erased: new Set() };
   const { x, y } = p.world;
@@ -216,7 +216,8 @@ function onUp(p: ToolPointer, ctx: ToolContext): void {
       return;
     }
     case "text":
-      if (!g.moved) drawStore.setState({ textAt: { x: p.world.x, y: p.world.y }, text: "" });
+      // Words typed for another spot go to the one tapped last.
+      if (!g.moved) drawStore.setState({ textAt: { sceneId: ctx.scene.id, x: p.world.x, y: p.world.y } });
       return;
   }
 }
@@ -230,10 +231,12 @@ function finishPolygon(ctx: ToolContext): void {
 
 function addText(ctx: ToolContext): void {
   const drawStore = ctx.scope.get(drawSlot).store;
-  const { textAt, text } = drawStore.getState();
-  const words = text.trim();
+  const st = drawStore.getState();
+  const textAt = textSpot(st, ctx.scene.id);
+  const words = st.text.trim();
+  if (!textAt) return;
   drawStore.setState({ textAt: null, text: "" });
-  if (textAt && words) create(ctx, "text", [textAt.x, textAt.y], cutText(words, 1000));
+  if (words) create(ctx, "text", [textAt.x, textAt.y], cutText(words, 1000));
 }
 
 /** The tiles' glyphs where a plain one shows the thing itself (docs/design/design-v1-tool-options.md 17.2). Pen, Text and Eraser have none, so the chip keeps its words. */
@@ -267,6 +270,12 @@ export function drawHint(mode: DrawMode, role: string, touch: boolean): string {
   if (mode === "erase" && role === "player") return "Tap or drag over one of your own drawings to erase it.";
   return mode === "free" && touch ? "Draw with one finger." : HINTS[mode];
 }
+
+/** After the line under the Draw tool while typed words wait with no field on the screen. */
+export const TEXT_WAITS = "Text still holds what you typed.";
+
+/** Said as the Draw tool is put down over typed words, since the spot they were for goes from the map with it. */
+export const TEXT_KEPT = "Your text is not on the map yet. Draw keeps it under Text.";
 
 const ERASE_OTHERS = "You can only erase your own drawings.";
 
@@ -306,8 +315,8 @@ function DrawOptions(props: { role: "dm" | "player" }) {
       return;
     }
     if (access === "none") ui.setTool("select");
-    else if (drawStore.getState().mode !== "erase") drawStore.setState({ mode: "erase", draft: null, textAt: null });
-  }, [access, tool, ui, drawStore]);
+    else if (drawStore.getState().mode !== "erase") pickDrawMode(scope, "erase");
+  }, [access, tool, ui, drawStore, scope]);
   // Read when tapped: the canvas activates the tool after this first renders.
   const withTool = (fn: (ctx: ToolContext) => void) => tool.activeCtx && fn(tool.activeCtx);
   const memberColor = useRoomView((s) => (s.you ? s.floorView?.members[s.you.memberId]?.color : undefined)) ?? theme.color.crest;
@@ -345,7 +354,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
   }
 
   const polygonVertices = st.draft?.kind === "polygon" ? st.draft.points.length / 2 : 0;
-  const typing = st.textAt !== null;
+  const typing = textSpot(st, sceneId) !== null;
   const task = typing || polygonVertices > 0;
   // While a task is under way its controls lead, and the tool's standing settings drop by 3 (9, "The task rule").
   const drop = task ? 3 : 0;
@@ -421,7 +430,7 @@ function DrawOptions(props: { role: "dm" | "player" }) {
     <OptionsStrip
       tool="Draw"
       task={task}
-      line={{ tone: "hint", content: drawHint(st.mode, props.role, isCoarsePointer()) }}
+      line={{ tone: "hint", content: `${drawHint(st.mode, props.role, isCoarsePointer())}${hasText(st) && !typing ? ` ${TEXT_WAITS}` : ""}` }}
       slots={[
         textField,
         {
@@ -534,12 +543,15 @@ export const drawTool: ToolDef = {
     const tool = ctx.scope.get(drawSlot);
     tool.activeCtx = ctx;
     tool.openedAs = accessOf(ctx.getState());
-    if (tool.openedAs === "erase") tool.store.setState({ mode: "erase", draft: null, textAt: null });
+    if (tool.openedAs === "erase") pickDrawMode(ctx.scope, "erase");
   },
   deactivate(ctx) {
     const tool = ctx.scope.get(drawSlot);
     tool.gesture = null;
-    tool.store.setState({ draft: null, textAt: null, text: "" });
+    // On another scene or as somebody else the tool is still open, and its own line says it.
+    const { local } = ctx.getState();
+    if (hasText(tool.store.getState()) && local.tool !== "draw" && accessOf(ctx.getState()) === "draw") ctx.ui.notify(TEXT_KEPT);
+    tool.store.setState(drawingLeft);
     if (tool.activeCtx === ctx) tool.activeCtx = null;
     // The next opening decides afresh, so an eraser opened later never reads as drawing taken away.
     tool.openedAs = null;

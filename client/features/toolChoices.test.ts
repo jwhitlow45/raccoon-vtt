@@ -201,9 +201,11 @@ describe("each tool's main choice", () => {
     assert.equal(drawCycle.now(env)?.held, SHAPE_HELD);
     draw.setState({ mode: "polygon", draft: { kind: "polygon", points: [] } });
     assert.equal(drawCycle.now(env)?.held, undefined, "no corners yet");
-    draw.setState({ mode: "text", draft: null, textAt: { x: 3, y: 3 }, text: "Here" });
+    draw.setState({ mode: "text", draft: null, textAt: { sceneId: "s1", x: 3, y: 3 }, text: "Here" });
     assert.equal(drawCycle.now(env)?.held, TEXT_HELD);
-    draw.setState({ textAt: null, draft: { kind: "free", points: [1, 1, 2, 2] } });
+    draw.setState({ textAt: { sceneId: "s2", x: 3, y: 3 } });
+    assert.equal(drawCycle.now(env)?.held, undefined, "its spot is on another scene, where its field shows");
+    draw.setState({ textAt: null, text: "", draft: { kind: "free", points: [1, 1, 2, 2] } });
     drawCycle.pick(env, "line");
     assert.deepEqual([draw.getState().mode, draw.getState().draft, draw.getState().textAt], ["line", null, null], "a pick ends any draft");
   });

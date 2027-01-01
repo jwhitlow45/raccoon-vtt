@@ -58,6 +58,7 @@ import { HandoutHold } from "../features/handouts/hold.ts";
 import { CharacterFormHold } from "../features/tokens/characterFormHold.ts";
 import { PlaylistHold } from "../features/sound/music/makerDraft.ts";
 import { LastWords, UnsavedHost } from "../features/edits/Unsaved.tsx";
+import { DrawTextHold } from "../features/drawings/hold.ts";
 import { EncounterHold } from "../features/encounters/kept.ts";
 import { NewDmLinkHold } from "../features/dm/newDmLink.ts";
 import { NewSceneHold } from "../features/scenes/newSceneDraft.ts";
@@ -399,6 +400,7 @@ export function Room() {
       <NewDmLinkHold />
       <NewSceneHold />
       <TypedSettingsHold />
+      <DrawTextHold />
       <GridHold />
       <HandoutHold />
       <CharacterFormHold />

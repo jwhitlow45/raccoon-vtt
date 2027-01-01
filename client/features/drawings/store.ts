@@ -24,10 +24,22 @@ export type DrawToolState = {
   dmOnly: boolean;
   /** The drawing in progress, in cells. A polygon's holds its vertices so far. */
   draft: { kind: DrawingKind; points: number[] } | null;
-  /** Where a text goes, waiting for its words. */
-  textAt: { x: number; y: number } | null;
+  /** Where a text goes, waiting for its words. Read it with textSpot, as it may be kept for another drawing tool's time or on another scene. */
+  textAt: { sceneId: string; x: number; y: number } | null;
+  /** The words typed for the map. Only Add and Cancel take them away. */
   text: string;
 };
+
+/** Where the words being typed go, while Text is the drawing tool and the map shows their scene. */
+export function textSpot(s: Pick<DrawToolState, "mode" | "textAt">, sceneId: string | null | undefined): DrawToolState["textAt"] {
+  return s.mode === "text" && s.textAt?.sceneId === sceneId ? s.textAt : null;
+}
+
+/** Whether words are typed that nobody has added to the map. */
+export const hasText = (s: Pick<DrawToolState, "text">): boolean => s.text.trim() !== "";
+
+/** What another drawing tool, or another tool, ends: a shape, and a text with no words yet. Words wait for the next look at Text. */
+export const drawingLeft = (s: DrawToolState): Partial<DrawToolState> => ({ draft: null, ...(hasText(s) ? null : { textAt: null, text: "" }) });
 
 /** `told` is set once the eraser has said it cannot erase someone else's drawing, so a stroke says it once. */
 export type DrawGesture = { screen: { x: number; y: number }; lastScreen: { x: number; y: number }; moved: boolean; erased: Set<string>; told?: boolean };
@@ -72,7 +84,7 @@ export const DRAW_MODES: readonly { value: DrawMode; label: string }[] = [
   { value: "erase", label: "Eraser" },
 ];
 
-/** A new drawing tool, which ends any shape or text in progress. */
+/** A new drawing tool, which ends any shape in progress. */
 export function pickDrawMode(scope: RoomScope, mode: DrawMode): void {
-  scope.get(drawSlot).store.setState({ mode, draft: null, textAt: null });
+  scope.get(drawSlot).store.setState((s) => ({ ...drawingLeft(s), mode }));
 }

@@ -4,7 +4,7 @@ import { SHAPES } from "./areas/labels.ts";
 import { areaSlot, pickAreaShape, type AreaEnv } from "./areas/store.ts";
 import { linkTargets } from "./builder/linkTap.ts";
 import { builderSlot, BUILD_MODES, labelPaneSlot, pickBuildMode } from "./builder/store.ts";
-import { accessOf, DRAW_MODES, drawSlot, pickDrawMode } from "./drawings/store.ts";
+import { accessOf, DRAW_MODES, drawSlot, pickDrawMode, textSpot } from "./drawings/store.ts";
 import { fogSlot, FOG_MODES, pickFogMode } from "./fog/store.ts";
 import { MEASURES, pickMeasure, rulerSlot } from "./measure/rulerStore.ts";
 import { BLANK_KINDS, placementSlot, setPending } from "./tokens/placement.ts";
@@ -117,8 +117,9 @@ export const drawCycle: ToolCycle = {
   now(env) {
     if (accessOf(env.getState()) !== "draw") return null;
     const st = env.scope.get(drawSlot).store.getState();
+    const spot = textSpot(st, env.getState().sceneId);
     const corners = st.draft?.kind === "polygon" && st.draft.points.length > 0;
-    const held = corners ? SHAPE_HELD : st.textAt !== null ? TEXT_HELD : undefined;
+    const held = corners ? SHAPE_HELD : spot !== null ? TEXT_HELD : undefined;
     return { options: DRAW_MODES, value: st.mode, ...(held ? { held } : {}) };
   },
   pick(env, value) {

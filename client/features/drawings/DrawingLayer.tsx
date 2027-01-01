@@ -9,7 +9,7 @@ import { boardTheme, theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
 import { Clipped } from "../areas/TemplateLayer.tsx";
 import type { LayerProps } from "../layers.ts";
-import { drawSlot, type DrawToolState } from "./store.ts";
+import { drawSlot, textSpot, type DrawToolState } from "./store.ts";
 import { bounds, drawingOrder, fillFor, strokeCells, textCells } from "./geometry.ts";
 import { textDrawingBox, type MeasureEm } from "./textBox.ts";
 
@@ -38,7 +38,7 @@ export const DrawingLayer = memo(function DrawingLayer(props: LayerProps) {
   const drawings = useTreeShownView((s) => s.floorView?.drawings ?? EMPTY);
   const tool$ = useScoped(drawSlot).store;
   const draft = useTreeShownStore(tool$, (s) => s.draft);
-  const textAt = useTreeShownStore(tool$, (s) => s.textAt);
+  const textAt = useTreeShownStore(tool$, (s) => textSpot(s, props.scene.id));
   const color = useTreeShownStore(tool$, (s) => s.color);
   const width = useTreeShownStore(tool$, (s) => s.width);
   const opacity = useTreeShownStore(tool$, (s) => s.opacity);
