@@ -2230,7 +2230,7 @@ You can check a scene before anyone has joined. In the DM panel's **Preview**, *
 
 **View as the TV** frames the same scene for the screen you are on, at the text size of a new TV. Tap the map or press a key to open the TV's menu, where you can switch between Top-down and Isometric, and show whose turn it is or the date. These choices last until you leave and change nothing on the real TV.
 
-The line at the top reads "Viewing as the party on Crypt of Bones", with the name of the scene, and **Exit** beside it. Nothing you do in either view reaches the players, a TV or the Log. **Exit** or Escape brings you back to the button you pressed, and so does Back on a phone.
+The line at the top reads "Viewing as the party on Crypt of Bones", with the name of the scene, and **Exit** beside it. While the players' screens are black the line says so and leaves the name out, so you can share your screen without giving away the scene you have lined up. Nothing you do in either view reaches the players, a TV or the Log. **Exit** or Escape brings you back to the button you pressed, and so does Back on a phone.
 
 ### View as a player
 
