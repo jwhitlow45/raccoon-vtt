@@ -1,8 +1,9 @@
 import { type PageElement, PageEvent, PageInput, place, pointer, press, settled, type } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
-import { createStore } from "zustand/vanilla";
-import type { Scene } from "#shared/model.ts";
+import { createStore, type StoreApi } from "zustand/vanilla";
+import type { RoomState, Scene } from "#shared/model.ts";
+import type { ClientOp } from "#shared/protocol.ts";
 import { member, room, scene } from "#shared/testutil.ts";
 
 const { createElement } = await import("react");
@@ -16,6 +17,7 @@ const { PLAYER_VIEW_FAILED } = await import("../mapexport/picture.ts");
 const { openAt, routeSlot } = await import("../search/route.ts");
 const { fileSizeProblem, MAX_FILE_BYTES } = await import("../uvtt/limits.ts");
 const { SceneSettings } = await import("./SceneSettings.tsx");
+const { SQUARE_COUNT_UNTIL } = await import("./squareCount.ts");
 
 // The test page has no layout.
 Object.assign(globalThis, {
@@ -40,23 +42,27 @@ afterEach(() => {
   Object.assign(api, real);
 });
 
+type Kept = { store: StoreApi<{ view: RoomState; floorView: RoomState; you: { memberId: string; role: string } } & Record<string, unknown>>; scope: InstanceType<typeof RoomScope>; holds: Map<symbol, unknown>; sent: ClientOp[] };
+
 const map = { assetId: "a", widthPx: 700, heightPx: 700, cellPx: 70, originPx: { x: 0, y: 0 } };
 
-/** The settings of one scene with a map image, every group shut. */
-async function settings(own: Partial<Scene> = {}) {
+/** The settings of one scene with a map image, every group shut. `again` is a Room page they were open in before. */
+async function settings(own: Partial<Scene> = {}, again?: Kept) {
   const s1 = scene("s1", { name: "Crypt", map, ...own });
   const view = room({ members: { dm1: member("dm1", "dm") }, scenes: { s1 } });
-  const store = createStore(() => ({ view, floorView: view, you: { memberId: "dm1", role: "dm" }, roomId: "r1", sceneId: "s1", connection: "open", pending: [], online: [], local: { selectedIds: [], multi: false } }));
-  const scope = new RoomScope();
-  for (const section of SCENES_SECTIONS) scope.get(scenesFoldsSlot).tap(section, false, false);
+  const store = again?.store ?? createStore(() => ({ view, floorView: view, you: { memberId: "dm1", role: "dm" }, roomId: "r1", sceneId: "s1", connection: "open", pending: [], online: [], local: { selectedIds: [], multi: false } }));
+  const scope = again?.scope ?? new RoomScope();
+  const holds = again?.holds ?? new Map<symbol, unknown>();
+  const sent = again?.sent ?? [];
+  if (!again) for (const section of SCENES_SECTIONS) scope.get(scenesFoldsSlot).tap(section, false, false);
   scope.get(routeSlot).room = { offers: () => true, ask() {} };
   const at = place();
   const root = createRoot(at.root as never);
   root.render(
     createElement(RoomProvider, {
       store: store as never,
-      actions: { dispatch: () => 1, newId: () => "x" } as never,
-      ui: { notify() {}, holdReload() {} } as never,
+      actions: { dispatch: (op: ClientOp) => sent.push(op), newId: () => "x" } as never,
+      ui: { notify() {}, holdReload: (key: symbol, what: unknown) => void (what === null ? holds.delete(key) : holds.set(key, what)) } as never,
       assets: { url: () => "/map.png" } as never,
       children: createElement(RoomScopeProvider, { scope, children: createElement(SceneSettings, { scene: s1, close() {} }) }),
     }),
@@ -74,6 +80,11 @@ async function settings(own: Partial<Scene> = {}) {
     await settled();
   };
   return {
+    kept: { store, scope, holds, sent } satisfies Kept,
+    shut: () => {
+      leave();
+      leave = () => {};
+    },
     says: (name: string) => line(name).textContent.slice(name.length),
     tapLine: (name: string) => tap(line(name)),
     inSight: (words: string) => inSight("button").some((b) => b.textContent.startsWith(words)),
@@ -92,6 +103,64 @@ async function settings(own: Partial<Scene> = {}) {
     },
   };
 }
+
+describe("Square count typed and not applied (LP117-5)", () => {
+  /** Types 20 squares across over the grid's 10 and leaves the panel. */
+  async function typedAndLeft() {
+    const s = await settings();
+    await s.tapLine("Grid");
+    s.field("Squares across the image").focus();
+    await press("Backspace");
+    await press("Backspace");
+    await type("20");
+    await press("Enter");
+    assert.deepEqual([...s.kept.holds.values()], [{ until: SQUARE_COUNT_UNTIL }]);
+    s.shut();
+    return s.kept;
+  }
+  /** The room as it is after a change that came while the panel was shut. */
+  const changed = (kept: Kept, patch: Partial<Scene>) => kept.store.setState((s) => {
+    const view = { ...s.view, scenes: { s1: { ...s.view.scenes.s1!, ...patch } } };
+    return { view, floorView: view };
+  });
+  const counts = (s: Awaited<ReturnType<typeof settings>>) => ["Squares across the image", "Squares down the image"].map((label) => (s.field(label) as PageInput).value);
+
+  test("another panel and back shows it as it was typed, and Apply sends it once", async () => {
+    const kept = await typedAndLeft();
+    assert.equal(kept.holds.size, 1, "the page's own reload still waits for it");
+    changed(kept, { name: "Vault" });
+    const back = await settings({}, kept);
+    assert.deepEqual(counts(back), ["20", "10"]);
+    await back.tapLine("Grid");
+    assert.equal(back.says("Grid"), "Square count not applied");
+    await back.tapLine("Grid");
+    await back.press("Apply");
+    assert.equal(kept.sent[0]?.t, "scene.setGrid");
+    assert.deepEqual([counts(back), kept.holds.size], [["10", "10"], 0], "the room's own again until the grid changes");
+  });
+
+  test("a new grid takes its place with the panel shut, as one from another device, Undo or Line up grid does", async () => {
+    const kept = await typedAndLeft();
+    changed(kept, { map: { ...map, cellPx: 35 } });
+    assert.equal(kept.holds.size, 0);
+    changed(kept, { map });
+    assert.deepEqual(counts(await settings({}, kept)), ["10", "10"]);
+    leave();
+    const hexes = await typedAndLeft();
+    changed(hexes, { gridShape: "hexRows" });
+    assert.equal(hexes.holds.size, 0, "on hexes nobody counts squares");
+  });
+
+  test("a DM made a player, and a scene deleted, hold no reload for it", async () => {
+    const kept = await typedAndLeft();
+    kept.store.setState({ you: { memberId: "dm1", role: "player" } });
+    assert.equal(kept.holds.size, 0);
+    leave();
+    const other = await typedAndLeft();
+    other.store.setState((s) => ({ view: { ...s.view, scenes: {} } }));
+    assert.equal(other.holds.size, 0);
+  });
+});
 
 describe("a shut group of the scene's settings", () => {
   test("Grid says that counts typed under Square count are not applied, and its own words again once they are the grid's", async () => {

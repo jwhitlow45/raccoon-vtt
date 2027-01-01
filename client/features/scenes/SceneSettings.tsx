@@ -20,7 +20,7 @@ import type { ViewKind } from "../../lib/view.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { calibrationFromCounts, fitBounds, imageSquares, sameCalibration } from "../grid/calibrate.ts";
+import { calibrationFromCounts, fitBounds, sameCalibration } from "../grid/calibrate.ts";
 import { copyUrls, importSearch, IMPORT_WAIT_MS, nameGivesSize, replacementFound, searchOnImport, type ImportWait } from "../grid/findGrid.ts";
 import { showOutcome } from "../grid/outcome.ts";
 import { shapeChanged, useGridStore } from "../grid/store.ts";
@@ -50,6 +50,7 @@ import { HiddenHere, Module } from "../modules/Gate.tsx";
 import { floorSettingsLine } from "./floorWords.ts";
 import { SceneSoundSettings, useSceneSoundNames } from "./SceneSoundSettings.tsx";
 import { SCENE_GROUP_ICONS, SCENE_GROUP_LABELS, useSceneFolds, type SceneGroup } from "./settingsFolds.ts";
+import { useSquareCount } from "./squareCount.ts";
 import { currentStageCamera } from "./stageCamera.ts";
 import { uploadErrorText, uploadMap } from "./upload.ts";
 import { layoutWidth } from "../device/layout.ts";
@@ -372,23 +373,13 @@ function MapGrid(props: { scene: Scene; map: NonNullable<Scene["map"]>; close: P
   const ui = useRoomUi();
   const findGrid = useFindGrid();
   const hex = isHex(sceneGrid(scene));
-  const squares = imageSquares(map);
-  const [across, setAcross] = useState(squares.across);
-  const [down, setDown] = useState(squares.down);
-  /** The DM typed a count. Only then can the counts be wrong: the ones filled in are the grid's own. */
-  const [countsEdited, setCountsEdited] = useState(false);
-  useEffect(() => {
-    setAcross(squares.across);
-    setDown(squares.down);
-    setCountsEdited(false);
-  }, [scene.id, squares.across, squares.down]);
-  // Only Apply sends counts typed over the grid's own, so a sheet's swipe springs back until then (docs/design/design-v1-sheet-swipe.md 4.5).
-  const countsTyped = countsEdited && (across !== squares.across || down !== squares.down);
-  useUnsavedInput(countsTyped);
-  useFoldMark(countsTyped ? "Square count not applied" : null);
+  const count = useSquareCount(scene, map);
+  const { across, down } = count;
+  useFoldMark(count.typed ? "Square count not applied" : null);
   const counts = calibrationFromCounts(map, across, down);
 
   const applyCounts = () => {
+    count.clear();
     const cal = { cellPx: counts.cellPx, originPx: counts.originPx };
     if (!sameCalibration(cal, map)) actions.dispatch({ t: "scene.setGrid", sceneId: scene.id, ...cal });
     const bounds = fitBounds({ ...map, ...cal }, sceneGrid(scene));
@@ -440,10 +431,7 @@ function MapGrid(props: { scene: Scene; map: NonNullable<Scene["map"]>; close: P
                   value={across}
                   min={1}
                   max={MAX_SCENE_CELLS}
-                  onChange={(n) => {
-                    setAcross(n);
-                    setCountsEdited(true);
-                  }}
+                  onChange={(n) => count.type({ across: n })}
                 />
                 <span aria-hidden>×</span>
                 <NumberInput
@@ -451,15 +439,13 @@ function MapGrid(props: { scene: Scene; map: NonNullable<Scene["map"]>; close: P
                   value={down}
                   min={1}
                   max={MAX_SCENE_CELLS}
-                  onChange={(n) => {
-                    setDown(n);
-                    setCountsEdited(true);
-                  }}
+                  onChange={(n) => count.type({ down: n })}
                 />
               </div>
               <Act onClick={applyCounts}>Apply</Act>
             </div>
-            {countsEdited && counts.mismatch > 0.02 ? (
+            {/* Only typed counts can be wrong: the ones filled in are the grid's own. */}
+            {count.typed && counts.mismatch > 0.02 ? (
               <Note>
                 Those counts make squares that are not square ({formatPx(map.widthPx / across)} by {formatPx(map.heightPx / down)} px). Check them.
               </Note>
