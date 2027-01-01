@@ -1346,9 +1346,16 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.equal(await topBar(desk).getByRole("button", { name: "Full screen", exact: true }).count(), 0, "Full screen left the bar");
     // Once Isometric is offered the gaps narrow next. The turn chip's Next and Search's icon now share the row, so View folds into the Menu too, before the turn chip's name gives way (docs/design/design-v1-qol.md 4, The give-way, steps 10 and 11).
     assert.equal(await topBar(desk).getByRole("button", { name: /^View: / }).count(), 0, "the View button folded into the Menu");
-    // Beside Chat's button the turn chip's name gives way last of all, with its face, round and Next still there, and 60 px more bring it back.
+    // Beside Chat's button the turn chip's name is cut and never goes: Redo leaves for it, and 60 px more bring Redo back (LP122B-BAR-2).
     const turnName = topBar(desk).locator("[data-rvtt-strip-name]");
-    assert.equal(await turnName.isVisible(), false, "the turn chip's name gave way");
+    const redo = topBar(desk).getByRole("button", { name: "Redo", exact: true });
+    const named = () => turnName.evaluate((el) => ((el as unknown as { querySelector(s: string): { textContent: string } | null }).querySelector(":scope > [aria-hidden]") ?? (el as unknown as { textContent: string })).textContent);
+    for (let width = 900; width <= 924; width += 4) {
+      await view(desk, deskCdp, { width, height: 800 });
+      assert.match(await named(), /^[A-Z][a-z]/, `the turn chip names the creature at ${width} px`);
+    }
+    await view(desk, deskCdp, { width: 900, height: 800 });
+    assert.equal(await redo.count(), 0, "Redo left the bar");
     // Chat's button tucks into the bar's padding, so all three stay inside the top bar's own box, short of the side panel.
     const bar = await box(topBar(desk));
     for (const target of [topBar(desk).getByRole("button", { name: /^Chat/ }), topBar(desk).getByRole("button", { name: "Fit the map to the screen" }), topBar(desk).getByRole("button", { name: /^Initiative, round/ })]) {
@@ -1357,7 +1364,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     }
     await shots.take(desk, "layout-desk-900-top-bar");
     await view(desk, deskCdp, { width: 960, height: 800 });
-    await waitFor("the turn chip's name back at 960 px", async () => ((await turnName.isVisible()) ? true : null), 5_000);
+    await waitFor("Redo back at 960 px", async () => ((await redo.isVisible()) ? true : null), 5_000);
     await endFight();
     await view(desk, deskCdp, { width: 1280, height: 800 });
   });

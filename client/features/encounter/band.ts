@@ -62,14 +62,15 @@ export const STRIP_FACES_FEW = 3;
 
 /**
  * The turn chip's name is cut at 180 px, and at 120 on the player's own
- * turn, to leave room for "Your turn" and End turn. As the bar's last
+ * turn, to leave room for "Your turn" and End turn. Late among the bar's
  * steps it gives way further, by what the row lacks, down to
- * STRIP_NAME_MIN_PX (a few letters and the ellipsis), and below that it
- * leaves the chip (design-v1-qol.md 4, The give-way, step 11).
+ * STRIP_NAME_MIN_PX, two letters beside a number of two digits ("Sk… 12"):
+ * at 40 px such a name was three dots alone. Below that it leaves the chip,
+ * once nothing else can go (design-v1-qol.md 4, The give-way, steps 11 and 12).
  */
 export const STRIP_NAME_PX = 180;
 export const STRIP_NAME_YOURS_PX = 120;
-export const STRIP_NAME_MIN_PX = 40;
+export const STRIP_NAME_MIN_PX = 56;
 
 /** The acting creature's name always keeps this much of the band's row: two or three letters and the ellipsis, at the band's 16 px. */
 export const BAND_NAME_MIN_PX = 36;

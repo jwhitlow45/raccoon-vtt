@@ -92,16 +92,21 @@ export const SIGN_STEPS = ["turnArrow", "floorArrow"] as const;
  * clock, and the gaps give about 60. Each step that takes a part off the
  * bar, Search never being one, puts it into the DM menu. Floor's name leaves
  * right after the Phase menu (`floorIcon`, docs/design/design-v1-floors.md
- * 18.6), its icon staying, and Floor folds with View. After step 12 a player's
- * inline "Your turn" drops while End turn shows, its live region kept, unseen
- * (design-v1-qol.md 4, The give-way, QD-OPUS-24 and 30). The speaker
+ * 18.6), its icon staying, and Floor folds with View. The speaker
  * folds right after View (`volumeFold`, D-261108-362), into the DM menu's
  * or the You menu's Volume, so View and Floor go before it and a fight's
- * turn name only after it. Where a blackout's crossed eye stands in the DM
- * chip's place, it slims to the dot's width (`eyeSlim`), as on a phone, and
- * last Redo goes into the DM menu: a DM's bar near 900 px in a fight, with
- * the screens dark and the timer run out, was 14 px too long beside Chat's
- * button with every other step taken.
+ * turn name only after it.
+ *
+ * Whose turn it is outlasts all that is left to fold. So `turnName` only
+ * cuts the name, as short as tells one creature from another
+ * (STRIP_NAME_MIN_PX). Where that is not enough, an overrun timer shortens,
+ * a blackout's crossed eye in the DM chip's place slims to the dot's width
+ * (`eyeSlim`), as on a phone, and Redo goes into the DM menu, each of them
+ * room for the name. It leaves (`turnNameOff`) only after them: a DM's bar
+ * from 900 to 916 px named nobody in a fight with Redo beside it
+ * (LP122B-BAR-2). After it a player's inline "Your turn" drops while End
+ * turn shows, its live region kept, unseen (design-v1-qol.md 4, The
+ * give-way, QD-OPUS-24 and 30).
  */
 export type WideStep =
   | (typeof WORD_STEPS)[number]
@@ -122,9 +127,10 @@ export type WideStep =
   | "volumeFold"
   | "turnName"
   | "timerShort"
-  | "yourTurnOff"
   | "eyeSlim"
-  | "redoFold";
+  | "redoFold"
+  | "turnNameOff"
+  | "yourTurnOff";
 
 export const WIDE_STEPS: readonly WideStep[] = [
   ...WORD_STEPS,
@@ -145,9 +151,10 @@ export const WIDE_STEPS: readonly WideStep[] = [
   "volumeFold",
   "turnName",
   "timerShort",
-  "yourTurnOff",
   "eyeSlim",
   "redoFold",
+  "turnNameOff",
+  "yourTurnOff",
 ];
 
 /**
@@ -320,9 +327,10 @@ export function stepsFor(c: BarContent): BarStep[] {
     volumeFold: c.volume,
     turnName: strip,
     timerShort: strip && c.timerOver,
-    yourTurnOff: strip && c.yourTurn,
     eyeSlim: dm && c.blackout,
     redoFold: dm,
+    turnNameOff: strip,
+    yourTurnOff: strip && c.yourTurn,
   };
   return WIDE_STEPS.filter((step) => wide[step]);
 }
@@ -330,8 +338,8 @@ export function stepsFor(c: BarContent): BarStep[] {
 /**
  * The steps a bar has taken for its content: how many of stepsFor's, and
  * the row's width when last measured, in layout px. `nameCap` is the turn
- * chip's name's measured cap once step 11 is taken, 0 once the name has
- * left. `capAgain`: the cap was measured a second time at this width.
+ * chip's name's measured cap once `turnName` is taken, and null while no cut
+ * of it is enough. `capAgain`: the cap was measured a second time at this width.
  */
 export type FitRecord = { key: string; width: number; taken: number; nameCap: number | null; chipDot?: boolean; capAgain?: boolean };
 
@@ -352,11 +360,11 @@ function drawnFor(record: FitRecord | null, key: string): FitRecord | null {
   return record !== null && record.key === key ? record : null;
 }
 
-/** The name's cap: what it shows less what the row lacks, or 0 where that leaves under a few letters. */
-function nameCapFor(m: FitMeasure): number {
-  if (m.name === null) return 0;
+/** The name's cap: what it shows less what the row lacks, or null where that leaves too little of it. */
+function nameCapFor(m: FitMeasure): number | null {
+  if (m.name === null) return null;
   const cap = Math.floor(m.name - m.overflow);
-  return cap >= STRIP_NAME_MIN_PX ? cap : 0;
+  return cap >= STRIP_NAME_MIN_PX ? cap : null;
 }
 
 /**
@@ -401,12 +409,17 @@ function giveWay(r: FitRecord, m: FitMeasure, steps: readonly BarStep[], names: 
   // What gives way makes room the chip's name may use, so the dot is judged again after it: a fresh page takes the steps before the dot.
   const { chipDot: _judged, ...rest } = r;
   // The name gives way by what the row lacks, and once more where a pixel's rounding left the row short. A row still short
-  // then lacks room the name cannot give, as when something sticks out past the last button, so the name leaves: cut a
-  // pixel at a time, each cut a new render, a long name took the whole page down at React's limit of 50 (LP122B-BAR-1).
-  if (steps[r.taken - 1] === "turnName" && r.nameCap !== null && r.nameCap > 0) return { ...rest, nameCap: r.capAgain ? 0 : nameCapFor(m), capAgain: true };
+  // then lacks room the name cannot give, as when something sticks out past the last button, so the steps go on with no
+  // third cut: a pixel at a time, each cut a new render, a long name took the whole page down at React's limit of 50 (LP122B-BAR-1).
+  const named = steps.slice(0, r.taken);
+  if (named.includes("turnName") && !named.includes("turnNameOff") && !r.capAgain) {
+    const cap = nameCapFor(m);
+    if (cap !== null) return { ...rest, nameCap: cap, ...(r.nameCap === null ? null : { capAgain: true }) };
+  }
   const step = steps[r.taken];
   if (step === undefined) return dotForSliver(r, m);
-  return { ...rest, taken: r.taken + 1, nameCap: step === "turnName" ? nameCapFor(m) : r.nameCap };
+  // Drawn whole again beside each step taken for it, so the next cut leaves it all the room there is. After a second cut the room lacked nothing of the name's.
+  return { ...rest, taken: r.taken + 1, nameCap: step === "turnName" ? nameCapFor(m) : r.capAgain ? r.nameCap : null };
 }
 
 /**
@@ -473,7 +486,7 @@ export type BarShape = {
   blackout: boolean;
   /** The crossed eye in the DM chip's place. */
   eye: boolean;
-  /** The crossed eye at the dot's width, without its caret: the last step but Redo's. */
+  /** The crossed eye at the dot's width, without its caret: the last step but Redo's that folds or slims a button. */
   eyeSlim: boolean;
   /** The DM chip as its dot (or the eye). */
   dmDot: boolean;
@@ -497,7 +510,7 @@ export type BarShape = {
   floor: FloorForm | null;
   /** The arrow beside the floor's name. */
   floorArrow: boolean;
-  /** The turn chip's name's cap, 0 once it has left, null before step 11. */
+  /** The turn chip's name's cap, 0 once it has left, null while it is whole. */
   nameCap: number | null;
   /** An overrun timer's short form, "+1:25". */
   timerShort: boolean;
@@ -548,7 +561,7 @@ export function shapeOf(c: BarContent, key: string, record: FitRecord | null): B
     volume: c.volume && !has("volumeFold"),
     floor: !c.floor ? null : has("viewFold") ? "menu" : c.phone || has("floorIcon") ? "icon" : "name",
     floorArrow: !c.phone && c.floor && !has("floorArrow"),
-    nameCap: has("turnName") ? (drawn?.nameCap ?? 0) : null,
+    nameCap: has("turnNameOff") ? 0 : has("turnName") ? (drawn?.nameCap ?? null) : null,
     timerShort: has("timerShort"),
     yourTurn: c.yourTurn && !has("yourTurnOff"),
     chipDot: drawn?.chipDot === true,

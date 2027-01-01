@@ -571,7 +571,7 @@ describe("the top bar's give-way (topBarFit)", () => {
     assert.equal(settle(bar(false, false), 1080, narrow.record).shape.clock, true, "and once the row is wide again");
   });
 
-  test("the turn chip's name gives way by what the row lacks, down to 40 px, then leaves, and only then the timer and a player's Your turn", () => {
+  test("the turn chip's name gives way by what the row lacks, down to two letters and a number, then an overrun timer shortens, then the name leaves, and only then a player's Your turn", () => {
     const w: Words = { room: 300, youName: 60, clock: 135, phase: 130, turnName: 260, nowPlaying: 200, timer: 40 };
     const player = (over: boolean): Bar => ({
       content: {
@@ -599,7 +599,7 @@ describe("the top bar's give-way (topBarFit)", () => {
       fight: true,
     });
     const steps = stepsFor(player(true).content);
-    assert.deepEqual(steps, ["wordsFind", "wordsFit", "wordsView", "turnArrow", "searchIcon", "tightGaps", "fullscreenOff", "viewFold", "volumeFold", "turnName", "timerShort", "yourTurnOff"]);
+    assert.deepEqual(steps, ["wordsFind", "wordsFit", "wordsView", "turnArrow", "searchIcon", "tightGaps", "fullscreenOff", "viewFold", "volumeFold", "turnName", "timerShort", "turnNameOff", "yourTurnOff"]);
     // A row 30 px short once the steps before the name's are taken: the name's cap is what it showed (120 on the player's turn) less 30.
     const running = player(false);
     const key = fitKey(running.content);
@@ -612,7 +612,13 @@ describe("the top bar's give-way (topBarFit)", () => {
     const short90 = settle(running, least - 90, null);
     assert.equal(short90.shape.nameCap, 0);
     assert.equal(short90.shape.yourTurn, true);
-    // Short of everything the name gives, it leaves, then the timer shortens, then Your turn drops.
+    // The overrun timer's 64 px are room for the name first.
+    const over = player(true);
+    const overKey = fitKey(over.content);
+    const overLeast = measure(over, shapeOf(over.content, overKey, { key: overKey, width: 0, taken: steps.indexOf("turnName"), nameCap: null }), 0).overflow;
+    const shortTimer = settle(over, overLeast - 90, null);
+    assert.deepEqual([shortTimer.shape.nameCap, shortTimer.shape.timerShort, shortTimer.shape.yourTurn], [STRIP_NAME_YOURS_PX - 90 + 64, true, true]);
+    // Short of everything the name and the timer give, the name leaves, then Your turn drops.
     const tight = settle(player(true), 300, null);
     assert.equal(tight.shape.nameCap, 0);
     assert.equal(tight.shape.timerShort, true);
@@ -645,17 +651,17 @@ describe("the top bar's give-way (topBarFit)", () => {
 
   test("the next faces go from five to three, then none, the DM's alone", () => {
     const base: BarContent = { phone: false, roomy: false, role: "dm", search: false, nowPlaying: false, clock: false, blackout: false, fullscreen: false, phase: false, find: false, view: false, fit: false, volume: false, floor: false, strip: "bar", faces: 5, timerOver: false, yourTurn: false, words: [] };
-    assert.deepEqual(stepsFor(base), ["turnArrow", "facesThree", "tightGaps", "dmDot", "facesNone", "turnName", "redoFold"]);
+    assert.deepEqual(stepsFor(base), ["turnArrow", "facesThree", "tightGaps", "dmDot", "facesNone", "turnName", "redoFold", "turnNameOff"]);
     const record = (taken: number): FitRecord => ({ key: fitKey(base), width: 500, taken, nameCap: null });
     assert.equal(shapeOf(base, fitKey(base), null).faces, 5);
     assert.deepEqual([shapeOf(base, fitKey(base), record(1)).turnArrow, shapeOf(base, fitKey(base), record(1)).faces], [false, 5], "its arrow leaves before a face does");
     assert.equal(shapeOf(base, fitKey(base), record(2)).faces, STRIP_FACES_FEW);
     assert.equal(shapeOf(base, fitKey(base), record(5)).faces, 0);
-    assert.deepEqual(stepsFor({ ...base, faces: 3 }), ["turnArrow", "tightGaps", "dmDot", "facesNone", "turnName", "redoFold"], "three faces skip the first faces step");
+    assert.deepEqual(stepsFor({ ...base, faces: 3 }), ["turnArrow", "tightGaps", "dmDot", "facesNone", "turnName", "redoFold", "turnNameOff"], "three faces skip the first faces step");
     assert.equal(shapeOf({ ...base, phone: true, strip: "movable" }, "k", null).faces, STRIP_FACES_FEW, "a phone's bar shows three");
   });
 
-  test("the order is the words beside icons, the two arrows, then design-v1-qol.md 4's give-way, Search's step first, a player's Your turn and a DM's Redo last", () => {
+  test("the order is the words beside icons, the two arrows, then design-v1-qol.md 4's give-way, Search's step first, then a DM's Redo, the turn's name and a player's Your turn last", () => {
     assert.deepEqual(WIDE_STEPS, [
       "wordsFind",
       "wordsFit",
@@ -678,9 +684,10 @@ describe("the top bar's give-way (topBarFit)", () => {
       "volumeFold",
       "turnName",
       "timerShort",
-      "yourTurnOff",
       "eyeSlim",
       "redoFold",
+      "turnNameOff",
+      "yourTurnOff",
     ]);
     const phone: BarContent = { phone: true, roomy: false, role: "dm", search: true, nowPlaying: true, clock: false, blackout: true, fullscreen: false, phase: false, find: false, view: true, fit: true, volume: true, floor: false, strip: "movable", faces: 4, timerOver: false, yourTurn: false, words: [] };
     assert.deepEqual(stepsFor(phone), ["turnArrow", "blackoutFold", "searchPanels", "nowPlayingOff", "tightGaps", "band", "viewFold", "volumeFold", "eyeSlim", "redoFold"]);
@@ -729,14 +736,34 @@ describe("the top bar's give-way (topBarFit)", () => {
     assert.deepEqual(fitStep(drawnRecord, fitKey(c), { width: 580, overflow: 10, name: null }, stepsFor(c), nameSteps(c)), { key: fitKey(c), width: 580, taken: 3, nameCap: null }, "a narrower row keeps its steps and takes the next");
   });
 
-  test("a DM's bar at 900 px beside the side panel, in a fight with the screens dark and the timer run out, overflows by nothing, and Redo leaves it for that only once nothing else is left", () => {
+  test("a DM's bar at 900 px beside the side panel, in a fight with the screens dark and the timer run out, overflows by nothing, and only what keeps the turn's name leaves before it", () => {
     const content: BarContent = { phone: false, roomy: false, role: "dm", search: true, nowPlaying: true, clock: true, blackout: true, fullscreen: true, phase: true, find: false, view: true, fit: true, volume: true, floor: false, strip: "bar", faces: 5, timerOver: true, yourTurn: false, words: [] };
     const bar: Bar = { content, words: { room: 200, youName: 0, clock: 150, phase: 90, turnName: 160, nowPlaying: 180, timer: 48 }, fight: true };
     // 540 px less the bar's 12 px each side, and the 8 px Chat's button tucks into them.
     const small = settle(bar, 524, null);
     assert.equal(measure(bar, small.shape, 524).overflow, 0);
     assert.deepEqual([small.shape.redo, small.record?.taken], [false, stepsFor(content).length]);
-    assert.equal(settle(bar, 560, null).shape.redo, true, "36 px more and it stays");
+    assert.deepEqual([settle(bar, 570, null).shape.redo, settle(bar, 570, null).shape.nameCap], [false, STRIP_NAME_MIN_PX], "46 px more bring the name back");
+    assert.deepEqual([settle(bar, 620, null).shape.redo, settle(bar, 620, null).shape.nameCap], [true, 62], "and with 50 on top Redo too");
+  });
+
+  test("beside the side panel a DM's bar in a fight names the acting creature, its number included, at every width from 900 px (LP122B-BAR-2)", () => {
+    const content: BarContent = { phone: false, roomy: false, role: "dm", search: true, nowPlaying: false, clock: true, blackout: false, fullscreen: true, phase: false, find: false, view: true, fit: true, volume: true, floor: false, strip: "bar", faces: 5, timerOver: false, yourTurn: false, words: [] };
+    const names: (number | null)[] = [];
+    for (let window = 900; window <= 1300; window++) {
+      for (const turnName of [30, 120, 260]) {
+        const bar: Bar = { content, words: { room: 200, youName: 0, clock: 150, phase: 0, turnName, nowPlaying: 0, timer: 0 }, fight: true };
+        // The side panel's 360 px and the bar's 12 px each side, and the 8 px Chat's button tucks into them.
+        const { shape } = settle(bar, window - 360 - 24 + 8, null);
+        assert.notEqual(shape.nameCap, 0, `nobody is named at ${window} px`);
+        if (turnName === 260) names.push(shape.nameCap);
+        // Redo is worth more than the rest of a cut name, and less than all of it.
+        if (shape.redo) continue;
+        const withRedo = measure(bar, { ...shape, redo: true, nameCap: STRIP_NAME_MIN_PX }, window - 376).overflow;
+        assert.ok(withRedo > 0, `at ${window} px the bar has room for Redo beside a cut name`);
+      }
+    }
+    assert.deepEqual([names[0], names.at(-1)], [STRIP_NAME_MIN_PX, null], "from its least to whole");
   });
 
   test("at 130% with a long room name the tight gaps hold a resting DM's clock at 1440 px, and the turn chip's arrow leaves so a fight at 1280 px keeps the speaker", () => {
@@ -756,11 +783,13 @@ describe("the top bar's give-way (topBarFit)", () => {
     const c: BarContent = { phone: false, roomy: false, role: "dm", search: false, nowPlaying: false, clock: false, blackout: false, fullscreen: false, phase: false, find: false, view: false, fit: false, volume: false, floor: false, strip: "bar", faces: 0, timerOver: false, yourTurn: false, words: [] };
     const key = fitKey(c);
     const capped: FitRecord = { key, width: 500, taken: 4, nameCap: 90 };
-    assert.deepEqual(stepsFor(c), ["turnArrow", "tightGaps", "dmDot", "turnName", "redoFold"]);
+    assert.deepEqual(stepsFor(c), ["turnArrow", "tightGaps", "dmDot", "turnName", "redoFold", "turnNameOff"]);
     const again = fitStep(capped, key, { width: 500, overflow: 1, name: 90.4 }, stepsFor(c), nameSteps(c));
     assert.deepEqual(again, { key, width: 500, taken: 4, nameCap: 89, capAgain: true });
     assert.equal(sameRecord(again, capped), false, "a new cap alone is a change");
-    assert.equal(fitStep(again, key, { width: 500, overflow: 1, name: 89 }, stepsFor(c), nameSteps(c)).nameCap, 0);
+    const last = fitStep(again, key, { width: 500, overflow: 1, name: 89 }, stepsFor(c), nameSteps(c));
+    assert.deepEqual([last.taken, last.nameCap], [5, 89], "a third cut would give the row nothing, so the steps go on");
+    assert.equal(shapeOf(c, key, fitStep(last, key, { width: 500, overflow: 1, name: 89 }, stepsFor(c), nameSteps(c))).nameCap, 0);
     const narrower = fitStep(again, key, { width: 490, overflow: 10, name: 89 }, stepsFor(c), nameSteps(c));
     assert.equal(narrower.nameCap, 79, "a narrower row cuts it anew");
     assert.equal(fitStep(narrower, key, { width: 490, overflow: 1, name: 79 }, stepsFor(c), nameSteps(c)).nameCap, 78, "and gives a pixel's rounding once more, as a page opened at that width does (B-BAR-1)");

@@ -104,9 +104,10 @@ function wideRest(c: BarContent): BarStep[] {
     ["volumeFold", c.volume],
     ["turnName", strip],
     ["timerShort", strip && c.timerOver],
-    ["yourTurnOff", strip && c.yourTurn],
     ["eyeSlim", dm && c.blackout],
     ["redoFold", dm],
+    ["turnNameOff", strip],
+    ["yourTurnOff", strip && c.yourTurn],
   ];
   return list.filter(([, has]) => has).map(([step]) => step);
 }
