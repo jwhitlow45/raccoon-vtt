@@ -3,7 +3,7 @@ import { theme } from "../../lib/theme.ts";
 import { scopeSlot } from "../../state/scope.ts";
 
 /** A row of controls with the gap to the next. */
-const ROW = theme.touch + theme.space(1);
+export const ROW = theme.touch + theme.space(1);
 
 /** Rows the pinned result leaves the panel under it where it can. With two, any scroll offset shows one whole row there, as under the tracker's round header (encounter/logic.ts ROWS_UNDER_HEADER). */
 const ROWS_LEFT = 2;
@@ -11,17 +11,21 @@ const ROWS_LEFT = 2;
 /** One row of chips and the top of the next, so a very short panel still shows that there is more. */
 const LEAST_CHIPS = ROW + theme.space(4);
 
+/** Two rows of chips and the edge of the third, which show even where the box then takes more than half of the panel: applying the damage is what comes next. */
+const SOME_CHIPS = 2 * ROW + theme.space(2);
+
 /** How the chips stand in the Dice panel's newest roll: null as everywhere else, a number of px where they scroll in a space of their own that tall, and "loose" where the whole box scrolls with the panel. */
 export type ChipsRoom = number | "loose" | null;
 
 /**
  * The newest roll's chips where its box is pinned at the top of the Dice
- * panel. While it is pinned, a box as tall as the panel's scroller covers
- * all of it, so a panel too short for the whole box, as on a sideways phone,
- * scrolls the chips in a space of their own. More creatures stands under
- * that space, so a finger that taps it again and again never meets a chip.
- * Where even then no whole row would show under the box, it lets go of the
- * panel's top, and nothing in it scrolls by itself.
+ * panel. Pinned, the box covers what the person scrolled to, so it takes no
+ * more than half of the panel, or what SOME_CHIPS need: where all of them
+ * have no room, as on a phone or at a large interface size, they scroll in a
+ * space of their own. More creatures stands under that space, so a finger
+ * that taps it again and again never meets a chip. Where even then no whole
+ * row would show under the box, it lets go of the panel's top, and nothing
+ * in it scrolls by itself. What holds still under the box is resultSpace.ts.
  *
  * `chips` is their full height, `more` the button's line, and `rest` what
  * else stands in the box, without the words under the chips: they come and
@@ -31,9 +35,11 @@ export type ChipsRoom = number | "loose" | null;
 export function chipsRoom(px: { scroller: number; rest: number; chips: number; more: number }): ChipsRoom {
   if (px.scroller === 0) return null;
   const left = px.scroller - px.rest - px.more;
-  if (px.chips + ROWS_LEFT * ROW <= left) return null;
+  const half = Math.floor(px.scroller / 2) - px.rest - px.more;
+  const most = Math.min(left - ROWS_LEFT * ROW, Math.max(SOME_CHIPS, half));
+  if (px.chips <= most) return null;
   if (Math.min(px.chips, LEAST_CHIPS) + ROW > left) return "loose";
-  return Math.max(LEAST_CHIPS, left - ROWS_LEFT * ROW);
+  return Math.max(LEAST_CHIPS, most);
 }
 
 /** Whether the newest roll's box is pinned over the panel's top, which it covers then, and not let go of it (chipsRoom). */

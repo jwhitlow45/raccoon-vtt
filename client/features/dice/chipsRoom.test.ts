@@ -10,14 +10,22 @@ const rows = (n: number) => n * ROW - 4;
 const MORE = ROW;
 
 describe("how the newest roll's chips stand in the Dice panel (docs/design/design-v1-roll-clarity.md)", () => {
-  test("a panel with room under the whole box leaves the chips as they are", () => {
-    for (const scroller of [855, 444]) assert.equal(chipsRoom({ scroller, rest: REST, chips: rows(3), more: MORE }), null);
+  test("a box that leaves half of the panel to what stands under it keeps its chips as they are, and a taller one scrolls them", () => {
+    const enough = 2 * (REST + rows(3) + MORE);
+    for (const scroller of [855, enough]) assert.equal(chipsRoom({ scroller, rest: REST, chips: rows(3), more: MORE }), null);
+    assert.equal(chipsRoom({ scroller: enough - 2, rest: REST, chips: rows(3), more: MORE }), rows(3) - 1);
+    assert.equal(chipsRoom({ scroller: enough - 1, rest: REST, chips: rows(3), more: MORE }), rows(3) - 1, "in whole px");
   });
 
-  test("the chips scroll as soon as less than two rows would show under the box", () => {
-    const enough = REST + rows(3) + MORE + 2 * ROW;
-    assert.equal(chipsRoom({ scroller: enough, rest: REST, chips: rows(3), more: MORE }), null);
-    assert.equal(chipsRoom({ scroller: enough - 1, rest: REST, chips: rows(3), more: MORE }), rows(3) - 1);
+  test("two rows of chips and the edge of the third show even past half of the panel: at 1280 x 720 at 130%, and in a phone's sheet", () => {
+    for (const scroller of [401, 360, 326]) assert.equal(chipsRoom({ scroller, rest: REST, chips: rows(3), more: MORE }), rows(2) + 12, String(scroller));
+    for (const scroller of [401, 360, 326]) assert.equal(chipsRoom({ scroller, rest: REST, chips: rows(2), more: MORE }), null, "two rows need no space to scroll in");
+  });
+
+  test("but never with less than two rows of the panel under the box, as long as a row of chips shows", () => {
+    const least = REST + rows(2) + 12 + MORE + 2 * ROW;
+    assert.equal(chipsRoom({ scroller: least, rest: REST, chips: rows(3), more: MORE }), rows(2) + 12);
+    assert.equal(chipsRoom({ scroller: least - 1, rest: REST, chips: rows(3), more: MORE }), rows(2) + 11);
   });
 
   test("a sideways phone shows one row of chips and the top of the next, More creatures under them, and a whole row of the panel", () => {
