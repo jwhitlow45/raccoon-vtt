@@ -3683,22 +3683,27 @@ export function withinCompanionReach(settings: RoomSettings, grid: Grid, spot: F
  * Whether a token placed as `input` could step to its spot from where the
  * character's token stands, on a scene that blocks moves: null when it
  * could, else what stops it. The form's spot finder asks the same, so the
- * spot it picks is one the server takes.
+ * spot it picks is one the server takes. The step starts with the two
+ * middles together: from the character's corner, a Huge companion began
+ * across any wall to the right of or below the character, and was refused
+ * open floor on the other side.
  */
-export function companionLegBlocker(state: RoomState, input: TokenInput, from: Pick<Token, "x" | "y" | "elevation">): "wall" | "ledge" | null {
+export function companionLegBlocker(state: RoomState, input: TokenInput, from: FootprintToken & Pick<Token, "elevation">): "wall" | "ledge" | null {
+  const { w, h } = footprintSize(inputAsToken(input));
+  const middle = storedCenter(from);
   // A token not yet in the room has no holder to leave.
-  const walker = ownWalk({ ...inputAsToken(input), x: from.x, y: from.y, elevation: from.elevation });
+  const walker = ownWalk({ ...inputAsToken(input), x: middle.x - w / 2, y: middle.y - h / 2, elevation: from.elevation });
   return movementRules.legBlocker(state, walker, { x: input.x, y: input.y, elevation: input.elevation ?? from.elevation });
 }
 
 /**
  * Whether a wall, window or closed door stands between a character's token
  * and a companion placed as `input`, or runs through the companion
- * (movement.ts putDownClear). The step above starts a Large companion at
- * the character's corner, so with its middle on a wall to the character's
- * right, and may leave it on the far side. The form keeps to this on every
- * scene, and the server refuses by it only where walls stop moves, since
- * elsewhere a player may drag a companion across anyway.
+ * (movement.ts putDownClear). The step above starts a companion larger than
+ * its character across the walls close round it, and may leave it on their
+ * far side. The form keeps to this on every scene, and the server refuses by
+ * it only where walls stop moves, since elsewhere a player may drag a
+ * companion across anyway.
  */
 export function companionWalled(state: RoomState, input: TokenInput, beside: Token): boolean {
   return !movementRules.putDownClear(state, ownWalk(inputAsToken(input)), storedCenter(beside))({ x: input.x, y: input.y });

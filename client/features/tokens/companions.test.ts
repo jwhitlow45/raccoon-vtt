@@ -171,6 +171,31 @@ describe("where a player's companion goes", () => {
     });
   }
 
+  test("anywhere in a room with space beside its character, whatever the size of either, where walls stop moves, and the server takes the spot", () => {
+    // Six squares each way, so a Huge companion always has room on one side of its character.
+    const room6 = { a: 4, b: 10 };
+    for (const own of ["medium", "large"] as const) {
+      const wide = own === "large" ? 2 : 1;
+      for (let y = room6.a; y + wide <= room6.b; y++) for (let x = room6.a; x + wide <= room6.b; x++) {
+        const state = bree();
+        state.scenes.s1 = { ...state.scenes.s1!, blockMovement: true };
+        state.tokens.bt = { ...state.tokens.bt!, size: own, x, y };
+        const { a, b } = room6;
+        const walls = ([["wallnorthaaa", [a, a], [b, a]], ["walleastaaaa", [b, a], [b, b]], ["wallsouthaaa", [a, b], [b, b]], ["wallwestaaaa", [a, a], [a, b]]] as const).map(([id, from, to]) => ({ id, a: [...from] as [number, number], b: [...to] as [number, number], f: { kind: "wall" as const } }));
+        state.buildChunks[chunkKey("s1", 0, 0)] = { sceneId: "s1", cx: 0, cy: 0, rev: 0, cells: {}, edges: {}, walls };
+        for (const [size, side] of [["tiny", 0.5], ["small", 1], ["medium", 1], ["large", 2], ["huge", 3]] as const) {
+          // Two squares stay free on each side of a Large character in the very middle.
+          if (own === "large" && size === "huge" && x === a + 2 && y === a + 2) continue;
+          const spot = companionSpot(state, state.tokens.bt!, { size });
+          const why = `${size} beside ${own} at ${x},${y}: ${JSON.stringify(spot)}`;
+          assert.ok(spot && spot.x >= a && spot.y >= a && spot.x + side <= b && spot.y + side <= b, why);
+          const op = { t: "token.create" as const, token: { ...companionInput(spirit, { id: "ws", sceneId: "s1", ...spot, elevation: 10 }, state.characters.bree!), size } };
+          assert.ok(canApply(op, { memberId: "p1", role: "player" }, state, { canUseAsset: () => true }).ok, why);
+        }
+      }
+    }
+  });
+
   test("a character that straddles a wall has its companion beside it, on the side it looks out from", () => {
     const state = bree();
     state.buildChunks[chunkKey("s1", 0, 0)] = { sceneId: "s1", cx: 0, cy: 0, rev: 0, cells: {}, edges: {}, walls: [{ id: "walllongaaaa", a: [5.5, 0], b: [5.5, 8], f: { kind: "wall" } }] };
