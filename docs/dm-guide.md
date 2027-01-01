@@ -848,7 +848,7 @@ On a per-player scene, each player sees what their own creatures see: their char
 
 A creature that shares sight sees by any light, as every creature does, a character's torch included. So if your lantern-carrying hireling stands in the same hall as Thorn, it sees the goblin in Thorn's torchlight too, and so does every player. Keep such a creature somewhere of its own when you want each player's view to stay their own.
 
-![Sight set to Per player in the chapel ruins' Fog and vision settings: Ana and Ben ticked under Who sees for themselves and Cy not, and Thorn lending his sight to Ana. On the map, the goblin and the Old altar lie in Thorn's torchlight, and Pip holds a candle in the west room.](dm-guide/vision-per-player.webp)
+![Sight set to Per player in the chapel ruins' Fog and vision settings: Ana and Ben ticked under Who sees for themselves and Cy not, and under Sight sources Thorn lending sight to Ana, Bree to Ben and Pip to every player. On the map, Pip holds a candle in the west room.](dm-guide/vision-per-player.webp)
 
 **Each player keeps their own map.** The ground a player's creatures have seen stays on that player's map, dimmed, just as explored ground does for the whole party, and ground seen by a creature that shares sight, or by a character in the party that nobody plays yet, goes on everyone's map. So when Thorn explores the chapel, the ground stays unexplored on Bree's player's map, and a label or pin you put there reaches only the players whose maps show it. Your fog tools still work on everyone's map at once: a reveal shows ground to every player, **Add fog** makes every player forget the ground under it, and **Fog all** wipes every player's memory of the scene.
 

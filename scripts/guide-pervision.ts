@@ -17,8 +17,9 @@
  */
 import { uuidv7 } from "../shared/ids.ts";
 import type { EdgeFeature } from "../shared/model.ts";
-import { waitFor } from "../e2e/harness.ts";
-import { actor, guideRoom, openPanel, picture } from "./guideRoom.ts";
+import { openSceneGroup, waitFor } from "../e2e/harness.ts";
+import { previewAs } from "../e2e/helpers/groups.ts";
+import { actor, blur, guideRoom, openPanel, picture, scrollToTop } from "./guideRoom.ts";
 
 /**
  * 22 by 14 squares: the hall above row 7, a wall along it with a door at
@@ -67,19 +68,24 @@ await guideRoom("pervision", {}, async ({ dm, dmSocket, join, ops, sceneId }) =>
   });
   await ops.send({ t: "encounter.next" });
 
-  const sight = (await openPanel(dm, "Scenes")).locator("[data-vision-sight]");
-  await sight.waitFor();
+  const sight = (await openSceneGroup(await openPanel(dm, "Scenes"), "Fog and vision")).locator("[data-vision-sight]");
   // From the Sight row down, so the list of who sees for themselves and the rows that lend sight show together.
-  await sight.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "start" }));
+  await scrollToTop(sight);
   await picture(dm, "vision-per-player");
 
   for (const [name, file] of [["Ana", "view-as-ana"], ["Ben", "view-as-ben"]] as const) {
-    const panel = await openPanel(dm, "DM");
-    await panel.getByRole("combobox", { name: "View as a player" }).selectOption({ label: name });
-    await panel.getByRole("button", { name: "View", exact: true }).click();
+    await previewAs(await openPanel(dm, "DM"), name);
     const preview = dm.locator(`dialog[aria-label="Viewing as ${name}"]`);
     await preview.locator(".konvajs-content").first().waitFor();
     await preview.getByRole("button", { name: /^Initiative, round 1\./ }).waitFor();
+    // Ana's map fits what she has seen, and a notch of the wheel brings in Bree at its edge.
+    await preview.getByRole("button", { name: /^Fit the map/ }).click();
+    await blur(dm);
+    if (name === "Ana") {
+      await dm.mouse.move(300, 400);
+      await dm.mouse.wheel(0, 240);
+    }
+    await dm.mouse.move(5, 790);
     await picture(dm, file);
     await preview.getByRole("button", { name: "Exit", exact: true }).click();
     await preview.waitFor({ state: "detached" });

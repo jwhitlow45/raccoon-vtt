@@ -8,6 +8,8 @@
  * - forget-question.webp: the DM's question before clearing the Great
  *   cavern's build, which the party has seen and left, would run past what
  *   their map can keep.
+ * - builder-in-sight.webp: the Map builder on an open mat, where the party
+ *   sees the room the DM has just dragged out.
  *
  * The room is e2e/mapdiscovery.e2e.ts's, cut down to what the two pictures
  * need. Run as scripts/guideRoom.ts says.
@@ -16,8 +18,8 @@ import { knownAt } from "../shared/discoveryTestutil.ts";
 import { uuidv7 } from "../shared/ids.ts";
 import { CHUNK_CELLS, type EdgeFeature, type PlayerChunk, type RoomState } from "../shared/model.ts";
 import { isCellFullyFogged } from "../shared/rules/fog.ts";
-import { pagePoint, pickTool, waitFor } from "../e2e/harness.ts";
-import { actor, enter, guideRoom, openPanel, picture } from "./guideRoom.ts";
+import { dragCells, pagePoint, pickOption, pickTool, sleep, waitFor } from "../e2e/harness.ts";
+import { actor, enter, guideRoom, openPanel, picture, pressKey } from "./guideRoom.ts";
 
 const HALLS = {
   bounds: { w: 24, h: 12 },
@@ -28,6 +30,7 @@ const HALLS = {
   moleAt: { x: 9, y: 9 },
 };
 const CAVERN = { bounds: { w: 80, h: 64 }, breeAt: { x: 40, y: 32 } };
+const MAT = { w: 20, h: 12 };
 const TORCH = { bright: 20, dim: 20 };
 
 function chunkOf(state: RoomState | null, sceneId: string, x: number, y: number): PlayerChunk | undefined {
@@ -73,7 +76,8 @@ await guideRoom("discovery", { name: "The drowned king" }, async (room) => {
   await playersTo(cavern);
   await waitFor("the cavern explored on Ben's map", () => (held() && !isCellFullyFogged(held()!.fogTiles, cavern, { x: CAVERN.bounds.w - 1, y: CAVERN.bounds.h - 1 }) ? true : null));
   await playersTo(halls);
-  await (await openPanel(dm, "Scenes")).getByRole("button", { name: /^Great cavern/ }).click();
+  const scenes = await openPanel(dm, "Scenes");
+  await scenes.getByRole("button", { name: /^Great cavern/ }).click();
   await waitFor("the DM on the cavern", () => (dmSocket.you?.sceneId === cavern ? true : null), 30_000);
   await waitFor("the cavern's explored tiles in the DM's copy", () => (Object.keys(dmSocket.state?.exploredTiles ?? {}).some((k) => k.startsWith(`${cavern}:`)) ? true : null));
   await pickTool(dm, "Map builder");
@@ -84,4 +88,23 @@ await guideRoom("discovery", { name: "The drowned king" }, async (room) => {
   if (await more.isVisible()) await dm.keyboard.press("Escape");
   await dm.getByRole("dialog", { name: "Remembered map" }).waitFor();
   await picture(dm, "forget-question");
+  await dm.getByRole("dialog", { name: "Remembered map" }).getByRole("button", { name: "Cancel" }).click();
+
+  // An open mat in bright light, with Bree on it, and a room built where she sees it.
+  const mat = uuidv7();
+  await ops.send({ t: "scene.create", scene: { id: mat, name: "Open mat", bounds: MAT, fogEnabled: true, autoWalls: "all", vision: { on: true, light: "bright" } } });
+  await pc(mat, "Bree", { x: 4, y: 5 });
+  await playersTo(mat);
+  // The list takes no press for a moment after a scene in it came.
+  await sleep(1000);
+  await scenes.getByRole("button", { name: /^Open mat/ }).click();
+  await waitFor("the DM on the mat", () => (dmSocket.you?.sceneId === mat ? true : null));
+  await pickTool(dm, "Select");
+  await pressKey(dm, "0");
+  await pickTool(dm, "Map builder");
+  await pickOption(dm, "Map builder", "Builder mode", "Rectangle room");
+  await dragCells(dm, MAT, { x: 11, y: 2 }, { x: 16, y: 8 });
+  await dm.getByRole("toolbar", { name: "Map builder options" }).getByText(/^The party can see where you are building/).waitFor();
+  await dm.mouse.move(5, 790);
+  await picture(dm, "builder-in-sight");
 });
