@@ -639,6 +639,16 @@ describe("the right to a form is taken away", () => {
       await lost(["Not saved: the Ready trigger for Sparky. The creature is no longer yours."]);
     });
 
+  for (const turn of ["none", "own"] as const)
+    test(`a companion listed under its character until its turn becomes "${turn}"`, async () => {
+      r = await panelsPage(table({ tokens: { orc, wolf }, encounter: thornsFight }), "tracker", { you: P1 });
+      await r.tap("Sparky options");
+      await r.type("Trigger for the Ready action", "the door opens");
+      await r.elsewhere((state) => ({ ...state, tokens: { ...state.tokens, wolf: { ...wolf, companion: { ...wolf.companion!, turn } } } }));
+      assert.deepEqual(r.held(["the door opens"]), []);
+      await lost(["Not saved: the Ready trigger for Sparky. The creature is no longer listed under its character."]);
+    });
+
   test("a character given away under its own row's trigger takes the row's options along", async () => {
     r = await panelsPage(table({ encounter: thornsFight }), "tracker", { you: P1 });
     await r.tap("Thorn options");

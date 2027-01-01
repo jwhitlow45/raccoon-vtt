@@ -66,7 +66,11 @@ export const readyStops =
   (s) => {
     if (!s.view) return null;
     if (!s.view.encounter) return FIGHT_OVER;
-    return creatureStops(target)(s) ?? (s.view.encounter.entries.some((e) => e.id === answer.entryId) ? null : LEFT_FIGHT);
+    const gone = creatureStops(target)(s);
+    if (gone) return gone;
+    if (!s.view.encounter.entries.some((e) => e.id === answer.entryId)) return LEFT_FIGHT;
+    // A companion out of the order, or with a turn of its own by now, has no line under that row to ready it on.
+    return answer.kind === "companion" && reactionTarget(s.view, { tokenId: answer.tokenId })?.kind !== "companion" ? "The creature is no longer listed under its character." : null;
   };
 
 /** Marks the creature as holding a Ready action until the start of its next turn, which is its row's or its character's. */
