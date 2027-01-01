@@ -3,7 +3,6 @@ import type {} from "@fastify/cookie";
 import assert from "node:assert/strict";
 import { createStore } from "zustand/vanilla";
 import { changedFor } from "#shared/changedFor.ts";
-import { ALREADY_APPLIED } from "#shared/landings.ts";
 import type { RoomState, Viewer } from "#shared/model.ts";
 import { canApply, landingsMet } from "#shared/permissions.ts";
 import { projectState, type ProjectedState } from "#shared/project.ts";
@@ -102,8 +101,8 @@ export class RollTable {
     const allowed = canApply(op, who, before, deps);
     if (!allowed.ok) return refusalOf(allowed.message);
     const dry = applyOp(before, op, who, opEnv(this.t.seq + 1));
-    const met = dry.ok ? landingsMet(before, who, op, dry.log) : [];
-    if (met.length > 0) return refusalOf(ALREADY_APPLIED, met);
+    const met = dry.ok ? landingsMet(before, who, op, dry.log) : null;
+    if (met) return refusalOf(met.message, met.ids);
     const said = this.t.play(who, op);
     this.idle = said === "ok" && dry.ok && !changedFor(who, op, before, this.t.state, dry.touched);
     return said === "ok" ? null : refusalOf(said);

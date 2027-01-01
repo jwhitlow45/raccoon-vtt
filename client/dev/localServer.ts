@@ -6,7 +6,6 @@ import { changedFor } from "#shared/changedFor.ts";
 import { allKeys, diffProjection, hash128, heldOf, keysToProject, projectEntity, projectState } from "#shared/project.ts";
 import { canApply, landingsMet } from "#shared/permissions.ts";
 import type { EntityKey } from "#shared/keys.ts";
-import { ALREADY_APPLIED } from "#shared/landings.ts";
 import { isPress, pressStands } from "#shared/presses.ts";
 import type { LogEntry, RoomState, Viewer } from "#shared/model.ts";
 import { clientMessageSchema, clientOpSchema, isPreviewId, previewIdOf, type Change, type ClientMessage, type Op, type RefusalCode, type ServerMessage } from "#shared/protocol.ts";
@@ -146,8 +145,8 @@ export class LocalServer {
       }
       // A group save whose roll had landed where it lands now, as the room actor refuses it.
       const met = landingsMet(this.state, this.viewer, next, result.log);
-      if (met.length > 0) {
-        rejects.push({ n, code: "invalid", message: ALREADY_APPLIED, ids: met });
+      if (met) {
+        rejects.push({ n, code: met.code, message: met.message, ids: met.ids });
         continue;
       }
       answered(changedFor(this.viewer, next, this.state, result.state, result.touched));

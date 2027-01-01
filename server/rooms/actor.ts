@@ -1,7 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import { acknowledgmentValueHash, changedFor } from "#shared/changedFor.ts";
 import { keys, parseKey, readEntity, type EntityKey } from "#shared/keys.ts";
-import { ALREADY_APPLIED } from "#shared/landings.ts";
 import { pressStands } from "#shared/presses.ts";
 import { ID_TIME_REFUSED, idTime, isSealedShape, sealedId, type IdKey } from "#shared/ids.ts";
 import { lineNumber, MAX_LOG_LINES } from "#shared/logRings.ts";
@@ -3545,7 +3544,7 @@ export class RoomActor {
     if (judge && !judge(this.#staged.state, result)) return UNSEEN;
     // So is a group save whose roll had landed where it lands now (docs/design/design-v1-one-roll-once.md 1.4).
     const met = landingsMet(this.#staged.state, viewer, op, result.log);
-    if (met.length > 0) return { ok: false, code: "invalid", message: ALREADY_APPLIED, ids: met };
+    if (met) return met;
     // From the install on, the steps a walk ran first stay with it.
     this.#walkMark = null;
     const batch = this.#ensureBatch();

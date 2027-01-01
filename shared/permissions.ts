@@ -3916,19 +3916,20 @@ function spendsOnce(state: RoomState, actor: Viewer, op: Op): Decision {
 }
 
 /**
- * The landings a group save's outcome met that its sender was not told of,
- * the newest one for each creature, by id. `lines` are those the outcome
- * wrote: a creature counts where one of them keeps its roll, so a save
+ * The refusal of a group save's outcome that met landings its sender was not
+ * told of, naming the newest one for each creature by id, or null. `lines`
+ * are those the outcome wrote: a creature counts where one of them keeps its roll, so a save
  * passed for nothing meets none, and a hit that defenses take to 0 does. The
  * landings are those of the room as it was before (`state`), since a large
  * save can push the roll and an earlier hit out of a full log. Any at all
  * refuses the whole outcome, before it counts.
  */
-export function landingsMet(state: RoomState, actor: Viewer, op: Op, lines: readonly LogEntry[]): string[] {
-  if (op.t !== "actor.outcome" || op.landed === undefined || op.roll === undefined) return [];
+export function landingsMet(state: RoomState, actor: Viewer, op: Op, lines: readonly LogEntry[]): { ok: false; code: RefusalCode; message: string; ids: string[] } | null {
+  if (op.t !== "actor.outcome" || op.landed === undefined || op.roll === undefined) return null;
   const view = rollView(state, actor, op.roll, []);
   const batch = rollBatch(view.log, op.roll);
-  if (batch === null) return [];
+  if (batch === null) return null;
   const hit = new Set(lines.flatMap(({ data, copyOf }) => (data?.type === "hp" && data.batch === batch && copyOf === undefined ? [creatureSeen(view.tokens, data)] : [])));
-  return [...new Map(newLandings(view, batch, op.landed).flatMap(({ id, creature }) => (hit.has(creature) ? [[creature, id] as const] : []))).values()];
+  const ids = [...new Map(newLandings(view, batch, op.landed).flatMap(({ id, creature }) => (hit.has(creature) ? [[creature, id] as const] : []))).values()];
+  return ids.length > 0 ? { ok: false, code: "invalid", message: ALREADY_APPLIED, ids } : null;
 }

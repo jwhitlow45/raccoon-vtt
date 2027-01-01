@@ -31,7 +31,7 @@ class Table extends SourceTable {
     const result = applyOp(this.state, op, who, env(this.seq));
     if (!result.ok) return result.message;
     const met = landingsMet(this.state, who, op, result.log);
-    if (met.length > 0) return `${ALREADY_APPLIED} ${met.sort().join()}`;
+    if (met) return `${met.message} ${met.ids.sort().join()}`;
     this.seq++;
     this.state = result.state;
     return "taken";

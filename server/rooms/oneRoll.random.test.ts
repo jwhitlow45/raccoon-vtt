@@ -117,8 +117,8 @@ class Game {
     const allowed = canApply(op, who, before, deps);
     if (!allowed.ok) return allowed.message;
     const dry = applyOp(before, op, who, env(this.t.seq + 1));
-    const landed = dry.ok ? landingsMet(before, who, op, dry.log) : [];
-    if (landed.length > 0) return `${ALREADY_APPLIED} ${landed.join()}`;
+    const landed = dry.ok ? landingsMet(before, who, op, dry.log) : null;
+    if (landed) return `${landed.message} ${landed.ids.join()}`;
     const said = this.t.play(who, op);
     this.#count(before);
     return said;
