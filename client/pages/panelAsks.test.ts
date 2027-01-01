@@ -1,8 +1,8 @@
-import { page } from "../components/testing/dom.ts";
+import { page, PageEvent } from "../components/testing/dom.ts";
 import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
-import type { RoomState, Viewer } from "#shared/model.ts";
+import type { InitEntry, RoomState, Viewer } from "#shared/model.ts";
 import type { Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { actor, character, customMonster, DM, entry, P1, rng, room, scene, token } from "#shared/testutil.ts";
@@ -744,16 +744,30 @@ describe("the right to a form is taken away", () => {
     }
   });
 
-  test("a value typed for one that left the fight never stands for another of its kind that joins, before or in the same step", async () => {
-    const order = (...ids: string[]) => ids.map((id) => (id === "b" ? entry("b", { tokenId: "orc", value: 5 }) : entry(id, { tokenId: "gob", groupKey: "goblin" })));
-    const now = (...ids: string[]) => r.elsewhere((state) => ({ ...state, encounter: { ...state.encounter!, entries: order(...ids) } }));
-    for (const steps of [[["b"], ["d", "b"]], [["d", "b"]]]) {
-      r = await panelsPage(table({ tokens: { gob, orc }, encounter: { id: "e1", round: 1, turnId: "b", entries: order("a", "b") } as never }), "tracker");
+  test("a value typed goes to those it was typed for, and never over the value of another of their kind that joins", async () => {
+    const LOST = ["Not saved: the initiative you typed for Goblin. The creature is no longer in the fight."];
+    const goblin = (id: string, value: number | null = null) => entry(id, { tokenId: "gob", groupKey: "goblin", value });
+    const orc5 = entry("b", { tokenId: "orc", value: 5 });
+    const cases: [what: string, before: InitEntry[], after: InitEntry[][], saved: Record<string, number>, told: string[]][] = [
+      ["it leaves, then another joins", [goblin("a")], [[], [goblin("d")]], {}, LOST],
+      ["another takes its place in one step", [goblin("a")], [[goblin("d")]], {}, LOST],
+      ["both leave as another joins", [goblin("a"), goblin("c")], [[goblin("d", 12)]], {}, LOST],
+      ["one of two leaves", [goblin("a"), goblin("c")], [[goblin("c")]], { c: 17 }, []],
+      ["another joins with a value of its own", [goblin("a")], [[goblin("a"), goblin("d", 12)]], { a: 17 }, []],
+      ["another joins two with a value of its own", [goblin("a"), goblin("c")], [[goblin("a"), goblin("c"), goblin("d", 12)]], { a: 17, c: 17 }, []],
+      ["another joins with none yet", [goblin("a")], [[goblin("a"), goblin("d")]], { a: 17, d: 17 }, []],
+      ["another joins, then the first leaves", [goblin("a")], [[goblin("a"), goblin("d")], [goblin("d")]], {}, LOST],
+    ];
+    for (const [what, before, after, saved, told] of cases) {
+      r = await panelsPage(table({ tokens: { gob, orc }, encounter: { id: "e1", round: 1, turnId: "b", entries: [...before, orc5] } as never }), "tracker");
       await r.tap("Type several values");
       await r.type("Goblin Initiative", "17");
-      for (const ids of steps) await now(...ids);
-      assert.deepEqual(r.held(["17"]), [], "the one that joined has an empty box");
-      assert.match(r.told().join("|"), /^Not saved: the initiative you typed for Goblin\. The creature is no longer in the fight\.$/);
+      for (const entries of after) await r.elsewhere((state) => ({ ...state, encounter: { ...state.encounter!, entries: [...entries, orc5] } }));
+      // As the browser does for a press on Save values.
+      await r.act(() => void r.button("Save values").closest("form")!.dispatchEvent(new PageEvent("submit")));
+      assert.deepEqual(r.told(), told, what);
+      const sent = r.sent.flatMap((op) => ((op as { t: string }).t === "encounter.setValues" ? (op as unknown as { values: { entryId: string; value: number }[] }).values : []));
+      assert.deepEqual(Object.fromEntries(sent.map((v) => [v.entryId, v.value])), saved, what);
       await r.leave();
     }
   });

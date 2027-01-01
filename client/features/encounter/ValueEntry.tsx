@@ -52,7 +52,7 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   // A number whose creatures have all left the order stands for nobody, and not for another of their kind that joins under the same key.
   const texts = useMemo(() => Object.fromEntries(Object.entries(typed).flatMap(([key, { text, entryIds }]) => (entryIds.some((id) => byId.has(id)) ? [[key, text] as const] : []))), [typed, byId]);
-  const type = (field: ValueField, text: string) => setTyped({ ...typed, [field.key]: { text, entryIds: field.entryIds } });
+  const type = (field: { key: string; group: readonly string[] }, text: string) => setTyped({ ...typed, [field.key]: { text, entryIds: field.group } });
   const formRef = useRef<HTMLFormElement>(null);
   /*
    * Type several values opens this above itself and turns itself off, so
@@ -72,7 +72,9 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
   }, []);
 
   const fields = useMemo(() => {
-    const out: (ValueField & { label: string; first: InitEntry; count: number })[] = [];
+    const out: (ValueField & { label: string; first: InitEntry; count: number; group: string[] })[] = [];
+    /** Whom a box's number goes to. One that joined since it was typed shares it too, but for a value of its own. */
+    const meant = (key: string, group: string[]) => (texts[key] === undefined ? group : group.filter((id) => typed[key]!.entryIds.includes(id) || byId.get(id)!.value === null));
     for (const group of groupEntries(entries)) {
       const rows = group.entryIds.map((id) => byId.get(id)!).filter(Boolean);
       const first = rows[0];
@@ -82,16 +84,16 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
         const shared = rows.every((r) => r.value === first.value) ? valueText(first.value) : "";
         const token = first.tokenId !== undefined ? view.tokens[first.tokenId] : undefined;
         const base = (rows.length > 1 ? token?.name : undefined) ?? entryName(view, first, labels);
-        out.push({ key: group.key, entryIds: group.entryIds, text: texts[group.key] ?? shared, label: base, first, count: rows.length });
+        out.push({ key: group.key, group: group.entryIds, entryIds: meant(group.key, group.entryIds), text: texts[group.key] ?? shared, label: base, first, count: rows.length });
         continue;
       }
       for (const row of rows) {
         const key = `entry:${row.id}`;
-        out.push({ key, entryIds: [row.id], text: texts[key] ?? valueText(row.value), label: entryName(view, row, labels), first: row, count: 1 });
+        out.push({ key, group: [row.id], entryIds: [row.id], text: texts[key] ?? valueText(row.value), label: entryName(view, row, labels), first: row, count: 1 });
       }
     }
     return out;
-  }, [entries, byId, split, texts, view]);
+  }, [entries, byId, split, texts, typed, view]);
   // Only Save sends the values typed, so a sheet's swipe springs back while any is typed (docs/design/design-v1-sheet-swipe.md 4.5), and every other way out asks. A value put back, or typed for a creature that has left the order, holds nothing.
   const now = (id: string) => byId.get(id)?.value ?? null;
   const changes = typedChanges(fields, texts, now);
@@ -122,62 +124,65 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
       <Part>
         <Help>Type each roll as rolled. Leave a box empty to clear it.</Help>
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
-          {fields.map((field) => (
-            <li key={field.key}>
-              {typedChanges([field], texts, now).unsent ? <TypedValue entryIds={field.entryIds} name={field.label} /> : null}
-              {/* The sign and the box go together and keep the row's right end, so the boxes make one column to type down. Split gives way first, to under the name. The two go under the name only where they would leave it less than its longest word. */}
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: theme.space(2) }}>
-                {/* As tall as the controls beside it, the face centered in it, so the row's boxes agree in height (TYPE-SEVERAL-ALIGN). */}
-                <span style={{ flex: "none", display: "grid", placeItems: "center", width: 32, height: theme.touch }}>
-                  <Portrait entry={field.first} size={32} />
-                </span>
-                <div style={{ flex: "1 1 0", minWidth: "min-content" }}>
-                  <Line>
-                    <span style={{ flex: "1 1 0", minWidth: "min-content" }}>
-                      <span style={{ display: "block", fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, ...wholeWords(field.label) }}>
-                        {rowName(field.label)}
-                        {field.count > 1 ? <span style={{ color: theme.color.textMuted, fontWeight: theme.weight.regular }}> ({field.count} share one roll)</span> : null}
-                      </span>
-                      {errors[field.key] ? (
-                        <span role="alert" style={{ display: "block", color: theme.color.dangerText, fontSize: theme.font.small }}>
-                          {errors[field.key]}
+          {fields.map((field) => {
+            const error = texts[field.key] === undefined ? undefined : errors[field.key];
+            return (
+              <li key={field.key}>
+                {typedChanges([field], texts, now).unsent ? <TypedValue entryIds={typed[field.key]!.entryIds} name={field.label} /> : null}
+                {/* The sign and the box go together and keep the row's right end, so the boxes make one column to type down. Split gives way first, to under the name. The two go under the name only where they would leave it less than its longest word. */}
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: theme.space(2) }}>
+                  {/* As tall as the controls beside it, the face centered in it, so the row's boxes agree in height (TYPE-SEVERAL-ALIGN). */}
+                  <span style={{ flex: "none", display: "grid", placeItems: "center", width: 32, height: theme.touch }}>
+                    <Portrait entry={field.first} size={32} />
+                  </span>
+                  <div style={{ flex: "1 1 0", minWidth: "min-content" }}>
+                    <Line>
+                      <span style={{ flex: "1 1 0", minWidth: "min-content" }}>
+                        <span style={{ display: "block", fontWeight: theme.weight.strong, lineHeight: theme.leading.tight, ...wholeWords(field.label) }}>
+                          {rowName(field.label)}
+                          {field.count > 1 ? <span style={{ color: theme.color.textMuted, fontWeight: theme.weight.regular }}> ({field.count} share one roll)</span> : null}
                         </span>
+                        {error ? (
+                          <span role="alert" style={{ display: "block", color: theme.color.dangerText, fontSize: theme.font.small }}>
+                            {error}
+                          </span>
+                        ) : null}
+                      </span>
+                      {field.count > 1 ? (
+                        <Act onClick={() => setSplit(new Set([...split, field.key]))} aria-label={`Give each ${field.label} its own roll`}>
+                          Split
+                        </Act>
                       ) : null}
+                    </Line>
+                  </div>
+                  <Line>
+                    <FillIn
+                      aria-label={`Flip the sign for ${field.label}`}
+                      onClick={() => {
+                        const t = field.text.trim();
+                        type(field, t.startsWith("-") ? t.slice(1) : `-${t}`);
+                      }}
+                    >
+                      ±
+                    </FillIn>
+                    <span style={{ flex: "none", width: VALUE_PX }}>
+                      <TypeAlone
+                        aria-label={`${field.label} Initiative`}
+                        data-number=""
+                        error={!!error}
+                        inputMode="numeric"
+                        enterKeyHint="next"
+                        autoComplete="off"
+                        value={field.text}
+                        onChange={(e) => type(field, e.target.value)}
+                        onKeyDown={onKeyDown}
+                      />
                     </span>
-                    {field.count > 1 ? (
-                      <Act onClick={() => setSplit(new Set([...split, field.key]))} aria-label={`Give each ${field.label} its own roll`}>
-                        Split
-                      </Act>
-                    ) : null}
                   </Line>
                 </div>
-                <Line>
-                  <FillIn
-                    aria-label={`Flip the sign for ${field.label}`}
-                    onClick={() => {
-                      const t = field.text.trim();
-                      type(field, t.startsWith("-") ? t.slice(1) : `-${t}`);
-                    }}
-                  >
-                    ±
-                  </FillIn>
-                  <span style={{ flex: "none", width: VALUE_PX }}>
-                    <TypeAlone
-                      aria-label={`${field.label} Initiative`}
-                      data-number=""
-                      error={!!errors[field.key]}
-                      inputMode="numeric"
-                      enterKeyHint="next"
-                      autoComplete="off"
-                      value={field.text}
-                      onChange={(e) => type(field, e.target.value)}
-                      onKeyDown={onKeyDown}
-                    />
-                  </span>
-                </Line>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
         <LeaveRow
           leave={leaving}
