@@ -92,3 +92,48 @@ test("a square trap's name over its top edge keeps off another trap's badge by i
     setBoardInterfaceScale(1);
   }
 });
+
+/*
+ * A name over its trap's top edge turns under it where the top bar would
+ * cover it, over ground a creature can stand on (LP109-14).
+ */
+for (const ui of [1, 1.3]) {
+  for (const scale of [33, 50, 90]) {
+    test(`a trap's name that a bar turns keeps off the creatures there, and stays turned among them on every side, at ${scale} px and ${ui * 100}%`, () => {
+      setBoardInterfaceScale(ui);
+      try {
+        const grid = sceneGrid({});
+        const pit = { id: "pit", sceneId: "s", name: "Hidden Pit", zone: { cells: [{ x: 10, y: 10, w: 1, h: 1 }] } } as never;
+        const wire = { id: "wire", sceneId: "s", name: "Trip Wire", zone: { wire: { a: [10, 20], b: [11, 20] } } } as never;
+        type Box = { x0: number; y0: number; x1: number; y1: number };
+        const cell = (x: number, y: number): Box => ({ x0: x, y0: y, x1: x + 1, y1: y + 1 });
+        const drawn = (trap: never, view: Box | null, bodies: Box[], badges?: ReadonlyMap<string, Box>) => {
+          const spec = trapNamePill(grid, trap, {}, scale, null, true, [], view, badges, () => bodies)!;
+          const { box, pointer } = pillPlace({ ...spec, scale, boardPx: null }, view);
+          return { spec, box, pointer, covers: bodies.filter((b) => Math.min(b.x1, box.x1) > Math.max(b.x0, box.x0) && Math.min(b.y1, box.y1) > Math.max(b.y0, box.y0)).length };
+        };
+        // The bar's edge lies 10 px over the trap's top edge, or 10 px under the wire's middle.
+        const top = { x0: 0, y0: 10 - 10 / scale, x1: 30, y1: 40 };
+        const foot = { x0: 0, y0: 0, x1: 30, y1: 20 + 10 / scale };
+        // A creature on the wire's own spot leaves its name no free one.
+        for (const [trap, view, home, beside, near] of [[pit, top, "down", 10, [9, 10, 11]], [wire, foot, "up", 19, [9, 11]]] as const) {
+          assert.equal(drawn(trap, null, []).pointer, home);
+          const alone = drawn(trap, view, []);
+          assert.notEqual(alone.pointer, home, "the set-up: the bar turns it");
+          for (const x of near) {
+            const name = drawn(trap, view, [cell(x, beside)]);
+            assert.equal(name.covers, 0, `a creature at ${x}, ${beside}`);
+            assert.ok(name.box.y0 >= view.y0 && name.box.y1 <= view.y1, "and none of it lies under the bar");
+          }
+          const crowd = [7, 8, 9, 10, 11, 12, 13].flatMap((x) => [beside - 1, beside, beside + 1, beside + 2].map((y) => cell(x, y)));
+          assert.deepEqual(drawn(trap, view, crowd).spec, alone.spec, "with no free spot it stands as it did");
+          // Away from the bars a creature moves no name.
+          const open = { x0: 0, y0: 0, x1: 30, y1: 40 };
+          for (const others of [undefined, new Map([["far", cell(28, 38)]])]) assert.deepEqual(drawn(trap, open, [cell(10, beside === 10 ? 9 : 20)], others).spec, drawn(trap, null, []).spec);
+        }
+      } finally {
+        setBoardInterfaceScale(1);
+      }
+    });
+  }
+}

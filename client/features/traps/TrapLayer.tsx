@@ -1,14 +1,14 @@
 import type Konva from "konva";
 import { memo, useContext, useMemo, type ReactNode } from "react";
 import { Circle, Ellipse, Group, Line, Path, Rect, Shape } from "react-konva";
-import type { BuildChunk, CellRect, FloorLink, RoomSettings, Scene, Trap, TrapRig } from "#shared/model.ts";
+import type { BuildChunk, CellRect, FloorLink, RoomSettings, Scene, Token, Trap, TrapRig } from "#shared/model.ts";
 import type { AreaTemplateInput } from "#shared/rules/aoe.ts";
 import { isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import type { HexGrid } from "#shared/rules/hex.ts";
 import { rectHexes } from "#shared/rules/traps.ts";
 import { cutName, MIN_CUT_LETTERS, type Box } from "../../lib/boardText.ts";
 import { measurePill } from "../../canvas/measureText.ts";
-import { hexOutline } from "../../lib/scene.ts";
+import { drawnAt, footprint, hexOutline } from "../../lib/scene.ts";
 import { boardPillsSlot, useBoardPx, usePublishPills, useRestView, type PillSpec } from "../../canvas/boardView.ts";
 import { MarkPill } from "../../canvas/IsoParts.tsx";
 import { drawsHere, viewPointOf } from "../../canvas/isoPlace.ts";
@@ -88,6 +88,7 @@ export const TrapLayer = memo(function TrapLayer(props: LayerProps) {
   // Isometric places the names together, so none covers another's (isoTrapNames). Top-down's TrapNameLayer places each alone.
   // Top-down's names keep off the other traps' badges. Isometric's keep off the badges as they stand (isoTrapNames).
   const badges = useMemo(() => (iso ? NO_BADGES : trapBadgeBoxes(grid, props.scene.id, traps, chunks, props.scale, dm)), [iso, grid, props.scene.id, traps, chunks, props.scale, dm]);
+  const bodies = useBodies(grid, props.scene.id);
   const standing = useMemo(
     () => (iso && names ? isoTrapNames(grid, props.scene.id, traps, chunks, props.scale, dm, frames, iso, view, names, linkPills) : null),
     [iso, names, grid, props.scene.id, traps, chunks, props.scale, dm, frames, view, linkPills],
@@ -95,7 +96,7 @@ export const TrapLayer = memo(function TrapLayer(props: LayerProps) {
   return (
     <Group listening={false}>
       {list.map((t) => (
-        <TrapMark key={t.id} trap={t} chunks={chunks} scale={props.scale} dm={dm} iso={iso} grid={grid} frames={frames} badges={badges} standing={standing ? (standing.get(t.id) ?? null) : undefined} />
+        <TrapMark key={t.id} trap={t} chunks={chunks} scale={props.scale} dm={dm} iso={iso} grid={grid} frames={frames} badges={badges} bodies={bodies} standing={standing ? (standing.get(t.id) ?? null) : undefined} />
       ))}
       {ground && open?.rig && settings ? <TrapHits trap={open} rig={open.rig} chunks={chunks} scene={props.scene} settings={settings} grid={grid} /> : null}
       {ground && dm && draft ? <Draft draft={draft} scale={props.scale} grid={grid} /> : null}
@@ -137,10 +138,11 @@ export const TrapNameLayer = memo(function TrapNameLayer(props: LayerProps) {
   const boardPx = useBoardPx();
   const badges = useMemo(() => trapBadgeBoxes(grid, props.scene.id, traps, chunks, props.scale, dm), [grid, props.scene.id, traps, chunks, props.scale, dm]);
   const list = useMemo(() => Object.values(traps).filter((t) => t.sceneId === props.scene.id), [traps, props.scene.id]);
+  const bodies = useBodies(grid, props.scene.id);
   return (
     <Group listening={false}>
       {list.map((trap) => {
-        const name = trapNamePill(grid, trap, chunks, props.scale, boardPx, dm, frames, view, badges);
+        const name = trapNamePill(grid, trap, chunks, props.scale, boardPx, dm, frames, view, badges, bodies);
         if (!name) return null;
         return (
           <Group key={trap.id} opacity={dm && trap.state === "sprung" ? 0.8 : 1}>
@@ -175,12 +177,14 @@ function lookOf(trap: SeenTrap, dm: boolean): Look {
  * no end. An end stays where it is whatever its pills do, so no layer
  * chases another. A wire or a door names it under its badge, or over it
  * where that meets another trap's badge. A name keeps off the other traps'
- * badges (`badges`) by its box as drawn at this interface size. Published to
+ * badges (`badges`) by its box as drawn at this interface size. One that a
+ * bar turns to its point's other side keeps off the creatures there too
+ * (`bodies`), where any spot does, and stays turned where none does. Published to
  * the board's label pass (canvas/boardView.ts), which keeps token labels
  * off every place the view can slide it to (canvas/useBoardText.ts
  * pillObstacles).
  */
-export function trapNamePill(g: Grid, trap: Trap, chunks: Readonly<Record<string, BuildChunk>>, scale: number, boardPx: number | null, dm: boolean, ends: readonly Outline[] = [], view: Box | null = null, badges: ReadonlyMap<string, Box> = NO_BADGES): PillSpec | null {
+export function trapNamePill(g: Grid, trap: Trap, chunks: Readonly<Record<string, BuildChunk>>, scale: number, boardPx: number | null, dm: boolean, ends: readonly Outline[] = [], view: Box | null = null, badges: ReadonlyMap<string, Box> = NO_BADGES, bodies: () => readonly Box[] = NO_BODIES): PillSpec | null {
   if (!trapNameShown(scale)) return null;
   const zone = trap.zone;
   const words = !dm && (trap as SeenTrap).disarmed ? "Disarmed" : undefined;
@@ -190,28 +194,54 @@ export function trapNamePill(g: Grid, trap: Trap, chunks: Readonly<Record<string
   // Top-down's badges hold this trap's own, so a lone trap would search its spots on every frame of a pinch for nothing.
   const otherBadges = [...badges.keys()].some((id) => id !== trap.id);
   const drawnBox = (p: PillSpec) => pillPlace({ ...p, scale, boardPx }, view).box;
+  const turned = (p: PillSpec) => view !== null && pillPlace({ ...p, scale, boardPx }, view).pointer !== (p.above ? "down" : "up");
+  /** The first spot that `clear` takes. A name that a bar turns hangs over ground that a creature can stand on, so it also looks for one off every creature, and stays turned where there is none. */
+  const pick = (spots: readonly PillSpec[], clear: (p: PillSpec) => boolean): PillSpec => {
+    const first = spots.find(clear) ?? spots[0]!;
+    if (!turned(first)) return first;
+    return spots.find((p) => clear(p) && !bodies().some((b) => boxesMeet(drawnBox(p), b))) ?? first;
+  };
   if ("cells" in zone) {
     const box = zoneBox(g, trap, chunks)!;
     const over: PillSpec = { ...pill, ...edgeAnchor(g, zone.cells, box, "top"), above: true };
-    if (ends.length === 0 && !otherBadges) return over;
+    if (ends.length === 0 && !otherBadges && !turned(over)) return over;
     const under: PillSpec = { ...pill, ...edgeAnchor(g, zone.cells, box, "bottom"), below: true };
     const spots = [over, under].flatMap((p) => [p, { ...p, side: "right" as const }, { ...p, side: "left" as const }]);
     const clear = (p: PillSpec) => {
       const drawn = drawnBox(p);
       return ends.every((o) => !boxCoversOutline(drawn, cornersOf(o), null)) && !meetsBadge(drawn);
     };
-    return spots.find(clear) ?? over;
+    return pick(spots, clear);
   }
   const badge = "wire" in zone ? { x: (zone.wire.a[0] + zone.wire.b[0]) / 2, y: (zone.wire.a[1] + zone.wire.b[1]) / 2 } : findDoor(chunks, trap.sceneId, zone.door)?.mid;
   if (!badge) return null;
   const under: PillSpec = { ...pill, x: badge.x, y: badge.y, offsetPx: BADGE_PX / 2 + 2, below: true };
-  if (!otherBadges) return under;
+  if (!otherBadges && !turned(under)) return under;
   // Under its own badge first, then over it, each centered then leaning to a side, off every other trap's badge.
   const spots = [under, { ...under, below: false, above: true }].flatMap((p) => [p, { ...p, side: "right" as const }, { ...p, side: "left" as const }]);
-  return spots.find((p) => !meetsBadge(drawnBox(p))) ?? under;
+  return pick(spots, (p) => !meetsBadge(drawnBox(p)));
 }
 
 const NO_BADGES: ReadonlyMap<string, Box> = new Map();
+const NO_BODIES = (): readonly Box[] => [];
+
+/** The bodies of a scene's creatures and objects where Top-down draws them, in cells, worked out once a name asks (trapNamePill). */
+function bodiesOnce(g: Grid, sceneId: string, tokens: Readonly<Record<string, Token | undefined>>): () => readonly Box[] {
+  let boxes: readonly Box[] | null = null;
+  return () =>
+    (boxes ??= Object.values(tokens).flatMap((t) => {
+      if (!t || t.sceneId !== sceneId) return [];
+      const { x, y } = drawnAt(g, t);
+      const { w, h } = footprint(t);
+      return [{ x0: x, y0: y, x1: x + w, y1: y + h }];
+    }));
+}
+
+/** What a turned trap name keeps off on this page, for Top-down alone: Isometric turns none (Pill.tsx `flip`). */
+function useBodies(g: Grid, sceneId: string): () => readonly Box[] {
+  const tokens = useTreeShownView((s) => s.floorView?.tokens ?? NO_TOKENS);
+  return useMemo(() => bodiesOnce(g, sceneId, tokens), [g, sceneId, tokens]);
+}
 
 /** Each trap's badge of a scene as Top-down draws it, in cells, by trap id: what another trap's name keeps off. */
 export function trapBadgeBoxes(g: Grid, sceneId: string, traps: Readonly<Record<string, Trap>>, chunks: Readonly<Record<string, BuildChunk>>, scale: number, dm: boolean): ReadonlyMap<string, Box> {
@@ -501,7 +531,7 @@ export function nameStands(name: PillSpec, iso: IsoGround | null, scale: number)
 }
 
 /** `standing` is the trap's name as the layer places Isometric's together, null where it hides, and undefined where they are not placed so. */
-const TrapMark = memo(function TrapMark(props: { trap: Trap; chunks: Readonly<Record<string, BuildChunk>>; scale: number; dm: boolean; iso: IsoGround | null; grid: Grid; frames: readonly Outline[]; badges: ReadonlyMap<string, Box>; standing: PillSpec | null | undefined }) {
+const TrapMark = memo(function TrapMark(props: { trap: Trap; chunks: Readonly<Record<string, BuildChunk>>; scale: number; dm: boolean; iso: IsoGround | null; grid: Grid; frames: readonly Outline[]; badges: ReadonlyMap<string, Box>; bodies: () => readonly Box[]; standing: PillSpec | null | undefined }) {
   const { trap, scale, dm, grid } = props;
   const seen = trap as SeenTrap;
   const look = lookOf(seen, dm);
@@ -509,7 +539,7 @@ const TrapMark = memo(function TrapMark(props: { trap: Trap; chunks: Readonly<Re
   const view = useRestView();
   const boardPx = useBoardPx();
   // Top-down's pick is judged in cells, and the rest view is in view units in Isometric, where isoTrapNames reads it by what it draws.
-  const original = trapNamePill(grid, trap, props.chunks, scale, boardPx, dm, props.frames, props.iso ? null : view, props.badges);
+  const original = trapNamePill(grid, trap, props.chunks, scale, boardPx, dm, props.frames, props.iso ? null : view, props.badges, props.bodies);
   const name = props.standing === undefined ? original : props.standing;
   const nameKey = name ? JSON.stringify(name) : "";
   // Keyed on what the name says and where, so a pinch that keeps it shown publishes nothing new.
