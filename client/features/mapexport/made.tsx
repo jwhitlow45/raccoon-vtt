@@ -1,9 +1,7 @@
 import { useState, type RefObject } from "react";
 import type { Scene } from "#shared/model.ts";
-import { Act, ActionRow, Main, type Choice } from "../../components/kinds/index.ts";
+import { Act, ActionRow, Main } from "../../components/kinds/index.ts";
 import { AlertNote, Help } from "../../components/Panel.tsx";
-import type { ExportView } from "./content.ts";
-import type { FloorsChoice } from "./everyFloor.ts";
 import { shareFile } from "./save.ts";
 import { plural } from "./vttNotes.ts";
 
@@ -18,23 +16,6 @@ export type OptionsProps = { scene: Scene; inside: RefObject<HTMLDivElement | nu
 
 /** A made file: one floor's, or every floor's zip (`floors`). */
 export type Made = { file: File; url: string; width: number; height: number; pxPerCell: number; share: boolean; notes: string[]; floors?: number };
-
-/** What both forms offer, and why neither makes a file of an empty scene. */
-export const FLOORS_CHOICES: readonly Choice<FloorsChoice>[] = [
-  { value: "this", label: "This floor" },
-  { value: "every", label: "Every floor" },
-];
-export const VIEW_CHOICES: readonly Choice<ExportView>[] = [
-  { value: "player", label: "Player view" },
-  { value: "dm", label: "DM view" },
-];
-export const NOTHING_TO_EXPORT = "Nothing to export yet. Add a map image or build some rooms first.";
-
-/** What Export's line says of a file while the group is shut. An error says itself there (AlertNote). */
-export const FOLD_MARKS = { idle: null, busy: "Making the file", made: "File ready to save", error: null } as const;
-
-/** A run that a newer one overtook, which drops its result without a word. */
-export class Overtaken extends Error {}
 
 export function MadeFile(props: { made: Made; cell: string }) {
   const { made, cell } = props;
