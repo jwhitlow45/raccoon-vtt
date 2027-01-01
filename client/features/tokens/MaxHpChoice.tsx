@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import type { ActorTarget, HpChange } from "#shared/protocol.ts";
+import type { NumberField, NumberFieldHandle } from "../../components/DraftField.tsx";
 import { ActionRow, Leave, Main } from "../../components/kinds/index.ts";
 import { escapeStepsSlot } from "../../lib/escape.ts";
 import { handFocusNow } from "../../lib/handFocus.ts";
@@ -14,7 +15,6 @@ import { useRoomActions, useRoomStore } from "../../state/view.ts";
 import { announcerSlot } from "../announce/service.ts";
 import { actorOf } from "../combat/logic.ts";
 import { maxRaise, raiseChange, raiseWords, stillAsks, type MaxRaise, type RaiseAsked } from "./maxRaise.ts";
-import type { NumberField, NumberFieldHandle } from "./ui.tsx";
 
 /** The Max HP field, where focus goes once the choice is gone. A creature that just got its first HP has a new one by then. */
 const MAX_HP_FIELD = 'input[aria-label="Max HP"]';

@@ -1,11 +1,11 @@
 import { useId } from "react";
 import type { Token } from "#shared/model.ts";
 import { MAX_RANGE_RINGS, MAX_RANGE_RING_FT, type TokenPatch } from "#shared/protocol.ts";
+import { NumberField } from "../../components/DraftField.tsx";
 import { Line, PickAny, Pill, Remove } from "../../components/kinds/index.ts";
 import { Help, Section } from "../../components/Panel.tsx";
 import { useTerm } from "../../components/Term.tsx";
 import { theme } from "../../lib/theme.ts";
-import { NumberField } from "../tokens/ui.tsx";
 import { RING_PRESETS, ringsText } from "./rings.ts";
 
 const FULL = `At most ${MAX_RANGE_RINGS} rings. Turn one off to add another.`;

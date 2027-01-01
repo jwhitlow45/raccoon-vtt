@@ -1494,7 +1494,7 @@ export const BEHAVIORS: readonly Behavior[] = [
     surface: "Roll requests",
   },
 
-  // The token's and characters' one-line fields: features/tokens/ui.tsx TextField and NumberField.
+  // The token's and characters' one-line fields: components/DraftField.tsx TextField and NumberField.
   { id: "fieldEnter", input: "Enter", does: "Save the field and leave it", roles: EVERYONE, when: "in a one-line field", device: "keys", surface: "Token and character fields" },
   { id: "fieldEscape", input: "Escape", does: "Drop what you typed and leave the field", roles: EVERYONE, when: "in a text field that saves when you leave it, such as a note, a name or a number", device: "keys", surface: "Token and character fields" },
   // A stat block's ability boxes and their rolls: features/dice/useAbilityMenu.tsx, with the shared Menu's keys (components/Menu.tsx).

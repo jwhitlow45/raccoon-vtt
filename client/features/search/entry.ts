@@ -107,7 +107,7 @@ export type SearchEntry = {
 
 /**
  * The attribute an anchor carries. The kinds (components/kinds), the
- * kit's Section and Field, and features/tokens/ui.tsx's fields, take
+ * kit's Section and Field, and components/DraftField.tsx's NumberField take
  * an optional `search` prop that sets it. The route finds the
  * control by it alone, never by its words, which broke on rows that start
  * with initials or headers that carry a summary.

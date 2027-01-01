@@ -4,6 +4,7 @@ import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { emptyStatBlock, statBlockFromSrd, statBlockOf } from "#shared/statBlock.ts";
 import { usePanelHeader, type PanelClose, type PanelProps } from "../panels.ts";
 import { DeletePart } from "../../components/DeletePart.tsx";
+import { NumberField } from "../../components/DraftField.tsx";
 import { Empty } from "../../components/Empty.tsx";
 import { FieldRow } from "../../components/Field.tsx";
 import { aboutOf, Act, ActionRow, Acts, Line, Main, Part, Parts, Step, TickBox, Together, TypeAlone } from "../../components/kinds/index.ts";
@@ -28,7 +29,6 @@ import { seatStops } from "./formStops.ts";
 import { MonsterFilterBar } from "./MonsterFilters.tsx";
 import { monsterMatcher } from "./monsterSearch.ts";
 import { startPlacing } from "./placement.ts";
-import { NumberField } from "./ui.tsx";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { monsterPageKey, useRouteRequest } from "../search/route.ts";
 

@@ -3,6 +3,7 @@ import type { Character, ClassLevel, HitDieSize } from "#shared/model.ts";
 import { CLASS_NAMES, type ClassId } from "#shared/rules/classResources.ts";
 import { MAX_CLASSES, MAX_LEVEL, THIRD_CLASSES, THIRD_FROM } from "#shared/rules/spellSlots.ts";
 import { DiscardQuestion } from "../../components/Dialog.tsx";
+import { Select } from "../../components/DraftField.tsx";
 import { FieldRow } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
 import { aboutOf, ActionRow, Add, ChooseLong, Leave, Line, Main, RemoveStep, Step, TickBox } from "../../components/kinds/index.ts";
@@ -20,7 +21,6 @@ import { partWords, samePart } from "../edits/parts.ts";
 import { sheetNews, useSheetSave } from "../edits/useSheetSave.ts";
 import { CHARACTER_GONE, usePendingNumbers } from "../tokens/characterPage.ts";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
-import { Select } from "../tokens/ui.tsx";
 import { classChoices, lowering, newRow, pickLine, preview, rowsClasses, savePatch, startRows, type ClassRow } from "./logic.ts";
 
 const DIES: HitDieSize[] = [6, 8, 10, 12];

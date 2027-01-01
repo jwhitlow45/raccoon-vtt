@@ -14,7 +14,7 @@ const { Checkbox } = await import("./Checkbox.tsx");
 const { RadioCards } = await import("./RadioCards.tsx");
 const { Swatches } = await import("./Swatches.tsx");
 const { Section } = await import("./Panel.tsx");
-const { TextField, NumberField } = await import("../features/tokens/ui.tsx");
+const { TextField, NumberField } = await import("./DraftField.tsx");
 
 /*
  * LOCKED-LOOK: a held group's fieldset stops its native controls, and each

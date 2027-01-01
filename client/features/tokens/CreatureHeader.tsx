@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ImageRef } from "#shared/model.ts";
+import { useDraft } from "../../components/DraftField.tsx";
 import { fieldStyle } from "../../components/Field.tsx";
 import { Icon, type IconName } from "../../components/Icon.tsx";
 import { Line } from "../../components/kinds/index.ts";
@@ -15,7 +16,6 @@ import { theme } from "../../lib/theme.ts";
 import type { Initials } from "../../lib/tokenView.ts";
 import { ImagePreview } from "../images/IconDisk.tsx";
 import type { KindLine } from "./creatureKind.ts";
-import { useDraft } from "./ui.tsx";
 
 /**
  * A tag with the icon its state wears elsewhere, such as the tracker's
@@ -291,7 +291,7 @@ function RenamableName(props: { name: string; spoken: string; rename: HeaderRena
 }
 
 /**
- * The name being typed, on the drafts' rules (ui.tsx useDraft): it follows a
+ * The name being typed, on the drafts' rules (components/DraftField.tsx useDraft): it follows a
  * rename made elsewhere until someone types, and a panel that closes around
  * it saves what was typed. `home` is the name button's id, where Escape
  * sends focus (lib/escape.ts). The button is back by the time the room

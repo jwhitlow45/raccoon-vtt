@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { fieldStyle, NUMBER_FIELD_WIDTH, Select as FieldSelect, useRowHint } from "../../components/Field.tsx";
-import { useHeld } from "../../components/Held.tsx";
-import { marks } from "../../components/kinds/Type.tsx";
-import { isComposing } from "../../lib/composing.ts";
-import { hasKeyboard, isCoarsePointer } from "../../lib/device.ts";
-import { useEscapeDiscard } from "../../lib/escape.ts";
-import { handFocusNow } from "../../lib/handFocus.ts";
-import { useSelectAgain } from "../../lib/selectAgain.ts";
-import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
+import { isComposing } from "../lib/composing.ts";
+import { hasKeyboard, isCoarsePointer } from "../lib/device.ts";
+import { useEscapeDiscard } from "../lib/escape.ts";
+import { handFocusNow } from "../lib/handFocus.ts";
+import { useSelectAgain } from "../lib/selectAgain.ts";
+import { SAVED_VALUE_ATTR } from "../lib/sheetSwipe.ts";
+import { fieldStyle, NUMBER_FIELD_WIDTH, Select as FieldSelect, useRowHint } from "./Field.tsx";
+import { useHeld } from "./Held.tsx";
+import { marks } from "./kinds/Type.tsx";
 
 /**
- * Small controls the token, character and monster panels share. Every
- * target is at least 44 px and every input uses a 16 px font, so iOS does
- * not zoom the page on focus (design section 14.4).
+ * The fields of a panel that save as they are left. Every target is at
+ * least 44 px and every input uses a 16 px font, so iOS does not zoom the
+ * page on focus (design section 14.4).
  *
  * Text and number fields keep a local draft and send their op once, on
  * blur or Enter, never per keystroke: one edit is one op, one undo step,
@@ -131,15 +131,11 @@ export function TextField(props: {
   value: string;
   onCommit(value: string): void;
   label: string;
-  id?: string;
   placeholder?: string;
   maxLength?: number;
   /** A number kept as text, such as a width in half squares: the decimal keypad, and entering it selects it (lib/numberEntry.ts). */
   number?: boolean;
-  disabled?: boolean;
   style?: CSSProperties;
-  /** The room search's anchor id (features/search/entry.ts), set as `data-search` on the field. */
-  search?: string;
 }) {
   const [draft, setDraft, focus, leave, box] = useDraft(props.value, props.number);
   const commit = () => {
@@ -147,13 +143,11 @@ export function TextField(props: {
   };
   leave.current = commit;
   const describedBy = useRowHint();
-  const disabled = useHeld(props.disabled);
+  const disabled = useHeld();
   const look = marks(disabled, false);
   const common = {
     ...look,
     ref: box,
-    id: props.id,
-    "data-search": props.search,
     "aria-label": props.label,
     "aria-describedby": describedBy,
     value: draft,
@@ -200,7 +194,6 @@ type NumberFieldProps = {
   value: number | undefined;
   onCommit(value: number | null, by: CommitBy): void;
   label: string;
-  id?: string;
   min: number;
   max: number;
   nullable?: boolean;
@@ -311,7 +304,6 @@ export function DraftNumber(props: NumberFieldProps & { align: "right" | "center
     <input
       {...look}
       ref={box}
-      id={props.id}
       data-search={props.search}
       aria-label={props.label}
       type="text"
@@ -365,18 +357,13 @@ export function Select<T extends string>(props: {
   options: readonly { value: T; label: string }[];
   onChange(value: T): void;
   label: string;
-  id?: string;
   disabled?: boolean;
   autoFocus?: boolean;
-  /** The room search's anchor id (features/search/entry.ts), set as `data-search` on the field. */
-  search?: string;
 }) {
   const look = marks(useHeld(props.disabled), false);
   return (
     <FieldSelect
       {...look}
-      id={props.id}
-      search={props.search}
       aria-label={props.label}
       value={props.value}
       disabled={props.disabled}

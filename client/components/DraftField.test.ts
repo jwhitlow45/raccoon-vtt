@@ -1,11 +1,11 @@
-import "../../components/testing/register.ts";
+import "./testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { numberCommit, NumberField, TextField } = await import("./ui.tsx");
-const { Step } = await import("../../components/kinds/index.ts");
+const { numberCommit, NumberField, TextField } = await import("./DraftField.tsx");
+const { Step } = await import("./kinds/index.ts");
 
 describe("what a number field's commit does", () => {
   const hp = { value: 10, min: 1, max: 100 };

@@ -286,6 +286,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/components/Checkbox.tsx", sites: 1, ...LIBRARY },
   { file: "client/components/ConnectionStatus.tsx", sites: 2, ...LIBRARY },
   { file: "client/components/Dialog.tsx", sites: 4, ...LIBRARY },
+  { file: "client/components/DraftField.tsx", sites: 4, ...LIBRARY },
   { file: "client/components/Field.tsx", sites: 4, ...LIBRARY },
   { file: "client/components/HeaderDots.tsx", sites: 3, ...LIBRARY },
   { file: "client/components/KeptFold.tsx", sites: 1, ...LIBRARY },
@@ -323,7 +324,6 @@ export const SURFACES: readonly SurfaceEntry[] = [
   { file: "client/features/measure/controls.tsx", sites: 12, ...LIBRARY },
   { file: "client/features/measure/optionKinds.tsx", sites: 17, ...LIBRARY },
   { file: "client/features/scenes/controls.tsx", sites: 3, ...LIBRARY },
-  { file: "client/features/tokens/ui.tsx", sites: 4, ...LIBRARY },
   // The app outside a room
   { file: "client/App.tsx", sites: 27, ...APP },
   { file: "client/features/admin/LoginCard.tsx", sites: 3, ...APP },

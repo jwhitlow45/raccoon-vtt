@@ -1,10 +1,10 @@
 import { ABILITY_KEYS, type AbilityKey, type Effect } from "#shared/model.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { ABILITY_NAMES } from "#shared/rules/skills.ts";
+import { NumberField, Select } from "../../components/DraftField.tsx";
 import { FieldRow } from "../../components/Field.tsx";
 import { TickBox } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
-import { NumberField, Select } from "./ui.tsx";
 
 /**
  * "A Wisdom save at the end of each of its turns ends it"
@@ -43,7 +43,7 @@ const ABILITY_OPTIONS = ABILITY_KEYS.map((key) => ({ value: key, label: ABILITY_
  * `follows` is the group save's (5.4): an empty DC there is the page's DC,
  * which a repeated save takes, shown as the field's placeholder, and the
  * page's own "Against a spell" covers the spell, so this form leaves it out.
- * `onPending` hears the DC as it is typed (ui.tsx NumberField).
+ * `onPending` hears the DC as it is typed (components/DraftField.tsx NumberField).
  */
 export function SaveEndsFields(props: { form: SaveEndsForm; onChange(form: SaveEndsForm): void; onPending?(dc: number | null | undefined): void; follows?: { dc: number | null } }) {
   const { form, follows } = props;

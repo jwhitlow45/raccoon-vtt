@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
+import { useDraft } from "../../components/DraftField.tsx";
 import { TypeLong } from "../../components/kinds/index.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { SAVED_VALUE_ATTR } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
-import { useDraft } from "../tokens/ui.tsx";
 import { inSight, keptEditsSlot, unsavedOf, unsavedText, type KeptEdit, type SaveEnd } from "./kept.ts";
 import { joinPart, samePart, type SavedPart } from "./parts.ts";
 import { useEdits } from "./useEdits.ts";

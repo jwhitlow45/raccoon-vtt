@@ -1,7 +1,7 @@
 import type { ChangeEvent, KeyboardEvent, RefObject } from "react";
-import { useDraft } from "../features/tokens/ui.tsx";
 import { isComposing } from "../lib/composing.ts";
 import { SAVED_VALUE_ATTR } from "../lib/sheetSwipe.ts";
+import { useDraft } from "./DraftField.tsx";
 
 export type SavedField = {
   /** What the field shows. */
@@ -22,7 +22,7 @@ export type SavedField = {
  * letter by letter: a scene's name, a light's radius. It follows `saved`,
  * the room's value, until somebody types in it. From then on the text is
  * theirs, whoever changes the value meanwhile, and a field taken off the
- * page saves it too (tokens/ui.tsx useDraft). Escape lets it go.
+ * page saves it too (DraftField.tsx useDraft). Escape lets it go.
  *
  * `save` hears what was typed, and only where something was. The field shows
  * the room's value again after it, so a text that saves nothing, such as an

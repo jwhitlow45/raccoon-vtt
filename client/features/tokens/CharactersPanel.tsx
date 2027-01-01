@@ -7,6 +7,7 @@ import { partysCharacter } from "#shared/players.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { usePanelHeader, type PanelClose, type PanelProps } from "../panels.ts";
 import { Empty } from "../../components/Empty.tsx";
+import { NumberField, Select } from "../../components/DraftField.tsx";
 import { ErrorText, FieldRow } from "../../components/Field.tsx";
 import { aboutOf, Act, ActionRow, Acts, GoRow, Leave, Line, Main, Open, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { Help, Section } from "../../components/Panel.tsx";
@@ -47,7 +48,6 @@ import { newCharacterState, placementScene } from "./playerCharacters.ts";
 import { LeaveRow } from "./LeaveRow.tsx";
 import { ownSpotRefusal } from "./ownSpot.ts";
 import { notPlacedWords, placeMine } from "./placeMine.ts";
-import { NumberField, Select } from "./ui.tsx";
 
 /**
  * Player characters (features section 15). The DM creates them, picks who

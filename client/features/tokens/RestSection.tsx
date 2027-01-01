@@ -4,6 +4,7 @@ import type { Actor, Character, ClassResource } from "#shared/model.ts";
 import { REST_IN_FIGHT } from "#shared/permissions.ts";
 import { hasSlots } from "#shared/rules/spellSlots.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
+import { NumberField } from "../../components/DraftField.tsx";
 import { FieldRow } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
 import { aboutOf, Act, ActionRow, Acts, Leave, Main } from "../../components/kinds/index.ts";
@@ -21,7 +22,6 @@ import { HitDiceCount, HitDiceRows } from "../slots/HitDiceRows.tsx";
 import { dieRows, NOT_SPENT, unspentDie, type TypedDice } from "../slots/logic.ts";
 import { MAX_HP_AMOUNT } from "./hpInput.ts";
 import { canRest as mayRest, fightStopsRest, NO_REST, RestController, restName, restStops, type RestKind } from "./restCard.ts";
-import { NumberField } from "./ui.tsx";
 
 const KINDS: { value: RestKind; label: string }[] = [
   { value: "short", label: "Short Rest…" },
@@ -160,7 +160,7 @@ export function RestSection(props: {
   const [card, setCard] = useState(NO_REST);
   const [control] = useState(() => new RestController({ read: () => store.getState(), dispatch: (op, opts) => actions.dispatch(op, opts), notify: (text, tone) => ui.notify(text, tone) }, setCard));
   const [heal, setHeal] = useState<number | null>(null);
-  // The HP typed and not yet committed: a press on Finish can leave focus in the field, which commits on blur (ui.tsx onPending).
+  // The HP typed and not yet committed: a press on Finish can leave focus in the field, which commits on blur (components/DraftField.tsx onPending).
   const typed = useRef<number | null | undefined>(undefined);
   const [typing, setTyping] = useState<number | null | undefined>(undefined);
   const [rolls, setRolls] = useState<TypedDice>({});

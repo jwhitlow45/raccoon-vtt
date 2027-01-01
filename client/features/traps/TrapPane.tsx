@@ -8,6 +8,7 @@ import { ABILITY_NAMES, choiceText, SKILLS } from "#shared/rules/skills.ts";
 import { pitOpen, trapCreature, zoneHexes } from "#shared/rules/traps.ts";
 import { floorBelow } from "#shared/rules/floorLinks.ts";
 import { CONDITIONS } from "#shared/srd/conditions.ts";
+import { useDraft } from "../../components/DraftField.tsx";
 import { ErrorText, FieldRow } from "../../components/Field.tsx";
 import { Help, Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
@@ -40,7 +41,6 @@ import { requestPan } from "../encounter/pan.ts";
 import { ChoiceRows, type RowOption } from "../measure/controls.tsx";
 import { openAsk } from "../rolls/open.ts";
 import { NumberInput } from "../scenes/controls.tsx";
-import { useDraft } from "../tokens/ui.tsx";
 import { diceLeft, diceRested, diceTyped, lineLeft, lineRested, lineTyped, NOTE_REST_MS, type DiceState, type LineState } from "./fieldNote.ts";
 import { trapScreenBox } from "./paneBox.ts";
 import { TRAP_INTO_ATTR } from "../floors/ids.ts";
@@ -518,7 +518,7 @@ const SOUND_NAMES: Record<TrapSound, string> = { click: "Click", rumble: "Rumble
  * does, once typing rests or on Enter, never on the blur (fieldNote.ts).
  *
  * What is typed stays as someone else changes the same line, and a field that
- * goes with the pane or its fold saves it (ui.tsx useDraft). With `keeps` it
+ * goes with the pane or its fold saves it (components/DraftField.tsx useDraft). With `keeps` it
  * saves as its trap goes too, for an `onSave` that finds its words a place.
  */
 function TextField(props: { label: string; value: string; max: number; placeholder?: string; required?: string; keeps?: true; onSave(value: string | null): void }) {

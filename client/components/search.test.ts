@@ -9,7 +9,7 @@ const { Act, ChooseOne, Fold, TurnOn } = await import("./kinds/index.ts");
 const { Checkbox } = await import("./Checkbox.tsx");
 const { RadioCards } = await import("./RadioCards.tsx");
 const { Field, FieldRow, Input, Select, TextArea } = await import("./Field.tsx");
-const ui = await import("../features/tokens/ui.tsx");
+const { NumberField } = await import("./DraftField.tsx");
 const { ConfirmAction } = await import("../features/dm/controls.tsx");
 
 /*
@@ -95,10 +95,8 @@ describe("the kit's anchors for the room search", () => {
     assert.match(anchored(draw(createElement(FieldRow, { label: "Speed", search: ID, children: createElement("input") }))), /^<div/);
   });
 
-  test("the token panel's fields: on the input or the select", () => {
-    assert.match(anchored(draw(createElement(ui.TextField, { label: "Name", value: "", onCommit: noop, search: ID }))), /^<input/);
-    assert.match(anchored(draw(createElement(ui.NumberField, { label: "AC", value: 15, min: 0, max: 99, onCommit: noop, search: ID }))), /^<input/);
-    assert.match(anchored(draw(createElement(ui.Select, { label: "Size", value: "m", options: [{ value: "m", label: "Medium" }], onChange: noop, search: ID }))), /^<select/);
+  test("a number field that saves as it is left: on the input", () => {
+    assert.match(anchored(draw(createElement(NumberField, { label: "AC", value: 15, min: 0, max: 99, onCommit: noop, search: ID }))), /^<input/);
   });
 
   test("an action that waits for a confirm: on its first button, with the field that turns it on named while it is off (route.ts landOn)", () => {
@@ -118,7 +116,7 @@ describe("the kit's anchors for the room search", () => {
       draw(createElement(Checkbox, { label: "Include sounds", checked: true, onChange: noop })),
       draw(createElement(Act, { children: "Add a TV" })),
       draw(createElement(Field, { label: "Password" })),
-      draw(createElement(ui.NumberField, { label: "AC", value: 15, min: 0, max: 99, onCommit: noop })),
+      draw(createElement(NumberField, { label: "AC", value: 15, min: 0, max: 99, onCommit: noop })),
     ].join("");
     assert.doesNotMatch(markup, /search=/);
     assert.doesNotMatch(markup, /<h3[^>]*tabindex/, "a heading takes focus from script only as an anchor");

@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode, type RefObject } from "react";
 import type { CreatureSize, HpVisibility, Member, Token } from "#shared/model.ts";
 import type { ClientOp, TokenGroupPatch } from "#shared/protocol.ts";
+import { Select } from "../../components/DraftField.tsx";
 import { FieldRow } from "../../components/Field.tsx";
 import { aboutOf, ChooseOne, TickBox } from "../../components/kinds/index.ts";
 import { Help, Section } from "../../components/Panel.tsx";
@@ -16,7 +17,6 @@ import { imageOps, ownerOps, ownersLit, shared, sharedImage, updateManyOps, type
 import { resizeGroup } from "./resize.ts";
 import { growthsSlot } from "./resizeMemory.ts";
 import { SheetDialog } from "./SheetDialog.tsx";
-import { Select } from "./ui.tsx";
 
 const MIXED = "mixed";
 

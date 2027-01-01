@@ -8,6 +8,7 @@ import type { Actor, HpVisibility, LifeState, Token, TokenKind } from "#shared/m
 import { hpLess } from "#shared/rules/hp.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { createStore } from "zustand/vanilla";
+import { NumberField } from "../../components/DraftField.tsx";
 import { fieldRoom, FieldRow, NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
 import { Act, Acts, ChooseFolded, ChooseOne, FillIn, Line, Main, Pill, Remove, TypeAlone } from "../../components/kinds/index.ts";
 import { Help, Section, SectionLabel } from "../../components/Panel.tsx";
@@ -51,7 +52,6 @@ import { whose } from "./companionBlocks.ts";
 import { hpFocusSpot } from "./hpFocusSpot.ts";
 import { MAX_HP_AMOUNT, parseHpInput, typedMode, waysOf, type HpMode } from "./hpInput.ts";
 import { useMaxHpChoice } from "./MaxHpChoice.tsx";
-import { NumberField } from "./ui.tsx";
 
 /**
  * HP, temporary HP, death saves and life state (design section 9.6). Every

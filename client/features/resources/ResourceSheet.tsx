@@ -5,6 +5,7 @@ import { ABILITY_NAMES } from "#shared/rules/skills.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { LossRow } from "../../components/DeletePart.tsx";
 import { DiscardQuestion } from "../../components/Dialog.tsx";
+import { Select } from "../../components/DraftField.tsx";
 import { FieldRow, NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
 import { Held } from "../../components/Held.tsx";
 import { aboutOf, ActionRow, ChooseLong, ChooseOne, Leave, Main, Remove, TickBox, TypeAlone } from "../../components/kinds/index.ts";
@@ -22,7 +23,6 @@ import { sheetNews, useSheetSave } from "../edits/useSheetSave.ts";
 import { CHARACTER_GONE } from "../tokens/characterPage.ts";
 import { typedModifier } from "../slots/logic.ts";
 import { SheetDialog } from "../tokens/SheetDialog.tsx";
-import { Select } from "../tokens/ui.tsx";
 import {
   addOutcome,
   blockModifiers,

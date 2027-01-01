@@ -7,7 +7,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { Field, fieldRoom, FieldRow, Input, Page, RowHintScope } = await import("./Field.tsx");
 const { setUiScale } = await import("../features/device/settings.ts");
 const { Step } = await import("./kinds/index.ts");
-const { NumberField, TextField } = await import("../features/tokens/ui.tsx");
+const { NumberField, TextField } = await import("./DraftField.tsx");
 
 const html = renderToStaticMarkup;
 

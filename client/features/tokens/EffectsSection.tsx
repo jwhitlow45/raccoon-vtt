@@ -5,6 +5,7 @@ import { MAX_EFFECT_LEVEL, type ActorTarget, type ClientOp, type EffectInput } f
 import { CONDITIONS, EXHAUSTION_MAX_LEVEL } from "#shared/srd/conditions.ts";
 import type { RulesTextEntry } from "#shared/srd/rules-text.ts";
 import { STATUSES } from "#shared/srd/statuses.ts";
+import { NumberField, Select } from "../../components/DraftField.tsx";
 import { FieldRow } from "../../components/Field.tsx";
 import { aboutOf, Act, ActionRow, Add, Leave, Line, Main, Open, Remove, Step, TickBox, TypeAlone } from "../../components/kinds/index.ts";
 import { pictureTile } from "../../components/kinds/look.ts";
@@ -49,7 +50,6 @@ import { effectDirty } from "./effectDirty.ts";
 import { EffectIcon } from "./EffectIcon.tsx";
 import { creatureStops } from "./formStops.ts";
 import { SaveEndsFields, sameSave, saveEndsForm, saveEndsText, saveOf, type SaveEndsForm } from "./SaveEndsFields.tsx";
-import { NumberField, Select } from "./ui.tsx";
 import { useHeld } from "../../components/Held.tsx";
 import { usePreview } from "../dm/previewContext.ts";
 import { noteConditionUsed, recentConditions } from "./recentConditions.ts";
@@ -366,7 +366,7 @@ function EffectDetail(props: {
   const latest = useRef({ view, options });
   latest.current = { view, options };
   const synced = useRef(existing);
-  // The text boxes of this form's own that follow. Its number fields look after themselves (ui.tsx).
+  // The text boxes of this form's own that follow. Its number fields look after themselves (components/DraftField.tsx).
   const spellBox = useRef<HTMLInputElement>(null);
   const labelBox = useRef<HTMLInputElement>(null);
   const glyphBox = useRef<HTMLInputElement>(null);

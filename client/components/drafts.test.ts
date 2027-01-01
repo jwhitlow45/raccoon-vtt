@@ -1,13 +1,13 @@
-import { assertFocus, page, PageEvent, place, pointer, press, settled, type, type PageInput } from "../../components/testing/dom.ts";
+import { assertFocus, page, PageEvent, place, pointer, press, settled, type, type PageInput } from "./testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import type { ReactElement } from "react";
-import type { CommitBy, NumberFieldHandle } from "./ui.tsx";
+import type { CommitBy, NumberFieldHandle } from "./DraftField.tsx";
 
 const { createElement, createRef } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { draftMark, NumberField, TextField } = await import("./ui.tsx");
-const { Step } = await import("../../components/kinds/index.ts");
+const { draftMark, NumberField, TextField } = await import("./DraftField.tsx");
+const { Step } = await import("./kinds/index.ts");
 
 test("a draft is the person's from the first keystroke until the field is left, Escape or a reset, and only leaving it commits", () => {
   for (const typed of [false, true]) {

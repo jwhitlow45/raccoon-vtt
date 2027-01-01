@@ -5,7 +5,7 @@ import { ogre, type Ogre } from "./maxHpTestutil.ts";
 
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { NumberField } = await import("./ui.tsx");
+const { NumberField } = await import("../../components/DraftField.tsx");
 
 /*
  * Where a keyboard's focus is after Enter in one of the two numbers of Hit

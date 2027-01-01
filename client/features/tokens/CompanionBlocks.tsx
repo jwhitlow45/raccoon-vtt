@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Actor, Character, CompanionBlock, Token } from "#shared/model.ts";
 import { emptyStatBlock } from "#shared/statBlock.ts";
 import { Dialog } from "../../components/Dialog.tsx";
+import { NumberField } from "../../components/DraftField.tsx";
 import { Empty } from "../../components/Empty.tsx";
 import { Held } from "../../components/Held.tsx";
 import { Act, ActionRow, Acts, Add, ChooseOne, Fold, Leave, Line, Main } from "../../components/kinds/index.ts";
@@ -32,7 +33,6 @@ import {
   type PickerRow,
 } from "./companionBlocks.ts";
 import { growthsSlot } from "./resizeMemory.ts";
-import { NumberField } from "./ui.tsx";
 
 /**
  * A companion's stat blocks in the interface
@@ -254,7 +254,7 @@ export function NumbersStep(props: {
   onUse(use: boolean): void;
   hp: HpChoice;
   onHp(hp: HpChoice): void;
-  /** What the Max HP field would send as it stands, told with each key (ui.tsx NumberField `onPending`). */
+  /** What the Max HP field would send as it stands, told with each key (components/DraftField.tsx NumberField `onPending`). */
   onPendingHp?(value: number | null | undefined): void;
 }) {
   const { numbers, token } = props;

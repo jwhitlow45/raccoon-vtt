@@ -1,7 +1,7 @@
 import { useId, type ComponentProps, type CSSProperties } from "react";
-import { DraftNumber } from "../../features/tokens/ui.tsx";
 import { KEY_REPEATS } from "../../lib/heldKey.ts";
 import { theme } from "../../lib/theme.ts";
+import { DraftNumber } from "../DraftField.tsx";
 import { useHeld } from "../Held.tsx";
 import { Icon } from "../Icon.tsx";
 import { framed, PARTS, wear } from "./look.ts";
@@ -24,7 +24,7 @@ import { Faces, type Keys } from "./Press.tsx";
  * under each other are equally wide.
  * `keys` are the shortcuts that do the same as the two buttons.
  *
- * `onPending` and `enterStays` are the field's own (features/tokens/ui.tsx
+ * `onPending` and `enterStays` are the field's own (components/DraftField.tsx
  * NumberField): what is typed and not yet committed, for a form that saves by
  * its own button, and a focus that stays after Enter.
  */

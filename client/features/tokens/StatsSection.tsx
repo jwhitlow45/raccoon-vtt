@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { Actor } from "#shared/model.ts";
 import type { ActorPatch } from "#shared/protocol.ts";
+import { NumberField, TextField } from "../../components/DraftField.tsx";
 import { FieldRow } from "../../components/Field.tsx";
 import { Fold, Step, TurnOn } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
@@ -8,7 +9,6 @@ import { theme } from "../../lib/theme.ts";
 import { NoteField, type NoteOf } from "../edits/NoteField.tsx";
 import { statRows } from "./panelDraws.ts";
 import { validSheetUrl } from "./statSummary.ts";
-import { NumberField, TextField } from "./ui.tsx";
 
 /**
  * The light stat card (features section 15): AC, speeds, initiative,
