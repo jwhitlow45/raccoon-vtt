@@ -1,8 +1,7 @@
 /**
  * The DM guide's pictures of the dungeon generator's phase 3 (docs/dm-guide.md,
  * "Generating a dungeon" and "Adding a wing", docs/design/design-v1-dungeon-generator.md
- * phase 3), taken from the real server on the production build so they
- * always show the app as it is:
+ * phase 3):
  *
  * - dungeon-room-panel.webp: Generate a dungeon on squares with a room's
  *   panel open in place of the choices, its height raised 5 ft.
@@ -13,32 +12,15 @@
  *   wing in its area.
  *
  * The dialog's seeds are fixed, so the same app version draws the same
- * dungeons each time the pictures are made again. The wing pane draws a new
- * seed each time it opens, so its picture shows whichever wing it plans.
- *
- * It needs `pnpm build` first and a Postgres in DATABASE_URL. It makes a
- * room, writes the three pictures to docs/dm-guide/ at 1280 x 800, as the
- * guide's other pictures are, and deletes the room:
- *
- *   DATABASE_URL=postgres://... GUIDE_PORT=3197 node scripts/guide-dungeon-phase3.ts
- *
- * GUIDE_COPY_DIR, when set, also gets each picture as guide-<name>.png, which
- * it never overwrites, for looking at the pictures at full quality.
+ * dungeons each time the pictures are made again. Run as scripts/guideRoom.ts
+ * says.
  */
-import { uuidv7 as randomUUID } from "../shared/ids.ts";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { chromium, type Locator, type Page } from "playwright-core";
-import sharp from "sharp";
+import type { Locator, Page } from "playwright-core";
 import { versionChar } from "../client/features/dungeon/seed.ts";
-import { OpSocket, openSideTab, pagePoint, pickOption, pickTool, ROOT, sideTabName, SocketWatch, startServer, waitFor, openNewScene } from "../e2e/harness.ts";
+import { uuidv7 } from "../shared/ids.ts";
+import { openNewScene, pagePoint, pickOption, pickTool, waitFor } from "../e2e/harness.ts";
+import { blur, guideRoom, openPanel, picture, pressKey, scrollToTop, settledStatus } from "./guideRoom.ts";
 
-const PORT = Number(process.env.GUIDE_PORT ?? 3197);
-const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
-const OUT = path.join(ROOT, "docs", "dm-guide");
-const WINDOW = { width: 1280, height: 800 };
-const COPY_DIR = process.env.GUIDE_COPY_DIR;
 /** The seed of the guide's other dungeon pictures, so the room panel opens on the dungeon they show. */
 const SEED = `${versionChar()}K7Q-H2MX-A9F3-TWQ5`;
 const HEX_SEED = `${versionChar()}SD0-BPEJ-DMYA-EJ6R`;
@@ -49,20 +31,6 @@ const AREA = { from: { x: 12.5, y: 16.5 }, to: { x: 47.5, y: 38.5 } };
 /** The middle of the hall's south wall, the automatic wall the wing joins. */
 const JOIN = { x: HALL.x + HALL.w / 2 + 0.5, y: HALL.y + HALL.h };
 const THEMES = ["Dungeon", "Crypt", "Mine", "Sewer"];
-
-/** The page as the guide shows it, at the quality its other pictures use. */
-async function picture(page: Page, name: string): Promise<void> {
-  // The map's camera and the panels settle after a change.
-  await page.waitForTimeout(1000);
-  const png = await page.screenshot();
-  const info = await sharp(png).webp({ quality: 78, effort: 6 }).toFile(path.join(OUT, `${name}.webp`));
-  console.log(`${name}.webp ${info.width} x ${info.height}, ${Math.round(info.size / 1024)} KB`);
-  if (COPY_DIR !== undefined) {
-    mkdirSync(COPY_DIR, { recursive: true });
-    // "wx" fails on a file already there, so an earlier picture is never overwritten.
-    writeFileSync(path.join(COPY_DIR, `guide-${name}.png`), png, { flag: "wx" });
-  }
-}
 
 /** What `cleanEdges` reads of the page, typed here since this file is typed without the DOM. */
 type Box = { top: number; bottom: number; height: number };
@@ -123,25 +91,9 @@ async function cleanEdges(targets: Locator[], range: [number, number]): Promise<
   );
 }
 
-/** The status line at the dialog's foot once the preview for its seed stands, read when it holds still. */
-async function settled(dialog: Locator): Promise<string> {
-  const line = dialog.locator("footer [aria-live=polite]:not([aria-busy=true])");
-  await line.waitFor({ timeout: 30_000 });
-  let last = "";
-  await waitFor("the status line to hold still", async () => {
-    const now = ((await line.innerText().catch(() => "")) || "").trim();
-    const still = now === last && now !== "";
-    last = now;
-    return still ? now : null;
-  });
-  return last;
-}
-
 /** New scene's Dungeon form on a grid, then Generate a dungeon on a seed, once its preview has drawn. */
 async function openDialog(page: Page, grid: "Squares" | "Hex rows", name: string, seed: string): Promise<Locator> {
-  await openSideTab(page, "Scenes");
-  const panel = page.getByRole("tabpanel", { name: sideTabName("Scenes") });
-  const form = await openNewScene(panel);
+  const form = await openNewScene(await openPanel(page, "Scenes"));
   await form.getByRole("radio", { name: "Dungeon", exact: true }).check();
   await form.getByRole("radiogroup", { name: "Grid", exact: true }).getByRole("radio", { name: grid, exact: true }).check();
   await form.getByRole("textbox", { name: "Scene name" }).fill(name);
@@ -149,7 +101,7 @@ async function openDialog(page: Page, grid: "Squares" | "Hex rows", name: string
   const dialog = page.getByRole("dialog", { name: "Generate a dungeon" });
   await dialog.getByRole("textbox", { name: "Seed", exact: true }).fill(seed);
   await dialog.getByRole("img", { name: /^Preview of the dungeon: / }).waitFor({ timeout: 30_000 });
-  console.log(`${grid}: ${await settled(dialog)}`);
+  console.log(`${grid}: ${await settledStatus(dialog)}`);
   return dialog;
 }
 
@@ -158,32 +110,7 @@ async function closeDialog(dialog: Locator): Promise<void> {
   await dialog.waitFor({ state: "detached" });
 }
 
-const work = mkdtempSync(path.join(tmpdir(), "raccoon-guide-dungeon3-"));
-const server = await startServer({ port: PORT, assetDir: path.join(work, "assets"), databaseUrl: DATABASE_URL });
-const browser = await chromium.launch({ channel: "chrome", headless: true });
-const roomName = "Guide examples";
-let roomId = "";
-let ops: OpSocket | null = null;
-const dmContext = await browser.newContext({ viewport: WINDOW });
-try {
-  const origin = server.origin;
-  const dm = await dmContext.newPage();
-  const dmSocket = new SocketWatch("dm");
-  await dmSocket.attach(dmContext, dm);
-
-  await dm.goto(`${origin}/`);
-  await dm.getByLabel("Room name").fill(roomName);
-  await dm.getByLabel("Your name").fill("Dana the DM");
-  await dm.getByRole("button", { name: "Create room" }).click();
-  await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const link = (await dm.locator("code").first().textContent()) ?? "";
-  roomId = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link)![1]!.replace("-", "");
-  await dm.getByLabel("I saved my DM link").check();
-  await dm.getByRole("button", { name: "Continue to the room" }).click();
-  await waitFor("the DM's snapshot", () => dmSocket.state);
-  const cookie = (await dmContext.cookies(origin)).map((c) => `${c.name}=${c.value}`).join("; ");
-  ops = await OpSocket.open({ origin, roomId, cookie });
-
+await guideRoom("dungeon3", {}, async ({ dm, dmSocket, ops }) => {
   // A room's panel with its height raised, the first room from 2 on whose raise holds and whose panel ends on a whole line below its heading.
   const squares = await openDialog(dm, "Squares", "Sunken halls", SEED);
   await squares.getByRole("button", { name: "Edit rooms", exact: true }).click();
@@ -194,13 +121,13 @@ try {
     const room = squares.getByRole("region", { name: `Room ${n}`, exact: true });
     await room.waitFor();
     await room.getByRole("radio", { name: "Raised 5 ft", exact: true }).check();
-    await settled(squares);
+    await settledStatus(squares);
     const heading = room.getByRole("heading", { name: `Room ${n}`, exact: true });
     const held = (await room.getByText("No room for its stairs, so it stays flat.").count()) === 0;
     if (held && (await cleanEdges([heading, room.getByRole("radio", { name: "Raised 5 ft", exact: true })], [-40, 40]))) raised = n;
     else {
       await room.getByRole("button", { name: "Reset room", exact: true }).click();
-      await settled(squares);
+      await settledStatus(squares);
     }
   }
   if (raised === 0) throw new Error("no room's panel ends on a whole line");
@@ -214,24 +141,22 @@ try {
   await hexNote.waitFor();
   // Typing the seed scrolled the choices to its field, so bring Theme, the first choice, back to the top.
   const themeName = hex.getByText("Theme", { exact: true }).first();
-  await themeName.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "start" }));
+  await scrollToTop(themeName, 0);
   if (!(await cleanEdges([themeName, hexNote], [-80, 80]))) throw new Error("the hex choices cut a line");
   await picture(dm, "dungeon-hex");
   await closeDialog(hex);
 
   // The Keep, with fog as a scene in play has it: one hall, and open ground below it.
-  const keep = randomUUID();
+  const keep = uuidv7();
   await ops.send({ t: "scene.create", scene: { id: keep, name: "Keep", bounds: KEEP, fogEnabled: true } });
   await ops.send({ t: "build.rect", sceneId: keep, terrain: "stone", ...HALL });
   await waitFor("the Keep", () => (dmSocket.state?.scenes[keep] ? true : null));
-  await openSideTab(dm, "Scenes");
-  const panel = dm.getByRole("tabpanel", { name: sideTabName("Scenes") });
+  const panel = await openPanel(dm, "Scenes");
   await panel.getByRole("button", { name: /^Keep(?![A-Za-z])/ }).first().click();
   await waitFor("the DM on the Keep", () => (dmSocket.you?.sceneId === keep ? true : null));
   await dm.locator(".konvajs-content").first().waitFor();
   // The side panel hides (S) and the map fits again (0), so the pane and the wing share the whole window.
-  await dm.keyboard.press("Escape");
-  await dm.keyboard.press("s");
+  await pressKey(dm, "s");
   await panel.waitFor({ state: "hidden" });
   await dm.keyboard.press("0");
   await pickTool(dm, "Map builder");
@@ -268,12 +193,6 @@ try {
   if (!clean) throw new Error("the wing pane cuts a line on every theme");
   console.log(`wing: ${await pane.getByRole("status").innerText()}`);
   // Focus lands on Theme for a mouse, and its ring is not part of the picture.
-  await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur?: () => void } | null } }).document.activeElement?.blur?.());
+  await blur(dm);
   await picture(dm, "dungeon-wing");
-} finally {
-  ops?.close();
-  if (roomId) await dmContext.request.delete(`${server.origin}/api/rooms/${roomId}`, { headers: { Origin: server.origin }, data: { name: roomName } }).catch(() => undefined);
-  await browser.close();
-  await server.stop();
-  rmSync(work, { recursive: true, force: true });
-}
+});
