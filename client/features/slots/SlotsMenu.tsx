@@ -4,11 +4,11 @@ import { Open } from "../../components/kinds/index.ts";
 import { Menu, type MenuAct } from "../../components/Menu.tsx";
 import { Popover, usePopover } from "../../components/Popover.tsx";
 import { theme } from "../../lib/theme.ts";
-import { useRoomActions, useRoomUi } from "../../state/view.ts";
+import { useRoomActions } from "../../state/view.ts";
 import { rollModeBound } from "../dice/RollModeMenu.tsx";
 import { partMark } from "../modules/gate.ts";
 import { reasonText } from "../resources/logic.ts";
-import { useRowStatus } from "../resources/ResourceRows.tsx";
+import { useRowStatus } from "../resources/rowStatus.tsx";
 import { slotChoices } from "./logic.ts";
 
 /**
@@ -24,9 +24,8 @@ import { slotChoices } from "./logic.ts";
 export function SlotsMenu(props: { character: Character }) {
   const actions = useRoomActions();
   const [waits, setWaits] = useState<string | null>(null);
-  const [status, setStatus] = useRowStatus();
-  const ui = useRoomUi();
   const menu = usePopover({ kind: "menu", onClose: () => setStatus(null) });
+  const [status, setStatus] = useRowStatus(menu.open);
   const latest = useRef(menu);
   latest.current = menu;
   const choices = slotChoices(props.character);
@@ -51,9 +50,7 @@ export function SlotsMenu(props: { character: Character }) {
       if (words === null) {
         setStatus(null);
         latest.current.close("pick");
-      } else if (latest.current.open) setStatus({ text: words, refused: true });
-      // Closed meanwhile, the menu shows no line.
-      else ui.notify(words, "error");
+      } else setStatus({ text: words, refused: true });
     };
     // Every row is busy from here, so none takes a second tap (components/Menu.tsx).
     setWaits(id);

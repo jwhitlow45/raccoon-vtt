@@ -12,7 +12,8 @@ import { useAnyPending } from "../encounter/hooks.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
 import { reasonText } from "../resources/logic.ts";
-import { NOT_SENT, RowButton, StatusLine, useRowStatus } from "../resources/ResourceRows.tsx";
+import { RowButton } from "../resources/ResourceRows.tsx";
+import { NOT_SENT, StatusLine, useRowStatus } from "../resources/rowStatus.tsx";
 import { offerLine, offerPools } from "./logic.ts";
 
 /** The character a creature plays: its own, or its token's. */

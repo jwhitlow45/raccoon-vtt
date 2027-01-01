@@ -1,4 +1,4 @@
-import { Children, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { Children, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import type { CharacterId, ClassResource } from "#shared/model.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { CountPips, countWords, NameLine } from "../../components/CountPips.tsx";
@@ -8,10 +8,11 @@ import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { nearInScrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
 import type { OnAnswer } from "../../state/types.ts";
-import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
+import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { useAnyPending } from "../encounter/hooks.ts";
 import { partMark } from "../modules/gate.ts";
 import { useModule } from "../modules/Gate.tsx";
+import { NOT_SENT, StatusLine, useRowStatus, type RowStatus } from "./rowStatus.tsx";
 import { amountOutcome, backLabel, emptyText, fullText, left, reasonText, RESET_WORDS, resourceOp, useLabel } from "./logic.ts";
 
 /**
@@ -210,48 +211,6 @@ function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back
         />
       ) : null}
     </li>
-  );
-}
-
-/** What a list says of its last tap, in one line under its rows: why it was refused, or why the button it was on is off. */
-export type RowStatus = { text: string; refused: boolean } | null;
-
-/**
- * That line, for a list whose ops are `quiet`, which leaves a refusal to
- * it. One that comes once the list is gone, with its card shut or its panel
- * closed right after the press, is said over the page instead. A spend that
- * was refused would look like one that was taken.
- */
-export function useRowStatus(): [status: RowStatus, say: (status: RowStatus) => void] {
-  const ui = useRoomUi();
-  const [status, setStatus] = useState<RowStatus>(null);
-  const here = useRef(false);
-  useLayoutEffect(() => {
-    here.current = true;
-    return () => {
-      here.current = false;
-    };
-  }, []);
-  const say = useCallback(
-    (next: RowStatus) => {
-      if (here.current) setStatus(next);
-      else if (next?.refused) ui.notify(next.text, "error");
-    },
-    [ui],
-  );
-  return [status, say];
-}
-
-/** For what never reached the server. */
-export const NOT_SENT: RowStatus = { text: "That could not be sent.", refused: true };
-
-/** The line itself, red where something went wrong. */
-export function StatusLine(props: { status: RowStatus }) {
-  if (!props.status) return null;
-  return (
-    <p role="status" style={{ margin: 0, fontSize: theme.font.small, lineHeight: theme.leading.body, color: props.status.refused ? theme.color.dangerText : theme.color.textMuted }}>
-      {props.status.text}
-    </p>
   );
 }
 

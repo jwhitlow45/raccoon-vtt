@@ -13,6 +13,7 @@ const { SlotRows } = await import("../slots/SlotRows.tsx");
 const { SlotsMenu } = await import("../slots/SlotsMenu.tsx");
 const { useAnsweredSend } = await import("../combat/send.ts");
 const { Act } = await import("../../components/kinds/index.ts");
+const { PanelHere } = await import("../panels.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 
@@ -87,6 +88,15 @@ describe("a refusal of", () => {
       await r.draw(null);
       await r.refuse();
       assert.deepEqual(r.said, [NONE]);
+    });
+
+    test(`${what} is said over the page with its panel in a phone's hidden sheet`, async () => {
+      const inSheet = (shown: boolean) => createElement(PanelHere, { id: "characters", shown }, shows());
+      const r = await drawn(inSheet(true));
+      await r.press(button);
+      await r.draw(inSheet(false));
+      await r.refuse();
+      assert.deepEqual([r.line(), r.said], [[], [NONE]]);
     });
   }
 });

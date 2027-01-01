@@ -4,7 +4,7 @@ import type { OnAnswer } from "../../state/types.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { useAnyPending } from "../encounter/hooks.ts";
 import { reasonText } from "../resources/logic.ts";
-import { NOT_SENT, useRowStatus } from "../resources/ResourceRows.tsx";
+import { NOT_SENT, useRowStatus } from "../resources/rowStatus.tsx";
 
 /**
  * A card's or a list's op other than a roll (docs/design/design-v1-combat-controls.md

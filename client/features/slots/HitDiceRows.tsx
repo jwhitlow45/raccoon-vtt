@@ -15,7 +15,8 @@ import { useReceipts } from "../dice/useReceipt.ts";
 import { SrdLoadFailed } from "../monsters/SrdLoadFailed.tsx";
 import { useCharacterRollNumbers } from "../pcstats/useRollNumbers.ts";
 import { reasonText } from "../resources/logic.ts";
-import { AmountForm, CountRowHead, NOT_SENT, RowButton, StatusLine, useRowStatus, type RowStatus } from "../resources/ResourceRows.tsx";
+import { AmountForm, CountRowHead, RowButton } from "../resources/ResourceRows.tsx";
+import { NOT_SENT, StatusLine, useRowStatus, type RowStatus } from "../resources/rowStatus.tsx";
 import { RollResultLine } from "../rolls/card.ts";
 import {
   conChoice,

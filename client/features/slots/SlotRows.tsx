@@ -10,7 +10,8 @@ import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { useAnyPending } from "../encounter/hooks.ts";
 import { partMark } from "../modules/gate.ts";
 import { reasonText } from "../resources/logic.ts";
-import { CountRowHead, NOT_SENT, RowButton, StatusLine, useRowStatus, type RowStatus } from "../resources/ResourceRows.tsx";
+import { CountRowHead, RowButton } from "../resources/ResourceRows.tsx";
+import { NOT_SENT, StatusLine, useRowStatus, type RowStatus } from "../resources/rowStatus.tsx";
 import {
   FOLDED_NAME,
   foldedBack,
