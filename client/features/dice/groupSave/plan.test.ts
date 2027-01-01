@@ -196,7 +196,7 @@ describe("the plan's damage types and its quiet", () => {
 describe("a row in words", () => {
   const page = (): Page => ({ ...sunburst(13), states: {}, outcome: { ...sunburst(13).outcome, damage: "12", conditions: [] } });
   const holder = ROWS[0]!.holder;
-  const words = (p: Page) => rowWords(p, ROWS[0]!, rowOutcome(p, ROWS[0]!, DICE, [{ amount: 12 }]));
+  const words = (p: Page, asking = false) => rowWords(p, ROWS[0]!, rowOutcome(p, ROWS[0]!, DICE, [{ amount: 12 }]), asking);
 
   test("an asked row says how its answer came and its pass or fail against the DC beside it, never a bare number (W7B-P-11)", () => {
     const asked: Page = { ...page(), states: { [holder]: { way: "ask", asked: { rollId: "r1", dc: 13 }, answer: { tokenId: "g1", tag: "a1", total: 8 } } } };
@@ -204,7 +204,8 @@ describe("a row in words", () => {
     const rolled: Page = { ...page(), states: { [holder]: { way: "server", rolled: { formula: "1d20+2", faces: [12], total: 14, tokenId: "g1" } } } };
     assert.deepEqual(words(rolled), { how: "Rolled 14 (1d20+2: 12)", verdict: "Pass vs DC 13", notes: [] });
     const waiting: Page = { ...page(), states: { [holder]: { way: "ask", asked: { rollId: "r1", dc: 15 } } } };
-    assert.deepEqual(words(waiting), { how: "Asked, waiting, asked against DC 15", verdict: null, notes: [] });
+    assert.deepEqual(words(waiting, true), { how: "Asked, waiting, asked against DC 15", verdict: null, notes: [] });
+    assert.equal(words(waiting).how, "Asked, no answer, asked against DC 15", "its request has closed (LP123A-A-1)");
   });
 
   test("the DM's own mark shows in the control alone, a computed one as words a DC change judges again (W7B-P-12)", () => {
@@ -460,7 +461,7 @@ test("once applied, a row says what the save did, whatever that changed of the c
     assert.ok(result.ok, `seed ${seed}`);
     const after = { ...dice, view: result.state };
     // The qualified defenses are for a row's switches, which an applied one does not show.
-    const reads = (p: Page, d: DiceView) => p.rows.map((row) => { const { qualified: _switches, ...outcome } = rowOutcome(p, row, d, amounts); return { ...outcome, said: rowWords(p, row, { ...outcome, qualified: [] }) }; });
+    const reads = (p: Page, d: DiceView) => p.rows.map((row) => { const { qualified: _switches, ...outcome } = rowOutcome(p, row, d, amounts); return { ...outcome, said: rowWords(p, row, { ...outcome, qualified: [] }, false) }; });
     const before = reads(page, dice);
     const pressed = asPressed(page, dice);
     const done: Page = { ...pressed, phase: "applied", apply: "taken", plan };

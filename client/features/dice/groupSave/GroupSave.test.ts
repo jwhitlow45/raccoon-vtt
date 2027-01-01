@@ -832,9 +832,19 @@ function drawSave(over: Partial<Page>, hit: string[], monsters: RoomState["monst
   const store = createStore(() => ({
     view: device.held, confirmed: device.held, confirmedReady: true, seq: table.t.seq, serverOffset: Date.parse(AT), pending: [], ended: null, roomId: "r1", connection: "open", you: DM, sceneId: "s1",
     local: { selectedIds: ids, multi: false }, history: { summary: null, ready: false, pending: 0, slow: false, result: null },
+    toasts: [] as { id: number; text: string }[],
   }));
   let made = 0;
   const notices: string[] = [];
+  const ui = {
+    // The tests have no session storage to keep a draft in, which the page says once.
+    notify: (text: string) => {
+      if (text === SAVE_MEMORY_ONLY) return;
+      const id = notices.push(text);
+      store.setState((s) => ({ toasts: [...s.toasts, { id, text }] }));
+    },
+    dismissToast: (id: number) => store.setState((s) => ({ toasts: s.toasts.filter((toast) => toast.id !== id) })),
+  };
   function Room() {
     useRestoreGroupSave();
     return createElement(groupSave.GroupSave, { parent: "Dice", onBack() {} });
@@ -843,8 +853,7 @@ function drawSave(over: Partial<Page>, hit: string[], monsters: RoomState["monst
     createElement(RoomProvider, {
       store: store as never,
       actions: { newId: () => `id${++made}`, dispatch: device.env.actions.dispatch } as never,
-      // The tests have no session storage to keep a draft in, which the page says once.
-      ui: { notify: (text: string) => (text === SAVE_MEMORY_ONLY ? undefined : notices.push(text)) } as never,
+      ui: ui as never,
       assets: { url: () => "" } as never,
       children: createElement(RoomScopeProvider, { scope, children: createElement(Room) }),
     }),
@@ -865,6 +874,8 @@ function drawSave(over: Partial<Page>, hit: string[], monsters: RoomState["monst
     },
     said: () => all().filter((n) => n.props.role === "alert").map((n) => n.words),
     outcome: (i: number) => device.sent[i]!.op as OpOf<"actor.outcome">,
+    /** The notices that still show. */
+    toasts: () => store.getState().toasts.map((toast) => toast.text),
     find: (what: typeof found) => void (found = what),
     /** How a chip of the roll would stand beside the page. */
     chips: () => {
@@ -988,6 +999,38 @@ describe("an outcome the room refuses over a hit that crossed it", () => {
       assert.equal(t.device.take(), null);
       assert.deepEqual([Object.keys(t.table.state.rolls), t.page().phase], [[], "applied"]);
     }, { requests }, []));
+
+  test("its notice goes with the question, at the next Apply or a change of the page, and never stands beside the one that says it was applied (LP123A-A-2)", () =>
+    rolledSave((t) => {
+      const words = "Already applied to Goblin 2. Press Apply again to send it anyway, or Skip Goblin 2.";
+      t.apply();
+      t.elsewhere("g2");
+      assert.equal(t.device.take(), ALREADY_APPLIED);
+      t.drawn.settled(() => t.saves.setState({ asking: null }));
+      assert.deepEqual(t.toasts(), [words], "it stands while the foot asks");
+      t.setPage({ states: { "token:g3": { way: "type", mark: "skip" } } });
+      assert.deepEqual([t.said(), t.toasts()], [[], []], "a change of marks ends both");
+      t.apply();
+      assert.deepEqual([t.said(), t.sent.length], [[words], 1], "asked at the press, which the foot alone says");
+      t.apply();
+      t.elsewhere("g2", [t.log()[0]!.id]);
+      assert.equal(t.device.take(), ALREADY_APPLIED);
+      assert.deepEqual(t.toasts(), [words]);
+      t.apply();
+      assert.deepEqual(t.toasts(), [], "the go-ahead has been given");
+      assert.equal(t.device.take(), null);
+      assert.deepEqual(t.toasts().map((text) => text.startsWith("Group save: ")), [true]);
+    }, {}, []));
+
+  test("a player who was asked and marked by hand waits while the request is open, and has no answer once Apply closed it (LP123A-A-1)", () =>
+    rolledSave((t) => {
+      withAsk(t);
+      const row = () => t.drawn.page.body.words.match(/Asked, (waiting|no answer)/)?.[0];
+      assert.equal(row(), "Asked, waiting");
+      t.apply();
+      assert.equal(t.device.take(), null);
+      assert.deepEqual([t.page().phase, row()], ["applied", "Asked, no answer"]);
+    }, { requests, states: { "token:g1": { way: "ask", asked: { rollId: "q1" }, mark: "fail" } } }, []));
 
   test("a go-ahead for one while another is hit: the foot names the other, and the next go-ahead covers both", () =>
     rolledSave((t) => {

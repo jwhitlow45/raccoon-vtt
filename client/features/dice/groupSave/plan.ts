@@ -598,7 +598,7 @@ export function buildPlan(page: Page, dice: DiceView, amounts: PartAmount[] | nu
 // ------------------------------------------------------------ a row in words (5.8)
 
 export type RowWords = {
-  /** How its total came: "Asked: typed 8", "Rolled 14 (1d20+2: 12)", "Fails: Stunned", or null before any. */
+  /** How its total came: "Asked: typed 8", "Rolled 14 (1d20+2: 12)", "Fails: Stunned", or null before any. An ask without an answer waits while it is open, and has none once it closed, as with Apply. */
   how: string | null;
   /** Its pass or fail where the DM did not mark it, with why: "Fail vs DC 13", "Pass: Legendary Resistance". */
   verdict: string | null;
@@ -616,15 +616,16 @@ function rolledText(total: number, dice: { formula: string; faces: number[]; mod
  * A row's details in words (W7B-P-11, W7B-P-12): how its total came, its
  * computed pass or fail apart from the DM's own mark, which the Fail, Pass
  * and Skip control alone shows, so a later DC change re-judges only what
- * reads as computed, and what the outcome does beyond its amount.
+ * reads as computed, and what the outcome does beyond its amount. `asking`:
+ * the row's ask is open, or on its way.
  */
-export function rowWords(page: Page, row: RowBase, outcome: RowOutcome): RowWords {
+export function rowWords(page: Page, row: RowBase, outcome: RowOutcome, asking: boolean): RowWords {
   const s = stateOf(page, row);
   const a = s.answer;
   const against = s.asked?.dc !== undefined && page.dc !== null && s.asked.dc !== page.dc ? `, asked against DC ${s.asked.dc}` : "";
   let how: string | null = null;
   if (s.asked || a) {
-    if (!a) how = `Asked, waiting${against}`;
+    if (!a) how = `Asked, ${asking ? "waiting" : "no answer"}${against}`;
     else if (a.dice) how = `Asked: rolled ${rolledText(a.total ?? a.dice.total, a.dice)}${against}`;
     else if (a.total !== undefined) how = `Asked: typed ${a.total}${against}`;
     else if (a.noRoll) how = "Asked: failed without rolling";

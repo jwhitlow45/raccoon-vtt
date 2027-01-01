@@ -13,7 +13,7 @@ import { writeSaveDraft } from "./draftStorage.ts";
 import { refusedOutcome, withTook } from "./landings.ts";
 import { SAVE_ANNOUNCED, type SaveDraft } from "./reopenContract.ts";
 import { draftOf, reconcileSave, SAVE_MEMORY_ONLY, type SaveAuthority, type SaveHistory, type SaveReceipt, type SaveReopen, type SaveSession } from "./reopen.ts";
-import type { GroupSaveState } from "./store.ts";
+import { askOf, type GroupSaveState } from "./store.ts";
 
 export type SaveLifecycleOptions = {
   store: StoreApi<GroupSaveState>;
@@ -22,6 +22,8 @@ export type SaveLifecycleOptions = {
   memberId: string;
   receipts: ReceiptTracker;
   notify?(text: string): void;
+  /** Takes down what `notify` said, where it still shows. */
+  withdraw?(text: string): void;
   persist?(roomId: string, memberId: string, draft: SaveDraft | null): boolean;
 };
 
@@ -99,6 +101,8 @@ export function bindSaveLifecycle(options: SaveLifecycleOptions): () => void {
     for (const key of initial.reopen?.announced ?? []) notices.add(key);
     const restoredRequests = new Set(initial.restored ? initial.page?.requests.filter(request => request.state === "sending").map(request => request.rollId) : []);
     const queuedRequests = new Map<string, number>();
+    /** The question of a refused Apply, as the notice says it. It tells of a next Apply, so it goes as the foot's goes (store.ts askOf): with that press, or with any change of the page. */
+    let question: string | null = null;
 
     const announce = (key: string, text: string) => {
       if (notices.has(key)) return;
@@ -115,6 +119,10 @@ export function bindSaveLifecycle(options: SaveLifecycleOptions): () => void {
           again = false;
           const held = store.getState();
           const view = room.getState();
+          if (question !== null && askOf(held)?.words !== question) {
+            options.withdraw?.(question);
+            question = null;
+          }
           const pendingAsks = new Set(view.pending?.flatMap(pending => pending.op.t === "roll.ask" ? [pending.op.request.id] : []) ?? []);
           for (const id of pendingAsks) queuedRequests.set(id, view.snapshots ?? 0);
           if (!held.page) {
@@ -206,6 +214,7 @@ export function bindSaveLifecycle(options: SaveLifecycleOptions): () => void {
           const shown = answered ? { asking: null, ...(asked ? { ask: { ...asked, page: current.page, at: performance.now() } } : {}) } : {};
           if (current.page !== held.page || current.reopen !== held.reopen) store.setState({ ...current, ...shown });
           for (const item of fresh) announce(item.key, item.text);
+          if (asked) question = asked.words;
           if (current.reopen?.memoryOnly) announce(`${current.page.id}:memory`, SAVE_MEMORY_ONLY);
         } while (again);
       } finally {

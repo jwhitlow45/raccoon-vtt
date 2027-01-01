@@ -47,7 +47,10 @@ export function useRestoreGroupSave(): void {
   useEffect(() => {
     if (!dm || memberId === undefined) return;
     restoreDraft(store, roomId, memberId);
-    return bindSaveLifecycle({ store, room, memberId, receipts, notify: (text) => ui.notify(text, "info") });
+    const withdraw = (text: string) => {
+      for (const toast of room.getState().toasts) if (toast.text === text) ui.dismissToast(toast.id);
+    };
+    return bindSaveLifecycle({ store, room, memberId, receipts, notify: (text) => ui.notify(text, "info"), withdraw });
   }, [dm, roomId, memberId, store, room, receipts, ui]);
 }
 

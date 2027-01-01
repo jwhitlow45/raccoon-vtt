@@ -1255,7 +1255,7 @@ function GroupRow(props: {
   const frozen = pressed(page) || props.locked;
   const waits = props.blocked !== null;
   const unrolled = !setup && page.test.kind !== "none" && outcome.away === null && neverRolled(s);
-  const words = rowWords(page, row, outcome);
+  const words = rowWords(page, row, outcome, props.asking);
   const details: string[] = [];
   if (s.says) details.push(s.says);
   if (row.why && setup) details.push(`Not asked: ${row.why}`);
