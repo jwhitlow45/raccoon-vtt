@@ -336,7 +336,7 @@ export const SURFACES: readonly SurfaceEntry[] = [
   // Development pages
   { file: "client/dev/DevRoom.tsx", sites: 4, ...DEV },
   { file: "client/dev/Kinds.tsx", sites: 266, ...DEV },
-  { file: "client/dev/Kit.tsx", sites: 111, ...DEV },
+  { file: "client/dev/Kit.tsx", sites: 113, ...DEV },
   // Map and scenes
   { file: "client/canvas/BarWidthProbe.tsx", sites: 3, ...MAP },
   { file: "client/canvas/SceneLoading.tsx", sites: 1, ...MAP },

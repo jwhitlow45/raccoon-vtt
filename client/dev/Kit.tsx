@@ -263,7 +263,7 @@ function Settings() {
         <Help>Help explains a setting in one sentence.</Help>
         <Note>A note warns what a change will cost.</Note>
       </Section>
-      <Section label="Delete this room">
+      <Section label={<span style={{ color: theme.color.dangerText }}>Delete this room</span>}>
         <Help>Everything in the room goes for good.</Help>
       </Section>
     </Card>
@@ -447,7 +447,7 @@ function Notices() {
 }
 
 function Shells() {
-  const [open, setOpen] = useState<null | "fill" | "sheet" | "sheetDialog" | "tabs">(null);
+  const [open, setOpen] = useState<null | "fill" | "sheet" | "wide" | "sheetDialog" | "tabs">(null);
   const [ability, setAbility] = useState("dex");
   const close = () => setOpen(null);
   const footer = (
@@ -464,6 +464,9 @@ function Shells() {
         </Act>
         <Act onClick={() => setOpen("sheet")}>
           Picker dialog
+        </Act>
+        <Act onClick={() => setOpen("wide")}>
+          Dialog with its own width
         </Act>
         <Act onClick={() => setOpen("sheetDialog")}>
           SheetDialog wrapper
@@ -504,6 +507,11 @@ function Shells() {
       {open === "sheet" ? (
         <Dialog title="Request a roll" width="md" phone="sheet" backClose onClose={close} footer={footer}>
           <ChooseOne label="What to roll" value="save" choices={[{ value: "save", label: "Saving throw" }, { value: "check", label: "Ability check" }]} onChange={() => {}} />
+        </Dialog>
+      ) : null}
+      {open === "wide" ? (
+        <Dialog title="Export the log" width={600} phone="fill" onClose={close}>
+          <Help>A card 600 px wide on a computer, and the whole screen on a phone.</Help>
         </Dialog>
       ) : null}
       {open === "sheetDialog" ? (
