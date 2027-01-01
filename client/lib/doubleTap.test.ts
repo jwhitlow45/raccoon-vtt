@@ -76,6 +76,7 @@ function page() {
           }) ?? body);
   refuseDoubleTaps(host, elementAt);
   let echo = false;
+  let keepsFocus = false;
   /** Whether anything after the window hears the event. */
   const send = (type: string, at: number, target: Box, more: object): boolean => {
     const e = new Event(type, { cancelable: true, bubbles: true });
@@ -84,6 +85,7 @@ function page() {
     Object.assign(e, { isPrimary: true, button: 0, clientX: SPOT.x, clientY: SPOT.y, detail: 1, stopImmediatePropagation: () => (heard = false) }, more);
     host.dispatchEvent(e);
     if (type === "pointerdown") echo = isEcho(e);
+    if (type === "mousedown") keepsFocus = e.defaultPrevented;
     return heard;
   };
   /** A tap, 40 ms long unless `held` longer, with what the page did `meanwhile`. Whether it pressed: every event of it was heard, or none. */
@@ -108,7 +110,7 @@ function page() {
     assert.equal(down, up, "a key is heard whole or not at all");
     return down;
   };
-  return { body, now, send, tap, key, solid: (box: Box) => void solid.add(box), /** Whether the last press was one whose tap the map does nothing with. */ echoed: () => echo };
+  return { body, now, send, tap, key, solid: (box: Box) => void solid.add(box), /** Whether the last press was one whose tap the map does nothing with. */ echoed: () => echo, /** Whether the last press left the focus where it was. */ keptFocus: () => keepsFocus };
 }
 
 describe("the second tap of a double tap", () => {
@@ -140,10 +142,12 @@ describe("the second tap of a double tap", () => {
     p.now.under = map;
     assert.equal(p.tap(1250), true);
     assert.equal(p.echoed(), true);
+    assert.equal(p.keptFocus(), true, "the field that the first tap opened keeps the focus (LP3-E3)");
     assert.equal(p.tap(1400), true);
     assert.equal(p.echoed(), true, "nor does a third");
     assert.equal(p.tap(1041 + PRESS_AGAIN_MS), true);
     assert.equal(p.echoed(), false, "half a second after the first it is a tap of its own");
+    assert.equal(p.keptFocus(), false, "and takes the focus, as ever");
     assert.equal(p.tap(1041 + PRESS_AGAIN_MS + 200), true);
     assert.equal(p.echoed(), false, "and so is one on the map after one on the map");
   });

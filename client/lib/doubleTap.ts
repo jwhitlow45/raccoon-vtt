@@ -361,6 +361,8 @@ export function refuseDoubleTaps(host: EventTarget = window, elementAt: ElementA
   for (const type of ["mousedown", "mouseup"]) {
     on(type, (e) => {
       if (refusing || cameUp(e.target as PressEl | null)) refuse(e);
+      // The map hears it, and the focus stays where the first tap put it, such as in the field of the reply that it opened.
+      else if (echoing && type === "mousedown") e.preventDefault();
     });
   }
   // Not prevented: the finger may be starting to scroll.
