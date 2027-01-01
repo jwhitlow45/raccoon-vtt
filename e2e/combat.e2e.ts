@@ -3602,6 +3602,79 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     }
   });
 
+  test("thp-1. on the DM's turn card a new Attack takes the last damage and its Apply to away (LP3-D10), healing at full HP says that nothing changed, Undo names the second unmet Ettin by its bracketed number (LP92-SMALL), and the fight's HP changes then say Undone (LP117-9)", async () => {
+    const block = monsterActor((await loadMonsters()).find((m) => m.srdId === "goblin-warrior")!);
+    const [first, second] = [uuidv7(), uuidv7()];
+    const entry = uuidv7();
+    for (const [i, id] of [first, second].entries()) {
+      await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name: "Ettin", size: "medium", x: 20 + 2 * i, y: 14, visibility: "dm", disposition: "hostile", actor: { inline: block } } });
+    }
+    try {
+      await ops.send({ t: "encounter.end" }).catch(() => {});
+      await ops.send({ t: "encounter.start", entries: [{ id: entry, tokenId: first, value: 19 }, { id: uuidv7(), tokenId: second, value: 1 }] });
+      await ops.send({ t: "encounter.next" });
+      await setUp(dm, dmCdp, { ...DESK, scale: 1 });
+      const attacks = dm.getByRole("group", { name: /^Ettin.*'s attacks$/ });
+      const result = attacks.locator("[data-card-result]");
+      const attack = attacks.getByRole("button", { name: /^Attack, Scimitar/ });
+      await attack.click();
+      await result.getByText(/to hit/).waitFor();
+      await attacks.getByRole("button", { name: /^Damage, Scimitar/ }).click();
+      await result.getByText(/Slashing damage/).waitFor();
+      await attacks.locator("[data-apply-to]").waitFor();
+      await shots.take(dm, "thp-1-damage");
+      // The chips come in and the card scrolls to them, so a press at once may miss the button.
+      await pressSettled();
+      const rolled = (dmSocket.state?.log ?? []).length;
+      await attack.click();
+      await waitFor("the second attack", () => ((dmSocket.state?.log ?? []).length > rolled ? true : null));
+      await attacks.locator("[data-apply-to]").waitFor({ state: "detached" });
+      await result.getByText(/to hit/).waitFor();
+      assert.doesNotMatch(await result.innerText(), /damage, Secret/, "the last hit's damage under the new attack");
+      await shots.take(dm, "thp-1-attack-again");
+
+      await tapCell(dm, run.bounds, { x: 22, y: 14 });
+      const bar = dm.getByRole("dialog", { name: "Ettin (2) actions" });
+      await bar.waitFor();
+      await applyHp(bar, "Heal", 5);
+      await bar.getByText("Nothing changed: Ettin (2) was at full HP.").filter({ visible: true }).first().waitFor();
+      await shots.take(dm, "thp-1-nothing-changed");
+      assert.deepEqual(alignmentLines(await measureAlignment(bar), "the bar saying that nothing changed"), []);
+      await pressSettled();
+      await applyHp(bar, "Damage", 3);
+      const undo = dm.getByRole("button", { name: "Undo", exact: true }).first();
+      await dm.getByRole("button", { name: "Undo", exact: true, description: /: damaging Ettin \(2\) / }).first().waitFor();
+      await openSideTab(dm, "Initiative");
+      const list = await trackerFold(dm, "HP changes");
+      const line = list.locator("li").filter({ hasText: "The DM applied 3 damage to Ettin (2)" });
+      await line.waitFor();
+      assert.doesNotMatch(await line.innerText(), /Undone/);
+      await undo.click();
+      await line.getByText(/Undone\.$/).waitFor();
+      await shots.take(dm, "thp-1-undone");
+      assert.deepEqual(alignmentLines(await measureAlignment(list), "the HP changes with one undone"), []);
+
+      // At 0 HP and dying the card offers Crit, the toggle the sheet and a phone's strip have (LP2-C17).
+      await ops.send({ t: "room.update", settings: { monstersDieAtZero: false } });
+      await ops.send({ t: "actor.hp", target: { tokenId: second }, change: { kind: "set", cur: 0 } });
+      const crit = bar.getByRole("button", { name: "Critical Hit (two failed Death Saves)" });
+      await crit.waitFor();
+      await crit.click();
+      assert.equal(await crit.getAttribute("aria-pressed"), "true");
+      await shots.take(dm, "thp-1-crit");
+      assert.deepEqual(alignmentLines(await measureAlignment(bar), "the card with Crit"), []);
+      await applyHp(bar, "Damage", 1);
+      await waitFor("two failed saves", () => {
+        const hurt = dmSocket.state?.tokens[second];
+        return hurt && "inline" in hurt.actor && hurt.actor.inline.deathSaves.fail === 2 ? true : null;
+      });
+    } finally {
+      await ops.send({ t: "room.update", settings: { monstersDieAtZero: true } }).catch(() => {});
+      await ops.endFight();
+      for (const id of [first, second]) await ops.send({ t: "token.delete", tokenId: id });
+    }
+  });
+
   test("14. no page logged an error", () => {
     assert.deepEqual(dmConsole.errors, [], "the DM's page logged errors");
     assert.deepEqual(anaConsole.errors, [], "Ana's page logged errors");

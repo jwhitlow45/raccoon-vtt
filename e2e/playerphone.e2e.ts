@@ -2435,6 +2435,112 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     }
   });
 
+  test("thp-2. a check by one of two choices opens with the lit one and its Roll in sight on every phone (LP3-E5), and once his own total is sent, Change is off until another is typed (LP3-E6)", async () => {
+    await ops.send({ t: "character.update", characterId: run.thorn.characterId, patch: { level: 1, stats: THORN_WEAPONS } });
+    const off: string[] = [];
+    const inSight = async (what: string, control: Locator) => {
+      const whole = await control.evaluate((el) => {
+        const box = (el as unknown as { getBoundingClientRect(): { left: number; top: number; width: number; height: number } }).getBoundingClientRect();
+        const at = (y: number) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } }).document.elementFromPoint(box.left + box.width / 2, y);
+        const holds = (hit: unknown) => hit !== null && ((el as unknown as { contains(n: unknown): boolean }).contains(hit) || (hit as { contains(n: unknown): boolean }).contains(el));
+        return [box.top + 3, box.top + box.height / 2, box.top + box.height - 3].every((y) => holds(at(y)));
+      });
+      if (!whole) off.push(what);
+    };
+    // By his token the card names him too, and Poisoned adds its line, so a small phone at 130% has no room for all of it.
+    const byToken = { tokenId: run.thorn.id };
+    const poison = uuidv7();
+    for (const view of [{ width: 320, height: 568, scale: 1.3, byToken }, { width: 320, height: 568, scale: 1.3 }, { width: 320, height: 568, scale: 1 }, { ...PORTRAIT, scale: 1.3 }, { ...PORTRAIT, scale: 1 }]) {
+      const named = "byToken" in view;
+      const at = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%${named ? ", named" : ""}`;
+      const shot = `${view.width}-${Math.round(view.scale * 100)}${named ? "-named" : ""}`;
+      const id = uuidv7();
+      await setUp(view);
+      if (named) await ops.send({ t: "actor.effect.add", target: { characterId: run.thorn.characterId }, effect: { id: poison, key: "poisoned" } });
+      await ops.send({ t: "roll.ask", request: { id, test: { kind: "check", choices: [{ ability: "str", skill: "athletics" }, { ability: "dex", skill: "acrobatics" }] }, dcShown: false, resultShown: false, targets: [named ? byToken : { characterId: run.thorn.characterId }] } });
+      try {
+        // Where the whole card has no room, a row stands for it until it is tapped.
+        const row = player.getByRole("button", { name: /^Roll asked/ });
+        await card(player).or(row).filter({ visible: true }).first().waitFor();
+        await pressSettled();
+        if (!(await card(player).isVisible())) await row.tap();
+        await card(player).waitFor();
+        await player.waitForTimeout(300);
+        await shots.take(player, `thp-2-two-choices-${shot}`);
+        const lit = card(player).locator("[data-roll-choice] label").first();
+        assert.equal(await lit.getByRole("radio").isChecked(), true, "setup: the higher bonus, Strength, is lit");
+        await inSight(`${at}: the lit choice`, lit);
+        await inSight(`${at}: Roll`, card(player).getByRole("button", { name: /^Roll .*for Thorn$/ }));
+        off.push(...alignmentLines(await measureAlignment(card(player)), `the two choices at ${at}`));
+        if (named) assert.ok((await rectOf(card(player).locator("[data-answer]"))).bottom > (await rectOf(card(player))).bottom, "setup: the card has room for the lit choice and the whole answer, so it shows nothing");
+        const total = card(player).getByLabel("Own dice: total Thorn rolled");
+        await total.fill("14");
+        await total.press("Enter");
+        await waitFor("the total", () => playerSocket.state?.rolls[id]?.targets[0]?.total ?? null);
+        await player.getByRole("button", { name: /: sent .*14/ }).first().tap();
+        const change = card(player).getByRole("button", { name: /^Change / });
+        await change.waitFor();
+        assert.deepEqual([await change.getAttribute("aria-disabled"), await change.getAttribute("data-kind")], ["true", "act"], `${at}: Change with nothing to change`);
+        await shots.take(player, `thp-2-sent-${shot}`);
+        await total.fill("15");
+        assert.deepEqual([await change.getAttribute("aria-disabled"), await change.getAttribute("data-kind")], [null, "main"], `${at}: Change with another total`);
+      } finally {
+        await ops.send({ t: "roll.close", rollIds: [id] });
+        if (named) await ops.send({ t: "actor.effect.remove", target: { characterId: run.thorn.characterId }, effectId: poison });
+      }
+    }
+    assert.deepEqual(off, [], "out of sight, or out of line by more than 1 px");
+  });
+
+  test("thp-3. on a dying Thorn's turn the death save's Roll is the one solid button, and End turn is solid again once it is rolled (LP3-E7)", async () => {
+    const target = { characterId: run.thorn.characterId };
+    const hp = playerSocket.state!.characters[run.thorn.characterId]!.actor!.hp.cur;
+    const save = player.locator('[data-alert="deathSave"]').filter({ visible: true });
+    const end = player.locator('[data-rvtt-action="end-turn"]').filter({ visible: true }).first().locator("[data-pill]");
+    const solid = async () => [await end.getAttribute("data-kind"), await save.getByRole("button", { name: /^(Roll|Done)/ }).first().getAttribute("data-kind")];
+    try {
+      for (const view of [{ ...PORTRAIT, scale: 1 }, { width: 320, height: 568, scale: 1.3 }]) {
+        const at = `${view.width} x ${view.height}`;
+        await setUp(view);
+        newEntryIds();
+        await ops.send({ t: "encounter.start", entries: [{ id: run.goblin.entryId, tokenId: run.goblin.id, value: 18 }, { id: run.thorn.entryId, tokenId: run.thorn.id, value: 10 }] });
+        await ops.send({ t: "encounter.next" });
+        await ops.send({ t: "actor.hp", target, change: { kind: "damage", amount: hp } });
+        await player.locator("[data-rvtt-life-notice]").getByRole("button", { name: /^OK/ }).tap();
+        await ops.send({ t: "encounter.next" });
+        await save.waitFor();
+        await end.waitFor();
+        await shots.take(player, `thp-3-dying-${view.width}`);
+        assert.deepEqual(await solid(), ["act", "main"], at);
+        await player.waitForTimeout(RISEN_MS);
+        await save.getByRole("button", { name: /^Roll/ }).tap();
+        await save.getByRole("button", { name: "Done" }).waitFor();
+        await waitFor(`${at}: End turn solid`, async () => ((await end.getAttribute("data-kind")) === "main" ? true : null));
+        await shots.take(player, `thp-3-rolled-${view.width}`);
+        // His own card then has Crit as the strip and the sheet do, a toggle and no box to tick (LP2-C17).
+        // Down anew, since a natural 20 has him up again.
+        await ops.send({ t: "actor.hp", target, change: { kind: "set", cur: hp } });
+        await ops.send({ t: "actor.hp", target, change: { kind: "damage", amount: hp } });
+        await player.locator("[data-rvtt-life-notice]").getByRole("button", { name: /^OK/ }).tap();
+        await player.getByRole("button", { name: "Find my token" }).tap();
+        const bar = player.getByRole("dialog", { name: "Thorn actions" });
+        await bar.waitFor();
+        await expandBar(bar);
+        const crit = bar.getByRole("button", { name: "Critical Hit (two failed Death Saves)" }).filter({ visible: true });
+        await crit.scrollIntoViewIfNeeded();
+        assert.deepEqual([await crit.count(), await crit.innerText(), await bar.getByRole("checkbox").count()], [1, "Crit", 0], at);
+        assert.deepEqual(alignmentLines(await measureAlignment(bar), `Thorn's card with Crit at ${at}`), []);
+        await shots.take(player, `thp-3-crit-${view.width}`);
+        await ops.send({ t: "encounter.end" });
+        await ops.send({ t: "actor.life", target, life: "alive" });
+        await ops.send({ t: "actor.hp", target, change: { kind: "set", cur: hp } });
+      }
+    } finally {
+      await ops.send({ t: "encounter.end" }).catch(() => {});
+      await ops.send({ t: "actor.hp", target, change: { kind: "set", cur: hp } }).catch(() => {});
+    }
+  });
+
   test("20. nothing went wrong in the browsers", () => {
     assert.deepEqual(dmConsole.errors, [], "the DM's page logged errors");
     assert.deepEqual(playerConsole.errors, [], "the player's page logged errors");
