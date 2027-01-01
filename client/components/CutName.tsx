@@ -41,7 +41,8 @@ export function cutLabel(label: Label, after: After, room: number, widthOf: (tex
  * number behind its dots: "Goblin Skirmisher of" over "the Broken To… 12".
  * A disguise's real name and its shown one run on here, as they do in the
  * lines they are cut from. A title breaks between words alone, so where not
- * even the first word fits it is one line, cut as `cutLabel` cuts it.
+ * even the first word fits that is cut, and the number has the second line
+ * to itself: "Gobl…" over "12" says more than "G… 12".
  */
 export function cutOnTwo(label: Label, room: number, widthOf: (text: string) => number): string[] {
   const { name, ...tag } = label;
@@ -50,7 +51,7 @@ export function cutOnTwo(label: Label, room: number, widthOf: (text: string) => 
   const words = shown ? `${base} (as ${shown.base}` : base;
   const tail = shown ? `${shown.number})` : `${typed}${labelSuffix(tag)}`;
   const fits = (text: string) => widthOf(text) <= room;
-  if (!fits(words.split(/\s/, 1)[0]!)) return [cutLabel(label, "", room, widthOf)];
+  if (!fits(words.split(/\s/, 1)[0]!)) return shown || tail === "" ? [cutLabel(label, "", room, widthOf)] : [cutName(base, undefined, room, 1, widthOf, 1) ?? "…", tail.trimStart()];
   const first = firstLine(words, fits);
   const rest = words.slice(first.length).trimStart();
   if (fits(`${rest}${tail}`)) return [first, `${rest}${tail}`.trimStart()];
@@ -59,6 +60,16 @@ export function cutOnTwo(label: Label, room: number, widthOf: (text: string) => 
 
 /** What a browser's own rounding may take of a line. */
 const ROUNDING = 1;
+
+/** Letters of a title's longest word that what stands beside it makes room for. A longer word may be cut behind them. */
+const ROOM_LETTERS = 6;
+
+/** The line that a title needs for its words to stand whole, or a word longer than six letters with six of them, in px. */
+export function titleNeeds(label: Label, fontPx: number, weight: number): number {
+  const widthOf = (text: string) => measureWords(text, fontPx, weight);
+  const words = labelText(label).split(/\s+|(?<=-)/u);
+  return ROUNDING + Math.ceil(Math.max(...words.map((word) => Math.min(widthOf(word), widthOf(`${[...word].slice(0, ROOM_LETTERS).join("")}…`)))));
+}
 
 const LINE: CSSProperties = { minWidth: 0, overflow: "hidden", whiteSpace: "nowrap" };
 /** The cut name and the whole label lie in one cell, both from its start, so nothing is taken out of the line and nothing lies over what the line stands under. */

@@ -459,6 +459,27 @@ describe("the stored spot", () => {
     // A computer keeps the grip a button, the keys' control.
     assert.deepEqual(headerLayout(189, true), { grip: "button", menu: false, badge: false });
   });
+
+  test("everything beside a name gives way before its word is cut, the dots last, and a name within its floor changes nothing", () => {
+    // What the header leaves the name at a width, by what it shows.
+    const left = (width: number, shows: ReturnType<typeof headerLayout>) => width - (shows.grip === "none" ? headerRowMin("dots") - 20 : headerRowMin(shows.grip)) - (shows.menu ? 48 : 0) - (shows.badge ? 55 : 0) + 40;
+    for (const fine of [false, true])
+      for (let width = WINDOW_FOLD_BELOW; width <= 400; width++) {
+        assert.deepEqual(headerLayout(width, fine, 30), headerLayout(width, fine), `${width}: a short name`);
+        for (const name of [51, 62, 75, 90]) {
+          const shows = headerLayout(width, fine, name);
+          const at = `${width}, a name of ${name}, ${fine ? "a mouse" : "touch"}: ${JSON.stringify(shows)}`;
+          const bare = !shows.badge && !shows.menu && (shows.grip === "none" || fine);
+          assert.ok(left(width, shows) >= name || bare, `${at}: the name is cut beside what could give way`);
+          assert.ok(!shows.badge || shows.menu, at);
+          assert.ok(!shows.menu || shows.grip !== "none", at);
+          assert.ok(!fine || shows.grip === "button", at);
+        }
+      }
+    // 667 x 375 at 130% beside a sheet: "Goblin" needs 51 px of the 67 that the dots leave as they go.
+    assert.deepEqual(headerLayout(189, false, 51), { grip: "none", menu: false, badge: false });
+    assert.deepEqual(headerLayout(246, false, 51), { grip: "dots", menu: true, badge: false });
+  });
 });
 
 describe("the window's size on a computer (docs/design/design-v1-token-window.md 5 and 6)", () => {

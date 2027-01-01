@@ -127,13 +127,13 @@ describe("raccoon-vtt short-screen reach", { timeout: 1_800_000 }, () => {
   test("4. beside a sideways sheet, the token window moved off its spot, with and without an elevation badge: a header in one row and Apply clear of the fade, or folded into the sheet's header", { skip: ONLY === "player" }, async () => {
     setShotPage(dm);
     await setFight("none");
-    // Phones sideways at 100% and 130% (W5B-P-3). The header holds the menu, so the badge leaves a narrow one for the vitals line, then the grip gives way to its dots, since the DM's phone has no arrow keys.
+    // Phones sideways at 100% and 130% (W5B-P-3). The header holds the menu, so the badge leaves a narrow one for the vitals line, then the grip gives way to its dots, since the DM's phone has no arrow keys, and last to the name.
     const cases = [
       { size: { width: 667, height: 375, insets: {} }, scale: 1, badge: "vitals", grip: "button", fold: false },
       { size: { width: 844, height: 390, insets: { side: 47, bottom: 21 } }, scale: 1.3, badge: "vitals", grip: "dots", fold: false },
       { size: { width: 844, height: 390, insets: { side: 47, bottom: 21 } }, scale: 1.3, badge: null, grip: "dots", fold: false },
-      { size: { width: 667, height: 375, insets: {} }, scale: 1.3, badge: "vitals", grip: "dots", fold: false },
-      { size: { width: 667, height: 375, insets: {} }, scale: 1.3, badge: null, grip: "dots", fold: false },
+      { size: { width: 667, height: 375, insets: {} }, scale: 1.3, badge: "vitals", grip: "none", fold: false },
+      { size: { width: 667, height: 375, insets: {} }, scale: 1.3, badge: null, grip: "none", fold: false },
       { size: { width: 480, height: 320, insets: { side: 47, bottom: 21 } }, scale: 1, badge: "vitals", grip: "button", fold: true },
     ] as const;
     for (const c of cases) {
@@ -203,7 +203,7 @@ describe("raccoon-vtt short-screen reach", { timeout: 1_800_000 }, () => {
         if (covered) await miss(`${label}: Apply's label runs under "Scroll for more": ${JSON.stringify(covered)}`);
         const grip = frame.getByRole("button", { name: "Move window", exact: true });
         if (c.grip === "button") await expectReach(label, "Move window", grip);
-        else if ((await grip.count()) > 0 || (await frame.locator("[data-pane-grip]").count()) === 0) await miss(`${label}: the grip is not its dots`);
+        else if ((await grip.count()) > 0 || (await frame.locator("[data-pane-grip]").count()) !== (c.grip === "dots" ? 1 : 0)) await miss(`${label}: the grip is not ${c.grip === "dots" ? "its dots" : "gone"}`);
         await expectReach(label, "Reset", frame.getByRole("button", { name: "Reset window position and size", exact: true }));
         const close = frame.getByRole("button", { name: "Close", exact: true });
         await expectReach(label, "Close", close);

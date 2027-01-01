@@ -117,7 +117,8 @@ import { RestRow, type RestItem } from "./RestRow.tsx";
 import type { HpRest } from "../features/tokens/HpSection.tsx";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 import { labelsOf, useLabels } from "../state/labels.ts";
-import { CutName } from "../components/CutName.tsx";
+import { CutName, titleNeeds } from "../components/CutName.tsx";
+import { useBoardFontEpoch } from "./boardFont.ts";
 import { labelOf, type Label } from "../lib/labels.ts";
 
 const NO_CHARACTERS = {};
@@ -1397,7 +1398,7 @@ type FrameControls = {
    * compact.
    */
   rest: { resting: boolean; scrolls: boolean; expand(): void; collapse(): void; words: boolean } | null;
-  /** The grip a button or its dots, whether the header holds the menu, and where an elevation badge goes, by the card's width (barDock.ts headerLayout). */
+  /** The grip a button, its dots or nothing, whether the header holds the menu, and where an elevation badge goes, by the card's width (barDock.ts headerLayout). */
   header: HeaderLayout;
   /** How far from the card's top its vitals and HP rows stay while the rest scrolls, or null where the card is too short for that. */
   pinTop: number | null;
@@ -1568,7 +1569,8 @@ function BarHeader(props: { title: string; label?: Label; status?: ReactNode; hi
       )}
     </>
   );
-  const handle = frame.handle && frame.header.grip === "dots" ? { ...frame.handle, grip: { ...frame.handle.grip, dots: true } } : frame.handle;
+  const { grip } = frame.header;
+  const handle = frame.handle && grip !== "button" ? { ...frame.handle, grip: { ...frame.handle.grip, drawn: grip } } : frame.handle;
   const sentence = resting ? (props.sentence ?? null) : null;
   const status = resting && props.status !== undefined ? props.status : null;
   const name = { label: props.label ?? { name: props.title }, fontPx: theme.font.input, weight: theme.weight.bold };
@@ -2243,7 +2245,9 @@ function BarFrame(props: {
   // Read from where the bar stands at rest, never from its content or a drag under way, so the short layout, an opened "More stats" and a resize never flip it mid-gesture.
   const room = { layout, viewport: props.viewport, chrome, foot, restFoot, anchor: props.anchor, spot, column, width, size, resizable: finePointer, heldMode, cardAt };
   const short = barShort(room);
-  const header = headerLayout(placed.hang.width, finePointer);
+  // Its font arrives after the first draw, and the widths with it.
+  useBoardFontEpoch();
+  const header = headerLayout(placed.hang.width, finePointer, props.dock.who && titleNeeds(props.dock.who, theme.font.input, theme.weight.bold));
   const scrollsWhole = mode === "compact" || scrolls;
   const pinTop = scrollsWhole || placed.hang.room < PIN_ROOM || !stays ? null : pad.header;
   const rest: FrameControls["rest"] = mode === "span" ? { resting: restState === "rest", scrolls, expand, collapse, words: placed.hang.width >= EXPAND_WORDS_MIN } : null;

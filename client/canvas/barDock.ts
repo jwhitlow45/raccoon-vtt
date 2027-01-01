@@ -435,8 +435,10 @@ export const RESET_WORDS = "Window back at top right";
  * and the Elevation row still says it. Then, on a touch device, where no
  * arrow keys move the window, the grip gives way to its drawn dots, which
  * drag as the header does. Then the menu goes, and what it holds stands in
- * the card's body. Narrower than that row, the window folds into
- * the sheet's header. Reset counts whether it shows or not, so moving the
+ * the card's body. Last the dots go too, since the header drags without them.
+ * Each gives way before the name's longest word is cut (components/CutName.tsx
+ * titleNeeds). Narrower than that row with the name at its least, the window
+ * folds into the sheet's header. Reset counts whether it shows or not, so moving the
  * window never changes the header. A computer's window is never narrower
  * than the default width, and should one be, its grip stays a button, the
  * keys' control, and the name gives up its floor instead.
@@ -444,6 +446,8 @@ export const RESET_WORDS = "Window back at top right";
 /** The grip as a button, and as the drawn dots a narrow window on a touch device keeps. */
 const GRIP_BUTTON = 44;
 const GRIP_DOTS = 16;
+/** The least a name keeps where nothing beside it can give way any more. */
+const NAME_FLOOR = 40;
 /** The room a card's top leaves the rest where it stays: three rows of controls and their gaps. */
 export const REST_UNDER_TOP = 160;
 
@@ -476,21 +480,22 @@ export function fadeHeight(rows: { top: number; bottom: number }, card: { room: 
 const MENU = 44 + 4;
 /** A badge up to "↑120 ft", about 51 px, and its gap. */
 const BADGE = 51 + 4;
-/** One row with the grip, the name's 40 px floor, Reset and Close, three 4 px gaps and the frame's 26 px, and the menu and the badge where they show. */
-export function headerRowMin(grip: "button" | "dots", shows: { menu?: boolean; badge?: boolean } = {}): number {
-  return (grip === "button" ? GRIP_BUTTON : GRIP_DOTS) + 40 + 44 + 44 + 3 * 4 + 26 + (shows.menu ? MENU : 0) + (shows.badge ? BADGE : 0);
+/** One row with the grip, the name's room, Reset and Close, three 4 px gaps and the frame's 26 px, and the menu and the badge where they show. */
+export function headerRowMin(grip: "button" | "dots", shows: { menu?: boolean; badge?: boolean } = {}, name = NAME_FLOOR): number {
+  return (grip === "button" ? GRIP_BUTTON : GRIP_DOTS) + Math.max(NAME_FLOOR, name) + 44 + 44 + 3 * 4 + 26 + (shows.menu ? MENU : 0) + (shows.badge ? BADGE : 0);
 }
 /** Narrower than one row with the dots, no menu and no badge, the window folds into the sheet's header. */
 export const WINDOW_FOLD_BELOW = headerRowMin("dots");
 
-/** A window's header at its width: whether its grip is a button or the dots, whether it holds the menu, and whether an elevation badge stays in it. */
-export type HeaderLayout = { grip: "button" | "dots"; menu: boolean; badge: boolean };
+/** A window's header at its width: whether its grip is a button, the dots or nothing, whether it holds the menu, and whether an elevation badge stays in it. */
+export type HeaderLayout = { grip: "button" | "dots" | "none"; menu: boolean; badge: boolean };
 
-export function headerLayout(width: number, finePointer: boolean): HeaderLayout {
+/** `name` is the room that the creature's name needs, in px. */
+export function headerLayout(width: number, finePointer: boolean, name?: number): HeaderLayout {
   return {
-    grip: finePointer || width >= headerRowMin("button", { menu: true }) ? "button" : "dots",
-    menu: width >= headerRowMin("dots", { menu: true }),
-    badge: width >= headerRowMin("button", { menu: true, badge: true }),
+    grip: finePointer || width >= headerRowMin("button", { menu: true }, name) ? "button" : width >= headerRowMin("dots", {}, name) ? "dots" : "none",
+    menu: width >= headerRowMin(finePointer ? "button" : "dots", { menu: true }, name),
+    badge: width >= headerRowMin("button", { menu: true, badge: true }, name),
   };
 }
 

@@ -113,7 +113,10 @@ describe("a creature's name on two lines", () => {
     assert.deepEqual(two({ name, preview: 3 }, 18), ["Goblin Skirmisher", "of the Broken… (3)"]);
     assert.deepEqual(two({ name }, 18), ["Goblin Skirmisher", "of the Broken Too…"]);
     assert.deepEqual(two({ name: "Orc", as: name, number: 2 }, 18), ["Orc (as Goblin", "Skirmisher of… 2)"]);
-    assert.deepEqual(two({ name: "Bartholomewsworthingtonshire the Third", number: 4 }, 10), ["Barthol… 4"], "no line breaks inside a word");
+    assert.deepEqual(two({ name: "Bartholomewsworthingtonshire the Third", number: 4 }, 10), ["Bartholom…", "4"], "no line breaks inside a word, and the number has one of its own");
+    assert.deepEqual(two({ name: "Goblin 12" }, 5), ["Gobl…", "12"], "one typed into the name too");
+    assert.deepEqual(two({ name: "Goblin" }, 5), ["Gobl…"]);
+    assert.deepEqual(two({ name: "Goblin", preview: 3 }, 6), ["Goblin", "(3)"]);
   });
 
   test("at every width no line is wider than the room, and the number stands at the end", () => {
@@ -148,6 +151,18 @@ test("a title whose word is longer than its line is cut with its dots and its nu
     root.unmount();
     at.remove();
   }
+});
+
+test("a title's needs are its longest word, or six letters of a longer one", async () => {
+  const { titleNeeds } = await import("./CutName.tsx");
+  // Ten px a letter here (the canvas above), and one for rounding.
+  const needs = (label: Label) => titleNeeds(label, 16, 700);
+  assert.equal(needs({ name: "Goblin", number: 1 }), 61);
+  assert.equal(needs({ name: "Ox of the Marsh" }), 51);
+  assert.equal(needs({ name: "Skeleton" }), 71, "six letters and the dots");
+  assert.equal(needs({ name: "Bartholomewsworthingtonshire" }), 71);
+  assert.equal(needs({ name: "Half-Orc", number: 2 }), 51, "a line may end at a hyphen");
+  assert.equal(needs({ name: "Orc", as: "Goblin", number: 2 }), 61, "the shown name counts");
 });
 
 describe("who reads what of a disguise", () => {

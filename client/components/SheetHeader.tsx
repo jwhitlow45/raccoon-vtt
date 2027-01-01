@@ -405,9 +405,9 @@ function BackButton(props: { back: HeaderBack; reach: number; ref?: Ref<HTMLButt
  * start, a button named by `grip.label` that takes the same drag and,
  * while it has focus, the arrow keys (`grip.onKeyDown`). A tap on the grip
  * does nothing. `grip.description` names its keys for a screen reader.
- * `grip.dots` draws the grip as its dots alone, no button, where a narrow
- * window on a touch device needs the room (barDock.ts headerLayout): the
- * row still drags.
+ * `grip.drawn` draws the grip as its dots alone, no button, or not at all,
+ * where a narrow window on a touch device needs the room (barDock.ts
+ * headerLayout): the row still drags.
  */
 export type PaneHandle = {
   dragging: boolean;
@@ -415,7 +415,7 @@ export type PaneHandle = {
   onPointerMove(e: ReactPointerEvent<HTMLDivElement>): void;
   onPointerUp(e: ReactPointerEvent<HTMLDivElement>): void;
   onPointerCancel(e: ReactPointerEvent<HTMLDivElement>): void;
-  grip: { label: string; description: string; ref?: Ref<HTMLButtonElement>; onKeyDown(e: ReactKeyboardEvent<HTMLButtonElement>): void; dots?: boolean };
+  grip: { label: string; description: string; ref?: Ref<HTMLButtonElement>; onKeyDown(e: ReactKeyboardEvent<HTMLButtonElement>): void; drawn?: "dots" | "none" };
 };
 
 /** A header's own icon button that no kind draws: the grip, which is dragged, and Expand sheet, whose chevron says which way the sheet goes. */
@@ -481,7 +481,7 @@ export function PaneHeader(props: {
   const controls = props.grab ? props.controls : null;
   const room = useGrabberRoom(controls);
   const descriptionId = useId();
-  const grip = handle?.grip.dots ? (
+  const grip = handle?.grip.drawn === "none" ? null : handle?.grip.drawn === "dots" ? (
     <span aria-hidden {...{ [GRIP_ATTR]: "" }} style={{ flex: "none", width: 16, display: "grid", placeItems: "center", color: theme.color.textMuted }}>
       <Icon name="grip" size={20} style={{ margin: "0 -2px" }} />
     </span>
