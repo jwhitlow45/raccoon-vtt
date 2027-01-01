@@ -131,6 +131,8 @@ describe("the parts gate's source scans", () => {
         if (!own || own.folders.some((dir) => f.file.startsWith(dir))) continue;
         found.add(`${f.file} ${key}`);
       }
+      // openAreaWith picks the Area tool with a draft out (areas/store.ts).
+      if (/\bopenAreaWith\(/.test(f.text) && !f.file.startsWith("client/features/areas/")) found.add(`${f.file} tool:area`);
     }
     assert.deepEqual([...found].sort(), [...LISTED].sort(), "a part's tool or panel is set outside its own files: gate the control with the part, or list the call with its reason, as section 8's table does");
   });
