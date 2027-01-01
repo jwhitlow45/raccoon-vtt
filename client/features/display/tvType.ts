@@ -1,3 +1,5 @@
+import { UI_SCALES, type UiScale } from "../device/fit.ts";
+
 /**
  * The table display's own scale: a TV read from across the room, typed on
  * with a remote. Larger than the app's (lib/theme.ts), which is made for a
@@ -29,3 +31,16 @@ export const TV_SIGN = 20;
 
 /** Behind a handout on the TV: darker than a dialog's scrim, since the picture is the only thing to read. */
 export const TV_HANDOUT_SCRIM = "rgba(0, 0, 0, 0.88)";
+
+/**
+ * How much of a screen's height goes to each 100% of the Text size a new TV
+ * starts with. A TV of 1080 lines starts at 150%, where a name is 24 px and
+ * reads from the couch, and keeps it under a browser's bars of up to 120 px.
+ * At 720, the height of the smallest TV, those bars would leave it 130%.
+ */
+export const SCREEN_PER_SIZE = 640;
+
+/** The largest Text size a screen or a frame this tall has `per` px of height for, and 100% at the least. */
+export function sizeFor(height: number, per: number): UiScale {
+  return UI_SCALES.findLast((scale) => scale > 1 && scale <= height / per) ?? 1;
+}

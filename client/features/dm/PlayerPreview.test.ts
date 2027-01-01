@@ -238,14 +238,20 @@ describe("the floor each shows", () => {
 });
 
 describe("the board's text size under View as the TV", () => {
-  test("is the TV's from the first thing drawn and the DM's again on Exit, also after a change made meanwhile", async () => {
+  test("is a new TV's for this window from the first thing drawn and the DM's again on Exit, also after a change made meanwhile", async (t) => {
+    t.after(() => Object.assign(fakeWindow, { innerHeight: 800 }));
     setBoardInterfaceScale(2);
     const p = await open(TV);
-    assert.equal(boardScale(), 1);
+    assert.equal(boardScale(), 1.15, "800 px tall");
     await p.answer();
-    assert.deepEqual(drawn.map((d) => d.board), drawn.map(() => 1));
+    assert.deepEqual(drawn.map((d) => d.board), drawn.map(() => 1.15));
     setBoardInterfaceScale(1.3);
-    assert.equal(boardScale(), 1, "held");
+    assert.equal(boardScale(), 1.15, "held");
+    await p.act(() => {
+      Object.assign(fakeWindow, { innerHeight: 1080 });
+      for (const { fn } of [...fakeWindow.listeners.get("resize")!]) fn(new PageEvent("resize"));
+    });
+    assert.equal(boardScale(), 1.5, "as a TV follows its window");
     await p.press("Exit");
     assert.equal(p.viewAs.store.getState().target, null);
     assert.equal(boardScale(), 1.3);

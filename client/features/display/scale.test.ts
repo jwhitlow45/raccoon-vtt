@@ -11,19 +11,19 @@ Object.assign(globalThis, {
   },
 });
 const { restoreUiScale, setUiScale, uiScale } = await import("../device/settings.ts");
-const { chooseDisplayUiScale, readDisplayUiScale } = await import("./remember.ts");
+const { chooseDisplayUiScale, displayUiScale } = await import("./remember.ts");
 const { boardSizes, PIN_CELL_PX } = await import("../../lib/boardScale.ts");
 
 test("a display's text size is its own, and never the room's interface size", () => {
   assert.equal(uiScale(), 0.85, "the page starts at the device's interface size");
-  assert.equal(readDisplayUiScale(), 1, "a display with no size of its own reads 100%");
+  assert.equal(displayUiScale(720), 1, "a display with no size of its own takes its window's");
 
   chooseDisplayUiScale(1.3);
   assert.equal(stored.get("rvtt.displayUiScale"), "1.3");
   assert.equal(stored.get("rvtt.uiScale"), "0.85", "the DM's room in another window keeps its size");
   assert.equal(uiScale(), 1.3, "the display's page shows its own");
   assert.equal(boardSizes(PIN_CELL_PX).namePx, boardSizes(PIN_CELL_PX, 1.3).namePx, "names on the map follow it");
-  assert.equal(readDisplayUiScale(), 1.3);
+  assert.equal(displayUiScale(720), 1.3);
 
   // The room's This device page sets the device's size and leaves the display's alone.
   setUiScale(1.15);

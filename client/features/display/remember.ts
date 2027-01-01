@@ -5,16 +5,17 @@ import {
   applyUiScale,
   applyWeatherMode,
   parseAnimatedMaps,
-  parseUiScale,
   parseWeatherMode,
   restoreAnimatedMaps,
   restoreUiScale,
   restoreWeatherMode,
   setting,
+  UI_SCALES,
   type UiScale,
   type WeatherMode,
 } from "../device/settings.ts";
 import type { AnimatedMapsChoice } from "../animmap/words.ts";
+import { SCREEN_PER_SIZE, sizeFor } from "./tvType.ts";
 
 /** A display's own page for its room, `/display/K7QH-2MXA`. */
 export function displayPath(roomId: string): string {
@@ -83,25 +84,33 @@ export const readDisplayDate = (): boolean => keptOn(DATE_KEY, NEW_DISPLAY.date)
 /**
  * The display's text size, apart from the device's interface size
  * (`rvtt.uiScale`): with "Open on this device" the display is a window of
- * the DM's own browser, and the two must not resize each other.
+ * the DM's own browser, and the two must not resize each other. Only a pick
+ * in the display's menu writes it, so a size kept here was chosen.
  */
 const SCALE_KEY = "rvtt.displayUiScale";
 
-export function readDisplayUiScale(): UiScale {
-  try {
-    return parseUiScale(localStorage.getItem(SCALE_KEY));
-  } catch {
-    return 1;
-  }
+/** The size picked on this page, which holds until it closes where the browser stores nothing. */
+let pickedScale: UiScale | null = null;
+
+/** The size somebody picked on this display, or null where nobody has. */
+function displayScalePick(): UiScale | null {
+  const raw = kept(SCALE_KEY);
+  return pickedScale ?? UI_SCALES.find((scale) => String(scale) === raw) ?? null;
 }
 
 /**
- * The text size a new TV picks for a window of this height. Every height is
- * 100% for now. View as the TV draws at it (features/dm/PlayerPreview.tsx),
- * since it reads no choice this device keeps.
+ * The text size of a display in a window of this height until somebody picks
+ * one (tvType.ts SCREEN_PER_SIZE). View as the TV draws at it
+ * (features/dm/PlayerPreview.tsx), since it reads no choice this device
+ * keeps.
  */
-export function newDisplayUiScale(_height: number): UiScale {
-  return 1;
+export function newDisplayUiScale(height: number): UiScale {
+  return sizeFor(height, SCREEN_PER_SIZE);
+}
+
+/** The text size this display shows in a window of this height. */
+export function displayUiScale(height: number): UiScale {
+  return displayScalePick() ?? newDisplayUiScale(height);
 }
 
 /**
@@ -111,6 +120,7 @@ export function newDisplayUiScale(_height: number): UiScale {
  * takes no fit (device/settings.ts applyUiScale).
  */
 export function chooseDisplayUiScale(scale: UiScale): void {
+  pickedScale = scale;
   try {
     localStorage.setItem(SCALE_KEY, String(scale));
   } catch {
@@ -121,8 +131,10 @@ export function chooseDisplayUiScale(scale: UiScale): void {
 
 /**
  * The display's own text size, never the device's interface size, for this
- * page only (device/settings.ts applyUiScale). The stored size goes back when
- * the display closes, should the same window open a room next.
+ * page only (device/settings.ts applyUiScale). It follows the window's
+ * height until somebody picks one, so a laptop's window made full screen on
+ * the TV takes the TV's size. The device's size goes back when the display
+ * closes, should the same window open a room next.
  *
  * It is taken in a layout effect rather than during render, since a render
  * must not change a store other components read. The map still mounts at
@@ -132,8 +144,13 @@ export function chooseDisplayUiScale(scale: UiScale): void {
  */
 export function useDisplayTextSize(): void {
   useLayoutEffect(() => {
-    applyUiScale(readDisplayUiScale());
-    return () => restoreUiScale();
+    const take = () => applyUiScale(displayUiScale(window.innerHeight));
+    take();
+    window.addEventListener("resize", take);
+    return () => {
+      window.removeEventListener("resize", take);
+      restoreUiScale();
+    };
   }, []);
 }
 
