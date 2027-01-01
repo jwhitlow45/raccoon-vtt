@@ -85,6 +85,21 @@ export function decodeTile(text: string): Uint8Array | null {
   return out.subarray(0, o);
 }
 
+/*
+ * A projection reads a tile for its fog and for every chunk, label and
+ * stamp on it, for every player of a batch's fan-out, and a board for every
+ * sub-cell it draws, so each tile is decoded once for the life of its
+ * object, which is replaced and never changed.
+ */
+const decodedTiles = new WeakMap<FogTile, Uint8Array | null>();
+
+/** A fog tile's bits (decodeTile), the same array for every reader of the tile: none may write into it. */
+export function decodedTile(tile: FogTile): Uint8Array | null {
+  let bits = decodedTiles.get(tile);
+  if (bits === undefined) decodedTiles.set(tile, (bits = decodeTile(tile.bits)));
+  return bits;
+}
+
 export function fullTileBits(): Uint8Array {
   return new Uint8Array(TILE_BYTES).fill(0xff);
 }

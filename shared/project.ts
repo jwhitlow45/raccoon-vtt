@@ -81,7 +81,7 @@ import { isWritable } from "./writable.ts";
 import { inSortedOrder } from "./sortedJson.ts";
 import { autoWallBetween, autoWallsOf, paintedAt } from "./rules/autoWalls.ts";
 import { visionRules, type PartySight } from "./ruleHooks.ts";
-import { decodeTile, encodeTile, getBit, isAboveFog, isRangeFullyFogged, labelCells, showsSpot, tilesAcross, TILE_CELLS } from "./rules/fog.ts";
+import { decodedTile, encodeTile, getBit, isAboveFog, isRangeFullyFogged, labelCells, showsSpot, tilesAcross, TILE_CELLS } from "./rules/fog.ts";
 import { footprintRect, occupiedCells, occupiedRange, type CellRange } from "./rules/footprint.ts";
 import { classSight, fogClassOf, groundOf, holdsOwnSight, joinPieces, wallLattice, wallSpans, type CellPiece, type Ground, type Piece, type PieceKind } from "./rules/held.ts";
 import { chunkHeights, chunkMarks, encodeHeights } from "./rules/heights.ts";
@@ -481,7 +481,7 @@ function sharedFogReader(state: RoomState): FogReader {
   const cache = new Map<string, Uint8Array | null>();
   const shared = cellReader(cache, (sceneId, tx, ty) => {
     const tile = fogAll[tileKey(sceneId, tx, ty)];
-    return tile ? bitsOf(tile) : null;
+    return tile ? decodedTile(tile) : null;
   });
   const which = (sceneId: string) => (perPlayerScene(ownEntry(state.scenes, sceneId)) ? shared : plain);
   return Object.assign((sceneId: string, cx: number, cy: number) => which(sceneId)(sceneId, cx, cy), { sub: (sceneId: string, sx: number, sy: number) => which(sceneId).sub(sceneId, sx, sy) });
@@ -555,7 +555,7 @@ export function groundAnyPlayerSees(state: RoomState, sceneId: string): (x: numb
     if (!joined) return shared;
     const any = cellReader(new Map(), (s, tx, ty) => {
       const tile = joined[tileKey(s, tx, ty)];
-      return tile ? bitsOf(tile) : null;
+      return tile ? decodedTile(tile) : null;
     });
     return (x, y) => shared(x, y) || !any(sceneId, x, y);
   }
@@ -584,34 +584,27 @@ function mergedBits(state: RoomState, key: string, own?: FogTile): Uint8Array | 
   const explored = ownEntry(state.exploredTiles, key);
   if (own) {
     const layers = [dm, explored, own].filter((t): t is FogTile => t !== undefined);
-    return layers.length === 1 ? bitsOf(own) : mergedChain(layers).bits;
+    return layers.length === 1 ? decodedTile(own) : mergedChain(layers).bits;
   }
-  if (!dm || !explored) return dm ? bitsOf(dm) : explored ? bitsOf(explored) : null;
+  if (!dm || !explored) return dm ? decodedTile(dm) : explored ? decodedTile(explored) : null;
   return mergedOf(dm, explored).bits;
 }
 
 /*
- * Decoded and merged tiles, kept for the life of the tile objects, which are
- * replaced and never changed. A batch's fan-out projects the same tiles for
- * every player, and a snapshot reads each tile for its fog, its labels and
- * its stamps, so each is decoded once.
+ * Merged tiles, kept for the life of the tile objects, which are replaced
+ * and never changed. A batch's fan-out projects the same tiles for every
+ * player, and a snapshot reads each tile for its fog, its labels and its
+ * stamps, so each pair is merged once.
  */
-const decoded = new WeakMap<FogTile, Uint8Array | null>();
 const merged = new WeakMap<FogTile, WeakMap<FogTile, { bits: Uint8Array; text?: string; tile?: FogTile }>>();
-
-function bitsOf(tile: FogTile): Uint8Array | null {
-  let bits = decoded.get(tile);
-  if (bits === undefined) decoded.set(tile, (bits = decodeTile(tile.bits)));
-  return bits;
-}
 
 function mergedOf(dm: FogTile, explored: FogTile): { bits: Uint8Array; text?: string; tile?: FogTile } {
   let byDm = merged.get(explored);
   if (!byDm) merged.set(explored, (byDm = new WeakMap()));
   let hit = byDm.get(dm);
   if (!hit) {
-    const a = bitsOf(dm);
-    const b = bitsOf(explored);
+    const a = decodedTile(dm);
+    const b = decodedTile(explored);
     const bits = new Uint8Array(a ?? b ?? new Uint8Array(0));
     if (a && b) for (let i = 0; i < bits.length; i++) bits[i] = bits[i]! | b[i]!;
     byDm.set(dm, (hit = { bits }));
@@ -640,7 +633,7 @@ function mergedChain(tiles: readonly FogTile[]): { bits: Uint8Array; text?: stri
   if (!node.hit) {
     let bits: Uint8Array | null = null;
     for (const tile of tiles) {
-      const b = bitsOf(tile);
+      const b = decodedTile(tile);
       if (!b) continue;
       if (!bits) bits = new Uint8Array(b);
       else for (let i = 0; i < bits.length; i++) bits[i] = bits[i]! | b[i]!;
@@ -3101,7 +3094,7 @@ function holdersInBlack(state: RoomState, scene: Scene): string[] {
   return holders.filter((id) => {
     const explored = (tx: number, ty: number) => {
       const tile = ownEntry(state.exploredBy, holderTileKey(scene.id, id, tx, ty));
-      return tile ? bitsOf(tile) : null;
+      return tile ? decodedTile(tile) : null;
     };
     if (any(explored)) return false;
     if (!visionOn(scene)) return true;

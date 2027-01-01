@@ -1,17 +1,8 @@
 import { FOG_SUBCELLS, type FogTile } from "#shared/model.ts";
 import { tileKey } from "#shared/keys.ts";
-import { decodeTile, getBit, TILE_SUB } from "#shared/rules/fog.ts";
+import { decodedTile, getBit, TILE_SUB } from "#shared/rules/fog.ts";
 
 type Tiles = Readonly<Record<string, FogTile | undefined>>;
-
-/** A tile's bits, decoded once for the life of the tile object, which the store replaces on every change. */
-const decoded = new WeakMap<FogTile, Uint8Array | null>();
-
-function bitsOf(tile: FogTile): Uint8Array | null {
-  let bits = decoded.get(tile);
-  if (bits === undefined) decoded.set(tile, (bits = decodeTile(tile.bits)));
-  return bits;
-}
 
 /** Two layers' tiles at one place as one, kept for the life of the pair. */
 const unions = new WeakMap<FogTile, WeakMap<FogTile, Uint8Array | null>>();
@@ -21,8 +12,8 @@ function unionOf(a: FogTile, b: FogTile): Uint8Array | null {
   if (!byB) unions.set(a, (byB = new WeakMap()));
   let bits = byB.get(b);
   if (bits === undefined) {
-    const x = bitsOf(a);
-    const y = bitsOf(b);
+    const x = decodedTile(a);
+    const y = decodedTile(b);
     // A layer that does not decode adds nothing, as the fog image skips it.
     bits = x && y ? x.map((v, i) => v | y[i]!) : (x ?? y);
     byB.set(b, bits);
@@ -85,7 +76,7 @@ export class FogView {
     const explored = this.layerTile(`explored:${tileKey(this.sceneId, tx, ty)}`, tx, ty);
     if (own && explored) return unionOf(own, explored);
     const tile = own ?? explored;
-    return tile ? bitsOf(tile) : null;
+    return tile ? decodedTile(tile) : null;
   }
 
   private layerTile(key: string, tx: number, ty: number): FogTile | null {

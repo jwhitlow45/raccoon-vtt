@@ -2,7 +2,7 @@ import { holderTileKey, tileKey } from "../keys.ts";
 import { CHUNK_CELLS, FOG_SUBCELLS, FREE_WALL_LATTICE, type FogTile, type FreeWall, type RoomState, type Scene, type SightTile } from "../model.ts";
 import { visionRules, type PartySight, type SightProbe } from "../ruleHooks.ts";
 import { isWritable } from "../writable.ts";
-import { decodeTile, getBit, TILE_CELLS, TILE_SUB } from "./fog.ts";
+import { decodedTile, getBit, TILE_CELLS, TILE_SUB } from "./fog.ts";
 import { placedOnHex, type CellRange } from "./footprint.ts";
 import type { Point } from "./geom.ts";
 import { isHex, sceneGrid, type Grid } from "./grid.ts";
@@ -80,21 +80,18 @@ export function fogClassOf(state: RoomState, sceneId: string, memberId: string):
 }
 
 /*
- * Decoded bits and per-cell masks, kept for the life of the tile objects,
- * which are replaced and never changed. A projection reads each tile for
- * every chunk, label and stamp on it, and every class shares the DM's.
+ * Sight tiles' bits and per-cell masks, kept for the life of the tile
+ * objects, which are replaced and never changed. A projection reads each
+ * tile for every chunk, label and stamp on it, and every class shares the
+ * DM's.
  */
-const decoded = new WeakMap<FogTile, Uint8Array | null>();
 const seenBits = new WeakMap<SightTile, Uint8Array>();
 const masks = new WeakMap<Uint8Array, Uint8Array>();
 type Chain = { next: WeakMap<object, Chain>; bits?: Uint8Array | null };
 const chains = new WeakMap<object, Chain>();
 
 function fogBits(tile: FogTile | undefined): Uint8Array | null {
-  if (!tile) return null;
-  let bits = decoded.get(tile);
-  if (bits === undefined) decoded.set(tile, (bits = decodeTile(tile.bits)));
-  return bits;
+  return tile ? decodedTile(tile) : null;
 }
 
 function sightBits(tile: SightTile | undefined): Uint8Array | null {
