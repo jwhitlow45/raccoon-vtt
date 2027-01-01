@@ -170,7 +170,8 @@ export function corrected(text: string, hide: (words: string) => string, read: (
   const one = rolls?.find(({ terms }, i) => grown?.[i]?.terms.length === terms.length + 1);
   if (!one) return undefined;
   const roll = { ...one, front, named: isNamed(front.slice(0, start), one) && isNamed(front.slice(slot), one) };
-  if (off.length > 0 && !(roll.test && roll.named)) return undefined;
+  // Two penalties may be one that is said twice, as in "-2 exhaustion, -2 exhaustion penalty".
+  if (off.length > 1 || (off.length > 0 && !(roll.test && roll.named))) return undefined;
 
   const hidden = (places: readonly Place[]) => places.reduce((said, { at, end }) => said.slice(0, at) + hide(text.slice(at, end)) + said.slice(end), text);
   const termsIn = (said: string) => read(said)?.flatMap(({ terms }) => terms);

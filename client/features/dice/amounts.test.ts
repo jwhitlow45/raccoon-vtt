@@ -267,7 +267,6 @@ describe("a minus right at its number", () => {
       ["1d20+5 dis -2 exhaustion", "1d20+5-2 dis", "refused"],
       ["adv 1d20+5 Con save: \u22122 exhaustion", "1d20+5-2 adv", "1d20+5 adv"],
       ["1d20+5 Stealth -2 exhaustion, (dis)", "1d20+5-2 dis", "1d20+5 dis"],
-      ["1d20+5 Stealth -2 exhaustion -3 bane", "1d20+5-2-3", "refused"],
       ["1d20 Stealth [+3 DEX, +2 PB] -2 exhaustion", "1d20+3+2-2", "1d20"],
       ["1d20+7 Stealth -2 exhaustion [+4 DEX, +3 PB]", "1d20+7-2", "refused"],
     ]);
@@ -275,6 +274,7 @@ describe("a minus right at its number", () => {
 
   test("is part of the name behind a word that is not known from rolls, or before one", () => {
     keeps([
+      ["1d20+5 -2 exhaustion, -2 exhaustion penalty", "1d20+5-2"],
       ["1d20+5 stealth incl. -2 exhaustion", "1d20+5"],
       ["1d20+5 including -2 exhaustion", "1d20+5"],
       ["1d20+5 includes -2 exhaustion", "1d20+5"],

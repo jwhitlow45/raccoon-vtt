@@ -191,7 +191,7 @@ test("a word behind a corrected text, or a small one before its penalty, gives t
   assert.ok(changed > 2_000, `${changed} corrected`);
 });
 
-test("a d20 takes off the penalties at the end, behind names of rolls alone", () => {
+test("a d20 takes off the one penalty at the end, behind names of rolls alone, and two read as before", () => {
   const penalty = fc.tuple(fc.integer({ min: 1, max: 12 }), fc.constantFrom("exhaustion", "exhausted", "penalty", "Bane", "exhaustion penalty"));
   let seen = 0;
   fc.assert(
@@ -199,7 +199,9 @@ test("a d20 takes off the penalties at the end, behind names of rolls alone", ()
       fc.pre(oneMode(name, end) && (dice !== "2d20kh1+5" || !/adv|dis/.test(name + end)));
       const text = `${dice}${name} ${penalties.map(([n, word]) => `-${n} ${word}`).join(join)}${end}`;
       fc.pre(fits(text));
-      assert.deepEqual(termsOf(text), [...own, ...penalties.map(([n]) => `-${n}`)].sort(), text);
+      // The second may say the first again.
+      if (penalties.length > 1) return same(text);
+      assert.deepEqual(termsOf(text), [...own, `-${penalties[0]![0]}`].sort(), text);
       seen++;
     }),
     { numRuns: 4_000 },
