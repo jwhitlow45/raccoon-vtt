@@ -89,7 +89,7 @@ export function harness(rows: AbilityRow[] = [row("check", { kind: "check" }), r
       // A press's ring is painted on the element's own style, which starts empty.
       const style = {} as { boxShadow: string };
       style.boxShadow = "";
-      n = Object.assign(new Target(), { style, focus: () => void (state.focus = name), getBoundingClientRect: () => ({ left: 10, top: 10, right: 54, bottom: 54 }) });
+      n = Object.assign(new Target(), { style, focus: () => void (state.focus = name), getBoundingClientRect: () => ({ left: 10, top: 10, right: 54, bottom: 54 }), contains: (other: unknown) => other === n, dispatchEvent: (e: Event) => (elementClick(name as Point, (e as MouseEvent).detail), true) });
       // In the page while drawn, as a node's own isConnected says.
       Object.defineProperty(n, "isConnected", { get: () => attached(name as Point) });
       nodes.set(name, n);
@@ -242,7 +242,10 @@ export function harness(rows: AbilityRow[] = [row("check", { kind: "check" }), r
     click(point: Point, detail: number) {
       if (!state.mounted) return;
       const target = at(point);
-      const e = win.fire("click", { detail });
+      const previous = globalThis.MouseEvent;
+      Object.assign(globalThis, { MouseEvent: class { readonly detail: number; constructor(_type: string, init: { detail: number }) { this.detail = init.detail; } } });
+      const e = win.fire("click", { detail, target: node(target) });
+      Object.assign(globalThis, { MouseEvent: previous });
       if (!e.defaultPrevented) elementClick(target, detail);
     },
     tap(point: Point, touch = true) {
@@ -291,7 +294,7 @@ export function harness(rows: AbilityRow[] = [row("check", { kind: "check" }), r
     back() {
       if (state.mounted && state.open && backStep("back", (reason) => control.stepBack(reason)) === "close") env.close("back");
     },
-    /** The page scrolls, the box still in view: a press on it ends, an open list stays (handleRollModeScroll). */
+    /** The page scrolls by itself, the box still in view: a hold on it ends, its press and an open list stay (handleRollModeScroll). */
     scroll() {
       const previous = { document: globalThis.document, window: globalThis.window, Element: globalThis.Element };
       Object.assign(globalThis, { document: doc, window: { innerWidth: 400, innerHeight: 800 }, Element: class {} });

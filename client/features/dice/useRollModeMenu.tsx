@@ -41,7 +41,7 @@ export type RollModeMenuBinding = {
 };
 
 /**
- * A scroll that moves the source cancels a press on it. An open menu stays
+ * A scroll that moves the source ends a press's hold on it. An open menu stays
  * while its source is in view, as browser scroll anchoring may move the
  * panel as results land, and Popover closes it once the source leaves
  * (scrolledAway).
@@ -331,14 +331,24 @@ export class RollPressRegistry {
     const click = (e: Event) => {
       const m = e as MouseEvent;
       let swallowed = false;
-      for (const s of slots()) if (!s.press.click(m.detail, false)) swallowed = true;
-      if (swallowed) {
+      let owner: HTMLElement | null = null;
+      for (const s of slots()) {
+        if (s.press.scrolledClick(m.detail)) {
+          const control = s.control.node();
+          if (!control?.isConnected) swallowed = true;
+          else if (!control.contains(m.target as Node)) owner = control;
+        }
+        if (!s.press.click(m.detail, false)) swallowed = true;
+      }
+      if (swallowed || owner) {
         e.preventDefault();
         e.stopPropagation();
       }
+      // The page moved the button away from under the finger, and what lies there now was never pressed.
+      if (owner && !swallowed) owner.dispatchEvent(new MouseEvent("click", m));
     };
     const scroll = (e: Event) => {
-      for (const s of slots()) handleRollModeScroll({ target: e.target, anchor: s.control.node(), open: s.control.menuOpen(), cancel: () => { s.press.cancel(); clearTouch(s); } });
+      for (const s of slots()) handleRollModeScroll({ target: e.target, anchor: s.control.node(), open: s.control.menuOpen(), cancel: () => { s.press.scroll(); clearTouch(s); } });
     };
     const leave = () => {
       this.#endKeyContext();

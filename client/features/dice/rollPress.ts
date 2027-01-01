@@ -16,6 +16,7 @@ export class RollPress {
   private eligible = false;
   private blockedClick = false;
   private touch = false;
+  private scrolled = false;
   private disposed = false;
   private pressedAt = Number.NEGATIVE_INFINITY;
   consumed = false;
@@ -44,6 +45,7 @@ export class RollPress {
     this.touch = pointer === "touch";
     this.consumed = false;
     this.blockedClick = false;
+    this.scrolled = false;
     if (this.env.open()) {
       this.env.close();
       this.blockedClick = true;
@@ -75,12 +77,30 @@ export class RollPress {
     this.env.releaseTouch?.();
   }
   cancel(): void {
-    if (this.eligible || this.consumed) this.blockedClick = true;
+    if (this.eligible || this.consumed || (this.scrolled && this.touch && this.point !== null)) this.blockedClick = true;
+    if (this.point !== null) this.scrolled = false;
     this.clear();
     this.eligible = false;
     this.point = null;
     this.consumed = false;
     this.env.releaseTouch?.();
+  }
+  /**
+   * The page moved under a press that is still down, as where a card grows by
+   * the chips of the roll before. A finger's own scroll ends its press first,
+   * so this ends the hold alone, and the click is still the press's.
+   */
+  scroll(): void {
+    if (this.point === null || this.consumed || this.blockedClick) return this.cancel();
+    this.clear();
+    this.eligible = false;
+    this.scrolled = true;
+  }
+  /** Whether the click now on its way is that of a press the page moved under, asked once, by the page's own listener. */
+  scrolledClick(detail: number): boolean {
+    const own = this.scrolled && detail !== 0;
+    this.scrolled = false;
+    return own;
   }
   context(by: "mouse" | "touch" | "key"): void {
     if (this.disposed) return;
@@ -95,7 +115,7 @@ export class RollPress {
     else this.env.show(by === "key" ? "key" : "pointer");
   }
   /** Clear only the previous press. A new press elsewhere may scroll or select a menu item. */
-  fresh(): void { this.cancel(); this.blockedClick = false; this.touch = false; }
+  fresh(): void { this.cancel(); this.blockedClick = false; this.touch = false; this.scrolled = false; }
   key(): void { this.fresh(); }
   /** False consumes this click before either the source or a menu row can act. `at` is when a person pressed a button that rolls at once, on the page's clock. */
   click(detail: number, source = true, at?: number): boolean {

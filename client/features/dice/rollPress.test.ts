@@ -73,3 +73,24 @@ test("a containing scroll cancels a touch hold without swallowing mouse or relea
   const close = probe(); close.press.context("key"); close.press.down(point(), "mouse"); close.press.cancel();
   assert.equal(close.press.click(1), false, "cancellation does not erase source dismissal suppression");
 });
+
+test("a page that scrolls by itself under a press ends its hold and keeps its click, for a finger and a mouse", () => {
+  for (const pointer of ["touch", "mouse"]) {
+    const p = probe(); p.press.down(point(), pointer); p.tick(100); p.press.scroll(); p.tick(1000);
+    assert.equal(p.opens, 0, "no menu from a hold the page moved under");
+    p.press.context("touch"); assert.equal(p.opens, 0);
+    p.press.up(1);
+    assert.equal(p.press.scrolledClick(1), true); assert.equal(p.press.scrolledClick(1), false, "asked once");
+    assert.equal(p.press.click(1, false), true); assert.equal(p.press.click(1), true); assert.equal(p.timers.size, 0);
+  }
+  // The finger went on to move, so its lift is no press. Nor is one after a hold, or one that closed the menu.
+  const dragged = probe(); dragged.press.down(point(), "touch"); dragged.press.scroll(); dragged.press.move(point(9)); dragged.press.up(1);
+  assert.equal(dragged.press.scrolledClick(1), false); assert.equal(dragged.press.click(1, false), false);
+  const held = probe(); held.press.down(point(), "touch"); held.tick(500); held.press.scroll(); held.press.up(1);
+  assert.equal(held.press.scrolledClick(1), false); assert.equal(held.press.click(1, false), false);
+  const closes = probe(); closes.press.context("key"); closes.press.down(point(), "touch"); closes.press.scroll(); closes.press.up(1);
+  assert.equal(closes.press.scrolledClick(1), false); assert.equal(closes.press.click(1, false), false);
+  // A press elsewhere or a key after it is no click of its own.
+  const later = probe(); later.press.down(point(), "touch"); later.press.scroll(); later.press.up(1); later.press.fresh();
+  assert.equal(later.press.scrolledClick(1), false);
+});

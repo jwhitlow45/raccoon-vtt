@@ -291,3 +291,36 @@ test("a roll button's context key closes its open menu once: the contextmenu Chr
   assert.deepEqual([open, shows], [true, ["key"]], "a reader's contextmenu, with no key before it, opens it");
   detach();
 });
+
+test("a tap on a roll button whose card scrolls by itself meanwhile is the button's, and not what came to lie under the finger", () => {
+  const previous = { document: globalThis.document, Element: globalThis.Element, MouseEvent: globalThis.MouseEvent };
+  const page = new Target();
+  class Card { contains(node: unknown) { return node === button; } }
+  const given: unknown[] = [];
+  const button = { isConnected: true, contains: (node: unknown) => node === button, dispatchEvent: (e: { type: string }) => (given.push(e.type), true) };
+  Object.assign(globalThis, { document: page, Element: Card, MouseEvent: class { type: string; constructor(type: string) { this.type = type; } } });
+  try {
+    const win = new Target();
+    const registry = new RollPressRegistry({ clock: new Clock(), document: page });
+    const detach = registry.attach(win, page, { onLeave() {} });
+    const handlers = registry.handlers("button", { open: () => false, show() {}, close() {}, node: () => button as never, menuOpen: () => false });
+    const other = {};
+    const tap = (scrolls: boolean, lands: unknown, moves = 0) => {
+      win.fire("pointerdown", { pointerId: 1 });
+      handlers.onPointerDown?.({ button: 0, pointerId: 1, clientX: 0, clientY: 0, pointerType: "touch", isPrimary: true, currentTarget: null } as never);
+      if (scrolls) page.fire("scroll", { target: new Card() });
+      if (moves) win.fire("pointermove", { pointerId: 1, clientX: 0, clientY: moves });
+      win.fire("pointerup", { pointerId: 1 });
+      given.length = 0;
+      return win.fire("click", { detail: 1, target: lands }).defaultPrevented;
+    };
+    assert.deepEqual([tap(false, button), given], [false, []], "a plain tap");
+    assert.deepEqual([tap(true, button), given], [false, []], "the button is under the finger still, and takes the click itself");
+    assert.deepEqual([tap(true, other), given], [true, ["click"]], "it moved away: the click is handed to it");
+    assert.deepEqual([tap(false, other), given], [false, []], "a tap with no scroll is none of its business");
+    assert.deepEqual([tap(true, other, 20), given], [true, []], "a finger that moved on pressed nothing");
+    button.isConnected = false;
+    assert.deepEqual([tap(true, other), given], [true, []], "a button that left: what lies there was not pressed");
+    detach();
+  } finally { Object.assign(globalThis, previous); }
+});
