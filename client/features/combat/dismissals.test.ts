@@ -352,8 +352,9 @@ describe("the hook: before the first draw, and never in a preview", () => {
   async function render(opts: { preview: boolean; member?: string }) {
     const storage = memoryStorage();
     storage.setItem(DISMISSED_KEY, JSON.stringify(mergeDismissals(parseDismissals(null), "R1", "m1", [[DEATH, STABLE]], 1)));
-    const before = Object.getOwnPropertyDescriptor(globalThis, "window");
-    Object.defineProperty(globalThis, "window", { configurable: true, value: { localStorage: storage, addEventListener() {}, removeEventListener() {} } });
+    const page = { window: { addEventListener() {}, removeEventListener() {} }, localStorage: storage };
+    const before = Object.keys(page).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+    for (const [name, value] of Object.entries(page)) Object.defineProperty(globalThis, name, { configurable: true, value });
     try {
       const scope = new RoomScope();
       const store = createStore(() => ({ view: null, you: { memberId: opts.member ?? "m1", role: "player" }, roomId: "R1", connection: "open", local: {} }));
@@ -372,8 +373,10 @@ describe("the hook: before the first draw, and never in a preview", () => {
       await new Promise((r) => setTimeout(r, 20));
       return { html, wrote: storage.data.get(DISMISSED_KEY) !== written };
     } finally {
-      if (before) Object.defineProperty(globalThis, "window", before);
-      else Reflect.deleteProperty(globalThis, "window");
+      for (const [name, was] of before) {
+        if (was) Object.defineProperty(globalThis, name, was);
+        else Reflect.deleteProperty(globalThis, name);
+      }
     }
   }
 

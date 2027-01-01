@@ -81,12 +81,3 @@ export function recoveryOf(ledger: Ledger | null, docs: Readonly<Record<string, 
   if (docs && docs[ledger.docId] !== undefined) return "saved";
   return ledger.ids.length > 0 || ledger.uncertain ? "offer" : "saved";
 }
-
-/** The browser's storage for the ledger, or null where it is blocked. */
-export function localLedgerStorage(): LedgerStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}

@@ -41,15 +41,6 @@ export type MarkChange = readonly [id: string, mark: string | null];
 type RoomEntry = { room: string; member: string; at: number; keys: string[] };
 type Stored = { v: 1; rooms: RoomEntry[] };
 
-/** The browser's local storage, or null where it is missing or refused (private mode, blocked site data). */
-export function browserStorage(): StorageLike | null {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 /** The browser's Web Locks, or null in a browser without them. */
 export function browserLocks(): LockLike | null {
   try {

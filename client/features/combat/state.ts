@@ -4,6 +4,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import { hasLair, lairCounts, limitedUses, type LimitedUse, type RegenerationUse } from "#shared/dice/uses.ts";
 import type { Token } from "#shared/model.ts";
 import type { ActorTarget, EntryInput } from "#shared/protocol.ts";
+import { deviceStorage } from "../../lib/deviceStorage.ts";
 import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
 import { useRoomView, useRoomYouIfAny } from "../../state/view.ts";
 import { usePreview } from "../dm/previewContext.ts";
@@ -13,7 +14,7 @@ import { ownResultText } from "../dice/useRollToasts.ts";
 import { useDiceView } from "../dice/useDiceView.ts";
 import { joinEntry } from "../encounters/drop.ts";
 import { blockHasLair } from "../tokens/factory.ts";
-import { browserLocks, browserStorage, DismissalsSync, isDismissed, resultMark, type MarkChange, type Marks } from "./dismissals.ts";
+import { browserLocks, DismissalsSync, isDismissed, resultMark, type MarkChange, type Marks } from "./dismissals.ts";
 import { actorOf, actsNow, currentRecord, deathSaveWaits, holderKey, promptsOf, type ListRoll } from "./logic.ts";
 
 /*
@@ -113,7 +114,7 @@ function syncFor(slot: { sync: DismissalsSync | null; key: string | null }, owne
   slot.sync = new DismissalsSync({
     room: owner.room,
     member: owner.member,
-    storage: owner.keeps ? browserStorage() : null,
+    storage: owner.keeps ? deviceStorage() : null,
     locks: owner.keeps ? browserLocks() : null,
     onChange: (marks) => store.setState({ dismissed: marks, owner: owner.key }),
   });

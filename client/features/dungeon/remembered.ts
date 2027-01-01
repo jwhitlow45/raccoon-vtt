@@ -1,5 +1,6 @@
 import type { PartyGroup } from "#shared/model.ts";
 import { LEVEL_BANDS, type LevelBand } from "#shared/srd/traps.ts";
+import { deviceStorage } from "../../lib/deviceStorage.ts";
 import { partySize } from "../encounters/budget.ts";
 import { clampRooms, clampSettings, clampSide, clampStock, DEFAULT_SETTINGS, DEFAULT_STOCK, defaultRooms, maxSide, SIZE_SIDES, type DungeonSettings, type GridKind, type SizeChoice, type StockChoices } from "./settings.ts";
 
@@ -184,15 +185,7 @@ export function parseChoices(raw: string | null): Choices | null {
   return { ...rest, ...clampStock({ monsters: r.monsters, difficulty: r.difficulty }), ownBand, size, across, down };
 }
 
-function browserStorage(): Storage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
-export function loadChoices(roomId: string, storage: Storage | null = browserStorage()): Choices | null {
+export function loadChoices(roomId: string, storage: Storage | null = deviceStorage()): Choices | null {
   try {
     return parseChoices(storage?.getItem(keyOf(roomId)) ?? null);
   } catch {
@@ -210,7 +203,7 @@ export function loadChoices(roomId: string, storage: Storage | null = browserSto
  * opens, and a count the floor moved or clamped would read as typed beside
  * the other size (reviews FL3-OPUS-1 and 7).
  */
-export function saveChoices(roomId: string, c: Choices, storage: Storage | null = browserStorage(), size?: KeptSize): void {
+export function saveChoices(roomId: string, c: Choices, storage: Storage | null = deviceStorage(), size?: KeptSize): void {
   const kept: Choices = {
     theme: c.theme,
     size: size?.size ?? c.size,

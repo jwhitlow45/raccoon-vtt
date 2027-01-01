@@ -18,12 +18,13 @@ import { useAnswersOnceRead } from "../../components/useAnswers.ts";
 import { useAsked } from "../../components/useArmed.ts";
 import { refitOn } from "../../components/WholeParts.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
+import { deviceStorage } from "../../lib/deviceStorage.ts";
 import { GAPS } from "../../lib/kindLooks.ts";
 import { useLeaveFirst } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { useAssets, useRoomActions, useRoomView } from "../../state/view.ts";
 import { recordPage } from "../search/route.ts";
-import { browserStorage, cleanFolderName, FOLDER_NAME_RULE, groupScenes, moveFolder, moveScene, readCollapsed, renameMergesInto, sendFolderRename, writeCollapsed, type SceneGroup } from "./folders.ts";
+import { cleanFolderName, FOLDER_NAME_RULE, groupScenes, moveFolder, moveScene, readCollapsed, renameMergesInto, sendFolderRename, writeCollapsed, type SceneGroup } from "./folders.ts";
 import { SceneMenuButton } from "./SceneMenu.tsx";
 import { sceneRowDetail } from "./sceneSummary.ts";
 import { thumbSources } from "./thumbnail.ts";
@@ -87,7 +88,7 @@ export function SceneList(props: {
   const leaveFirst = useLeaveFirst();
   /** The folder whose Rename takes the focus back as its form goes. After a rename it is another folder's, by its new name. */
   const renamed = useRef<string | null>(null);
-  const [collapsed, setCollapsed] = useState(() => readCollapsed(browserStorage(), roomId));
+  const [collapsed, setCollapsed] = useState(() => readCollapsed(deviceStorage(), roomId));
   const groups = useMemo(() => groupScenes(scenes), [scenes]);
   const folderGroups = groups.filter((g) => g.folder !== null);
   const folders = useMemo(() => groups.flatMap((g) => (g.folder === null ? [] : [g.folder])), [groups]);
@@ -148,7 +149,7 @@ export function SceneList(props: {
 
   const saveCollapsed = (next: Set<string>) => {
     setCollapsed(next);
-    writeCollapsed(browserStorage(), roomId, next);
+    writeCollapsed(deviceStorage(), roomId, next);
   };
 
   const toggleFolder = (folder: string) => {

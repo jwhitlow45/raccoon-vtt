@@ -1,5 +1,6 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { LifeState } from "#shared/model.ts";
+import { deviceStorage } from "../../lib/deviceStorage.ts";
 import { scopeSlot } from "../../state/scope.ts";
 
 /*
@@ -76,16 +77,8 @@ function parse(raw: string | null): Stored {
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
 
-function storage(): Storage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
 /** The kept keys for a room and member. Storage that fails reads as none. */
-export function readLifeAcks(room: string, member: string, from: Storage | null = storage()): string[] {
+export function readLifeAcks(room: string, member: string, from: Storage | null = deviceStorage()): string[] {
   try {
     const stored = parse(from?.getItem(LIFE_ACKS_KEY) ?? null);
     return stored.rooms.find((r) => r.room === room && r.member === member)?.keys ?? [];
@@ -95,7 +88,7 @@ export function readLifeAcks(room: string, member: string, from: Storage | null 
 }
 
 /** Writes one room's keys, newest room first, read and merged so another room's entry is kept. A failed write keeps the page's memory alone. */
-export function writeLifeAcks(room: string, member: string, keys: readonly string[], to: Storage | null = storage()): void {
+export function writeLifeAcks(room: string, member: string, keys: readonly string[], to: Storage | null = deviceStorage()): void {
   if (!to) return;
   try {
     const stored = parse(to.getItem(LIFE_ACKS_KEY));
@@ -107,7 +100,7 @@ export function writeLifeAcks(room: string, member: string, keys: readonly strin
 }
 
 /** Forget and a room's delete drop what every member acknowledged there on this device (lib/knownRooms.ts forgetRoom). */
-export function forgetLifeAcks(room: string, from: Storage | null = storage()): void {
+export function forgetLifeAcks(room: string, from: Storage | null = deviceStorage()): void {
   try {
     const stored = parse(from?.getItem(LIFE_ACKS_KEY) ?? null);
     const rooms = stored.rooms.filter((r) => r.room !== room);

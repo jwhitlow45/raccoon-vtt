@@ -1,4 +1,5 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
+import { deviceStorage } from "../../lib/deviceStorage.ts";
 import { scopeSlot } from "../../state/scope.ts";
 import type { SearchEntry } from "./entry.ts";
 
@@ -67,14 +68,6 @@ export function recentEntries(ids: readonly string[], byId: ReadonlyMap<string, 
 // ---------------------------------------------------------------- device storage
 
 export type PickStorage = Pick<Storage, "getItem" | "setItem">;
-
-function deviceStorage(): PickStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
 
 /** The picks of the room and member this page searches as, `key` naming them, or null before the room said who this is. */
 export type RecentPicks = { key: string | null; ids: readonly string[] };

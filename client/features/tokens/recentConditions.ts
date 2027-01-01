@@ -1,4 +1,5 @@
 import { CONDITION_KEYS, STATUS_KEYS, type ConditionKey, type StatusKey } from "#shared/model.ts";
+import { deviceStorage } from "../../lib/deviceStorage.ts";
 
 /**
  * The conditions this device last put on a creature, newest first, three
@@ -43,14 +44,6 @@ export function parseRecentConditions(raw: string | null): RecentCondition[] {
 }
 
 export type ConditionStorage = Pick<Storage, "getItem" | "setItem">;
-
-function deviceStorage(): ConditionStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
 
 let list: readonly RecentCondition[] | null = null;
 

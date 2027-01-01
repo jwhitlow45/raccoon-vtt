@@ -147,12 +147,3 @@ export function writeCollapsed(storage: CollapsedStorage | null, roomId: string,
     // Remembered for this page load only.
   }
 }
-
-/** The browser's local storage, or null where reading it throws (some private modes). */
-export function browserStorage(): CollapsedStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}

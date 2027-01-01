@@ -7,6 +7,7 @@ import type { Spot } from "#shared/rules/path.ts";
 import { chunksNeeded, creatureOf, opportunityNoticesOn, reachInput, reachScan, reconcileLegs, rowStands, SLICE_WORK, type Chunks, type LegRecord, type ReachLeave, type ReachView, type SrdBlocks } from "#shared/rules/opportunity.ts";
 import { loadMonsters } from "#shared/srd/monsters.ts";
 import { loadSrdRolls } from "#shared/srd/rolls.ts";
+import { deviceStorage } from "../../lib/deviceStorage.ts";
 import { scopeSlot, useRoomScope, type RoomScope } from "../../state/scope.ts";
 import { useRoomView, useRoomYouIfAny } from "../../state/view.ts";
 import { turnMoverId } from "../attach/turns.ts";
@@ -15,7 +16,7 @@ import { pathNow } from "../measure/movement.ts";
 import { useModule } from "../modules/Gate.tsx";
 import { NO_TURN_LEAVES, reachTurn, turnLeavesSlot, type TurnChunks, type TurnLeaves } from "../movement/store.ts";
 import { usePreview } from "../dm/previewContext.ts";
-import { browserLocks, browserStorage, readShown, SHOWN_KEY, storeShown, type LockLike } from "./dismissals.ts";
+import { browserLocks, readShown, SHOWN_KEY, storeShown, type LockLike } from "./dismissals.ts";
 
 export { SHOWN_KEY };
 
@@ -486,7 +487,7 @@ const PAGE_DEPS: LegJobsDeps = {
     return () => clearTimeout(timer);
   },
   load: { rolls: loadSrdRolls, monsters: loadMonsters },
-  storage: browserStorage(),
+  storage: deviceStorage(),
   locks: browserLocks(),
 };
 

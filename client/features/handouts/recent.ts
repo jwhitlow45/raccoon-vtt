@@ -3,6 +3,7 @@ import { handoutPages } from "#shared/handouts.ts";
 import type { Handout, HandoutDoc, HandoutPage, Member } from "#shared/model.ts";
 import { textSchemas } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
+import { deviceStorage } from "../../lib/deviceStorage.ts";
 import { scopeSlot } from "../../state/scope.ts";
 import type { ShowInput } from "./handouts.ts";
 
@@ -166,14 +167,6 @@ export function parseRecent(raw: string | null): RecentHandout[] {
 
 export function encodeRecent(entries: readonly RecentHandout[]): string {
   return JSON.stringify(entries.slice(0, RECENT_HANDOUTS));
-}
-
-function deviceStorage(): RecentStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
 }
 
 /** The room's list on this page, so the DM menu and Handouts show the same one at once. */

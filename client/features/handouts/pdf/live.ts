@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
 import { api } from "../../../lib/api.ts";
+import { deviceStorage } from "../../../lib/deviceStorage.ts";
 import { useCloseAsks } from "../../../lib/useCloseAsks.ts";
 import { useReloadHold } from "../../../state/reloadHold.ts";
 import { useRoomScope, useScoped } from "../../../state/scope.ts";
@@ -9,7 +10,7 @@ import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../../s
 import { deleteImages, rememberAsset, uploadingSlot } from "../../images/library.ts";
 import { canvasSource, encodeWithin, pageThumb } from "./encode.ts";
 import { jobActive, jobPageIds, onePdfAtATime, pdfJobSlot, waitsOnDm } from "./job.ts";
-import { clearLedger, ledgerKey, localLedgerStorage, readLedger, recoveryOf } from "./ledger.ts";
+import { clearLedger, ledgerKey, readLedger, recoveryOf } from "./ledger.ts";
 import { JobRunner, roomReadOf, type JobDeps } from "./run.ts";
 import { sleep } from "../../../lib/sleep.ts";
 
@@ -38,7 +39,7 @@ function liveDeps(roomId: string, memberId: string, store: RoomViewStore, action
     dispatch: (op, opts) => actions.dispatch(op, opts),
     room: () => roomReadOf(store.getState()),
     subscribe: (listener) => store.subscribe(listener),
-    storage: localLedgerStorage(),
+    storage: deviceStorage(),
     notify: (text) => ui.notify(text),
     hidden: () => document.visibilityState === "hidden",
     onVisibility: (listener) => {
@@ -129,7 +130,7 @@ export function usePdfJobRoom(): void {
     const key = ledgerKey(roomId, memberId);
     if (checked.current === key) return;
     checked.current = key;
-    const storage = localLedgerStorage();
+    const storage = deviceStorage();
     const ledger = readLedger(storage, key);
     // What the server is known to hold, not this device's pending changes.
     const found = recoveryOf(ledger, roomReadOf(store.getState()).savedDocs ?? undefined);

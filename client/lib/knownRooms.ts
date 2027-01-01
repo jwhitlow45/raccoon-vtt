@@ -1,5 +1,6 @@
 import { ApiError, type Me } from "./api.ts";
 import { cutText } from "#shared/storable.ts";
+import { deviceStorage } from "./deviceStorage.ts";
 import { parseRoomId } from "./roomId.ts";
 import { forgetLifeAcks } from "../features/announce/lifeAcks.ts";
 import { forgetKeptEdits, type DeviceStorage } from "../features/edits/device.ts";
@@ -33,15 +34,6 @@ export const MAX_KNOWN_ROOMS = 8;
 const MAX_TEXT = 80;
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
-
-/** Storage that may be missing or refuse (private mode, blocked site data). Only a convenience is lost then. */
-function browserStorage(): DeviceStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
 
 /** What local storage held, keeping only well formed entries: anything could have written there. */
 export function parseKnownRooms(raw: string | null): KnownRoom[] {
@@ -82,7 +74,7 @@ export function withoutRoom(rooms: readonly KnownRoom[], roomId: string): KnownR
   return rooms.filter((r) => r.roomId !== roomId);
 }
 
-export function readKnownRooms(storage: Storage | null = browserStorage()): KnownRoom[] {
+export function readKnownRooms(storage: Storage | null = deviceStorage()): KnownRoom[] {
   try {
     return parseKnownRooms(storage?.getItem(KEY) ?? null);
   } catch {
@@ -105,7 +97,7 @@ function write(rooms: readonly KnownRoom[], storage: Storage | null): void {
 export function rememberRoom(
   entry: { roomId: string; name: string; me: { role: Me["role"]; member: Pick<Me["member"], "name"> | null } },
   now: number = Date.now(),
-  storage: Storage | null = browserStorage(),
+  storage: Storage | null = deviceStorage(),
 ): void {
   const rooms = readKnownRooms(storage);
   const name = entry.name || rooms.find((r) => r.roomId === entry.roomId)?.name || "";
@@ -114,7 +106,7 @@ export function rememberRoom(
 }
 
 /** Takes the room off the list, with the cards this device dismissed there, the rows it showed (D-261222-089), the life notices it acknowledged and what was written there and never saved. */
-export function forgetRoom(roomId: string, storage: DeviceStorage | null = browserStorage(), locks: LockLike | null = browserLocks()): void {
+export function forgetRoom(roomId: string, storage: DeviceStorage | null = deviceStorage(), locks: LockLike | null = browserLocks()): void {
   write(withoutRoom(readKnownRooms(storage), roomId), storage);
   forgetRoomCards(roomId, storage, locks);
   forgetLifeAcks(roomId, storage);
@@ -122,7 +114,7 @@ export function forgetRoom(roomId: string, storage: DeviceStorage | null = brows
 }
 
 /** Updates what the list shows, keeping its place in the order. */
-export function refreshRoom(roomId: string, fresh: Partial<Omit<KnownRoom, "roomId" | "openedAt">>, storage: Storage | null = browserStorage()): void {
+export function refreshRoom(roomId: string, fresh: Partial<Omit<KnownRoom, "roomId" | "openedAt">>, storage: Storage | null = deviceStorage()): void {
   const rooms = readKnownRooms(storage);
   if (!rooms.some((r) => r.roomId === roomId)) return;
   write(

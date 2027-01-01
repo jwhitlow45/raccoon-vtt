@@ -5,6 +5,7 @@ import { scopeSlot, useScoped, type ScopeSlot } from "../state/scope.ts";
 import type { RoomView } from "../state/types.ts";
 import type { LocalUi } from "../state/panels.ts";
 import { useRoomView } from "../state/view.ts";
+import { deviceStorage, readRecord, writeSwitch } from "./deviceStorage.ts";
 import { theme } from "./theme.ts";
 
 /*
@@ -76,39 +77,9 @@ function wideAt(width: number): boolean {
   return width >= theme.layout.wideMinWidth;
 }
 
-/** What storage holds: an object, nothing (no key yet), or null when it cannot be read (no storage, a throw, or a value that is no object). */
-function stored(storage: Pick<Storage, "getItem"> | null, key: string): Record<string, unknown> | null {
-  if (!storage) return null;
-  try {
-    const raw = storage.getItem(key);
-    if (raw === null) return {};
-    const value: unknown = JSON.parse(raw);
-    return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Stores one section's fold beside what is already stored, so a section never tapped keeps following its start. A key no section has is dropped. */
 export function writeFold<S extends string>(storage: FoldStorage | null, surface: FoldSurface<S>, section: S, open: boolean): void {
-  try {
-    if (!storage) return;
-    const from = stored(storage, surface.key) ?? {};
-    const next: Record<string, boolean> = {};
-    for (const s of surface.sections) if (typeof from[s] === "boolean") next[s] = from[s] as boolean;
-    next[section] = open;
-    storage.setItem(surface.key, JSON.stringify(next));
-  } catch {
-    // Private mode or storage full: the fold lasts for this Room, which is all a blocked storage allows.
-  }
-}
-
-function deviceStorage(): FoldStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
+  writeSwitch(storage, surface.key, surface.sections, section, open);
 }
 
 export function createFolds<S extends string>(surface: FoldSurface<S>, storage: FoldStorage | null = deviceStorage()): FoldsStore<S> {
@@ -125,7 +96,7 @@ export function createFolds<S extends string>(surface: FoldSurface<S>, storage: 
 
   const load = (): Partial<Record<S, boolean>> => {
     if (values) return values;
-    const from = stored(storage, surface.key);
+    const from = readRecord(storage, surface.key);
     readable = from !== null;
     values = {};
     for (const s of surface.sections) {

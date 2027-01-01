@@ -3,6 +3,7 @@ import type { NamedRoll } from "#shared/dice/bonus.ts";
 import type { RoomState } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import type { Size } from "../../lib/camera.ts";
+import { deviceStorage, readRecord, writeSwitch } from "../../lib/deviceStorage.ts";
 import { theme } from "../../lib/theme.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import { usePreview } from "../dm/previewContext.ts";
@@ -111,21 +112,9 @@ export function diceFoldStarts(layout: Size): DiceFolds {
 type ReadStorage = Pick<Storage, "getItem">;
 type WriteStorage = Pick<Storage, "getItem" | "setItem">;
 
-/** What storage holds, as an object, or nothing for a missing key, bad JSON, something not an object, or storage that throws. */
-function stored(storage: ReadStorage | null): Record<string, unknown> {
-  try {
-    const raw = storage?.getItem(DICE_FOLDS_KEY) ?? null;
-    if (raw === null) return {};
-    const value: unknown = JSON.parse(raw);
-    return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
-
 /** The folds: each stored boolean, and the start at this layout for anything else. */
 export function resolveDiceFolds(storage: ReadStorage | null, layout: Size): DiceFolds {
-  const from = stored(storage);
+  const from = readRecord(storage, DICE_FOLDS_KEY) ?? {};
   const out = { ...diceFoldStarts(layout) };
   for (const key of DICE_FOLD_KEYS) {
     const value = from[key];
@@ -136,16 +125,7 @@ export function resolveDiceFolds(storage: ReadStorage | null, layout: Size): Dic
 
 /** Stores one group's fold beside what is already stored, so a group never tapped keeps following its start. */
 export function writeDiceFold(storage: WriteStorage | null, key: DiceFoldKey, open: boolean): void {
-  try {
-    if (!storage) return;
-    const next: Record<string, boolean> = {};
-    const from = stored(storage);
-    for (const k of DICE_FOLD_KEYS) if (typeof from[k] === "boolean") next[k] = from[k] as boolean;
-    next[key] = open;
-    storage.setItem(DICE_FOLDS_KEY, JSON.stringify(next));
-  } catch {
-    // Private mode or storage full: the fold lasts for this Room, which is all a blocked storage allows.
-  }
+  writeSwitch(storage, DICE_FOLDS_KEY, DICE_FOLD_KEYS, key, open);
 }
 
 export type DiceFoldsStore = {
@@ -259,14 +239,6 @@ export function createDiceFolds(storage: WriteStorage | null): DiceFoldsStore {
       return () => listeners.delete(listener);
     },
   };
-}
-
-function deviceStorage(): WriteStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
 }
 
 /** Per Room page (state/scope.ts): the Dice sheet and the side panel's tab draw in separate trees, and both read this. */

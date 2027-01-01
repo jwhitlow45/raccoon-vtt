@@ -1,3 +1,5 @@
+import { deviceStorage } from "../../lib/deviceStorage.ts";
+
 /**
  * Where a device keeps what its people wrote and the room does not hold yet
  * (kept.ts), apart from the rest of it so Home can clear it without the
@@ -31,14 +33,6 @@ export const MOST_KEPT = 1_000_000;
 
 export type DeviceStorage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
-function browserStorage(): DeviceStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
 /** The names of the entries that begin so. */
 export function entriesOf(storage: DeviceStorage, prefix: string): string[] {
   return Array.from({ length: storage.length }, (_, i) => storage.key(i) ?? "").filter((key) => key.startsWith(prefix));
@@ -54,12 +48,12 @@ export function dropEntries(storage: DeviceStorage | null, prefix: string, drops
 }
 
 /** Drops what every member of the room wrote on this device. */
-export function forgetKeptEdits(roomId: string, storage: DeviceStorage | null = browserStorage()): void {
+export function forgetKeptEdits(roomId: string, storage: DeviceStorage | null = deviceStorage()): void {
   dropEntries(storage, `${PREFIX}${roomId}.`);
 }
 
 /** Drops what is past its days in every room, also in ones this device never opens again. */
-export function sweepKeptEdits(now: number = Date.now(), storage: DeviceStorage | null = browserStorage()): void {
+export function sweepKeptEdits(now: number = Date.now(), storage: DeviceStorage | null = deviceStorage()): void {
   dropEntries(storage, PREFIX, (text) => !(now - writtenAt(text) <= KEPT_DAYS * 86_400_000));
 }
 

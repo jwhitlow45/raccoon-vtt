@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { createStore } from "zustand/vanilla";
+import { deviceStorage, readRecord, writeSwitch } from "../../lib/deviceStorage.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 
 /**
@@ -110,21 +111,9 @@ export function foldDefaults(): Folds {
   };
 }
 
-/** What storage holds, as an object, or nothing for a missing key, bad JSON, something not an object, or storage that throws. */
-function stored(storage: ReadStorage | null): Record<string, unknown> {
-  try {
-    const raw = storage?.getItem(FOLDS_KEY) ?? null;
-    if (raw === null) return {};
-    const value: unknown = JSON.parse(raw);
-    return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
-
 /** The folds: each stored boolean, and the default for anything else. */
 export function resolveFolds(storage: ReadStorage | null): Folds {
-  const from = stored(storage);
+  const from = readRecord(storage, FOLDS_KEY) ?? {};
   const defaults = foldDefaults();
   const out = { ...defaults };
   for (const key of FOLD_KEYS) {
@@ -136,16 +125,7 @@ export function resolveFolds(storage: ReadStorage | null): Folds {
 
 /** Stores one section's fold beside what is already stored, so a section never tapped keeps following its default. */
 export function writeFold(storage: WriteStorage | null, key: FoldKey, open: boolean): void {
-  try {
-    if (!storage) return;
-    const next: Record<string, boolean> = {};
-    const from = stored(storage);
-    for (const k of FOLD_KEYS) if (typeof from[k] === "boolean") next[k] = from[k] as boolean;
-    next[key] = open;
-    storage.setItem(FOLDS_KEY, JSON.stringify(next));
-  } catch {
-    // Private mode or storage full: the fold lasts for this Room, which is all a blocked storage allows.
-  }
+  writeSwitch(storage, FOLDS_KEY, FOLD_KEYS, key, open);
 }
 
 export type PanelFolds = {
@@ -203,14 +183,6 @@ export function createPanelFolds(storage: WriteStorage | null): PanelFolds {
       return () => listeners.delete(listener);
     },
   };
-}
-
-function deviceStorage(): WriteStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
 }
 
 /** Per Room page (state/scope.ts): the Token sheet and the side panel's tab draw in separate trees, and both read this. */
