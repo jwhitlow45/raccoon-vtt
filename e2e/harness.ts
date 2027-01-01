@@ -1137,9 +1137,14 @@ export function readCamera(page: Page): Promise<StageCamera | null> {
  * is read until it has held still for 300 ms.
  */
 export async function pagePoint(page: Page, world: { x: number; y: number }): Promise<{ x: number; y: number }> {
+  return (await restingView(page))(world);
+}
+
+/** One reading of the resting camera, for a step that needs several points of the same view. */
+async function restingView(page: Page): Promise<(world: { x: number; y: number }) => { x: number; y: number }> {
   const box = await mapCanvasBox(page);
   const cam = await restingCamera(page);
-  return { x: box.x + cam.x + world.x * cam.scale, y: box.y + cam.y + world.y * cam.scale };
+  return (world) => ({ x: box.x + cam.x + world.x * cam.scale, y: box.y + cam.y + world.y * cam.scale });
 }
 
 /** The map's camera once it has held still for 300 ms. */
@@ -1211,8 +1216,9 @@ export async function tapCell(page: Page, cell: { x: number; y: number }): Promi
 
 /** Drags between two world points in small steps, the way a finger or a mouse would. */
 export async function dragWorld(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
-  const a = await pagePoint(page, from);
-  const b = await pagePoint(page, to);
+  const at = await restingView(page);
+  const a = at(from);
+  const b = at(to);
   await assertCanvasAt(page, a);
   await assertCanvasAt(page, b);
   await page.mouse.move(a.x, a.y);
