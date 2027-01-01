@@ -182,7 +182,7 @@ The banner names the scene by its own name and no floor's, since the two preview
 | The DM at 200%, a token moved and hurt meanwhile, then Exit | every name on the DM's board at 200%, in Top-down and in Isometric, also after a preview that could not load | useBoardText unit, boardScale unit, fe-preview e2e V6 |
 | Interface size, Theme and Volume changed in View as the party | the DM's device changes and keeps them, and nothing is sent | fe-preview e2e V10 |
 | A handout closed in a preview, the preview opened again | shown as players have it, with nothing stored | HandoutPopup unit |
-| Escape with the TV's menu open, from the page or the banner | the menu closes, and the next Escape leaves | DisplayScreen unit, fe-preview e2e V5 |
+| Escape with the TV's menu open, from the page or the banner, also over the DM's own sheet | the menu closes, and the next Escape leaves | DisplayScreen unit, fe-preview e2e V5 |
 | Back on a phone, with any preview waiting, failed or loaded over the DM panel's sheet | the preview closes, the sheet stays, and the next Back closes the sheet | PlayerPreview unit, fe-preview e2e V5 |
 | The Log, HP changes and Recent rolls in View as the party | one line each on what players read there | partyRoom unit, fe-preview e2e V1 |
 | Players on a scene with Sight on Per player | the party's banner says that each also sees through their own creatures | preview words unit, PlayerPreview unit |
