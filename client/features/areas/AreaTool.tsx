@@ -380,6 +380,8 @@ export const areaTool: ToolDef = {
       if (next !== saved) setChoice({ area, role: ctx.role }, next);
     }
     resetAreaTool(area, null);
+    if (area.pendingDraft) area.store.setState({ draft: area.pendingDraft, shape: area.pendingDraft.shape });
+    area.pendingDraft = null;
     if (local.pendingPick) select(area, local.pendingPick);
     local.pendingPick = null;
     if (local.pendingTrap) area.store.setState({ draft: local.pendingTrap.draft, forTrap: local.pendingTrap.trapId, shape: local.pendingTrap.draft.shape });
@@ -390,7 +392,9 @@ export const areaTool: ToolDef = {
     local.gesture = null;
     local.pendingPick = null;
     local.pendingTrap = null;
-    resetAreaTool(ctx.scope.get(areaSlot), ctx.actions);
+    const area = ctx.scope.get(areaSlot);
+    area.pendingDraft = null;
+    resetAreaTool(area, ctx.actions);
   },
   Options: AreaOptions,
   cycle: areaCycle,

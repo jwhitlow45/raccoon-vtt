@@ -624,6 +624,22 @@ describe("raccoon-vtt a player's save spell", { timeout: 600_000 }, () => {
     if (await done.isVisible()) await done.tap();
   });
 
+  test("ss-7c. with Select picked, Place its area on Fireball's block opens the Area tool with Fireball, and the area placed is Fireball's", async () => {
+    await pickTool(pat, "Select");
+    await dismissToasts(pat);
+    await tapCell(pat, BOUNDS, run.thorn);
+    await pat.getByRole("dialog", { name: "Thorn actions" }).waitFor();
+    const dice = await openDice(pat);
+    await dice.getByRole("button", { name: "Ask the DM for saves against Fireball" }).tap();
+    await dice.getByRole("group", { name: "Ask for saves: Fireball" }).getByRole("button", { name: "Place its area" }).tap();
+    await areaOptions(pat).waitFor();
+    await tapWorld(pat, { x: 10.5, y: 5.5 });
+    const before = new Set(Object.keys(patSocket.state?.templates ?? {}));
+    await pressSlot(pat, "place");
+    const placed = await waitFor("the placed area", () => Object.values(patSocket.state?.templates ?? {}).find((t) => !before.has(t.id)) ?? null);
+    assert.deepEqual([placed.spell, placed.shape, placed.size, placed.casterId], ["Fireball", "sphere", 20, run.thorn.id]);
+  });
+
   test("ss-8. nothing went wrong in the browsers", () => {
     for (const c of Object.values(consoles)) assert.deepEqual(c.errors, [], `${c.label} logged errors`);
   });

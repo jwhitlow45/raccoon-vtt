@@ -16,7 +16,7 @@ import { caughtTokens, contextFrom, inAreaEntries, inAreaText } from "../../area
 import { useLiveGround } from "../../areas/liveGround.ts";
 import { namesAcross, useAreaThrough } from "../../areas/through.ts";
 import { presetDraft } from "../../areas/presets.ts";
-import { resolvedChoice, samplesNow, setDraft, startDraft, useAreaScope } from "../../areas/store.ts";
+import { openAreaWith, resolvedChoice, samplesNow, startDraft, useAreaScope } from "../../areas/store.ts";
 import { useLiveTokens } from "../../areas/useLiveTokens.ts";
 import { useViewerFog } from "../../../canvas/viewerFog.ts";
 import { Note } from "../../tokens/ui.tsx";
@@ -377,8 +377,7 @@ function CastBlockView(props: Parameters<typeof RowCast>[0] & { spec: CastBlock 
     if (!scene) return;
     const areaEnv = { actions, view, labels, scene, role: you.role, youId: you.memberId, area };
     const from = resolvedChoice(areaEnv) ?? caster?.id ?? null;
-    setDraft(areaEnv, presetDraft(preset, startDraft(areaEnv, from), from ?? undefined));
-    ui.setTool("area");
+    openAreaWith(areaEnv, ui, presetDraft(preset, startDraft(areaEnv, from), from ?? undefined));
     // The tool's bar shows only with no sheet open on a phone. The block stays, in the option store.
     ui.closeSheets();
   };

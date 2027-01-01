@@ -59,6 +59,8 @@ export type AreaScope = {
   selection: SelectionSeen;
   /** The selection's count when the saved choice last changed: a selection made after it is fresh (3.3 step 1). */
   choiceAt: number;
+  /** The draft the tool was opened for (`openAreaWith`), applied once its activation has cleared the last one. */
+  pendingDraft: AreaDraft | null;
   restTimer: ReturnType<typeof setTimeout> | null;
 };
 
@@ -79,6 +81,7 @@ export const areaSlot = scopeSlot<AreaScope>(
     })),
     selection: { ids: [], count: 0 },
     choiceAt: 0,
+    pendingDraft: null,
     restTimer: null,
   }),
   (a) => {
@@ -324,6 +327,13 @@ export function resetAreaTool(a: AreaScope, actions: RoomActions | null): void {
   if (actions && draft && shared) actions.sendEph({ k: "aoeEnd", id: draft.id });
   markRested(a);
   a.store.setState({ draft: null, shared: false, selectedId: null, live: null, pickCaster: false, query: "", forTrap: null });
+}
+
+/** Opens the tool with this draft out, such as a spell's area, whichever tool was active. */
+export function openAreaWith(env: AreaEnv, ui: { setTool(id: string): void }, draft: AreaDraft): void {
+  setDraft(env, draft);
+  env.area.pendingDraft = draft;
+  ui.setTool("area");
 }
 
 /** The rules context for drawing or listing the area being worked on. */

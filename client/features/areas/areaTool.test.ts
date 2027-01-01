@@ -9,10 +9,11 @@ import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, pressAt } from 
 import { screenToView, viewToScreen, type Camera } from "../../lib/camera.ts";
 import { isometric, toView, toWorld, type Turn } from "../../lib/view.ts";
 import { RoomScope } from "../../state/scope.ts";
+import { labelsOf } from "../../state/labels.ts";
 import type { ToolContext, ToolPointer } from "../tools.ts";
 import { areaContext } from "./coverage.ts";
 import { draftTemplate, handlePoint, newDraft, yawToward } from "./placement.ts";
-import { areaSlot, HANDLE_GAP_PX } from "./store.ts";
+import { areaSlot, HANDLE_GAP_PX, openAreaWith, type AreaEnv } from "./store.ts";
 
 const { aimTrapArea, areaTool } = await import("./AreaTool.tsx");
 const { endTrapAim } = await import("./AreaOptions.tsx");
@@ -46,7 +47,7 @@ function setUp(turn: Turn) {
   const ctx = {
     actions: { dispatch: (op: unknown) => (sent.push(op), 1), newId: () => "new", sendEph: () => {} },
     ui: { select: () => {} },
-    getState: () => ({ view: state, floorView: state, you: { memberId: "dm1" }, local: { tool: "area", selectedId: null } }),
+    getState: () => ({ view: state, floorView: state, you: { memberId: "dm1" }, local: { tool: "area", selectedId: null, selectedIds: [] } }),
     scene: state.scenes.s1!,
     role: "dm",
     camera: () => CAM,
@@ -110,6 +111,28 @@ for (const turn of TURNS) {
     assert.ok(Math.abs(area.store.getState().draft!.yaw - Math.round(want * 10) / 10) < 1e-9, JSON.stringify([area.store.getState().draft!.yaw, want]));
   });
 }
+
+test("the tool opened with a spell's area keeps it, from any tool, and the next opening by hand starts with none (LP122A-A-1)", () => {
+  const { state, area, ctx } = setUp(0);
+  const env: AreaEnv = { actions: ctx.actions, view: state, labels: labelsOf({ view: state, you: null }), scene: state.scenes.s1!, role: "player", youId: "p1", area };
+  const fireball = { ...newDraft("d1", "sphere", "#ff0000"), size: 20, spell: "Fireball", fromId: "thorn" };
+  let active = false;
+  const ui = {
+    setTool: () => {
+      if (!active) areaTool.activate!(ctx);
+      active = true;
+    },
+  };
+  openAreaWith(env, ui, fireball);
+  assert.deepEqual(area.store.getState().draft, fireball, "from another tool, whose change clears the last draft");
+  assert.equal(area.store.getState().shape, "sphere");
+  const ice = { ...fireball, id: "d2", spell: "Ice Storm" };
+  openAreaWith(env, ui, ice);
+  assert.deepEqual(area.store.getState().draft, ice, "with the tool already active");
+  areaTool.deactivate!(ctx);
+  areaTool.activate!(ctx);
+  assert.equal(area.store.getState().draft, null);
+});
 
 test("a trap's Place the area borrows the Area tool, so it opens for the trap's draft while Areas hides (docs/design/design-v1-features.md 8, D-261127-303)", () => {
   const asked: { id: string; opts?: { borrow?: true } }[] = [];
