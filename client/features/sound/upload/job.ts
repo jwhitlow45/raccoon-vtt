@@ -237,8 +237,3 @@ export class SoundQueue {
 export function isFinal(step: RowStep): boolean {
   return step.t === "added" || step.t === "refused";
 }
-
-/** Whether any file of the queue is still under way, for Leave room's question. */
-export function queueBusy(state: QueueState): boolean {
-  return state.rows.some((row) => !isFinal(row.step));
-}

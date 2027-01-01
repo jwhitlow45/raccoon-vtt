@@ -15,8 +15,6 @@ export type TexturedTerrain = Exclude<TerrainId, "pit" | "pillar" | "stairs">;
 /** Pit, pillar and stairs have no texture: they draw as symbols over a stone floor (CREDITS.md). */
 export type SymbolTerrain = Extract<TerrainId, "pit" | "pillar" | "stairs">;
 
-export const SYMBOL_TERRAINS: readonly SymbolTerrain[] = ["pit", "pillar", "stairs"];
-
 export function isSymbolTerrain(t: TerrainId): t is SymbolTerrain {
   return t === "pit" || t === "pillar" || t === "stairs";
 }

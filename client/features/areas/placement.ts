@@ -18,7 +18,7 @@ import {
   type AreaTemplateInput,
   type AreaToken,
 } from "#shared/rules/aoe.ts";
-import { footprintRect, hexAnchor, occupiedHexes, sizeCategory, tokenHeightFt } from "#shared/rules/footprint.ts";
+import { footprintRect, hexAnchor, occupiedHexes, sizeCategory } from "#shared/rules/footprint.ts";
 import { clamp, yawVector, type Point, type Rect } from "#shared/rules/geom.ts";
 import { heightsGrid, hexesGround, rangeGround } from "#shared/rules/heights.ts";
 import { isHex, type Grid } from "#shared/rules/grid.ts";
@@ -857,10 +857,4 @@ export function pointGround(chunks: Readonly<Record<string, BuildChunk>>, sceneI
 export function freePointHeight(chunks: Readonly<Record<string, BuildChunk>>, sceneId: string, to: Point, from: Point3 | null | undefined): number {
   const ground = pointGround(chunks, sceneId, to);
   return from ? ground + from.z - pointGround(chunks, sceneId, from) : ground;
-}
-
-/** A token's center and middle height, for measuring from a caster. */
-export function tokenCenter(g: Grid, token: AreaToken, feetPerCell: number): Point3 {
-  const r = footprintRect(g, token);
-  return { x: r.x + r.w / 2, y: r.y + r.h / 2, z: token.elevation + tokenHeightFt(token, feetPerCell) / 2 };
 }

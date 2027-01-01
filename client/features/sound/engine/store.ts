@@ -130,8 +130,6 @@ export function useSoundHere(): SoundHereState {
   return useSyncExternalStore(hereValue.subscribe, hereValue.get, hereValue.get);
 }
 
-export const soundHere = hereValue.get;
-
 /** The engine's and SoundHost's alone. A new object only on a change. */
 export function setSoundHere(next: SoundHereState): void {
   const now = hereValue.get();

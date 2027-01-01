@@ -121,8 +121,6 @@ export function notRidersTurn(view: RightsView, riderId: string): boolean {
   return !(active.tokenId === riderId || (active.tokenId === undefined && ref !== undefined && active.characterId === ref));
 }
 
-export const NOT_YOUR_TURN = "You can get on a mount on your own turn.";
-
 /** Whether the link holds a creature as a grapple does (6): a drag, or a creature carried by a creature. */
 export function grapples(kind: AttachKind, carried: Token, holder: Token): boolean {
   return kind === "drag" || (kind === "carry" && isCreature(carried) && isCreature(holder));

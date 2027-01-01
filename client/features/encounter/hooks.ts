@@ -5,7 +5,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import { creatureKey } from "#shared/rules/initiative.ts";
 import { dispatchGesture } from "../../state/actions.ts";
 import { fightAhead, type FightRows } from "../../state/store.ts";
-import type { OpAnswer, RoomView } from "../../state/types.ts";
+import type { RoomView } from "../../state/types.ts";
 import { useRoomActions, useRoomView } from "../../state/view.ts";
 import { entryActor, isDefeated, ownsEntry, sortedEntries } from "./logic.ts";
 import { timerState, turnStartedAt, type TimerState } from "./timer.ts";
@@ -100,25 +100,6 @@ export function useSend(): { send(op: ClientOp): void; waiting: boolean } {
     [actions],
   );
   return { send, waiting };
-}
-
-/**
- * Sends an op and keeps what the server made of it (OpAnswer), waiting
- * until then, and null before anything is sent. For a form that reports
- * success only once the server took the op, and stays open otherwise. The
- * answer comes to this op's own sender, so no number of later ops can make
- * an unknown answer read as taken.
- */
-export function useSendAnswered(): { send(op: ClientOp): void; answer: OpAnswer | "waiting" | null } {
-  const actions = useRoomActions();
-  const [answer, setAnswer] = useState<OpAnswer | "waiting" | null>(null);
-  const send = useCallback(
-    (op: ClientOp) => {
-      if (actions.dispatch(op, { onAnswer: setAnswer }) !== null) setAnswer("waiting");
-    },
-    [actions],
-  );
-  return { send, answer };
 }
 
 /**

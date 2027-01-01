@@ -223,11 +223,6 @@ export function attachActorPatch(link: BlockLink, use: boolean, numbers: Pick<Bl
   return { ...attachPatch(link), ...(use ? numbers.patch : {}) };
 }
 
-/** The size the block gives, as the Size line names it. */
-export function sizeWord(size: MonsterSize): string {
-  return SIZE_WORDS[size];
-}
-
 /** The words of the attach's refusal, the server's, as a line of the step. */
 export function refusalLine(refusal: Pick<OpRefusal, "message"> | undefined, fallback: string): string {
   const text = refusal?.message.trim();

@@ -8,7 +8,6 @@ import type { TurnAlertSupport } from "./support.ts";
  * nothing.
  */
 
-export const TURN_ALERTS_LABEL = "Turn alerts";
 export const TURN_ALERTS_SWITCH = "Alert me on my turn";
 export const TURN_ALERTS_HELP = 'When your turn comes and RaccoonVTT isn\'t on screen, this device shows "Your turn" and the room\'s name, even with the screen locked.';
 /** Added to the help in a room where this device is the DM (D-261128-233). */

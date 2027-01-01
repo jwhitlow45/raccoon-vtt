@@ -1,5 +1,5 @@
 import { LIMITS } from "#shared/limits.ts";
-import { CHUNK_CELLS, type AutoWalls, type BuildChunk, type CellRect, type EdgeFeature, type FreeWall, type WallFeature } from "#shared/model.ts";
+import { CHUNK_CELLS, type AutoWalls, type BuildChunk, type CellRect, type EdgeFeature, type FreeWall } from "#shared/model.ts";
 import { autoWallsOf, paintedCell, type Painted } from "#shared/rules/autoWalls.ts";
 import { chunkHeights, markIn } from "#shared/rules/heights.ts";
 import { hexAt } from "#shared/rules/hex.ts";
@@ -402,19 +402,6 @@ export function standingWallEnds(world: WingWorld, join: JoinExpect): Set<string
   const out = new Set<string>();
   for (const { cx, cy, wall } of freeWalls(world)) if (!replaced.has(`${cx},${cy},${wall.id}`)) for (const key of hexWallKeys(world, [wall])) out.add(key);
   return out;
-}
-
-/** A join's features as the pick finds them, for building the `JoinExpect` it hands the pane. */
-export function joinFeatures(base: WingScene, edges: readonly string[]): { key: string; feature: EdgeFeature | null }[] {
-  const world = wingWorld(base);
-  const all = new Map<string, EdgeFeature>(world.chunks.flatMap((c) => Object.entries(c.edges)));
-  return edges.map((key) => ({ key, feature: all.get(key) ?? null }));
-}
-
-/** A free wall's feature as a door leaf's state on the plan: a wall becomes a closed door, a door keeps its state (3.2). */
-export function leafState(f: WallFeature | EdgeFeature | null): "closed" | "locked" | "secret" | "keep" {
-  if (f && f.kind === "door") return "keep";
-  return "closed";
 }
 
 /**

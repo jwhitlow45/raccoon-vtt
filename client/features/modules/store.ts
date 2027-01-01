@@ -127,7 +127,6 @@ const featuresSetting = setting(FEATURES_KEY, parseFeatures, formatFeatures);
 export const featureChoices = featuresSetting.get;
 /** The choices, followed: a change here or in another window renders again. */
 export const useFeatureChoices = featuresSetting.use;
-export const subscribeFeatureChoices = featuresSetting.subscribe;
 
 export function setModuleShown(id: ModuleId, role: Role, shown: boolean): void {
   featuresSetting.set(withChoice(featureChoices(), role, id, shown));

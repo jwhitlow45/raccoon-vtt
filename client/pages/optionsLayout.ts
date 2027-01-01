@@ -203,11 +203,6 @@ export function mergedEdges(input: ArrangementInput, toolbar: ToolbarShape): { l
   };
 }
 
-/** Whether the toolbar shows only Select and the last tool. */
-export function isPair(arrangement: Arrangement): boolean {
-  return arrangement === "pair";
-}
-
 /** Whether the row stands in the toolbar's own row and takes no height from the map. */
 export function inToolbarRow(arrangement: Arrangement): boolean {
   return arrangement === "merged" || arrangement === "pair";

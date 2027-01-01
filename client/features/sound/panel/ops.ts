@@ -1,5 +1,5 @@
 import type { OpOf } from "#shared/protocol.ts";
-import type { Fade, Playlist, Repeat, SceneSound } from "#shared/sound.ts";
+import type { Fade, Repeat, SceneSound } from "#shared/sound.ts";
 import type { OnAnswer, RoomActions } from "../../../state/types.ts";
 
 /**
@@ -19,9 +19,6 @@ export type SoundOp =
 export function send(actions: Pick<RoomActions, "dispatch">, op: SoundOp, onAnswer?: OnAnswer): void {
   actions.dispatch(op, onAnswer ? { onAnswer } : undefined);
 }
-
-/** A new playlist's settings (4.1): Repeat all, a 5 second crossfade, in order. */
-export const PLAYLIST_DEFAULTS: Pick<Playlist, "repeat" | "fade"> = { repeat: "all", fade: 5 };
 
 /** One track played from Tracks: it repeats, so the music goes on until the DM stops it, with a playlist's crossfade. */
 export const TRACK_DEFAULTS: { repeat: Repeat; fade: Fade } = { repeat: "all", fade: 5 };

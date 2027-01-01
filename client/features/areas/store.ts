@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { AreaShape, AreaTemplate, RoomState, Scene } from "#shared/model.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
@@ -92,10 +91,6 @@ export const areaSlot = scopeSlot<AreaScope>(
 
 export function useAreaScope(): AreaScope {
   return useScoped(areaSlot);
-}
-
-export function useAreaTool<T>(selector: (s: AreaToolState) => T): T {
-  return useStore(useAreaScope().store, selector);
 }
 
 /** How close, in screen pixels, a press must land to a handle or an origin to grab it. */

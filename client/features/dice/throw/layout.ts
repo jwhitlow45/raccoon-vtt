@@ -20,8 +20,6 @@ export const MIN_DIE_PX = 44;
 /** A model the stage builds: the polyhedral dice, a percentile's two d10s, and a coin for any other die. */
 export type DieKind = "d4" | "d6" | "d8" | "d10" | "d12" | "d20" | "tens" | "units" | "coin";
 
-export const DIE_KINDS: readonly DieKind[] = ["d4", "d6", "d8", "d10", "d12", "d20", "tens", "units", "coin"];
-
 /**
  * One die of a throw. `value` is the number's place on its model: the face
  * less one, or for a percentile's dice the tens and the units. `text` is

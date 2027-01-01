@@ -191,8 +191,6 @@ export const BUILTINS: readonly { id: BuiltinSound; name: string }[] = [
 export const USE_NAMES: Record<SoundUse, string> = { music: "Music", loop: "Background", effect: "Effect" };
 
 
-export const ADD_WORDS: Record<SoundUse, string> = { music: "Add music…", loop: "Add background sounds…", effect: "Add effects…" };
-
 /** The state the Repeat button names (4.1), and the next one a press steps to. */
 export const REPEAT_NAMES: Record<Repeat, string> = { all: "Repeat all", one: "Repeat one", off: "Repeat off" };
 export const REPEAT_NEXT: Record<Repeat, Repeat> = { all: "one", one: "off", off: "all" };

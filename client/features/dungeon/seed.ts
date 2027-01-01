@@ -14,8 +14,6 @@ export type Seed = string;
 /** Crockford's base32 digits: no I, L, O or U, so a seed read aloud or retyped keeps its meaning. */
 export const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const SEED_CHARS = 16;
-/** Random bits a seed carries after its version character. */
-export const SEED_BITS = 75;
 
 /** The version character this generator writes. */
 export function versionChar(version: number = GENERATOR_VERSION): string {

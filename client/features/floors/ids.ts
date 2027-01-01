@@ -78,11 +78,5 @@ export const LINK_PANE_ATTR = "data-link-pane";
 export const FALL_CARD_ATTR = "data-fall-card";
 /** The trap pane's Into choice, A pit or the floor below (traps/TrapPane.tsx). */
 export const TRAP_INTO_ATTR = "data-trap-into";
-/** The tracker's This floor or Every floor choice for a new fight (panels/TrackerPanel.tsx). */
-export const FIGHT_FLOORS_ATTR = "data-fight-floors";
-/** Export as image's Floors choice, This floor or Every floor (mapexport/MapExport.tsx). */
-export const EXPORT_FLOORS_ATTR = "data-export-floors";
-/** The New scene from several files dialog (uvtt/FloorsImportDialog.tsx). */
-export const FLOORS_IMPORT_ATTR = "data-floors-import";
 /** A row of the outliner's Other floors group, its value the creature's id (outliner/otherFloors.ts). */
 export const OTHER_FLOOR_ROW_ATTR = "data-other-floor";

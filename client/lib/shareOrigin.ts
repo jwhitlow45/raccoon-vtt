@@ -56,12 +56,6 @@ export function refreshShareOrigin(): Promise<void> {
   return inflight;
 }
 
-/** Tests only: forget what was asked. */
-export function resetShareOrigin(): void {
-  view = null;
-  inflight = null;
-}
-
 /**
  * `location.origin`, or the app's network address when /api/config names
  * one. Asked when a share surface mounts, every 5 s while one is shown, when

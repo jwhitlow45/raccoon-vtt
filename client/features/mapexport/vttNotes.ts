@@ -11,7 +11,6 @@ import type { ExportContent, ExportView } from "./content.ts";
  * about one floor's own file names it.
  */
 
-export const VTT_HELP = "A Universal VTT file of the map with its walls, doors and lights, for another VTT or another room here.";
 export const VTT_FAILED = "The file could not be made. Try a smaller scale.";
 
 export function versionHelp(view: ExportView): string {

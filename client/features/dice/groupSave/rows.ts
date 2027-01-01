@@ -49,9 +49,6 @@ export type RowBase = {
   skip: boolean;
 };
 
-export const MAX_GROUP = 100;
-export const TOO_MANY = "At most 100 creatures in one group save.";
-
 export function d20Of(test: GroupTest, spell: boolean): D20Test | null {
   if (test.kind === "none") return null;
   if (test.kind === "save") return spell ? { kind: "save", ability: test.ability, spell: true } : { kind: "save", ability: test.ability };
@@ -193,11 +190,6 @@ export function rowResult(row: Pick<RowBase, "fails">, state: RowState, test: Gr
   const total = state.rolled?.total ?? state.typed;
   if (total === undefined || dc === null) return null;
   return total >= dc ? "pass" : "fail";
-}
-
-/** A row's total as the page shows it: the server's roll, the request's newest answer, or the typed one. */
-export function rowTotal(state: RowState): number | undefined {
-  return state.answer?.total ?? state.rolled?.total ?? state.typed;
 }
 
 /**

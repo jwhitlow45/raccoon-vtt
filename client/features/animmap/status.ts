@@ -44,8 +44,6 @@ export const STILL_REASONS = [
 ] as const;
 export type StillReason = (typeof STILL_REASONS)[number];
 
-export type PlaybackReason = "moving" | StillReason;
-
 /** What a device does with one video: play it, or show the still and say why. */
 export type Playback = { play: true; reason: "moving" } | { play: false; reason: StillReason };
 

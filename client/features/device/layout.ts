@@ -24,9 +24,9 @@ import { fitUiScaleTo, subscribeUiScale, uiScale } from "./settings.ts";
  *   page into one when it takes focus (the rule in globals.css that
  *   `smallUi` turns on).
  * - `zoom` multiplies viewport units as it does pixels, so a share of the
- *   screen inside zoomed chrome is written with screenHeight or
- *   screenWidth, and a dialog's card is sized by percentages of the dialog,
- *   which covers the screen.
+ *   screen's height inside zoomed chrome is written with screenHeight, and a
+ *   dialog's card is sized by percentages of the dialog, which covers the
+ *   screen.
  */
 
 /** The size the layout reads: the window's, in the zoomed chrome's own pixels. */
@@ -155,11 +155,6 @@ export function useLayoutSize(): Size {
  */
 export function screenHeight(percent: number): string {
   return `calc(${percent}dvh / var(--rvtt-ui, 1))`;
-}
-
-/** A share of the screen's width inside zoomed chrome, as screenHeight. */
-export function screenWidth(percent: number): string {
-  return `calc(${percent}vw / var(--rvtt-ui, 1))`;
 }
 
 /** The style that zooms one piece of chrome. Nothing at 100%, so the page is exactly as it was. */

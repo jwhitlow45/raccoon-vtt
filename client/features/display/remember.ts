@@ -215,7 +215,6 @@ const displaySoundSetting = setting<boolean>(DISPLAY_SOUND_KEY, parseDisplaySoun
 export const displaySound = displaySoundSetting.get;
 export const chooseDisplaySound = displaySoundSetting.set;
 export const useDisplaySound = displaySoundSetting.use;
-export const subscribeDisplaySound = displaySoundSetting.subscribe;
 
 /**
  * The display's Volume (docs/design/design-v1-volume.md 7): 25, 50, 75 or

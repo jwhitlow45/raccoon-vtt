@@ -11,14 +11,17 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { FromControl } = await import("./FromControl.tsx");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
-const { Parts } = await import("../measure/controls.tsx");
+const { OptionsStrip } = await import("../measure/controls.tsx");
 
 function draw(control: Parameters<typeof FromControl>[0]["control"]): string {
   const view = room({ characters: { ash: character("ash", { name: "Ash", ownerIds: ["p1"], actor: actor() }) }, tokens: {} });
   const store = createStore(() => ({ view, you: { role: "player" } }));
   // The measuring copy draws the compact square's face with no popover, which is the part this checks.
-  const el = createElement(Parts, { place: { at: "measure", form: "compact", id: "from" }, children: createElement(FromControl, { control, onPick() {} }) });
-  return renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: el }) }));
+  const el = createElement(OptionsStrip, { tool: "Area", slots: [{ id: "from", priority: 1, compact: true, control: createElement(FromControl, { control, onPick() {} }) }] });
+  const markup = renderToStaticMarkup(createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: el }) }));
+  const compact = markup.indexOf('data-measure="from:compact"');
+  assert.ok(compact >= 0, "the strip measures a compact copy");
+  return markup.slice(compact);
 }
 
 // The tokens forbid fading a disabled control, so the marked portrait keeps full opacity (D-261101-302).

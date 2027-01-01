@@ -78,11 +78,6 @@ export type SaveOutcomeCheck = "checking" | "applied" | "undone" | "unavailable"
 /** How many announcements a draft keeps to stop a reload repeating them. */
 export const SAVE_ANNOUNCED = 8;
 
-export type SaveRerollIntent =
-  | { kind: "saves"; holders: string[]; tag: string }
-  | { kind: "ask"; holders: string[]; requestId: string }
-  | { kind: "damage"; tag: string };
-
 const id = z.string().min(1).max(64);
 const holder = z.string().regex(/^(?:token|character):.{1,64}$/u);
 const integer = z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);

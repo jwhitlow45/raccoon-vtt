@@ -13,7 +13,6 @@ import { Sheet } from "../components/Sheet.tsx";
 import { PaneHeader, SheetHeader } from "../components/SheetHeader.tsx";
 import { Swatches } from "../components/Swatches.tsx";
 import { Tag } from "../components/Tag.tsx";
-import { Modal } from "../features/images/Modal.tsx";
 import { PanelHeaderHost, usePanelHeader, type PanelHeader } from "../features/panels.ts";
 import { SheetDialog } from "../features/tokens/SheetDialog.tsx";
 import { accentFor, accentVars, boardAccentVars } from "../lib/accent.ts";
@@ -448,7 +447,7 @@ function Notices() {
 }
 
 function Shells() {
-  const [open, setOpen] = useState<null | "fill" | "sheet" | "modal" | "sheetDialog" | "tabs">(null);
+  const [open, setOpen] = useState<null | "fill" | "sheet" | "sheetDialog" | "tabs">(null);
   const [ability, setAbility] = useState("dex");
   const close = () => setOpen(null);
   const footer = (
@@ -465,9 +464,6 @@ function Shells() {
         </Act>
         <Act onClick={() => setOpen("sheet")}>
           Picker dialog
-        </Act>
-        <Act onClick={() => setOpen("modal")}>
-          Modal wrapper
         </Act>
         <Act onClick={() => setOpen("sheetDialog")}>
           SheetDialog wrapper
@@ -509,11 +505,6 @@ function Shells() {
         <Dialog title="Request a roll" width="md" phone="sheet" backClose onClose={close} footer={footer}>
           <ChooseOne label="What to roll" value="save" choices={[{ value: "save", label: "Saving throw" }, { value: "check", label: "Ability check" }]} onChange={() => {}} />
         </Dialog>
-      ) : null}
-      {open === "modal" ? (
-        <Modal title="Export the log" onClose={close}>
-          <Help>Modal keeps working for its callers while they move to Dialog.</Help>
-        </Modal>
       ) : null}
       {open === "sheetDialog" ? (
         <SheetDialog title="3 tokens" onClose={close} footer={<Leave onClick={close}>Done</Leave>}>

@@ -481,10 +481,6 @@ export function useRoomSoundChoice(): RoomSoundChoice {
   followOtherWindows();
   return roomSoundSetting.use();
 }
-export function subscribeRoomSound(listener: () => void): () => void {
-  followOtherWindows();
-  return roomSoundSetting.subscribe(listener);
-}
 
 /**
  * This device's "Volume" over its "Music", "Background" and "Effects"

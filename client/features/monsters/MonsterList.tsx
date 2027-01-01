@@ -14,15 +14,6 @@ import { theme } from "../../lib/theme.ts";
  * the stat block picker on a token share it.
  */
 
-export const SIZE_WORD: Record<SrdMonster["size"], string> = {
-  tiny: "Tiny",
-  small: "Small",
-  medium: "Medium",
-  large: "Large",
-  huge: "Huge",
-  gargantuan: "Gargantuan",
-};
-
 /** The widest a tag naming a character draws in a row or field, so a long name leaves room for what the row is about. */
 export const SOURCE_TAG_PX = 88;
 

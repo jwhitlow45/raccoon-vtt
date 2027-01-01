@@ -1280,14 +1280,6 @@ const CHOICE_ROW: CSSProperties = {
 
 const CHOICE_ROW_WRAP: CSSProperties = { whiteSpace: "normal" };
 
-/**
- * The parts of a control made of kit controls, such as a stepper's − and
- * +: plain buttons wherever the control stands, but for a measuring copy.
- */
-export function Parts(props: { place: SlotPlace | null; children: ReactNode }) {
-  return <SlotPlaceContext.Provider value={props.place?.at === "measure" ? props.place : null}>{props.children}</SlotPlaceContext.Provider>;
-}
-
 /** A choice in ⋯ or a popover: its name above it, then the choice wrapping to the popover's width (6.5). */
 export function Labelled(props: { label: string; children: ReactNode }) {
   return (

@@ -1,9 +1,6 @@
 import type { ReactNode } from "react";
 import { Fold } from "../../components/kinds/index.ts";
 
-/** The folded parts of the Dice panel: a creature's groups by their fold's name, and Recent rolls. */
-export const OPTION_FOLD = "[data-option-fold]";
-
 /** One of them by its fold's name. */
 export const optionFold = (name: string) => `[data-option-fold="${name}"]`;
 

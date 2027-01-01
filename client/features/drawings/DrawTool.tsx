@@ -19,7 +19,7 @@ import { CANCEL, FINISH } from "../../pages/optionsLayout.ts";
 import { usePlayHistory } from "../../pages/playHistory.ts";
 import { DRAWING_TURNED_OFF } from "./gate.ts";
 import { eraseTarget, estimateEm, fillable, fillFor, simplifyStroke } from "./geometry.ts";
-import { accessOf, DRAW_MODES, drawingLeft, drawSlot, hasText, pickDrawMode, textSpot, type DrawMode, type DrawToolState } from "./store.ts";
+import { accessOf, DRAW_MODES, drawingLeft, drawSlot, hasText, pickDrawMode, textSpot, type DrawMode } from "./store.ts";
 import { drawCycle } from "../toolChoices.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
 import { cutText } from "#shared/storable.ts";
@@ -45,10 +45,6 @@ import { cutText } from "#shared/storable.ts";
 function closeForLostDrawing(ctx: Pick<ToolContext, "ui">): void {
   ctx.ui.setTool("select");
   ctx.ui.notify(DRAWING_TURNED_OFF);
-}
-
-export function useDrawTool<T>(selector: (s: DrawToolState) => T): T {
-  return useStore(useScoped(drawSlot).store, selector);
 }
 
 /** How close, in screen pixels, a tap must land to a polygon's first vertex to close it. */

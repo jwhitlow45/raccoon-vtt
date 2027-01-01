@@ -324,11 +324,6 @@ export function runFeature(
   }
 }
 
-export function doorLabel(door: Door): string {
-  if (door.secret) return door.discovered ? "Secret door, found" : "Secret door";
-  return door.state === "open" ? "Open door" : door.state === "locked" ? "Locked door" : "Closed door";
-}
-
 /*
  * Free walls (docs/design/design-v1-maps-vision.md section 2.2) are walls, doors
  * and windows off the grid lines, which a Universal VTT import brings. The

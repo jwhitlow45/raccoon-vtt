@@ -114,8 +114,6 @@ export const CHIP_WORDS = {
   viewAsTv: "View as the TV",
 } as const;
 
-export type ChipWord = keyof typeof CHIP_WORDS;
-
 export const hideTitle = (title: string) => `Hide ${title}`;
 export const showTitle = (title: string) => `Show ${title}`;
 export const showPlayers = (scene: string) => `Show players ${scene}`;

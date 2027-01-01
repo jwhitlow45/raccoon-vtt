@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from "react";
 import { CONDITION_KEYS, STATUS_KEYS, type ConditionKey, type StatusKey } from "#shared/model.ts";
 
 /**
@@ -54,7 +53,6 @@ function deviceStorage(): ConditionStorage | null {
 }
 
 let list: readonly RecentCondition[] | null = null;
-const listeners = new Set<() => void>();
 
 /** The list on this page, read from storage once. Blocked storage reads as an empty list. */
 export function recentConditions(storage: ConditionStorage | null = deviceStorage()): readonly RecentCondition[] {
@@ -80,16 +78,6 @@ export function noteConditionUsed(key: string, storage: ConditionStorage | null 
   } catch {
     // Kept for this page load.
   }
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-export function useRecentConditions(): readonly RecentCondition[] {
-  return useSyncExternalStore(subscribe, recentConditions, recentConditions);
 }
 
 /** For tests: forget the list read, so the next read takes storage again. */

@@ -119,8 +119,9 @@ function groundUnder(iso: IsoGround, token: ViewToken, at: Point): number {
 
 /**
  * A red ring a few pixels outside the held token, the way a selected token
- * is ringed, and the label over it (movement/boardText.tsx BoardLabel's
- * pill). In Isometric the ring lies on the ground and the label stands over
+ * is ringed, and the label over it. The label reads the drag in progress,
+ * as a ruler's distance does, so its pill keeps one size on screen at any
+ * zoom and is never cut. In Isometric the ring lies on the ground and the label stands over
  * the ring's far edge, the ring's half height in view units being about an
  * eighth of the footprint's width and height together.
  */

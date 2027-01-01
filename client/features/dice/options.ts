@@ -325,11 +325,6 @@ export function initiativeOp(state: RoomState, entryId: string, before: number |
 
 // ------------------------------------------------------------ named rolls
 
-/** A rider or an optional part as its toggle reads: "+3d6 Sneak Attack", "+1d4 if the attack roll had Advantage". */
-export function partToggleText(part: DamagePart): string {
-  return `+${part.formula}${part.name ? ` ${part.name}` : ""}`;
-}
-
 /** Whether a part's name is a rider's own ("Sneak Attack"), not a block's condition ("if the attack roll had Advantage"). */
 function riderName(part: DamagePart): string | null {
   return part.name && !/^(if|when|while)\b/i.test(part.name) ? part.name : null;

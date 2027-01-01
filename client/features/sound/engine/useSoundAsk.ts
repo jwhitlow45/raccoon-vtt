@@ -35,10 +35,6 @@ export const ASK_TEXT = "The DM is playing sound for the room.";
 /** Rooms whose ask passed in this page load, kept for the page rather than the component, so a remount never asks again. */
 const passed = new Set<string>();
 
-export function forgetPassedAsksForTests(): void {
-  passed.clear();
-}
-
 export type SoundAsk = { asking: boolean; playHere(): void; notHere(): void };
 
 /** Whether a projection has something a player would ask about: music, a loop, or an effect fired after the load (or an unpassed close) and not listed in the look then. */
