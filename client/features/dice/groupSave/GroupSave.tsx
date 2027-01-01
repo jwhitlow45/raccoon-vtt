@@ -33,7 +33,7 @@ import { FieldRow, Note, NumberField } from "../../tokens/ui.tsx";
 import { limitedUses } from "#shared/dice/uses.ts";
 import { actorOf } from "../../combat/logic.ts";
 import { creatureBlock, creatureProficiency, creatureRolls } from "../creature.ts";
-import { creatureKey, holderTarget, markOnRoll, rechargeUseOf, signedText, targetRef, spendsFor } from "../options.ts";
+import { creatureKey, holderTarget, markOnRoll, rechargeUseOf, targetRef, spendsFor } from "../options.ts";
 import { presetFor } from "../presets.ts";
 import { marksTest } from "../proficiencyPresentation.ts";
 import { useRollSender } from "../send.ts";
@@ -103,6 +103,7 @@ import { authorityOf, knownSaveHistory, serverTime } from "./lifecycle.ts";
 import { askAgain, refusedAsk, rerollSaves } from "./reroll.ts";
 import { useLabels } from "../../../state/labels.ts";
 import { cutText } from "#shared/storable.ts";
+import { signed } from "#shared/statBlock.ts";
 
 export function RowDamageField(props: { name: string; value: number | string | undefined; computed: number | null; summary?: DamageSummaryLines; onChange(value: string | null): void }) {
   const errorId = useId();
@@ -173,7 +174,7 @@ function RowBonusField(props: { name: string; value: number | undefined; onChang
  * or null for a row it does not answer for.
  */
 export function setupWords(row: Pick<RowBase, "bonus">, s: Pick<RowState, "way" | "mark" | "typedBonus">, list: Way | null): string {
-  const bonus = row.bonus !== null ? signedText(row.bonus) : s.way !== "server" ? null : s.typedBonus !== undefined ? d20Text(s.typedBonus) : "d20";
+  const bonus = row.bonus !== null ? signed(row.bonus) : s.way !== "server" ? null : s.typedBonus !== undefined ? d20Text(s.typedBonus) : "d20";
   // A creature that takes no part rolls no way.
   const own = s.way !== list && s.mark !== "skip" ? WAY_WORDS[s.way] : null;
   return [bonus, own].filter((words) => words !== null).join(", ");
@@ -181,7 +182,7 @@ export function setupWords(row: Pick<RowBase, "bonus">, s: Pick<RowState, "way" 
 
 /** The server way's words: "Server +5", and for a creature with no stat block "Server d20", then "Server d20+3" once a bonus is typed. */
 function serverWords(row: RowBase, s: RowState): string {
-  if (row.bonus !== null) return `Server ${signedText(row.bonus)}`;
+  if (row.bonus !== null) return `Server ${signed(row.bonus)}`;
   return s.typedBonus !== undefined ? `Server ${d20Text(s.typedBonus)}` : "Server d20";
 }
 const MARKS: readonly { value: Mark; label: string }[] = [
@@ -1359,13 +1360,13 @@ function GroupRow(props: {
                 title={props.blocked ?? typed.waits ?? undefined}
                 busy={page.dmRolls.some((r) => r.holder === row.holder && r.state === "sending")}
               >
-                {row.bonus !== null ? `Roll ${signedText(row.bonus)}` : typed.bonus !== null ? `Roll ${d20Text(typed.bonus)}` : "Roll d20"}
+                {row.bonus !== null ? `Roll ${signed(row.bonus)}` : typed.bonus !== null ? `Roll ${d20Text(typed.bonus)}` : "Roll d20"}
               </GroupRollButton>
             </div>
           ) : null}
           {unrolled && s.way === "server" ? (
             <GroupRollButton source={props.source} name={`${row.name}'s roll`} capability={{ d20: true, visibility: "selectable" }} valid={() => !frozen && unrolled} busy={page.rolls.some(roll => roll.state === "sending" && roll.holders.includes(row.holder))} disabled={props.blocked !== null || rowBonus(row, s) === null} title={props.blocked ?? undefined} onRoll={props.onRoll}>
-              {row.bonus !== null ? `Roll ${signedText(row.bonus)}` : s.typedBonus !== undefined ? `Roll ${d20Text(s.typedBonus)}` : "Roll d20"}
+              {row.bonus !== null ? `Roll ${signed(row.bonus)}` : s.typedBonus !== undefined ? `Roll ${d20Text(s.typedBonus)}` : "Roll d20"}
             </GroupRollButton>
           ) : rollsAgain ? (
             <GroupRollButton source={props.source} name={`${row.name}'s roll`} capability={{ d20: true, visibility: "selectable" }} valid={() => !frozen && !s.gone && (props.reopened || s.status === "notRolled" || s.status === "unknown") === true} busy={page.rolls.some(roll => roll.state === "sending" && roll.holders.includes(row.holder))} disabled={props.blocked !== null || rowBonus(row, s) === null} title={props.blocked ?? undefined} onRoll={props.onRollAgain}>

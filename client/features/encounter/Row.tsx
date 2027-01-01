@@ -8,6 +8,7 @@ import { playerPlays, type ProjectedActor } from "#shared/project.ts";
 import { hpLess, shownLife } from "#shared/rules/hp.ts";
 import { rowCharacter } from "#shared/rules/initiative.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
+import { signed } from "#shared/statBlock.ts";
 import { AcBadge } from "../../components/AcBadge.tsx";
 import { CutName } from "../../components/CutName.tsx";
 import { FoldAroundContext, useKeepsForms } from "../../components/foldMark.ts";
@@ -23,7 +24,7 @@ import { useTypedText } from "../../state/reloadHold.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { creatureRolls, srdNeeds } from "../dice/creature.ts";
-import { creatureKey, signedText } from "../dice/options.ts";
+import { creatureKey } from "../dice/options.ts";
 import { useOptionStore } from "../dice/optionState.ts";
 import { useRollModeMenu } from "../dice/useRollModeMenu.tsx";
 import { useDicePanel, useRollPresses } from "../dice/useDicePanel.ts";
@@ -836,7 +837,7 @@ function InitiativeRoll(props: { entry: InitEntry; creature: ActorTarget; name: 
     watch(tag, entry.id);
     props.onRolled({ entryId: entry.id });
   };
-  const text = numbers ? (numbers.initBonus === null ? "Roll d20" : `Roll ${signedText(numbers.initBonus)}`) : "Roll";
+  const text = numbers ? (numbers.initBonus === null ? "Roll d20" : `Roll ${signed(numbers.initBonus)}`) : "Roll";
   const reason = blocked ?? (failed ? "Its numbers did not load. Reload to try again." : null);
   const menu = useRollModeMenu({
     source: JSON.stringify([entry, creature, numbers, dice && numbers && presetFor(dice, creature, INITIATIVE, { rolls: numbers }), dice && startsSecret(dice.view, dm, [creature]), panel.adv, panel.dis, panel.secret]),

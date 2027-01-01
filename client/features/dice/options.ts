@@ -25,6 +25,7 @@ import { rowScore } from "../encounter/logic.ts";
 import { ownsCharacter, ownsToken } from "../tokens/access.ts";
 import { cutText } from "#shared/storable.ts";
 import { lineNumber } from "#shared/logRings.ts";
+import { signed } from "#shared/statBlock.ts";
 
 /**
  * The rules of the Dice panel's roll options (docs/design/design-v1-roll-options.md
@@ -56,11 +57,6 @@ export function testLabel(test: D20Test): string {
     case "attack":
       return "Attack";
   }
-}
-
-/** "+2", "−1" with the SRD's true minus, "+0". */
-export function signedText(n: number): string {
-  return n < 0 ? `−${-n}` : `+${n}`;
 }
 
 const SOURCE_NAMES: Record<string, string> = { "magic-resistance": "Magic Resistance", tracker: "the tracker" };
@@ -702,7 +698,7 @@ const SAVE_SHORT: Record<string, string> = ABILITY_ABBR;
  */
 export function rowSummary(named: Pick<NamedRoll, "attack" | "save" | "damage" | "heal" | "dice">): string {
   const parts: string[] = [];
-  if (named.attack !== undefined) parts.push(`${signedText(named.attack)} to hit`);
+  if (named.attack !== undefined) parts.push(`${signed(named.attack)} to hit`);
   const fixed = named.damage.filter((p) => !p.optional);
   // "Half on a pass" only where there is damage to halve: Hold Person has none.
   if (named.save) parts.push(`DC ${named.save.dc} ${SAVE_SHORT[named.save.ability] ?? named.save.ability}${named.save.onPass === "half" && fixed.length > 0 ? ", half on a pass" : ""}`);
@@ -804,19 +800,19 @@ function foldSummaryParts(input: FoldSummaryInput, waiting?: GroupWaiting): Summ
     case "saves": {
       const saves = input.saves;
       add([input.note]);
-      add(saves ? ABILITY_KEYS.map((a) => `${ABILITY_WORD[a]!} ${signedText(saves[a] ?? 0)}`) : []);
+      add(saves ? ABILITY_KEYS.map((a) => `${ABILITY_WORD[a]!} ${signed(saves[a] ?? 0)}`) : []);
       break;
     }
     case "skills":
       // Without a record of levels, a skill above its ability's check is one the creature is trained in, or better: the rest read as the check does. With one, Jack of All Trades would lift every skill above its check.
-      add(input.skills.filter((s) => (s.level !== undefined ? s.level === "prof" || s.level === "expert" : s.bonus > s.check)).map((s) => `${s.name} ${signedText(s.bonus)}`));
+      add(input.skills.filter((s) => (s.level !== undefined ? s.level === "prof" || s.level === "expert" : s.bonus > s.check)).map((s) => `${s.name} ${signed(s.bonus)}`));
       break;
     case "rows":
       add(input.rows.map((r) => (r.used ? `${r.name} (used)` : r.name)));
       break;
     case "spells":
       add([input.dc !== undefined ? `DC ${input.dc}` : ""]);
-      add([input.attack !== undefined ? `${signedText(input.attack)} to hit` : ""]);
+      add([input.attack !== undefined ? `${signed(input.attack)} to hit` : ""]);
       add([input.count > 0 ? `${input.count} ${input.count === 1 ? "spell" : "spells"}` : ""]);
       break;
   }

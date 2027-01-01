@@ -11,6 +11,7 @@ import { pcSlots } from "#shared/rules/pcStats.ts";
 import type { Proficiency } from "#shared/rules/proficiency.ts";
 import { SKILLS } from "#shared/rules/skills.ts";
 import { ABILITY_ABBR as ABILITY_SHORT } from "#shared/rules/skills.ts";
+import { signed } from "#shared/statBlock.ts";
 import { Act, Line, PickAny, Pill, Step, TurnOn, TurnOnInBar } from "../../components/kinds/index.ts";
 import { LOOKS, viewLook, wear } from "../../components/kinds/look.ts";
 import { Words } from "../../components/kinds/Press.tsx";
@@ -72,7 +73,6 @@ import {
   rowSummary,
   routeOf,
   scoreOf,
-  signedText,
   spellLevels,
   spendOnStart,
   spendsFor,
@@ -602,7 +602,7 @@ function OptionGroups(props: Shown) {
             !numbers ? (
               <TypedCell key={a} ctx={ctx} test={{ kind: "save", ability: a }} name={ABILITY_SHORT[a]} />
             ) : (
-              <D20Cell key={a} ctx={ctx} test={{ kind: "save", ability: a }} bonus={numbers.abilities[a].save} text={`${ABILITY_SHORT[a]} ${signedText(numbers.abilities[a].save)}`} common={saveCommon} />
+              <D20Cell key={a} ctx={ctx} test={{ kind: "save", ability: a }} bonus={numbers.abilities[a].save} text={`${ABILITY_SHORT[a]} ${signed(numbers.abilities[a].save)}`} common={saveCommon} />
             ),
           )}
         </Grid>
@@ -610,7 +610,7 @@ function OptionGroups(props: Shown) {
           {ABILITY_KEYS.map((a) => {
             if (!numbers) return <TypedCell key={a} ctx={ctx} test={{ kind: "check", ability: a }} name={ABILITY_SHORT[a]} />;
             const bonus = bonusFor(numbers, { kind: "check", ability: a }) ?? 0;
-            return <D20Cell key={a} ctx={ctx} test={{ kind: "check", ability: a }} bonus={bonus} text={`${ABILITY_SHORT[a]} ${signedText(bonus)}`} common={checkCommon} />;
+            return <D20Cell key={a} ctx={ctx} test={{ kind: "check", ability: a }} bonus={bonus} text={`${ABILITY_SHORT[a]} ${signed(bonus)}`} common={checkCommon} />;
           })}
         </Grid>
       </OptionFold>
@@ -641,7 +641,7 @@ function OptionGroups(props: Shown) {
             const ability: AbilityKey = SKILLS[s].ability;
             if (!numbers) return <TypedCell key={s} ctx={ctx} test={{ kind: "check", ability, skill: s }} name={SKILLS[s].name} />;
             const bonus = bonusFor(numbers, { kind: "check", ability, skill: s }) ?? 0;
-            return <D20Cell key={s} ctx={ctx} test={{ kind: "check", ability, skill: s }} bonus={bonus} text={`${SKILLS[s].name} ${signedText(bonus)}`} common={checkCommon} />;
+            return <D20Cell key={s} ctx={ctx} test={{ kind: "check", ability, skill: s }} bonus={bonus} text={`${SKILLS[s].name} ${signed(bonus)}`} common={checkCommon} />;
           })}
         </div>
       </OptionFold>
@@ -671,7 +671,7 @@ function OptionGroups(props: Shown) {
             {numbers?.spellAttack !== undefined ? (
               <div style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", display: "grid", gap: theme.space(1) }}>
                 <div style={{ gridColumn: "span 2" }}>
-                  <D20Cell ctx={ctx} test={{ kind: "attack", spell: true }} bonus={numbers.spellAttack} text={`Spell attack ${signedText(numbers.spellAttack)}`} label="Spell attack" />
+                  <D20Cell ctx={ctx} test={{ kind: "attack", spell: true }} bonus={numbers.spellAttack} text={`Spell attack ${signed(numbers.spellAttack)}`} label="Spell attack" />
                 </div>
               </div>
             ) : null}
@@ -1026,7 +1026,7 @@ function InitiativeCell(props: { ctx: Ctx; bonus: number } | { ctx: Ctx; bonus: 
   const scored = score !== null && entry !== undefined;
   const does = scored ? "replaces the score" : entry ? (entry.value === null ? "sets its row" : `replaces ${entry.value}`) : "";
   const tag = initiativeTag(scored ? null : (entry ?? null), preset);
-  const words = asks ? typedText("Initiative", asks.typed) : `Initiative ${signedText(props.bonus ?? 0)}`;
+  const words = asks ? typedText("Initiative", asks.typed) : `Initiative ${signed(props.bonus ?? 0)}`;
   const text = scored ? "Roll instead" : words;
   return (
     <div style={{ display: "grid", gap: theme.space(1) }}>
@@ -1083,7 +1083,7 @@ function DeathSaveCell(props: { ctx: Ctx; bonus: number | null }) {
       creature={ctx.creature}
       mode={{ d20: true, visibility: "creature" }}
       source={JSON.stringify([row, ctx.creature, preset, ctx.actor?.deathSaves, ctx.dice.view.encounter?.round])}
-      text={props.bonus === null ? "Death Save" : `Death Save ${signedText(props.bonus)}`}
+      text={props.bonus === null ? "Death Save" : `Death Save ${signed(props.bonus)}`}
       tag={presetTag(preset) || undefined}
       name={["Death Save", presetWords(preset)].filter(Boolean).join(", ")}
       row={row}

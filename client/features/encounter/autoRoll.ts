@@ -4,6 +4,7 @@ import type { DiceResult, DiceRoll, InitEntry, OrderReveal, RoomState, TokenId }
 import { MAX_ENTRIES_PER_OP, type ClientOp } from "#shared/protocol.ts";
 import { rowGroup } from "#shared/rules/initiative.ts";
 import type { RollPreset } from "#shared/rules/rollReminders.ts";
+import { signed } from "#shared/statBlock.ts";
 import { rollsOf } from "../dice/logic.ts";
 import { rollModeSources, type RollModeOverride } from "../dice/rollMode.ts";
 import { withExtra } from "../dice/options.ts";
@@ -484,8 +485,6 @@ export function rollStillShown(press: Pick<RollPress, "groups" | "joined" | "rol
 }
 
 // ---------------------------------------------------------------- what the DM reads
-
-const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 
 /**
  * One line per shared roll for the DM's result card, from the faces the

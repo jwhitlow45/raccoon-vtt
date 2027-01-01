@@ -8,12 +8,13 @@ import type { ActorTarget } from "#shared/protocol.ts";
 import type { Proficiency } from "#shared/rules/proficiency.ts";
 import type { RollPreset } from "#shared/rules/rollReminders.ts";
 import { ABILITY_NAMES, SKILLS, skillsOf } from "#shared/rules/skills.ts";
+import { signed } from "#shared/statBlock.ts";
 import { displayName } from "../../lib/scene.ts";
 import type { You } from "../../state/types.ts";
 import { requestRollSource } from "../rolls/card.ts";
 import { ownsCharacter } from "../tokens/access.ts";
 import { creatureProficiency, type CreatureRolls, type DiceView } from "./creature.ts";
-import { creatureKey, initiativeRow, initiativeTag, playerCreatures, presetLine, presetTag, routedTest, routeOf, scoreOf, signedText, testLabel } from "./options.ts";
+import { creatureKey, initiativeRow, initiativeTag, playerCreatures, presetLine, presetTag, routedTest, routeOf, scoreOf, testLabel } from "./options.ts";
 import { presetFor } from "./presets.ts";
 import { marksTest } from "./proficiencyPresentation.ts";
 import type { RollModeCapability } from "./rollMode.ts";
@@ -153,7 +154,7 @@ export function abilityRows(ability: AbilityKey, input: AbilityRowsInput): Abili
     const preset = presetOf(routedTest(route, test));
     const bonus = bonusFor(numbers, test) ?? 0;
     const level = marksTest(test) ? creatureProficiency(dice, creature, test) : undefined;
-    const title = kind === "skill" ? `${words} ${signedText(bonus)}` : `${ABILITY_NAMES[ability]} ${kind} ${signedText(bonus)}`;
+    const title = kind === "skill" ? `${words} ${signed(bonus)}` : `${ABILITY_NAMES[ability]} ${kind} ${signed(bonus)}`;
     const how = route.kind === "answer" ? "answers the DM's request" : route.kind === "ask" ? `asks ${roller.name}` : "";
     const rowKey = `${key}|${JSON.stringify(test)}`;
     const sourceRoute = route.kind === "answer" ? [route.kind, requestRollSource(route.request, route.target), route.choice] : route;
@@ -163,7 +164,7 @@ export function abilityRows(ability: AbilityKey, input: AbilityRowsInput): Abili
       test,
       words,
       bonus,
-      bonusText: signedText(bonus),
+      bonusText: signed(bonus),
       // The whole preset tag on each row, since no group label carries the shared parts here (D-261031-135).
       tag: [route.kind === "answer" ? "Asked" : route.kind === "ask" ? "Asks" : "", presetTag(preset)].filter(Boolean).join(" "),
       ...(level !== undefined ? { level } : {}),
@@ -202,7 +203,7 @@ function initiativeRows(input: AbilityRowsInput, key: string, secretTap: boolean
   const score = entry && (dm || playersTypeTotals(state.meta.settings)) ? scoreOf(state, entry, input.dice.you.memberId) : null;
   const scored = score !== null && entry !== undefined;
   const rowKey = `${key}|initiative`;
-  const title = `${scored ? "Roll initiative" : "Initiative"} ${signedText(bonus)}`;
+  const title = `${scored ? "Roll initiative" : "Initiative"} ${signed(bonus)}`;
   const does = scored ? "replaces the score" : entry ? (entry.value === null ? "sets its row" : `replaces ${entry.value}`) : "";
   const roll: AbilityRow = {
     id: "initiative",
@@ -210,7 +211,7 @@ function initiativeRows(input: AbilityRowsInput, key: string, secretTap: boolean
     test: { kind: "initiative" },
     words: scored ? "Roll initiative" : "Initiative",
     bonus,
-    bonusText: signedText(bonus),
+    bonusText: signed(bonus),
     tag: scored ? ["replaces the score", initiativeTag(null, preset)].filter(Boolean).join(" · ") : initiativeTag(entry ?? null, preset),
     route: "roll",
     capability: { d20: true, visibility: "selectable", ...(secretTap ? { secretByDefault: true } : {}) },

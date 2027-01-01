@@ -11,6 +11,7 @@ import { effectiveRollMode, rollModeSources, type RollModeOverride } from "../di
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { listWords, plainMinus } from "../../lib/words.ts";
 import { CONDITIONS } from "#shared/srd/conditions.ts";
+import { signed } from "#shared/statBlock.ts";
 
 /**
  * The player's card rolls a request's answer on the server
@@ -28,11 +29,6 @@ export const NO_INPUTS: RollInputs = { pressed: null, extra: "", bonus: "" };
 export const TYPE_BONUS = "Type your bonus first, such as +5 or 0.";
 export const CLEAR_TOTAL = "Clear the total to roll instead.";
 export const BONUS_WORDS = "A bonus is a whole number from -20 to 30.";
-
-/** A bonus as written on a button, with the SRD's true minus: "+3", "−1", "+0". */
-export function signed(n: number): string {
-  return n < 0 ? `−${-n}` : `+${n}`;
-}
 
 /** A typed bonus written into the d20 it rolls: "d20+3", "d20-1". A formula keeps the hyphen a keyboard types, so it reads as roll syntax. */
 export function d20Text(n: number): string {
