@@ -203,4 +203,38 @@ describe("a name or number typed as another DM takes away what it is of", () => 
       leave();
     }
   });
+
+  test("never saves a trap's typed DC or dice into the row that took its place, and keeps them in their own", async () => {
+    const { default: TrapPane } = await import("../features/traps/TrapPane.tsx");
+    const frame = { hidden: false, camera: { x: 0, y: 0, scale: 1 }, viewport: { width: 1280, height: 800 }, insets: { top: 0, right: 0, bottom: 0, left: 0 }, onClose() {} };
+    const base = new Server().state.traps.pit!;
+    const find = [{ ability: "wis", skill: "perception", dc: 12 }, { ability: "int", skill: "investigation", dc: 14 }];
+    const damage = [{ formula: "1d6", type: "piercing" }, { formula: "2d6", type: "fire" }];
+    const pit = { ...base, rig: { ...base.rig!, find, damage } } as unknown as Trap;
+    // The row typed in, the one another DM takes away, and what may go out.
+    for (const [list, fold, name, at, goes, typed, sends] of [
+      ["find", "Finding and disarming", "Check DC", 0, 0, "18", null],
+      ["find", "Finding and disarming", "Check DC", 1, 0, "18", [{ ...find[1], dc: 18 }]],
+      ["damage", "Save and damage", "Damage dice", 0, 0, "8d6", null],
+      ["damage", "Save and damage", "Damage dice", 1, 0, "8d6", [{ ...damage[1], formula: "8d6" }]],
+    ] as const) {
+      const r = await window({ traps: { pit } }, () => {
+        const trap = useRoomView((s) => s.view?.traps.pit);
+        return trap ? createElement(TrapPane, { ...frame, trap }) : null;
+      });
+      r.root.querySelectorAll("button").find((b) => b.textContent.startsWith(fold))!.dispatchEvent(new PageEvent("click", { detail: 0 }));
+      await settled();
+      const fields = () => r.root.querySelectorAll("input").filter((i) => i.getAttribute("aria-label") === name) as PageInput[];
+      await write(fields()[at]!, typed);
+      r.w.server.change({ t: "trap.update", trapId: "pit", patch: { rig: { [list]: (list === "find" ? find : damage).filter((_, i) => i !== goes) } } } as never);
+      await r.hear();
+      assert.equal(fields().length, 1);
+      assert.equal(fields()[0]!.value, sends ? typed : list === "find" ? "14" : "2d6", `${name} ${at}`);
+      fields()[0]!.focus();
+      fields()[0]!.blur();
+      await settled();
+      assert.deepEqual(r.w.sent.map((op) => (op as unknown as { patch: { rig: Record<string, unknown> } }).patch.rig[list]), sends ? [sends] : [], `${name} ${at}`);
+      leave();
+    }
+  });
 });

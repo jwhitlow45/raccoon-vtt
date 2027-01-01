@@ -35,6 +35,7 @@ import { findDoor } from "../doors/doors.ts";
 import { NoteField } from "../edits/NoteField.tsx";
 import { useEdits } from "../edits/useEdits.ts";
 import { playTrapSound } from "../encounter/alerts.ts";
+import { useRows, type Likeness } from "../encounters/rows.ts";
 import { requestPan } from "../encounter/pan.ts";
 import { ChoiceRows, type RowOption } from "../measure/controls.tsx";
 import { openAsk } from "../rolls/open.ts";
@@ -721,22 +722,21 @@ const LASTS_OPTIONS = [
   { value: "rounds", label: "For a number of rounds" },
 ] as const;
 
+type DamageOf = NonNullable<TrapRig["damage"]>[number];
+const NO_DAMAGE: DamageOf[] = [];
+
+/** The same part when it reads the same, and else when it is of the same type, whose dice another DM changed. Of two alike neither is told from the other, and one that goes takes what was typed in both. */
+const SAME_PART: Likeness<DamageOf> = [(p) => `${p.type} ${p.formula}`, (p) => p.type];
+
+/** The same check when it reads the same, and else when it asks for the same skill. */
+const SAME_CHECK: Likeness<TrapCheck> = [(c) => JSON.stringify([checkValue(c), c.dc, c.what ?? ""]), (c) => checkValue(c)];
+
 /** The group save's fields (4.4): a save or none, its DC, half or none on a pass, damage, conditions on a fail and how long they last. */
 function SaveFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
   const { rig, setRig } = props;
-  const damage = rig.damage ?? [];
   const conditions = rig.conditions ?? [];
-  const setDamage = (next: { formula: string; type: DamageType }[]) => setRig({ damage: next.length > 0 ? next : null });
-  /*
-   * Each damage part keeps its own key as parts come and go, so a part's
-   * typed dice and their error never pass to the part after a removed one.
-   * Two parts may share their dice, so the dice cannot key them. A change
-   * from elsewhere that adds or drops parts keys the end of the list anew.
-   */
-  const partKeys = useRef<number[]>([]);
-  const nextPartKey = useRef(0);
-  while (partKeys.current.length < damage.length) partKeys.current.push(nextPartKey.current++);
-  if (partKeys.current.length > damage.length) partKeys.current = partKeys.current.slice(0, damage.length);
+  // A part's typed dice and their error stay with that part as others come and go, here or from another DM.
+  const damage = useRows<DamageOf>(rig.damage ?? NO_DAMAGE, SAME_PART, (next) => setRig({ damage: next.length > 0 ? next : null }));
   const setConditions = (next: ConditionKey[]) => setRig(next.length > 0 ? { conditions: next } : { conditions: null, lasts: null });
   return (
     <>
@@ -763,7 +763,7 @@ function SaveFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
           <TrapNumber label="Save DC" value={rig.save.dc} min={LIMITS.rollDcMin} max={LIMITS.rollDcMax} onChange={(dc) => setRig({ save: { ...rig.save!, dc } })} />
         </FieldRow>
       ) : null}
-      {rig.save && damage.length > 0 ? (
+      {rig.save && damage.rows.length > 0 ? (
         <FieldRow label="On a pass">
           <ChooseOne<"half" | "none">
             label="On a pass"
@@ -776,21 +776,18 @@ function SaveFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
           />
         </FieldRow>
       ) : null}
-      {damage.map((part, i) => (
+      {damage.rows.map(({ id, value: part }) => (
         <DamagePart
-          key={partKeys.current[i]}
+          key={id}
           part={part}
-          onFormula={(formula) => setDamage(damage.map((p, j) => (j === i ? { ...p, formula } : p)))}
-          onType={(type) => setDamage(damage.map((p, j) => (j === i ? { ...p, type } : p)))}
-          onRemove={() => {
-            partKeys.current.splice(i, 1);
-            setDamage(damage.filter((_, j) => j !== i));
-          }}
+          onFormula={(formula) => damage.change(id, (parts, at) => parts.map((p, i) => (i === at ? { ...p, formula } : p)))}
+          onType={(type) => damage.change(id, (parts, at) => parts.map((p, i) => (i === at ? { ...p, type } : p)))}
+          onRemove={() => damage.remove(id)}
         />
       ))}
-      {damage.length < LIMITS.trapDamageParts ? (
+      {damage.rows.length < LIMITS.trapDamageParts ? (
         <Line>
-          <Act onClick={() => setDamage([...damage, { formula: "1d6", type: "bludgeoning" }])}>Add damage</Act>
+          <Act onClick={() => damage.append((parts) => [...parts, { formula: "1d6", type: "bludgeoning" }])}>Add damage</Act>
         </Line>
       ) : null}
       {conditions.length > 0 ? (
@@ -1058,17 +1055,17 @@ function CheckRow(props: { check: TrapCheck; what: boolean; onChange(check: Trap
 function FindFields(props: { rig: TrapRig; setRig(patch: RigPatch): void }) {
   const { rig, setRig } = props;
   const perception = rig.find.some((c) => c.skill === "perception");
-  const setFind = (find: TrapCheck[]) => setRig(find.some((c) => c.skill === "perception") ? { find } : { find, notice: false });
+  const find = useRows<TrapCheck>(rig.find, SAME_CHECK, (next) => setRig(next.some((c) => c.skill === "perception") ? { find: next } : { find: next, notice: false }));
   const disarm = rig.disarm;
   const setDisarm = (next: { text?: string; check?: TrapCheck } | null) => setRig({ disarm: next && (next.text || next.check) ? next : null });
   return (
     <>
-      {rig.find.map((c, i) => (
-        <CheckRow key={i} check={c} what onChange={(next) => setFind(rig.find.map((o, j) => (j === i ? next : o)))} onRemove={() => setFind(rig.find.filter((_, j) => j !== i))} />
+      {find.rows.map(({ id, value: c }) => (
+        <CheckRow key={id} check={c} what onChange={(next) => find.change(id, (checks, at) => checks.map((o, i) => (i === at ? next : o)))} onRemove={() => find.remove(id)} />
       ))}
       {rig.find.length < LIMITS.trapFindChecks ? (
         <Line>
-          <Act onClick={() => setFind([...rig.find, { ability: "wis", skill: "perception", dc: 15 }])}>Add a check to find it</Act>
+          <Act onClick={() => find.append((checks) => [...checks, { ability: "wis", skill: "perception", dc: 15 }])}>Add a check to find it</Act>
         </Line>
       ) : null}
       <TurnOn why={perception ? undefined : "Needs a Wisdom (Perception) check."} on={rig.notice && perception} onChange={(notice) => setRig({ notice })}>
