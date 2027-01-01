@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import type { AreaTemplate, RoomState } from "#shared/model.ts";
 import { Act, ActionRow, Remove } from "../../components/kinds/index.ts";
 import { Empty } from "../../components/Empty.tsx";
+import { useGoneFocus } from "../../components/movedFocus.ts";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { displayName } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
@@ -50,7 +51,9 @@ export default function AreasPanel(props: PanelProps) {
   const caught = useAreaCatch();
   const list = useMemo(() => Object.values(templates).filter((t): t is AreaTemplate => !!t && t.sceneId === sceneId), [templates, sceneId]);
   // Delete brings the next area's Delete up under the finger.
-  const guard = usePressGuard(list.map((t) => t.id));
+  const ids = list.map((t) => t.id);
+  const guard = usePressGuard(ids);
+  const { list: rows, going } = useGoneFocus<HTMLUListElement>(ids, '[data-kind="removeIcon"]', "[data-no-areas]");
   const groupStore = useGroupSaveStore();
   const group = useGroupSave((s) => (s.shownIn === "areas" ? s.page : null));
   const asking = useGroupSave((s) => s.asking);
@@ -68,11 +71,16 @@ export default function AreasPanel(props: PanelProps) {
   const env = { actions, view, labels, scene, role: you.role, youId: you.memberId, area };
 
   if (list.length === 0) {
-    return <Empty>{pointerWords("No areas on this map. Pick the Area tool, then tap a token to cast from it or search a spell.")}</Empty>;
+    return (
+      // Focusable from script alone: where focus goes when the last area is deleted.
+      <div data-no-areas="" tabIndex={-1} style={{ outline: "none" }}>
+        <Empty>{pointerWords("No areas on this map. Pick the Area tool, then tap a token to cast from it or search a spell.")}</Empty>
+      </div>
+    );
   }
 
   return (
-    <ul {...guard} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(2) }}>
+    <ul ref={rows} {...guard} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(2) }}>
       {list.map((t) => {
         const entries = inAreaEntries(caughtTokens(t, ctx, scene.id, across), named, view.characters, labels);
         const caster = t.casterId ? view.tokens[t.casterId] : undefined;
@@ -132,7 +140,15 @@ export default function AreasPanel(props: PanelProps) {
               }
               away={
                 editable ? (
-                  <Remove alone {...deleteAsks(you.role, t.id)} onRemove={() => deleteTemplate(env, t.id)}>
+                  <Remove
+                    alone
+                    {...deleteAsks(you.role, t.id)}
+                    onRemove={() => {
+                      // By its place among the Deletes, since a player has none on another's area.
+                      going(list.filter((one) => canEdit(env, one)).indexOf(t));
+                      deleteTemplate(env, t.id);
+                    }}
+                  >
                     {`Delete ${areaTitle(t)}`}
                   </Remove>
                 ) : undefined

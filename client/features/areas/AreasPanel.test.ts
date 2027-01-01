@@ -1,7 +1,7 @@
-import { fakeWindow, PageElement, pointer, settled } from "../../components/testing/dom.ts";
+import { fakeWindow, page, PageElement, pointer, settled } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
-import { actor, DM, room, template, token } from "#shared/testutil.ts";
+import { actor, DM, P1, room, template, token } from "#shared/testutil.ts";
 import { endPages, roomPage } from "../../components/testing/roomPage.ts";
 import type { Page } from "../dice/groupSave/chain.ts";
 
@@ -115,5 +115,45 @@ describe("Save and damage on the map over an area's open save (LP119-1)", () => 
     await areas.fromTheMap("a2");
     await areas.press("Open");
     assert.deepEqual([areas.question(), areas.shows("1 creature"), areas.page().id], [null, true, "open"]);
+  });
+});
+
+describe("the focus after an area's Delete", () => {
+  /** The Areas panel alone in a pane, over `areas` in their order, for `who`. */
+  async function listed(areas: readonly string[], who = DM, owner = "dm1") {
+    const stored = (ids: readonly string[]) => room({ templates: Object.fromEntries(ids.map((id) => [id, template(id, { label: id, ownerId: id === "Acid" ? "p2" : owner })])) });
+    const at = roomPage(stored(areas), who);
+    at.root.setAttribute("data-pane-body", "");
+    await at.draw(createElement(AreasPanel, { close() {} } as never));
+    const named = (name: string) => at.root.querySelectorAll("button").find((el: PageElement) => el.getAttribute("aria-label") === name);
+    return {
+      /** Presses an area's Delete, a second time where it asks, and takes the area off the map. */
+      remove: async (id: string) => {
+        const on = named(`Delete ${id}`)!;
+        assert.ok(on, at.root.textContent);
+        on.focus();
+        for (let press = 0; press < 2 && at.sent.length === 0; press++) await pointer(named(`Delete ${id}`) ?? named(`Delete ${id}?`)!, { at: performance.now() + 2 * (press + 1) * (PRESS_AGAIN_MS + 50) });
+        assert.deepEqual(at.sent.splice(0), [{ t: "template.delete", templateId: id }]);
+        areas = areas.filter((one) => one !== id);
+        await at.changes(stored(areas));
+      },
+      focus: () => (page.activeElement === page.body ? "the page" : (page.activeElement!.getAttribute("aria-label") ?? page.activeElement!.textContent)),
+    };
+  }
+
+  test("goes to the next area's Delete, then the one before, then the line that says there are none", async () => {
+    const r = await listed(["Ash", "Brine", "Cloud"]);
+    await r.remove("Brine");
+    assert.equal(r.focus(), "Delete Cloud");
+    await r.remove("Cloud");
+    assert.equal(r.focus(), "Delete Ash");
+    await r.remove("Ash");
+    assert.match(r.focus(), /^No areas on this map\./);
+  });
+
+  test("counts only the areas a player may delete", async () => {
+    const r = await listed(["Acid", "Ash", "Brine", "Cloud"], P1, "p1");
+    await r.remove("Ash");
+    assert.equal(r.focus(), "Delete Brine");
   });
 });
