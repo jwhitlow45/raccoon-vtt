@@ -101,7 +101,7 @@ export type BoardTextInput = {
    * at its cell.
    */
   place?: (t: ViewToken) => { x: number; y: number; ring?: Box };
-  /** The clear board between the bars in the layout's pixels (Top-down's board only), which a label or a plate stays inside, so a long name beside an edge is cut by the layout and not by the screen, and none lies under a bar. */
+  /** The clear board between the bars in the layout's pixels, as it is now in Top-down and where the camera last stood still in Isometric, which a label or a plate stays inside, so a long name beside an edge is cut by the layout and not by the screen, and none lies under a bar. */
   within?: Box;
 };
 

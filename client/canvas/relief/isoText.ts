@@ -186,8 +186,13 @@ export function mapLabelInk(label: Pick<Label, "x" | "y" | "text" | "size">, vie
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
 }
 
-/** A published pill where the board stands it: on its point at the drawn ground there, as IsoParts.tsx MarkPill draws it. */
+/** A published pill where the board stands it: on its point at the drawn ground there, and on its own side of it beside a bar too, as IsoParts.tsx MarkPill draws it. */
 export function viewPill(spec: PillSpec, view: View, ground: (x: number, y: number) => number): PillSpec {
   const v = toView(view, spec, ground(spec.x, spec.y));
-  return { ...spec, x: v.x, y: v.y };
+  return { ...spec, x: v.x, y: v.y, flip: false };
+}
+
+/** A box of view units in the label layout's pixels at a zoom (useBoardText.ts `within`). */
+export function pixelsOf(box: Box, scale: number): Box {
+  return { x0: box.x0 * scale, y0: box.y0 * scale, x1: box.x1 * scale, y1: box.y1 * scale };
 }

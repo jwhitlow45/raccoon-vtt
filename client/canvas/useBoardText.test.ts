@@ -282,7 +282,7 @@ describe("words at the edge of the clear board", () => {
     }
   });
 
-  test("a board without edges, as Isometric's, places a plate by the same sides and slides none", () => {
+  test("a board whose canvas has no size yet knows no edges: it places a plate by the same sides and slides none", () => {
     const pal = goblin("pal", 5, 6.2);
     assert.equal(sideOf(words(board([t, pal], { selectedId: "g", plateIds: new Set(["g"]) }).text, t)!, t), "above");
   });
