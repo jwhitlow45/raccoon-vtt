@@ -20,6 +20,7 @@ const { DmDevices } = await import("./Access.tsx");
 const { forgetDmLink, NewDmLinkHold, replaceDmLink } = await import("./newDmLink.ts");
 const { PreviewContext } = await import("./previewContext.ts");
 const { default: MenuPanel } = await import("../../panels/MenuPanel.tsx");
+const { menuPageSlot } = await import("../../panels/menuPage.ts");
 
 /*
  * The DM devices ask before each sign out, and more than one question may
@@ -199,7 +200,7 @@ describe("a new DM link", () => {
       run();
       await settled();
     };
-    return { draw, openPart, viewAs, answer: () => then(answer), refuse: () => then(refuse), goHome, comeBack, button, demote, asked: () => asked, asksToClose, holds: () => now.source.ui.reloadHolds(), words: () => at.root.textContent };
+    return { draw, openPart, viewAs, answer: () => then(answer), refuse: () => then(refuse), goHome, comeBack, button, demote, asked: () => asked, asksToClose, ui: () => now.source.ui, pages: () => now.scope.get(menuPageSlot), holds: () => now.source.ui.reloadHolds(), words: () => at.root.textContent };
   }
 
   test("stays through a close of its page, holds the page's reload and the tab's close, and says who was signed out, until the DM has saved it", async () => {
@@ -333,6 +334,42 @@ describe("a new DM link", () => {
     assert.equal(r.asksToClose(), true, "only asked so far");
     await pointer(r.button("Leave anyway"), { at: performance.now() + PRESS_AGAIN_MS + 100 });
     assert.equal(r.asksToClose(), false);
+  });
+
+  test("is named by the question of Leave room that was open before it was made, whether a page of the Menu opened meanwhile or not", async () => {
+    const r = await linked();
+    const anyway = () => at().filter((b) => shownWords(b).trim() === "Leave anyway");
+    const at = () => page.querySelectorAll("button");
+    const leaveRoom = () => page.querySelector('[data-opener="menu-leave"]')!;
+    const later = (() => {
+      let presses = 1;
+      return () => ({ at: performance.now() + presses++ * (PRESS_AGAIN_MS + 100) });
+    })();
+    const NAMED = /You still have to save the new DM link, and something you typed or picked isn't sent yet\. Leave anyway\? You lose the link and what you typed or picked\./;
+    forgetDmLink("r1");
+    await r.draw(false, createElement(MenuPanel, { key: "menu", close() {} } as never));
+    r.ui().holdReload(Symbol(), "typed");
+
+    await pointer(leaveRoom(), later());
+    assert.match(r.words(), /Something you typed or picked isn't sent yet\. Leave anyway\?/);
+    await pointer(page.querySelector('[data-opener="menu-about"]')!, later());
+    await replaceDmLink("r1", async () => PATH, String);
+    r.pages().setPage(null);
+    await settled();
+    assert.equal(anyway().length, 0, "the question went as the page opened");
+    await pointer(leaveRoom(), later());
+    assert.match(r.words(), NAMED);
+    await pointer(r.button("Stay"), later());
+
+    forgetDmLink("r1");
+    await pointer(leaveRoom(), later());
+    await replaceDmLink("r1", async () => PATH, String);
+    await settled();
+    await pointer(anyway()[0]!, later());
+    assert.match(r.words(), NAMED, "asked anew, and still here");
+    assert.equal(r.asksToClose(), true);
+    await pointer(anyway()[0]!, later());
+    assert.equal(r.asksToClose(), false, "gone with the answer that knew of it");
   });
 
   test("goes with the DM's seat, so it holds nothing for a player who can't save it", async () => {

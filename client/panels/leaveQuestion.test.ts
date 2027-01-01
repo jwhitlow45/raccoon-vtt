@@ -4,7 +4,7 @@ import { projectState } from "#shared/project.ts";
 import { DM, room } from "#shared/testutil.ts";
 import { createRoomStore } from "../state/store.ts";
 import { applyTestHistory, FakeClock, FakeOutbox } from "../state/testing.ts";
-import { leaveQuestion, type Leaving } from "./leaveQuestion.ts";
+import { leaveQuestion, losesMore, type Leaving } from "./leaveQuestion.ts";
 
 /** A room on an open connection where the DM has made this many changes that the server has not answered. */
 function roomWith(changes: number) {
@@ -67,4 +67,12 @@ test("a save this device keeps is asked about, and not called lost", () => {
 
 test("a chat message half typed and a new scene waiting for its answer ask nothing", () => {
   assert.equal(asks({ holds: [{ until: "send or clear your message in Chat", chat: true }, { until: "finish lining up the grid", place: true }] }), null);
+});
+
+test("Leave anyway asks again only over a loss the question did not name", () => {
+  const link = { until: "save the new DM link", loses: "the link" };
+  const more = (asked: Partial<Leaving>, now: Partial<Leaving>) => losesMore({ ...nothing, ...now }, { ...nothing, ...asked });
+  const changes = (n: number) => roomWith(n).store.getState();
+  assert.deepEqual([more({ unsavedEncounter: true }, { unsavedEncounter: true, holds: [link] }), more({ holds: ["typed"] }, { holds: ["typed", link] }), more({ holds: ["typed"] }, { holds: ["typed"], pdf: true }), more({ pdf: true }, { pdf: true, unsavedEncounter: true }), more({ room: changes(1) }, { room: changes(2) }), more({ room: changes(1), kept: 1 }, { room: changes(1) })], [true, true, true, true, true, true]);
+  assert.deepEqual([more({ pdf: true, holds: ["typed", link] }, { holds: [link] }), more({ room: changes(2) }, { room: changes(1) }), more({ unsavedEncounter: true }, {}), more({ holds: ["typed"] }, { holds: ["typed", { until: "finish lining up the grid", place: true }] })], [false, false, false, false], "what has ended since, or loses nothing");
 });

@@ -34,7 +34,7 @@ import { nearInScrollBox } from "../lib/reveal.ts";
 import { formatRoomId } from "../lib/roomId.ts";
 import { theme } from "../lib/theme.ts";
 import { useScoped } from "../state/scope.ts";
-import { leaveQuestion } from "./leaveQuestion.ts";
+import { leaveQuestion, losesMore, type Leaving } from "./leaveQuestion.ts";
 import { menuPageSlot, useMenuPageShown } from "./menuPage.ts";
 import { useKeyHint, withKey } from "../state/shortcuts.ts";
 import { useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
@@ -78,24 +78,28 @@ export default function MenuPanel(props: PanelProps) {
   const store = useRoomStore();
   const kept = useScoped(keptEditsSlot);
   // Leave room asks once for what it would lose: a PDF upload under way on this device (docs/design/design-v1-pdf-handouts.md 4.1.6), and whatever the page's own reload waits for. Read at the press, since a field pressed out of has just let go of its text.
-  const wouldAsk = () => {
+  const wouldLose = (): Leaving => {
     // The encounter has words of its own above.
     const holds = ui.reloadHolds().filter((h) => typeof h !== "object" || h.until !== ENCOUNTER_UNTIL);
-    return leaveQuestion({ pdf, unsavedEncounter, room: store.getState(), kept: onDevice(kept), holds });
+    return { pdf, unsavedEncounter, room: store.getState(), kept: onDevice(kept), holds };
   };
   // The words as they were asked, so an upload that ends meanwhile does not take the question from under the finger.
-  const [asking, setAsking] = useState<string | null>(null);
+  const [asking, setAsking] = useState<{ words: string; over: Leaving } | null>(null);
+  // A page that opens takes the question with it: what is done there may add to what leaving loses.
+  useLayoutEffect(() => {
+    if (page !== null) setAsking(null);
+  }, [page]);
   const nav = useRef<HTMLElement>(null);
   const question = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const [hold] = useState(() => holdInPane(foot));
   const leaveRow = () => nav.current?.querySelector<HTMLElement>('[data-opener="menu-leave"]') ?? null;
-  /** Asks with these words, or takes the question away, with Leave room staying where it stands on screen. */
-  const turn = (words: string | null) => {
+  /** Asks this, or takes the question away, with Leave room staying where it stands on screen. */
+  const turn = (next: typeof asking) => {
     const row = leaveRow();
-    if (!row) return setAsking(words);
+    if (!row) return setAsking(next);
     hold.press(row, () => {
-      setAsking(words);
+      setAsking(next);
       return true;
     });
   };
@@ -129,8 +133,12 @@ export default function MenuPanel(props: PanelProps) {
   }
 
   const share = joinLinkToShare({ roomId, origin: shareOrigin, playerLink });
-  // A player who left the table is not buzzed for it (docs/design/design-v1-turn-alerts.md 4.9). Opening the room again with alerts on adds it back.
-  const leave = () => {
+  /** Leaves, once the question has named what that would lose. `asked` is what it was put over, where its answer is Leave anyway. */
+  const leave = (asked?: Leaving) => {
+    const over = wouldLose();
+    const words = asked && !losesMore(over, asked) ? null : leaveQuestion(over);
+    if (words) return turn({ words, over });
+    // A player who left the table is not buzzed for it (docs/design/design-v1-turn-alerts.md 4.9). Opening the room again with alerts on adds it back.
     if (role === "player") void forgetTurnAlerts(roomId);
     // The question before this said that the link is lost.
     forgetDmLink(roomId);
@@ -195,7 +203,7 @@ export default function MenuPanel(props: PanelProps) {
           {/* Above the row, which stays under the finger (`turn`), so the question shows with both its buttons and a second tap finds neither. */}
           {asking ? (
             <div ref={question}>
-              <RemoveStep about={asking} sign="door" lost={asking} leave="Stay" onLeave={() => turn(null)} onRemove={leave}>
+              <RemoveStep about={asking.words} sign="door" lost={asking.words} leave="Stay" onLeave={() => turn(null)} onRemove={() => leave(asking.over)}>
                 Leave anyway
               </RemoveStep>
             </div>
@@ -208,12 +216,7 @@ export default function MenuPanel(props: PanelProps) {
             why={preview ? NOT_IN_PREVIEW : undefined}
             opener="menu-leave"
             // Once it has asked, only Leave anyway leaves: a press on the row again may be the second tap of a double tap.
-            onClick={() => {
-              if (asking) return showQuestion();
-              const words = wouldAsk();
-              if (words) turn(words);
-              else leave();
-            }}
+            onClick={() => (asking ? showQuestion() : leave())}
           >
             Leave room
           </GoRow>

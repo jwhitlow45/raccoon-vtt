@@ -29,7 +29,7 @@ const listed = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? ""
  * where the DM is, whose scene is saved.
  */
 export function leaveQuestion(on: Leaving): string | null {
-  const waiting = on.holds.filter((h) => typeof h === "object").filter((h) => !h.place && !h.chat);
+  const waiting = toAsk(on.holds).filter((h) => typeof h === "object");
   const toDo = waiting.map((h) => h.until);
   const typed = on.holds.includes("typed");
   const unsaved = unsavedChanges(on.room);
@@ -58,4 +58,19 @@ export function leaveQuestion(on: Leaving): string | null {
   const said = facts.length > 1 ? `${facts.slice(0, -1).join(", ")}, and ${facts.at(-1)}` : facts[0]!;
   const after = lost.length === 0 ? `This device ${listed(device)}.` : `You lose ${listed(lost)}${device.length > 0 ? `, and this device ${listed(device)}` : ""}.`;
   return `${said[0]!.toUpperCase()}${said.slice(1)}. Leave anyway? ${after}`;
+}
+
+/** What a person still has to do here, which Leave room asks about: neither a chat message nor where the DM is. */
+const toAsk = (holds: readonly ReloadHold[]) => holds.filter((h) => typeof h !== "object" || (!h.place && !h.chat));
+
+/**
+ * Whether leaving now would lose something that the question, put over
+ * `asked`, did not name. What has ended or been saved since is no reason to
+ * ask again.
+ */
+export function losesMore(now: Leaving, asked: Leaving): boolean {
+  const gone = (on: Leaving) => unsavedChanges(on.room) - on.kept;
+  const name = (h: ReloadHold) => (typeof h === "object" ? h.until : h);
+  const named = new Set(asked.holds.map(name));
+  return (now.pdf && !asked.pdf) || (now.unsavedEncounter && !asked.unsavedEncounter) || gone(now) > gone(asked) || toAsk(now.holds).some((h) => !named.has(name(h)));
 }
