@@ -69,6 +69,16 @@ describe("finding a map's drawn grid", () => {
     assertGrid(detectGrid(drawMap(map({ grid: { cellPx: 50, origin: { x: 31, y: 12 }, dash: 5 } }))), 50, { x: 31, y: 12 });
   });
 
+  test("a line that stands beside its place counts as missing, and moves the others nowhere", () => {
+    // 15 lines across and 12 down, the sixth across drawn 4 px from its place.
+    const data = new Uint8Array(W * H).fill(150);
+    const across = Array.from({ length: 15 }, (_, i) => 30 + 50 * i + (i === 5 ? 4 : 0));
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (across.includes(x) || (y - 25) % 50 === 0) data[y * W + x] = 20;
+    const r = detectGrid({ data, width: W, height: H, channels: 1 });
+    assertGrid(r, 50, { x: 30.5, y: 25.5 });
+    assert.deepEqual(r.found && [r.across.found, r.across.expected, r.down.found, r.down.expected], [14, 15, 12, 12]);
+  });
+
   test("the grid, not the floor tiles half a square wide under it", () => {
     const art = [...ART, { kind: "tiles" as const, size: 30, grout: 1.5, depth: 25 }];
     assertGrid(detectGrid(drawMap(map({ art, grid: { cellPx: 60, origin: { x: 0, y: 0 }, opacity: 0.6, width: 2 } }))), 60, { x: 0, y: 0 });

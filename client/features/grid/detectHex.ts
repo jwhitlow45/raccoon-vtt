@@ -38,7 +38,7 @@ import type { HexOrient } from "#shared/rules/hex.ts";
 import { HEX_R, HEX_S } from "#shared/rules/hex.ts";
 import { boxSides, type CalBox } from "./calibrate.ts";
 import { defaultStep, lineReach, MIN_CONFIDENCE, type GridDetection, type Pixels } from "./detect.ts";
-import { autocorrelationPeaks, detrended, fourier, leastSquares, lineCenter, median, mod, noiseOf, peakNear, quantile, windowSums } from "./profile.ts";
+import { autocorrelationPeaks, detrended, fitLines, LINE_SIGMA, lineCenter, measureLines, median, MIN_LINES, mod, noiseOf, peakNear, quantile, windowSums } from "./profile.ts";
 
 type Point = { x: number; y: number };
 type Polarity = "dark" | "light";
@@ -123,9 +123,7 @@ export type HexDetectOptions = {
 export const MIN_HEX_CELL_PX = 12;
 /** The app's largest scene side in cells: a finer grid could not be a scene. */
 const MAX_CELLS = 200;
-const MIN_LINES = 4;
 const CAP = 64;
-const LINE_SIGMA = 4;
 const MIN_SNR = 5;
 const MIN_FOUND = 0.6;
 const HALF = 0.6;
@@ -505,89 +503,22 @@ function wrap(v: number, m: number): number {
   return v - m * Math.round(v / m);
 }
 
-/** Theil-Sen, then least squares on the lines within a few median deviations of it. */
-function lineFit(points: { k: number; c: number }[]): { period: number; phase: number; rms: number } {
-  const slopes: number[] = [];
-  for (let i = 0; i < points.length; i++) {
-    for (let j = i + 1; j < points.length; j++) slopes.push((points[j]!.c - points[i]!.c) / (points[j]!.k - points[i]!.k));
-  }
-  const rough = median(slopes);
-  const base = median(points.map((p) => p.c - rough * p.k));
-  const residual = points.map((p) => Math.abs(p.c - base - rough * p.k));
-  const limit = Math.max(1, 3 * 1.4826 * median(residual));
-  const kept = points.filter((_, i) => residual[i]! <= limit);
-  return leastSquares(kept.length >= MIN_LINES ? kept : points);
-}
-
 /** One family's lines near period `p0`, as the square finder fits an axis, or null when no line pattern is there. */
 function fitFamily(prof: Profile, p0: number, reach: number): HexFamily | null {
-  const { q } = prof;
   const d = reachFor(p0, reach);
   const s = summed(prof, d);
-  const n = q.length;
-  const span = Math.max(1, 0.006 * p0);
-  const stride = Math.max(1e-4, (p0 * p0) / n / 4);
-  let best = { p: p0, mag: -1, arg: 0 };
-  for (let p = Math.max(2, p0 - span); p <= p0 + span; p += stride) {
-    const f = fourier(q, p);
-    if (f.mag > best.mag) best = { p, mag: f.mag, arg: f.arg };
-  }
-  if (best.mag <= 0) return null;
-  let period = best.p;
-  let phase = mod((-best.arg / (2 * Math.PI)) * period, period);
-  const r = Math.max(1, Math.min(2 * d, Math.floor(0.15 * period)));
-  let found: { k: number; c: number }[] = [];
-  let strengths: { k: number; v: number }[] = [];
-  let sigma = 0;
-  let mu = 0;
-  let rms = 0;
-  for (let round = 0; round < 3; round++) {
-    const k0 = Math.ceil((d - phase) / period);
-    const k1 = Math.floor((n - 1 - d - phase) / period);
-    if (k1 - k0 + 1 < MIN_LINES) return null;
-    const noise = noiseOf(s, prof.samples, phase, period, r + d + 1, d);
-    if (!noise) return null;
-    ({ mu, sigma } = noise);
-    strengths = [];
-    found = [];
-    for (let k = k0; k <= k1; k++) {
-      const peak = peakNear(s, phase + k * period, r);
-      const v = peak.v - mu;
-      strengths.push({ k, v });
-      if (v >= LINE_SIGMA * sigma) found.push({ k, c: lineCenter(q, peak.at, d) });
-    }
-    if (found.length < MIN_LINES) return null;
-    const fit = lineFit(found);
-    if (!(fit.period > 2)) return null;
-    period = fit.period;
-    phase = mod(fit.phase, period);
-    rms = fit.rms;
-  }
-  const first = found[0]!.k;
-  const last = found[found.length - 1]!.k;
-  const inSpan = strengths.filter((x) => x.k >= first && x.k <= last);
-  const strength = new Map(inSpan.map((x) => [x.k, Math.max(0, x.v)]));
-  let between = 0;
-  for (const parts of [2, 3]) {
-    if (parts === 3 && period / 3 < 2 * (r + d)) continue;
-    for (let j = 1; j < parts; j++) {
-      const ratios: number[] = [];
-      for (const x of inSpan) {
-        const beside = (strength.get(x.k)! + (strength.get(x.k + 1) ?? 0)) / 2;
-        if (!strength.has(x.k + 1) || beside < LINE_SIGMA * sigma) continue;
-        ratios.push(Math.max(0, peakNear(s, phase + (x.k + j / parts) * period, r).v - mu) / beside);
-      }
-      if (ratios.length > 0) between = Math.max(between, quantile(ratios, 0.25));
-    }
-  }
+  const fit = fitLines(prof.q, s, prof.samples, p0, d);
+  if (!fit) return null;
+  // Every line found counts here, also one that the fit does not go through, where the square finder counts only those it does.
+  const { first, last, snr, between } = measureLines(s, fit, fit.found, d);
   return {
-    period,
-    phase: mod(phase + prof.offset, period),
-    found: found.length,
+    period: fit.period,
+    phase: mod(fit.phase + prof.offset, fit.period),
+    found: fit.found.length,
     expected: last - first + 1,
-    snr: Math.min(1000, median(inSpan.map((x) => x.v)) / sigma),
+    snr,
     between,
-    rms,
+    rms: fit.rms,
   };
 }
 

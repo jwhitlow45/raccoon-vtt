@@ -34,7 +34,7 @@
  * the same code runs in a browser Worker, in Node and in the tests.
  */
 
-import { autocorrelationPeaks, detrended, fourier, leastSquares, lineCenter, median, mod, noiseOf, peakNear, quantile, windowSums } from "./profile.ts";
+import { autocorrelationPeaks, detrended, fitLines, LINE_SIGMA, lineCenter, measureLines, median, MIN_LINES, mod, noiseOf, peakNear, quantile, windowSums } from "./profile.ts";
 
 /** Decoded image samples, row by row, `channels` per pixel. Alpha, when present, is ignored. */
 export type Pixels = {
@@ -119,12 +119,8 @@ export type DetectOptions = {
 export const MIN_DETECT_CELL_PX = 10;
 /** The app's largest scene side in squares (design 10.5): a finer grid could not be a scene. */
 const MAX_CELLS = 200;
-/** Lines of either axis needed before a fit counts. */
-const MIN_LINES = 4;
 /** A thin-line response above this many gray levels counts as this many, so one stark line of art cannot outvote a faint grid. */
 const CAP = 64;
-/** A line is found when its strength passes this many noise deviations. */
-const LINE_SIGMA = 4;
 /** Fits under this signal to noise are not believed. */
 const MIN_SNR = 5;
 /** Of the lines predicted between the first and last found, at least this share must be found. */
@@ -279,132 +275,37 @@ function candidatePeriods(q: Float64Array, minP: number, maxP: number, keep: num
 }
 
 /**
- * A line through (k, x), x = phase + k * period, by the Theil-Sen method:
- * the median of the slopes between every two points. A line of art taken
- * for a grid line, or a missing line's place filled by a stray mark,
- * moves a least-squares fit, but nearly three in ten such points leave a
- * median where it was.
- */
-function robustFit(points: { k: number; c: number }[]): { period: number; phase: number } {
-  const slopes: number[] = [];
-  for (let i = 0; i < points.length; i++) {
-    for (let j = i + 1; j < points.length; j++) {
-      const a = points[i]!;
-      const b = points[j]!;
-      if (b.k !== a.k) slopes.push((b.c - a.c) / (b.k - a.k));
-    }
-  }
-  const period = median(slopes);
-  return { period, phase: median(points.map((p) => p.c - period * p.k)) };
-}
-
-/**
  * The grid along one axis near period `p0`, or null when no line pattern
  * is there at all. The fit is returned with its measures whether or not it
  * passes, so the caller decides and can say why.
  */
 function fitAxis(prof: Profile, p0: number, d: number): AxisFit | null {
-  const { q, s } = prof;
-  const n = q.length;
-  // The autocorrelation is good to about a pixel, a little more on large
-  // squares. The Fourier magnitude's peak is p0^2 / n wide, so steps of a
-  // quarter of that cannot miss it. A wider search lets busy art on a map
-  // of few squares pull the period off the grid's own.
-  const span = Math.max(1, 0.006 * p0);
-  const stride = Math.max(1e-4, (p0 * p0) / n / 4);
-  let best = { p: p0, mag: -1, arg: 0 };
-  for (let p = Math.max(2, p0 - span); p <= p0 + span; p += stride) {
-    const f = fourier(q, p);
-    if (f.mag > best.mag) best = { p, mag: f.mag, arg: f.arg };
-  }
-  if (best.mag <= 0) return null;
-  let period = best.p;
-  let phase = mod((-best.arg / (2 * Math.PI)) * period, period);
-
-  const r = Math.max(1, Math.min(2 * d, Math.floor(0.15 * period)));
-  let found: { k: number; c: number }[] = [];
-  let strengths: { k: number; v: number }[] = [];
-  let mu = 0;
-  let sigma = 0;
-  let rms = 0;
-  // Lines looked for at the Fourier estimate, then twice more at the
-  // least-squares fit, whose windows sit truer at the far ends.
-  for (let round = 0; round < 3; round++) {
-    const k0 = Math.ceil((d - phase) / period);
-    const k1 = Math.floor((n - 1 - d - phase) / period);
-    if (k1 - k0 + 1 < MIN_LINES) return null;
-    const noise = noiseOf(prof.s, prof.samples, phase, period, r + d + 1, d);
-    if (!noise) return null;
-    ({ mu, sigma } = noise);
-    strengths = [];
-    found = [];
-    for (let k = k0; k <= k1; k++) {
-      const peak = peakNear(s, phase + k * period, r);
-      const v = peak.v - mu;
-      strengths.push({ k, v });
-      if (v < LINE_SIGMA * sigma) continue;
-      found.push({ k, c: lineCenter(q, peak.at, d) });
-    }
-    if (found.length < MIN_LINES) return null;
-    // Lines further from a robust fit than a few median deviations are
-    // art near a predicted line, or a stray mark where a line is missing.
-    // The rest get a least-squares fit, the more precise of the two.
-    const rough = robustFit(found);
-    const residual = found.map((f) => Math.abs(f.c - rough.phase - rough.period * f.k));
-    const limit = Math.max(1, 3 * 1.4826 * median(residual));
-    const inliers = found.filter((_, i) => residual[i]! <= limit);
-    if (inliers.length >= MIN_LINES) found = inliers;
-    const fit = leastSquares(found);
-    if (!(fit.period > 2)) return null;
-    period = fit.period;
-    phase = mod(fit.phase, period);
-    rms = fit.rms;
-  }
-
-  const first = found[0]!.k;
-  const last = found[found.length - 1]!.k;
-  const inSpan = strengths.filter((x) => x.k >= first && x.k <= last);
-  const strength = new Map(inSpan.map((x) => [x.k, Math.max(0, x.v)]));
-  const on = median(inSpan.map((x) => x.v));
-  // Each measure is local, against the lines beside it: on a grid drawn
-  // over part of the map, lines that cross more of it are stronger, and a
-  // ratio to the median line would read that as a pattern. The space
-  // between lines is judged by its clearer quarter: floor tiles half a
-  // square wide fill it in one room, but where the art is plain it stays
-  // empty, which squares of half the size could not do.
-  let between = 0;
-  for (const parts of [2, 3]) {
-    if (parts === 3 && period / 3 < 2 * (r + d)) continue;
-    for (let j = 1; j < parts; j++) {
-      const ratios: number[] = [];
-      for (const x of inSpan) {
-        const beside = (strength.get(x.k)! + (strength.get(x.k + 1) ?? 0)) / 2;
-        if (!strength.has(x.k + 1) || beside < LINE_SIGMA * sigma) continue;
-        ratios.push(Math.max(0, peakNear(s, phase + (x.k + j / parts) * period, r).v - mu) / beside);
-      }
-      if (ratios.length > 0) between = Math.max(between, quantile(ratios, 0.25));
-    }
-  }
+  const fit = fitLines(prof.q, prof.s, prof.samples, p0, d);
+  if (!fit) return null;
+  const { period, phase, sigma } = fit;
+  // Only the lines the fit goes through count as the grid's.
+  const { first, last, strength, snr, between } = measureLines(prof.s, fit, fit.kept, d);
+  // Local, as the space between the lines is (profile.ts measureLines).
   const byParity: [number[], number[]] = [[], []];
-  for (const x of inSpan) {
-    const prev = strength.get(x.k - 1);
-    const next = strength.get(x.k + 1);
+  for (const [k, own] of strength) {
+    const prev = strength.get(k - 1);
+    const next = strength.get(k + 1);
     if (prev === undefined || next === undefined || prev + next < 2 * LINE_SIGMA * sigma) continue;
-    byParity[mod(x.k, 2)]!.push(strength.get(x.k)! / ((prev + next) / 2));
+    byParity[mod(k, 2)]!.push(own / ((prev + next) / 2));
   }
   const parity = byParity[0].length && byParity[1].length ? Math.min(1, median(byParity[0]), median(byParity[1])) : 1;
   return {
     period,
     // Index coordinates to pixel coordinates: pixel i's center is i + 0.5.
     phase: mod(phase + 0.5, period),
-    found: found.length,
+    found: fit.kept.length,
     expected: last - first + 1,
     from: phase + first * period + 0.5,
     to: phase + last * period + 0.5,
-    snr: Math.min(1000, on / sigma),
+    snr,
     between,
     parity,
-    rms,
+    rms: fit.rms,
   };
 }
 
