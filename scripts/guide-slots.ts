@@ -11,6 +11,7 @@
 import type { Locator } from "playwright-core";
 import { uuidv7 } from "../shared/ids.ts";
 import { waitFor } from "../e2e/harness.ts";
+import { openGroup } from "../e2e/helpers/groups.ts";
 import { actor, enter, guideRoom, openSheet, picture, scrollToTop } from "./guideRoom.ts";
 
 function section(scope: Locator, title: string): Locator {
@@ -55,8 +56,9 @@ await guideRoom("slots", {}, async (room) => {
   await heading.or(opener).first().waitFor();
   if ((await heading.count()) === 0) await opener.click();
   await heading.waitFor();
+  await openGroup(sheet, "Uses and rest");
   const rest = section(sheet, "Rest");
-  await rest.getByRole("radio", { name: "Short Rest" }).check();
+  await rest.getByRole("button", { name: "Short Rest…", exact: true }).tap();
   await rest.getByRole("textbox", { name: "Constitution modifier" }).fill("1");
   await rest.getByRole("button", { name: "Roll a d6 Hit Point Die plus 1, 3 of 3 left" }).tap();
   await rest.locator('[data-hit-die="6"]').getByText(/^Rolled \d+ \+ 1: \d+ HP back\.$/).first().waitFor();

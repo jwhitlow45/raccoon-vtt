@@ -3,12 +3,13 @@
  * "Between squares", docs/design/design-v1-snap-off.md): between-squares.webp,
  * a stone hall with a goblin and Bree one square apart, each placed 3/8 of a
  * square toward the other, so they look adjacent. The goblin is selected:
- * the dashed outline marks the square the rules count it in, and its window
- * shows Place freely and Snap to grid in its play row. Run as
+ * the dashed outline marks the square the rules count it in, and More
+ * is open in its window, with Place freely once and Snap to grid. Run as
  * scripts/guideRoom.ts says.
  */
 import { uuidv7 } from "../shared/ids.ts";
 import { tapCell, waitFor } from "../e2e/harness.ts";
+import { openGroup } from "../e2e/helpers/groups.ts";
 import { actor, guideRoom, picture, reload } from "./guideRoom.ts";
 
 const BOUNDS = { w: 14, h: 10 };
@@ -33,7 +34,9 @@ await guideRoom("snapoff", {}, async ({ dm, dmSocket, ops, sceneId }) => {
 
   await reload(dm);
   await tapCell(dm, BOUNDS, { x: 3, y: 4 });
-  await dm.getByRole("dialog", { name: "Goblin actions, placed between squares", exact: true }).waitFor();
+  const bar = dm.getByRole("dialog", { name: "Goblin actions, placed between squares", exact: true });
+  await openGroup(bar, "More");
+  await bar.getByRole("button", { name: "Snap to grid", exact: true }).scrollIntoViewIfNeeded();
   await waitFor("the goblin's outline", () =>
     dm.evaluate((id) => {
       const konva = (globalThis as unknown as { Konva: { stages: { width(): number; findOne(s: string): { isVisible(): boolean } | undefined }[] } }).Konva;
