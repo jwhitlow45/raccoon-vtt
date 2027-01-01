@@ -1,6 +1,6 @@
 import { pointerWords } from "../lib/pointerWords.ts";
 import type { OwnIcon } from "../components/kinds/signs.ts";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Actor, Character, CreatureSize, HpVisibility, Token, TokenKind } from "#shared/model.ts";
 import { coveredToken } from "#shared/players.ts";
 import type { ActorPatch, ClientOp, TokenPatch } from "#shared/protocol.ts";
@@ -21,7 +21,7 @@ import { QuickStartLink } from "../features/guide/GuideLink.tsx";
 import { tokenSizeLabel } from "../features/grid/words.ts";
 import { DotLabel } from "../components/Row.tsx";
 import { ViewAsEye } from "../features/dm/viewAs.tsx";
-import { usePanelHere, type PanelProps } from "../features/panels.ts";
+import { PanelHere, usePanelHere, usePanelShown, type PanelProps } from "../features/panels.ts";
 import { ImageField } from "../features/images/ImageField.tsx";
 import { RangeRingsSection } from "../features/measure/RangeRingsSection.tsx";
 import { GroundNotice } from "../features/movement/GroundNotice.tsx";
@@ -65,6 +65,8 @@ import { dispatchGesture } from "../state/actions.ts";
 import { useRoomScope } from "../state/scope.ts";
 import { fightAhead } from "../state/store.ts";
 import { handFocusOn, handFocusWhenFound } from "../lib/handFocus.ts";
+import { asksFirst, DraftRegistry, type Asker } from "../lib/drafts.ts";
+import { DraftScope, useDrafts } from "../lib/sheetSwipe.ts";
 import { nearestHome } from "../lib/opener.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../state/view.ts";
 
@@ -104,11 +106,78 @@ const HP_VISIBILITY_OPTIONS: { value: HpVisibility; label: string }[] = [
  * elevation.
  */
 export default function TokenPanel(props: PanelProps) {
+  const shown = props.selectedTokenId ?? "";
+  // The tokens whose form holds something, each drawn on behind the one selected.
+  const [holding, setHolding] = useState<readonly string[]>([]);
+  const onHolds = useCallback((id: string, holds: boolean) => setHolding((was) => (was.includes(id) === holds ? was : holds ? [...was, id] : was.filter((other) => other !== id))), []);
   // One instance per token, so an armed Delete or a half-typed field never carries over to the next token selected.
   // The box around it stays, so a press that selects another token hands focus on inside it (PANEL_BOX).
   return (
     <div data-token-panel="">
-      <TokenDetails key={props.selectedTokenId ?? ""} {...props} />
+      {[shown, ...holding.filter((id) => id !== shown)].map((id) => (
+        <KeptToken key={id} id={id} selected={shown} onHolds={onHolds}>
+          <TokenDetails {...props} selectedTokenId={id || null} />
+        </KeptToken>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * One token's page, which a tap on another token never throws away: while a
+ * form on it holds something it stays, out of sight, and shows as it was
+ * left once its token is selected again. What closes the panel then selects
+ * it, so the question stands where the changes are, and Discard gives the
+ * selection back.
+ */
+function KeptToken(props: { id: string; selected: string; onHolds(id: string, holds: boolean): void; children: ReactNode }) {
+  const { id, selected, onHolds } = props;
+  const ui = useRoomUi();
+  const store = useRoomStore();
+  const panel = useDrafts();
+  const here = usePanelHere();
+  const panelShown = usePanelShown();
+  const [drafts] = useState(() => new DraftRegistry());
+  const latest = useRef(selected);
+  latest.current = selected;
+  useEffect(() => {
+    const key = Symbol(id);
+    const asker: Asker = {
+      stands: () => drafts.askers().some((a) => a.stands()),
+      ask(go) {
+        // A Delete that closes the panel has taken the token, and what was typed about it, with it.
+        if (store.getState().view?.tokens[id] === undefined) return false;
+        const was = latest.current;
+        if (was === id) return asksFirst(drafts.askers(), go);
+        ui.select(id);
+        // One that stood as another token was selected has been out of sight since, and is not taken back unread.
+        if (asker.stands()) return true;
+        return asksFirst(drafts.askers(), () => {
+          ui.select(was || null);
+          go();
+        });
+      },
+    };
+    const report = () => {
+      const asks = drafts.askers().length > 0;
+      panel?.report(key, drafts.any(), asks ? asker : null);
+      onHolds(id, asks);
+    };
+    report();
+    const unsubscribe = drafts.subscribe(report);
+    return () => {
+      unsubscribe();
+      panel?.report(key, false);
+    };
+  }, [id, drafts, panel, ui, store, onHolds]);
+  const shown = id === selected;
+  return (
+    <div hidden={!shown} style={shown ? { display: "contents" } : undefined}>
+      <DraftScope value={drafts}>
+        <PanelHere id={here ?? "token"} shown={panelShown && shown}>
+          {props.children}
+        </PanelHere>
+      </DraftScope>
     </div>
   );
 }

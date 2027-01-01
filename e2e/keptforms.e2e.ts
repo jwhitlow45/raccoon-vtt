@@ -40,7 +40,7 @@ const patSocket = new SocketWatch("pat");
 const dmConsole = new ConsoleWatch("dm");
 const patConsole = new ConsoleWatch("pat");
 
-const run = { roomId: "", roomName: `E2E kept forms ${new Date().toISOString().slice(0, 19)}`, password: "", patId: "", sceneId: "", thorn: uuidv7(), pit: uuidv7() };
+const run = { roomId: "", roomName: `E2E kept forms ${new Date().toISOString().slice(0, 19)}`, password: "", patId: "", sceneId: "", thorn: uuidv7(), pit: uuidv7(), goblin: uuidv7(), orc: uuidv7() };
 
 const actor = { hp: { cur: 20, max: 45, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
 const thorn = () => dmSocket.state?.characters[run.thorn];
@@ -319,6 +319,54 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
       await sheet.waitFor({ state: "detached" });
       assert.deepEqual(thorn()!.actor.effects, []);
     }
+  });
+
+  test("la-2. beside the DM's side panel another tab and the browser's Back ask, and a click on another creature keeps the form for its own", async () => {
+    await setUp(dm, { width: 1440, height: 900, scale: 1 });
+    const token = (id: string, name: string, x: number) => ({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name, size: "medium", x, y: 6, elevation: 0, rotation: 0, visibility: "all", disposition: "hostile", hpVisibility: "label", ownerIds: [], actor: { inline: actor } } });
+    await ops.send(token(run.goblin, "Goblin", 9));
+    await ops.send(token(run.orc, "Orc", 12));
+    await waitFor("both on the DM's copy", () => (dmSocket.state?.tokens[run.goblin] && dmSocket.state.tokens[run.orc] ? true : null));
+    await clickSquare(dm, 9, 6);
+    const side = await panel(dm, "Token");
+    await side.getByRole("button", { name: "Add a condition" }).click();
+    await side.locator('[data-effect-tile="poisoned"]').click();
+    await side.getByRole("combobox", { name: "Duration", exact: true }).selectOption("rounds");
+    const rounds = side.getByRole("textbox", { name: "Rounds", exact: true });
+    await rounds.fill("7");
+    const tab = (name: string) => dm.getByRole("tablist", { name: "Panels" }).getByRole("tab", { name }).click();
+    for (const [name, go] of [["tab", () => tab("Initiative")], ["browser-back", () => dm.goBack({ waitUntil: "commit" }).catch(() => null)]] as const) {
+      await pressSettled();
+      await go();
+      await asked(side, `la-2 ${name}`);
+      await measure(side, `la-2 ${name}`);
+      await shots.take(dm, `la-2-${name}`);
+      await pressSettled();
+      await side.getByRole("button", { name: "Keep editing" }).click();
+      await notAsked(side);
+      assert.equal(await rounds.inputValue(), "7");
+    }
+    await pressSettled();
+    await clickSquare(dm, 12, 6);
+    await side.locator("[data-creature-heading]").filter({ hasText: "Orc", visible: true }).waitFor();
+    assert.equal(await rounds.isVisible(), false);
+    assert.equal(await side.getByText("Throw away your changes?").count(), 0, "a click on the map asks nothing");
+    await shots.take(dm, "la-2-another-creature");
+    await pressSettled();
+    await clickSquare(dm, 9, 6);
+    await rounds.waitFor();
+    assert.equal(await rounds.inputValue(), "7", "and dropped nothing");
+    await pressSettled();
+    await clickSquare(dm, 12, 6);
+    await rounds.waitFor({ state: "hidden" });
+    await pressSettled();
+    await tab("Initiative");
+    await asked(side, "la-2 from another creature");
+    await shots.take(dm, "la-2-asks-on-its-own-creature");
+    await pressSettled();
+    await side.getByRole("button", { name: "Discard", exact: true }).click();
+    await dm.getByRole("tabpanel", { name: "Initiative" }).waitFor();
+    assert.deepEqual(dmSocket.state!.tokens[run.goblin]!.actor, { inline: { ...actor } });
   });
 
   /** Lets the map image's upload that is held go on, and its later tries too. `drop` ends one the page gave up. */

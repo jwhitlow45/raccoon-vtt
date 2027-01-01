@@ -2,7 +2,7 @@ import "../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
-import { actor, character, P1, room, token } from "#shared/testutil.ts";
+import { actor, character, P1, rng, room, token } from "#shared/testutil.ts";
 import { panelsPage } from "./panelAsksTestutil.ts";
 
 /*
@@ -239,6 +239,55 @@ test("a phone's hidden sheet comes back for the question", async () => {
   assert.deepEqual([r.local().panel, r.local().sheetHidden], ["token", false], "and Back does not leave the room over it");
 });
 
+describe("a tap on the map", () => {
+  for (const wide of [false, true])
+    test(`asks nothing and drops nothing, ${wide ? "beside the side panel" : "over a phone's sheet"}`, async () => {
+      r = await panelsPage(table(), "token", { wide, selected: "gob" });
+      await poisoned();
+      for (const to of ["orc", null]) {
+        await r.act(() => r.ui.tap(to));
+        assert.deepEqual([r.asks(), r.field("Rounds")], [false, undefined], "the panel shows what was tapped");
+        await r.act(() => r.ui.tap("gob"));
+        assert.deepEqual([r.asks(), rounds()], [false, true], "and the form is there again as it was left");
+      }
+    });
+
+  test("leaves the form for the panel's close to ask about, on the token it is of, and Discard gives the selection back", async () => {
+    r = await panelsPage(table(), "token", { selected: "gob" });
+    await poisoned();
+    await r.act(() => r.ui.tap("orc"));
+    await r.tap("Close Token");
+    assert.deepEqual([r.questions(), rounds(), r.local().selectedIds, r.local().panel], [1, true, ["gob"], "token"]);
+    await r.tap("Keep editing");
+    await r.act(() => r.ui.tap("orc"));
+    await r.tap("Close Token");
+    await r.tap("Discard");
+    assert.deepEqual([r.local().selectedIds, r.local().panel], [["orc"], null]);
+  });
+
+  test("puts a question that stands out of sight with its form, and the next way out brings both back", async () => {
+    r = await panelsPage(table(), "token", { selected: "gob" });
+    await poisoned();
+    await r.tap("Close Token");
+    await r.act(() => r.ui.tap("orc"));
+    assert.equal(r.asks(), false);
+    await r.tap("Close Token");
+    assert.deepEqual([r.questions(), rounds(), r.local().panel], [1, true, "token"]);
+    await r.tap("Close Token");
+    assert.deepEqual([r.asks(), rounds(), r.local().panel], [false, true, "token"]);
+  });
+
+  test("and a token deleted takes its form with it, with no question about nothing", async () => {
+    r = await panelsPage(table(), "token", { selected: "gob" });
+    await poisoned();
+    await r.act(() => {
+      r.store.dispatch({ t: "token.delete", tokenId: "gob" });
+      r.ui.closePanel();
+    });
+    assert.deepEqual([r.asks(), r.local().panel], [false, null]);
+  });
+});
+
 test("a form that keeps its words asks nothing on its way out, and has them as its panel opens again", async () => {
   r = await panelsPage(table(), "characters");
   await r.tap("New character");
@@ -252,3 +301,36 @@ test("a form that keeps its words asks nothing on its way out, and has them as i
   }
 });
 
+test("random presses never lose what was typed but by Discard, and never bring up two questions", async () => {
+  for (const seed of [1, 2, 3, 4]) {
+    const random = rng(seed);
+    const wide = seed % 2 === 0;
+    r = await panelsPage(table(), "token", { wide, selected: "gob" });
+    await poisoned();
+    const ways = wide ? [() => r.act(() => r.ui.openPanel("journal", { pane: "top" })), () => r.browserBack()] : Object.values(WAYS).map((way) => way.go);
+    const presses: [string, () => Promise<void>][] = [
+      ...ways.map((go, i): [string, () => Promise<void>] => [`way ${i}`, go]),
+      ["orc", () => r.act(() => r.ui.tap("orc"))],
+      ["goblin", () => r.act(() => r.ui.tap("gob"))],
+      ["no token", () => r.act(() => r.ui.tap(null))],
+      ["hide", () => r.act(() => (wide ? r.ui.hideSidePanel(true) : r.ui.hideSheet(true)))],
+      ["show", () => r.act(() => (wide ? r.ui.hideSidePanel(false) : r.ui.hideSheet(false)))],
+      ["keep", async () => void (r.questions() > 0 && (await r.tap("Keep editing")))],
+    ];
+    const done: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      const [name, press] = presses[Math.floor(random() * presses.length)]!;
+      await press();
+      done.push(name);
+      const told = `seed ${seed}: ${done.join(", ")}`;
+      assert.ok(r.questions() <= 1, told);
+      assert.equal(wide ? r.local().tab : r.local().panel, "token", told);
+      assert.deepEqual(r.sent, [], told);
+      if (r.questions() === 1) assert.ok(rounds(), `${told}: the question stands over what it is about`);
+    }
+    await r.act(() => (wide ? r.ui.hideSidePanel(false) : r.ui.hideSheet(false)));
+    await r.act(() => r.ui.tap("gob"));
+    assert.ok(rounds(), `seed ${seed}: ${done.join(", ")}: still there`);
+    if (seed < 4) await r.leave();
+  }
+});
