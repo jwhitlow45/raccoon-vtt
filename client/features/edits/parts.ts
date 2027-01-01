@@ -77,6 +77,9 @@ export function partIn(room: EditRoom & Partial<Pick<RoomState, "log">>, { targe
   return { now, joined: held ? { value: now } : joinPart(part, samePart(now, parts.calendar?.mine) ? now : base, now, mine, prefer) };
 }
 
+/** The part of the room's that a part was made from: a date's is the calendar. */
+export const madeFrom = (part: SavedPart): SavedPart => (part === "at" ? "calendar" : part);
+
 /** What a save says it was made from: each part as this room holds it, who reads a page, and with `shares` what they read there. */
 export function expectOf(room: EditRoom, target: EditTarget, parts: Parts, shares: boolean): Expect {
   const expect: Expect = target.t === "journal.update" ? editExpect(room, target, shares ? ["readers", "shown"] : ["readers"]) : {};
@@ -84,7 +87,7 @@ export function expectOf(room: EditRoom, target: EditTarget, parts: Parts, share
     if (uncompared(part)) continue;
     // Hashed with the counts spent, which are no part of the value.
     const character = target.t === "character.update" && (part === "classes" || part === "resources") ? ownEntry(room.characters, target.characterId) : undefined;
-    expect[part === "at" ? "calendar" : part] = character ? expectHash(character, part as "classes" | "resources") : editHash(base);
+    expect[madeFrom(part)] = character ? expectHash(character, part as "classes" | "resources") : editHash(base);
   }
   return expect;
 }

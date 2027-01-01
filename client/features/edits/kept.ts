@@ -14,7 +14,7 @@ import type { RoomUi } from "../../state/store.ts";
 import type { OpAnswer, OpRefusal, RoomActions, RoomView, UnknownCause } from "../../state/types.ts";
 import { dropEntries, entriesOf, FORMAT, MOST_KEPT, type DeviceStorage } from "./device.ts";
 import type { Prefer } from "./join.ts";
-import { expectOf, fits, joinPart, knownPart, makeOp, partIn, partNow, samePart, saveOp, type MakeOp, type SavedPart } from "./parts.ts";
+import { expectOf, fits, joinPart, knownPart, madeFrom, makeOp, partIn, partNow, samePart, saveOp, type MakeOp, type SavedPart } from "./parts.ts";
 import { exposed, pageLeft, pageSeen, wider, type Exposure, type PageSeen } from "./readers.ts";
 
 /**
@@ -315,8 +315,7 @@ const opOf = (room: EditRoom, edit: Pick<KeptEdit, "target" | "make">, parts: Ke
 /** What was typed on top of what an edit sent. A date is made from the calendar, which may be in what was sent. */
 function onTop({ parts, sent }: KeptEdit): KeptParts {
   const top = partsOf(parts).filter(([part, { mine }]) => !(part in sent! && samePart(sent![part], mine)));
-  const from = (part: SavedPart): SavedPart => (part === "at" ? "calendar" : part);
-  return partsFrom(top.map(([part, { base, mine }]) => [part, { base: from(part) in sent! ? sent![from(part)] : base, mine }]));
+  return partsFrom(top.map(([part, { base, mine }]) => [part, { base: madeFrom(part) in sent! ? sent![madeFrom(part)] : base, mine }]));
 }
 
 /** An edit without what the room took of it, which made the thing if it was new. */
