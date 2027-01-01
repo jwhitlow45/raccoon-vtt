@@ -168,7 +168,10 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
         const view = { from: { x: layout.width * 0.12, y: layout.height * 0.27 }, to: { x: layout.width * 0.58, y: layout.height * 0.6 } };
         await restingCamera(dm.page);
         await drag(layout, dm.page, view.from, view.to);
-        await dm.press("Reveal");
+        const words = await waitFor("the button that reveals it", async () => ((await dm.shows("Reveal to players")) ? "Reveal to players" : (await dm.shows("Reveal")) ? "Reveal" : null));
+        await dm.press(words);
+        await waitFor("the ground shown to the players", () => Object.keys(state(dana).fogTiles).some((key) => key.startsWith(`${cavern}:`)) || null);
+        assert.equal(state(dana).fogDrafts[cavern], undefined, "the draft went with it");
         await shot(dm.page, "fog");
 
         // The monsters, aimed by a tap where the screen takes one and by keys elsewhere.
@@ -176,6 +179,7 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
         await dm.page.getByLabel("Search monsters").fill("goblin");
         await dm.tap(dm.page.getByRole("button", { name: /^Goblin Warrior/ }).filter({ visible: true }).first());
         await dm.type("How many", "3");
+        await dm.find("Place 3 on the map");
         await dm.press("Hidden from players");
         await dm.press("Place 3 on the map");
         const aim = async () => {
@@ -295,6 +299,7 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
         // Morgan's turn.
         await turnOf("pc");
         await player.page.getByText("Your turn", { exact: true }).filter({ visible: true }).first().waitFor();
+        const endTurn = (await (await player.find("End turn", player.page.locator("header, [data-rvtt-strip]"))).elementHandle())!;
         const at = () => state(dana).tokens[thief.id]!;
         const before = { x: at().x, y: at().y };
         await player.press("Find my token");
@@ -305,16 +310,21 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
           await drag(layout, player.page, from, to);
         } else await player.page.keyboard.press("ArrowDown");
         await waitFor("Bree a square on", () => (at().x !== before.x || at().y !== before.y ? true : null));
-        const moved = player.page.getByRole("dialog", { name: "Bree actions" });
-        // In a small window the turn's card waits for the action bar to go.
-        if (await moved.isVisible()) await player.tap(moved.getByRole("button", { name: "Close", exact: true }));
+        // "If the card isn't there, close your token's action bar with its X."
+        await sleep(READ_MS);
+        if (!(await player.page.locator('[data-alert="turn"]').isVisible())) await player.tap(player.page.getByRole("dialog", { name: "Bree actions" }).getByRole("button", { name: "Close", exact: true }));
         const own = await player.openCard();
         await rolls("Morgan's attack", () => player.press("Attack", own));
         await rolls("Morgan's damage", () => player.press("Damage", own));
-        // The DM's message offers the same names.
-        const full = hpOf(dana, goblin);
-        await dm.tap(dm.page.getByRole("button", { name: /^Apply \d+ .* to Goblin Warrior/ }).filter({ visible: true }).first());
-        await waitFor("a goblin hurt", () => (goblins(dana).some((t) => hpOf(dana, t) < full) ? true : null));
+        // The DM's message offers the same names. The goblin it names is the one hurt, by what it says.
+        const offer = dm.page.getByRole("button", { name: /^Apply \d+ .* to Goblin Warrior/ }).filter({ visible: true }).first();
+        const [, amount, number] = /^Apply (\d+) .* to Goblin Warrior \(?(\d+)\)?$/.exec((await offer.getAttribute("aria-label")) ?? "") ?? [];
+        const struck = goblins(dana).find((t) => t.number === Number(number));
+        assert.ok(struck, "the message names one goblin by its number");
+        const hp = new Map(goblins(dana).map((t) => [t.id, hpOf(dana, t)]));
+        await dm.tap(offer);
+        await waitFor("the struck goblin hurt", () => (hpOf(dana, struck) !== hp.get(struck.id) ? true : null));
+        for (const t of goblins(dana)) assert.equal(hpOf(dana, t), Math.max(0, hp.get(t.id)! - (t.id === struck.id ? Number(amount) : 0)), `Goblin Warrior ${t.number}`);
         await player.press("Use a slot…", own);
         await player.tap(own.getByRole("button", { name: /^Use a level 1 spell slot/ }));
         await shot(player.page, "own-turn");
@@ -322,6 +332,10 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
         await player.page.getByText("Spells", { exact: true }).filter({ visible: true }).first().scrollIntoViewIfNeeded();
         await rolls("the spell's attack", () => player.tap(player.page.getByRole("button", { name: "Attack, Guiding Bolt", exact: true })));
         await player.closeIfOver("Dice");
+        // End turn is the button that came up with the turn. One that comes up anew as the flare of "Your turn" ends loses the focus, and a press in the half second after.
+        await player.page.locator(".rvtt-turn-notice").waitFor({ state: "detached" });
+        await sleep(READ_MS);
+        assert.ok(await endTurn.evaluate((el) => (el as unknown as { isConnected: boolean }).isConnected), "End turn came up anew during the turn");
         await player.press("End turn", player.page.locator("header, [data-rvtt-strip]"));
         await player.page.getByText("Bree's turn is over.", { exact: true }).filter({ visible: true }).waitFor();
 
@@ -450,7 +464,15 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
       });
       await restingCamera(dm.page);
       assert.equal(await dm.shows("Done"), false, "a starter map skips the grid");
-      // "To uncover it all without dragging, open ⋯ and press Remove all fog twice."
+      // The number typed is the one placed, also where a tap leaves the field its focus, as on an iPhone.
+      await dm.open("Monsters");
+      await dm.page.getByLabel("Search monsters").fill("goblin");
+      await dm.tap(dm.page.getByRole("button", { name: /^Goblin Warrior/ }).filter({ visible: true }).first());
+      await dm.type("How many", "3");
+      await (await dm.find("Place 3 on the map")).evaluate((el) => (el as unknown as { click(): void }).click());
+      await dm.page.getByText(/ to place 3 × Goblin Warrior/).filter({ visible: true }).first().waitFor();
+      await dm.tap(dm.page.getByRole("button", { name: "Cancel", exact: true }));
+      // "To uncover all of it, open ⋯ and press Remove all fog twice."
       await dm.press("Move players here");
       const shown = await waitFor("the players on it", () => (state(dana).scenes[state(dana).meta.playerSceneId!]?.map ? state(dana).meta.playerSceneId : null));
       const uncovered = () => Object.keys(state(dana).fogTiles).some((key) => key.startsWith(`${shown}:`));
