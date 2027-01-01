@@ -291,6 +291,7 @@ function Strip(props: { notice: boolean; stripRef?: Ref<HTMLDivElement>; fit: St
             aria-hidden
             data-rvtt-strip-name=""
             label={stripLabel(facts.view, current, labels) ?? { name }}
+            short={current && onAnotherScene(facts.view, current) ? OFF_MAP : undefined}
             fontPx={theme.font.body14}
             weight={theme.weight.bold}
             style={{
@@ -411,6 +412,7 @@ function Band(props: { notice: boolean; onTurn?(turn: TurnFacts): void }) {
           aria-hidden
           data-rvtt-strip-name=""
           label={stripLabel(facts.view, current, labels) ?? { name: line }}
+          short={current && onAnotherScene(facts.view, current) ? OFF_MAP : undefined}
           fontPx={theme.font.input}
           weight={theme.weight.bold}
           style={{ color: current ? theme.color.accentSoft : theme.color.textMuted }}
@@ -430,6 +432,9 @@ function Band(props: { notice: boolean; onTurn?(turn: TurnFacts): void }) {
     </div>
   );
 }
+
+/** What "Another scene" is where it would be cut to "Another…", which could be another creature. */
+const OFF_MAP = "Off map";
 
 /** Who acts, in the strip's own words: a creature this copy does not hold is "Another scene" here, where the tracker's longer words have no room. Null with nobody acting. */
 function stripLabel(view: TrackerView, current: InitEntry | null, labels: Labels): Label | null {

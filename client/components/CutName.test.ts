@@ -119,6 +119,13 @@ describe("a creature's name on two lines", () => {
     assert.deepEqual(two({ name: "Goblin", preview: 3 }, 6), ["Goblin", "(3)"]);
   });
 
+  test("a number that its line does not hold whole is dots, never a part of it", () => {
+    assert.deepEqual(two({ name: "Goblin", number: 1234 }, 3), ["Go…", "…"]);
+    assert.deepEqual(two({ name: "Goblin 1234" }, 3), ["Go…", "…"]);
+    assert.deepEqual(two({ name: "Orc Warrior", number: 1234 }, 5), ["Orc", "1234"]);
+    assert.deepEqual(two({ name: "Orc Warrior", number: 1234 }, 3), ["Orc", "…"]);
+  });
+
   test("at every width no line is wider than the room, and the number stands at the end", () => {
     for (const label of [{ name: "Goblin Skirmisher of the Broken Tooth", number: 12 }, { name: "Goblin Skirmisher of the Broken Tooth 12" }, { name: "Orcish Champion", as: "Goblin Skirmisher of the Tooth", number: 12 }] as Label[]) {
       for (let letters = 6; letters <= 30; letters++) {

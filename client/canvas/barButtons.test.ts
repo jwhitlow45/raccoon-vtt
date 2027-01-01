@@ -746,6 +746,16 @@ describe("the strip's status line (docs/design/design-v1-bar-compact.md 3.3)", (
     }
   });
 
+  test("a name cut in the note keeps its number, the table's, a preview and a disguise's alike", () => {
+    for (const [name, end] of [["Goblin Skirmisher of the Broken Tooth 12", "… 12"], ["Goblin Skirmisher of the Broken Tooth (3)", "… (3)"], ["Orcish Champion (as Goblin Skirmisher of the Broken Tooth 12)", "… 12)"]] as const) {
+      const { text } = status({ dead: { kind: "heal", name, dm: true } }, AT320).sentence!;
+      assert.match(text, /while [GO]/);
+      assert.ok(text.endsWith(`${end} is dead. Revive first.`), text);
+      const left = status({ preview: "7 damage", typed: true, crit: true, reach: 3, left: [name] }, AT320).sentence!.text;
+      assert.ok(left.endsWith(end), left);
+    }
+  });
+
   test("on the 94 px strip and with every group line, the note keeps two lines, left-out names becoming a count only where a cut name will not do", () => {
     // Several left out are counted at once where their names pass two lines.
     const many = status({ preview: "7 damage", typed: true, crit: true, reach: 12, left: Array.from({ length: 12 }, (_, i) => `Goblin Warrior ${i + 1}`) }, AT320);

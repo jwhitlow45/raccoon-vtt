@@ -3714,6 +3714,11 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await dm.getByRole("button", { name: "Initiative, round 1. Creature on another scene's turn. Open the tracker.", exact: true }).waitFor();
       assert.equal(await drawn(strip(dm)), "Another scene");
       await shots.take(dm, "cut-1-another-scene");
+      for (const view of [{ width: 390, height: 844, scale: 1 }, { width: 320, height: 568, scale: 1.3 }]) {
+        await setUp(dm, dmCdp, view);
+        assert.equal(await drawn(strip(dm)), "Off map", `the strip at ${view.width}`);
+        await shots.take(dm, `cut-1-another-scene-${view.width}`);
+      }
     } finally {
       await ops.send({ t: "encounter.end" }).catch(() => {});
       for (const id of [first, second, captain, lent]) await ops.send({ t: "token.delete", tokenId: id });

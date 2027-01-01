@@ -531,7 +531,7 @@ type Sentence = { error: boolean; words(cut: Cut): string; name(cut: Cut): strin
  * Critical Hit, a group's standing note, then the idle line. A sentence
  * (the first three) takes the line where it fits there, else the title's
  * two lines, else the note, and the line keeps the idle words meanwhile.
- * In the note the creature's name is cut from its end, by `fit.note`,
+ * In the note the creature's name is cut before its number, by `fit.note`,
  * never by a count of characters, then left-out names become a count.
  * The warning and the recovery always stay whole.
  */
@@ -628,7 +628,7 @@ function noteWords(sentence: Sentence, hasLeft: boolean, fits: (text: string) =>
     const name = sentence.name({ count });
     if (name === null) continue;
     let lo = 1;
-    let hi = [...name].length - 1;
+    let hi = [...inNote(name).base].length - 1;
     let best = 0;
     while (lo <= hi) {
       const mid = Math.floor((lo + hi) / 2);
@@ -642,7 +642,14 @@ function noteWords(sentence: Sentence, hasLeft: boolean, fits: (text: string) =>
   return sentence.words({ letters: 1, count: hasLeft });
 }
 
-/** A name cut to its first `letters` letters, by code point, with an ellipsis. */
+/** A name as the entry has it, in one text, apart from the number at its end, which tells two creatures apart: "Goblin 12", "Goblin (12)", "Orc (as Goblin 12)". */
+function inNote(name: string): { base: string; number: string } {
+  const [, base = name, number = ""] = /^(.*\S)(\s+(?:\d{1,4}\)?|\(\d+\)))$/.exec(name) ?? [];
+  return { base, number };
+}
+
+/** A name cut to its first `letters` letters, by code point, with an ellipsis and its number. */
 function cutName(name: string, letters: number): string {
-  return `${[...name].slice(0, letters).join("").trimEnd()}…`;
+  const { base, number } = inNote(name);
+  return `${[...base].slice(0, letters).join("").trimEnd()}…${number}`;
 }

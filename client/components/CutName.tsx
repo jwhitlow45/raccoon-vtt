@@ -42,7 +42,8 @@ export function cutLabel(label: Label, after: After, room: number, widthOf: (tex
  * A disguise's real name and its shown one run on here, as they do in the
  * lines they are cut from. A title breaks between words alone, so where not
  * even the first word fits that is cut, and the number has the second line
- * to itself: "Gobl…" over "12" says more than "G… 12".
+ * to itself: "Gobl…" over "12" says more than "G… 12". A number that no
+ * line holds whole goes behind dots, since "123" of "1234" is another one.
  */
 export function cutOnTwo(label: Label, room: number, widthOf: (text: string) => number): string[] {
   const { name, ...tag } = label;
@@ -51,11 +52,12 @@ export function cutOnTwo(label: Label, room: number, widthOf: (text: string) => 
   const words = shown ? `${base} (as ${shown.base}` : base;
   const tail = shown ? `${shown.number})` : `${typed}${labelSuffix(tag)}`;
   const fits = (text: string) => widthOf(text) <= room;
-  if (!fits(words.split(/\s/, 1)[0]!)) return shown || tail === "" ? [cutLabel(label, "", room, widthOf)] : [cutName(base, undefined, room, 1, widthOf, 1) ?? "…", tail.trimStart()];
+  if (!fits(words.split(/\s/, 1)[0]!)) return shown || tail === "" ? [cutLabel(label, "", room, widthOf)] : [cutName(base, undefined, room, 1, widthOf, 1) ?? "…", fits(tail.trimStart()) ? tail.trimStart() : "…"];
   const first = firstLine(words, fits);
   const rest = words.slice(first.length).trimStart();
   if (fits(`${rest}${tail}`)) return [first, `${rest}${tail}`.trimStart()];
-  return [first, `${cutName(rest, undefined, room - widthOf(tail), 1, widthOf, 1) ?? "…"}${tail}`];
+  const second = `${cutName(rest, undefined, room - widthOf(tail), 1, widthOf, 1) ?? "…"}${tail}`;
+  return [first, [second, tail.trimStart(), "…"].find(fits) ?? "…"];
 }
 
 /** What a browser's own rounding may take of a line. */
@@ -89,9 +91,10 @@ const UNSEEN: CSSProperties = { ...CELL, opacity: 0, pointerEvents: "none" };
  * has no baseline of its own. `center` keeps a cut name in the middle of a
  * line that stands under another: the dots end it up to a letter early.
  * `lines={2}` lets a title run onto a second line before it is cut there
- * (`cutOnTwo`), and has nothing behind it.
+ * (`cutOnTwo`), and has nothing behind it. `short` stands instead of a cut
+ * label where it fits, for words that say nothing once they are cut.
  */
-export function CutName({ label, after = "", fontPx, weight, inline = false, center = false, lines = 1, style, title, ref, ...rest }: { label: Label; after?: After; fontPx: number; weight: number; inline?: boolean; center?: boolean; lines?: 1 | 2; ref?: RefObject<HTMLSpanElement | null> } & Omit<ComponentPropsWithoutRef<"span">, "children">) {
+export function CutName({ label, after = "", fontPx, weight, inline = false, center = false, lines = 1, short, style, title, ref, ...rest }: { label: Label; after?: After; short?: string | undefined; fontPx: number; weight: number; inline?: boolean; center?: boolean; lines?: 1 | 2; ref?: RefObject<HTMLSpanElement | null> } & Omit<ComponentPropsWithoutRef<"span">, "children">) {
   const own = useRef<HTMLSpanElement>(null);
   const line = ref ?? own;
   const words = useRef<HTMLSpanElement>(null);
@@ -132,7 +135,7 @@ export function CutName({ label, after = "", fontPx, weight, inline = false, cen
       </span>
     );
   }
-  const cut = room === null ? null : cutLabel(label, after, Math.min(room, widthOf(whole)) - ROUNDING, widthOf);
+  const cut = room === null ? null : short !== undefined && widthOf(short) <= room - ROUNDING ? short : cutLabel(label, after, Math.min(room, widthOf(whole)) - ROUNDING, widthOf);
   return (
     <span
       {...rest}
