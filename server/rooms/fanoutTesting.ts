@@ -3,6 +3,7 @@ import type { Op, ServerMessage } from "#shared/protocol.ts";
 import { Connection } from "./connection.ts";
 import { buildSnapshot, publishBatch } from "./fanout.ts";
 import { UndoTable } from "./undoTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * A room and the pages open on it, for client tests of what a page makes of
@@ -43,7 +44,7 @@ export class FanoutTable {
     const { who } = page;
     const { state, seq } = this.table;
     const inbox: ServerMessage[] = [];
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => inbox.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+    const socket = fakeSocket((text: string) => inbox.push(JSON.parse(text) as ServerMessage));
     const conn = new Connection(socket as never, { sessionId: `s-${who.memberId}`, roomId: ROOM, memberId: who.memberId, role: who.role }, "203.0.113.4");
     conn.sceneId = state.meta.playerSceneId;
     const { message, held } = buildSnapshot(state, seq, conn, 0);

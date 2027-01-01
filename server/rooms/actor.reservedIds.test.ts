@@ -13,6 +13,7 @@ import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import type { Pool } from "./persistence.ts";
 import { STANDING_CLOCK } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * PROTO-IDS-ARRAY-IDS in the room: a live op that adds an effect or an
@@ -97,7 +98,7 @@ function load(db: FakeDb): Promise<RoomActor | null> {
 
 function connect(actor: RoomActor, who: Member): { conn: Connection; sent: ServerMessage[] } {
   const sent: ServerMessage[] = [];
-  const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+  const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
   const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: ROOM, memberId: who.id, role: "dm" }, "203.0.113.9");
   actor.attach(conn);
   return { conn, sent };

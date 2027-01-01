@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import fc from "fast-check";
-import yauzl from "yauzl";
-import yazl from "yazl";
 import { uuidv7 } from "#shared/ids.ts";
 import { OP_VERSION } from "#shared/migrate.ts";
 import { clientMessageSchema, clientOpSchema, type Op } from "#shared/protocol.ts";
@@ -11,6 +9,7 @@ import { historyMessageSchema } from "#shared/undoContract.ts";
 import { BROKEN_CHARACTER, UNSTORABLE_TEXT } from "#shared/storable.ts";
 import { accepted, plantedFrame } from "#shared/storableTestutil.ts";
 import { startEngine, type Engine, type Socket } from "./testing.ts";
+import { unzip, zipOf } from "./zipTesting.ts";
 
 /*
  * Text that jsonb cannot store (shared/storable.ts): half of a surrogate
@@ -35,29 +34,6 @@ async function outcome(socket: Socket, op: Op | Record<string, unknown>, ms = 5_
   if (!ev) return "unanswered";
   const r = ev.rejects?.find((x) => x.n === n);
   return r ? { refused: `${r.code}: ${r.message}` } : "taken";
-}
-
-async function unzip(buffer: Buffer): Promise<Map<string, Buffer>> {
-  const zip = await yauzl.fromBufferPromise(buffer);
-  const out = new Map<string, Buffer>();
-  for await (const entry of zip.eachEntry()) {
-    const chunks: Buffer[] = [];
-    for await (const chunk of (await zip.openReadStreamPromise(entry)) as AsyncIterable<Buffer>) chunks.push(chunk);
-    out.set(entry.fileName, Buffer.concat(chunks));
-  }
-  return out;
-}
-
-function zipOf(entries: Record<string, string>): Promise<Buffer> {
-  const zip = new yazl.ZipFile();
-  for (const [name, data] of Object.entries(entries)) zip.addBuffer(Buffer.from(data), name);
-  zip.end();
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    zip.outputStream.on("data", (c: Buffer) => chunks.push(c));
-    zip.outputStream.on("end", () => resolve(Buffer.concat(chunks)));
-    zip.outputStream.on("error", reject);
-  });
 }
 
 const inline = { hp: { cur: 7, max: 7, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 2, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };

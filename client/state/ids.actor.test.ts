@@ -19,6 +19,7 @@ import { unsavedChanges } from "../lib/chunkLoad.ts";
 import { mintedOf } from "./ids.ts";
 import { createRoomStore, IDS_AGAIN_MS, type RoomStore } from "./store.ts";
 import { FakeClock, FakeOutbox } from "./testing.ts";
+import { fakeSocket } from "../../server/rooms/socketTesting.ts";
 
 /**
  * C17 through a page's own store and a room's actor: a DM's create made
@@ -63,7 +64,7 @@ class Page {
 
   /** Opens a socket to the room's actor as a page of this build does, takes its snapshot, and sends what the page has queued. */
   async open(): Promise<void> {
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => this.#hear(JSON.parse(text) as ServerMessage), close() {}, terminate() {} };
+    const socket = fakeSocket((text: string) => this.#hear(JSON.parse(text) as ServerMessage));
     this.conn = new Connection(socket as never, { sessionId: "session-1", roomId: "UNDOSCOPE", memberId: "dm1", role: "dm" }, "203.0.113.20", { now: () => this.room.clock.now });
     this.room.actor.attach(this.conn);
     this.deaf = false;

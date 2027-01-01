@@ -9,6 +9,7 @@ import { SnapshotBudget } from "./budgets.ts";
 import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import { ScopeClient, scopeFixture, StoredRoomDb, until } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /*
  * Readers and live frames answer as of their arrival tick (RoomActor
@@ -437,7 +438,7 @@ async function collected(ref: WeakRef<object>): Promise<boolean> {
 describe("live frames held for their tick", () => {
   /** A socket of P1's with a burst large enough to send past the held bound in one go. */
   async function sender(r: Awaited<ReturnType<typeof room>>) {
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send() {}, close() {}, terminate() {} };
+    const socket = fakeSocket();
     const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: "UNDOSCOPE", memberId: r.f.player.id, role: "player" }, "203.0.113.9", { now: r.now, ephBurst: 1_000 });
     r.actor.attach(conn);
     await r.actor.hello(conn, { clientId: uuidv7(), resumeFrom: 1 });

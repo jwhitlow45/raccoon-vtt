@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import yauzl from "yauzl";
-import yazl from "yazl";
 import { uuidv7 } from "#shared/ids.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { OP_VERSION, SNAPSHOT_VERSION } from "#shared/migrate.ts";
@@ -16,6 +14,8 @@ import { ID_TAKEN } from "./createIds.ts";
 import type { RoomExport } from "./exportRoom.ts";
 import { loadRoom } from "./persistence.ts";
 import { startEngine, type Engine, type Socket, type TestClient } from "./testing.ts";
+import { fakeSocket } from "./socketTesting.ts";
+import { unzip, zipOf } from "./zipTesting.ts";
 
 /**
  * Several floors on the server (docs/design/design-v1-floors.md 9 and 15, lane
@@ -30,30 +30,6 @@ const inline = (senses = "") => ({
 });
 
 const MONTHS = { kind: "months" as const, months: [{ name: "Deepwinter", days: 30 }] };
-
-async function unzip(buffer: Buffer): Promise<Map<string, Buffer>> {
-  const zip = await yauzl.fromBufferPromise(buffer);
-  const out = new Map<string, Buffer>();
-  for await (const entry of zip.eachEntry()) {
-    const stream = await zip.openReadStreamPromise(entry);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream as AsyncIterable<Buffer>) chunks.push(chunk);
-    out.set(entry.fileName, Buffer.concat(chunks));
-  }
-  return out;
-}
-
-function zipOf(entries: Record<string, string>): Promise<Buffer> {
-  const zip = new yazl.ZipFile();
-  for (const [name, data] of Object.entries(entries)) zip.addBuffer(Buffer.from(data), name);
-  zip.end();
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    zip.outputStream.on("data", (c: Buffer) => chunks.push(c));
-    zip.outputStream.on("end", () => resolve(Buffer.concat(chunks)));
-    zip.outputStream.on("error", reject);
-  });
-}
 
 function importZip(client: TestClient, zip: Buffer) {
   const form = Buffer.from(JSON.stringify({ playerPassword: "owlbear-druid-wand", dmName: "Importer" })).toString("base64url");
@@ -173,7 +149,7 @@ describe("several floors on the server (docs/design/design-v1-floors.md 9)", () 
     const together = async (shadeX: number, x: number): Promise<string[]> => {
       const { rows: mark } = await t.pool.query<{ seq: string }>("select coalesce(max(seq), 0)::text as seq from room_ops where room_id = $1", [r.roomId]);
       const sent: ServerMessage[] = [];
-      const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+      const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
       const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: r.roomId, memberId: dmId, role: "dm" }, "203.0.113.9");
       assert.ok(actor.attach(conn));
       await actor.hello(conn, { clientId: uuidv7(), resumeFrom: 1 });

@@ -3,8 +3,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { access, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import yauzl from "yauzl";
-import yazl from "yazl";
 import { uuidv7 } from "#shared/ids.ts";
 import { SOUND_LIMITS } from "#shared/limits.ts";
 import type { RoomState, SoundFacts } from "#shared/model.ts";
@@ -21,6 +19,7 @@ import { SOUND_PIPELINE } from "./kinds.ts";
 import { roomStoredBytes } from "./quota.ts";
 import { variantPath } from "./store.ts";
 import { solid } from "./images.testutil.ts";
+import { unzip, zipOf } from "../rooms/zipTesting.ts";
 
 /**
  * Sound files on the server (docs/design/design-v1-music.md 7 and 12,
@@ -47,27 +46,6 @@ async function uploaded(client: TestClient, roomId: string, body: Uint8Array): P
 }
 
 const read = (client: TestClient, id: string, headers: Record<string, string> = {}) => client.request("GET", `/api/assets/${id}/full`, undefined, headers);
-
-async function unzip(buf: Buffer): Promise<Map<string, Buffer>> {
-  const zip = await yauzl.fromBufferPromise(buf);
-  const out = new Map<string, Buffer>();
-  for await (const entry of zip.eachEntry()) {
-    const stream = await zip.openReadStreamPromise(entry);
-    const chunks: Buffer[] = [];
-    for await (const c of stream as AsyncIterable<Buffer>) chunks.push(c);
-    out.set(entry.fileName, Buffer.concat(chunks));
-  }
-  return out;
-}
-
-async function zipOf(files: Map<string, Buffer>): Promise<Buffer> {
-  const zip = new yazl.ZipFile();
-  for (const [name, data] of files) zip.addBuffer(data, name);
-  zip.end();
-  const chunks: Buffer[] = [];
-  for await (const c of zip.outputStream as AsyncIterable<Buffer>) chunks.push(c);
-  return Buffer.concat(chunks);
-}
 
 /** The new room's id and answer from POST /api/rooms/import. */
 async function imported(t: Engine, zip: Buffer): Promise<{ roomId: string; soundsLeftOut?: number }> {

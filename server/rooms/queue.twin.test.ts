@@ -17,6 +17,7 @@ import type { RoomGateway } from "./gateway.ts";
 import { mapStepOps } from "./remember.ts";
 import { SizeGuard } from "./sizeGuard.ts";
 import { ScopeClient, StoredRoomDb, storedActor, until } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * Twin rooms that differ only in what P1 and the table display never see
@@ -150,7 +151,7 @@ class Twin {
     const sent: Wire[] = [];
     const times: number[] = [];
     const clock = this.clock;
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => void (sent.push(JSON.parse(text) as Wire), times.push(clock.now - T0 - BASE)), close() {}, terminate() {} };
+    const socket = fakeSocket((text: string) => void (sent.push(JSON.parse(text) as Wire), times.push(clock.now - T0 - BASE)));
     const grant = who === null ? { memberId: DISPLAY, role: "player" as const, display: true } : { memberId: this.member(who).id, role: who === "dm" ? ("dm" as const) : ("player" as const), ...(previewOf ? { previewOf } : {}) };
     const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: "UNDOSCOPE", ...grant }, "203.0.113.9", { now: () => this.clock.now });
     this.actor.attach(conn);
@@ -1109,7 +1110,7 @@ describe("a batch closed with the clock short of its tick", () => {
     t.after(() => t.mock.timers.reset());
     const db = new StoredRoomDb(structuredClone(room));
     const h = await storedActor(t, db, { batchMs: 20, now: () => clock.now, numberClock: null }, quiet);
-    const conn = new Connection({ readyState: 1, OPEN: 1, CONNECTING: 0, send() {}, close() {}, terminate() {} } as never, { sessionId: uuidv7(), roomId: "UNDOSCOPE", memberId: room.members.p1!.id, role: "player" }, "203.0.113.9", { now: () => clock.now });
+    const conn = new Connection(fakeSocket() as never, { sessionId: uuidv7(), roomId: "UNDOSCOPE", memberId: room.members.p1!.id, role: "player" }, "203.0.113.9", { now: () => clock.now });
     h.actor.attach(conn);
     void h.actor.hello(conn, { clientId: uuidv7(), resumeFrom: 1 });
     const step = async (ms: number) => {

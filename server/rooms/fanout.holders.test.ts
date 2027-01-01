@@ -9,6 +9,7 @@ import { clearVisionCache } from "#shared/rules/vision.ts";
 import { DM, P1, P2, actor, env, member, room, scene, token } from "#shared/testutil.ts";
 import { Connection } from "./connection.ts";
 import { buildSnapshot, publishBatch } from "./fanout.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /*
  * A per-player scene (docs/design/design-v1-per-player-vision.md 6.2): each sight
@@ -35,7 +36,7 @@ type Viewing = { conn: Connection; view: ProjectedState; inbox: ServerMessage[] 
 
 function open(state: RoomState, who: typeof DM): Viewing {
   const inbox: ServerMessage[] = [];
-  const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => inbox.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+  const socket = fakeSocket((text: string) => inbox.push(JSON.parse(text) as ServerMessage));
   const conn = new Connection(socket as never, { sessionId: `s-${who.memberId}`, roomId: "FANOUT01", memberId: who.memberId, role: who.role }, "203.0.113.4");
   conn.sceneId = "s1";
   const snapshot = buildSnapshot(state, 0, conn, 0);

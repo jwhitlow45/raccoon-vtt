@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import yauzl from "yauzl";
-import yazl from "yazl";
 import { uuidv7 } from "#shared/ids.ts";
 import { FAR, LIMITS } from "#shared/limits.ts";
 import type { Effect, RoomState } from "#shared/model.ts";
@@ -12,6 +10,7 @@ import { CLOSE } from "../rooms/connection.ts";
 import type { RoomExport } from "../rooms/exportRoom.ts";
 import { fullRoom, markedRoom } from "../rooms/limitsTesting.ts";
 import { startEngine, type Engine, type TestClient } from "../rooms/testing.ts";
+import { unzip, zipOf } from "../rooms/zipTesting.ts";
 
 /*
  * An import and the player limits (docs/design/design-v1-player-limits.md
@@ -20,30 +19,6 @@ import { startEngine, type Engine, type TestClient } from "../rooms/testing.ts";
  * id the import made is recorded as the server's, so none can be brought
  * again while it is dated near the clock.
  */
-
-async function unzip(buffer: Buffer): Promise<Map<string, Buffer>> {
-  const zip = await yauzl.fromBufferPromise(buffer);
-  const out = new Map<string, Buffer>();
-  for await (const entry of zip.eachEntry()) {
-    const stream = await zip.openReadStreamPromise(entry);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream as AsyncIterable<Buffer>) chunks.push(chunk);
-    out.set(entry.fileName, Buffer.concat(chunks));
-  }
-  return out;
-}
-
-function zipOf(entries: Record<string, string>): Promise<Buffer> {
-  const zip = new yazl.ZipFile();
-  for (const [name, data] of Object.entries(entries)) zip.addBuffer(Buffer.from(data), name);
-  zip.end();
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    zip.outputStream.on("data", (c: Buffer) => chunks.push(c));
-    zip.outputStream.on("end", () => resolve(Buffer.concat(chunks)));
-    zip.outputStream.on("error", reject);
-  });
-}
 
 describe("an import and the player limits", () => {
   let t: Engine;

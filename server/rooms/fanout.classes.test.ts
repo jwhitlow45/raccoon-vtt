@@ -11,6 +11,7 @@ import { exploreFor, perPlayerOp, perPlayerState, playersOf, withCellVision } fr
 import { DM, env, pick, rng, room, scene, trap } from "#shared/testutil.ts";
 import { Connection } from "./connection.ts";
 import { buildSnapshot, candidateKeys, previewOmits, publishBatch, type CommittedBatch } from "./fanout.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * The fan-out's projection classes (docs/design/design-v1-per-player-vision.md
@@ -27,7 +28,7 @@ type Opened = Viewer & { display?: boolean; previewOf?: string };
 
 function socket(state: RoomState, viewer: Opened, sceneId: string | null, n: number): Socket {
   const sent: string[] = [];
-  const raw = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(text), close: () => undefined, terminate: () => undefined };
+  const raw = fakeSocket((text: string) => sent.push(text));
   const grant = { sessionId: `s-${viewer.memberId}-${n}`, roomId: "CLASSES1", memberId: viewer.memberId, role: viewer.role, display: viewer.display === true, ...(viewer.previewOf === undefined ? {} : { previewOf: viewer.previewOf }) };
   const conn = new Connection(raw as never, grant, "203.0.113.9");
   conn.sceneId = sceneId;

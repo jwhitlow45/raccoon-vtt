@@ -12,6 +12,7 @@ import { chance, DM, env, member, P1, P2, pick, rng } from "#shared/testutil.ts"
 import { Connection } from "./connection.ts";
 import { buildSnapshot, publishBatch } from "./fanout.ts";
 import { UndoTable } from "./undoTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * Random tables of two DM devices, a player and a player's older page
@@ -57,7 +58,7 @@ class Page {
   open(state: RoomState): void {
     this.#inbox = [];
     const inbox = this.#inbox;
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => inbox.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+    const socket = fakeSocket((text: string) => inbox.push(JSON.parse(text) as ServerMessage));
     this.conn = new Connection(socket as never, { sessionId: `s-${this.who.memberId}`, roomId: "RANDOM00", ...(this.preview ? { memberId: DM.memberId, role: "dm", previewOf: this.who.memberId } : { memberId: this.who.memberId, role: this.who.role }) }, "203.0.113.4");
     this.conn.sceneId = "s1";
     const { message, held } = buildSnapshot(state, 0, this.conn, 0);

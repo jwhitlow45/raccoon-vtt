@@ -12,6 +12,7 @@ import { DM, P1, P2, rng } from "#shared/testutil.ts";
 import { Connection } from "../../server/rooms/connection.ts";
 import { buildSnapshot, publishBatch } from "../../server/rooms/fanout.ts";
 import { LocalServer } from "./localServer.ts";
+import { fakeSocket } from "../../server/rooms/socketTesting.ts";
 
 /**
  * An open page holds what a page opened now would, after every batch, for
@@ -40,7 +41,7 @@ class ServerPage {
   /** `previewBy` is the DM whose view as `who` it is. */
   constructor(state: RoomState, who: Viewer, previewBy?: string) {
     this.who = who;
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => this.#inbox.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+    const socket = fakeSocket((text: string) => this.#inbox.push(JSON.parse(text) as ServerMessage));
     this.conn = new Connection(socket as never, { sessionId: `s-${who.memberId}`, roomId: "FANOUT00", ...(previewBy === undefined ? { memberId: who.memberId, role: who.role } : { memberId: previewBy, role: "dm", previewOf: who.memberId }) }, "203.0.113.4");
     this.conn.sceneId = "s1";
     const { message, held } = buildSnapshot(state, 0, this.conn, 0);

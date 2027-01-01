@@ -9,6 +9,7 @@ import { formatDisplayCode } from "../auth/displaySessions.ts";
 import { Connection } from "./connection.ts";
 import { buildSnapshot } from "./fanout.ts";
 import { Socket, startEngine, type Engine, type TestClient } from "./testing.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /*
  * Openings' privacy twins over real sockets (docs/design/design-v1-floors.md
@@ -103,7 +104,7 @@ async function settle(s: Seat): Promise<void> {
   for (let msg = s.socket.received.shift(); msg; msg = s.socket.received.shift()) if (msg.t === "ev") s.view = applyChanges(s.view, msg.changes as Change[]);
 }
 
-const silent = { readyState: 1, OPEN: 1, CONNECTING: 0, send: () => undefined, close: () => undefined, terminate: () => undefined };
+const silent = fakeSocket();
 
 /** Each seat's view is what a fresh snapshot of the committed room gives its socket's grant. */
 async function oracle(t: Engine, roomId: string, seats: readonly Seat[], when: string): Promise<RoomState> {

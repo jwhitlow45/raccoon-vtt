@@ -10,6 +10,7 @@ import { SnapshotBudget } from "./budgets.ts";
 import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import { STANDING_CLOCK, StoredRoomDb, until } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /*
  * A player who arrives while Follow me is on (design 7.6): the room keeps
@@ -74,7 +75,7 @@ async function table(t: TestContext, opts: { budget?: SnapshotBudget; now?: () =
 
   const seat = (who: Member, o: SeatOptions = {}): Seat => {
     const sent: ServerMessage[] = [];
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close() {}, terminate() {} };
+    const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
     const as = o.as === "display" ? { display: true } : o.as ? { previewOf: o.as.previewOf.id } : {};
     const grant = { sessionId: o.session ?? uuidv7(), roomId: "FOLLOWME", memberId: who.id, role: who.kind === "dm" ? ("dm" as const) : ("player" as const), ...as };
     const conn = new Connection(socket as never, grant, "203.0.113.7", now ? { now } : {});

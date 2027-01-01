@@ -12,6 +12,7 @@ import type { RoomGateway } from "./gateway.ts";
 import { memoryGrowth } from "./remember.ts";
 import type { Pool } from "./persistence.ts";
 import { SNAPSHOT_VERSION } from "#shared/migrate.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * THROW-REFUSE over random sequences. Ops that throw before staging, after
@@ -161,7 +162,7 @@ async function run(seed: number, steps: number, script?: readonly Action[]): Pro
   async function open(device: Device, resumeFrom: number): Promise<void> {
     const sent: ServerMessage[] = [];
     const entry: Device["sockets"][number] = { conn: null as never, sent, mayClose: false, closedAt: null };
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => (entry.closedAt = sent.length), terminate: () => undefined };
+    const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage), () => (entry.closedAt = sent.length));
     const conn = new Connection(socket as never, { sessionId: device.sessionId, roomId: ROOM, memberId: device.who.id, role: device.who.kind === "dm" ? "dm" : "player" }, "203.0.113.9", { now: () => clock.t });
     entry.conn = conn;
     actor!.attach(conn);

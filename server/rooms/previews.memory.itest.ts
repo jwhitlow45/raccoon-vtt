@@ -16,6 +16,7 @@ import type { RoomGateway } from "./gateway.ts";
 import { MAX_VERSIONS } from "./gestures.ts";
 import { fullRoom } from "./limitsTesting.ts";
 import { scopeFixture, StoredRoomDb, turnsUntil } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /*
  * The preview pool at its worst at once (design 7.6, a build measurement):
@@ -98,7 +99,7 @@ test("154 full sockets and 246 off, each at its caps, its member's share or the 
     return actor.shutdown({ code: 1012, snapshot: false });
   });
   // 400 sockets, the first a DM's, each with its snapshot.
-  const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send() {}, close() {}, terminate() {} };
+  const socket = fakeSocket();
   const conns: Connection[] = [];
   for (let i = 0; i < 400; i++) {
     const who = i === 0 ? f.dm : f.player;
@@ -220,11 +221,7 @@ async function release(t: TestContext, senders: readonly { shown: number; hidden
   const conns: Connection[] = [];
   for (let i = 0; i < 64; i++) {
     const to = i;
-    const socket = {
-      readyState: 1,
-      OPEN: 1,
-      CONNECTING: 0,
-      send: (text: string) => {
+    const socket = fakeSocket((text: string) => {
         if (!text.startsWith('{"t":"eph"')) return;
         const n = numbered++;
         const length = Buffer.byteLength(text);
@@ -232,10 +229,7 @@ async function release(t: TestContext, senders: readonly { shown: number; hidden
         received[to]! += length;
         // The last socket is the watching player: its messages are kept whole, the rest only counted.
         if (to === 63) sent.push({ n, to, text });
-      },
-      close() {},
-      terminate() {},
-    };
+      });
     const dm = dms[i];
     const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: "UNDOSCOPE", memberId: dm ? dm.id : f.player.id, role: dm ? "dm" : "player" }, "203.0.113.9", { now });
     actor.attach(conn);

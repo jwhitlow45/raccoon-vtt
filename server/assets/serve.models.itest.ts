@@ -4,8 +4,6 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
-import yauzl from "yauzl";
-import yazl from "yazl";
 import { uuidv7 } from "#shared/ids.ts";
 import type { ImageRef, ModelRef, RoomState } from "#shared/model.ts";
 import type { ProjectedState } from "#shared/project.ts";
@@ -14,6 +12,7 @@ import { formatDisplayCode } from "../auth/displaySessions.ts";
 import type { ExportManifest } from "../rooms/exportRoom.ts";
 import { startEngine, type Engine, type Socket, type TestClient } from "../rooms/testing.ts";
 import { solid, tempDir } from "./images.testutil.ts";
+import { unzip, zipOf } from "../rooms/zipTesting.ts";
 
 /**
  * 3D model sheets on the server (docs/design/design-v1-token-models.md 4.3
@@ -72,27 +71,6 @@ async function uploaded(client: TestClient, roomId: string, kind: string, body: 
 async function read(client: TestClient, id: string, variant = "full"): Promise<{ status: number; body: string; type: string | undefined }> {
   const res = await client.request("GET", `/api/assets/${id}/${variant}`);
   return { status: res.statusCode, body: res.statusCode === 200 ? "(image)" : res.body, type: res.headers["content-type"]?.toString() };
-}
-
-async function unzip(buffer: Buffer): Promise<Map<string, Buffer>> {
-  const zip = await yauzl.fromBufferPromise(buffer);
-  const out = new Map<string, Buffer>();
-  for await (const entry of zip.eachEntry()) {
-    const stream = await zip.openReadStreamPromise(entry);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream as AsyncIterable<Buffer>) chunks.push(chunk);
-    out.set(entry.fileName, Buffer.concat(chunks));
-  }
-  return out;
-}
-
-async function zipOf(files: Map<string, Buffer>): Promise<Buffer> {
-  const zip = new yazl.ZipFile();
-  for (const [name, data] of files) zip.addBuffer(data, name);
-  zip.end();
-  const chunks: Buffer[] = [];
-  for await (const c of zip.outputStream as AsyncIterable<Buffer>) chunks.push(c);
-  return Buffer.concat(chunks);
 }
 
 async function storedState(t: Engine, roomId: string): Promise<RoomState> {

@@ -8,11 +8,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, describe, test } from "node:test";
 import pg from "pg";
-import yauzl from "yauzl";
 import { playerLink, readPlayerFragment } from "#shared/playerLink.ts";
 import { ipKey } from "../auth/ipKey.ts";
 import { childEnv, startTestApp, type TestApp } from "../auth/testing.ts";
 import { startEngine, TEST_DATABASE_URL, type Engine, type Socket, type TestClient } from "../rooms/testing.ts";
+import { unzip } from "../rooms/zipTesting.ts";
 
 /**
  * The player link a DM can show at any time (design 10.2, decided in
@@ -40,18 +40,6 @@ function secretForms(password: string, sealed: Buffer): string[] {
 
 function assertNoSecret(text: string, forms: string[], where: string): void {
   for (const form of forms) assert.ok(!text.includes(form), `${where} holds ${form === forms[0] ? "the password" : "the sealed password"}`);
-}
-
-async function unzip(buffer: Buffer): Promise<Map<string, Buffer>> {
-  const zip = await yauzl.fromBufferPromise(buffer);
-  const out = new Map<string, Buffer>();
-  for await (const entry of zip.eachEntry()) {
-    const stream = await zip.openReadStreamPromise(entry);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream as AsyncIterable<Buffer>) chunks.push(chunk);
-    out.set(entry.fileName, Buffer.concat(chunks));
-  }
-  return out;
 }
 
 describe("the DM's player link", () => {

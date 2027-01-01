@@ -13,6 +13,7 @@ import type { RoomActor } from "./actor.ts";
 import { Connection } from "./connection.ts";
 import { buildSnapshot } from "./fanout.ts";
 import { Socket, startEngine, type Engine, type TestClient } from "./testing.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * Several floors over real sockets (docs/design/design-v1-floors.md 8 and 15),
@@ -140,7 +141,7 @@ async function queued(actor: RoomActor, n: number): Promise<void> {
   }
 }
 
-const silent = { readyState: 1, OPEN: 1, CONNECTING: 0, send: () => undefined, close: () => undefined, terminate: () => undefined };
+const silent = fakeSocket();
 
 /**
  * The oracle (docs/design/design-v1-floors.md 8.1): each seat's view is what a

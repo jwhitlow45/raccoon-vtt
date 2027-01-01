@@ -12,6 +12,7 @@ import { sceneWalls } from "#shared/rules/walls.ts";
 import { DM, P1, P2, env, reveal, room, scene, token } from "#shared/testutil.ts";
 import { Connection } from "./connection.ts";
 import { buildSnapshot, publishBatch } from "./fanout.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * A hex scene through the server's own fan-out (docs/design/design-v1-hex-grids.md
@@ -22,7 +23,7 @@ const DISPLAY: Viewer = { memberId: "display:abcdefghijkl", role: "player" };
 
 function open(state: RoomState, who: Viewer): { conn: Connection; view: ProjectedState; inbox: ServerMessage[] } {
   const inbox: ServerMessage[] = [];
-  const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => inbox.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+  const socket = fakeSocket((text: string) => inbox.push(JSON.parse(text) as ServerMessage));
   const conn = new Connection(socket as never, { sessionId: `s-${who.memberId}`, roomId: "HEXFAN00", memberId: who.memberId, role: who.role }, "203.0.113.4");
   conn.sceneId = "s1";
   const snapshot = buildSnapshot(state, 0, conn, 0);

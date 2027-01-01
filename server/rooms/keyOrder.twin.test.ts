@@ -11,6 +11,7 @@ import { SnapshotBudget } from "./budgets.ts";
 import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import { ScopeClient, StoredRoomDb, until } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * Two rooms alike in everything P1, P2 and a table display get, apart in
@@ -82,7 +83,7 @@ class Twin {
   /** A socket whose every frame is kept as the text sent, after its first hello's snapshot. */
   async open(label: string, grant: { memberId: string; display?: true }): Promise<Socket> {
     const texts: string[] = [];
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => texts.push(text), close() {}, terminate() {} };
+    const socket = fakeSocket((text: string) => texts.push(text));
     const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: "KEYORDER", role: "player", ...grant }, "203.0.113.30");
     this.actor.attach(conn);
     await this.actor.hello(conn, { clientId: uuidv7(), resumeFrom: 1 });

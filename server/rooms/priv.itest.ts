@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
-import yauzl from "yauzl";
-import yazl from "yazl";
 import type { RoomState } from "#shared/model.ts";
 import type { ServerMessage } from "#shared/protocol.ts";
 import { IMAGE, numbersIn, seqTwins, T0 } from "#shared/seqTestutil.ts";
 import { forgetRememberedStamps } from "../assets/cleanup.ts";
 import { startEngine, type Engine, type Socket, type TestClient } from "./testing.ts";
+import { unzip, zipOf } from "./zipTesting.ts";
 
 /**
  * Room numbers on the database once they follow the clock: an old room
@@ -16,30 +15,6 @@ import { startEngine, type Engine, type Socket, type TestClient } from "./testin
  * across the jump. A read hands a device a number the room never stores,
  * so a cleanup after it and a restart never repeat or lower it.
  */
-
-async function unzip(buffer: Buffer): Promise<Map<string, Buffer>> {
-  const zip = await yauzl.fromBufferPromise(buffer);
-  const out = new Map<string, Buffer>();
-  for await (const entry of zip.eachEntry()) {
-    const stream = await zip.openReadStreamPromise(entry);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream as AsyncIterable<Buffer>) chunks.push(chunk);
-    out.set(entry.fileName, Buffer.concat(chunks));
-  }
-  return out;
-}
-
-function zipOf(entries: Record<string, string>): Promise<Buffer> {
-  const zip = new yazl.ZipFile();
-  for (const [name, data] of Object.entries(entries)) zip.addBuffer(Buffer.from(data), name);
-  zip.end();
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    zip.outputStream.on("data", (c: Buffer) => chunks.push(c));
-    zip.outputStream.on("end", () => resolve(Buffer.concat(chunks)));
-    zip.outputStream.on("error", reject);
-  });
-}
 
 const draw = (sides: number) => Math.ceil(sides / 2);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60));

@@ -12,6 +12,7 @@ import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import type { AssetFactRow } from "./persistence.ts";
 import { scopeFixture, scopeObserver, ScopeClient, STANDING_CLOCK, StoredRoomDb, UndoScopeDb, until } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * The server moves the music on (docs/design/design-v1-music.md 6.4) and
@@ -164,7 +165,7 @@ describe("the server's tick (6.4)", () => {
     void dm.send({ t: "log.chat", text: "holds the queue" });
     await until(() => (held ? true : undefined), "the commit held");
     // A socket's coming places the timer afresh, and the tick due now is handled while the commit is held.
-    h.actor.attach(new Connection({ readyState: 1, OPEN: 1, CONNECTING: 0, send() {}, close() {}, terminate() {} } as never, { sessionId: uuidv7(), roomId: ROOM, memberId: f.player.id, role: "player", display: true }, "203.0.113.30"));
+    h.actor.attach(new Connection(fakeSocket() as never, { sessionId: uuidv7(), roomId: ROOM, memberId: f.player.id, role: "player", display: true }, "203.0.113.30"));
     await new Promise((resolve) => setTimeout(resolve, 15));
     assert.equal(h.actor.queueLength, 0, "nothing waits behind the held commit");
     h.clock.now = T0 + 35_050;

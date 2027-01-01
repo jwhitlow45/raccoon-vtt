@@ -13,6 +13,7 @@ import { exploreOp } from "./explore.ts";
 import { buildSnapshot, publishBatch } from "./fanout.ts";
 import { MEMORY_CAP } from "./memorySize.ts";
 import { mapStepOps } from "./remember.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * Players' maps through the fan-out (docs/design/design-v1-map-discovery.md 5.6):
@@ -30,7 +31,7 @@ type Viewing = { conn: Connection; view: ProjectedState; inbox: ServerMessage[] 
 
 function open(state: RoomState, who: Viewer, clientId: string): Viewing {
   const inbox: ServerMessage[] = [];
-  const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => inbox.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+  const socket = fakeSocket((text: string) => inbox.push(JSON.parse(text) as ServerMessage));
   const conn = new Connection(socket as never, { sessionId: `s-${who.memberId}`, roomId: "FANOUT01", memberId: who.memberId, role: who.role }, "203.0.113.4");
   conn.sceneId = "s1";
   conn.clientId = clientId;

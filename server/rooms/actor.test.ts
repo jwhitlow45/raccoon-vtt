@@ -53,6 +53,7 @@ import { checkWholeScenes, discoveryReserve, farRoomBytes, growthBound, heldByte
 import { loadRoom, type Pool } from "./persistence.ts";
 import { SQUARES } from "../../shared/rules/grid.ts";
 import { STANDING_CLOCK, within } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * The actor's commit and replay failure paths (design 7.2 and 16.2), against
@@ -241,7 +242,7 @@ async function sendWithHistory(actor: RoomActor, conn: Connection, n: number, ra
 /** A socket stand-in that keeps what the actor sends. */
 function connect(actor: RoomActor, who: Member, role: "dm" | "player" = "dm", now?: () => number): { conn: Connection; sent: ServerMessage[] } {
   const sent: ServerMessage[] = [];
-  const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+  const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
   const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: ROOM, memberId: who.id, role }, "203.0.113.9", { now });
   actor.attach(conn);
   delivered.set(conn, sent);
@@ -3838,7 +3839,7 @@ describe("map discovery on the actor (docs/design/design-v1-map-discovery.md 5.3
   /** A DM's device on a socket of its own, under a session that outlives the room's restart. */
   function dmDevice(actor: RoomActor, dm: Member, sessionId = uuidv7(), now?: () => number): { conn: Connection; sent: ServerMessage[]; sessionId: string } {
     const sent: ServerMessage[] = [];
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+    const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
     const conn = new Connection(socket as never, { sessionId, roomId: ROOM, memberId: dm.id, role: "dm" }, "203.0.113.9", { now });
     actor.attach(conn);
     delivered.set(conn, sent);
@@ -4314,7 +4315,7 @@ describe("map discovery on the actor (docs/design/design-v1-map-discovery.md 5.3
     const open = () => {
       const sent: ServerMessage[] = [];
       const at = { close: -1 };
-      const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => (at.close = sent.length), terminate: () => undefined };
+      const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage), () => (at.close = sent.length));
       const conn = new Connection(socket as never, { sessionId, roomId: ROOM, memberId: dm.id, role: "dm" }, "203.0.113.9");
       actor.attach(conn);
       return { conn, sent, at };
@@ -4377,7 +4378,7 @@ describe("map discovery on the actor (docs/design/design-v1-map-discovery.md 5.3
         if (msg.t === opts.failing) throw new Error("scripted send fault");
         sent.push(msg);
       };
-      const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send, close: () => (at.close = sent.length), terminate: () => undefined };
+      const socket = fakeSocket(send, () => (at.close = sent.length));
       const conn = new Connection(socket as never, { sessionId: opts.session ?? sessionId, roomId: ROOM, memberId: dm.id, role: "dm" }, "203.0.113.9");
       actor.attach(conn);
       return { conn, sent, at };

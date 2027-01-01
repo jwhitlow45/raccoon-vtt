@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import yauzl from "yauzl";
-import yazl from "yazl";
 import type { RoomState } from "#shared/model.ts";
 import type { RoomExport } from "../rooms/exportRoom.ts";
 import { startEngine, type Engine, type TestClient } from "../rooms/testing.ts";
+import { unzip, zipOf } from "../rooms/zipTesting.ts";
 
 /**
  * A room import takes the map discovery upgrade step (docs/design/design-v1-map-discovery.md
@@ -12,30 +11,6 @@ import { startEngine, type Engine, type TestClient } from "../rooms/testing.ts";
  * fog and party vision on shares the room, since the room is stored at today's version
  * and loadRoom never upgrades it. A file from today carries its own marks instead.
  */
-
-async function unzip(buffer: Buffer): Promise<Map<string, Buffer>> {
-  const zip = await yauzl.fromBufferPromise(buffer);
-  const out = new Map<string, Buffer>();
-  for await (const entry of zip.eachEntry()) {
-    const stream = await zip.openReadStreamPromise(entry);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream as AsyncIterable<Buffer>) chunks.push(chunk);
-    out.set(entry.fileName, Buffer.concat(chunks));
-  }
-  return out;
-}
-
-function zipOf(entries: Record<string, string>): Promise<Buffer> {
-  const zip = new yazl.ZipFile();
-  for (const [name, data] of Object.entries(entries)) zip.addBuffer(Buffer.from(data), name);
-  zip.end();
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    zip.outputStream.on("data", (c: Buffer) => chunks.push(c));
-    zip.outputStream.on("end", () => resolve(Buffer.concat(chunks)));
-    zip.outputStream.on("error", reject);
-  });
-}
 
 const S3 = { id: "0199f0a0-0000-7000-8000-000000000003", rev: 0, name: "Crypt", order: 1, bounds: { w: 20, h: 20 }, grid: { show: true, color: "#ffffff", opacity: 0.25, lineWidth: 1 }, background: "#2b2b31", fogEnabled: true, vision: { on: true, light: "dark" }, wallsVersion: 0 };
 

@@ -13,6 +13,7 @@ import { ownWalk } from "./rules/movement.ts";
 import { pathThisTurn } from "./rules/path.ts";
 import { groupWalkWorld } from "./rules/walkWorld.ts";
 import { DM, env, reveal, template, token } from "./testutil.ts";
+import { fakeSocket } from "#server/rooms/socketTesting.ts";
 
 /*
  * Stairs and ladders' privacy twins (docs/design/design-v1-floors.md phase
@@ -430,7 +431,7 @@ type Socket = { conn: Connection; sent: string[] };
 
 function socket(state: RoomState, viewer: Viewer, n: number): Socket {
   const sent: string[] = [];
-  const raw = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(text), close: () => undefined, terminate: () => undefined };
+  const raw = fakeSocket((text: string) => sent.push(text));
   const grant = { sessionId: `s-${viewer.memberId}-${n}`, roomId: "STAIRS01", memberId: viewer.memberId, role: viewer.role, display: viewer.memberId.startsWith("display:") };
   const conn = new Connection(raw as never, grant, "203.0.113.9");
   conn.sceneId = viewer.role === "dm" ? GROUND : null;

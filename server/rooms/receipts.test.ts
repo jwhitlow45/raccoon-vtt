@@ -15,6 +15,7 @@ import type { RoomGateway } from "./gateway.ts";
 import type { Pool } from "./persistence.ts";
 import { DAY_MS, ReceiptBook, admissionCost, tagOf, type Receipt } from "./receipts.ts";
 import { STANDING_CLOCK } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * Receipts and admission (docs/design/design-v1-dice.md 1.2 and 4.4): the book's
@@ -276,7 +277,7 @@ describe("receipts and admission in the actor, randomized (docs/design/design-v1
       const effects = new Map<string, { receiptsBefore: number; receiptsAfter: number; drew: boolean }>();
 
       const connect = async (d: Device) => {
-        const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => d.sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+        const socket = fakeSocket((text: string) => d.sent.push(JSON.parse(text) as ServerMessage));
         d.sent = [];
         d.heard = 0;
         d.conn = new Connection(socket as never, { sessionId: d.sessionId, roomId: "RECEIPTS", memberId: d.member.id, role: d.role }, "203.0.113.9", { now: () => (socketClock += 1_000) });

@@ -13,6 +13,7 @@ import { SnapshotBudget } from "./budgets.ts";
 import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import type { Pool } from "./persistence.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 type Wire = ServerMessage | HistoryMessage;
 type Event = Extract<ServerMessage, { t: "ev" }>;
@@ -384,7 +385,7 @@ export async function restartStored(t: TestContext, old: { actor: RoomActor; db:
 
 export async function scopeObserver(actor: RoomActor, grant: Pick<ConstructorParameters<typeof Connection>[1], "memberId" | "role" | "display" | "previewOf">, ackDetails?: true, sealIds?: true) {
   const sent: Wire[] = [];
-  const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as Wire), close() {}, terminate() {} };
+  const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as Wire));
   const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: "UNDOSCOPE", ...grant }, "203.0.113.12");
   actor.attach(conn);
   await actor.hello(conn, { clientId: uuidv7(), resumeFrom: 1, ackDetails, sealIds });
@@ -401,7 +402,7 @@ export class ScopeClient {
 
   private constructor(actor: RoomActor, who: Member, role: "dm" | "player", now?: () => number) {
     this.actor = actor;
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => this.sent.push(JSON.parse(text) as Wire), close() {}, terminate() {} };
+    const socket = fakeSocket((text: string) => this.sent.push(JSON.parse(text) as Wire));
     this.conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: "UNDOSCOPE", memberId: who.id, role }, "203.0.113.9", { now });
     actor.attach(this.conn);
   }

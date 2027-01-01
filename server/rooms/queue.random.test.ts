@@ -13,6 +13,7 @@ import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import * as persistence from "./persistence.ts";
 import { StoredRoomDb } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * The random twin test of the room's queue: two rooms whose copies for P1
@@ -290,7 +291,7 @@ class RTwin {
     const sent: Wire[] = [];
     const times: number[] = [];
     const clock = this.clock;
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => void (sent.push(JSON.parse(text) as Wire), times.push(clock.now - T0)), close() {}, terminate() {} };
+    const socket = fakeSocket((text: string) => void (sent.push(JSON.parse(text) as Wire), times.push(clock.now - T0)));
     const grant = who === null ? { memberId: DISPLAY, role: "player" as const, display: true } : { memberId: this.member(who).id, role: who === "dm" ? ("dm" as const) : ("player" as const) };
     const conn = new Connection(socket as never, { sessionId: who === "p1" ? this.p1Session : uuidv7(), roomId: "UNDOSCOPE", ...grant }, "203.0.113.9", { now: () => this.clock.now });
     this.actor.attach(conn);

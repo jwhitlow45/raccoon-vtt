@@ -10,6 +10,7 @@ import { clientKey, Connection } from "./connection.ts";
 import { publishBatch, rejectsFor, takeKeptRejects } from "./fanout.ts";
 import { RoomIdKeys } from "./idKeys.ts";
 import { scopeActor, scopeObserver, until, type ScopeClient } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /** The `you` of each snapshot a socket was sent. */
 function yous(sent: readonly unknown[]): { memberId: string; idKey?: string }[] {
@@ -47,7 +48,7 @@ test("a refusal's ids reach a keyed socket, live and kept for its next snapshot,
   const socket = (name: string) => {
     const frames: unknown[] = [];
     sent.set(name, frames);
-    const raw = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => frames.push(JSON.parse(text)), close() {}, terminate() {} };
+    const raw = fakeSocket((text: string) => frames.push(JSON.parse(text)));
     return new Connection(raw as never, { sessionId: name, roomId: "UNDOSCOPE", memberId: "dm1", role: "dm" }, "203.0.113.9");
   };
   const keyed = socket("keyed");

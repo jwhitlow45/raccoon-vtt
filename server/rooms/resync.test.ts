@@ -19,6 +19,7 @@ import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import type { Pool } from "./persistence.ts";
 import { STANDING_CLOCK, within } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * The re-sync's race at the room actor (docs/design/design-v1-resync.md 4 and 5):
@@ -116,7 +117,7 @@ type Device = {
 
 function device(actor: RoomActor, who: Member, role: "dm" | "player"): Device {
   const sent: ServerMessage[] = [];
-  const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+  const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
   const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: ROOM, memberId: who.id, role }, "203.0.113.9");
   actor.attach(conn);
   let n = 0;

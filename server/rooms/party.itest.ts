@@ -9,6 +9,7 @@ import { formatDisplayCode } from "../auth/displaySessions.ts";
 import { Connection } from "./connection.ts";
 import { buildSnapshot } from "./fanout.ts";
 import { startEngine, type Engine, type Socket, type TestClient } from "./testing.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * A character the DM puts in the party before a player plays it, over real
@@ -32,7 +33,7 @@ async function seat(name: string, socket: Socket, role: "dm" | "player", display
   return { name, socket, view: snap.state as ProjectedState, memberId: snap.you.memberId, role, display, sceneId };
 }
 
-const silent = { readyState: 1, OPEN: 1, CONNECTING: 0, send: () => undefined, close: () => undefined, terminate: () => undefined };
+const silent = fakeSocket();
 
 /** What a fresh snapshot of the committed room gives the seat. */
 function fresh(state: RoomState, s: Seat, roomId: string): ProjectedState {

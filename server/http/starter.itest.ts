@@ -5,8 +5,6 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
-import yauzl from "yauzl";
-import yazl from "yazl";
 import type { LicenseId } from "#shared/licenses.ts";
 import { STARTER_KINDS, indexWorks, starterAssetCredit, type StarterPack, type StarterUse, type StarterWork } from "#shared/starter.ts";
 import { STARTER_PACKS } from "#shared/starterArt.ts";
@@ -17,6 +15,7 @@ import { FakeAuth, buildAssetApp, dropRooms, makeRoom, testConfig, testPool } fr
 import { solid, tempDir } from "../assets/images.testutil.ts";
 import type { ExportManifest } from "../rooms/exportRoom.ts";
 import { startEngine, tmpLeftovers, type Engine } from "../rooms/testing.ts";
+import { unzip, zipOf } from "../rooms/zipTesting.ts";
 
 /**
  * Starter picks (docs/design/design-v1-starter-art.md 5 and 12.10): the route that
@@ -783,30 +782,6 @@ describe("the shipped catalog", () => {
 });
 
 // ---------------------------------------------------------------- export and import
-
-async function unzip(buffer: Buffer): Promise<Map<string, Buffer>> {
-  const zip = await yauzl.fromBufferPromise(buffer);
-  const out = new Map<string, Buffer>();
-  for await (const entry of zip.eachEntry()) {
-    const stream = await zip.openReadStreamPromise(entry);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream as AsyncIterable<Buffer>) chunks.push(chunk);
-    out.set(entry.fileName, Buffer.concat(chunks));
-  }
-  return out;
-}
-
-function zipOf(entries: Map<string, Buffer>): Promise<Buffer> {
-  const zip = new yazl.ZipFile();
-  for (const [name, data] of entries) zip.addBuffer(data, name);
-  zip.end();
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    zip.outputStream.on("data", (c: Buffer) => chunks.push(c));
-    zip.outputStream.on("end", () => resolve(Buffer.concat(chunks)));
-    zip.outputStream.on("error", reject);
-  });
-}
 
 describe("a starter pick in a room export and import (docs/design/design-v1-starter-art.md 12.10)", () => {
   let t: Engine;

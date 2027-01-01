@@ -13,6 +13,7 @@ import { DM, P1, P2, actor, character, effect, entry, env, imageRef, member, ran
 import { Connection } from "./connection.ts";
 import { exploreOp } from "./explore.ts";
 import { buildSnapshot, publishBatch } from "./fanout.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * The design 7.3 invariant through the server's own fan-out
@@ -26,7 +27,7 @@ type Viewing = { conn: Connection; view: ProjectedState; inbox: ServerMessage[] 
 
 function open(state: RoomState, who: Viewer, sceneId: string): Viewing {
   const inbox: ServerMessage[] = [];
-  const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => inbox.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+  const socket = fakeSocket((text: string) => inbox.push(JSON.parse(text) as ServerMessage));
   const conn = new Connection(socket as never, { sessionId: `s-${who.memberId}-${sceneId}`, roomId: "FANOUT00", memberId: who.memberId, role: who.role }, "203.0.113.4");
   conn.sceneId = sceneId;
   const snapshot = buildSnapshot(state, 0, conn, 0);

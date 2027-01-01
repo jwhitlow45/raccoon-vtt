@@ -14,6 +14,7 @@ import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import type { Pool } from "./persistence.ts";
 import { STANDING_CLOCK } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /*
  * A page of a build from before op version 73 keeps the pages of the Log it
@@ -64,7 +65,7 @@ async function table(characters: Character[] = [], tokens: Token[] = []) {
   /** Opens a socket and gives what came before each snapshot of as many hellos as asked for. */
   const open = async (grant: { memberId: string; role: "dm" | "player"; previewOf?: string; display?: true }, opVersion: number | undefined, hellos = 1, clientId = "dev") => {
     const sent: ServerMessage[] = [];
-    const raw = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+    const raw = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
     const conn = new Connection(raw as never, { roomId: "OLDPAGE1", sessionId: uuidv7(), ...grant }, "203.0.113.5");
     actor.attach(conn);
     for (let i = 0; i < hellos; i++) {

@@ -11,6 +11,7 @@ import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import { mapStepOps } from "./remember.ts";
 import { ScopeClient, scopeFixture, StoredRoomDb, storedActor, until } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * Commits run one at a time in tick order while the queue builds the next
@@ -353,7 +354,7 @@ describe("a shutdown while commits are held", () => {
     r.db.beforeCommit = undefined;
     const h = await storedActor(t, r.db, { batchMs: 1 }, quiet);
     const sent: Wire[] = [];
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as Wire), close() {}, terminate() {} };
+    const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as Wire));
     const conn = new Connection(socket as never, { sessionId: r.p1.conn.sessionId, roomId: "UNDOSCOPE", memberId: r.f.player.id, role: "player" }, "203.0.113.9");
     h.actor.attach(conn);
     await h.actor.hello(conn, { clientId: r.p1.clientId, resumeFrom: a });

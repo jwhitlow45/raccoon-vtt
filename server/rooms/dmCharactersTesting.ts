@@ -27,6 +27,7 @@ import { remapState } from "./remap.ts";
 import { rideEndOps } from "./rideEnd.ts";
 import { UndoStacks } from "./undo.ts";
 import { UndoTable } from "./undoTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /*
  * Twin rooms apart only in what players are not told about a character, for
@@ -158,7 +159,7 @@ export class Desk {
   connect(): void {
     // One moment for the whole run, so no preview goes for its age.
     const open = (name: string, grant: object, send: (text: string) => void) =>
-      new Connection({ readyState: 1, OPEN: 1, CONNECTING: 0, send, close: () => undefined, terminate: () => undefined } as never, { sessionId: `s-${name}`, roomId: "TWINS000", ...grant } as never, "203.0.113.7", { now: () => 1_000_000 });
+      new Connection(fakeSocket(send) as never, { sessionId: `s-${name}`, roomId: "TWINS000", ...grant } as never, "203.0.113.7", { now: () => 1_000_000 });
     const page = open("the DM", { memberId: "dm1", role: "dm" }, () => undefined);
     page.held = new Map();
     this.#dm = page;

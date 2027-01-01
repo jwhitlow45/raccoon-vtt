@@ -11,6 +11,7 @@ import { applyOp } from "#shared/reducer.ts";
 import { DM, P1, P2, env, room, scene } from "#shared/testutil.ts";
 import { Connection } from "./connection.ts";
 import { buildSnapshot, publishBatch, stampRanksOf, type CommittedBatch } from "./fanout.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * Over random batches of stamps placed, reordered, hidden and removed, fog
@@ -30,7 +31,7 @@ let opened = 0;
 
 function open(state: RoomState, who: Viewer): Socket {
   const inbox: ServerMessage[] = [];
-  const raw = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => inbox.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+  const raw = fakeSocket((text: string) => inbox.push(JSON.parse(text) as ServerMessage));
   const conn = new Connection(raw as never, { sessionId: `s-${who.memberId}-${++opened}`, roomId: "STAMPPRP", memberId: who.memberId, role: who.role }, "203.0.113.6");
   conn.sceneId = "s1";
   const snapshot = buildSnapshot(state, 0, conn, 0);

@@ -7,6 +7,7 @@ import { SnapshotBudget, type SnapshotBudgetLimits } from "./budgets.ts";
 import { CLOSE, Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import { scopeFixture, StoredRoomDb, until } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /*
  * Two rooms on one server share its snapshot budget (budgets.ts
@@ -63,7 +64,7 @@ function socketOn(room: Room | { actor: RoomActor }, grant: { sessionId: string;
   const sent: ServerMessage[] = [];
   // The room learns of a close it made as the server's socket closes, after it (ws.ts).
   const close = () => void Promise.resolve().then(() => room.actor.detach(conn));
-  const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close, terminate: close };
+  const socket = { ...fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage), close), terminate: close };
   const conn = new Connection(socket as never, { ...grant, roomId: "BUDGETS" }, ip, { now });
   room.actor.attach(conn);
   return { conn, sent };

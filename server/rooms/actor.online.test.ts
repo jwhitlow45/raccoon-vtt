@@ -11,6 +11,7 @@ import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import type { Pool } from "./persistence.ts";
 import { STANDING_CLOCK } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * Who the join page says is online (RoomActor.onlineMemberIds) is who every
@@ -68,7 +69,7 @@ async function sit(): Promise<{ actor: RoomActor; dm: Member; players: Member[];
     players,
     async open(kind, memberId) {
       const sent: ServerMessage[] = [];
-      const raw = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+      const raw = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
       const grant =
         kind === "preview"
           ? { memberId: dm.id, role: "dm" as const, previewOf: memberId }

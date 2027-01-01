@@ -6,6 +6,7 @@ import { actor, character, room } from "#shared/testutil.ts";
 import { ID_TAKEN } from "./createIds.ts";
 import { CLOSE, Connection } from "./connection.ts";
 import { scopeActor, until, type ScopeClient } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * A group save's conditions are recorded without the gate's clock
@@ -87,7 +88,7 @@ describe("a device's ids ask", () => {
     const id = uuidv7();
     // A second socket of P1's device, under the same client: its hello closes the first, which can then send no op.
     const sent: unknown[] = [];
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text)), close() {}, terminate() {} };
+    const socket = fakeSocket((text: string) => sent.push(JSON.parse(text)));
     const again = new Connection(socket as never, { sessionId: r.p1.conn.sessionId, roomId: "UNDOSCOPE", memberId: r.p1.conn.memberId, role: "player" }, "203.0.113.9", { now: () => r.clock.now });
     r.p1.actor.attach(again);
     await r.p1.actor.hello(again, { clientId: r.p1.clientId, resumeFrom: r.p1.n + 1 });

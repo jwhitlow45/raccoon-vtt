@@ -14,6 +14,7 @@ import { Connection } from "./connection.ts";
 import { buildSnapshot } from "./fanout.ts";
 import type { RoomGateway } from "./gateway.ts";
 import { scopeObserver, ScopeClient, StoredRoomDb, until, type StoredRow } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * Rooms for the creature number tests: the real actor on a stored room
@@ -264,7 +265,7 @@ export function viewOf(sent: readonly unknown[]): ProjectedState {
   return view;
 }
 
-const silent = { readyState: 1, OPEN: 1, CONNECTING: 0, send: () => undefined, close: () => undefined, terminate: () => undefined };
+const silent = fakeSocket();
 
 /** What a fresh snapshot gives a member now, on the scene a DM's socket views. */
 export function freshView(room: Room, memberId: string, role: "dm" | "player", sceneId: string | null = null): ProjectedState {

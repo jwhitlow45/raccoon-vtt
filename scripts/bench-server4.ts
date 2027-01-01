@@ -77,6 +77,7 @@ import { snapshotJson, snapshotSlices, type Pool } from "../server/rooms/persist
 import { actor as testActor, room as testRoom, scene as testScene, token as testToken } from "../shared/testutil.ts";
 import { capRoom, lightReachesEveryHolder, lightScene } from "./bench-vision.ts";
 import { stats, type Ms } from "./benchStats.ts";
+import { fakeSocket } from "../server/rooms/socketTesting.ts";
 
 const SCENE = "bench";
 const PLAYERS = 6;
@@ -363,19 +364,12 @@ export async function sitDown(state: RoomState, times?: SitDownTimes, options?: 
   const snapshotted = new Set<Connection>();
   const open = (memberId: string, role: "dm" | "player"): Connection => {
     let conn: Connection | null = null;
-    const socket = {
-      readyState: 1,
-      OPEN: 1,
-      CONNECTING: 0,
-      send: (text: string) => {
+    const socket = fakeSocket((text: string) => {
         sent.last = performance.now();
         if (conn === sent.sender) sent.senderMessages.push(text);
         if (conn && text.startsWith('{"t":"snapshot"')) snapshotted.add(conn);
         sent.onFrame?.();
-      },
-      close: () => undefined,
-      terminate: () => undefined,
-    };
+      });
     conn = new Connection(socket as never, { sessionId: `00000000-0000-4000-8000-${memberId.padStart(12, "0")}`, roomId: "BENCH000", memberId, role }, "203.0.113.7", { now: fastClock });
     actor.attach(conn);
     return conn;

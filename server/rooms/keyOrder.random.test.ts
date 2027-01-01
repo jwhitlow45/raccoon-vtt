@@ -10,6 +10,7 @@ import { DM, P1, P2, env, randomOp, randomState, rng } from "#shared/testutil.ts
 import { Connection } from "./connection.ts";
 import { exploreOp } from "./explore.ts";
 import { buildSnapshot, publishBatch } from "./fanout.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * Many random rooms, each with a twin that holds the same values with every
@@ -40,7 +41,7 @@ class Twin {
   /** A socket's first snapshot, sent as the actor sends it. */
   open(label: string, viewer: Viewer, grant: { display?: boolean; previewOf?: string } = {}): void {
     const texts: string[] = [];
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => texts.push(text), close: () => undefined, terminate: () => undefined };
+    const socket = fakeSocket((text: string) => texts.push(text));
     const conn = new Connection(socket as never, { sessionId: `s-${label}`, roomId: "KEYORDER", memberId: viewer.memberId, role: viewer.role, ...grant }, "203.0.113.31");
     this.sockets.push({ label, conn, texts });
     this.snapshot(conn);

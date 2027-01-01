@@ -11,6 +11,7 @@ import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import type { Pool } from "./persistence.ts";
 import { STANDING_CLOCK } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * A DM's view as a player in the room actor (docs/design/design-v1-per-player-vision.md
@@ -38,7 +39,7 @@ function memoryPool(state: RoomState, dmId: string): Pool {
 
 function socket(actor: RoomActor, grant: { sessionId: string; memberId: string; role: "dm" | "player"; previewOf?: string }): { conn: Connection; sent: ServerMessage[] } {
   const sent: ServerMessage[] = [];
-  const raw = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+  const raw = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
   const conn = new Connection(raw as never, { roomId: "PREVIEW1", ...grant }, "203.0.113.5");
   actor.attach(conn);
   return { conn, sent };

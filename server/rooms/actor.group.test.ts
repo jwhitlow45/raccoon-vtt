@@ -11,6 +11,7 @@ import type { RoomGateway } from "./gateway.ts";
 import { MOST_PREVIEWS_SENT } from "./ephemeral.ts";
 import { CANCEL_SENDS, CANCELS_SENDS, heldSends, HONEST_MEMBER_SENDS, MAX_VERSIONS } from "./gestures.ts";
 import { ScopeClient, scopeFixture, StoredRoomDb, turnsUntil, until } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /*
  * Group drag frames through the room (design 7.6): bound to their roster as
@@ -79,14 +80,7 @@ type Room = Awaited<ReturnType<typeof room>>;
 function socketOf(r: Room, who: Member, role: "dm" | "player", sessionId = uuidv7(), as: { display?: true; previewOf?: string } = {}) {
   const sent: ServerMessage[] = [];
   let closedWith: number | null = null;
-  const socket = {
-    readyState: 1,
-    OPEN: 1,
-    CONNECTING: 0,
-    send: (text: string) => sent.push(JSON.parse(text) as ServerMessage),
-    close: (code: number) => void (closedWith = code),
-    terminate() {},
-  };
+  const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage), (code: number) => void (closedWith = code));
   const conn = new Connection(socket as never, { sessionId, roomId: "UNDOSCOPE", memberId: who.id, role, ...as }, "203.0.113.9", { now: r.now });
   r.actor.attach(conn);
   return { conn, sent, closed: () => closedWith };

@@ -12,6 +12,7 @@ import { sceneWalls } from "#shared/rules/walls.ts";
 import { DM, member, P1, room, scene, token } from "#shared/testutil.ts";
 import { Connection } from "./connection.ts";
 import { rejudgePreviews, routeEphemeral } from "./ephemeral.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * Drag previews in paired rooms: two rooms whose players start with the
@@ -23,17 +24,10 @@ import { rejudgePreviews, routeEphemeral } from "./ephemeral.ts";
 
 function viewer(who: Viewer): { conn: Connection; got: EphEventOut[] } {
   const got: EphEventOut[] = [];
-  const socket = {
-    readyState: 1,
-    OPEN: 1,
-    CONNECTING: 0,
-    send: (text: string) => {
+  const socket = fakeSocket((text: string) => {
       const msg = JSON.parse(text) as ServerMessage;
       if (msg.t === "eph") got.push(msg.e);
-    },
-    close: () => undefined,
-    terminate: () => undefined,
-  };
+    });
   const conn = new Connection(socket as never, { sessionId: `s-${who.memberId}`, roomId: "ROOM0000", memberId: who.memberId, role: who.role }, "203.0.113.1");
   conn.held = new Map();
   conn.sceneId = "s1";

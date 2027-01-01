@@ -20,21 +20,15 @@ import { DM, P1, P2, actor, character, env, member, reveal, room, scene, token }
 import { ANA, ATTIC, BREE, GROUND, UPPER, putOp, run, withStairs } from "#shared/floorLinksTestutil.ts";
 import { Connection } from "./connection.ts";
 import { cancelLost, cancelPreviews, MOST_PREVIEWS_SENT, PREVIEW_STALE_MS, rejudgePreviews, routeEphemeral, sweepPreviews } from "./ephemeral.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /** A connection that has had its snapshot, keeping what it is sent, on the clock given or the real one. */
 function viewer(who: Viewer, now?: () => number): { conn: Connection; got: EphEventOut[] } {
   const got: EphEventOut[] = [];
-  const socket = {
-    readyState: 1,
-    OPEN: 1,
-    CONNECTING: 0,
-    send: (text: string) => {
+  const socket = fakeSocket((text: string) => {
       const msg = JSON.parse(text) as ServerMessage;
       if (msg.t === "eph") got.push(msg.e);
-    },
-    close: () => undefined,
-    terminate: () => undefined,
-  };
+    });
   const conn = new Connection(socket as never, { sessionId: `s-${who.memberId}`, roomId: "ROOM0000", memberId: who.memberId, role: who.role }, "203.0.113.1", now ? { now } : {});
   conn.held = new Map();
   conn.sceneId = "s1";
@@ -782,17 +776,10 @@ describe("events on a scene with floors (docs/design/design-v1-floors.md 8.2)", 
   /** A socket keeping every `eph` it is sent with its floor. */
   function seat(who: Viewer, sceneId = "s1"): { conn: Connection; got: { sceneId: string; e: EphEventOut }[] } {
     const got: { sceneId: string; e: EphEventOut }[] = [];
-    const socket = {
-      readyState: 1,
-      OPEN: 1,
-      CONNECTING: 0,
-      send: (text: string) => {
+    const socket = fakeSocket((text: string) => {
         const msg = JSON.parse(text) as ServerMessage;
         if (msg.t === "eph") got.push({ sceneId: msg.sceneId, e: msg.e });
-      },
-      close: () => undefined,
-      terminate: () => undefined,
-    };
+      });
     const conn = new Connection(socket as never, { sessionId: `s-${who.memberId}`, roomId: "ROOM0000", memberId: who.memberId, role: who.role }, "203.0.113.1");
     conn.held = new Map();
     conn.sceneId = sceneId;
@@ -931,17 +918,10 @@ describe("a ruler carried over stairs (docs/design/design-v1-floors.md phase 3, 
 
   function seat(who: Viewer): { conn: Connection; got: { sceneId: string; e: EphEventOut }[] } {
     const got: { sceneId: string; e: EphEventOut }[] = [];
-    const socket = {
-      readyState: 1,
-      OPEN: 1,
-      CONNECTING: 0,
-      send: (text: string) => {
+    const socket = fakeSocket((text: string) => {
         const msg = serverMessageSchema.parse(JSON.parse(text));
         if (msg.t === "eph") got.push({ sceneId: msg.sceneId, e: msg.e });
-      },
-      close: () => undefined,
-      terminate: () => undefined,
-    };
+      });
     const conn = new Connection(socket as never, { sessionId: `s-${who.memberId}-${Math.random()}`, roomId: "ROOM0000", memberId: who.memberId, role: who.role }, "203.0.113.1");
     conn.held = new Map();
     conn.sceneId = GROUND;

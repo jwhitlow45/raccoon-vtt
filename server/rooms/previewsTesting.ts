@@ -10,6 +10,7 @@ import { SnapshotBudget } from "./budgets.ts";
 import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import { ScopeClient, scopeActor, scopeFixture, STANDING_CLOCK, UndoScopeDb, until } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /*
  * Twin rooms for held previews (docs/design/design-v1-per-player-vision.md
@@ -214,7 +215,7 @@ export class AudienceTable {
   async watch(as: PreviewAudience | "display"): Promise<Watcher> {
     const grant = as === "display" ? { memberId: "display:abcdefghijkl", role: "player" as const, display: true } : { memberId: "dm1", role: "dm" as const, previewOf: PREVIEW_IDS[as] };
     const sent: ServerMessage[] = [];
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+    const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
     const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: "UNDOSCOPE", ...grant }, "203.0.113.12");
     this.actor.attach(conn);
     await this.actor.hello(conn, { clientId: uuidv7(), resumeFrom: 1 });

@@ -12,6 +12,7 @@ import { ScanBusyError } from "./logScanBudget.ts";
 import { loadRoom, snapshotJson } from "./persistence.ts";
 import { memoryGrowth } from "./remember.ts";
 import { restartStored as restartStoredAt, ScopeClient, scopeFixture, storedActor as storedActorAt, StoredRoomDb, until, type StoredRow } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /** The state a receipt lookup of one committed receipt at `seq` projects against, read through the lookup itself. */
 async function receiptState(state: RoomState, through: number, seq: number): Promise<RoomState> {
@@ -56,7 +57,7 @@ const oldChat = (seq: number, who: Member, text = `line ${seq}`): StoredRow => (
 /** A socket that says hello as a page that settled `settled` ops would, and the frames it gets. */
 async function settledHello(actor: Awaited<ReturnType<typeof storedActor>>["actor"], who: Member, settled: number) {
   const sent: ServerMessage[] = [];
-  const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close() {}, terminate() {} };
+  const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
   const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: "UNDOSCOPE", memberId: who.id, role: "dm" }, "203.0.113.20");
   actor.attach(conn);
   await actor.hello(conn, { clientId: uuidv7(), resumeFrom: settled + 1 });

@@ -10,6 +10,7 @@ import { SERVER_ACTOR } from "./actor.ts";
 import { Connection } from "./connection.ts";
 import { MOST_PREVIEWS_SENT, PREVIEW_STALE_MS, rejudgePreviews, routeEphemeral, sweepPreviews } from "./ephemeral.ts";
 import { exploreOp } from "./explore.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * Drag frames and live rulers on a per-player scene
@@ -23,17 +24,10 @@ const DISPLAY: Viewer = { memberId: "display:abcdefghijkl", role: "player" };
 
 function viewer(who: Viewer, display = false, now?: () => number): { conn: Connection; got: EphEventOut[] } {
   const got: EphEventOut[] = [];
-  const socket = {
-    readyState: 1,
-    OPEN: 1,
-    CONNECTING: 0,
-    send: (text: string) => {
+  const socket = fakeSocket((text: string) => {
       const msg = JSON.parse(text) as ServerMessage;
       if (msg.t === "eph") got.push(msg.e);
-    },
-    close: () => undefined,
-    terminate: () => undefined,
-  };
+    });
   const conn = new Connection(socket as never, { sessionId: `s-${who.memberId}`, roomId: "ROOM0000", memberId: who.memberId, role: who.role, display }, "203.0.113.1", now ? { now } : {});
   conn.held = new Map();
   conn.sceneId = "s1";

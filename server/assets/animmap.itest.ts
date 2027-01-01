@@ -4,8 +4,6 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import yauzl from "yauzl";
-import yazl from "yazl";
 import { uuidv7 } from "#shared/ids.ts";
 import { VIDEO_LIMITS } from "#shared/limits.ts";
 import type { MapVideo, RoomState, VideoFacts } from "#shared/model.ts";
@@ -37,6 +35,7 @@ import {
   webmWithSecrets,
   webmWithSecretsFrom,
 } from "./video/videoTestutil.ts";
+import { unzip, zipOf } from "../rooms/zipTesting.ts";
 
 /**
  * Animated maps on the server (docs/design/design-v1-animated-maps.md 12,
@@ -88,27 +87,6 @@ async function roomWithStill(t: Engine): Promise<{ dm: TestClient; roomId: strin
 async function setMap(socket: Socket, sceneId: string, stillId: string, videoId?: string): Promise<void> {
   const ev = await socket.apply({ t: "scene.setMap", sceneId, map: { assetId: stillId, widthPx: 640, heightPx: 360, cellPx: 40, originPx: { x: 0, y: 0 }, ...(videoId ? { video: sent(videoId) } : {}) } });
   assert.deepEqual(ev.rejects ?? [], []);
-}
-
-async function unzip(buf: Buffer): Promise<Map<string, Buffer>> {
-  const zip = await yauzl.fromBufferPromise(buf);
-  const out = new Map<string, Buffer>();
-  for await (const entry of zip.eachEntry()) {
-    const stream = await zip.openReadStreamPromise(entry);
-    const chunks: Buffer[] = [];
-    for await (const c of stream as AsyncIterable<Buffer>) chunks.push(c);
-    out.set(entry.fileName, Buffer.concat(chunks));
-  }
-  return out;
-}
-
-async function zipOf(files: Map<string, Buffer>): Promise<Buffer> {
-  const zip = new yazl.ZipFile();
-  for (const [name, data] of files) zip.addBuffer(data, name);
-  zip.end();
-  const chunks: Buffer[] = [];
-  for await (const c of zip.outputStream as AsyncIterable<Buffer>) chunks.push(c);
-  return Buffer.concat(chunks);
 }
 
 async function storedState(t: Engine, roomId: string): Promise<RoomState> {

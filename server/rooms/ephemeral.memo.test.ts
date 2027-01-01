@@ -7,6 +7,7 @@ import { setFootprintMemoOffForTests } from "#shared/rules/footprint.ts";
 import { DM, actor, member, reveal, room, scene, token } from "#shared/testutil.ts";
 import { Connection } from "./connection.ts";
 import { routeEphemeral } from "./ephemeral.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /*
  * A routing pass keeps each creature's hex sub-cells while it runs
@@ -70,7 +71,7 @@ function build(shape: GridShape | undefined, kind: Kind): { state: RoomState; id
 }
 
 function receiver(who: Viewer, bytes: string[]): Connection {
-  const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => void bytes.push(text), close: () => undefined, terminate: () => undefined };
+  const socket = fakeSocket((text: string) => void bytes.push(text));
   const conn = new Connection(socket as never, { sessionId: `s-${who.memberId}`, roomId: "ROOM0000", memberId: who.memberId, role: who.role }, "203.0.113.1", {});
   conn.held = new Map();
   conn.sceneId = "s1";

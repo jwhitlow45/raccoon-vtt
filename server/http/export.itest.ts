@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { after, before, describe, test } from "node:test";
-import yauzl from "yauzl";
-import yazl from "yazl";
 import { IMPORT_MEMBERS_FULL, sourceRefs } from "#shared/limits.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { HP_SOURCE_OP_VERSION, SNAPSHOT_VERSION } from "#shared/migrate.ts";
@@ -19,6 +17,7 @@ import { ViewBusyError } from "../rooms/actor.ts";
 import { CLOSE } from "../rooms/connection.ts";
 import { startEngine, type Engine, type TestClient } from "../rooms/testing.ts";
 import { imageAssetId } from "#shared/imageRef.ts";
+import { unzip, zipOf } from "../rooms/zipTesting.ts";
 
 /**
  * Export and import (design 16.4): the round trip with the asset manifest, a
@@ -38,30 +37,6 @@ const actor = {
   notes: "",
   dmNotes: "",
 };
-
-async function unzip(buffer: Buffer): Promise<Map<string, Buffer>> {
-  const zip = await yauzl.fromBufferPromise(buffer);
-  const out = new Map<string, Buffer>();
-  for await (const entry of zip.eachEntry()) {
-    const stream = await zip.openReadStreamPromise(entry);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream as AsyncIterable<Buffer>) chunks.push(chunk);
-    out.set(entry.fileName, Buffer.concat(chunks));
-  }
-  return out;
-}
-
-function zipOf(entries: Record<string, Buffer | string>): Promise<Buffer> {
-  const zip = new yazl.ZipFile();
-  for (const [name, data] of Object.entries(entries)) zip.addBuffer(Buffer.isBuffer(data) ? data : Buffer.from(data), name);
-  zip.end();
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    zip.outputStream.on("data", (c: Buffer) => chunks.push(c));
-    zip.outputStream.on("end", () => resolve(Buffer.concat(chunks)));
-    zip.outputStream.on("error", reject);
-  });
-}
 
 function form(fields: Record<string, unknown>): Record<string, string> {
   return { "x-import-form": Buffer.from(JSON.stringify(fields)).toString("base64url") };

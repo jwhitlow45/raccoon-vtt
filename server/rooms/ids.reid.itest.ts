@@ -6,6 +6,7 @@ import type { RoomState } from "#shared/model.ts";
 import type { ServerMessage } from "#shared/protocol.ts";
 import { Connection } from "./connection.ts";
 import { startEngine, type Engine } from "./testing.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * A device's ids ask after the room's first load on this build gave ids anew
@@ -45,7 +46,7 @@ describe("an ids ask over ids a load gave anew", () => {
     assert.equal(actor.committed.state.tokens[old], undefined, "the Goblin has a new id");
     const ask = async (memberId: string, role: "dm" | "player", k: number) => {
       const sent: ServerMessage[] = [];
-      const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+      const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
       const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId, memberId, role }, "203.0.113.9");
       assert.ok(actor.attach(conn));
       await actor.hello(conn, { clientId: uuidv7(), resumeFrom: 1 });
@@ -58,7 +59,7 @@ describe("an ids ask over ids a load gave anew", () => {
     const resend = async (memberId: string, answer: Extract<ServerMessage, { t: "ids" }> | undefined) => {
       if (answer?.notHeld.includes(old) !== true) return;
       const sent: ServerMessage[] = [];
-      const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+      const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
       const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId, memberId, role: "dm" }, "203.0.113.9");
       assert.ok(actor.attach(conn));
       await actor.hello(conn, { clientId: uuidv7(), resumeFrom: 1 });

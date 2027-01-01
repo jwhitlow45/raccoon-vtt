@@ -26,6 +26,7 @@ import { dragLead } from "./groups.ts";
 import { attachOp, attachRows } from "./list.ts";
 import { replayPending } from "../../state/store.ts";
 import { SQUARES } from "#shared/rules/grid.ts";
+import { fakeSocket } from "#server/rooms/socketTesting.ts";
 
 /**
  * The hidden-state generator (docs/design/design-v1-attach.md 8.0, the class of
@@ -714,7 +715,7 @@ type Feed = { who: Viewer; conn: Connection; view: ProjectedState; inbox: Server
 function feedsOf(state: RoomState): Feed[] {
   return [P1, P2].map((who) => {
     const inbox: ServerMessage[] = [];
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => inbox.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+    const socket = fakeSocket((text: string) => inbox.push(JSON.parse(text) as ServerMessage));
     const conn = new Connection(socket as never, { sessionId: `s-${who.memberId}`, roomId: "HIDDEN00", memberId: who.memberId!, role: who.role }, "203.0.113.4");
     conn.sceneId = "s1";
     const snapshot = buildSnapshot(state, 0, conn, 0);
@@ -1269,17 +1270,10 @@ function previewTable(): { conns: Map<string, Connection>; got: Map<string, EphE
   const got = new Map<string, EphEventOut[]>();
   for (const who of [DM, P1, P2]) {
     const inbox: EphEventOut[] = [];
-    const socket = {
-      readyState: 1,
-      OPEN: 1,
-      CONNECTING: 0,
-      send: (text: string) => {
+    const socket = fakeSocket((text: string) => {
         const msg = JSON.parse(text) as ServerMessage;
         if (msg.t === "eph") inbox.push(msg.e);
-      },
-      close: () => undefined,
-      terminate: () => undefined,
-    };
+      });
     const conn = new Connection(socket as never, { sessionId: `s-${who.memberId}`, roomId: "PREVIEW0", memberId: who.memberId!, role: who.role }, "203.0.113.5");
     conn.held = new Map();
     conn.sceneId = "s1";

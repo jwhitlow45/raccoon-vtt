@@ -8,6 +8,7 @@ import { SnapshotBudget } from "./budgets.ts";
 import { CLOSE, Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import { ScopeClient, scopeFixture, StoredRoomDb, until } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /*
  * The queue in arrival order (RoomActor #enqueue, #drain, #armTimer): each
@@ -95,7 +96,7 @@ async function flush(): Promise<void> {
 
 function socketOn(actor: RoomActor, grant: { sessionId?: string; memberId: string; role: "dm" | "player"; display?: true }, now: () => number): { conn: Connection; sent: Wire[] } {
   const sent: Wire[] = [];
-  const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as Wire), close() {}, terminate() {} };
+  const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as Wire));
   const conn = new Connection(socket as never, { sessionId: grant.sessionId ?? uuidv7(), roomId: "UNDOSCOPE", memberId: grant.memberId, role: grant.role, ...(grant.display ? { display: true } : {}) }, "203.0.113.20", { now });
   actor.attach(conn);
   return { conn, sent };

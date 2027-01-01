@@ -12,6 +12,7 @@ import { DM, P1, P2, actor, member, chance, deepClone, env, int, pick, rng, room
 import { groundOf } from "#shared/rules/held.ts";
 import { Connection } from "./connection.ts";
 import { buildSnapshot, candidateKeys, publishBatch, type CommittedBatch } from "./fanout.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * The fan-out over map discovery's rooms (docs/design/design-v1-map-discovery.md
@@ -27,7 +28,7 @@ const DISPLAY: Viewer = { memberId: "display:abcdefghijkl", role: "player" };
 
 function socket(state: RoomState, viewer: Viewer, sceneId: string | null, n: number): Socket {
   const sent: string[] = [];
-  const raw = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(text), close: () => undefined, terminate: () => undefined };
+  const raw = fakeSocket((text: string) => sent.push(text));
   const grant = { sessionId: `s-${viewer.memberId}-${n}`, roomId: "DISCOVR1", memberId: viewer.memberId, role: viewer.role, display: viewer === DISPLAY };
   const conn = new Connection(raw as never, grant, "203.0.113.9");
   conn.sceneId = sceneId;

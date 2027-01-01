@@ -8,6 +8,7 @@ import { SnapshotBudget } from "./budgets.ts";
 import { Connection } from "./connection.ts";
 import type { RoomGateway } from "./gateway.ts";
 import { ScopeClient, scopeFixture, StoredRoomDb, until } from "./undoScopeTesting.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /**
  * Batches close on the number clock's grid, and every snapshot and resent
@@ -60,7 +61,7 @@ async function gridRoom(t: TestContext, opts: { budget?: (now: () => number) => 
 /** A socket of its own on the room, as a device's reconnect or another screen opens one. */
 function socketOn(actor: RoomActor, grant: { sessionId?: string; memberId: string; role: "dm" | "player"; display?: boolean; previewOf?: string }, now: () => number): { conn: Connection; sent: Wire[] } {
   const sent: Wire[] = [];
-  const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as Wire), close() {}, terminate() {} };
+  const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as Wire));
   const conn = new Connection(socket as never, { sessionId: grant.sessionId ?? uuidv7(), roomId: "UNDOSCOPE", memberId: grant.memberId, role: grant.role, ...(grant.display ? { display: true } : {}), ...(grant.previewOf ? { previewOf: grant.previewOf } : {}) }, "203.0.113.20", { now });
   actor.attach(conn);
   return { conn, sent };

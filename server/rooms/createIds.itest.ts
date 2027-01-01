@@ -7,6 +7,7 @@ import { CLOSE, Connection } from "./connection.ts";
 import { heldIds, ID_TAKEN, idRow, pruneIds, recordIds, SERVER_MEMBER } from "./createIds.ts";
 import { commitBatch, loadReceipts } from "./persistence.ts";
 import { startEngine, type Engine, type Socket, type TestClient } from "./testing.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /*
  * The id record through the room and its table (createIds.ts): every id an
@@ -107,7 +108,7 @@ describe("the id record through the room", () => {
     const device = { sessionId: uuidv7(), clientId: uuidv7() };
     const open = async (memberId: string): Promise<{ conn: Connection; sent: ServerMessage[] }> => {
       const sent: ServerMessage[] = [];
-      const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+      const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
       const conn = new Connection(socket as never, { sessionId: device.sessionId, roomId: r.roomId, memberId, role: "player" }, "203.0.113.9");
       assert.ok(actor.attach(conn));
       await actor.hello(conn, { clientId: device.clientId, resumeFrom: 1 });
@@ -134,7 +135,7 @@ describe("the id record through the room", () => {
     const r = await room("Ids staged");
     const actor = t.manager.get(r.roomId)!;
     const sent: ServerMessage[] = [];
-    const socket = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => sent.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+    const socket = fakeSocket((text: string) => sent.push(JSON.parse(text) as ServerMessage));
     const conn = new Connection(socket as never, { sessionId: uuidv7(), roomId: r.roomId, memberId: r.anaId, role: "player" }, "203.0.113.9");
     assert.ok(actor.attach(conn));
     await actor.hello(conn, { clientId: uuidv7(), resumeFrom: 1 });

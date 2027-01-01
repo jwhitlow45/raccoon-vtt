@@ -8,6 +8,7 @@ import { applyOp } from "#shared/reducer.ts";
 import { DM, P1, env, rng, room } from "#shared/testutil.ts";
 import { Connection } from "./connection.ts";
 import { buildSnapshot, newStampTable, publishBatch, rankStamps as rankStampsOver, stampRanksOf, type RankedProjection, type StampTable } from "./fanout.ts";
+import { fakeSocket } from "./socketTesting.ts";
 
 /** The projection a connection reads once the stamps it holds at another rank take their place, key for key in the projection's order. */
 function viewed(r: RankedProjection): ReadonlyMap<EntityKey, unknown> {
@@ -26,7 +27,7 @@ type Socket = { conn: Connection; view: ProjectedState; inbox: ServerMessage[] }
 
 function open(state: RoomState, who: Viewer, n = 0): Socket {
   const inbox: ServerMessage[] = [];
-  const raw = { readyState: 1, OPEN: 1, CONNECTING: 0, send: (text: string) => inbox.push(JSON.parse(text) as ServerMessage), close: () => undefined, terminate: () => undefined };
+  const raw = fakeSocket((text: string) => inbox.push(JSON.parse(text) as ServerMessage));
   const conn = new Connection(raw as never, { sessionId: `s-${who.memberId}-${n}`, roomId: "STAMPRNK", memberId: who.memberId, role: who.role }, "203.0.113.5");
   conn.sceneId = "s1";
   const snapshot = buildSnapshot(state, 0, conn, 0);
