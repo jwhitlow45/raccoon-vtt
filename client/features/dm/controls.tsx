@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Act, Acts, Remove, RemoveStep, Together, type RemoveSign } from "../../components/kinds/index.ts";
+import { Help } from "../../components/Panel.tsx";
 import { useQuestionUnder } from "../../components/questionUnder.ts";
 import { copyText, SELECTED_NOTE, type CopyResult } from "../../lib/clipboard.ts";
 import { theme } from "../../lib/theme.ts";
@@ -30,6 +31,8 @@ export function ConfirmAction(props: {
   /** Said once to a screen reader while it works ("Signing out"). */
   busyWords?: string;
   disabled?: boolean;
+  /** Why it can't be done for now, which stands under its line, or over the two buttons of a question that is open. */
+  why?: string;
   /** The room search's anchor id (features/search/entry.ts), on the first button, whose press opens the confirm. */
   search?: string;
   /** The anchor id of the field that turns it on, where the room search lands focus while it is off (entry.ts SEARCH_OFF_ATTR). */
@@ -44,7 +47,7 @@ export function ConfirmAction(props: {
       <Together>
         <EndRow
           end={
-            <Remove asks="step" sign={props.sign} aria-label={props.name} aria-expanded={open} search={props.search} data-search-off={props.searchOff} disabled={props.disabled || (props.busy === true && !open)} onRemove={() => (open ? question.again() : setOpen(true))}>
+            <Remove asks="step" sign={props.sign} aria-label={props.name} aria-expanded={open} search={props.search} data-search-off={props.searchOff} disabled={props.disabled || (props.busy === true && !open)} why={props.why} onRemove={() => (open ? question.again() : setOpen(true))}>
               {props.label}
             </Remove>
           }
@@ -59,6 +62,7 @@ export function ConfirmAction(props: {
               lost={props.warning}
               busy={props.busy ?? false}
               busyWords={props.busyWords ?? "Working"}
+              why={props.why}
               onLeave={() => setOpen(false)}
               onRemove={async () => {
                 await props.onConfirm();
@@ -68,6 +72,8 @@ export function ConfirmAction(props: {
               {props.confirmLabel ?? props.label}
             </RemoveStep>
           </div>
+        ) : props.why ? (
+          <Help>{props.why}</Help>
         ) : null}
       </Together>
     </div>

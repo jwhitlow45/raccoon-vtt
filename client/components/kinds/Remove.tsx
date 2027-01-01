@@ -37,7 +37,7 @@ type Way = { asks?: "again"; about: string } | { asks: "step" | "undo"; about?: 
  *
  * `line` is a line of a popover that lists what a tool can do, as an Act's.
  */
-export function Remove(props: Omit<OwnProps, "onClick"> & Busy & { children: string; sign?: LossSign; onRemove(): void } & Way & ({ alone?: boolean; quiet?: undefined; line?: undefined } | { alone?: undefined; quiet: true; line?: undefined } | { alone?: undefined; quiet?: undefined; line: true })) {
+export function Remove(props: Omit<OwnProps, "onClick"> & Busy & Why & { children: string; sign?: LossSign; onRemove(): void } & Way & ({ alone?: boolean; quiet?: undefined; line?: undefined } | { alone?: undefined; quiet: true; line?: undefined } | { alone?: undefined; quiet?: undefined; line: true })) {
   const { children, sign = "bin", asks = "again", about, alone, quiet, line, busy, busyWords, onRemove, onBlur, onKeyDown, ref, ...rest } = props;
   const again = asks === "again";
   const button = useRef<HTMLButtonElement>(null);

@@ -284,17 +284,37 @@ describe("a new DM link", () => {
     assert.deepEqual([r.holds(), r.asksToClose(), r.button("Replace the DM link…").disabled], [[], false, false]);
   });
 
-  test("is named in the question before this device signs out, one that was open already too, and goes with the answer", async () => {
+  test("keeps this device from being signed out from the confirm until it is saved, a question open already included, and says why", async () => {
     const r = await linked({ waits: true });
     await r.openPart("DM devices");
-    await pointer(page.querySelectorAll("li")[0]!.querySelector("button")!);
-    await r.answer();
-    assert.match(r.words(), /The new DM link is not saved yet, and signing this device out loses it\. No other device is signed in as a DM/);
-    assert.doesNotMatch(r.words(), /This signs this device out of DM right away/);
-    await pointer(page.querySelectorAll("li")[0]!.querySelectorAll("button").at(-1)!, { at: performance.now() + PRESS_AGAIN_MS + 100 });
+    const row = (i: number) => page.querySelectorAll("li")[i]!;
+    const deed = (i: number) => row(i).querySelectorAll("button").at(-1)!;
+    const WHY = "Off until the new DM link is saved. Signing this device out would lose it.";
+    const off = (on: PageElement) => on.getAttribute("aria-disabled") === "true";
+    /** How often a row draws the reason, beside what its buttons tell a screen reader. */
+    const says = (i: number) => row(i).querySelectorAll("p").filter((line) => line.textContent === WHY).length;
+    assert.equal(says(0), 1);
+    assert.ok(off(row(0).querySelector("button")!));
+    assert.equal(says(1), 0, "the others can go");
+    await r.refuse();
+    assert.equal(says(0), 0, "no link, nothing to lose");
+
+    // A question that stands open as the next replacement is confirmed.
+    const sign = async () => pointer(deed(0), { at: performance.now() + 9 * PRESS_AGAIN_MS });
+    await pointer(row(0).querySelector("button")!, { at: performance.now() + 3 * PRESS_AGAIN_MS });
+    await pointer(r.button("Replace the DM link…"), { at: performance.now() + 4 * PRESS_AGAIN_MS });
+    await pointer(r.button("Replace the DM link"), { at: performance.now() + 6 * PRESS_AGAIN_MS });
     await settled();
-    assert.ok(!r.words().includes("dm=new-key"));
-    assert.equal(r.asksToClose(), false);
+    assert.equal(says(0), 1, "over its two buttons");
+    await sign();
+    await r.answer();
+    await sign();
+    assert.ok(r.words().includes("dm=new-key"), "the link still stands");
+    assert.equal(page.querySelectorAll("li").length, 1, "and this device with it");
+    await pointer(r.button("I saved it"));
+    assert.equal(says(0), 0);
+    await sign();
+    assert.ok(page.body.textContent.includes("No DM devices."), "then it goes as asked");
   });
 
   test("stays while the DM views the room as a player, whose page is drawn over the DM's", async () => {

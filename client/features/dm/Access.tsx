@@ -506,19 +506,18 @@ export function DmDevices() {
             {devices.map((d, i) => (
               <li key={d.sessionId} style={{ minWidth: 0, paddingBlock: theme.space(2), ...lineAbove(i === 0) }}>
                 <ConfirmAction
-                  about={aboutOf(d.sessionId, d.current && unsavedLink)}
+                  about={d.sessionId}
                   label="Sign out"
                   name={signOut[i]}
                   sign="door"
                   busy={working.has(d.sessionId)}
                   busyWords="Signing out"
+                  why={d.current && unsavedLink ? "Off until the new DM link is saved. Signing this device out would lose it." : undefined}
                   warning={
                     d.display
                       ? "Sign this table display out? It stops showing the room now. A new code from the Table display section sets it up again."
                       : d.current
-                        ? unsavedLink
-                          ? `The new DM link is not saved yet, and signing this device out loses it. ${devices.some((o) => !o.current && !o.display) ? "To come back you need an invite from another DM device." : "No other device is signed in as a DM, so nobody could come back as one in this room."}`
-                          : "This signs this device out of DM right away. To come back you need the DM link or an invite from another DM device."
+                        ? "This signs this device out of DM right away. To come back you need the DM link or an invite from another DM device."
                         : "Sign this device out of DM? Its sockets close now and its unused invites stop working."
                   }
                   onConfirm={() =>
@@ -527,8 +526,6 @@ export function DmDevices() {
                         // Another DM, or a DM link replaced while this waited its turn, signed it out already.
                         if (!(err instanceof ApiError && err.code === "not_found")) throw err;
                       });
-                      // The question before this said that an unsaved link is lost.
-                      if (d.current) forgetDmLink(roomId);
                       await load();
                     })
                   }
