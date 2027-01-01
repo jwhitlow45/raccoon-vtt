@@ -179,12 +179,12 @@ The request: "Table display mode for a TV at in-person sessions: no UI, fog appl
 **The display.** Full screen, the player scene as players see it: the map, the build and stamps, fog opaque, party vision as players get it (wave 4), tokens, shared areas, drawings, pins (those linked to pages shared with all included), and other members' pings, laser, rulers and drag previews as a player who owns nothing receives them. No bars, toolbar, panels, chips, toasts, log, roll requests or initiative strip. It does show:
 
 - the pause screen during a blackout, as players do,
-- handouts shown to everyone, which close when the DM closes them, or with a tap on the display,
+- handouts shown to everyone, which close when the DM closes them, or with their Close on the display,
 - the X-card (section 3.11),
 - the scene loading notice and the connection banner after 3 s offline,
 - "Waiting for the DM to choose a scene" when there is no player scene.
 
-A tap, a click or any key shows a small menu for 5 s: Follow the DM, Fit the map, Show whose turn it is (off by default, question 8), Full screen, and Leave. While a handout or the X-card is open, a tap closes it and nothing else, and the next tap opens the menu. The choices are remembered on the device. Leave signs the display out for good (below), and Home then offers "Set up a table display" again.
+A tap, a click or any key shows a small menu for 5 s: Follow the DM, Fit the map, Show whose turn it is (on at first since 2026-12-31, D-261222-522), Full screen, and Leave. While the X-card is open, a tap closes it and nothing else, and the next tap opens the menu. A handout closes only with its Close (docs/design/design-v1-pdf-handouts.md 7). A choice is remembered on the device once it is picked, so what a TV shows at first can change. Leave signs the display out for good (below), and Home then offers "Set up a table display" again.
 
 **Camera.**
 
