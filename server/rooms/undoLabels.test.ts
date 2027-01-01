@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { clientOps, type OpOf } from "#shared/protocol.ts";
-import { actor, apply, character, companionBlock, numbered, room, scene, token, trap } from "#shared/testutil.ts";
+import { actor, apply, character, companionBlock, DM, numbered, P1, room, scene, token, trap } from "#shared/testutil.ts";
 import { storable } from "#shared/storable.ts";
+import { labelsFor, labelText } from "../../client/lib/labels.ts";
 import { UndoStacks } from "./undo.ts";
 import { addTally, describeHpEvent, describeOp, describeTally, tallyOf } from "./undoLabels.ts";
 
@@ -26,12 +27,32 @@ describe("undo step labels", () => {
     assert.equal(describeHpEvent({ type: "hp", change: line.change, tokenId: "gone" }, s), "damaging a token");
   });
 
+  test("a creature the party has not met reads to the DM as on their board, its number in brackets, and to a player without one (LP92-SMALL)", () => {
+    const s = room({
+      tokens: {
+        b: token("b", { name: "Goblin", x: 5 }),
+        a: token("a", { name: "Goblin", x: 2 }),
+        orc: token("orc", { name: "Orc", nameHidden: true, publicName: "Goblin", x: 7 }),
+        lone: token("lone", { name: "Ogre" }),
+        pc: token("pc", { kind: "pc", name: "Goblin", ownerIds: ["p1"] }),
+      },
+    });
+    const hit = (tokenId: string) => ({ t: "actor.hp" as const, target: { tokenId }, change: { kind: "damage" as const, amount: 3 } });
+    const board = labelsFor(s, "dm");
+    for (const [id, name] of [["a", "Goblin (1)"], ["b", "Goblin (2)"], ["orc", "Orc (as Goblin (3))"], ["lone", "Ogre"], ["pc", "Goblin"]] as const) {
+      assert.equal(describeOp(hit(id), s, DM), `damaging ${name}`);
+      assert.equal(labelText(board.get(id)!), name, "the board's");
+      assert.doesNotMatch(describeOp({ t: "token.move", tokenId: id, x: 1, y: 1 }, s, P1), /\(/, id);
+    }
+    assert.equal(describeHpEvent({ type: "hp", change: "damage", amount: 3, tokenId: "b" }, s), "damaging Goblin (2)");
+  });
+
   test("name what the op did, from the state before it, so a deleted thing keeps its name", () => {
     const s = state();
     assert.equal(describeOp({ t: "token.move", tokenId: "g2", x: 1, y: 1 }, s), "moving Goblin 2");
-    // A number the table did not give, here one without the creature's mark, is never named.
+    // A number the table did not give, here one without the creature's mark, counts for nothing: the DM reads the one it would take.
     const unmet = { ...s, tokens: { ...s.tokens, g2: { ...s.tokens.g2!, met: undefined } } };
-    assert.equal(describeOp({ t: "token.move", tokenId: "g2", x: 1, y: 1 }, unmet), "moving Goblin");
+    assert.equal(describeOp({ t: "token.move", tokenId: "g2", x: 1, y: 1 }, unmet), "moving Goblin (3)");
     assert.equal(describeOp({ t: "token.countLeg", tokenId: "g2", counts: false }, s), "not counting the last move of Goblin 2");
     assert.equal(describeOp({ t: "token.countLeg", tokenId: "g2", counts: true }, s), "counting the last move of Goblin 2 again");
     assert.equal(describeOp({ t: "token.delete", tokenId: "g2" }, s), "deleting Goblin 2");

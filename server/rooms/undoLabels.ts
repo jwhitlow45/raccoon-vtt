@@ -5,7 +5,7 @@ import { PLAYERS_SEE_WORDS, playersSeeOf } from "#shared/playersSee.ts";
 import { gridOfScene, gridOfToken, projectEntity, type ProjectedToken } from "#shared/project.ts";
 import { isResizeOp, type ActorTarget, type ClientOp, type OpOf, type TokenPatch } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
-import { labelParts, labelText, type NumberState, type NumberToken } from "#shared/numbering.ts";
+import { labelParts, labelText, memberOf, numberable, numberScope, previewNumbers, shownName, type NumberToken } from "#shared/numbering.ts";
 import { testText } from "#shared/rules/skills.ts";
 import { LINK_LABELS, climbLabel, linkDir } from "#shared/rules/floorLinks.ts";
 import { sizeCategory } from "#shared/rules/footprint.ts";
@@ -24,13 +24,14 @@ import { cutText } from "#shared/storable.ts";
  * its phrase. A player's stack holds only their own drawings and token
  * moves, and a player's phrase names a token the way that player saw it
  * (a hidden name as the name players see, without its number), so a phrase
- * never names anything its reader could not see when they acted.
+ * never names anything its reader could not see when they acted. A DM's
+ * says the number in brackets that only their board shows.
  */
 export function describeOp(op: ClientOp, before: RoomState, viewer?: Viewer, after?: RoomState): string {
   const scene = (id: string) => the("scene", placeOf(before, id));
   // A floor by its own name, as Floors lists it (docs/design/design-v1-floors.md 7.1).
   const floor = (state: RoomState, id: string) => quoted(state.scenes[id]?.floor?.name, "a floor");
-  // A player's copy carries the table's numbers already, and the DM's are judged on the room (shared/numbering.ts).
+  // A player's copy carries the table's numbers already, and the DM's are judged on the room (tokenName).
   const token = (id: string) => (viewer?.role === "player" ? tokenName(seenBy(before, viewer, id) as Token | undefined, null) : tokenName(before.tokens[id], before));
   const target = (t: ActorTarget) => ("tokenId" in t ? token(t.tokenId) : quoted(before.characters[t.characterId]?.name, "a character"));
   switch (op.t) {
@@ -772,16 +773,26 @@ function seenBy(state: RoomState, viewer: Viewer, tokenId: string): ProjectedTok
 }
 
 /**
- * A creature as its reader knows it (shared/numbering.ts ownLabel): its
- * name and the table's number, with the name players read after a
- * disguise's ("Orc (as Goblin 2)"). `room` is the server's state, whose
- * numbers are judged, or null for a copy that carries them already. Never
- * a preview, which only a DM's device makes.
+ * A creature as its reader knows it (shared/numbering.ts): its name and the
+ * table's number, with the name players read after a disguise's ("Orc (as
+ * Goblin 2)"). With `room`, the server's state, the reader is the DM: the
+ * numbers are judged, and a creature the party has not met reads as the
+ * DM's board drew it then, its number in brackets, "Goblin (2)". Without
+ * it the token is a player's copy, which carries its number already and
+ * never says such a one.
  */
-function tokenName(token: (NumberToken & Pick<Token, "id">) | undefined, room: NumberState | null): string {
+function tokenName(token: (NumberToken & Pick<Token, "id">) | undefined, room: RoomState | null): string {
   if (!token) return "a token";
-  const label = labelParts(room, token, "own");
+  const label = labelParts(room, token, room ? "board" : "own", room ? previewOf(room, token) : undefined);
   return labelText({ ...label, name: quoted(label.name, "a token") });
+}
+
+/** The DM's bracketed number for one creature, where it has one. Only creatures of its shown name decide it, so no others are sorted. */
+function previewOf(room: RoomState, token: NumberToken & Pick<Token, "id">): ReadonlyMap<string, number> | undefined {
+  if (!numberable(room, token) || memberOf(room, token)) return undefined;
+  const name = shownName(token);
+  const tokens = Object.fromEntries(Object.entries(room.tokens).filter(([, t]) => shownName(t) === name));
+  return previewNumbers({ ...room, tokens }, numberScope(room, token));
 }
 
 /**

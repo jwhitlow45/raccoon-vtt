@@ -722,3 +722,18 @@ test("a step keeps the newest ops of a gesture past the most a line names", () =
   const { ops } = stacks.peek(DM.memberId, "undo")!;
   assert.deepEqual([ops!.length, ops![0], ops!.at(-1)], [MAX_NAMED_OPS, 4, MAX_NAMED_OPS + 3]);
 });
+
+test("a DM's step on a creature the party has not met says its bracketed number in the DM's history and Log, and in nobody else's frames (LP92-SMALL)", async (t) => {
+  const f = scopeFixture();
+  const [near, far] = [uuidv7(), uuidv7()];
+  for (const [id, x] of [[near, 3], [far, 9]] as const) f.state.tokens[id] = { ...f.state.tokens[f.goblin]!, id, x, name: "Ogre", visibility: "dm", met: undefined, number: undefined } as never;
+  const h = await scopeActor(t, f.state);
+  const dm = await h.connect(f.dm);
+  const pat = await h.connect(f.unrelated);
+  const tv = await scopeObserver(h.actor, { memberId: "display:abcdefghijkl", role: "player", display: true });
+  await dm.apply(hit(far));
+  assert.equal(dm.head().label, "damaging Ogre (2)");
+  await dm.restore();
+  assert.ok(dm.sent.some((frame) => JSON.stringify(frame).includes('"label":"damaging Ogre (2)"') && frame.t === "ev"), "the DM's Log line");
+  for (const { sent } of [pat, tv]) assert.doesNotMatch(JSON.stringify(sent), /Ogre/);
+});

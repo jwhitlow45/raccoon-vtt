@@ -162,7 +162,7 @@ export function ownLabel(room: NumberState | null, token: NumberToken & Pick<Tok
 /**
  * The label on a device's board: `ownLabel`, with a DM's preview. The role
  * is an argument, so a player's board never shows a preview, whatever its
- * copy holds. The server never makes one.
+ * copy holds.
  */
 export function boardLabel(previews: ReadonlyMap<TokenId, number>, token: NumberToken & Pick<Token, "id">, role: Viewer["role"]): string {
   return labelText(labelParts(null, token, role === "dm" ? "board" : "own", previews));
