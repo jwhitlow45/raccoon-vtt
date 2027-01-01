@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStore } from "zustand/vanilla";
+import { CRITICAL_SPENT } from "#shared/criticals.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { againOf, createDicePanel, type DiceState } from "./useDicePanel.ts";
 import type { RollSender } from "./send.ts";
@@ -66,26 +67,40 @@ test("an Attack button's roll is marked on the newest line alone, through Again 
   assert.doesNotMatch(JSON.stringify(sent), /attack/);
 });
 
-test("a damage names the attack it spends in every part, never in what Again sends, and refused it offers no Again (docs/design/design-v1-one-roll-once.md 14)", () => {
-  const { store, sent, callbacks, panel } = setup();
+test("a damage names the attack it spends in every part, never in what Again sends (docs/design/design-v1-one-roll-once.md 14)", () => {
+  const { store, sent, panel } = setup();
   const last = () => store.getState().last;
   const damage = Array.from({ length: 25 }, () => ({ formula: "1d8+3", label: "Longsword critical damage", critical: true as const }));
   panel.roll(damage, { spends: "12:0" });
   assert.deepEqual(sent.map((op) => op.t === "dice.roll" && [op.part, op.spends]), [[0, "12:0"], [1, "12:0"]]);
-  const again = againOf(last())!;
+  const again = againOf(last(), null)!;
   assert.ok(!JSON.stringify(again).includes("12:0"));
   panel.again(again.rolls, again.to, undefined, again.attack, again.tag);
   assert.ok(sent.slice(2).every((op) => !("spends" in op)));
-  const newest = last();
-  callbacks[0]!();
-  assert.equal(last(), newest, "a newer roll's line stays as it was");
-  const tag = panel.roll(damage.slice(0, 1), { spends: "12:0" });
-  callbacks.at(-1)!();
-  assert.deepEqual(last(), { tag, once: true, label: "Longsword critical damage" }, "Again would roll it with no 20 to spend");
-  panel.roll(damage.slice(0, 1));
-  assert.ok(!("spends" in sent.at(-1)!));
-  callbacks.at(-1)!();
-  assert.ok(againOf(last()), "any other refused roll goes again");
+  assert.ok(againOf(last(), { state: "refused" }), "what Again sent names none, so it goes again as any roll");
+});
+
+test("a damage that named its critical hit offers Again on its way and rolled, and none once its receipt says it was refused, live or by a lookup, or is unknown (A123-04)", async () => {
+  const damage = [{ formula: "1d8+3", label: "Longsword critical damage", critical: true as const }];
+  const settled = async (spends: string | undefined, found: "refused" | "committed" | "nothing" | null) => {
+    const { store, callbacks, panel, receipts } = setup();
+    receipts.env = { log: () => [], lookup: async () => ({ parts: found === "refused" ? [{ part: 0, state: "refused", code: "invalid", message: CRITICAL_SPENT }] : found === "committed" ? [{ part: 0, state: "committed", seq: 2, lines: [] }] : [] }) };
+    const tag = panel.roll(damage, { spends })!;
+    const again = () => againOf(store.getState().last, receipts.state(tag)) !== null;
+    assert.ok(again(), "on its way");
+    if (found === null) callbacks[0]!();
+    else {
+      receipts.answer(tag, 0, "unknown");
+      assert.ok(again(), "while the lookup asks");
+      await receipts.lookup(tag);
+    }
+    return [receipts.state(tag)?.state, again()];
+  };
+  assert.deepEqual(await settled("12:0", null), ["refused", false]);
+  assert.deepEqual(await settled("12:0", "refused"), ["refused", false]);
+  assert.deepEqual(await settled("12:0", "nothing"), ["unknown", false]);
+  assert.deepEqual(await settled("12:0", "committed"), ["committed", true]);
+  for (const found of [null, "refused", "nothing"] as const) assert.equal((await settled(undefined, found))[1], true, "a damage that named none goes again");
 });
 
 /** A panel whose roll for the goblin starts secret, as a DM's for a monster, and for anyone else in the open. */

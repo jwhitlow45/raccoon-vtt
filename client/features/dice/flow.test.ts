@@ -331,18 +331,18 @@ describe("an answer or a death save in the header line (LP7-DICE-10, docs/design
     const { choices, panel: p } = panel();
     p.noted("tag-answer", "Dexterity save");
     assert.deepEqual(choices.getState().last, { tag: "tag-answer", once: true, label: "Dexterity save" });
-    assert.equal(againOf(choices.getState().last), null, "an answer cannot go again as it went");
+    assert.equal(againOf(choices.getState().last, null), null, "an answer cannot go again as it went");
     const tag = p.roll([{ formula: "1d20+3", label: "Longsword" }]);
     assert.notEqual(tag, null);
     const last = choices.getState().last;
     assert.ok(last && "rolls" in last && last.tag === tag, "the free roll is the newest line");
-    assert.equal(againOf(last)?.rolls[0]?.formula, "1d20+3");
+    assert.equal(againOf(last, null)?.rolls[0]?.formula, "1d20+3");
     p.noted("tag-death", "Death Save");
-    assert.equal(againOf(choices.getState().last), null, "a death save after it takes the line, with no Again");
+    assert.equal(againOf(choices.getState().last, null), null, "a death save after it takes the line, with no Again");
   });
 
   test("a refusal before sending has no Again either", () => {
-    assert.equal(againOf({ error: "Rolling needs a connection.", at: 0 }), null);
-    assert.equal(againOf(null), null);
+    assert.equal(againOf({ error: "Rolling needs a connection.", at: 0 }, null), null);
+    assert.equal(againOf(null, null), null);
   });
 });

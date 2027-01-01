@@ -217,10 +217,10 @@ describe("one announcer per roll: the sticky line yields to the surface that sen
     return !probe.maySpeak("x", false);
   })();
 
-  function sticky(settle: (tracker: ReceiptTracker) => void, before?: (tracker: ReceiptTracker) => void): string {
+  function sticky(settle: (tracker: ReceiptTracker) => void, before?: (tracker: ReceiptTracker) => void, more = {}): string {
     const scope = new RoomScope();
     const choices = scope.get(diceChoicesSlot);
-    choices.setState({ last: { tag: "B", rolls: [{ formula: "1d20+5" }], to: "all" } });
+    choices.setState({ last: { tag: "B", rolls: [{ formula: "1d20+5" }], to: "all", ...more } });
     choices.getInitialState = choices.getState;
     const tracker = scope.get(receiptsSlot);
     const log = [{ id: "1:0", at: "", kind: "event", data: { type: "dice", tag: "B", by: "dm1", to: "all", rolls: [{ formula: "1d20+5", faces: [10], total: 15, label: "Dexterity save" }] } }];
@@ -255,6 +255,11 @@ describe("one announcer per roll: the sticky line yields to the surface that sen
     const markup = sticky(taken);
     assert.match(markup, /aria-live="polite"[^>]*>Rolled 15/);
     assert.match(sticky(refused), /role="alert"[^>]*>Nope\./);
+  });
+
+  test("Again stands beside a refused roll, but for a damage that named its critical hit (A123-04)", () => {
+    const again = (markup: string) => />Again</.test(markup);
+    assert.deepEqual([again(sticky(refused)), again(sticky(taken, undefined, { spent: true })), again(sticky(refused, undefined, { spent: true }))], [true, true, false]);
   });
 });
 

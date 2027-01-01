@@ -12,7 +12,7 @@ import { useRoomStore, useRoomView } from "../../state/view.ts";
 import { NEEDS_CONNECTION, sendRoll, useRollSender, type RollSender } from "./send.ts";
 import { useOptionStore } from "./optionState.ts";
 import { noteAttack, type AttackSent } from "./rowCritical.ts";
-import { useReceipts } from "./useReceipt.ts";
+import { useReceipts, type ReceiptState } from "./useReceipt.ts";
 import { acceptsRollMode, overrideRollSources, rollModeTo, type RollModeOverride } from "./rollMode.ts";
 import { throwHooksSlot } from "./throw/hooks.ts";
 import type { ThrowOrigin } from "./throw/store.ts";
@@ -42,14 +42,15 @@ export type LastRoll =
   /**
    * `attack`: an Attack button sent it, which its line under the result reads
    * (against.ts). A stored roll carries no such mark, and neither does the op,
-   * so the panel keeps it here and Again carries it on.
+   * so the panel keeps it here and Again carries it on. `spent`: a damage
+   * that named the critical hit it is for, which Again does not (againOf).
    */
-  | { tag: string; rolls: DiceRollInput[]; to: "all" | "dm"; dc?: number; ac?: number; attack?: true }
+  | { tag: string; rolls: DiceRollInput[]; to: "all" | "dm"; dc?: number; ac?: number; attack?: true; spent?: true }
   /**
-   * A roll the panel cannot send again as it went: a request's answer, a
-   * death save (LP7-DICE-10, docs/design/design-v1-dice-ui.md 4.1), or a refused
-   * damage that named its critical hit. The sticky line shows it with no
-   * Again, named by `label` where its line has none.
+   * A roll the panel cannot send again as it went: a request's answer, or a
+   * death save (LP7-DICE-10, docs/design/design-v1-dice-ui.md 4.1). The
+   * sticky line shows it with no Again, named by `label` where its line has
+   * none.
    */
   | { tag: string; once: true; label: string }
   /** A roll that never went: its formula did not split, or the socket was not open. */
@@ -58,10 +59,14 @@ export type LastRoll =
 /**
  * What Again sends for the newest roll, or null where it has none: a
  * refusal before sending, and an answer or a death save, which cannot go
- * again as it went (LP7-DICE-10).
+ * again as it went (LP7-DICE-10). Nor can a damage that named its critical
+ * hit, once its receipt says that it was refused, live or by a lookup, or
+ * that nobody knows: Again names no critical hit, so it would double the dice
+ * with none spent. The row's Damage sends that one again.
  */
-export function againOf(last: LastRoll | null): Extract<LastRoll, { rolls: DiceRollInput[] }> | null {
-  return last !== null && "rolls" in last ? last : null;
+export function againOf(last: LastRoll | null, receipt: Pick<ReceiptState, "state"> | null): Extract<LastRoll, { rolls: DiceRollInput[] }> | null {
+  if (last === null || !("rolls" in last)) return null;
+  return last.spent && (receipt?.state === "refused" || receipt?.state === "unknown") ? null : last;
 }
 
 /** "none": a roll that takes, reads and changes none of the panel's one-roll choices (D-261031-113). */
@@ -254,16 +259,10 @@ export function createDicePanel(deps: {
         inputs.push({ ...rest, ...advantageFields(resolved) });
       }
       const envelope = { to, ...(opts.dc !== undefined ? { dc: opts.dc } : {}), ...(opts.ac !== undefined ? { ac: opts.ac } : {}) };
-      const tag = opts.tag ?? uuidv7();
-      const refused = () => {
-        taken?.restore();
-        // Again names no attack, so here it would roll the critical damage that the room refused just now. Only the row's Damage sends it again.
-        if (opts.spends !== undefined) store.setState((s) => (s.last !== null && "rolls" in s.last && s.last.tag === tag ? { last: { tag, once: true as const, label: inputs[0]?.label ?? "" } } : s));
-      };
-      const sent = send(sender, inputs, { ...envelope, ...(opts.spends !== undefined ? { spends: opts.spends } : {}) }, refused, tag);
+      const sent = send(sender, inputs, { ...envelope, ...(opts.spends !== undefined ? { spends: opts.spends } : {}) }, () => taken?.restore(), opts.tag);
       if (!sent.ok) return failed(sent.error);
       deps.registerAttack?.({ tag: sent.tag, rolls: inputs, ...(opts.rows ? { rows: opts.rows } : {}) });
-      if (panel) store.setState({ last: { tag: sent.tag, rolls: inputs, ...envelope, ...(opts.attack ? { attack: true as const } : {}) } });
+      if (panel) store.setState({ last: { tag: sent.tag, rolls: inputs, ...envelope, ...(opts.attack ? { attack: true as const } : {}), ...(opts.spends !== undefined ? { spent: true as const } : {}) } });
       thrown(sent.tag, opts.origin);
       opts.parts?.(sent.parts);
       return sent.tag;

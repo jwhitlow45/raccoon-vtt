@@ -196,7 +196,7 @@ export function LastResult(props: { onOpen(lineId: string): void; /** Whether th
   const receipt = useReceipt(tag, holding);
   const waiting = receipt !== null && (receipt.state === "sending" || receipt.state === "checking");
   const { rolls, first, head, data, firstLine, level, label, unnamed, said: spoken } = useCommittedRoll(receipt, last && "once" in last ? last.label : undefined);
-  const again = againOf(last);
+  const again = againOf(last, receipt);
   const shownRoll = useScoped(shownRollSlot);
   const against = useAttackLine("newest", again?.attack && receipt?.state === "committed" ? receipt.lines : null);
   // Only the surface that may say a roll puts it in a live region or gives its refusal an alert: a roll sent from a stat block is said there (docs/design/design-v1-stat-block-rolls.md 8).
