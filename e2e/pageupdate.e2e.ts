@@ -62,7 +62,9 @@ function anotherBuild(mark: string): { dist: string; script: string } {
     const text = readFileSync(file, "utf8");
     writeFileSync(file, text.replace(/[\w.-]+-[\w-]{8}\.\w+/g, (name) => named.get(name) ?? name));
   }
-  for (const [from, to] of named) renameSync(path.join(assets, from), path.join(assets, to));
+  // In two steps, since one file's new name can be the old name of another that has not moved yet.
+  for (const [from, to] of named) renameSync(path.join(assets, from), path.join(assets, `${to}.moved`));
+  for (const to of named.values()) renameSync(path.join(assets, `${to}.moved`), path.join(assets, to));
   return { dist, script: named.get(FIRST)! };
 }
 
