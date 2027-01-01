@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { FAR_TREATMENT, farRule, restoresToggles } from "./farLine.ts";
-import { ID_RULES, clientOps, mintedIds, serverOnlyOps, type Op, type OpType } from "./protocol.ts";
+import { clientOps, serverOnlyOps, type Op, type OpType } from "./protocol.ts";
+import { ID_RULES, mintedIds } from "./newIds.ts";
 import type { RoomState } from "./model.ts";
 import { entry, room, template, token } from "./testutil.ts";
 

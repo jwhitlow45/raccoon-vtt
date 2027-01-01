@@ -17,7 +17,8 @@ import { carriedGroup, holderOf, linkHolds, onHolder } from "#shared/rules/attac
 import { footprintGround } from "#shared/rules/heights.ts";
 import { landedElevation } from "#shared/rules/movement.ts";
 import { eventReach, gridOfToken, inSightOfNonOwners, projectEntity, seatView, seenByNonOwners, stableStringify, visibleAssetIds, type ProjectedState } from "#shared/project.ts";
-import { ASK_LOST, clientOpSchema, FORGET_ASK, isGroupFrame, isPoseOp, isPreviewId, isResizeOp, MAX_REFUSED_IDS, mintedIds, recordedIds, serverOnlyOpSchema, type EphEvent, type GroupFrame, type Op, type OpOf, type RefusalCode, type RestoreEntry, type ServerMessage, type ServerOnlyOp } from "#shared/protocol.ts";
+import { ASK_LOST, clientOpSchema, FORGET_ASK, isGroupFrame, isPoseOp, isPreviewId, isResizeOp, MAX_REFUSED_IDS, serverOnlyOpSchema, type EphEvent, type GroupFrame, type Op, type OpOf, type RefusalCode, type RestoreEntry, type ServerMessage, type ServerOnlyOp } from "#shared/protocol.ts";
+import { mintedIds, recordedIds } from "#shared/newIds.ts";
 import { addsReservedEntryId } from "#shared/reservedIds.ts";
 import { RESERVED_ID } from "#shared/reducer/tx.ts";
 import { applyOp } from "#shared/reducer.ts";

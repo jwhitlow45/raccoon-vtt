@@ -1757,7 +1757,7 @@ export const MARKED_SHARE_MOST = 192 * 1024;
 export const HISTORY_BYTES = 1 * MiB;
 
 /**
- * Client-minted ids (shared/protocol.ts mintedIds): how far an id's own
+ * Client-minted ids (shared/newIds.ts mintedIds): how far an id's own
  * time may be ahead of the server's clock and behind it, how long its row
  * answers a reconnect's ask, and how many a member may bring in a window.
  */

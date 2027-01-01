@@ -2,11 +2,12 @@ import { isUuidv7 } from "#shared/ids.ts";
 import { readEntity, type EntityKey } from "#shared/keys.ts";
 import type { RoomState, Viewer } from "#shared/model.ts";
 import { projectEntity } from "#shared/project.ts";
-import { nestedIdsIn, newIdsOf, type Op } from "#shared/protocol.ts";
+import { type Op } from "#shared/protocol.ts";
+import { nestedIdsIn, newIdsOf } from "#shared/newIds.ts";
 
 /**
  * Step 5 of the id gate (createIds.ts): the version 7 ids an op brings in
- * its keys and nested fields (shared/protocol.ts NEW_ID_PATHS) for things
+ * its keys and nested fields (shared/newIds.ts NEW_ID_PATHS) for things
  * that are new, in the op's order.
  *
  * A DM's op is read against the room before it. A player's is read against

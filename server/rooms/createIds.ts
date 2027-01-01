@@ -5,7 +5,7 @@ import type { Queryable } from "../auth/tx.ts";
 import type { Clock } from "./budgets.ts";
 
 /**
- * The ids of new things (shared/protocol.ts mintedIds): every id a device
+ * The ids of new things (shared/newIds.ts mintedIds): every id a device
  * makes for a new thing, row, condition or ask is taken only while it is
  * dated near the server's clock, and only once.
  *
@@ -59,7 +59,7 @@ export function idRow(id: string, memberId: string, acceptedAt: number, time: nu
 
 /**
  * The server's row for a version 8 id recorded without the gate
- * (shared/protocol.ts ID_RULES `recorded`): held until the latest time it
+ * (shared/newIds.ts ID_RULES `recorded`): held until the latest time it
  * reads under any of `keys`, every current member's and the server's, or
  * its taking when that is later, plus ID_HELD_MS. So whichever member's
  * key reads it, step 2 passes it only while its row still answers `gone`.
@@ -199,7 +199,7 @@ export class IdGate {
   }
 
   /**
-   * The clock's one check on ids recorded without the gate (shared/protocol.ts
+   * The clock's one check on ids recorded without the gate (shared/newIds.ts
    * ID_RULES `recorded`): a version 7 id may be dated any time before now,
    * as a group save's plan applied long after it was made, but no further
    * ahead than a minted id may be, and none is taken once the cutover's

@@ -8,7 +8,8 @@ import { collectionOf, keys, parseKey, readEntity, writeEntity } from "./keys.ts
 import { FALL_RIDERS_MOST, type RoomState, type Viewer } from "./model.ts";
 import { canApply } from "./permissions.ts";
 import { projectEntity, projectState, type ProjectedFall } from "./project.ts";
-import { ID_RULES, STAIRS_SIDE_WORDS, opSchema, clientOpSchema, PIT_OR_BELOW, type Op } from "./protocol.ts";
+import { STAIRS_SIDE_WORDS, opSchema, clientOpSchema, PIT_OR_BELOW, type Op } from "./protocol.ts";
+import { ID_RULES } from "./newIds.ts";
 import { opReads } from "./reads.ts";
 import { applyOp } from "./reducer.ts";
 import { DM, env, trap } from "./testutil.ts";

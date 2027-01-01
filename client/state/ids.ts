@@ -1,12 +1,13 @@
 import { ID_TIME_REFUSED, idTime, isUuidv7, sealedId, sealedTime, uuidv7, type IdKey } from "#shared/ids.ts";
 import { ID_TIME } from "#shared/limits.ts";
-import { mintedIds, newIdsOf, type ClientOp, type NewIds, type RefusalCode } from "#shared/protocol.ts";
+import { type ClientOp, type RefusalCode } from "#shared/protocol.ts";
+import { mintedIds, newIdsOf, type NewIds } from "#shared/newIds.ts";
 import type { HistoryCommand } from "./history.ts";
 import type { OutgoingMessage } from "./store.ts";
 
 /**
  * The ids a device made for the new things of one op, as the room's id
- * gate reads them (shared/protocol.ts mintedIds). Undo and redo bring
+ * gate reads them (shared/newIds.ts mintedIds). Undo and redo bring
  * back ids and mint none.
  */
 export function mintedOf(op: ClientOp | HistoryCommand): string[] {
@@ -35,7 +36,7 @@ export function randomTag(): string {
   return tag;
 }
 
-/** Every field of one op that can hold a new thing's id (shared/protocol.ts newIdsOf). Undo and redo hold none. */
+/** Every field of one op that can hold a new thing's id (shared/newIds.ts newIdsOf). Undo and redo hold none. */
 export function newIdsOfOp(op: ClientOp | HistoryCommand): NewIds {
   return op.t === "undo" || op.t === "redo" ? NO_NEW_IDS : newIdsOf(op);
 }

@@ -21,13 +21,13 @@ import {
   clientOpSchema,
   FORGET_ASK,
   MAX_IDS_ASKED,
-  nestedIdsIn,
   type ClientMessage,
   type ClientOp,
   type EphEventOut,
   type RefusalCode,
   type ServerMessage,
 } from "#shared/protocol.ts";
+import { nestedIdsIn } from "#shared/newIds.ts";
 import { holdsTurn, opReads, reads, satisfies } from "#shared/reads.ts";
 import { applyOp } from "#shared/reducer.ts";
 import type { ConnectionState } from "../lib/connection.ts";
@@ -1419,7 +1419,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
   /**
    * The ids of an unsent op that go under fresh ids before it leaves
    * (docs/design/design-v1-player-limits.md 3.4), by the fields that hold a
-   * new thing's id (shared/protocol.ts newIdsOf): a minted one this page's
+   * new thing's id (shared/newIds.ts newIdsOf): a minted one this page's
    * key cannot read or the room would refuse by its time, at dispatch a
    * version 7 one only, a recorded version 7 one, and a version 7 one in a
    * nested field that the server's own frames (`confirmed`, never the view
