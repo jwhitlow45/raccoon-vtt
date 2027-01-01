@@ -213,8 +213,11 @@ describe("raccoon-vtt short-screen reach", { timeout: 1_800_000 }, () => {
         // Its lines break only between words, read from the line each letter sits on, and its text keeps the whole name (W5B-P-9).
         const lines = await frame.locator("strong").first().evaluate((el) => {
           type Range = { setStart(n: unknown, i: number): void; setEnd(n: unknown, i: number): void; getBoundingClientRect(): { top: number } };
-          const strong = el as unknown as { textContent: string | null; firstChild: { textContent: string | null } | null; ownerDocument: { createRange(): Range } };
-          const node = strong.firstChild;
+          type Text = { textContent: string | null; firstChild: Text | null };
+          const strong = el as unknown as Text & { ownerDocument: { createRange(): Range } };
+          // A whole name is one run of letters, however many boxes stand round it.
+          let node = strong.firstChild;
+          while (node?.firstChild) node = node.firstChild;
           const text = node?.textContent ?? "";
           const top = (i: number) => {
             const range = strong.ownerDocument.createRange();

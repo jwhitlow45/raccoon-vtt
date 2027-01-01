@@ -3834,6 +3834,62 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     }
   });
 
+  test("cut-6. a name too long for a sheet's turn chip, for the token's button beside it and for the token window's two lines keeps its number in all three (CUT-CHIP)", async () => {
+    const name = "Goblin Skirmisher of the Broken Tooth and the Long Marsh beyond the Grey Hills";
+    const pair = [uuidv7(), uuidv7()] as const;
+    /** The line of a cut name in `box`, as it is drawn. */
+    const drawn = (box: Locator) => box.locator("span:has(> [aria-hidden] + span) > [aria-hidden]").first().innerText();
+    await ops.send({ t: "encounter.end" }).catch(() => {});
+    const block = monsterActor((await loadMonsters()).find((m) => m.srdId === "goblin-warrior")!);
+    for (const [i, id] of pair.entries()) await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name, size: "medium", x: 4 + 2 * i, y: 16, visibility: "all", disposition: "hostile", actor: { inline: block } } });
+    const off: string[] = [];
+    try {
+      const n = await waitFor("the second one's number", () => dmSocket.state?.tokens[pair[1]]?.number ?? null);
+      for (const view of [{ width: 390, height: 844, scale: 1 }, { width: 320, height: 568, scale: 1.3 }, { width: 1440, height: 900, scale: 1 }]) {
+        await ops.send({ t: "encounter.start", entries: pair.map((tokenId, i) => ({ id: uuidv7(), tokenId, value: 10 + i })) });
+        await ops.send({ t: "encounter.next" });
+        const at = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
+        await setUp(dm, dmCdp, view);
+        await openPanelOn(dm, "Outliner");
+        await dm.getByLabel("Search the scene").fill(`${name} ${n}`);
+        await outlinerRow(view.width < 600 ? dm.locator('dialog[aria-label="Outliner"]') : dm.getByRole("tabpanel", { name: "Outliner" }), new RegExp(`${name} ${n}`)).click();
+        const frame = dm.getByRole("dialog", { name: `${name} ${n} actions` });
+        await frame.waitFor();
+        // The smallest phone is too short to open it, and the strip keeps its name to one line (cut-1).
+        if (view.width !== 320) {
+          if (view.width < 600) await frame.getByRole("button", { name: "Expand", exact: true }).click();
+          await pressSettled();
+          const title = frame.locator("strong").first();
+          assert.match(await drawn(title), new RegExp(`^Goblin[a-z ]*\\n[a-zA-Z ]+… ${n}$`, "i"), `the window's title at ${at}`);
+          assert.equal(await title.textContent().then((text) => text!.endsWith(`${name} ${n}`)), true, `a reader hears the whole title at ${at}`);
+          const lines = await title.evaluate((el) => {
+            const box = el as unknown as { offsetHeight: number; scrollHeight: number };
+            return [box.offsetHeight, box.scrollHeight];
+          });
+          assert.ok(lines[0]! <= 40 && lines[1]! <= 40, `the title takes two lines at ${at}: ${lines}`);
+          off.push(...alignmentLines(await measureAlignment(frame), `the window at ${at}`));
+          await shots.take(dm, `cut-6-window-${view.width}`);
+        }
+        if (view.width >= 600) continue;
+        await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
+        await dm.locator("dialog[data-rvtt-sheet]").waitFor();
+        const held = dm.locator("[data-rvtt-dock] button, [data-rvtt-dock-action]");
+        const chip = held.filter({ hasText: "'s turn" });
+        assert.match(await drawn(chip), new RegExp(`^G[a-z ]*… ${n}('s turn)?$`, "i"), `the turn chip at ${at}`);
+        await shots.take(dm, `cut-6-chip-${view.width}`);
+        // Beside a long turn chip the token's button is its arrow alone, so its name shows once the fight is over.
+        await ops.send({ t: "encounter.end" });
+        await chip.waitFor({ state: "detached" });
+        assert.match(await drawn(held.and(dm.getByRole("button", { name: `Show ${name} ${n} actions` }))), new RegExp(`^G[a-z ]*… ${n}$`, "i"), `the token's button at ${at}`);
+        await shots.take(dm, `cut-6-button-${view.width}`);
+      }
+    } finally {
+      await ops.send({ t: "encounter.end" }).catch(() => {});
+      for (const id of pair) await ops.send({ t: "token.delete", tokenId: id });
+    }
+    assert.deepEqual(off, []);
+  });
+
   test("cut-5. at 1280 x 560 at 130% the next turn's card starts at its title, however far the one before was scrolled (LP3-D8)", async () => {
     const block = monsterActor((await loadMonsters()).find((m) => m.srdId === "goblin-warrior")!);
     const pair = [uuidv7(), uuidv7()];

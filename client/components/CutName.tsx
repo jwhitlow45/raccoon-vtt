@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type 
 import { flushSync } from "react-dom";
 import { useBoardFontEpoch } from "../canvas/boardFont.ts";
 import { measureWords } from "../canvas/measureText.ts";
-import { cutName, MIN_CUT_LETTERS, shownNumber, typedNumber } from "../lib/boardText.ts";
+import { cutName, firstLine, MIN_CUT_LETTERS, shownNumber, typedNumber } from "../lib/boardText.ts";
 import { labelSuffix, labelText, type Label, type NameTag } from "../lib/labels.ts";
 
 /** What stands right behind a name, as "'s turn", and what of it is left where the name needs the room: nothing, or each shorter form in turn. */
@@ -35,6 +35,28 @@ export function cutLabel(label: Label, after: After, room: number, widthOf: (tex
   return widthOf("…") <= room ? "…" : "";
 }
 
+/**
+ * The same label on two lines of `room` px that do not hold all of it. The
+ * first is as full as its words allow, and the second is cut with the
+ * number behind its dots: "Goblin Skirmisher of" over "the Broken To… 12".
+ * A disguise's real name and its shown one run on here, as they do in the
+ * lines they are cut from. A title breaks between words alone, so where not
+ * even the first word fits it is one line, cut as `cutLabel` cuts it.
+ */
+export function cutOnTwo(label: Label, room: number, widthOf: (text: string) => number): string[] {
+  const { name, ...tag } = label;
+  const { base, typed } = typedNumber(name, tag);
+  const shown = tag.as === undefined ? null : shownNumber(tag.as, tag);
+  const words = shown ? `${base} (as ${shown.base}` : base;
+  const tail = shown ? `${shown.number})` : `${typed}${labelSuffix(tag)}`;
+  const fits = (text: string) => widthOf(text) <= room;
+  if (!fits(words.split(/\s/, 1)[0]!)) return [cutLabel(label, "", room, widthOf)];
+  const first = firstLine(words, fits);
+  const rest = words.slice(first.length).trimStart();
+  if (fits(`${rest}${tail}`)) return [first, `${rest}${tail}`.trimStart()];
+  return [first, `${cutName(rest, undefined, room - widthOf(tail), 1, widthOf, 1) ?? "…"}${tail}`];
+}
+
 /** What a browser's own rounding may take of a line. */
 const ROUNDING = 1;
 
@@ -55,8 +77,10 @@ const UNSEEN: CSSProperties = { ...CELL, opacity: 0, pointerEvents: "none" };
  * stands it in a line of text, whose foot it takes, since a box that cuts
  * has no baseline of its own. `center` keeps a cut name in the middle of a
  * line that stands under another: the dots end it up to a letter early.
+ * `lines={2}` lets a title run onto a second line before it is cut there
+ * (`cutOnTwo`), and has nothing behind it.
  */
-export function CutName({ label, after = "", fontPx, weight, inline = false, center = false, style, title, ref, ...rest }: { label: Label; after?: After; fontPx: number; weight: number; inline?: boolean; center?: boolean; ref?: RefObject<HTMLSpanElement | null> } & Omit<ComponentPropsWithoutRef<"span">, "children">) {
+export function CutName({ label, after = "", fontPx, weight, inline = false, center = false, lines = 1, style, title, ref, ...rest }: { label: Label; after?: After; fontPx: number; weight: number; inline?: boolean; center?: boolean; lines?: 1 | 2; ref?: RefObject<HTMLSpanElement | null> } & Omit<ComponentPropsWithoutRef<"span">, "children">) {
   const own = useRef<HTMLSpanElement>(null);
   const line = ref ?? own;
   const words = useRef<HTMLSpanElement>(null);
@@ -69,13 +93,31 @@ export function CutName({ label, after = "", fontPx, weight, inline = false, cen
     if (!el) return;
     const read = () => {
       // Both as drawn, so neither the interface size nor a canvas's own widths decide whether the whole label fits.
-      const over = words.current!.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.5;
+      const over = lines === 2 ? words.current!.getClientRects().length > 2 : words.current!.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.5;
       setRoom(over ? el.clientWidth : null);
     };
     read();
     return onResize(el, read);
-  }, [line, whole, fontPx, weight, fonts]);
+  }, [line, whole, fontPx, weight, lines, fonts]);
   const widthOf = (text: string) => measureWords(text, fontPx, weight);
+  if (lines === 2) {
+    const two = room === null ? null : cutOnTwo(label, room - ROUNDING, widthOf);
+    return (
+      <span {...rest} ref={line} title={title ?? (two === null ? undefined : whole)} style={{ ...LINE, display: two === null ? "block" : "grid", gridTemplateColumns: "minmax(0, 1fr)", whiteSpace: "normal", fontSize: fontPx, fontWeight: weight, ...style }}>
+        {two === null ? null : (
+          <span aria-hidden style={{ ...CELL, display: "grid", whiteSpace: "nowrap" }}>
+            {two.map((text, i) => (
+              <span key={i}>{text}</span>
+            ))}
+          </span>
+        )}
+        {/* Its lines are counted while it is cut too, in a box without a height, so they make no room for themselves. */}
+        <span style={two === null ? undefined : { ...UNSEEN, display: "block", height: 0 }}>
+          <span ref={words}>{whole}</span>
+        </span>
+      </span>
+    );
+  }
   const cut = room === null ? null : cutLabel(label, after, Math.min(room, widthOf(whole)) - ROUNDING, widthOf);
   return (
     <span

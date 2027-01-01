@@ -7,6 +7,7 @@ import { sheetRoom, SHEET_MIN_HEIGHT, type SheetSpace } from "../components/shee
 import { PANE_MIN_HEIGHT, sheetPaneRoom, type PanePlacement } from "../features/builder/labelEdit.ts";
 import { useLayoutSize } from "../features/device/layout.ts";
 import type { Insets, Size } from "../lib/camera.ts";
+import { TURN_TAIL, type Label } from "../lib/labels.ts";
 import { revealAndFocus } from "../lib/reveal.ts";
 import { theme } from "../lib/theme.ts";
 import { scopeSlot, useScoped } from "../state/scope.ts";
@@ -218,7 +219,7 @@ export type ColumnAlert =
   | { id: string; kind: "timeUp"; says: string }
   | { id: string; kind: "notice"; text: string; says: string }
   /** A creature's turn card, its uses for the whole turn (docs/design/design-v1-combat-controls.md 4.2). */
-  | { id: string; kind: "turn"; who: string; says: string };
+  | { id: string; kind: "turn"; who: string; label: Label; says: string };
 
 /** The rolls' line, as features/rolls publishes it (components/sheetFocus.ts AlertsSummaryEntry). `unnamed`: how many of its requests its words leave out. */
 export type RollsLine = { text: string; name: string; waiting: boolean; requests: number; unnamed?: number };
@@ -234,6 +235,8 @@ export type SummaryHides = "sheet" | "bar" | "room" | "pane";
 export type AlertsSummary = {
   /** The most pressing alert's words: the summary's visible text, which may shrink. */
   text: string;
+  /** Whose turn the text says ("Goblin 2's turn"), in parts, so the name shrinks and keeps its number. */
+  whose?: Label;
   /** "+2" when two more wait, outside the text that shrinks, or "". */
   more: string;
   /** The button's name, which starts with what it shows and lists the rest. */
@@ -242,7 +245,7 @@ export type AlertsSummary = {
   first: { kind: SummaryKind; id: string };
 };
 
-type Item = { kind: SummaryKind; id: string; text: string; phrase: string };
+type Item = { kind: SummaryKind; id: string; text: string; phrase: string; whose?: Label };
 
 /**
  * What the folded alerts' status region says for the rolls' line
@@ -310,7 +313,7 @@ export function alertsSummary(rolls: RollsLine | null, alerts: readonly ColumnAl
     if (a.kind === "notice") items.push({ kind: a.kind, id: a.id, text: phrase(a.text), phrase: phrase(a.text) });
   }
   for (const a of alerts) {
-    if (a.kind === "turn") items.push({ kind: a.kind, id: a.id, text: `${a.who}'s turn`, phrase: `${a.who}'s turn` });
+    if (a.kind === "turn") items.push({ kind: a.kind, id: a.id, text: `${a.who}${TURN_TAIL}`, phrase: `${a.who}${TURN_TAIL}`, whose: a.label });
   }
   const [first] = items;
   if (!first) return null;
@@ -321,18 +324,20 @@ export function alertsSummary(rolls: RollsLine | null, alerts: readonly ColumnAl
   const way = hides === "bar" ? "Hide the window" : hides === "room" ? pointerWords("Tap") : hides === "pane" ? "Close the pane" : "Close the sheet";
   const advice = first.kind === "rolls" && rolls?.waiting ? `${way} to answer.` : several ? `${way} to see them.` : `${way} to see it.`;
   const head = more ? `${first.text} ${more}` : first.text;
-  return { text: first.text, more, name: `${head}: ${items.map((i) => i.phrase).join(", ")}. ${advice}`, first: { kind: first.kind, id: first.id } };
+  return { text: first.text, ...(first.whose ? { whose: first.whose } : null), more, name: `${head}: ${items.map((i) => i.phrase).join(", ")}. ${advice}`, first: { kind: first.kind, id: first.id } };
 }
 
 /**
  * The token bar as the dock shows it while folded: its name ("Thorn
  * actions", "3 selected tokens"), the visible words of its Show button
- * ("Thorn", "3 selected") and that button's name ("Show Thorn actions"),
+ * ("Thorn", "3 selected"), of one token its name in parts too (`who`), and
+ * that button's name ("Show Thorn actions"),
  * its close's name, its frame to focus, and what its close does.
  */
 export type DockBar = {
   label: string;
   text: string;
+  who?: Label;
   show: string;
   closeLabel: string;
   frame: RefObject<HTMLElement | null>;
@@ -388,16 +393,17 @@ export function usePublishBar(bar: DockBar | null): void {
   close.current = bar?.close;
   const label = bar?.label ?? null;
   const text = bar?.text ?? "";
+  const who = bar?.who;
   const show = bar?.show ?? "";
   const closeLabel = bar?.closeLabel ?? "";
   const frame = bar?.frame ?? null;
   useLayoutEffect(() => {
     if (label === null || frame === null) return;
-    store.setState({ bar: { label, text, show, closeLabel, frame, close: () => close.current?.() } });
+    store.setState({ bar: { label, text, ...(who ? { who } : null), show, closeLabel, frame, close: () => close.current?.() } });
     return () => {
       if (store.getState().bar?.frame === frame) store.setState({ bar: null });
     };
-  }, [store, label, text, show, closeLabel, frame]);
+  }, [store, label, text, who, show, closeLabel, frame]);
 }
 
 /** Publishes the column's alerts for the dock, and its element through the returned ref. */

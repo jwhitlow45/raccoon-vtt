@@ -7,7 +7,7 @@ import { room, token } from "#shared/testutil.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { CutName, cutLabel } = await import("./CutName.tsx");
+const { CutName, cutLabel, cutOnTwo } = await import("./CutName.tsx");
 type After = import("./CutName.tsx").After;
 
 /** Ten px a letter, so a room of 100 holds ten. */
@@ -98,6 +98,30 @@ describe("a cut creature's name", () => {
             from = found + piece.trim().length;
           }
         }
+      }
+    }
+  });
+});
+
+describe("a creature's name on two lines", () => {
+  const two = (label: Label, letters: number) => cutOnTwo(label, letters * 10, tens);
+
+  test("fills the first line by its words, and keeps its number behind the dots of the second", () => {
+    const name = "Goblin Skirmisher of the Broken Tooth";
+    assert.deepEqual(two({ name, number: 12 }, 18), ["Goblin Skirmisher", "of the Broken… 12"]);
+    assert.deepEqual(two({ name: `${name} 12` }, 18), ["Goblin Skirmisher", "of the Broken… 12"], "one typed into the name");
+    assert.deepEqual(two({ name, preview: 3 }, 18), ["Goblin Skirmisher", "of the Broken… (3)"]);
+    assert.deepEqual(two({ name }, 18), ["Goblin Skirmisher", "of the Broken Too…"]);
+    assert.deepEqual(two({ name: "Orc", as: name, number: 2 }, 18), ["Orc (as Goblin", "Skirmisher of… 2)"]);
+    assert.deepEqual(two({ name: "Bartholomewsworthingtonshire the Third", number: 4 }, 10), ["Barthol… 4"], "no line breaks inside a word");
+  });
+
+  test("at every width no line is wider than the room, and the number stands at the end", () => {
+    for (const label of [{ name: "Goblin Skirmisher of the Broken Tooth", number: 12 }, { name: "Goblin Skirmisher of the Broken Tooth 12" }, { name: "Orcish Champion", as: "Goblin Skirmisher of the Tooth", number: 12 }] as Label[]) {
+      for (let letters = 6; letters <= 30; letters++) {
+        const lines = two(label, letters);
+        for (const line of lines) assert.ok(line.length <= letters, `"${line}" in ${letters}`);
+        assert.match(lines.at(-1)!, /\b12\)?$/, `"${lines.join(" / ")}" in ${letters}`);
       }
     }
   });

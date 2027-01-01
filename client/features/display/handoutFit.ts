@@ -1,5 +1,5 @@
 import type { Size } from "../../lib/camera.ts";
-import { cutName, wrapWhole, type Measure } from "../../lib/boardText.ts";
+import { cutName, firstLine, wrapWhole, type Measure } from "../../lib/boardText.ts";
 import { theme } from "../../lib/theme.ts";
 import { UI_SCALES, type UiScale } from "../device/fit.ts";
 import type { BarButton } from "./logic.ts";
@@ -74,20 +74,6 @@ export function titleLines(title: string, most: number, width: number, px: numbe
   }
   lines.push(cutName(rest, undefined, width, px, measure, 1) ?? "…");
   return lines;
-}
-
-/** As many of the text's words as fit a line, or of its letters where its first word is longer than one. */
-function firstLine(text: string, fits: (text: string) => boolean): string {
-  let end = 0;
-  for (const space of text.matchAll(/\s+|$/g)) {
-    if (!fits(text.slice(0, space.index))) break;
-    end = space.index;
-  }
-  if (end > 0) return text.slice(0, end);
-  const letters = [...text];
-  let n = letters.length;
-  while (n > 1 && !fits(letters.slice(0, n).join(""))) n--;
-  return letters.slice(0, n).join("");
 }
 
 export type HandoutFit = {

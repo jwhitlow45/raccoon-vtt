@@ -382,6 +382,20 @@ function longestCut(chars: readonly string[], least: number, make: (head: string
   return best;
 }
 
+/** As many of the text's words as fit a line, or of its letters where its first word is longer than one. */
+export function firstLine(text: string, fits: (text: string) => boolean): string {
+  let end = 0;
+  for (const space of text.matchAll(/\s+|$/g)) {
+    if (!fits(text.slice(0, space.index))) break;
+    end = space.index;
+  }
+  if (end > 0) return text.slice(0, end);
+  const letters = [...text];
+  let n = letters.length;
+  while (n > 1 && !fits(letters.slice(0, n).join(""))) n--;
+  return letters.slice(0, n).join("");
+}
+
 /** A name at its least before a disguise's bracket is cut: its shortest allowed cut, or the whole name where that is narrower. */
 function shortestName(name: string, px: number, measure: Measure): string {
   const whole = name.trim();

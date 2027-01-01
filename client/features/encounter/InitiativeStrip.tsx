@@ -728,7 +728,7 @@ function FightAlerts() {
     ...combat.recharges.map((c) => `${rechargeAlertId(c)}\t${rechargeWords(c.prompt.name, c.prompt.min)}`),
   ].join("\n");
   const deathLines = combat.deathSaves.map((c) => `${deathSaveAlertId(c)}\t${c.participant.name}`).join("\n");
-  const turnLine = combat.turn ? `${combat.turn.id}\t${combat.turn.name}` : "";
+  const turnLine = combat.turn ? JSON.stringify([combat.turn.id, combat.turn.name, combat.turn.label]) : "";
   const alerts = useMemo<ColumnAlert[]>(() => {
     const names = who.split("\n");
     const list: ColumnAlert[] = prompts.map((p, i) => {
@@ -746,8 +746,8 @@ function FightAlerts() {
     }
     for (const n of notices) list.push({ id: n.id, kind: "notice", text: n.text, says: n.text });
     if (turnLine) {
-      const [id = "", name = ""] = turnLine.split("\t");
-      list.push({ id, kind: "turn", who: name, says: `${turnTitle({ name })}.` });
+      const [id, name, label] = JSON.parse(turnLine) as [string, string, Label];
+      list.push({ id, kind: "turn", who: name, label, says: `${turnTitle({ name })}.` });
     }
     return list;
   }, [prompts, notices, timeUp.text, timeUp.key, who, cardLines, deathLines, turnLine]);

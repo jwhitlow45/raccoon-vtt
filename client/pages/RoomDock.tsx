@@ -4,10 +4,12 @@ import { Leave } from "../components/kinds/index.ts";
 import { wear } from "../components/kinds/look.ts";
 import { Icon } from "../components/Icon.tsx";
 import { actionPadding } from "../components/SheetHeader.tsx";
+import { CutName } from "../components/CutName.tsx";
 import { useAlertsSummaryEntry } from "../components/sheetFocus.ts";
 import { SHEET_MAX_WIDTH, sheetFoot, sheetKeyboard } from "../components/sheetCap.ts";
 import { chromeZoom, effectiveZoom, smallUi } from "../features/device/layout.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
+import { TURN_TAIL } from "../lib/labels.ts";
 import { useKeyboardView } from "../lib/keyboardInset.ts";
 import { GRAB_ATTR, GRAB_STYLE, SWIPE_REST_EVENT, SWIPING_ATTR } from "../lib/sheetSwipe.ts";
 import { theme } from "../lib/theme.ts";
@@ -123,7 +125,7 @@ export function DockRow(props: {
         >
           <button ref={props.showRef} type="button" {...showMarks} aria-label={bar.show} title={bar.show} onClick={actions.showBar} style={showStyle}>
             <Icon name="chevronUp" size="sm" style={{ flex: "none" }} />
-            <span style={ellipsis}>{bar.text}</span>
+            {bar.who ? <CutName label={bar.who} {...SHOW_WORDS} /> : <span style={ellipsis}>{bar.text}</span>}
           </button>
           <Leave sign="close" onClick={actions.closeBar}>
             {bar.closeLabel}
@@ -280,7 +282,7 @@ export function DockHeaderActions(props: { summary: AlertsSummary | null; action
     <>
       {bar ? (
         <HeaderButton ref={props.showRef} name={bar.show} onClick={actions.showBar}>
-          <span style={ellipsis}>{bar.text}</span>
+          {bar.who ? <CutName label={bar.who} {...ACT_WORDS} /> : <span style={ellipsis}>{bar.text}</span>}
         </HeaderButton>
       ) : null}
       {summary ? (
@@ -330,11 +332,15 @@ function SummaryWords(props: { summary: AlertsSummary }) {
   const { summary } = props;
   return (
     <>
-      <span style={ellipsis}>{summary.text}</span>
+      {summary.whose ? <CutName label={summary.whose} after={TURN_TAIL} {...ACT_WORDS} /> : <span style={ellipsis}>{summary.text}</span>}
       {summary.more ? <span style={{ flex: "none", color: theme.color.textMuted, fontWeight: theme.weight.bold }}>{summary.more}</span> : null}
     </>
   );
 }
+
+/** An Act's own letters, and those of the dock's Show button, for a name that is measured before it is cut. */
+const ACT_WORDS = { fontPx: theme.font.body14, weight: theme.weight.strong };
+const SHOW_WORDS = { fontPx: theme.font.input, weight: theme.weight.bold };
 
 const ellipsis: CSSProperties = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 

@@ -216,7 +216,7 @@ export function TokenActionBar(props: {
       onShift={props.onShift}
       onClearWindow={props.onClearWindow}
       label={actionsName(token, labels)}
-      dock={{ text: displayName(token, labels), show: `Show ${displayName(token, labels)} actions`, closeLabel: "Close", close: props.onClose }}
+      dock={{ text: displayName(token, labels), who: labelOf(labels, token), show: `Show ${displayName(token, labels)} actions`, closeLabel: "Close", close: props.onClose }}
     >
       <TokenBarBody token={token} fullAccess={props.fullAccess} drags={props.drags === true} onDetails={props.onDetails} onClose={props.onClose} />
     </BarFrame>
@@ -1468,7 +1468,7 @@ type RestSentence = { text: string; error: boolean; place: "title" | "note" };
  *
  * While the strip rests (docs/design/design-v1-bar-compact.md 3.3) the name takes
  * one line, where a cut keeps the creature's number (`label` is the name in
- * parts), and `status`, which the content passes, the line under it. A
+ * parts), as it does on the second of two lines, and `status`, which the content passes, the line under it. A
  * `sentence` placed "title" takes both lines in their place, and one
  * placed "note" stands on the strip's top edge, its words the field's
  * description already, so the note itself is hidden from screen readers.
@@ -1586,6 +1586,8 @@ function BarHeader(props: { title: string; label?: Label; status?: ReactNode; hi
         <CutName {...name} />
         <span style={{ ...UNDER_NAME, color: theme.color.textMuted, fontSize: theme.font.small, fontWeight: theme.weight.regular }}>{props.hidden}</span>
       </>
+    ) : props.label ? (
+      <CutName {...name} lines={2} />
     ) : (
       props.title
     );
@@ -1742,7 +1744,7 @@ function BarFrame(props: {
   onShift?(shiftAt: (down: number) => number, dropped: boolean): void;
   onClearWindow?(tokenId: string): void;
   label: string;
-  dock: { text: string; show: string; closeLabel: string; close(): void };
+  dock: { text: string; who?: Label; show: string; closeLabel: string; close(): void };
   children: ReactNode;
 }) {
   const layout = useLayoutSize();

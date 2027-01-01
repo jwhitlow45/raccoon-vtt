@@ -18,6 +18,9 @@ export type Label = TokenLabel;
 /** A label's text, the part after its name and its number, one rule with the server's (shared/numbering.ts). */
 export { countText, labelSuffix, labelText } from "#shared/numbering.ts";
 
+/** What follows a creature's name where a line says whose turn it is. */
+export const TURN_TAIL = "'s turn";
+
 /**
  * What a screen reader says for a label. Brackets and "as" read badly
  * aloud, so a preview says what it means and a disguise says who reads it.

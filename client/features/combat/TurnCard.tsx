@@ -10,6 +10,7 @@ import { useBoardFontEpoch } from "../../canvas/boardFont.ts";
 import { measureWords } from "../../canvas/measureText.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { KIND_SIZES } from "../../lib/kindLooks.ts";
+import { TURN_TAIL } from "../../lib/labels.ts";
 import { theme } from "../../lib/theme.ts";
 import { AttackRows } from "../dice/RollOptions.tsx";
 import { ModePair, NEXT_ROLL_GROUP, NextRollLabel } from "../dice/Roller.tsx";
@@ -32,7 +33,6 @@ export function turnAlertId(model: TurnCardModel): string {
 export function turnTitle(model: Pick<TurnCardModel, "name">): string {
   return `${model.name}${TURN_TAIL}`;
 }
-const TURN_TAIL = "'s turn";
 
 /**
  * "3 uses", the count after the title in the folded row's words, "Adult
