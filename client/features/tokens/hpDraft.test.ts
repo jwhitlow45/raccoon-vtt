@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
-import { actor } from "#shared/testutil.ts";
+import { actor, token } from "#shared/testutil.ts";
+import type { OnAnswer, OpAnswer } from "../../state/types.ts";
 import type { HpTarget } from "./groupHp.ts";
 import { applyEntry, behindBlackout, editEntry, entryWay, fillByChip, fillByUse, fillWaits, hpDraftKey, keptDraft, leaveHpDraft, linkedChip, pickedWay, pickTargets, pickWay, settlePick, startEntry, takeHpDraft, type HpDraft } from "./hpDraft.ts";
 
@@ -104,15 +105,73 @@ describe("which way an entry goes", () => {
     assert.deepEqual(sent.map((op) => (op as { change: { kind: string } }).change.kind), ["damage", "heal", "temp", "set"]);
   });
 
-  test("a press that changed nobody says so until something is typed, and is still sent", () => {
-    const sent: unknown[] = [];
-    const env = { actions: { dispatch: (op: unknown) => sent.push(op), newId: () => "g" }, applies: null, markApplied() {} } as never;
-    const press = (cur: number) => applyEntry(editEntry(pickWay(startEntry(), "heal", targets), "4"), { env, targets, access: "all", key: "bar:token:t1", at: 0, room: { actorOf: () => actor({ hp: { cur, max: 20, temp: 0 } }), settings: {} as never, revives: true } });
-    const full = press(20);
-    assert.deepEqual([full.applied, full.state.text, full.state.told?.words], [true, "", `Nothing changed: ${targets[0]!.name} was at full HP.`]);
-    assert.equal(editEntry(full.state, "7").told, null);
-    assert.equal(press(19).state.told, null);
-    assert.equal(sent.length, 2);
+  describe("a press that changed nobody", () => {
+    const two = ["t1", "t2"].map((id) => ({ ...targets[0]!, holder: `token:${id}`, target: { tokenId: id }, name: id }));
+    const at = (cur: number, rev: number) => ({ characters: {}, tokens: Object.fromEntries(two.map((t) => [t.name, token(t.name, { rev, actor: { inline: actor({ hp: { cur, max: 20, temp: 0 } }) } })])) });
+    /** 4 healed for these in a room that has them at 20, and the answers as the test gives them. `to` is the HP the room then has. */
+    function heal(of: readonly HpTarget[], to = 20) {
+      const answers: OnAnswer[] = [];
+      let now = at(20, 1);
+      const env = { actions: { dispatch: (_op: unknown, opts?: { onAnswer?: OnAnswer }) => answers.push(opts!.onAnswer!), newId: () => "g" }, applies: null, markApplied() {} } as never;
+      const press = applyEntry(editEntry(pickWay(startEntry(), "heal", of), "4"), { env, targets: of, access: "all", key: "k", at: 5_000, room: () => now, later: (change) => void (entry = change(entry)) });
+      let entry = press.state;
+      return {
+        applied: press.applied,
+        entry: () => entry,
+        says: () => entry.told?.words ?? null,
+        type: (text: string) => void (entry = editEntry(entry, text)),
+        /** A later press left these words. */
+        told: (words: string) => void (entry = { ...entry, told: { words, at: 9_000, key: "k", covers: null } }),
+        answer(i: number, answer: OpAnswer) {
+          now = at(to, 2);
+          answers[i]!(answer);
+        },
+      };
+    }
+
+    test("says so once the room has taken it for every creature, and until something is typed", () => {
+      const one = heal(two.slice(0, 1));
+      assert.deepEqual([one.applied, one.entry().text, one.says()], [true, "", null], "not at the press, which is a guess");
+      one.answer(0, "taken");
+      assert.equal(one.says(), "Nothing changed: t1 was at full HP.");
+      one.type("7");
+      assert.equal(one.says(), null);
+      const both = heal(two);
+      both.answer(1, "taken");
+      assert.equal(both.says(), null, "one answer is out");
+      both.answer(0, "taken");
+      assert.equal(both.says(), "Nothing changed: each of them was at full HP.");
+    });
+
+    test("says nothing where the room healed somebody after all, or where an answer was a refusal or got lost (A-HP-01)", () => {
+      const healed = heal(two.slice(0, 1), 17);
+      healed.answer(0, "taken");
+      assert.equal(healed.says(), null);
+      for (const answer of ["refused", "unknown"] as const) {
+        const t = heal(two);
+        t.answer(0, answer);
+        t.answer(1, "taken");
+        assert.equal(t.says(), null, answer);
+      }
+    });
+
+    test("its words never come over a number typed while the answer was out, nor over those of a later press", () => {
+      const t = heal(two.slice(0, 1));
+      t.type("7");
+      t.answer(0, "taken");
+      assert.deepEqual([t.says(), t.entry().text], [null, "7"]);
+      const again = heal(two.slice(0, 1));
+      again.told("Already applied to t2.");
+      again.answer(0, "taken");
+      assert.equal(again.says(), "Already applied to t2.");
+    });
+
+    test("nor where one of them was never sent", () => {
+      const env = { actions: { dispatch: (() => { let n = 0; return (_op: unknown, opts?: { onAnswer?: OnAnswer }) => (++n === 1 ? (opts!.onAnswer!("taken"), n) : null); })(), newId: () => "g" }, applies: null, markApplied() {} } as never;
+      let later = 0;
+      applyEntry(editEntry(pickWay(startEntry(), "heal", two), "4"), { env, targets: two, access: "all", key: "k", at: 5_000, room: () => at(20, 1), later: () => void later++ });
+      assert.equal(later, 0);
+    });
   });
 
   /** By their letters, and what this viewer may do to each. */

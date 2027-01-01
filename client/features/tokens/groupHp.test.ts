@@ -3,8 +3,9 @@ import { describe, test } from "node:test";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { actor, customMonster, DM, P1, room, token } from "#shared/testutil.ts";
-import type { Actor } from "#shared/model.ts";
-import type { ClientOp } from "#shared/protocol.ts";
+import type { RoomState, Viewer } from "#shared/model.ts";
+import { projectState } from "#shared/project.ts";
+import type { ClientOp, HpChange } from "#shared/protocol.ts";
 import { deadHealLine, deadLines, entryOperation, entryRefusal, groupAccess, groupNotes, hpOps, hpReach, hpTargets, sendHpEntry, unchangedWords, type EntryOperation, type HpTarget } from "./groupHp.ts";
 import { parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
 
@@ -335,21 +336,21 @@ describe("an entry that changes nobody says so (HEAL-FULL-UNDO)", () => {
       hidden: token("hidden", { actor: { inline: { ...actor(), hp: undefined } as never } }),
     },
   });
-  const said = (ids: readonly string[], text: string, revives = true) => {
+  const hp = (id: string, change: HpChange): ClientOp => ({ t: "actor.hp", target: { tokenId: id }, change });
+  /** What the entry says of `text` sent to these, once the room has taken `meanwhile` from somebody else and then its own ops, in the copies that `read` has of the room. */
+  const said = (ids: readonly string[], text: string, opts: { revives?: boolean; meanwhile?: ClientOp[]; read?(room: RoomState): RoomState } = {}) => {
     const parsed = parseHpInput(text, "damage");
     assert.ok(parsed.ok);
-    const actorOf = (t: HpTarget["target"]) => ("tokenId" in t && "inline" in state.tokens[t.tokenId]!.actor ? (state.tokens[t.tokenId]!.actor as { inline: Actor }).inline : undefined);
-    const words = unchangedWords(ids.map((id) => target(id)), parsed.change, { actorOf, settings: { ...state.meta.settings, healRevives: revives }, revives });
-    if (ids.includes("hidden")) return words;
-    // The words and the server's own rule agree: what makes no change to the creature gives Undo no step.
-    const changes = ids.some((id) => {
-      const before = state.tokens[id]!.actor;
-      const done = applyOp({ ...state, meta: { ...state.meta, settings: { ...state.meta.settings, healRevives: revives } } }, { t: "actor.hp", target: { tokenId: id }, change: parsed.change }, DM, { seq: 1, at: new Date(0).toISOString() });
+    const read = opts.read ?? ((at) => at);
+    const before: RoomState = { ...state, meta: { ...state.meta, settings: { ...state.meta.settings, healRevives: opts.revives ?? true } } };
+    const own = ids.filter((id) => id !== "hidden").map((id) => hp(id, parsed.change));
+    let seq = 0;
+    const after = [...(opts.meanwhile ?? []), ...own].reduce<RoomState>((at, op) => {
+      const done = applyOp(at, op, DM, { seq: ++seq, at: new Date(0).toISOString() });
       assert.ok(done.ok);
-      return JSON.stringify(done.state.tokens[id]!.actor) !== JSON.stringify(before);
-    });
-    assert.equal(words === null, changes, `${ids.join(", ")} ${text}`);
-    return words;
+      return done.state;
+    }, before);
+    return unchangedWords(ids.map((id) => target(id)), parsed.change, read(before), read(after));
   };
 
   test("healing at full HP, a set to the HP it has, and the Temporary HP it has", () => {
@@ -361,8 +362,8 @@ describe("an entry that changes nobody says so (HEAL-FULL-UNDO)", () => {
   });
 
   test("a dead one that healing does not bring back", () => {
-    assert.equal(said(["dead"], "+5", false), "Nothing changed: dead is dead.");
-    assert.equal(said(["dead", "full"], "+5", false), "Nothing changed: healing did nothing for any of them.");
+    assert.equal(said(["dead"], "+5", { revives: false }), "Nothing changed: dead is dead.");
+    assert.equal(said(["dead", "full"], "+5", { revives: false }), "Nothing changed: healing did nothing for any of them.");
     assert.equal(said(["dead"], "+5"), null);
     assert.equal(said(["risen"], "+5"), null, "dead at full HP, which healing brings back");
   });
@@ -373,7 +374,22 @@ describe("an entry that changes nobody says so (HEAL-FULL-UNDO)", () => {
     assert.equal(said(["temp"], "t4"), null);
     assert.equal(said(["shaped"], "t5"), null, "the pool is the druid's own now, which Undo takes back");
     assert.equal(said(["full"], "-5"), null);
+    assert.equal(said(["dead"], "-5"), null, "damage never says it");
     assert.equal(said(["hidden"], "+5"), null);
     assert.equal(said(["full", "hidden"], "+5"), null);
+  });
+
+  test("nothing where somebody else changed a creature before the room took the entry, though the page still showed it at full HP (A-HP-01)", () => {
+    const hurt = hp("full", { kind: "damage", amount: 8 });
+    assert.equal(said(["full"], "+5", { meanwhile: [hurt] }), null, "healed from 12 to 17");
+    assert.equal(said(["full"], "+9", { meanwhile: [hurt] }), null, "healed from 12 back to 20, as it stood at the press");
+    assert.equal(said(["full", "temp"], "+9", { meanwhile: [hurt] }), null, "one of two");
+    assert.equal(said(["full"], "+5", { meanwhile: [hp("temp", { kind: "damage", amount: 8 })] }), "Nothing changed: full was at full HP.", "another creature's change is no matter");
+  });
+
+  test("a player who reads the HP hears it as the DM does, and one who reads only how it is doing hears nothing", () => {
+    const read = (viewer: Viewer) => (at: RoomState) => projectState({ ...at, tokens: { full: { ...at.tokens.full!, ownerIds: ["p1"] } } }, viewer, { sceneId: "s1" }) as unknown as RoomState;
+    assert.equal(said(["full"], "+5", { read: read(P1) }), "Nothing changed: full was at full HP.");
+    assert.equal(said(["full"], "+5", { read: read({ memberId: "p2", role: "player" }) }), null);
   });
 });

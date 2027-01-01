@@ -547,7 +547,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
       if (how !== "healed") t.entry().type(how === "typed" ? "7" : "8");
       if (how === "healed") t.entry().pick("Heal");
       t.entry().apply();
-      assert.deepEqual([t.sent.length, "roll" in t.sent[1]!.op, t.entry().said()], [2, false, how === "healed" ? "Nothing changed: Thistle was at full HP." : ""], how);
+      assert.deepEqual([t.sent.length, "roll" in t.sent[1]!.op, t.entry().said()], [2, false, ""], how);
     }
   });
 

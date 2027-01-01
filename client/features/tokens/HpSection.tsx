@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { createPortal } from "react-dom";
 import { useStore } from "zustand";
 import { healRevivesDead } from "#shared/migrate.ts";
-import type { Actor, HpVisibility, LifeState, Token, TokenKind } from "#shared/model.ts";
+import type { Actor, HpVisibility, LifeState, RoomState, Token, TokenKind } from "#shared/model.ts";
 import { hpLess } from "#shared/rules/hp.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { createStore } from "zustand/vanilla";
@@ -219,8 +219,7 @@ export function HpEntry(props: {
       markApplied(lineIds);
       props.brief?.onUsed();
     };
-    const view = room.getState().view;
-    const next = applyEntry(entry, { env: { actions, applies, markApplied: used }, targets: props.targets, access: props.access, key, at, ...(view ? { room: { actorOf: (of) => actorOf(view, of), settings: view.meta.settings, revives } } : {}) });
+    const next = applyEntry(entry, { env: { actions, applies, markApplied: used }, targets: props.targets, access: props.access, key, at, room: () => (room.getState().confirmed as RoomState | null | undefined) ?? null, later: setEntry });
     setEntry(next.state);
     if (!next.applied) return;
     // Apply goes quiet with the field empty again. The field is where the next amount goes, as after Enter in it.

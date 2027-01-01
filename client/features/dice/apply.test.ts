@@ -434,12 +434,20 @@ describe("once per creature", () => {
     const chip = hpChips([cure], "p1", "heal", { applied: new Set(), nameOf: () => "" })[0]!;
     const t = play();
     const target = [{ holder: "token:g1", target: { tokenId: "g1" }, name: "Goblin Warrior 1", access: "all" as const, atZero: false, dead: false, max: 7 }];
-    const room = { actorOf: () => ({ hp: { cur: 7, max: 7, temp: 0 }, life: "alive" as const }), settings: {} as never, revives: true };
-    const press = (targets: typeof target, at: number) => applyEntry(fillByUse(startEntry(), chip, targets, "heal"), { env: t.env, targets, access: "all", key: "k", at, room }).state.told?.words;
-    assert.equal(press(target, 1_000), "Nothing changed: Goblin Warrior 1 was at full HP.");
-    t.sent[0]!.onAnswer!("taken");
+    const full = (id: string) => token(id, { actor: { inline: actor({ hp: { cur: 7, max: 7, temp: 0 } }) } });
+    const room = { characters: {}, tokens: { g1: full("g1"), g2: full("g2") } };
+    let entry = startEntry();
+    /** A press, and what the entry says before and after its answer. */
+    const press = (targets: typeof target, at: number) => {
+      entry = applyEntry(fillByUse(startEntry(), chip, targets, "heal"), { env: t.env, targets, access: "all", key: "k", at, room: () => room, later: (change) => void (entry = change(entry)) }).state;
+      const before = entry.told?.words ?? null;
+      t.sent.at(-1)!.onAnswer!("taken");
+      return [before, entry.told?.words];
+    };
+    assert.deepEqual(press(target, 1_000), [null, "Nothing changed: Goblin Warrior 1 was at full HP."]);
     const both = [...target, { ...target[0]!, holder: "token:g2", target: { tokenId: "g2" }, name: "Goblin Warrior 2" }];
-    assert.match(press(both, 3_000) ?? "", /^Already applied to Goblin Warrior 1\. .* Nothing changed: each of them was at full HP\.$/);
+    const already = "Already applied to Goblin Warrior 1. Sent to the others only.";
+    assert.deepEqual(press(both, 3_000), [already, `${already} Nothing changed: Goblin Warrior 2 was at full HP.`]);
     assert.equal(t.sent.length, 2);
   });
 

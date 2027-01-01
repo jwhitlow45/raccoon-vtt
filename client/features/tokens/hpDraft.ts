@@ -9,7 +9,7 @@ import { useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { critSent } from "../../canvas/barButtons.ts";
 import { sendFilledEntry, type ApplyEnv, type Told } from "../dice/apply.ts";
 import type { HpChip } from "../dice/options.ts";
-import { entryRefusal, groupAccess, hpReach, hpTargets, leftOut, sendHpEntry, unchangedWords, type HpTarget, type Unchanged } from "./groupHp.ts";
+import { entryRefusal, groupAccess, hpReach, hpTargets, leftOut, sendHpEntry, unchangedWords, type HpTarget, type RoomCreatures } from "./groupHp.ts";
 import { bareNumber, parseHpInput, typedMode, type HpMode } from "./hpInput.ts";
 
 /**
@@ -144,7 +144,50 @@ export function fillByChip(entry: HpEntryState, chip: HpChip, targets: readonly 
 }
 
 /** What an Apply needs. `key` names the entry's creatures (hpDraftKey), and `at` is the press's time on the page's clock (Event.timeStamp). */
-export type EntryApply = { env: Pick<ApplyEnv, "actions" | "applies" | "markApplied">; targets: readonly HpTarget[]; access: "all" | "relative"; key: string; at: number; /** The room as it stands at the press, for what an entry that changes nothing says (groupHp.ts). */ room?: Unchanged };
+export type EntryApply = {
+  env: Pick<ApplyEnv, "actions" | "applies" | "markApplied">;
+  targets: readonly HpTarget[];
+  access: "all" | "relative";
+  key: string;
+  at: number;
+  /** The room as it last told this page, read at the press and again once it has answered, for what an entry that changed nothing says (groupHp.ts unchangedWords). */
+  room?(): RoomCreatures | null;
+  /** Changes the entry once those answers are in. */
+  later?(change: (now: HpEntryState) => HpEntryState): void;
+};
+
+/** `actions`, and `sent` to call once everything went out through them. `then` runs when the room has taken all of it, and never where one was refused, lost or not queued. */
+function whenAllTaken(actions: EntryApply["env"]["actions"], then: () => void): { actions: EntryApply["env"]["actions"]; sent(): void } {
+  let waits = 1;
+  let all = true;
+  const heard = (taken: boolean) => {
+    all &&= taken;
+    if (--waits === 0 && all) then();
+  };
+  return {
+    actions: {
+      newId: () => actions.newId(),
+      dispatch: (op, opts) => {
+        // One that is not queued never answers, so the count never ends.
+        waits++;
+        return actions.dispatch(op, {
+          ...opts,
+          onAnswer: (answer, ...how) => {
+            opts?.onAnswer?.(answer, ...how);
+            heard(answer === "taken");
+          },
+        });
+      },
+    },
+    sent: () => heard(true),
+  };
+}
+
+/** The entry saying `words` of the press at `at`, beside what it said of whom that press left out, unless something was typed, picked or pressed since. */
+function saidLater(now: HpEntryState, words: string, by: Pick<EntryApply, "at" | "key">): HpEntryState {
+  if (now.text !== "" || now.error !== null || (now.told !== null && now.told.at !== by.at)) return now;
+  return { ...now, told: { words: now.told ? `${now.told.words} ${words}` : words, at: by.at, key: by.key, covers: null } };
+}
 
 /**
  * A press on Apply, or Enter in the field. It sends a typed amount as it
@@ -158,7 +201,7 @@ export type EntryApply = { env: Pick<ApplyEnv, "actions" | "applies" | "markAppl
  * way left standing would turn the next hit into healing. A press that
  * queued nothing, as under "view as a player", is not done: the entry keeps
  * everything, any go-ahead included. One that left everyone as they were
- * says so, in the place of those words.
+ * says so beside those words, once the room has taken it for all of them.
  */
 export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryState; applied: boolean } {
   const entry = entryFor(now, by.key);
@@ -172,12 +215,23 @@ export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryS
   const clear: HpEntryState = { mode: "damage", pickedFor: [], text: "", crit: false, error: null, told: null };
   const unsent = { state: { ...entry, error: null }, applied: false };
   const told = (words: string | null, covers: Told | null) => (words === null ? null : { words, at: by.at, key: by.key, covers });
-  // Worked out before it is sent, since this page shows the change at once.
-  const same = by.room ? unchangedWords(by.targets, parsed.change, by.room) : null;
-  if (!chip) return sendHpEntry(by.env.actions, by.targets, parsed.change, crit).length > 0 ? { state: { ...clear, told: told(same, null) }, applied: true } : unsent;
-  const { sent, kept, words } = sendFilledEntry(by.env, by.targets, parsed.change, crit, chip, entry.told?.covers ?? undefined);
+  const before = by.room?.() ?? null;
+  let reached = by.targets;
+  const { actions, sent: allSent } = whenAllTaken(by.env.actions, () => {
+    const after = by.room?.() ?? null;
+    const words = before && after ? unchangedWords(reached, parsed.change, before, after) : null;
+    if (words !== null) by.later?.((now) => saidLater(now, words, by));
+  });
+  if (!chip) {
+    const queued = sendHpEntry(actions, by.targets, parsed.change, crit);
+    allSent();
+    return queued.length > 0 ? { state: clear, applied: true } : unsent;
+  }
+  const { sent, kept, words } = sendFilledEntry({ ...by.env, actions }, by.targets, parsed.change, crit, chip, entry.told?.covers ?? undefined);
+  reached = by.targets.filter((t) => sent.includes(t.holder));
+  allSent();
   if (sent.length === 0) return words === null ? unsent : { state: { ...entry, error: null, told: told(words, kept) }, applied: false };
-  return { state: { ...clear, told: told([words, same].filter((w) => w !== null).join(" ") || null, null) }, applied: true };
+  return { state: { ...clear, told: told(words, null) }, applied: true };
 }
 
 /**
