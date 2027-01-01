@@ -7,7 +7,7 @@ import { hpLess } from "#shared/rules/hp.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
 import { createStore } from "zustand/vanilla";
 import { fieldRoom, NUMBER_FIELD_WIDTH } from "../../components/Field.tsx";
-import { Act, Acts, ChooseFolded, ChooseOne, FillIn, Line, Main, Pill, Remove, TickBox, TypeAlone } from "../../components/kinds/index.ts";
+import { Act, Acts, ChooseFolded, ChooseOne, FillIn, Line, Main, Pill, Remove, TypeAlone } from "../../components/kinds/index.ts";
 import { Section as PanelSection, SectionLabel } from "../../components/Panel.tsx";
 import { usePressGuard } from "../../components/rowsInPlace.ts";
 import { Tag } from "../../components/Tag.tsx";
@@ -369,7 +369,14 @@ export function HpEntry(props: {
         </Line>
       ) : null}
       {resting && showCrit && rest!.critPlace ? createPortal(<CritPill on={crit} onChange={setCrit} />, rest!.critPlace) : null}
-      {critBox ? <TickBox checked={crit} onChange={setCrit} label={CRIT_WORDS} /> : null}
+      {critBox ? (
+        <Line>
+          <CritPill on={crit} onChange={setCrit} />
+          <span aria-hidden style={{ fontSize: theme.font.small, color: theme.color.textMuted }}>
+            {CRIT_DOES}
+          </span>
+        </Line>
+      ) : null}
       {resting ? (
         <>
           {/* Keep the clipped preview at the field's width. Its amount columns cannot fit in a 1 px text box. */}
@@ -399,10 +406,11 @@ export function HpEntry(props: {
   );
 }
 
-/** The Crit toggle's and box's words: what a critical hit at 0 HP does. */
-const CRIT_WORDS = "Critical Hit (two failed Death Saves)";
+/** What a critical hit at 0 HP does, and the whole words of the toggle that makes one. */
+const CRIT_DOES = "Two failed Death Saves";
+const CRIT_WORDS = `Critical Hit (${CRIT_DOES.replace("Two", "two")})`;
 
-/** Crit in a line with others, whose name and tooltip are the whole words. */
+/** Crit, the same toggle on a card, in the sheet's band and in a phone's strip. Its name and tooltip are the whole words, which only a card has room to show. */
 function CritPill(props: { on: boolean; onChange(on: boolean): void }) {
   return (
     <Pill picked={props.on} aria-label={CRIT_WORDS} title={CRIT_WORDS} onClick={() => props.onChange(!props.on)}>

@@ -1803,7 +1803,7 @@ restFile(null, () => {
       await pick.tap();
       await dm.getByRole("menuitemradio", { name: "Damage", exact: true }).tap();
       await expandButton(thorn).tap();
-      await thorn.getByRole("checkbox", { name: "Critical Hit (two failed Death Saves)" }).check({ force: true });
+      await thorn.getByRole("button", { name: "Critical Hit (two failed Death Saves)" }).tap();
       await collapseButton(thorn).tap();
       assert.equal(await said(thorn), "Critical Hit");
       await field().fill("7");
@@ -1815,7 +1815,7 @@ restFile(null, () => {
       await thornAt(0);
       thorn = await openBar(dm, run.thorn);
       await expandButton(thorn).tap();
-      await thorn.getByRole("checkbox", { name: "Critical Hit (two failed Death Saves)" }).check({ force: true });
+      await thorn.getByRole("button", { name: "Critical Hit (two failed Death Saves)" }).tap();
       await collapseButton(thorn).tap();
       await field().fill("+5");
       assert.equal(await said(thorn), "Heal 5");

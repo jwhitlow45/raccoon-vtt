@@ -547,7 +547,7 @@ describe("an amount a roll filled in lands on a creature once", () => {
       if (how !== "healed") t.entry().type(how === "typed" ? "7" : "8");
       if (how === "healed") t.entry().pick("Heal");
       t.entry().apply();
-      assert.deepEqual([t.sent.length, "roll" in t.sent[1]!.op, t.entry().said()], [2, false, ""], how);
+      assert.deepEqual([t.sent.length, "roll" in t.sent[1]!.op, t.entry().said()], [2, false, how === "healed" ? "Nothing changed: Thistle was at full HP." : ""], how);
     }
   });
 
@@ -588,15 +588,16 @@ describe("an amount a roll filled in lands on a creature once", () => {
         for (const fill of [["7"], ["Use 7"], ["Use 9"], ["Use 14"], ["Use 14", "Use 9"], ["Use 14", "8", "Use 9"], ["+5", "5"], ["Use 9", "Use 7"]]) {
           const t = mount([{ ids, place: "bar" }], { view, log });
           const e = t.entry();
-          const box = () => e.form.all().find((n) => n.type === "input" && n.props.type === "checkbox");
-          if (tick) t.page.fire(Object.assign(box()!, { checked: true }), "onChange");
+          const crit = () => e.form.all().find((n) => n.type === "button" && n.props["aria-label"] === "Critical Hit (two failed Death Saves)");
+          assert.ok(!e.form.all().some((n) => n.props.type === "checkbox"), "the same toggle as in the sheet's band and a phone's strip (LP2-C17)");
+          if (tick) t.page.click(crit()!, t.tick(1_000));
           for (const step of fill) {
             if (step.startsWith("Use ")) t.page.click(e.form.all().find((n) => n.type === "button" && n.words.startsWith(step))!, t.tick(1_000));
             else e.type(step);
           }
           // A rolled heal picked Heal, which takes no Critical Hit, and Damage may be picked again after it.
           if (back) e.pick("Damage");
-          const seen = box()?.props.checked === true;
+          const seen = crit()?.props["aria-pressed"] === true;
           e.apply(1_000);
           const crits = t.sent.map((x) => (x.op as { change: { crit?: boolean } }).change.crit === true);
           const how = `${ids.join(" and ")}, ${tick ? "ticked, " : ""}${fill.join(", then ")}${back ? ", then Damage" : ""}`;
