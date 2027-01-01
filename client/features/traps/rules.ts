@@ -13,6 +13,7 @@ import { CONDITIONS } from "#shared/srd/conditions.ts";
 import { LEVEL_BANDS, TRAP_PRESET_IDS, trapPreset, type LevelBand } from "#shared/srd/traps.ts";
 import type { AskFill } from "../rolls/logic.ts";
 import { DECOR_MIN_PX } from "../../lib/tokenView.ts";
+import { BADGE_PX, trapBadgeBox } from "./badge.ts";
 import { findDoor, segmentDistance, type Point } from "../doors/doors.ts";
 import { cellWord, isHex, type Grid } from "#shared/rules/grid.ts";
 import { ownEntry } from "#shared/records.ts";
@@ -298,22 +299,53 @@ export function boxCenter(box: Box): Point {
 }
 
 /**
- * The trap under a tap: one whose squares hold the point, or whose wire or
- * door lies within `slop` cells of it. Of several, the nearest, then the
- * last made (the higher id), which draws on top.
+ * Where a trap's badge sits, in cells (Badge): inside its zone's box by its
+ * top left corner, at a wire's middle, or on its door's. Null for a door
+ * that is gone.
  */
-export function trapAt<T extends Pick<Trap, "id" | "zone" | "sceneId">>(g: Grid, traps: readonly T[], chunks: Readonly<Record<string, BuildChunk>>, p: Point, slop: number): T | null {
+export function trapBadgeAt(g: Grid, trap: Pick<Trap, "zone" | "sceneId">, chunks: Readonly<Record<string, BuildChunk>>, scale: number): { x: number; y: number } | null {
+  const zone = trap.zone;
+  if ("cells" in zone) {
+    const box = zoneBox(g, trap, chunks)!;
+    const s = 1 / scale;
+    return { x: box.x0 + (BADGE_PX / 2 + 2) * s, y: box.y0 + (BADGE_PX / 2 + 2) * s };
+  }
+  if ("wire" in zone) return { x: (zone.wire.a[0] + zone.wire.b[0]) / 2, y: (zone.wire.a[1] + zone.wire.b[1]) / 2 };
+  return findDoor(chunks, trap.sceneId, zone.door)?.mid ?? null;
+}
+
+/**
+ * The trap under a tap at `scale` pixels a cell: one whose badge covers the
+ * point, else one whose squares hold it, or whose wire or door lies within
+ * `slop` cells of it. The badge goes first: it keeps its size on screen and
+ * draws over every zone, so on small squares it reaches past its own trap's.
+ * Of several, the nearest, then the last made (the higher id), which draws
+ * on top.
+ */
+export function trapAt<T extends Pick<Trap, "id" | "zone" | "sceneId"> & Partial<Pick<Trap, "found">>>(g: Grid, traps: readonly T[], chunks: Readonly<Record<string, BuildChunk>>, p: Point, slop: number, scale: number): T | null {
+  return nearestTrap(traps, (t) => badgeDistance(g, t, chunks, p, scale), Infinity) ?? nearestTrap(traps, (t) => trapDistance(g, t, chunks, p), slop);
+}
+
+function nearestTrap<T extends Pick<Trap, "id">>(traps: readonly T[], distance: (trap: T) => number, reach: number): T | null {
   let best: T | null = null;
   let bestD = Infinity;
   for (const trap of traps) {
-    const d = trapDistance(g, trap, chunks, p);
-    if (d > slop) continue;
+    const d = distance(trap);
+    if (d === Infinity || d > reach) continue;
     if (d < bestD || (d === bestD && best !== null && trap.id > best.id)) {
       best = trap;
       bestD = d;
     }
   }
   return best;
+}
+
+/** How far a point on a trap's badge, or on the eye beside it, lies from the badge's middle, in cells. Infinity off them. */
+function badgeDistance(g: Grid, trap: Pick<Trap, "zone" | "sceneId"> & Partial<Pick<Trap, "found">>, chunks: Readonly<Record<string, BuildChunk>>, p: Point, scale: number): number {
+  const at = trapBadgeAt(g, trap, chunks, scale);
+  if (!at) return Infinity;
+  const box = trapBadgeBox(at, scale, trap.found === true);
+  return p.x >= box.x0 && p.x <= box.x1 && p.y >= box.y0 && p.y <= box.y1 ? Math.hypot(p.x - at.x, p.y - at.y) : Infinity;
 }
 
 function trapDistance(g: Grid, trap: Pick<Trap, "zone" | "sceneId">, chunks: Readonly<Record<string, BuildChunk>>, p: Point): number {

@@ -156,7 +156,8 @@ function onDown(p: ToolPointer, ctx: ToolContext): void {
   const slot = ctx.scope.get(trapSlot);
   const st = slot.store.getState();
   const view = ctx.getState().view;
-  const hit = st.picking || !view ? null : trapAt(sceneGrid(ctx.scene), sceneTraps(ctx), view.buildChunks, p.world, DOOR_SLOP_PX / ctx.camera().scale);
+  const { scale } = ctx.camera();
+  const hit = st.picking || !view ? null : trapAt(sceneGrid(ctx.scene), sceneTraps(ctx), view.buildChunks, p.world, DOOR_SLOP_PX / scale, scale);
   slot.gesture = { start: p.screen, world: p.world, hit: hit?.id ?? null, moved: false };
 }
 

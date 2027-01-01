@@ -28,7 +28,7 @@ import { pillGeometry, pillPlace } from "../measure/pillPlace.ts";
 import type { LayerProps } from "../layers.ts";
 import { BADGE_PX, trapBadgeBox } from "./badge.ts";
 import { TRAP_ICON_BOX, TRAP_ICON_PATH } from "./icon.ts";
-import { boxCenter, trapNameShown, zoneBox, type SeenTrap } from "./rules.ts";
+import { boxCenter, trapBadgeAt, trapNameShown, zoneBox, type SeenTrap } from "./rules.ts";
 import { trapSlot, type TrapDraft } from "./store.ts";
 
 const NO_TRAPS: Readonly<Record<string, Trap>> = {};
@@ -396,22 +396,6 @@ function isoNameSpots(original: PillSpec, grid: Grid, trap: Trap, chunks: Readon
     add(x, y, false);
   }
   return { candidates, within };
-}
-
-/**
- * Where a trap's badge sits, in cells (Badge): inside its zone's box by its
- * top left corner, at a wire's middle, or on its door's. Null for a door
- * that is gone.
- */
-function trapBadgeAt(g: Grid, trap: Trap, chunks: Readonly<Record<string, BuildChunk>>, scale: number): { x: number; y: number } | null {
-  const zone = trap.zone;
-  if ("cells" in zone) {
-    const box = zoneBox(g, trap, chunks)!;
-    const s = 1 / scale;
-    return { x: box.x0 + (BADGE_PX / 2 + 2) * s, y: box.y0 + (BADGE_PX / 2 + 2) * s };
-  }
-  if ("wire" in zone) return { x: (zone.wire.a[0] + zone.wire.b[0]) / 2, y: (zone.wire.a[1] + zone.wire.b[1]) / 2 };
-  return findDoor(chunks, trap.sceneId, zone.door)?.mid ?? null;
 }
 
 /**

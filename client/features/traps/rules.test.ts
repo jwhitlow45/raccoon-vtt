@@ -11,6 +11,7 @@ import { applyOp } from "#shared/reducer.ts";
 import { LEVEL_BANDS, TRAP_PRESET_IDS, trapPreset } from "#shared/srd/traps.ts";
 import { actor, DM, env, room, token } from "#shared/testutil.ts";
 import { DECOR_MIN_PX } from "../../lib/tokenView.ts";
+import { BADGE_PX } from "./badge.ts";
 import { TRAP_ICON_PATH } from "./icon.ts";
 import {
   afterSummary,
@@ -43,6 +44,7 @@ import {
   tapRect,
   tokensOn,
   trapAt,
+  trapBadgeAt,
   trapNameShown,
   triggerSummary,
   wireBetween,
@@ -135,12 +137,39 @@ describe("the trap under a tap", () => {
   const chunks = ground({});
 
   test("squares that hold the point, a wire or door within the slop, the nearest first and then the last made", () => {
-    assert.equal(trapAt(SQUARES, traps, chunks, { x: 2.5, y: 2.5 }, 0.3)?.id, "a");
-    assert.equal(trapAt(SQUARES, traps, chunks, { x: 3.5, y: 3.5 }, 0.3)?.id, "b", "overlapping squares: the later id");
-    assert.equal(trapAt(SQUARES, traps, chunks, { x: 10.2, y: 5 }, 0.3)?.id, "w");
-    assert.equal(trapAt(SQUARES, traps, chunks, { x: 10.5, y: 5 }, 0.3), null);
-    assert.equal(trapAt(SQUARES, traps, chunks, { x: 6.1, y: 5.5 }, 0.3)?.id, "d");
-    assert.equal(trapAt(SQUARES, traps, ground({}), { x: 0.5, y: 0.5 }, 0.3), null);
+    assert.equal(trapAt(SQUARES, traps, chunks, { x: 2.5, y: 2.5 }, 0.3, 50)?.id, "a");
+    assert.equal(trapAt(SQUARES, traps, chunks, { x: 3.5, y: 3.5 }, 0.3, 50)?.id, "b", "overlapping squares: the later id");
+    assert.equal(trapAt(SQUARES, traps, chunks, { x: 10.2, y: 5 }, 0.3, 50)?.id, "w");
+    assert.equal(trapAt(SQUARES, traps, chunks, { x: 10.5, y: 5 }, 0.3, 50), null);
+    assert.equal(trapAt(SQUARES, traps, chunks, { x: 6.1, y: 5.5 }, 0.3, 50)?.id, "d");
+    assert.equal(trapAt(SQUARES, traps, ground({}), { x: 0.5, y: 0.5 }, 0.3, 50), null);
+  });
+
+  test("on squares smaller than the badge, a press anywhere on the badge or the eye beside it takes its trap", () => {
+    const one = [{ id: "one", sceneId: "s1", zone: { cells: [{ x: 5, y: 5, w: 1, h: 1 }] } }] satisfies Pick<Trap, "id" | "sceneId" | "zone">[];
+    for (const scale of [6, 9, 12, 16]) {
+      const mid = trapBadgeAt(SQUARES, one[0]!, chunks, scale)!;
+      assert.ok(mid.x >= 5 + (scale <= 12 ? 1 : 0), `at ${scale} px a square the badge's middle lies ${mid.x - 5} squares in`);
+      const r = BADGE_PX / 2 / scale;
+      for (const [dx, dy] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]] as const) assert.equal(trapAt(SQUARES, one, chunks, { x: mid.x + dx * r, y: mid.y + dy * r }, 0.3, scale)?.id, "one", `${scale} px, ${dx}, ${dy}`);
+      assert.equal(trapAt(SQUARES, one, chunks, { x: mid.x + 1.5 * r, y: mid.y }, 0.3, scale), null, "past the badge");
+      const eye = { x: mid.x + 1.5 * r, y: mid.y - 0.85 * r };
+      assert.equal(trapAt(SQUARES, [{ ...one[0]!, found: true }], chunks, eye, 0.3, scale)?.id, "one", "the eye of a found trap");
+    }
+  });
+
+  test("a badge over another trap's squares takes the press, and of two badges the nearer one", () => {
+    const row = [
+      { id: "z", sceneId: "s1", zone: { cells: [{ x: 5, y: 5, w: 1, h: 1 }] } },
+      { id: "a", sceneId: "s1", zone: { cells: [{ x: 6, y: 6, w: 4, h: 4 }] } },
+    ] satisfies Pick<Trap, "id" | "sceneId" | "zone">[];
+    const scale = 12;
+    const z = trapBadgeAt(SQUARES, row[0]!, chunks, scale)!;
+    const a = trapBadgeAt(SQUARES, row[1]!, chunks, scale)!;
+    assert.ok(z.x >= 6 && z.y >= 6, "the small trap's badge has its middle on the big trap's squares");
+    assert.equal(trapAt(SQUARES, row, chunks, z, 0.3, scale)?.id, "z");
+    assert.equal(trapAt(SQUARES, row, chunks, a, 0.3, scale)?.id, "a");
+    assert.equal(trapAt(SQUARES, row, chunks, { x: 9.5, y: 9.5 }, 0.3, scale)?.id, "a", "its squares still take a press off every badge");
   });
 
   test("Set it off with none selected takes the creatures on its squares, and none for a wire", () => {

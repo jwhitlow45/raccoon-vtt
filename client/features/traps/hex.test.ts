@@ -188,10 +188,10 @@ describe("finding and reading a zone of hexes", () => {
 
   test("a tap finds a trap by the hex under it, not the cell", () => {
     const inside = placedOnHex(ROWS, { size: "medium", x: 0, y: 0 }, { col: 5, row: 4 });
-    assert.equal(trapAt(ROWS, [plate], {}, { x: inside.x + 0.5, y: inside.y + 0.5 }, 0.1)?.id, "plate");
+    assert.equal(trapAt(ROWS, [plate], {}, { x: inside.x + 0.5, y: inside.y + 0.5 }, 0.1, 50)?.id, "plate");
     // Cell 4,4 holds part of row 4 and of row 5: its point inside a row 5 hex finds nothing.
     const below = placedOnHex(ROWS, { size: "medium", x: 0, y: 0 }, { col: 4, row: 5 });
-    assert.equal(trapAt(ROWS, [plate], {}, { x: below.x + 0.5, y: below.y + 0.5 }, 0.1), null);
+    assert.equal(trapAt(ROWS, [plate], {}, { x: below.x + 0.5, y: below.y + 0.5 }, 0.1, 50), null);
   });
 
   test("its box holds its hexes, and the creatures on it are those with a hex on it", () => {
