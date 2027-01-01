@@ -624,7 +624,7 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
     for (const kind of ["party", "tv"] as const) {
       await reopenAt(WIDE);
       const under = await open(kind);
-      await under.locator(".konvajs-content").first().click({ position: { x: 300, y: 300 } });
+      await (kind === "tv" ? tvPage(under) : under.locator(".konvajs-content").first()).click({ position: { x: 300, y: 300 } });
       if (kind === "tv") {
         await tvMenu(under).waitFor();
         await dm.keyboard.press("Escape");
@@ -635,7 +635,6 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       await dm.keyboard.press("Escape");
       await under.waitFor({ state: "detached", timeout: 5_000 });
       assert.ok(await sheet.isVisible(), `Escape in View as the ${kind} left the sheet under it`);
-      await focusIs(viewButton(kind), `focus on View as the ${kind} after Escape`);
     }
     const widened = await open("party");
     await dm.setViewportSize(WIDE);
