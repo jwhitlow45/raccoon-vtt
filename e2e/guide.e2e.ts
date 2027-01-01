@@ -374,13 +374,16 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
         assert.equal(await page.locator(OUTLINE).count(), 0);
 
         // A page somebody reads before a game: 5.5 screens of a phone at the most, of which the text takes 4.5 and its pictures the rest.
-        const { whole, figures } = await page.evaluate(() => {
-          type Box = { getBoundingClientRect(): { height: number } };
-          const { document: doc } = globalThis as unknown as { document: { documentElement: { scrollHeight: number }; querySelectorAll(s: string): Iterable<Box> } };
-          return { whole: doc.documentElement.scrollHeight, figures: [...doc.querySelectorAll("figure")].reduce((sum, f) => sum + f.getBoundingClientRect().height, 0) };
-        });
+        const tall = () => page.evaluate(() => (globalThis as unknown as { document: { documentElement: { scrollHeight: number } } }).document.documentElement.scrollHeight);
+        const whole = await tall();
         assert.ok(whole <= 5.5 * 844, `${whole} px, ${(whole / 844).toFixed(2)} screens`);
-        assert.ok(whole - figures <= 4.5 * 844, `the text is ${whole - figures} px, ${((whole - figures) / 844).toFixed(2)} screens`);
+        // Without the pictures the page is its text alone, with no space left round them.
+        const showFigures = (shown: boolean) => page.locator("figure").evaluateAll((figures, on) => figures.forEach((f) => ((f as unknown as { hidden: boolean }).hidden = !on)), shown);
+        await showFigures(false);
+        const text = await tall();
+        assert.ok(text < whole, "the page has pictures");
+        assert.ok(text <= 4.5 * 844, `the text is ${text} px, ${(text / 844).toFixed(2)} screens`);
+        await showFigures(true);
 
         for (const [width, height] of [[390, 844], [320, 568], [195, 422], [720, 450], [1440, 900]] as const) {
           await page.setViewportSize({ width, height });
