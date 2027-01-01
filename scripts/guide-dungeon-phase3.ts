@@ -18,8 +18,8 @@
 import type { Locator, Page } from "playwright-core";
 import { versionChar } from "../client/features/dungeon/seed.ts";
 import { uuidv7 } from "../shared/ids.ts";
-import { openNewScene, pagePoint, pickOption, pickTool, waitFor } from "../e2e/harness.ts";
-import { blur, guideRoom, openPanel, picture, pressKey, scrollToTop, settledStatus } from "./guideRoom.ts";
+import { leaveNewScene, openNewScene, pagePoint, pickOption, pickTool, waitFor } from "../e2e/harness.ts";
+import { blur, cleanEdges, guideRoom, openPanel, picture, pressKey, scrollToTop, settledStatus } from "./guideRoom.ts";
 
 /** The seed of the guide's other dungeon pictures, so the room panel opens on the dungeon they show. */
 const SEED = `${versionChar()}K7Q-H2MX-A9F3-TWQ5`;
@@ -31,65 +31,6 @@ const AREA = { from: { x: 12.5, y: 16.5 }, to: { x: 47.5, y: 38.5 } };
 /** The middle of the hall's south wall, the automatic wall the wing joins. */
 const JOIN = { x: HALL.x + HALL.w / 2 + 0.5, y: HALL.y + HALL.h };
 const THEMES = ["Dungeon", "Crypt", "Mine", "Sewer"];
-
-/** What `cleanEdges` reads of the page, typed here since this file is typed without the DOM. */
-type Box = { top: number; bottom: number; height: number };
-type El = {
-  parentElement: El | null;
-  scrollTop: number;
-  scrollHeight: number;
-  clientHeight: number;
-  clientTop: number;
-  tagName: string;
-  childNodes: ArrayLike<{ nodeType: number; textContent: string | null }>;
-  querySelectorAll(selector: string): ArrayLike<El>;
-  getBoundingClientRect(): Box;
-};
-
-/**
- * Scrolls the list holding `targets` by the least that leaves no line of text
- * or control cut by its top or bottom edge, with every target in view, and
- * says whether it found such a place, so a picture never shows half a line.
- */
-async function cleanEdges(targets: Locator[], range: [number, number]): Promise<boolean> {
-  const handles = await Promise.all(targets.map((t) => t.elementHandle()));
-  return targets[0]!.page().evaluate(
-    ([els, lo, hi]) => {
-      const style = (globalThis as unknown as { getComputedStyle(e: El): { overflowY: string } }).getComputedStyle;
-      const list = els as unknown as El[];
-      let scroller = list[0]!.parentElement;
-      while (scroller && !(/(auto|scroll)/.test(style(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight)) scroller = scroller.parentElement;
-      if (!scroller) return true;
-      const start = scroller.scrollTop;
-      const leaves = Array.from(scroller.querySelectorAll("*")).filter((e) => ["BUTTON", "INPUT", "TEXTAREA", "SELECT"].includes(e.tagName) || Array.from(e.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? "").trim() !== ""));
-      const shifts: number[] = [];
-      for (let d = 0; d <= Math.max(-lo, hi); d++) {
-        if (d <= hi) shifts.push(d);
-        if (d > 0 && -d >= lo) shifts.push(-d);
-      }
-      for (const d of shifts) {
-        const want = start + d;
-        if (want < 0 || want > scroller.scrollHeight - scroller.clientHeight) continue;
-        scroller.scrollTop = want;
-        const top = scroller.getBoundingClientRect().top + scroller.clientTop;
-        const bottom = top + scroller.clientHeight;
-        const inView = list.every((el) => {
-          const r = el.getBoundingClientRect();
-          return r.top >= top && r.bottom <= bottom;
-        });
-        if (!inView) continue;
-        const cut = leaves.some((e) => {
-          const r = e.getBoundingClientRect();
-          return r.height > 0 && ((r.top < top - 0.5 && r.bottom > top + 0.5) || (r.top < bottom - 0.5 && r.bottom > bottom + 0.5));
-        });
-        if (!cut) return true;
-      }
-      scroller.scrollTop = start;
-      return false;
-    },
-    [handles, range[0], range[1]] as const,
-  );
-}
 
 /** New scene's Dungeon form on a grid, then Generate a dungeon on a seed, once its preview has drawn. */
 async function openDialog(page: Page, grid: "Squares" | "Hex rows", name: string, seed: string): Promise<Locator> {
@@ -113,7 +54,7 @@ async function closeDialog(dialog: Locator): Promise<void> {
 await guideRoom("dungeon3", {}, async ({ dm, dmSocket, ops }) => {
   // A room's panel with its height raised, the first room from 2 on whose raise holds and whose panel ends on a whole line below its heading.
   const squares = await openDialog(dm, "Squares", "Sunken halls", SEED);
-  await squares.getByRole("button", { name: "Edit rooms", exact: true }).click();
+  await squares.getByRole("switch", { name: "Edit rooms", exact: true }).click();
   await squares.getByRole("region", { name: "Room 1", exact: true }).waitFor();
   let raised = 0;
   for (let n = 2; n <= 12 && raised === 0; n++) {
@@ -152,6 +93,7 @@ await guideRoom("dungeon3", {}, async ({ dm, dmSocket, ops }) => {
   await ops.send({ t: "build.rect", sceneId: keep, terrain: "stone", ...HALL });
   await waitFor("the Keep", () => (dmSocket.state?.scenes[keep] ? true : null));
   const panel = await openPanel(dm, "Scenes");
+  await leaveNewScene(panel);
   await panel.getByRole("button", { name: /^Keep(?![A-Za-z])/ }).first().click();
   await waitFor("the DM on the Keep", () => (dmSocket.you?.sceneId === keep ? true : null));
   await dm.locator(".konvajs-content").first().waitFor();
@@ -178,7 +120,8 @@ await guideRoom("dungeon3", {}, async ({ dm, dmSocket, ops }) => {
   await bar.getByRole("button", { name: "Generate a wing", exact: true }).click();
   const pane = dm.locator("[data-wing-pane]");
   await pane.getByRole("heading", { name: "Add a wing" }).waitFor();
-  const planned = async () => waitFor("the plan's counts", async () => (/rooms?\b.*doors?\b.*traps?\b/.test(await pane.getByRole("status").innerText()) ? true : null), 30_000);
+  const plan = pane.getByRole("status").filter({ hasText: /rooms?\b.*doors?\b.*traps?\b/ });
+  const planned = () => plan.waitFor({ timeout: 30_000 });
   await planned();
   // Each theme's help is its own length, so the first whose rows end on a whole line with Reroll and the area line in view.
   const top = [pane.getByRole("button", { name: "Reroll", exact: true }), pane.getByText(/^Area \d+ by \d+ squares/)];
@@ -191,7 +134,7 @@ await guideRoom("dungeon3", {}, async ({ dm, dmSocket, ops }) => {
     clean = await cleanEdges(top, [-20, 20]);
   }
   if (!clean) throw new Error("the wing pane cuts a line on every theme");
-  console.log(`wing: ${await pane.getByRole("status").innerText()}`);
+  console.log(`wing: ${await plan.innerText()}`);
   // Focus lands on Theme for a mouse, and its ring is not part of the picture.
   await blur(dm);
   await picture(dm, "dungeon-wing");

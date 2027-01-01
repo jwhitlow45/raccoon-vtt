@@ -15,9 +15,10 @@
  * The seed is fixed, so the same app version draws the same dungeon each
  * time the pictures are made again. Run as scripts/guideRoom.ts says.
  */
+import assert from "node:assert/strict";
 import { versionChar } from "../client/features/dungeon/seed.ts";
 import { openNewScene } from "../e2e/harness.ts";
-import { guideRoom, openPanel, picture, scrollToTop, settledStatus } from "./guideRoom.ts";
+import { cleanEdges, guideRoom, openPanel, picture, scrollToTop, settledStatus } from "./guideRoom.ts";
 
 /** A seed of the generator's version, so the dungeon is the same on every run. */
 const SEED = `${versionChar()}K7Q-H2MX-A9F3-TWQ5`;
@@ -37,14 +38,16 @@ await guideRoom("dungeon", {}, async ({ dm }) => {
   await picture(dm, "dungeon-generator");
 
   // The rows from Secret doors to DM key, with the light line showing.
-  await scrollToTop(dialog.getByText("Secret doors", { exact: true }), 0);
+  const secret = dialog.getByText("Secret doors", { exact: true });
+  await scrollToTop(secret, 0);
+  assert.ok(await cleanEdges([secret, dialog.getByRole("radiogroup", { name: "Dressing", exact: true })], [-120, 120]), "the rows cut a line");
   await picture(dm, "dungeon-generator-rows");
 
   // Monsters on Half for 4 characters at level 3. The guide's room has no characters, so Monsters is held until the party has a level, and the
   // party's rows show while Monsters is above None.
   await dialog.getByRole("button", { name: "Edit the party", exact: true }).click();
-  await dialog.getByRole("group", { name: "Monsters marks", exact: true }).getByRole("button", { name: "Half", exact: true }).click();
-  const characters = dialog.getByLabel("Characters", { exact: true });
+  await dialog.getByRole("radiogroup", { name: "Monsters marks", exact: true }).getByRole("radio", { name: "Half", exact: true }).check();
+  const characters = dialog.getByRole("textbox", { name: "Characters", exact: true });
   await characters.fill("4");
   await characters.press("Tab");
   await dialog.getByRole("combobox", { name: "Their level", exact: true }).selectOption("3");
