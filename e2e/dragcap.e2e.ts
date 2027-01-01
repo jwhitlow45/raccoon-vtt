@@ -359,6 +359,66 @@ describe("raccoon-vtt drag cap", { timeout: 900_000 }, () => {
     await deselect(dm);
   });
 
+  test("fd125-5. Escape puts a dragged token back while the button is still down, its rider with it and on Sam's screen too, and the next drag moves it", async () => {
+    await deselect(dm);
+    const ids = [run.horse.id, run.thorn.id];
+    const spotsOn = (page: Page) => page.evaluate((all) => {
+      const konva = (globalThis as unknown as { Konva: { stages: { findOne(s: string): { x(): number; y(): number } | undefined }[] } }).Konva;
+      return all.map((id) => konva.stages.map((s) => s.findOne(`#${id}`)).find((n) => n !== undefined)).map((n) => (n ? `${n.x().toFixed(2)},${n.y().toFixed(2)}` : "none")).join(" ");
+    }, ids);
+    const [home, before] = [await spotsOn(dm), spots(dmSocket, ids)];
+    /** What Sam's screen was told of the drag since `from`. */
+    const told = (from: number) => samSocket.received.slice(from).map((text) => JSON.parse(text) as Frame).filter((f) => f.t === "eph" && f.e?.tokenId === run.horse.id).map((f) => f.e!.k);
+    const horse = tokenOf(dmSocket, run.horse.id)!;
+    // The bar of a token picked before stays open through it: this Escape is the drag's alone.
+    const on = { x: horse.x + 1.5, y: horse.y + 1.5 };
+    const tap = await pagePoint(dm, on);
+    await dm.mouse.click(tap.x, tap.y);
+    const bar = dm.locator('[role="dialog"][data-bar-mode]');
+    await bar.waitFor();
+    // The bar may have moved the map to clear its token, and a press right after a tap is the second half of a double tap.
+    await sleep(800);
+    const from = await pagePoint(dm, on);
+    const to = await pagePoint(dm, { x: on.x, y: on.y + 6 });
+    const mark = dmSocket.sent.length;
+    const samMark = samSocket.received.length;
+    await dm.mouse.move(from.x, from.y);
+    await dm.mouse.down();
+    await dm.mouse.move(to.x, to.y, { steps: 8 });
+    await waitFor("the drag on Sam's screen", () => told(samMark).includes("dragMove") || null);
+    assert.notEqual(await spotsOn(dm), home);
+    await shots.take(dm, "fd125-5-dragged");
+    await dm.keyboard.press("Escape");
+    assert.equal(await spotsOn(dm), home, "back at once, the button still down");
+    await dm.mouse.move(to.x + 40, to.y, { steps: 4 });
+    assert.equal(await spotsOn(dm), home, "the rest of the gesture moves nothing");
+    await waitFor("the drag's end on Sam's screen, the button still down", () => told(samMark).at(-1) === "dragCancel" || null);
+    await dm.mouse.up();
+    await sleep(600);
+    assert.deepEqual(framesSince(dmSocket, mark).filter(isMove), [], "no move went out");
+    assert.equal(spots(dmSocket, ids), before);
+    assert.equal(await bar.count(), 1, "the token's bar stays");
+    await shots.take(dm, "fd125-5-put-back");
+
+    // With no drag under way, Escape closes the bar as ever. Then a drag put back is let go over the token itself, which is no tap on it.
+    await deselect(dm);
+    await dm.mouse.move(from.x, from.y);
+    await dm.mouse.down();
+    await dm.mouse.move(from.x + 12, from.y, { steps: 4 });
+    assert.notEqual(await spotsOn(dm), home);
+    await dm.keyboard.press("Escape");
+    await dm.mouse.up();
+    await sleep(400);
+    assert.equal(await spotsOn(dm), home);
+    assert.equal(await bar.count(), 0, "the lift opens no bar");
+
+    await dm.mouse.move(from.x, from.y);
+    await dm.mouse.down();
+    await dm.mouse.move(to.x, to.y, { steps: 8 });
+    await dm.mouse.up();
+    await waitFor("the next drag moved both", () => ids.every((id) => tokenOf(dmSocket, id)!.y === horse.y + 6) || null);
+  });
+
   test("cad-5. no page logged an error", () => {
     for (const c of Object.values(consoles)) assert.deepEqual(c.errors, [], `${c.label} logged errors`);
   });
