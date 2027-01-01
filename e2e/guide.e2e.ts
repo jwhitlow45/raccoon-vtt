@@ -18,6 +18,9 @@ import { ConsoleWatch, Shots, startServer, type Server } from "./harness.ts";
  * computer, which marks the section being read, the Contents sheet on a
  * phone, and the numbers, steps, keys and callouts the page draws.
  *
+ * The DM quick start and the player guide (client/pages/StartGuide.tsx) are
+ * checked here for their look and length. e2e/fe-start.e2e.ts follows them.
+ *
  * It runs with `pnpm test:e2e` on its own port: E2E_PORT plus twenty-three.
  * It creates no room.
  */
@@ -343,6 +346,119 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
       await image.scrollIntoViewIfNeeded();
       await page.waitForFunction((el) => (el as unknown as Img).complete && (el as unknown as Img).naturalWidth > 0, await image.elementHandle());
       assert.equal(await image.evaluate((el) => (el as unknown as Img).naturalWidth), 1280);
+    } finally {
+      await context.close();
+    }
+  });
+
+  const STARTS = [
+    { path: "/docs/dm-quick-start", title: "DM quick start", steps: ["The room", "The map", "The monsters", "The players", "The fight"], section: "the-fight" },
+    { path: "/docs/player-guide", title: "Player guide", steps: [], section: "your-turn" },
+  ];
+
+  for (const doc of STARTS) {
+    test(`guide-start-a: the ${doc.title} is a few screens in one column, without the guide's contents, and its steps are numbered for the eye`, async () => {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      const watch = new ConsoleWatch("guide-start-a");
+      watch.attach(page);
+      try {
+        await page.goto(`${server.origin}${doc.path}`);
+        await page.getByRole("heading", { level: 1, name: doc.title, exact: true }).waitFor();
+        assert.equal(await page.title(), `RaccoonVTT · ${doc.title}`);
+        const sections = page.getByRole("heading", { level: 2 });
+        assert.deepEqual((await sections.allTextContents()).filter((text) => /^\d/.test(text)), doc.steps.map((name, i) => `${i + 1}${name}`));
+        for (const name of doc.steps) assert.equal(await page.getByRole("heading", { level: 2, name, exact: true }).count(), 1, `${name} is named without its number`);
+        assert.equal(await page.getByRole("button", { name: "Contents" }).count(), 0);
+        assert.equal(await page.locator(OUTLINE).count(), 0);
+
+        // A page somebody reads before a game: 5.5 screens of a phone at the most, of which the text takes 4.5 and its pictures the rest.
+        const { whole, figures } = await page.evaluate(() => {
+          type Box = { getBoundingClientRect(): { height: number } };
+          const { document: doc } = globalThis as unknown as { document: { documentElement: { scrollHeight: number }; querySelectorAll(s: string): Iterable<Box> } };
+          return { whole: doc.documentElement.scrollHeight, figures: [...doc.querySelectorAll("figure")].reduce((sum, f) => sum + f.getBoundingClientRect().height, 0) };
+        });
+        assert.ok(whole <= 5.5 * 844, `${whole} px, ${(whole / 844).toFixed(2)} screens`);
+        assert.ok(whole - figures <= 4.5 * 844, `the text is ${whole - figures} px, ${((whole - figures) / 844).toFixed(2)} screens`);
+
+        for (const [width, height] of [[390, 844], [320, 568], [195, 422], [720, 450], [1440, 900]] as const) {
+          await page.setViewportSize({ width, height });
+          assert.equal(await page.evaluate(() => (globalThis as unknown as Win).document.documentElement.scrollWidth - (globalThis as unknown as Win).innerWidth), 0, `no sideways scroll at ${width}x${height}`);
+        }
+        await page.emulateMedia({ colorScheme: "light" });
+        await shots.take(page, `guide-start-a-${doc.path.split("/").pop()}-light`);
+
+        // A link to a section lands on it, though the page draws after the browser looked for it.
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto(`${server.origin}/docs`);
+        await page.goto(`${server.origin}${doc.path}#${doc.section}`);
+        await page.locator(`#${doc.section}`).waitFor();
+        const top = await headingTop(page, doc.section);
+        assert.ok(top >= 0 && top < 60, `#${doc.section} at ${top}`);
+        assert.deepEqual(watch.errors, []);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  test("guide-start-b: a key stays on the line of the bracket that opens before it, at every width", async () => {
+    const context = await browser.newContext({ viewport: { width: 440, height: 844 } });
+    const page = await context.newPage();
+    try {
+      await page.goto(`${server.origin}/docs/dm-quick-start`);
+      await page.locator("article kbd").first().waitFor();
+      for (let width = 440; width >= 280; width -= 8) {
+        await page.setViewportSize({ width, height: 844 });
+        const apart = await page.evaluate(() => {
+          type Rect = { bottom: number; top: number };
+          type Node = { textContent: string | null; nodeType: number; getBoundingClientRect(): Rect };
+          const g = globalThis as unknown as { document: { querySelectorAll(s: string): Iterable<Node & { previousSibling: Node | null; getClientRects(): ArrayLike<Rect> }>; createRange(): { setStart(n: Node, at: number): void; setEnd(n: Node, at: number): void; getBoundingClientRect(): Rect } } };
+          const out: string[] = [];
+          for (const key of g.document.querySelectorAll("article :not(kbd) > kbd")) {
+            const before = key.previousSibling;
+            const text = before?.textContent ?? "";
+            if (before?.nodeType !== 3 || !text.endsWith("(")) continue;
+            const range = g.document.createRange();
+            range.setStart(before, text.length - 1);
+            range.setEnd(before, text.length);
+            if (range.getBoundingClientRect().bottom < key.getClientRects()[0]!.top) out.push(`(${key.textContent}`);
+          }
+          return out;
+        });
+        assert.deepEqual(apart, [], `at ${width} px`);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("guide-start-c: the Docs page lists the three, and a link from one to another stays in its tab, where Back returns to it", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const page = await context.newPage();
+    const watch = new ConsoleWatch("guide-start-c");
+    watch.attach(page);
+    try {
+      await page.goto(`${server.origin}/docs`);
+      const cards = page.locator("main li a");
+      await cards.first().waitFor();
+      assert.deepEqual(await cards.evaluateAll((links) => links.map((a) => (a as unknown as { getAttribute(n: string): string | null }).getAttribute("href"))), ["/docs/dm-quick-start", "/docs/player-guide", "/docs/dm-guide"]);
+      await shots.take(page, "guide-start-c-docs");
+      await cards.first().tap();
+      const title = page.getByRole("heading", { level: 1, name: "DM quick start", exact: true });
+      await title.waitFor();
+      await page.waitForFunction(() => (globalThis as unknown as Win).document.activeElement?.tagName === "H1");
+
+      const grid = page.getByRole("link", { name: "Lining up the grid", exact: true });
+      await grid.tap();
+      await page.locator("#lining-up-the-grid").waitFor();
+      const top = await headingTop(page, "lining-up-the-grid");
+      assert.ok(top >= 0 && top < 60, `#lining-up-the-grid at ${top}`);
+      assert.equal(context.pages().length, 1, "the link stays in its tab");
+      // The browser keeps the page it left whole, with the place in it. Playwright turns that off, so here Back draws the page anew.
+      await page.goBack();
+      await title.waitFor();
+      assert.deepEqual(watch.errors, []);
     } finally {
       await context.close();
     }
