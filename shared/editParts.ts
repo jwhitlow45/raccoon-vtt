@@ -66,13 +66,12 @@ export type EditPart<T extends EditOpName = EditOpName> = (typeof EDIT_PARTS)[T]
 /**
  * Whether an op sends every part its `expect` names. A part named without
  * being sent would ask about a text the sender does not write: a player
- * could learn from the answer whether a guess at the DM's note is right. A
- * journal page's op is the DMs' own, who hold every page whole, so it may
- * name what it does not send. The clock's is not asked, for the same reason:
- * a date alone names the calendar it was typed in.
+ * could learn from the answer whether a guess at the DM's note is right. Two
+ * ops are not asked, being the DMs' own, who hold every page and the clock
+ * whole. A journal page's names what its sender read there, and a date alone
+ * names the calendar it was typed in.
  */
 export function sendsWhatItExpects(op: { t: EditOpName; patch?: object; expect?: object }): boolean {
-  if (op.t === "journal.update") return true;
   const parts: readonly string[] = EDIT_PARTS[op.t];
   return Object.keys(op.expect ?? {}).every((part) => !parts.includes(part) || sentPart(op, part) !== undefined);
 }

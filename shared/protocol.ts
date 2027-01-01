@@ -3100,8 +3100,7 @@ const stateClientOps = [
   op("journal.create", { page: journalPageInput }).refine((o) => serializedBytes(o) <= LIMITS.journalPageBytes, withinPageBytes),
   // `expect` is none of the page, so it takes nothing of the page's room.
   op("journal.update", { pageId: id, patch: journalPatch, expect: editExpect("journal.update") })
-    .refine(({ expect: _expect, ...o }) => serializedBytes(o) <= LIMITS.journalPageBytes, withinPageBytes)
-    .refine(sendsWhatItExpects, expectsWhatItSends),
+    .refine(({ expect: _expect, ...o }) => serializedBytes(o) <= LIMITS.journalPageBytes, withinPageBytes),
   /** Reveals a secret block to the page's readers, or hides it again. Only this op changes what is revealed. `expect` is what a Reveal was pressed on (shared/edits.ts revealExpect). */
   op("journal.reveal", { pageId: id, blockId: journalBlockId, revealed: z.boolean(), expect: z.strictObject({ text: syncHash.optional(), access: syncHash.optional() }).optional() }),
   /** Deletes a page, and in the same op makes every pin linked to it DM only and unlinks it. */
