@@ -26,6 +26,7 @@ const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { joinRequestsSlot } = await import("../dm/JoinRequests.tsx");
+const { forgetDmLink } = await import("../dm/newDmLink.ts");
 const { dmMenuViewOf } = await import("./catalog/dm.ts");
 const { focusTarget, landing, openAt, routeSlot } = await import("./route.ts");
 const { default: DmPanel } = await import("../../panels/DmPanel.tsx");
@@ -125,6 +126,7 @@ async function mount(of: Page, answers: object = {}) {
   const gone = () => {
     root.unmount();
     at.remove();
+    forgetDmLink(view.roomId);
   };
   leave = gone;
   const buttons = () => at.root.querySelectorAll("button");

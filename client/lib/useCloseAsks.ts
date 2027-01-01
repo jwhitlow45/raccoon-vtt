@@ -1,14 +1,16 @@
 import { useEffect } from "react";
 
-/** While `asks` holds, the browser asks before a reload or a closed tab throws the page away. iPhone Safari often does not. */
+/** From now until what it returns is called, the browser asks before a reload or a closed tab throws the page away. iPhone Safari often does not. */
+export function askBeforeClose(): () => void {
+  const warn = (e: BeforeUnloadEvent) => {
+    e.preventDefault();
+    e.returnValue = "";
+  };
+  window.addEventListener("beforeunload", warn);
+  return () => window.removeEventListener("beforeunload", warn);
+}
+
+/** askBeforeClose while `asks` holds. */
 export function useCloseAsks(asks: boolean): void {
-  useEffect(() => {
-    if (!asks) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [asks]);
+  useEffect(() => (asks ? askBeforeClose() : undefined), [asks]);
 }

@@ -1,33 +1,82 @@
 import { useEffect } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
-import { useCloseAsks } from "../../lib/useCloseAsks.ts";
+import { askBeforeClose } from "../../lib/useCloseAsks.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
-import { scopeSlot, useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
+import { usePreview } from "./previewContext.ts";
 
-/** What the page's reload for an update waits for, and what Leave room asks about, while the link is unsaved. */
+/** What the page's reload for an update waits for, and what Leave room asks about, until the link is saved. */
 const HOLD = { until: "save the new DM link", loses: "the link" } as const;
 
-/**
- * The path of a DM link this page has just made, until the DM says it is
- * saved, or null. The server gives a new link out once, and by then it has
- * signed every other DM device out, so a link lost here locks the co-DMs
- * out. It is the room page's and not its panel's: Back, the panel's close,
- * another tab and a turn of the screen all take the panel's own state with
- * them. Kept in memory alone, since it is the key to the room.
- */
-export const newDmLinkSlot = scopeSlot(() => createStore<{ path: string | null }>(() => ({ path: null })));
+/** A replacement of a room's DM link: asked for, refused with why, or made, by its path. */
+export type NewDmLink = { at: "asked" } | { at: "refused"; why: string } | { at: "made"; path: string };
 
-/** Keeps an unsaved link from going with the page: an update waits for it, and the browser asks before the tab closes. Mounted once by the Room page, since the panel that shows the link may be shut. Lets it go once this DM is made a player, who can neither see nor save it. */
+/**
+ * The DM links this browser tab is replacing or has replaced, by room, each
+ * until the DM says it is saved. The server gives a new link out once, and
+ * by then it has signed every other DM device out, so one lost here locks
+ * the co-DMs out. They are the tab's and not the room page's: the panel may
+ * be shut while the server answers, the browser's Back leaves the room
+ * without a question, and coming back shows the link again. Kept in memory
+ * alone, since each is the key to its room.
+ */
+const links = createStore<Readonly<Record<string, NewDmLink>>>(() => ({}));
+const asked = new Map<string, Promise<boolean>>();
+let stopAsking: (() => void) | null = null;
+
+/** Whether losing it now would cost the DM the link. One asked for counts, since the server may have made it already. */
+const unsaved = (link: NewDmLink | null | undefined): boolean => link?.at === "asked" || link?.at === "made";
+
+function put(roomId: string, link: NewDmLink | null): void {
+  const { [roomId]: _was, ...others } = links.getState();
+  links.setState(link === null ? others : { ...others, [roomId]: link }, true);
+  if (Object.values(links.getState()).some(unsaved)) stopAsking ??= askBeforeClose();
+  else {
+    stopAsking?.();
+    stopAsking = null;
+  }
+}
+
+/**
+ * Replaces a room's DM link by `ask`, which gives the new path. The link is
+ * held from here on, and not from its answer. While one is asked for, a
+ * second press waits for the same answer, from a panel opened anew too, or
+ * two links would be made and the later answer could bring the older one.
+ * An answer to a link let go meanwhile is dropped. Gives whether the
+ * server made one.
+ */
+export function replaceDmLink(roomId: string, ask: () => Promise<string>, why: (err: unknown) => string): Promise<boolean> {
+  const under = asked.get(roomId);
+  if (under) return under;
+  const request: NewDmLink = { at: "asked" };
+  put(roomId, request);
+  const answer = (link: NewDmLink) => {
+    if (links.getState()[roomId] === request) put(roomId, link);
+    return link.at === "made";
+  };
+  const done = ask()
+    .then((path) => answer({ at: "made", path }), (err: unknown) => answer({ at: "refused", why: why(err) }))
+    .finally(() => asked.delete(roomId));
+  asked.set(roomId, done);
+  return done;
+}
+
+/** Lets a room's link go: it is saved, given up, or of no more use here. */
+export const forgetDmLink = (roomId: string): void => put(roomId, null);
+
+export const useNewDmLink = (roomId: string): NewDmLink | null => useStore(links, (s) => s[roomId] ?? null);
+export const useUnsavedDmLink = (roomId: string): boolean => unsaved(useNewDmLink(roomId));
+
+/** Holds the page's reload for an update until the room's new link is saved. Mounted once by the Room page, since the panel that shows the link may be shut. Lets it go once this DM is made a player, who can neither see nor save it. In a preview the viewer is a player only to look at, and the link is the DM's behind it. */
 export function NewDmLinkHold(): null {
-  const made = useScoped(newDmLinkSlot);
-  const unsaved = useStore(made, (s) => s.path !== null);
-  const player = useRoomView((s) => s.you?.role === "player");
+  const roomId = useRoomView((s) => s.roomId);
+  const own = usePreview() === null;
+  const held = useUnsavedDmLink(roomId) && own;
+  const player = useRoomView((s) => s.you?.role === "player") && own;
   useEffect(() => {
-    if (player) made.setState({ path: null });
-  }, [player, made]);
-  useReloadHold(unsaved, HOLD);
-  useCloseAsks(unsaved);
+    if (player) forgetDmLink(roomId);
+  }, [player, roomId]);
+  useReloadHold(held, HOLD);
   return null;
 }

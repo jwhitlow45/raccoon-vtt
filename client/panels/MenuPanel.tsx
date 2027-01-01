@@ -6,6 +6,7 @@ import { Icon, type IconName } from "../components/Icon.tsx";
 import { Act, GoRow, Line, Part, Parts, RemoveStep } from "../components/kinds/index.ts";
 import { usePressGuard } from "../components/rowsInPlace.ts";
 import ThisDevice from "../features/device/ThisDevice.tsx";
+import { forgetDmLink } from "../features/dm/newDmLink.ts";
 import { NOT_IN_PREVIEW, usePreview } from "../features/dm/previewContext.ts";
 import { GUIDE_PATH } from "../features/guide/guide.ts";
 import { holdInPane } from "../features/encounters/holdInPane.ts";
@@ -131,6 +132,8 @@ export default function MenuPanel(props: PanelProps) {
   // A player who left the table is not buzzed for it (docs/design/design-v1-turn-alerts.md 4.9). Opening the room again with alerts on adds it back.
   const leave = () => {
     if (role === "player") void forgetTurnAlerts(roomId);
+    // The question before this said that the link is lost.
+    forgetDmLink(roomId);
     navigate("/");
   };
   return (

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useStore } from "zustand";
 import { personName } from "#shared/logText.ts";
 import { generatePassphrase } from "#shared/passphrase.ts";
 import { ErrorText } from "../../components/Field.tsx";
@@ -22,11 +21,10 @@ import { navigate } from "../../lib/navigation.ts";
 import { useUnsavedInput, useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { useShareOrigin } from "../../lib/shareOrigin.ts";
 import { theme } from "../../lib/theme.ts";
-import { useScoped } from "../../state/scope.ts";
 import { useRoomView } from "../../state/view.ts";
 import { ConfirmAction, SecretLink } from "./controls.tsx";
 import { ASK_ONLY_LINK_NOTE, useJoinMode } from "./JoinRequests.tsx";
-import { newDmLinkSlot } from "./newDmLink.ts";
+import { forgetDmLink, replaceDmLink, useNewDmLink, useUnsavedDmLink } from "./newDmLink.ts";
 import { absoluteLink, deviceSeenText, inviteCountdown, inviteUsed, passwordProblem, signOutNames, weakPasswordText } from "./invite.ts";
 import { PlayerLinkShare } from "./PlayerLinkShare.tsx";
 import { devicesSummary } from "./summaries.ts";
@@ -424,10 +422,11 @@ export function DmDevices() {
   const [refreshing, setRefreshing] = useState(false);
   const [invite, setInvite] = useState<{ link: string; expiresAt: string } | null>(null);
   // The path, joined to the share origin on each render, so a new network address reaches a link already shown.
-  const made = useScoped(newDmLinkSlot);
-  const newPath = useStore(made, (s) => s.path);
+  const replacement = useNewDmLink(roomId);
+  const unsavedLink = useUnsavedDmLink(roomId);
+  const replacing = replacement?.at === "asked";
   const shareOrigin = useShareOrigin();
-  const newLink = newPath === null ? null : absoluteLink(newPath, shareOrigin);
+  const newLink = replacement?.at === "made" ? absoluteLink(replacement.path, shareOrigin) : null;
 
   // The error stays until a load succeeds, so a reload that fails while offline does not make it flicker.
   const load = useCallback(async () => {
@@ -477,6 +476,16 @@ export function DmDevices() {
     });
     return last.current;
   };
+  /** Goes after what was pressed before it, as they do after it. Its answer is the tab's to keep (newDmLink.ts), since this panel may be shut by then. */
+  const replace = async () => {
+    setRefused(null);
+    const before = last.current;
+    const made = replaceDmLink(roomId, () => before.then(() => api.replaceDmLink(roomId)).then((res) => res.dmLink), errorText);
+    last.current = made.then(() => undefined);
+    if (!(await made)) return;
+    setInvite(null);
+    await load();
+  };
   const mint = () =>
     act("mint", async () => {
       const res = await api.mintInvite(roomId);
@@ -485,7 +494,6 @@ export function DmDevices() {
 
   const ownerName = (id: string) => (members?.[id] ? personName(members, id) : undefined);
   const signOut = signOutNames(devices ?? [], ownerName);
-  const linkRefused = refused?.what === "replace" ? refused.why : null;
 
   return (
     <>
@@ -498,7 +506,7 @@ export function DmDevices() {
             {devices.map((d, i) => (
               <li key={d.sessionId} style={{ minWidth: 0, paddingBlock: theme.space(2), ...lineAbove(i === 0) }}>
                 <ConfirmAction
-                  about={d.sessionId}
+                  about={aboutOf(d.sessionId, d.current && unsavedLink)}
                   label="Sign out"
                   name={signOut[i]}
                   sign="door"
@@ -508,7 +516,9 @@ export function DmDevices() {
                     d.display
                       ? "Sign this table display out? It stops showing the room now. A new code from the Table display section sets it up again."
                       : d.current
-                        ? "This signs this device out of DM right away. To come back you need the DM link or an invite from another DM device."
+                        ? unsavedLink
+                          ? `The new DM link is not saved yet, and signing this device out loses it. ${devices.some((o) => !o.current && !o.display) ? "To come back you need an invite from another DM device." : "No other device is signed in as a DM, so nobody could come back as one in this room."}`
+                          : "This signs this device out of DM right away. To come back you need the DM link or an invite from another DM device."
                         : "Sign this device out of DM? Its sockets close now and its unused invites stop working."
                   }
                   onConfirm={() =>
@@ -517,6 +527,8 @@ export function DmDevices() {
                         // Another DM, or a DM link replaced while this waited its turn, signed it out already.
                         if (!(err instanceof ApiError && err.code === "not_found")) throw err;
                       });
+                      // The question before this said that an unsaved link is lost.
+                      if (d.current) forgetDmLink(roomId);
                       await load();
                     })
                   }
@@ -538,7 +550,7 @@ export function DmDevices() {
         ) : null}
         <Acts>
           {!invite ? (
-            <Act {...ADD_DEVICE} busy={working.has("mint")} busyWords="Making an invite" disabled={working.size > 0 && !working.has("mint")} onClick={() => void mint()}>
+            <Act {...ADD_DEVICE} busy={working.has("mint")} busyWords="Making an invite" disabled={replacing || (working.size > 0 && !working.has("mint"))} onClick={() => void mint()}>
               Add a DM device
             </Act>
           ) : null}
@@ -561,9 +573,9 @@ export function DmDevices() {
             />
           </StandIn>
         ) : null}
-        <ErrorText>{(linkRefused === null ? refused?.why : undefined) ?? error}</ErrorText>
+        <ErrorText>{refused?.why ?? error}</ErrorText>
       </KeptFold>
-      <KeptFold title="DM link" {...fold("dmLink")} search="menu.members.dm-link" waits={newLink ? "New link not saved yet" : working.has("replace") ? "Replacing the DM link" : null}>
+      <KeptFold title="DM link" {...fold("dmLink")} search="menu.members.dm-link" waits={newLink ? "New link not saved yet" : replacing ? "Replacing the DM link" : null}>
         {newLink ? (
           <>
             <StandIn {...REPLACE_LINK}>
@@ -578,7 +590,7 @@ export function DmDevices() {
               <QrCode value={newLink} label="QR code of the new DM link" />
             </div>
             <Line>
-              <Leave onClick={() => made.setState({ path: null })}>I saved it</Leave>
+              <Leave onClick={() => forgetDmLink(roomId)}>I saved it</Leave>
             </Line>
           </>
         ) : (
@@ -587,17 +599,10 @@ export function DmDevices() {
             label="Replace the DM link"
             sign="link"
             {...REPLACE_LINK}
-            busy={working.has("replace")}
+            busy={replacing}
             busyWords="Replacing the DM link"
             warning="Every other DM device and every co-DM loses DM right now, and the old link stops working. The new link is shown once. Replace it?"
-            onConfirm={() =>
-              act("replace", async () => {
-                const res = await api.replaceDmLink(roomId);
-                setInvite(null);
-                made.setState({ path: res.dmLink });
-                await load();
-              })
-            }
+            onConfirm={replace}
           >
             <Help>
               If the DM link leaked, replace it. The old link and every unused invite stop working at once, and every other
@@ -605,7 +610,7 @@ export function DmDevices() {
             </Help>
           </ConfirmAction>
         )}
-        <ErrorText>{linkRefused}</ErrorText>
+        <ErrorText>{replacement?.at === "refused" ? replacement.why : null}</ErrorText>
       </KeptFold>
     </>
   );
@@ -662,6 +667,7 @@ export function DeleteRoom() {
           try {
             await api.deleteRoom(roomId, typed.trim());
             forgetRoom(roomId);
+            forgetDmLink(roomId);
             setHomeNotice(`The room ${name.trim()} was deleted for everyone.`);
             navigate("/");
           } catch (err) {

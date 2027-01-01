@@ -1,9 +1,14 @@
 import { fakeWindow, page, PageElement, PageEvent, place, pointer, settled, type PageNode } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { afterEach, describe, test } from "node:test";
+import type { ReactNode } from "react";
 import { createStore } from "zustand/vanilla";
 import { DM, room } from "#shared/testutil.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
+
+// The Menu's About page brings licenses in as text, which only the build does.
+registerHooks({ load: (url, context, next) => (/\.md(\?|$)/.test(url) ? { format: "module", shortCircuit: true, source: 'export default "";' } : next(url, context)) });
 
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -12,7 +17,9 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { createRoomStore } = await import("../../state/store.ts");
 const { DmDevices } = await import("./Access.tsx");
-const { NewDmLinkHold } = await import("./newDmLink.ts");
+const { forgetDmLink, NewDmLinkHold, replaceDmLink } = await import("./newDmLink.ts");
+const { PreviewContext } = await import("./previewContext.ts");
+const { default: MenuPanel } = await import("../../panels/MenuPanel.tsx");
 
 /*
  * The DM devices ask before each sign out, and more than one question may
@@ -21,7 +28,7 @@ const { NewDmLinkHold } = await import("./newDmLink.ts");
  */
 
 // The test page has no layout, so nothing scrolls, and the link's address never changes.
-Object.assign(globalThis, { getComputedStyle: () => ({ overflowY: "visible" }), addEventListener() {}, removeEventListener() {} });
+Object.assign(globalThis, { getComputedStyle: () => ({ overflowY: "visible" }), addEventListener() {}, removeEventListener() {}, history: fakeWindow.history, location: { pathname: "/r/R1", search: "", hash: "", origin: "https://vtt.example" } });
 
 /** The words that show on a control, without the unseen ones that hold its width (components/kinds/Press.tsx). */
 const shownWords = (at: PageNode): string => (at instanceof PageElement ? (at.style["visibility"] === "hidden" ? "" : at.childNodes.map(shownWords).join(" ").replace(/\s+/g, " ")) : at.textContent);
@@ -120,39 +127,79 @@ describe("a new DM link", () => {
   const PATH = "/r/K7QH-2MXA#dm=new-key";
 
   /** The room page's hold with the DM link part in it or not, as the Members page opens and closes. */
-  async function linked() {
+  async function linked(options: { /** The server's answer waits for `answer` or `refuse`. */ waits?: true } = {}) {
     let asked = 0;
+    let devices = ["laptop", "tablet"];
+    let answer = () => {};
+    let refuse = () => {};
     api.getConfig = (async () => ({})) as unknown as typeof api.getConfig;
-    api.listDmDevices = async () => ({ devices: [], invites: [] });
-    api.replaceDmLink = (async () => (asked++, { dmLink: PATH })) as unknown as typeof api.replaceDmLink;
-    const source = createRoomStore({ roomId: "r1", you: DM });
-    source.applySnapshot({ t: "snapshot", seq: 1, state: room(), you: { ...DM, sceneId: "s1" }, watermark: 0 } as never);
+    api.listDmDevices = async () => ({ devices: devices.map((sessionId, i) => ({ sessionId, memberId: "dm1", device: sessionId, lastSeenAt: new Date().toISOString(), online: true, current: i === 0 })), invites: [] });
+    api.revokeDmDevice = async () => void (devices = devices.slice(1));
+    api.replaceDmLink = (() =>
+      new Promise((done, fail) => {
+        asked++;
+        answer = () => {
+          devices = devices.slice(0, 1);
+          done({ dmLink: PATH });
+        };
+        refuse = () => fail(new Error("refused"));
+        if (!options.waits) answer();
+      })) as unknown as typeof api.replaceDmLink;
     const at = place();
     const root = createRoot(at.root as never);
-    const scope = new RoomScope();
-    const draw = async (open: boolean) => {
-      root.render(
-        createElement(RoomProvider, { store: source.store, actions: {} as never, ui: source.ui, assets: { url: () => "" }, children: createElement(RoomScopeProvider, { scope, children: [createElement(NewDmLinkHold, { key: "hold" }), open ? createElement(DmDevices, { key: "page" }) : null] }) }),
-      );
+    const roomPage = () => {
+      const source = createRoomStore({ roomId: "r1", you: DM });
+      source.applySnapshot({ t: "snapshot", seq: 1, state: room(), you: { ...DM, sceneId: "s1" }, watermark: 0 } as never);
+      return { source, scope: new RoomScope() };
+    };
+    let now = roomPage();
+    const inRoom = (source: ReturnType<typeof createRoomStore>, scope: InstanceType<typeof RoomScope>, children: ReactNode) =>
+      createElement(RoomProvider, { store: source.store, actions: {} as never, ui: source.ui, assets: { url: () => "" }, children: createElement(RoomScopeProvider, { scope, children }) });
+    /** The room's page with its Members part open or not, and over it a view as a player, which draws the page a second time. */
+    const draw = async (open: boolean, over: ReactNode = null) => {
+      root.render(inRoom(now.source, now.scope, [createElement(NewDmLinkHold, { key: "hold" }), open ? createElement(DmDevices, { key: "page" }) : null, over]));
       await settled();
+    };
+    const viewAs = () => {
+      const pat = createRoomStore({ roomId: "r1", you: { memberId: "p1", role: "player" } });
+      return draw(false, createElement(PreviewContext.Provider, { key: "view", value: { kind: "member", memberId: "p1", name: "Pat" }, children: inRoom(pat, new RoomScope(), createElement(NewDmLinkHold)) }));
+    };
+    /** Out of the room, as the browser's Back goes, and into it again, whose page then starts anew. */
+    const goHome = async () => {
+      root.render(null);
+      await settled();
+    };
+    const comeBack = () => {
+      now = roomPage();
+      return draw(true);
     };
     await draw(true);
     leave = () => {
       root.unmount();
       at.remove();
+      forgetDmLink("r1");
     };
     const button = (words: string) => at.root.querySelectorAll("button").find((b) => shownWords(b).trim() === words) ?? assert.fail(`no "${words}" in ${at.root.querySelectorAll("button").map(shownWords).join(" | ")}`);
-    await pointer(button("DM link"));
+    /** Opens a part that is shut, whatever its line says it holds. The device remembers which were open. */
+    const openPart = async (title: string) => {
+      const line = at.root.querySelectorAll("button").find((b) => b.hasAttribute("aria-expanded") && shownWords(b).trim().startsWith(title))!;
+      if (line.getAttribute("aria-expanded") === "false") await pointer(line);
+    };
+    await openPart("DM link");
     await pointer(button("Replace the DM link…"));
     await pointer(button("Replace the DM link"), { at: performance.now() + PRESS_AGAIN_MS + 100 });
     await settled();
     /** Whether the browser would ask before the tab goes. */
     const asksToClose = () => !fakeWindow.document.dispatchEvent(new PageEvent("beforeunload"));
     const demote = async () => {
-      source.applySnapshot({ t: "snapshot", seq: 2, state: room(), you: { memberId: DM.memberId, role: "player", sceneId: "s1" }, watermark: 0 } as never);
+      now.source.applySnapshot({ t: "snapshot", seq: 2, state: room(), you: { memberId: DM.memberId, role: "player", sceneId: "s1" }, watermark: 0 } as never);
       await settled();
     };
-    return { draw, button, demote, asked: () => asked, asksToClose, holds: () => source.ui.reloadHolds(), words: () => at.root.textContent };
+    const then = async (run: () => void) => {
+      run();
+      await settled();
+    };
+    return { draw, openPart, viewAs, answer: () => then(answer), refuse: () => then(refuse), goHome, comeBack, button, demote, asked: () => asked, asksToClose, holds: () => now.source.ui.reloadHolds(), words: () => at.root.textContent };
   }
 
   test("stays through a close of its page, holds the page's reload and the tab's close, and says who was signed out, until the DM has saved it", async () => {
@@ -163,12 +210,95 @@ describe("a new DM link", () => {
     assert.ok(!r.words().includes("dm=new-key"));
     assert.deepEqual([r.holds(), r.asksToClose()], [[{ until: "save the new DM link", loses: "the link" }], true], "with its page shut");
     await r.draw(true);
-    if (!r.words().includes("dm=new-key")) await pointer(r.button("DM link New link not saved yet"));
+    await r.openPart("DM link");
     assert.ok(r.words().includes("dm=new-key"), "the same link again");
     assert.equal(r.asked(), 1, "and no other made for it");
     await pointer(r.button("I saved it"));
     assert.ok(!r.words().includes("dm=new-key"));
     assert.deepEqual([r.holds(), r.asksToClose()], [[], false]);
+  });
+
+  test("is there again after the browser's Back left the room, and the tab asks before it closes meanwhile", async () => {
+    const r = await linked();
+    await r.goHome();
+    assert.equal(r.asksToClose(), true, "out of the room");
+    await r.comeBack();
+    await r.openPart("DM link");
+    assert.ok(r.words().includes("dm=new-key"));
+    assert.deepEqual([r.asked(), r.holds().length], [1, 1]);
+  });
+
+  test("is held from the confirm on, and one press makes one link, though its page is shut and opened again before the server answers", async () => {
+    const r = await linked({ waits: true });
+    assert.deepEqual([r.holds().length, r.asksToClose()], [1, true], "the server may have made it by now");
+    await r.draw(false);
+    await r.draw(true);
+    await r.openPart("DM link");
+    assert.equal(r.button("Replace the DM link…").disabled, true, "no second one while the first is on its way");
+    assert.equal(r.button("Add a DM device").disabled, true, "nor an invite it would end");
+    await r.answer();
+    assert.ok(r.words().includes("dm=new-key"));
+    assert.equal(r.asked(), 1);
+  });
+
+  test("asked for twice at once is made once, and each asking hears the one answer", async () => {
+    let asks = 0;
+    const ask = async () => (asks++, PATH);
+    const both = [replaceDmLink("r2", ask, String), replaceDmLink("r2", ask, String)];
+    assert.deepEqual([await Promise.all(both), asks], [[true, true], 1]);
+    forgetDmLink("r2");
+  });
+
+  test("is kept where the answer comes after the browser's Back left the room, and dropped where it comes after the DM was made a player", async () => {
+    const away = await linked({ waits: true });
+    await away.goHome();
+    await away.answer();
+    await away.comeBack();
+    await away.openPart("DM link");
+    assert.ok(away.words().includes("dm=new-key"));
+    leave();
+    const r = await linked({ waits: true });
+    await r.demote();
+    await r.answer();
+    assert.deepEqual([r.holds(), r.asksToClose()], [[], false]);
+  });
+
+  test("the server refused says why, holds nothing, and can be asked for again", async () => {
+    const r = await linked({ waits: true });
+    await r.refuse();
+    assert.match(r.words(), /Something went wrong/);
+    assert.deepEqual([r.holds(), r.asksToClose(), r.button("Replace the DM link…").disabled], [[], false, false]);
+  });
+
+  test("is named in the question before this device signs out, one that was open already too, and goes with the answer", async () => {
+    const r = await linked({ waits: true });
+    await r.openPart("DM devices");
+    await pointer(page.querySelectorAll("li")[0]!.querySelector("button")!);
+    await r.answer();
+    assert.match(r.words(), /The new DM link is not saved yet, and signing this device out loses it\. No other device is signed in as a DM/);
+    assert.doesNotMatch(r.words(), /This signs this device out of DM right away/);
+    await pointer(page.querySelectorAll("li")[0]!.querySelectorAll("button").at(-1)!, { at: performance.now() + PRESS_AGAIN_MS + 100 });
+    await settled();
+    assert.ok(!r.words().includes("dm=new-key"));
+    assert.equal(r.asksToClose(), false);
+  });
+
+  test("stays while the DM views the room as a player, whose page is drawn over the DM's", async () => {
+    const r = await linked();
+    await r.viewAs();
+    await r.draw(true);
+    assert.ok(r.words().includes("dm=new-key"));
+    assert.equal(r.asksToClose(), true);
+  });
+
+  test("goes with Leave anyway in the Menu, which says that the link is lost", async () => {
+    const r = await linked();
+    await r.draw(false, createElement(MenuPanel, { key: "menu", close() {} } as never));
+    await pointer(page.querySelector('[data-opener="menu-leave"]')!);
+    assert.match(r.words(), /You still have to save the new DM link\. Leave anyway\? You lose the link\./);
+    assert.equal(r.asksToClose(), true, "only asked so far");
+    await pointer(r.button("Leave anyway"), { at: performance.now() + PRESS_AGAIN_MS + 100 });
+    assert.equal(r.asksToClose(), false);
   });
 
   test("goes with the DM's seat, so it holds nothing for a player who can't save it", async () => {
