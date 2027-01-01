@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { projectState, stableStringify, type ProjectedState } from "#shared/project.ts";
 import type { Op, PreviewAudience } from "#shared/protocol.ts";
-import { chance, rng } from "#shared/testutil.ts";
+import { chance, pick, rng } from "#shared/testutil.ts";
 import { PREVIEW_STALE_MS } from "./ephemeral.ts";
 import { AudienceTable, audienceRoom, isCamera, met, NEWCOMER, previewRoom, previewTwin, VAULT, type PreviewFixture, type Watcher } from "./previewsTesting.ts";
 
@@ -147,4 +147,55 @@ describe("PV4, a preview of the party or the TV is sent what a real display is",
   test("the runs met blackouts, floors, per-player sight, marks and hidden creatures many times", () => {
     for (const [what, times] of Object.entries(totals)) assert.ok(times > SEEDS / 2, `${what}: ${times}`);
   });
+});
+
+describe("PV5, a preview of the party or the TV is nobody in the room", () => {
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    test(`seed ${seed}: previews that open and close at random leave the room and everyone's frames as they were`, async (t) => {
+      const start = audienceRoom(rng(seed));
+      // The same room, players and acts twice, with previews in the first alone.
+      const tables = [await AudienceTable.open(t, start), await AudienceTable.open(t, start)] as const;
+      const [previewed, plain] = tables;
+      const displays = [await previewed.watch("display"), await plain.watch("display")] as const;
+      const acts = [rng(seed + 2_000), rng(seed + 2_000)] as const;
+      const pace = rng(seed + 1_000);
+      const open: Watcher[] = [];
+      let opened = 0;
+      const sockets = tables.map(({ dm, p1, p2 }, i) => ({ "the DM": dm.sent, P1: p1.sent, P2: p2.sent, "the table display": displays[i]!.sent }) as const);
+      const read = new Map<readonly unknown[], number>();
+      /**
+       * What a socket was sent since the last check, less what two rooms never
+       * share: the DM's history ids, which are random, and the room's count,
+       * which every snapshot moves on a clock that stands still.
+       */
+      const news = (frames: readonly { t: string }[]) => {
+        const since = frames.slice(read.get(frames) ?? 0);
+        read.set(frames, frames.length);
+        return since.filter((m) => m.t !== "history").map((m) => ("seq" in m ? { ...m, seq: 0 } : m));
+      };
+      const check = (where: string) => {
+        same(previewed.state.members, plain.state.members, `${where}: the roster`);
+        same(previewed.state.log, plain.state.log, `${where}: the log`);
+        assert.equal(previewed.db.stored.length, plain.db.stored.length, `${where}: how many ops the room stored`);
+        for (const who of ["the DM", "P1", "P2", "the table display"] as const) same(news(sockets[0]![who]), news(sockets[1]![who]), `${where}: what ${who} was sent, who is online among it`);
+      };
+      check(`seed ${seed}, before any preview`);
+      for (let n = 1; n <= STEPS; n++) {
+        if (chance(pace, 0.5)) {
+          open.push(await previewed.watch(pick(pace, ["party", "tv"] as const)));
+          opened++;
+          check(`seed ${seed}, step ${n}, as a preview opened`);
+        }
+        if (open.length > 0 && chance(pace, 0.4)) {
+          previewed.actor.detach(open.splice(Math.floor(pace() * open.length), 1)[0]!.conn);
+          check(`seed ${seed}, step ${n}, as a preview closed`);
+        }
+        const [what, other] = [await previewed.act(acts[0], n), await plain.act(acts[1], n)];
+        assert.equal(other, what, `seed ${seed}, step ${n}: both rooms take the same act`);
+        check(`seed ${seed}, step ${n}, ${what}, with ${open.length} previews open`);
+      }
+      same(previewed.db.stored, plain.db.stored, `seed ${seed}: the ops the room stored`);
+      assert.ok(opened > 10, `${opened} previews opened`);
+    });
+  }
 });
