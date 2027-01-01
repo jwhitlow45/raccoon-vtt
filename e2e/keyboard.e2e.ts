@@ -10,6 +10,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { barControl, ConsoleWatch, hpApply, OpSocket, pickTool, pressFit, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { hpPencil, openGroup, openHpFields } from "./helpers/groups.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * A field in a phone's sheet stays in view over the on-screen keyboard
@@ -162,7 +163,7 @@ function fakeViewport(): void {
 }
 
 function actor(hp: number) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 11, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 15, initBonus: 1, passivePerception: 11 });
 }
 
 /** When Pat's page sent each request the server's per-session limit counts (server/auth/ratelimit.ts), for setUp's pace. */
@@ -307,7 +308,7 @@ async function shotWithKeyboard(page: Page, name: string, height: number): Promi
   // A page resized for the keyboard ends at its top: the shot shows the short page as it is.
   if (pageResized) return shots.take(page, name);
   await page.evaluate((h) => {
-    const d = (globalThis as unknown as { document: { createElement(t: string): { id: string; style: { cssText: string }; textContent: string }; body: { append(n: unknown): void } } }).document;
+    const d = document;
     const band = d.createElement("div");
     band.id = "kb-fake-keyboard";
     band.textContent = "keyboard";
@@ -373,7 +374,7 @@ async function dockButtons(page: Page): Promise<Record<string, Locator>> {
     const reachable = await button.evaluate((el) => {
       const node = el as unknown as { closest(s: string): unknown };
       // The topmost modal dialog is the last: a dialog opens in the body after the sheet it came from, which is itself modal where the strip stands in the band (TOKEN-SHEET-BAND-DIALOG).
-      const modals = (globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<{ contains(n: unknown): boolean }> } }).document.querySelectorAll("dialog:modal");
+      const modals = document.querySelectorAll("dialog:modal");
       const modal = modals.length > 0 ? modals[modals.length - 1]! : null;
       return node.closest("[inert]") === null && (modal === null || modal.contains(el));
     });
@@ -469,8 +470,8 @@ async function layOnHands(view: View, fight?: "fight"): Promise<void> {
   await use.tap();
   const field = hands.getByRole("textbox", { name: "Lay on Hands to spend, up to 25" });
   await field.waitFor();
-  assert.equal(await field.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), true, "the field takes focus");
-  const layout = await pat.evaluate(() => (globalThis as unknown as KeyboardWindow).innerHeight);
+  assert.equal(await field.evaluate((el) => el === document.activeElement), true, "the field takes focus");
+  const layout = await pat.evaluate(() => innerHeight);
   const normal = await footAt(sheet, layout - 60 * view.scale, "the sheet on the toolbar");
   try {
     await keyboard(pat, layout - view.keyboard);
@@ -505,7 +506,7 @@ async function hpChange(view: View): Promise<void> {
   const hp = sheet.getByRole("textbox", { name: "HP change" });
   await hp.evaluate((el) => (el as unknown as { scrollIntoView(o: unknown): void }).scrollIntoView({ block: "end" }));
   await hp.tap();
-  const layout = await pat.evaluate(() => (globalThis as unknown as KeyboardWindow).innerHeight);
+  const layout = await pat.evaluate(() => innerHeight);
   const normal = await box(sheet);
   try {
     await keyboard(pat, layout - view.keyboard);
@@ -521,7 +522,7 @@ async function hpChange(view: View): Promise<void> {
   await hp.blur();
 }
 
-const isFocused = (el: Locator) => el.evaluate((node) => node === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement);
+const isFocused = (el: Locator) => el.evaluate((node) => node === document.activeElement);
 
 /**
  * In the fight: Lay on Hands' field and Spend, then the HP change and
@@ -920,45 +921,23 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("kb-1. a DM's room with Pat's Thorn on the map, who has Lay on Hands", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    const password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-    run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+    run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "character.create", character: { id: run.thorn, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor(45), level: 5 } });
     await ops.send({ t: "character.update", characterId: run.thorn, patch: { resources: [{ id: "loh", name: "Lay on Hands", max: 25, reset: "long", pool: true }] } });
@@ -992,7 +971,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       await pat.setViewportSize({ width: view.width, height: shorter });
       await footAt(sheet, shorter - 60, "the sheet on the toolbar of the shorter page");
       await wholeInView(sheet, { field, Spend: hands.getByRole("button", { name: "Spend", exact: true }) }, "Lay on Hands on the shorter page");
-      assert.equal(await field.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), true, "the field keeps focus");
+      assert.equal(await field.evaluate((el) => el === document.activeElement), true, "the field keeps focus");
       await shots.take(pat, `kb-android-resized-${view.width}`);
       // A taller keyboard leaves the page shorter than it is wide: the room stays upright, its sheet across the foot, not docked on the right.
       const flat = view.width - 40;
@@ -1020,7 +999,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     await use.tap();
     const field = hands.getByRole("textbox", { name: "Lay on Hands to spend, up to 25" });
     await field.waitFor();
-    const layout = await pat.evaluate(() => (globalThis as unknown as KeyboardWindow).innerHeight);
+    const layout = await pat.evaluate(() => innerHeight);
     const body = sheet.locator("[data-pane-body]");
     const scrollTop = () => body.evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop);
     try {
@@ -1180,7 +1159,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     await use.tap();
     const field = hands.getByRole("textbox", { name: "Lay on Hands to spend, up to 25" });
     await field.waitFor();
-    const layout = await pat.evaluate(() => (globalThis as unknown as KeyboardWindow).innerHeight);
+    const layout = await pat.evaluate(() => innerHeight);
     try {
       await keyboard(pat, layout - view.keyboard, pan);
       await footAt(sheet, layout - view.keyboard + pan, "the sheet's foot at the panned visible area's foot");
@@ -1211,7 +1190,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     await hands.getByRole("button", { name: /^Use Lay on Hands, \d+ of 25 left$/ }).tap();
     const field = hands.getByRole("textbox", { name: /^Lay on Hands to spend, up to \d+$/ });
     await field.fill("3");
-    const layout = await pat.evaluate(() => (globalThis as unknown as KeyboardWindow).innerHeight);
+    const layout = await pat.evaluate(() => innerHeight);
     try {
       await keyboard(pat, layout - view.keyboard);
       await footAt(sheet, layout - view.keyboard, "the sheet's foot on the keyboard");
@@ -1515,7 +1494,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
   /** Whether a finger on its middle meets it. */
   const onTop = (button: Locator) => button.evaluate((el) => {
     const b = (el as unknown as { getBoundingClientRect(): { left: number; top: number; width: number; height: number } }).getBoundingClientRect();
-    const hit = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } }).document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
     return (el as unknown as { contains(o: unknown): boolean }).contains(hit);
   });
   /** What in a sheet's waiting notices takes the focus, by its words. The control that has it now is given it back. */
@@ -1642,7 +1621,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     const last = notice.getByRole("button", { name: /^OK/ });
     const scrolls = () => places.evaluate((el) => {
       const e = el as unknown as { clientHeight: number; scrollHeight: number };
-      const style = (globalThis as unknown as { getComputedStyle(e: unknown): { overflowX: string; overflowY: string } }).getComputedStyle(el);
+      const style = getComputedStyle(el);
       return { overflow: [style.overflowX, style.overflowY], more: e.scrollHeight > e.clientHeight + 1 };
     });
     await message.waitFor();
@@ -1659,7 +1638,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
       assert.deepEqual(await waitingFocus(sheet), [], "a part of a notice nobody sees takes focus");
       assert.equal(await isFocused(message), true, "the field lost focus to the notices");
       // Their words stay for a screen reader, the banner's in a live region of its own.
-      for (const words of [offline, notice.getByText("Moss is dying.")]) assert.equal(await words.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { visibility: string } }).getComputedStyle(el).visibility), "visible");
+      for (const words of [offline, notice.getByText("Moss is dying.")]) assert.equal(await words.evaluate((el) => getComputedStyle(el).visibility), "visible");
       await shotWithKeyboard(pat, "fe-notices-waits-320-130", view.keyboard);
       await closeKeys(pat, view);
       await waiting.waitFor({ state: "detached" });

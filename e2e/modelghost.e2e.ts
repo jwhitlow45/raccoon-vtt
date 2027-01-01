@@ -9,6 +9,7 @@ import sharp from "sharp";
 import WebSocket from "ws";
 import { uuidv7 } from "#shared/ids.ts";
 import { ConsoleWatch, OpSocket, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * A 3D model's sheet asked for by a ghost (docs/design/design-v1-token-models.md
@@ -77,7 +78,7 @@ function modelsDrawn(page: Page): Promise<number> {
 
 /** Another device of the DM's, a socket of its own on the same session, which sends drag frames as a page does. */
 async function otherDevice(): Promise<WebSocket> {
-  const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(dmContext, server.origin);
   const ws = new WebSocket(`${server.origin.replace(/^http/, "ws")}/ws?room=${run.roomId}`, { headers: { Origin: server.origin, Cookie: cookie } });
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("No snapshot within 10 s")), 10_000);
@@ -105,14 +106,7 @@ describe("raccoon-vtt a ghost's model", { timeout: 300_000 }, () => {
     if (process.env.E2E_DEBUG === "1") console.error(server?.output().split("\n").slice(-40).join("\n"));
     device?.close();
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -122,20 +116,11 @@ describe("raccoon-vtt a ghost's model", { timeout: 300_000 }, () => {
     dm = await dmContext.newPage();
     await dmSocket.attach(dmContext, dm);
     console_.attach(dm);
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { bounds: { w: 60, h: 60 }, fogEnabled: false, defaultView: { ...HOME, zoom: 40 } } });
     const picture = await upload("token", await sharp({ create: { width: 256, height: 256, channels: 3, background: { r: 150, g: 90, b: 60 } } }).png().toBuffer());

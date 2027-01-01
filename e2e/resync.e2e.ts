@@ -15,6 +15,7 @@ import { setupHistory } from "./helpers/undoScope.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pastVoice } from "./helpers/voice.ts";
 import { release, routedSocket, sentOps } from "./helpers/wire.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Re-sync from D&D Beyond end to end (docs/design/design-v1-resync.md 5), on the
@@ -251,17 +252,11 @@ const dmDdb = new DdbRoute();
 const IMPORT_REFUSED = /Failed to load resource: the server responded with a status of (403|404|429)\b.*\/ddb-import/;
 
 function actor(over: Record<string, unknown> = {}) {
-  return { hp: { cur: 20, max: 38, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 0, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...over };
+  return creature(38, { hp: { cur: 20, max: 38, temp: 0 }, ac: 15, ...over });
 }
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 function breeIn(watch: SocketWatch) {
@@ -407,35 +402,19 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("rs-0. a DM's room, Ana playing Bree with a typed block that casts with Charisma, a D&D Beyond sheet link and 20 of 38 HP, and Cy", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.anaId = await join(anaContext, "Ana", "#30a46c");
     await join(cyContext, "Cy", "#3e63dd");
@@ -691,7 +670,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     const looks = await dialog.getByRole("button").evaluateAll((buttons) =>
       buttons.map((b) => {
         const el = b as unknown as { innerText: string };
-        const view = (globalThis as unknown as { getComputedStyle(e: unknown): { backgroundColor: string } }).getComputedStyle(b);
+        const view = getComputedStyle(b);
         return { text: el.innerText.trim(), background: view.backgroundColor };
       }),
     );

@@ -14,6 +14,7 @@ import { pressSettled } from "./helpers/pressAgain.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { setupHistory } from "./helpers/undoScope.ts";
 import { barControl, ConsoleWatch, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * 3D models on token pictures (docs/design/design-v1-token-models.md 3, 6
@@ -85,7 +86,7 @@ const run = {
 };
 
 function actor(over: Record<string, unknown> = {}) {
-  return { hp: { cur: 30, max: 30, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 0, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...over };
+  return creature(30, { ac: 12, ...over });
 }
 
 function tokenOp(id: string, extra: Record<string, unknown>) {
@@ -93,13 +94,7 @@ function tokenOp(id: string, extra: Record<string, unknown>) {
 }
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 /** An image uploaded as `kind` from the DM's browser context, by its new asset id. */
@@ -464,35 +459,19 @@ describe("3D models on token pictures", { concurrency: false }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("md-0. the DM's room on a computer and Pat's on a phone: a knight with a picture, a creature behind it, a wolf with none, Pat's Thorn, and a hidden lurker wearing a model", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.patId = await join(patContext, "Pat", "#30a46c");
     run.face = await upload("token", await flat(200, 160, 40));
@@ -529,7 +508,7 @@ describe("3D models on token pictures", { concurrency: false }, () => {
     await dm.keyboard.press("ArrowRight");
     assert.equal(await preview.getAttribute("data-frame"), "2");
     // In the system's contrast colors the ring is the only line around it, so it comes and goes with the focus.
-    const line = () => preview.evaluate((el) => (globalThis as unknown as { getComputedStyle(el: unknown): { outlineStyle: string; outlineWidth: string } }).getComputedStyle(el)).then(({ outlineStyle, outlineWidth }) => `${outlineStyle} ${outlineWidth}`);
+    const line = () => preview.evaluate((el) => getComputedStyle(el)).then(({ outlineStyle, outlineWidth }) => `${outlineStyle} ${outlineWidth}`);
     await dm.emulateMedia({ forcedColors: "active" });
     const ringed = await line();
     await dm.keyboard.press("Tab");

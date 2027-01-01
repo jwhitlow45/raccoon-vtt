@@ -18,6 +18,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
 import { pickPhase } from "./helpers/viewMenu.ts";
 import { assetRow, chooseStarterWork, starterWork } from "./starterPick.ts";
+import { createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * The v1 wave 3 run (docs/design/design-v1-maps-vision.md section 3): the real
@@ -205,33 +206,17 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
       for (const c of [dmConsole, playerConsole]) console.error(`[${c.label}] errors`, c.errors, "warnings", c.warnings);
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("1. the DM creates a room and a player joins from a phone", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    run.dmLink = link;
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
+    run.dmLink = made.link;
     await waitFor("the DM's snapshot", () => dmSocket.state);
 
     // A new device is answered 403 by GET /me before it joins, which Chrome logs.
@@ -550,7 +535,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
       gridOptions
         .locator("[data-options-line]")
         .filter({ hasText: words })
-        .evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { color: string } }).getComputedStyle(el).color);
+        .evaluate((el) => getComputedStyle(el).color);
     const drawn = path.join(work, "Drawn keep.png");
     const plain = path.join(work, "Plain field.png");
     await write(drawn, true);
@@ -917,7 +902,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
           const page = await context.newPage();
           watch.attach(page);
           await page.goto(`${server.origin}/`);
-          await page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), scale);
+          await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
           await page.goto(`${server.origin}/r/${run.roomId}`);
           await page.getByRole("status", { name: "Connected" }).first().waitFor();
           // The Scenes panel: a side tab on a computer, a sheet from the Panels button on a phone.
@@ -1494,7 +1479,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     const { context, page, watch } = await ownDmPage("encmem-2 DM", () => {
       // As Safari: no WebP from a canvas, a PNG in its place, here over the upload limit as a detailed 37.7 megapixel map's PNG is.
       type Canvas = { toBlob(done: (blob: Blob | null) => void, type?: string, quality?: number): void };
-      const canvas = (globalThis as unknown as { HTMLCanvasElement: { prototype: Canvas } }).HTMLCanvasElement.prototype;
+      const canvas = HTMLCanvasElement.prototype;
       const toBlob = canvas.toBlob;
       canvas.toBlob = function (this: Canvas, done: (blob: Blob | null) => void, type?: string, quality?: number) {
         if (type !== "image/webp" && type !== "image/png") return toBlob.call(this, done, type, quality);

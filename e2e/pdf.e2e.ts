@@ -12,6 +12,7 @@ import type { Handout } from "#shared/model.ts";
 import { A5, BANDS, LETTER, LETTER_WIDE, bandProblem, fontBoxDistance, pdfOf, shapeProblem, type PdfPage } from "./pdfFixture.ts";
 import { previewAs } from "./helpers/groups.ts";
 import { pressSettled, removeTwice } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * PDF handouts end to end (docs/design/design-v1-pdf-handouts.md 11.3): a handout
@@ -321,13 +322,7 @@ function gate(): { held: Promise<void>; release(): void } {
 }
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 function viewer(page: Page, title: string): Locator {
@@ -465,34 +460,18 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("0. a DM's room at a computer, Pip on a phone and Pat at a computer", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.pipId = await join(phoneContext, "Pip", "#30a46c");
     run.patId = await join(deskContext, "Pat", "#3e63dd");
@@ -872,7 +851,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await jobBlock(torn).getByRole("button", { name: "Upload 6 pages", exact: true }).click();
     await waitFor("page 4's upload", () => hung);
     const key = `rvtt.pdfUpload.${run.roomId}.${dmSocket.you!.memberId}`;
-    const ledger = JSON.parse((await dm.evaluate((k) => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem(k), key)) ?? "null") as { ids: string[] } | null;
+    const ledger = JSON.parse((await dm.evaluate((k) => localStorage.getItem(k), key)) ?? "null") as { ids: string[] } | null;
     assert.equal(ledger?.ids.length, 3, "the ledger's pages before the reload");
     const before = await libraryIds();
     dm.once("dialog", (d) => void d.accept());
@@ -888,7 +867,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await shown(recovery, "Removed 3 pages.").waitFor();
     const after = await libraryIds();
     assert.deepEqual([...before].filter((id) => !after.has(id)).sort(), [...ledger!.ids].sort(), "Remove them deleted other than the ledger's pages");
-    assert.equal(await dm.evaluate((k) => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem(k), key), null, "the ledger after Remove them");
+    assert.equal(await dm.evaluate((k) => localStorage.getItem(k), key), null, "the ledger after Remove them");
     await recovery.getByRole("button", { name: "Done" }).click();
     await recovery.waitFor({ state: "detached" });
     consoles.dm.allow = [];
@@ -1036,7 +1015,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await shots.take(dm, "pdf-dm-showing-view");
     await view.getByRole("button", { name: "Close Strange letter" }).click();
     await view.waitFor({ state: "detached" });
-    assert.equal(await thumb.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), true, "focus did not come back to the thumbnail");
+    assert.equal(await thumb.evaluate((el) => el === document.activeElement), true, "focus did not come back to the thumbnail");
     // The same showing opens where the DM left it, as the players' popup does.
     await thumb.click();
     await indicatorIs(view, "2 of 3", "the same showing again");
@@ -1053,14 +1032,14 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await indicatorIs(view, "1 of 3", "the document's own View");
     await view.getByRole("button", { name: "Close Strange letter" }).click();
     await view.waitFor({ state: "detached" });
-    assert.equal(await open.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), true, "focus did not come back to View");
+    assert.equal(await open.evaluate((el) => el === document.activeElement), true, "focus did not come back to View");
     await handoutForm().getByRole("button", { name: "Change…", exact: true }).click();
     await handoutForm().getByRole("button", { name: "Cancel", exact: true }).click();
   });
 
   test("7e. the DM panel's viewer is the Library's: thumbs stand in on a slow link, and a document deleted on another device closes it from either View (8.4, 5.9)", async () => {
     const letter = run.letter!;
-    const isFocused = (l: Locator) => l.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement);
+    const isFocused = (l: Locator) => l.evaluate((el) => el === document.activeElement);
     // Showing now's view on a slow link: page 1's thumb stands in until its full image arrives.
     const first = `**/api/assets/${letter.pages[0]!.assetId}/full`;
     const slow = gate();
@@ -1091,7 +1070,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await ops.send({ t: "handoutDoc.delete", docId: spare.id });
     await spareView.waitFor({ state: "detached" });
     await handoutForm().getByText("That handout was deleted.").waitFor();
-    await waitFor("focus on the form", () => handoutForm().evaluate((el) => (el as unknown as { contains(n: unknown): boolean }).contains((globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement)));
+    await waitFor("focus on the form", () => handoutForm().evaluate((el) => (el as unknown as { contains(n: unknown): boolean }).contains(document.activeElement)));
     await handoutForm().getByRole("button", { name: "Cancel", exact: true }).click();
 
     // The saved upload's View, the same: the viewer closes and focus goes back to View, still there.
@@ -1242,7 +1221,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     // The socket notices within its ping's 10 s.
     await waitFor("Pip's socket to drop", () => phoneSocket.closes > closes, 30_000);
     await phoneContext.setOffline(false);
-    await phone.evaluate(() => (globalThis as unknown as { dispatchEvent(e: unknown): void; Event: new (t: string) => unknown }).dispatchEvent(new (globalThis as unknown as { Event: new (t: string) => unknown }).Event("online")));
+    await phone.evaluate(() => dispatchEvent(new Event("online")));
     await waitFor("Pip's snapshot after the reconnect", () => phoneSocket.received.slice(frames).some((f) => f.startsWith('{"t":"snapshot"')) || null, 30_000);
     consoles.phone.expectSocketFailures = false;
     await indicatorIs(popup, "2 of 3", "after a reconnect");
@@ -1509,7 +1488,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await retryDelete.click();
     await library.getByText("Deleted Strange letter and its 3 pages.").waitFor();
     await waitFor("focus on the delete's note", () =>
-      dm.evaluate(() => ((globalThis as unknown as { document: { activeElement: { textContent: string | null } | null } }).document.activeElement?.textContent ?? "").includes("Deleted Strange letter")),
+      dm.evaluate(() => (document.activeElement?.textContent ?? "").includes("Deleted Strange letter")),
     );
     await closed.waitFor({ state: "detached" });
     const listed = (await (await dmContext.request.get(`${server.origin}/api/rooms/${run.roomId}/assets`)).json()) as { assets: { id: string }[] };
@@ -1582,7 +1561,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await answerDelete(dm, "Delete this handout?");
     await view.waitFor({ state: "detached" });
     await library.getByText("Deleted 1 image.").waitFor();
-    await waitFor("focus on the next tile", async () => (await focusedName(dm)) === "Handout, not in use" && (await tileOf(loose[1]!.assetId).evaluate((el) => el === (globalThis as unknown as Dom).document.activeElement)));
+    await waitFor("focus on the next tile", async () => (await focusedName(dm)) === "Handout, not in use" && (await tileOf(loose[1]!.assetId).evaluate((el) => el === document.activeElement)));
 
     // A player's token image opens too, with no status and no Delete.
     const token = await dmContext.request.put(`${server.origin}/api/rooms/${run.roomId}/assets?kind=token`, { headers: { Origin: server.origin, "content-type": "image/png" }, data: await paper(256, 256, 2) });
@@ -1631,7 +1610,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await library.getByText(/^Deleted \d+ images?\.$/).waitFor();
     assert.equal(await cleanUp.count(), 0, "images left not in use");
     await waitFor("focus on the Cleanup section", () =>
-      dm.evaluate(() => ((globalThis as unknown as { document: { activeElement: { tagName: string; textContent: string | null } | null } }).document.activeElement?.tagName ?? "") === "SECTION"),
+      dm.evaluate(() => (document.activeElement?.tagName ?? "") === "SECTION"),
     );
   });
 
@@ -1799,7 +1778,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
       assert.equal(await failed.count(), 0, "the failure stays while it tries again");
       const focused = () =>
         dm.evaluate(() => {
-          const el = (globalThis as unknown as { document: { activeElement: { tagName: string; closest(s: string): unknown } | null } }).document.activeElement;
+          const el = document.activeElement;
           return { tag: el?.tagName ?? "", inPane: el?.closest("[data-pane]") != null };
         });
       assert.deepEqual(await focused(), { tag: "BUTTON", inPane: true }, "focus fell out of the panel as Try again left");
@@ -1841,8 +1820,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
       });
       const focused = () =>
         page.evaluate(() => {
-          type El = { hasAttribute(n: string): boolean; closest(s: string): unknown };
-          const el = (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement;
+          const el = document.activeElement;
           return {
             library: el?.hasAttribute("data-library") === true,
             inPicker: el?.closest('dialog [role="tabpanel"]') != null,

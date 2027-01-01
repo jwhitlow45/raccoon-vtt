@@ -9,6 +9,7 @@ import { theme } from "../client/lib/theme.ts";
 import { ConsoleWatch, multiSelect, openPage, openSceneGroup, OpSocket, pagePoint, pickTool, pressOption, Shots, showCells, sleep, SocketWatch, startServer, movePlayersLine, waitFor, type Server } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { addSound } from "./soundRoom.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The room the notices that last have on small phones, beside every bar
@@ -67,7 +68,7 @@ const patConsole = new ConsoleWatch("pat");
 const run = { roomId: "", roomName: `E2E notices room ${new Date().toISOString().slice(0, 19)}`, road: "", vault: uuidv7(), upper: uuidv7(), thorn: uuidv7(), dmId: "", patId: "", song: "", goblin: { x: 12, y: 13 } };
 
 function actor(max: number) {
-  return { hp: { cur: max, max, temp: 0 }, life: "alive", ac: 13, speeds: { walk: 30 }, initBonus: 2, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(max, { ac: 13, initBonus: 2 });
 }
 
 type Rect = { l: number; t: number; r: number; b: number };
@@ -308,30 +309,16 @@ export function noticesAt(file: string, sizes: readonly Size[]): void {
       await dmSocket.attach(dmContext, dm);
       await patSocket.attach(patContext, pat);
 
-      await dm.goto(`${server.origin}/`);
-      await dm.getByLabel("Room name").fill(run.roomName);
-      await dm.getByLabel("Your name").fill("Dana the DM");
-      const password = await dm.getByLabel("Player password").inputValue();
-      await dm.getByRole("button", { name: "Create room" }).click();
-      await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-      const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec((await dm.locator("code").first().textContent()) ?? "");
-      assert.ok(match, "the DM link has a room code");
-      run.roomId = match[1]!.replace("-", "");
-      await dm.getByLabel("I saved my DM link").check();
-      await dm.getByRole("button", { name: "Continue to the room" }).click();
+      const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+      run.roomId = made.roomId;
+      const password = made.password;
       await waitFor("the DM's snapshot", () => dmSocket.state);
       run.road = dmSocket.state!.meta.playerSceneId!;
       run.dmId = dmSocket.you!.memberId;
 
-      const headers = { Origin: server.origin, "content-type": "application/json" };
-      const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-      assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-      const { ticket } = (await joined.json()) as { ticket: string };
-      const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-      assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-      run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+      run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
 
-      const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+      const cookie = await cookieOf(dmContext, server.origin);
       ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
       await ops.send({ t: "scene.update", sceneId: run.road, patch: { name: "Road", bounds: BOUNDS, fogEnabled: false } });
       await ops.send({ t: "scene.create", scene: { id: run.vault, name: "Vault", bounds: BOUNDS } });
@@ -347,14 +334,7 @@ export function noticesAt(file: string, sizes: readonly Size[]): void {
     after(async () => {
       if (process.env.E2E_DEBUG === "1") console.error("errors", dmConsole.errors, patConsole.errors);
       ops?.close();
-      if (run.roomId && dmContext) {
-        try {
-          const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-          if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-        } catch (err) {
-          console.error(`Deleting room ${run.roomId} failed`, err);
-        }
-      }
+      if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
       await browser?.close();
       await server?.stop();
       rmSync(work, { recursive: true, force: true });

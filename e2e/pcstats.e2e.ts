@@ -9,6 +9,7 @@ import { barControl, busyButton, ConsoleWatch, openSideTab, OpSocket, reopenRoom
 import { disabledLookLines } from "./helpers/alignment.ts";
 import { foldLine, foldValue, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Stat blocks for player characters end to end (docs/design/design-v1-pc-stats.md
@@ -97,17 +98,11 @@ function withResources(): typeof DDB_JSON {
 }
 
 function actor(over: Record<string, unknown> = {}) {
-  return { hp: { cur: 24, max: 24, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 0, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...over };
+  return creature(24, { ac: 15, ...over });
 }
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 function bar(page: Page): Locator {
@@ -140,7 +135,7 @@ async function savesLine(page: Page): Promise<string> {
 /** The known forms step row that has the keyboard's focus, by its key, or the tag of whatever else has it. */
 function focusedForm(page: Page): Promise<string | null> {
   return page.evaluate(() => {
-    const a = (globalThis as unknown as { document: { activeElement: { tagName: string; parentElement: { dataset: Record<string, string | undefined> } | null } | null } }).document.activeElement;
+    const a = document.activeElement;
     return a?.parentElement?.dataset.form ?? a?.tagName ?? null;
   });
 }
@@ -203,7 +198,7 @@ function conditionsIn(scope: Locator): Locator {
 /** What has the keyboard's focus: "the page", or the control's name or text, after "fold " for a group's fold. */
 function focusedOn(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const a = (globalThis as unknown as { document: { activeElement: { tagName: string; textContent: string | null; hasAttribute(n: string): boolean; getAttribute(n: string): string | null } | null } }).document.activeElement;
+    const a = document.activeElement;
     const folds = a?.getAttribute("data-kind") === "openLine";
     return !a || a.tagName === "BODY" ? "the page" : `${folds ? "fold " : ""}${(a.getAttribute("aria-label") ?? a.textContent ?? "").trim()}`;
   });
@@ -256,35 +251,19 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("0. a DM's room, Ana playing Bree with her token on the players' scene, and Cy", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.anaId = await join(anaContext, "Ana", "#30a46c");
     await join(cyContext, "Cy", "#3e63dd");
@@ -769,7 +748,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
       await waitFor("the refusal held back", () => (ana2.held() > 0 ? true : null));
       // The list at its foot while the refusal is in flight, so the words above it are out of view when they come.
       const scrolled = await step.evaluate((el) => {
-        const style = (globalThis as unknown as { getComputedStyle(n: unknown): { overflowY: string } }).getComputedStyle;
+        const style = getComputedStyle;
         const body = [el, ...Array.from(el.querySelectorAll("*"))].find((n) => n.scrollHeight > n.clientHeight + 100 && style(n).overflowY !== "visible");
         if (!body) return false;
         // The browser's scroll anchoring would follow the rows the rollback moves and carry the list back up to the words.
@@ -783,7 +762,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
       await refusal.waitFor();
       // Against the nearest ancestor that scrolls, which is the dialog's body: a box scrolled out above it is not seen.
       const inView = () => refusal.evaluate((el) => {
-        const style = (globalThis as unknown as { getComputedStyle(n: unknown): { overflowY: string } }).getComputedStyle;
+        const style = getComputedStyle;
         let body = el.parentElement;
         while (body && !(body.scrollHeight > body.clientHeight && style(body).overflowY !== "visible")) body = body.parentElement;
         if (!body) return false;

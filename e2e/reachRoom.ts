@@ -8,6 +8,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import { barControl, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { endTurnInBar } from "./helpers/endTurn.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { cookieOf, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The room, the browsers and the steps of the short-screen reach run,
@@ -94,19 +95,7 @@ export const run = {
 };
 
 export function actor(hp: number) {
-  return {
-    hp: { cur: hp, max: hp, temp: 0 },
-    life: "alive",
-    ac: 15,
-    speeds: { walk: 30 },
-    initBonus: 2,
-    passivePerception: 9,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return creature(hp, { ac: 15, initBonus: 2, passivePerception: 9 });
 }
 
 /** Each miss, named by the step that found it, so one run lists them all. */
@@ -162,7 +151,7 @@ export function sizesText(scale: number): string {
 
 /** Whether the map takes a tap at a point. */
 export function canvasAt(page: Page, p: { x: number; y: number }): Promise<boolean> {
-  return page.evaluate(([x, y]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(x, y)?.tagName === "CANVAS", [p.x, p.y] as const);
+  return page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === "CANVAS", [p.x, p.y] as const);
 }
 
 /** A point of empty map that takes a tap, or null where the bars leave none. */
@@ -360,7 +349,7 @@ export async function expectRollCard(label: string): Promise<void> {
   const scrolls = await card.evaluate((el) => {
     // Only the card at the screen's foot, portaled to the body, has that step. The column's card is reached as it stands.
     const node = el as unknown as { parentElement: unknown; firstElementChild: { style: { position: string } } | null };
-    return node.parentElement === (globalThis as unknown as { document: { body: unknown } }).document.body && node.firstElementChild?.style.position !== "sticky";
+    return node.parentElement === document.body && node.firstElementChild?.style.position !== "sticky";
   });
   for (const [what, target] of parts) {
     if (scrolls) await target.scrollIntoViewIfNeeded();
@@ -487,13 +476,7 @@ export async function openBrowsers(): Promise<void> {
 /** Deletes the room, then stops the browsers and the server. */
 export async function closeAll(): Promise<void> {
   ops?.close();
-  if (run.roomId && dmContext) {
-    try {
-      await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-    } catch (err) {
-      console.error(`Deleting room ${run.roomId} failed`, err);
-    }
-  }
+  if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
   await browser?.close();
   await server?.stop();
   rmSync(work, { recursive: true, force: true });
@@ -517,15 +500,9 @@ export async function createRoom(): Promise<void> {
   await waitFor("the DM's snapshot", () => dmSocket.state);
   run.sceneId = dmSocket.state!.meta.playerSceneId!;
 
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+  run.patId = await joinRoom(playerContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
 
-  cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  cookie = await cookieOf(dmContext, server.origin);
   ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
   await ops.send({ t: "character.create", character: { id: run.thorn.characterId, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor(24) } });
   const token = (id: string, extra: Record<string, unknown>) => ({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", ...extra } });
@@ -579,11 +556,11 @@ export function playerRollTest(scale: (typeof SCALES)[number]): void {
         }
         if (notice === "reconnecting") {
           server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
-          await player.evaluate(() => (globalThis as unknown as { dispatchEvent(e: Event): void }).dispatchEvent(new Event("online")));
+          await player.evaluate(() => dispatchEvent(new Event("online")));
           await player.getByRole("status", { name: "Connected" }).first().waitFor({ timeout: 30_000 });
           ops.close();
           ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
-          await dm.evaluate(() => (globalThis as unknown as { dispatchEvent(e: Event): void }).dispatchEvent(new Event("online")));
+          await dm.evaluate(() => dispatchEvent(new Event("online")));
         }
       }
       await ops.send({ t: "roll.close", rollIds: [id] });

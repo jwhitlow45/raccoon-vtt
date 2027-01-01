@@ -13,6 +13,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, openGroup } from "./helpers/groups.ts";
 import { PRESS_SETTLED_MS, pressSettled } from "./helpers/pressAgain.ts";
 import { undoSetup } from "./helpers/undoScope.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Player limits on a device (docs/design/design-v1-player-limits.md 3.4, 5.1
@@ -143,13 +144,7 @@ const run = {
 const MOTH = ["Moth Spirit", "Small Fey, Unaligned", "AC 12", "HP 9 (2d6 + 2)", "Speed 10 ft., Fly 40 ft. (hover)", "STR 6 (−2) DEX 15 (+2) CON 12 (+1) INT 4 (−3) WIS 13 (+1) CHA 8 (−1)", "CR 1/4 (XP 50; PB +2)"].join("\n");
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 /** Ana's page, opened afresh, as a reload brings it: a new page store, which takes its reckoning of the server's clock from the next `clock` frame. */
@@ -202,36 +197,20 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("lim-1. a DM's room with a second scene, and Ana playing Bree on the players' scene", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     run.sceneName = dmSocket.state!.scenes[run.sceneId]!.name;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.anaId = await join(anaContext, "Ana", "#30a46c");
     // Made now, as a device makes them: the room takes a new id only near its own clock, and none from before its first start.

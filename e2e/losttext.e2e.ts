@@ -10,6 +10,7 @@ import { openGroup } from "./helpers/groups.ts";
 import { HeldOps } from "./helpers/heldOps.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Two windows that write the same text, on the real server serving the
@@ -104,11 +105,7 @@ async function notesOf(page: Page): Promise<{ panel: Locator; field: Locator }> 
 
 /** Pat's phone joins the room under this name. */
 async function joins(name: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color: "#30a46c" } });
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password: run.password, name, color: "#30a46c" });
 }
 
 async function offline(context: BrowserContext, page: Page, watch: ConsoleWatch): Promise<void> {
@@ -141,30 +138,19 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
   after(async () => {
     if (process.env.E2E_DEBUG === "1") for (const c of [dmConsole, patConsole]) console.error(`[${c.label}] errors`, c.errors, "warnings", c.warnings);
     ops?.close();
-    if (run.roomId && dmContext) {
-      const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } }).catch(() => null);
-      if (!res?.ok()) console.error(`Deleting room ${run.roomId} answered ${res?.status()}`);
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("lt-1. a room with Pat's Thorn, whose card has notes", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec((await dm.locator("code").first().textContent()) ?? "");
-    assert.ok(match);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.patId = await joins("Pat");
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "character.create", character: { id: run.thorn, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor(NOTES), level: 5 } });
     await ops.send({ t: "character.update", characterId: run.thorn, patch: { classes: [{ id: "fighter", level: 5 }] } });
@@ -247,7 +233,7 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     await reads(NOTES.replace("spiders", "the dark"));
     await dialog.waitFor({ state: "detached" });
     await row.waitFor({ state: "detached" });
-    assert.notEqual(await pat.evaluate(() => (globalThis as unknown as { document: { activeElement: { tagName: string } | null } }).document.activeElement?.tagName), "BODY", "the focus is not lost with the row");
+    assert.notEqual(await pat.evaluate(() => document.activeElement?.tagName), "BODY", "the focus is not lost with the row");
     assert.deepEqual(await kept(pat), []);
     await write(NOTES);
     await reads(NOTES);
@@ -270,7 +256,7 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     await field.fill(`${NOTES}\nSnores.`);
     await field.blur();
     await waitFor("the device to keep it", async () => ((await kept(other)).length === 1 ? true : null));
-    const turnsTo = (page: Page) => page.evaluate(() => void (globalThis as unknown as EventTarget).dispatchEvent(new Event("focus")));
+    const turnsTo = (page: Page) => page.evaluate(() => void dispatchEvent(new Event("focus")));
     const note = toast(pat, "Not saved: Card notes of Thorn. Your version is still here.");
     await turnsTo(pat);
     await pat.waitForTimeout(3_000);
@@ -499,7 +485,7 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
     assert.equal(stored(), NOTES);
     assert.equal(await toast(pat, "Not saved").count(), 0, "Quinn is shown nothing of Pat's");
     assert.equal((await kept(pat)).length, 1);
-    await pat.evaluate(() => (globalThis as unknown as { localStorage: { clear(): void } }).localStorage.clear());
+    await pat.evaluate(() => localStorage.clear());
   });
 
   test("lt-9. a player taken out of the room keeps what they typed on the page, and the device forgets it", async () => {
@@ -558,5 +544,5 @@ describe("raccoon-vtt: two windows that write one text", { timeout: 300_000 }, (
 
 /** The keys of what the device keeps of anyone's writing. */
 function kept(page: Page): Promise<string[]> {
-  return page.evaluate(() => Object.keys((globalThis as unknown as { localStorage: Record<string, string> }).localStorage).filter((key) => key.startsWith("rvtt.edits.")));
+  return page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("rvtt.edits.")));
 }

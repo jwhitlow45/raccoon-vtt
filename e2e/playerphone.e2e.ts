@@ -10,6 +10,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { RISEN_MS } from "../client/lib/pressAgain.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { applyHp, hpApply, barControl, ConsoleWatch, expandBar, OpSocket, pagePoint, readCamera, reopenRoom, Shots, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * A player on a phone after the visual design pass, from the live play
@@ -124,19 +125,7 @@ type PageGlobals = {
 };
 
 function actor(hp = 20) {
-  return {
-    hp: { cur: hp, max: hp, temp: 0 },
-    life: "alive",
-    ac: 14,
-    speeds: { walk: 30 },
-    initBonus: 0,
-    passivePerception: 12,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return creature(hp, { ac: 14, passivePerception: 12 });
 }
 
 /**
@@ -245,8 +234,7 @@ function emptyPoint(page: Page): Promise<{ x: number; y: number }> {
 /** What takes a tap at a point: the tag, or "bar" when the token bar does. */
 function hit(p: { x: number; y: number }): Promise<string | null> {
   return player.evaluate(([x, y]) => {
-    type Node = { tagName: string; closest(s: string): Node | null };
-    const el = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): Node | null } }).document.elementFromPoint(x, y);
+    const el = document.elementFromPoint(x, y);
     return el ? (el.closest('[role="dialog"][data-bar-mode]') ? "bar" : el.tagName) : null;
   }, [p.x, p.y] as const);
 }
@@ -284,8 +272,7 @@ function along(from: { x: number; y: number }, to: { x: number; y: number }, ste
 async function buttonAt(control: Locator): Promise<string | null> {
   const r = await rectOf(control);
   return player.evaluate(([x, y]) => {
-    type Node = { tagName: string; textContent: string | null; closest(s: string): Node | null };
-    const el = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): Node | null } }).document.elementFromPoint(x, y);
+    const el = document.elementFromPoint(x, y);
     return el?.closest("button")?.textContent?.trim() ?? el?.tagName ?? null;
   }, [(r.left + r.right) / 2, (r.top + r.bottom) / 2] as const);
 }
@@ -334,7 +321,7 @@ async function cardInReach(label: string, shot: string): Promise<void> {
     const scrolls = await card(player).evaluate((el) => {
       // Only the card at the screen's foot, portaled to the body, has that step.
       const node = el as unknown as { parentElement: unknown; firstElementChild: { style: { position: string } } | null };
-      return node.parentElement === (globalThis as unknown as { document: { body: unknown } }).document.body && node.firstElementChild?.style.position !== "sticky";
+      return node.parentElement === document.body && node.firstElementChild?.style.position !== "sticky";
     });
     assert.equal(scrolls, true, `${label}: what to roll is cut off, and the card is not at its last step: ${JSON.stringify({ t, box })}`);
     for (const [name, part] of parts) {
@@ -417,7 +404,7 @@ function card(page: Page) {
 /** What has focus: its tag, and its name by its aria-label or its text. */
 function focused(page: Page): Promise<{ tag: string; name: string }> {
   return page.evaluate(() => {
-    const a = (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement;
+    const a = document.activeElement;
     return { tag: a?.tagName.toLowerCase() ?? "", name: (a?.getAttribute("aria-label") ?? a?.textContent ?? "").trim() };
   });
 }
@@ -443,14 +430,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -460,32 +440,17 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
   afterEach(() => ops?.endFight());
 
   test("1. a DM's room with Pat's Thorn and a goblin, Pat on a phone", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    const password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
 
     // Pat joins from the phone, whose cookies the request shares.
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-    const patId = ((await done.json()) as { member: { id: string } }).member.id;
+    const patId = await joinRoom(playerContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
     run.patId = patId;
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "character.create", character: { id: run.thorn.characterId, name: "Thorn", size: "medium", ownerIds: [patId], actor: actor(24) } });
     const token = (id: string, extra: Record<string, unknown>) => ({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", ...extra } });
@@ -749,7 +714,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       const portaled = view === PORTRAIT;
       const markup = player.locator(`[role="dialog"][aria-label="${CARD}"]`);
       await waitFor(`${label}: the card in its new place`, async () => {
-        const top = await markup.evaluate((el) => (el as unknown as { parentElement: unknown }).parentElement === (globalThis as unknown as { document: { body: unknown } }).document.body);
+        const top = await markup.evaluate((el) => (el as unknown as { parentElement: unknown }).parentElement === document.body);
         return top === portaled;
       });
       if (!portaled && !(await card(player).isVisible())) {
@@ -762,7 +727,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       }
       assert.equal(await card(player).getByLabel("Total Thorn rolled").inputValue(), "16", `${label}: the typed total is gone`);
       assert.ok(await card(player).getByRole("radio", { name: "Strength" }).isChecked(), `${label}: the chosen roll is gone`);
-      const focus = await player.evaluate(() => (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement?.getAttribute("aria-label") ?? null);
+      const focus = await player.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? null);
       assert.equal(focus, "Own dice: total Thorn rolled", `${label}: focus left the Total field`);
     }
     await shots.take(player, "playerphone-card-after-turning");
@@ -1111,7 +1076,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       await player.getByRole("region", { name: "Panels" }).waitFor();
       await player.getByRole("button", { name: "Close Panels" }).tap();
       await ops.send({ t: "roll.close", rollIds: [id] });
-      await player.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.uiScale"));
+      await player.evaluate(() => localStorage.removeItem("rvtt.uiScale"));
     }
     await insets({});
     await ops.send({ t: "encounter.end" });
@@ -1752,7 +1717,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
   async function shownShare(el: Locator): Promise<number> {
     return el.evaluate((node) => {
       const n = node as unknown as { contains(o: unknown): boolean; getBoundingClientRect(): { left: number; top: number; width: number; height: number } };
-      const page = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } }).document;
+      const page = document;
       const b = n.getBoundingClientRect();
       return [...Array(20).keys()].filter((i) => n.contains(page.elementFromPoint(b.left + b.width / 2, b.top + ((i + 0.5) * b.height) / 20))).length / 20;
     });
@@ -1955,13 +1920,13 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     await player.goto(room);
     await player.getByRole("status", { name: "Connected" }).first().waitFor();
     await player.evaluate(() => {
-      const h = (globalThis as unknown as { history: { state: unknown; replaceState(data: unknown, unused: string): void } }).history;
+      const h = history;
       h.replaceState({ ...((h.state as object | null) ?? {}), rvttOverlay: true }, "");
     });
     await player.reload();
     await player.getByRole("status", { name: "Connected" }).first().waitFor();
     assert.equal(new URL(player.url()).pathname.replace("-", ""), `/r/${run.roomId}`, "the reload left the room");
-    const mark = await player.evaluate(() => ((globalThis as unknown as { history: { state: Record<string, unknown> | null } }).history.state ?? {}).rvttOverlay ?? null);
+    const mark = await player.evaluate(() => (history.state ?? {}).rvttOverlay ?? null);
     assert.equal(mark, null, "the mark stayed");
     // With the mark gone, Back leaves the room at once, for Home.
     await player.goBack();
@@ -2039,7 +2004,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       const sentBefore = nextsSent();
       await player.evaluate(() => {
         type B = { click(): void; textContent: string | null };
-        const d = (globalThis as unknown as { document: { querySelector(s: string): { querySelectorAll(s: string): ArrayLike<B> } | null } }).document;
+        const d = document;
         const ends = (root: { querySelectorAll(s: string): ArrayLike<B> } | null) => Array.from(root?.querySelectorAll("button") ?? []).filter((b) => (b.textContent ?? "").trim().endsWith("End turn"));
         const inBar = ends(d.querySelector('[role="dialog"][data-bar-mode]'))[0];
         const inStrip = ends(d.querySelector("header"))[0];
@@ -2273,7 +2238,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
   test("once-2. on Pat's phone his Longsword damage fills Goblin 1's token bar and its Token sheet: the sheet's Apply lands it, then the bar's says it is already applied and sends nothing until Apply again (docs/design/design-v1-roll-clarity.md C8)", async () => {
     await ops.send({ t: "room.update", settings: { playersApplyDamage: true } });
     const patContext = player.context();
-    const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: (await patContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ") });
+    const patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(patContext, server.origin) });
     const goblin = () => {
       const token = dmSocket.state!.tokens[run.goblin.id]!;
       return "inline" in token.actor ? token.actor.inline.hp.cur : 0;
@@ -2441,7 +2406,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     const inSight = async (what: string, control: Locator) => {
       const whole = await control.evaluate((el) => {
         const box = (el as unknown as { getBoundingClientRect(): { left: number; top: number; width: number; height: number } }).getBoundingClientRect();
-        const at = (y: number) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } }).document.elementFromPoint(box.left + box.width / 2, y);
+        const at = (y: number) => document.elementFromPoint(box.left + box.width / 2, y);
         const holds = (hit: unknown) => hit !== null && ((el as unknown as { contains(n: unknown): boolean }).contains(hit) || (hit as { contains(n: unknown): boolean }).contains(el));
         return [box.top + 3, box.top + box.height / 2, box.top + box.height - 3].every((y) => holds(at(y)));
       });

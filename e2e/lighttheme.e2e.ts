@@ -12,6 +12,7 @@ import { lightOnly, normal, parseColor, partColors, ratio, sweepContrast, sweepR
 import { versionChar } from "../client/features/dungeon/seed.ts";
 import { foldLine, openGroup, previewAs, SHUT, openStatBlock } from "./helpers/groups.ts";
 import { mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, PREVIEW_SOCKET, pagePoint, pickOption, pickTool, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, barControl } from "./harness.ts";
+import { cookieOf, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The light theme (docs/design/design-v1-light-theme.md 13): the
@@ -118,7 +119,7 @@ const run = {
 };
 
 function actor(over: Record<string, unknown> = {}) {
-  return { hp: { cur: 30, max: 30, temp: 0 }, life: "alive", ac: 12, speeds: { walk: 30 }, initBonus: 0, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...over };
+  return creature(30, { ac: 12, ...over });
 }
 
 const BLOCK = {
@@ -130,18 +131,12 @@ const BLOCK = {
 };
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 /** The scheme the page draws (lib/scheme.ts sets it on the root). */
 function schemeOf(page: Page): Promise<string | null> {
-  return page.evaluate(() => (globalThis as unknown as { document: { documentElement: { getAttribute(n: string): string | null } } }).document.documentElement.getAttribute("data-rvtt-scheme"));
+  return page.evaluate(() => document.documentElement.getAttribute("data-rvtt-scheme"));
 }
 
 /** The page's own ground, as computed. */
@@ -302,14 +297,7 @@ describe("the light theme", { concurrency: false }, () => {
     }
     ops?.close();
     patOps?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -333,14 +321,14 @@ describe("the light theme", { concurrency: false }, () => {
     await dm.getByRole("button", { name: "Continue to the room" }).click();
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const dmId = dmSocket.you!.memberId;
     await ops.send({ t: "member.update", memberId: dmId, color: DM_COLOR });
 
     // Tokens of every disposition, a monster with a stat block, Thorn in a fight, an area and a trap that hits an area.
     run.patId = await join(patContext, "Pat", PAT_COLOR);
-    patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: (await patContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ") });
+    patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(patContext, server.origin) });
     const tok = (id: string, extra: Record<string, unknown>) => ({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", ...extra } });
     await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { bounds: BOUNDS, fogEnabled: true } });
     await ops.send({ t: "character.create", character: { id: run.thornChar, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor() } });
@@ -464,7 +452,7 @@ describe("the light theme", { concurrency: false }, () => {
     assert.equal(await dm.evaluate(() => (globalThis as unknown as { __lt1?: boolean }).__lt1 === true), true, "the page was not reloaded");
     assert.equal(await groundOf(dm), normal(PALETTES.light.bg));
     assert.equal(await dm.locator('meta[name="theme-color"]').getAttribute("content"), PALETTES.light.bg);
-    assert.equal(await group.getByRole("radio", { name: "Light", exact: true }).evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), true, "focus stays on the chosen option");
+    assert.equal(await group.getByRole("radio", { name: "Light", exact: true }).evaluate((el) => el === document.activeElement), true, "focus stays on the chosen option");
     await shots.take(dm, "lt-1-this-device-light");
     await dm.reload();
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
@@ -530,14 +518,14 @@ describe("the light theme", { concurrency: false }, () => {
       await sleep(200);
       const dark = await shot();
       assert.ok(!withChrome.equals(dark), "hiding the chrome changed nothing, so nothing was hidden over the board");
-      assert.equal(await mapColumn.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { backgroundColor: string } }).getComputedStyle(el).backgroundColor), "rgb(22, 22, 26)", "the map's ground in dark");
+      assert.equal(await mapColumn.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(22, 22, 26)", "the map's ground in dark");
       await hide(false);
 
       await storeTheme(dm, "light");
       await dm.evaluate(() => (globalThis as unknown as { dispatchEvent(e: unknown): void; StorageEvent: new (t: string, i: object) => unknown }).dispatchEvent(new (globalThis as unknown as { StorageEvent: new (t: string, i: object) => unknown }).StorageEvent("storage", { key: "rvtt.theme", newValue: "light" })));
       await untilScheme(dm, "light", "the room");
       await sleep(400);
-      assert.equal(await mapColumn.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { backgroundColor: string } }).getComputedStyle(el).backgroundColor), "rgb(22, 22, 26)", "the map's ground in light");
+      assert.equal(await mapColumn.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(22, 22, 26)", "the map's ground in light");
       await shots.take(dm, "lt-2-board-light-with-chrome");
       await hide(true);
       await sleep(200);
@@ -774,7 +762,7 @@ describe("the light theme", { concurrency: false }, () => {
     const failures: string[] = [];
     let lastXcard = 0;
     const band = async (page: Page, what: string, black: boolean) => {
-      await page.evaluate(() => (globalThis as unknown as { document: { documentElement: { style: { setProperty(n: string, v: string): void } } } }).document.documentElement.style.setProperty("--rvtt-safe-top", "47px"));
+      await page.evaluate(() => document.documentElement.style.setProperty("--rvtt-safe-top", "47px"));
       await sleep(250);
       const shot = await pixels(page, { x: 0, y: 0, width: PHONE.width, height: 49 });
       // A filled sheet's rounded corners blend the strip's black with the black behind at their arcs, a few grey pixels, so dark enough is black.
@@ -919,7 +907,7 @@ describe("the light theme", { concurrency: false }, () => {
 /** Moves focus to `target` by Tab from where focus is, as keys would, so its ring shows as a keyboard user sees it. */
 async function tabTo(page: Page, target: Locator): Promise<void> {
   for (let i = 0; i < 60; i++) {
-    if (await target.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement)) return;
+    if (await target.evaluate((el) => el === document.activeElement)) return;
     await page.keyboard.press("Tab");
   }
   assert.fail("Tab never reached the control");
@@ -1126,7 +1114,7 @@ async function ringsByKeys(page: Page, at: string, found: { failures: string[]; 
   const map = page.locator('[role="img"][aria-label="Map"][data-rvtt-ring]');
   const look = () =>
     map.evaluate((el) => {
-      const s = (globalThis as unknown as { getComputedStyle(e: unknown): { outlineStyle: string; boxShadow: string } }).getComputedStyle(el);
+      const s = getComputedStyle(el);
       return { visible: (el as { matches(q: string): boolean }).matches(":focus-visible"), outline: s.outlineStyle, shadow: s.boxShadow };
     });
   // A real key first, so the browser counts the next script focus as visible, as iOS Safari may after a tap.
@@ -1178,7 +1166,7 @@ async function setModality(page: Page, mode: "pointer" | "keys"): Promise<void> 
     const g = globalThis as unknown as { dispatchEvent(e: unknown): void; PointerEvent: new (t: string) => unknown; KeyboardEvent: new (t: string, i: object) => unknown };
     g.dispatchEvent(m === "pointer" ? new g.PointerEvent("pointerdown") : new g.KeyboardEvent("keydown", { key: "Unidentified" }));
   }, mode);
-  await waitFor(`${mode} mode`, () => page.evaluate((m) => ((globalThis as unknown as { document: { documentElement: { getAttribute(n: string): string | null } } }).document.documentElement.getAttribute("data-rvtt-input") === m ? true : null), mode));
+  await waitFor(`${mode} mode`, () => page.evaluate((m) => (document.documentElement.getAttribute("data-rvtt-input") === m ? true : null), mode));
 }
 
 /**
@@ -1237,7 +1225,7 @@ async function dungeonDialog(page: Page, at: string, kind: "computer" | "phone",
     await setModality(page, "keys");
     await reroll.focus();
     keep(await sweepRing(page, `${at} the dungeon preview's Reroll`), found, "dungeon ring");
-    const ring = await reroll.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { outlineColor: string; outlineStyle: string } }).getComputedStyle(el));
+    const ring = await reroll.evaluate((el) => getComputedStyle(el));
     if (ring.outlineStyle === "none") found.failures.push(`${at}: the dungeon preview's Reroll shows no ring under keys`);
     let least = Number.POSITIVE_INFINITY;
     let worst = "";
@@ -1352,7 +1340,7 @@ async function whiteArtHalo(): Promise<string[]> {
   await name.waitFor();
   await dm.keyboard.press("Escape");
   await name.waitFor({ state: "hidden" });
-  assert.ok(await ruler.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), "the ruler keeps its focus after Escape");
+  assert.ok(await ruler.evaluate((el) => el === document.activeElement), "the ruler keeps its focus after Escape");
   const r = (await ruler.boundingBox())!;
   const around = await pixels(dm, { x: Math.round(r.x) - 14, y: Math.round(r.y) - 14, width: Math.round(r.width) + 28, height: Math.round(r.height) + 28 });
   // 5 px out from the button's edge is halo, under no outline; 12 px out is the art.

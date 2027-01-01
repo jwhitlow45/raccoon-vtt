@@ -10,6 +10,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import sharp from "sharp";
 import { theme } from "../client/lib/theme.ts";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOption, pressFit, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { cookieOf, createRoom as makeRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The room, the browsers and the reach sweep of tool options in one row
@@ -163,19 +164,7 @@ export const run = {
 };
 
 export function actor(hp: number) {
-  return {
-    hp: { cur: hp, max: hp, temp: 0 },
-    life: "alive",
-    ac: 15,
-    speeds: { walk: 30 },
-    initBonus: 2,
-    passivePerception: 9,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return creature(hp, { ac: 15, initBonus: 2, passivePerception: 9 });
 }
 
 export const misses: string[] = [];
@@ -641,7 +630,7 @@ export const STATES: State[] = [
       // Nearest the cell the earlier runs used first.
       free.sort((a, b) => Math.hypot(a.x - 5, a.y - 4) - Math.hypot(b.x - 5, b.y - 4));
       const onMap = await p.evaluate(
-        (cells) => cells.findIndex((c) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(c.px, c.py)?.tagName === "CANVAS"),
+        (cells) => cells.findIndex((c) => document.elementFromPoint(c.px, c.py)?.tagName === "CANVAS"),
         free,
       );
       await tapCellAt(p, free[onMap] ?? { x: 5, y: 4 });
@@ -743,7 +732,7 @@ export async function checkState(page: Page, role: Role, size: Size, scale: numb
       element: r(root),
       toolbar: r(nav),
       header: r(header),
-      width: (globalThis as unknown as { innerWidth: number }).innerWidth,
+      width: innerWidth,
       arrangement: root.getAttribute("data-rvtt-arrangement"),
       cutHints: (row ? [...row.querySelectorAll("input[placeholder]")] : []).flatMap((e) => {
         const input = e as unknown as { placeholder: string; offsetWidth: number };
@@ -987,13 +976,7 @@ export async function openBrowsers(): Promise<void> {
 /** Deletes the room, then stops the browsers and the server. */
 export async function closeAll(): Promise<void> {
   ops?.close();
-  if (run.roomId && dmContext) {
-    try {
-      await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-    } catch (err) {
-      console.error(`Deleting room ${run.roomId} failed`, err);
-    }
-  }
+  if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
   await browser?.close();
   await server?.stop();
   rmSync(work, { recursive: true, force: true });
@@ -1001,28 +984,13 @@ export async function closeAll(): Promise<void> {
 
 /** Case 1: a DM's room with Pat's Thorn, goblins, ten of Pat's kept rulers, a map image, a stamp and a journal page, and Pat in it. */
 export async function createRoom(): Promise<void> {
-  await dm.goto(`${server.origin}/`);
-  await dm.getByLabel("Room name").fill(run.roomName);
-  await dm.getByLabel("Your name").fill("Dana the DM");
-  const password = await dm.getByLabel("Player password").inputValue();
-  await dm.getByRole("button", { name: "Create room" }).click();
-  await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  const link = (await dm.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-  assert.ok(match, `DM link looks wrong: ${link}`);
-  run.roomId = match[1]!.replace("-", "");
-  await dm.getByLabel("I saved my DM link").check();
-  await dm.getByRole("button", { name: "Continue to the room" }).click();
+  const made = await makeRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+  run.roomId = made.roomId;
+  const password = made.password;
   await waitFor("the DM's snapshot", () => dmSocket.state);
   run.sceneId = dmSocket.state!.meta.playerSceneId!;
 
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+  run.patId = await joinRoom(playerContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
 
   const image = await sharp({ create: { width: 1500, height: 1000, channels: 3, background: { r: 70, g: 80, b: 60 } } }).png().toBuffer();
   const uploaded = await dmContext.request.put(`${server.origin}/api/rooms/${run.roomId}/assets?kind=map`, { headers: { Origin: server.origin, "content-type": "image/png" }, data: image });
@@ -1030,7 +998,7 @@ export async function createRoom(): Promise<void> {
   const asset = (await uploaded.json()) as { id: string; width: number; height: number };
   run.map = { assetId: asset.id, widthPx: asset.width, heightPx: asset.height };
 
-  const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(dmContext, server.origin);
   ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
   await setMap();
   await ops.send({ t: "settings.update", patch: { playersDraw: "all" } }).catch(() => undefined);

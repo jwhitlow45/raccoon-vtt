@@ -9,6 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { namedId, ConsoleWatch, OpSocket, pickTool, reopenRoom, Shots, sleep, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom, creature, deleteRoom } from "./helpers/room.ts";
 
 /**
  * Roll requests on phones (docs/design/design-v1-visual.md 3.3.1): the real
@@ -86,19 +87,7 @@ type PageGlobals = {
 };
 
 function actor() {
-  return {
-    hp: { cur: 20, max: 20, temp: 0 },
-    life: "alive",
-    ac: 14,
-    speeds: { walk: 30 },
-    initBonus: 0,
-    passivePerception: 12,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return creature(20, { ac: 14, passivePerception: 12 });
 }
 
 /** Past the half second in which cards that have moved take no press. */
@@ -166,7 +155,6 @@ async function logOpen(page: Page): Promise<boolean> {
 /** Which part of the page has focus: the card, or the name of what has it. */
 function focused(page: Page): Promise<string> {
   return page.evaluate((cardName) => {
-    const { document } = globalThis as unknown as PageGlobals;
     const el = document.activeElement;
     if (!el || el === document.body) return "body";
     if (el.closest(`[aria-label="${cardName}"]`)) return el.getAttribute("aria-label") === cardName ? "card" : "inside the card";
@@ -180,7 +168,7 @@ async function tabReachesCard(page: Page): Promise<boolean> {
   for (let i = 0; i < 80; i++) {
     await page.keyboard.press("Tab");
     const inside = await page.evaluate((cardName) => {
-      const el = (globalThis as unknown as PageGlobals).document.activeElement;
+      const el = document.activeElement;
       return el !== null && el.closest(`[aria-label="${cardName}"]`) !== null;
     }, CARD);
     if (inside) return true;
@@ -236,7 +224,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
       // pointerup and touchend for touch. So here a context reads "suspended" until a resume() runs inside an
       // event the spec counts, and a resume() outside one stays pending, as on an iPhone. That is what
       // an unlock that waits for pointerdown meets there.
-      const Real = (globalThis as unknown as { AudioContext: { new (): { state: string; resume(): Promise<void> }; prototype: object } }).AudioContext;
+      const Real = AudioContext;
       type Gesture = { type: string; pointerType?: string; key?: string };
       // These rules repeat client/lib/activation.ts's countsAsActivation on purpose. They are an independent model of
       // Safari, so a wrong rule there fails here instead of agreeing with itself.
@@ -258,7 +246,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
       while (owner && !Object.getOwnPropertyDescriptor(owner, "state")) owner = Object.getPrototypeOf(owner);
       const realState = Object.getOwnPropertyDescriptor(owner ?? {}, "state")?.get as () => string;
       w.__rvttAudio = [];
-      (globalThis as unknown as { AudioContext: unknown }).AudioContext = class extends Real {
+      AudioContext = class extends Real {
         unlocked = counted;
         constructor() {
           super();
@@ -286,32 +274,16 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("1. the DM makes a room on a phone, a player joins on a phone, and Thorn stands on the map", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
 
@@ -327,7 +299,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     await player.getByRole("status", { name: "Connected" }).first().waitFor();
     run.patId = playerSocket.you!.memberId;
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "character.create", character: { id: run.thornCharId, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor() } });
     await ops.send({
@@ -817,7 +789,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     // Bob is the character the step before made, owned by the same player, so one card holds both answer rows.
     const bob = Object.values(dmSocket.state!.characters).find((c) => c.name === "Bob")!.id;
     const thorn = player.getByLabel("Total Thorn rolled");
-    const activeLabel = () => player.evaluate(() => (globalThis as unknown as PageGlobals).document.activeElement?.getAttribute("aria-label") ?? "none");
+    const activeLabel = () => player.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "none");
     const ask2 = async (): Promise<string> => {
       const id = uuidv7();
       await ops.send({ t: "roll.ask", request: { id, test: { kind: "check", choices: [{ ability: "wis" }] }, dcShown: true, resultShown: true, targets: [{ characterId: run.thornCharId }, { characterId: bob }] } });
@@ -849,7 +821,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
   });
 
   test("au-1. after a reload with sound on, one tap on a touch phone unlocks both the turn chime's audio and the ping sound's (AUDIO-UNLOCK-TOUCH)", async () => {
-    await player.evaluate(() => (globalThis as unknown as PageGlobals).localStorage.setItem("rvtt.sound", "on"));
+    await player.evaluate(() => localStorage.setItem("rvtt.sound", "on"));
     await player.reload();
     await player.getByRole("status", { name: "Connected" }).first().waitFor();
     const states = () => player.evaluate(() => ((globalThis as unknown as PageGlobals).__rvttAudio ?? []).map((c) => c.state));

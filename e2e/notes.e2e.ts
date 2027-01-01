@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, deletePage, LoadWatch, openSideTab, OpSocket, pagePoint, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * Notes and map pins on a wave 5 build that the live play review after
@@ -80,14 +81,14 @@ type Focused = { tag: string; role: string | null; opener: string | null; name: 
 /** What has focus: its tag, its role, the `data-opener` id it carries, and its name or text. */
 function focusedOn(page: Page): Promise<Focused> {
   return page.evaluate(() => {
-    const el = (globalThis as unknown as { document: { activeElement: { tagName: string; textContent: string | null; getAttribute(name: string): string | null } | null } }).document.activeElement;
+    const el = document.activeElement;
     if (!el) return { tag: "", role: null, opener: null, name: "" };
     return { tag: el.tagName.toLowerCase(), role: el.getAttribute("role"), opener: el.getAttribute("data-opener"), name: (el.getAttribute("aria-label") ?? el.textContent ?? "").trim() };
   });
 }
 
 function hasFocus(el: Locator): Promise<boolean> {
-  return el.evaluate((node) => node === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement);
+  return el.evaluate((node) => node === document.activeElement);
 }
 
 /** Opens a journal page from its row and goes Back by keyboard, as the kit's tests do, and tells what has focus then. */
@@ -124,13 +125,8 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     }
     otherDevice?.close();
     if (run.roomId && dmContext) {
-      try {
-        await dmContext.setOffline(false);
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
+      await dmContext.setOffline(false).catch(() => {});
+      await deleteRoom(dmContext, server.origin, run);
     }
     await browser?.close();
     await server?.stop();
@@ -138,18 +134,9 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
   });
 
   test("1. the DM creates a room and a player joins from a phone", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
 
     // A new device is answered 403 by GET /me before it joins, which Chrome logs.
@@ -214,7 +201,7 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
   });
 
   test("4. a pin's page deleted on the DM's other device while its pane is open leaves the pane with no page and DM only on (LP5-NOTES-1)", async () => {
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     otherDevice = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     const pageId = uuidv7();
     await otherDevice.send({ t: "journal.create", page: { id: pageId, title: "Pat's dream", access: { member: run.patId }, blocks: [{ id: "dreamblock01", text: "You dream of a well." }] } });

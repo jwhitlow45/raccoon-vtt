@@ -14,6 +14,7 @@ import { applySchema, watchPoolErrors } from "../server/db.ts";
 import { builtPage } from "../server/http/static.ts";
 import { closeServer, ShutdownFailed } from "../server/shutdown.ts";
 import { assertCanvasAt, ConsoleWatch, OpSocket, openSideTab, pagePoint, refuseTakenPort, restingCamera, Shots, showCells, sideTabName, SocketWatch, waitFor } from "./harness.ts";
+import { cookieOf, joinRoom } from "./helpers/room.ts";
 
 /**
  * What an open page does as the server comes back with another build of the
@@ -161,7 +162,7 @@ async function seat(label: string, options: Parameters<Browser["newContext"]>[0]
 }
 
 async function ops(...list: Parameters<OpSocket["send"]>[0][]): Promise<void> {
-  const cookie = (await dana.context.cookies(ORIGIN)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(dana.context, ORIGIN);
   const socket = await OpSocket.open({ origin: ORIGIN, roomId: run.roomId, cookie });
   try {
     for (const op of list) await socket.send(op);
@@ -213,10 +214,7 @@ describe("raccoon-vtt a page of another build than the server's", { timeout: 300
     const made = await dana.context.request.post(`${ORIGIN}/api/rooms`, { headers, data: { name: run.name, playerPassword: run.password, dmName: "Dana" } });
     assert.equal(made.status(), 201, await made.text());
     run.roomId = ((await made.json()) as { roomId: string }).roomId;
-    const joined = await pat.context.request.post(`${ORIGIN}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await pat.context.request.post(`${ORIGIN}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#4ea1ff" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+    await joinRoom(pat.context, { origin: ORIGIN, roomId: run.roomId, password: run.password, name: "Pat", color: "#4ea1ff" });
 
     for (const s of [dana, pat]) await s.open(`${ORIGIN}/r/${run.roomId}`);
     await waitFor("Dana's snapshot", () => dana.socket.state);

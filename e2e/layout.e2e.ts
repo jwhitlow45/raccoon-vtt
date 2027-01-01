@@ -12,6 +12,7 @@ import { theme } from "../client/lib/theme.ts";
 import { foldLine, foldPart, foldValue, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Layout and hierarchy (docs/design/design-v1-layout-hierarchy.md section 10):
@@ -210,7 +211,7 @@ function options(page: Page, tool: string): Locator {
 
 /** The DM's or a player's actor, for a creature made by op. */
 function actor(hp: number) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 2, passivePerception: 13, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 15, initBonus: 2, passivePerception: 13 });
 }
 
 function picture(rgb: [number, number, number], w = 500, h = 400): Promise<Buffer> {
@@ -255,13 +256,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
   };
 
   async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-    return ((await done.json()) as { member: { id: string } }).member.id;
+    return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
   }
 
   async function upload(kind: "map" | "handout" | "token", data: Buffer): Promise<{ id: string; width: number; height: number }> {
@@ -311,37 +306,23 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
   after(async () => {
     if (process.env.E2E_DEBUG === "1") for (const c of Object.values(consoles)) console.error(`[${c.label}] errors`, c.errors, "warnings", c.warnings);
     ops?.close();
-    if (run.roomId && deskContext) {
-      try {
-        await deskContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && deskContext) await deleteRoom(deskContext, server.origin, run);
     await deskContext?.close();
     await phoneContext?.close();
     await playerContext?.close();
   });
 
   test("1. a DM's room on a computer and a phone, Pat's Thorn, a goblin, a concentrating Hag, a journal page and a scene with two phases", async () => {
-    await desk.goto(`${server.origin}/`);
-    await desk.getByLabel("Room name").fill(run.roomName);
-    await desk.getByLabel("Your name").fill("Dana the DM");
-    run.password = await desk.getByLabel("Player password").inputValue();
-    await desk.getByRole("button", { name: "Create room" }).click();
-    await desk.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    run.dmLink = (await desk.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(run.dmLink);
-    assert.ok(match, `DM link looks wrong: ${run.dmLink}`);
-    run.roomId = match[1]!.replace("-", "");
-    await desk.getByLabel("I saved my DM link").check();
-    await desk.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(desk, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
+    run.dmLink = made.link;
     await waitFor("the DM's snapshot", () => deskSocket.state);
     run.sceneId = deskSocket.state!.meta.playerSceneId!;
 
     run.patId = await join(playerContext, "Pat", "#30a46c");
 
-    const cookie = (await deskContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(deskContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     // Pat's order holds the Hag before its turn, so the very short sheet scrolls an order of three as before (docs/design/design-v1-combat-flow.md 11).
     await ops.send({ t: "room.update", settings: { playersSeeOrder: "all" } });
@@ -914,7 +895,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.deepEqual([Math.round(whole.x), Math.round(whole.y), Math.round(whole.width), Math.round(whole.height)], [0, 0, 480, 320], "over the whole screen");
     // No border, which at the screen's edges would frame nothing and took 2 px from a body this short (4.2: 169 px, the header's one row).
     const borders = await dialog.evaluate((el) => {
-      const style = (globalThis as unknown as { getComputedStyle(el: unknown): Record<string, string> }).getComputedStyle(el);
+      const style = getComputedStyle(el);
       return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth];
     });
     assert.deepEqual(borders, ["0px", "0px", "0px", "0px"], "the very short sheet draws no border");
@@ -982,7 +963,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await phone.keyboard.press("Escape");
     await sheet(phone, "Initiative").waitFor({ state: "detached" });
     assert.equal(await phone.locator('[aria-modal="true"]').count(), 0, "no element keeps aria-modal");
-    assert.equal(await phone.evaluate(() => (globalThis as unknown as Dom).document.querySelectorAll("dialog[data-rvtt-sheet][open]").length), 0);
+    assert.equal(await phone.evaluate(() => document.querySelectorAll("dialog[data-rvtt-sheet][open]").length), 0);
     await endFight();
   });
 
@@ -1021,7 +1002,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await shots.take(phone, "layout-very-short-offline-in-sheet");
     dropped = false;
     await phoneContext.setOffline(false);
-    await phone.evaluate(() => (globalThis as unknown as { dispatchEvent(e: Event): void }).dispatchEvent(new Event("online")));
+    await phone.evaluate(() => dispatchEvent(new Event("online")));
     await dialog.locator('[data-rvtt-modal-slot="connection"]').getByText(/^You are offline/).waitFor({ state: "detached", timeout: 30_000 });
 
     /*
@@ -1031,7 +1012,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
      * removed, is a race the store answers with no toast (state/store.ts
      * isRace), so the whisper's own notice stands for every toast here.
      */
-    const playerCookie = (await playerContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const playerCookie = await cookieOf(playerContext, server.origin);
     const pat = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: playerCookie });
     try {
       await pat.send({ t: "log.whisper", to: [phoneSocket.you!.memberId], text: "Behind you!" });
@@ -1125,7 +1106,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       const h = await rect(header);
       assert.equal(intersects(await rect(notice), h), false, `${label} meets the round header`);
       const b = await rect(body);
-      const sticky = await header.evaluate((el) => (globalThis as unknown as { getComputedStyle(el: unknown): { position: string } }).getComputedStyle(el).position === "sticky");
+      const sticky = await header.evaluate((el) => getComputedStyle(el).position === "sticky");
       if (sticky && h.y >= b.y - 1 && h.y + h.height <= b.y + b.height + 1) assert.equal(await reachable(header), true, `the round header is covered while ${label} shows: ${await whatTakes(header)}`);
     };
 
@@ -1396,7 +1377,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       const label = await menu.getAttribute("aria-labelledby");
       await waitFor("focus on the Menu's tab", () =>
         desk.evaluate((id) => {
-          const active = (globalThis as unknown as { document: { activeElement: { id?: string } | null } }).document.activeElement;
+          const active = document.activeElement;
           return active?.id === id ? true : null;
         }, label),
       );
@@ -1802,7 +1783,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await alerts.waitFor();
     // Anything that arrives on the page while the alerts are over the screen is made inert as it arrives, as a portal's card would be.
     await player.evaluate(() => {
-      const d = (globalThis as unknown as { document: { createElement(t: string): DomEl & { id: string }; body: { append(el: unknown): void } } }).document;
+      const d = document;
       const late = d.createElement("div");
       late.id = "rvtt-e2e-late";
       d.body.append(late);
@@ -1875,7 +1856,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await shots.take(desk, "layout-desk-side-panel-hidden");
 
     // A chat message from Pat while the Log is hidden counts on its own button, not on Panels.
-    const playerCookie = (await playerContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const playerCookie = await cookieOf(playerContext, server.origin);
     const pat = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: playerCookie });
     try {
       await pat.send({ t: "log.chat", text: "Is anyone there?" });
@@ -1984,7 +1965,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     assert.equal(await more.count(), 1, "More ends the row");
     // Hide panels draws its own icon, unlike More's caret a few pixels away.
     const icons = await tablist.evaluate((el) => {
-      const d = (globalThis as unknown as Dom).document;
+      const d = document;
       const hide = d.querySelector('button[aria-label="Hide panels"] svg') as unknown as { innerHTML: string } | null;
       const caret = (el as unknown as DomEl).querySelector('[aria-haspopup="menu"] svg') as unknown as { innerHTML: string } | null;
       return { hide: hide?.innerHTML ?? "", caret: caret?.innerHTML ?? "" };
@@ -2129,7 +2110,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
   function focusedRadio(page: Page): Promise<{ words: string; checked: boolean; group: string | null } | null> {
     return page.evaluate(() => {
       type Radio = DomEl & { type?: string; checked?: boolean };
-      const el = (globalThis as unknown as Dom).document.activeElement as Radio | null;
+      const el = document.activeElement as Radio | null;
       if (!el || el.type !== "radio") return null;
       const words = el.getAttribute("aria-label") ?? el.labels?.[0]?.textContent ?? el.closest("label")?.textContent ?? "";
       return { words: words.trim(), checked: el.checked === true, group: el.closest('[role="radiogroup"]')?.getAttribute("aria-label") ?? null };
@@ -2351,7 +2332,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       await menu.getByRole("radiogroup", { name: "Interface size" }).waitFor();
       await focusOnSize(desk, "150%", "in the side panel at 1440 x 900");
       // Each crossing's flag went to the remount it caused: This device opened again a frame later takes no focus (F4-R17).
-      await desk.evaluate(() => new Promise<void>((done) => (globalThis as unknown as Dom).requestAnimationFrame(() => (globalThis as unknown as Dom).requestAnimationFrame(() => done()))));
+      await desk.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
       await backToMenu(desk).click();
       await menu.getByRole("button", { name: /^This device/ }).click();
       await foldLine(menu, "Interface size").waitFor();
@@ -2675,12 +2656,7 @@ describe("raccoon-vtt: the handout viewer and the Library (case 8)", () => {
   /** Joins as a player through the API, so the page opens straight into the room. */
   async function join(context: BrowserContext, page: Page, name: string): Promise<void> {
     const origin = server.origin;
-    const headers = { Origin: origin, "content-type": "application/json" };
-    const joined = await context.request.post(`${origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await context.request.post(`${origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+    await joinRoom(context, { origin: origin, roomId: run.roomId, password: run.password, name, color: "#30a46c" });
     await page.goto(`${origin}/r/${run.roomId}`);
     await page.getByRole("status", { name: "Connected" }).first().waitFor();
   }
@@ -2749,7 +2725,7 @@ describe("raccoon-vtt: the handout viewer and the Library (case 8)", () => {
 
   async function focusedName(page: Page): Promise<string> {
     return page.evaluate(() => {
-      const el = (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null; textContent: string | null } | null } }).document.activeElement;
+      const el = document.activeElement;
       return el?.getAttribute("aria-label") ?? el?.textContent?.trim() ?? "";
     });
   }
@@ -2830,14 +2806,7 @@ describe("raccoon-vtt: the handout viewer and the Library (case 8)", () => {
         console.error(server?.output().split("\n").slice(-40).join("\n"));
       }
       ops?.close();
-      if (run.roomId && dmContext) {
-        try {
-          const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-          if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-        } catch (err) {
-          console.error(`Deleting room ${run.roomId} failed`, err);
-        }
-      }
+      if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
       await dmContext?.close();
       await deskContext?.close();
       await phoneContext?.close();
@@ -2845,20 +2814,11 @@ describe("raccoon-vtt: the handout viewer and the Library (case 8)", () => {
     });
 
     test("1. a DM's room, three players and a wide handout shown to all", async () => {
-      await dm.goto(`${server.origin}/`);
-      await dm.getByLabel("Room name").fill(run.roomName);
-      await dm.getByLabel("Your name").fill("Dana the DM");
-      run.password = await dm.getByLabel("Player password").inputValue();
-      await dm.getByRole("button", { name: "Create room" }).click();
-      await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-      const link = (await dm.locator("code").first().textContent()) ?? "";
-      const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-      assert.ok(match, `DM link looks wrong: ${link}`);
-      run.roomId = match[1]!.replace("-", "");
-      await dm.getByLabel("I saved my DM link").check();
-      await dm.getByRole("button", { name: "Continue to the room" }).click();
+      const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+      run.roomId = made.roomId;
+      run.password = made.password;
       await waitFor("the DM's snapshot", () => dmSocket.state);
-      const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+      const cookie = await cookieOf(dmContext, server.origin);
       ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 
       await join(deskContext, desk, "Pat");
@@ -3064,7 +3024,7 @@ describe("raccoon-vtt: the handout viewer and the Library (case 8)", () => {
       await handouts.waitFor();
       // Handouts, Maps, Token images, then the clean-up under its label.
       const order = await dm.evaluate(() => {
-        const doc = (globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<{ getAttribute(n: string): string | null; textContent: string | null; tagName: string }> } }).document;
+        const doc = document;
         return Array.from(doc.querySelectorAll('ul[aria-label$="in this room"], h3, button')).flatMap((el) => {
           const label = el.tagName === "UL" ? el.getAttribute("aria-label") : (el.textContent ?? "").trim();
           return label && /in this room|^Cleanup$|^Delete \d+ not in use/.test(label) ? [label] : [];
@@ -3338,44 +3298,23 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       }
       if (shotsTaken.length > 0) console.error(`screenshots:\n${shotsTaken.join("\n")}`);
       ops?.close();
-      if (run.roomId && dmContext) {
-        try {
-          const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-          if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-        } catch (err) {
-          console.error(`Deleting room ${run.roomId} failed`, err);
-        }
-      }
+      if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
       await dmContext?.close();
       await playerContext?.close();
       await quinnContext?.close();
     });
 
     test("1. a DM's room with Pat, who plays Thorn (AC 15, passive Perception 13), Bree with no player yet, and Quinn, a second DM", async () => {
-      await dm.goto(`${server.origin}/`);
-      await dm.getByLabel("Room name").fill(run.roomName);
-      await dm.getByLabel("Your name").fill("Dana the DM");
-      const password = await dm.getByLabel("Player password").inputValue();
-      await dm.getByRole("button", { name: "Create room" }).click();
-      await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-      const link = (await dm.locator("code").first().textContent()) ?? "";
-      const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-      assert.ok(match, `DM link looks wrong: ${link}`);
-      run.roomId = match[1]!.replace("-", "");
-      await dm.getByLabel("I saved my DM link").check();
-      await dm.getByRole("button", { name: "Continue to the room" }).click();
+      const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+      run.roomId = made.roomId;
+      const password = made.password;
       await waitFor("the DM's snapshot", () => dmSocket.state);
       run.sceneId = dmSocket.state!.meta.playerSceneId!;
       const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
       // Pat joins over the API alone: the roster and the party bar need a player, not a player's screen.
+      run.patId = await joinRoom(playerContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
       const headers = { Origin: server.origin, "content-type": "application/json" };
-      const joined = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password } });
-      assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-      const { ticket } = (await joined.json()) as { ticket: string };
-      const done = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-      assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-      run.patId = ((await done.json()) as { member: { id: string } }).member.id;
 
       // Quinn becomes a DM through an invite, so the roster has a DM row to manage.
       const invite = await dmContext.request.post(`${server.origin}/api/rooms/${run.roomId}/dm/invite`, { headers, data: {} });
@@ -3385,7 +3324,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       assert.ok(redeemed.ok(), `redeeming the invite answered ${redeemed.status()}`);
       run.quinnId = ((await redeemed.json()) as { memberId: string }).memberId;
 
-      const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+      const cookie = await cookieOf(dmContext, server.origin);
       ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
       await ops.send({ t: "character.create", character: { id: run.thorn.characterId, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor(15, 13) } });
       await ops.send({ t: "character.create", character: { id: run.bree.characterId, name: "Bree", size: "medium", ownerIds: [], actor: actor(12, 11) } });
@@ -3507,7 +3446,7 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
       await map.scrollIntoViewIfNeeded();
       await shot(dm, "scenes-settings-with-map");
       // Step 8's phone page shares this device's storage, and opens on the starts.
-      await dm.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.sceneSettingsFolds"));
+      await dm.evaluate(() => localStorage.removeItem("rvtt.sceneSettingsFolds"));
     });
 
     test("5. M7: Manage on a member's row opens their Kick and Remove, and another DM's Remove DM, each with its confirm, and closes them again", async () => {

@@ -8,6 +8,7 @@ import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { mapCanvasBox, namedId, ConsoleWatch, openSideTab, OpSocket, pagePoint, pickOption, pickTool, readCamera, reopenRoom, Shots, SocketWatch, startServer, Touches, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * A side panel that resizes, and a sheet a mouse can grow and shrink
@@ -74,7 +75,7 @@ const wideRun = {
 };
 
 function fighter(hp: number, extra: Record<string, unknown> = {}) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 1, passivePerception: 9, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...extra };
+  return creature(hp, { ac: 15, initBonus: 1, passivePerception: 9, ...extra });
 }
 
 function picture(rgb: [number, number, number]): Promise<Buffer> {
@@ -110,7 +111,7 @@ async function valueNow(page: Page): Promise<{ now: number; max: number; min: nu
 async function reloadAt(page: Page, opts: { scale?: number; width?: string | null; theme?: "dark" | "light" } = {}): Promise<void> {
   await page.evaluate(
     ({ scale, width, theme, key }) => {
-      const store = (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } }).localStorage;
+      const store = localStorage;
       store.setItem("rvtt.uiScale", String(scale));
       store.setItem("rvtt.theme", theme);
       store.removeItem("rvtt.sidePanel");
@@ -226,7 +227,7 @@ type Win = {
 };
 
 function actor(hp = 7) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 13, speeds: { walk: 30 }, initBonus: 2, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 13, initBonus: 2 });
 }
 
 function sleep(ms: number): Promise<void> {
@@ -316,7 +317,7 @@ const isFull = async (sheet: Locator) => (await sheet.getAttribute("aria-modal")
 /** What has focus: its step side, or its name. */
 function focused(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const a = (globalThis as unknown as Win).document.activeElement;
+    const a = document.activeElement;
     return a?.getAttribute("data-sheet-step") ?? a?.getAttribute("aria-label") ?? "";
   });
 }
@@ -483,43 +484,21 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
     after(async () => {
       if (process.env.E2E_DEBUG === "1") for (const c of [wideDmConsole, widePatConsole]) console.error(`[${c.label}] errors`, c.errors, "warnings", c.warnings);
       wideOps?.close();
-      if (wideRun.roomId && wideDmContext) {
-        try {
-          const res = await wideDmContext.request.delete(`${server.origin}/api/rooms/${wideRun.roomId}`, { headers: { Origin: server.origin }, data: { name: wideRun.roomName } });
-          if (!res.ok()) console.error(`Deleting room ${wideRun.roomId} answered ${res.status()}`);
-        } catch (err) {
-          console.error(`Deleting room ${wideRun.roomId} failed`, err);
-        }
-      }
+      if (wideRun.roomId && wideDmContext) await deleteRoom(wideDmContext, server.origin, wideRun);
       await wideDmContext?.close();
       await widePatContext?.close();
     });
 
     test("pa-0. a DM's room in a fight with six goblins and Pat's Thorn, a running clock and a scene with two phases", async () => {
-      await wideDm.goto(`${server.origin}/`);
-      await wideDm.getByLabel("Room name").fill(wideRun.roomName);
-      await wideDm.getByLabel("Your name").fill("Dana the DM");
-      wideRun.password = await wideDm.getByLabel("Player password").inputValue();
-      await wideDm.getByRole("button", { name: "Create room" }).click();
-      await wideDm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-      const link = (await wideDm.locator("code").first().textContent()) ?? "";
-      const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-      assert.ok(match, `DM link looks wrong: ${link}`);
-      wideRun.roomId = match[1]!.replace("-", "");
-      await wideDm.getByLabel("I saved my DM link").check();
-      await wideDm.getByRole("button", { name: "Continue to the room" }).click();
+      const made = await createRoom(wideDm, { origin: server.origin, roomName: wideRun.roomName, yourName: "Dana the DM" });
+      wideRun.roomId = made.roomId;
+      wideRun.password = made.password;
       await waitFor("the DM's snapshot", () => wideDmSocket.state);
       wideRun.sceneId = wideDmSocket.state!.meta.playerSceneId!;
 
-      const headers = { Origin: server.origin, "content-type": "application/json" };
-      const joined = await widePatContext.request.post(`${server.origin}/api/rooms/${wideRun.roomId}/join`, { headers, data: { password: wideRun.password } });
-      assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-      const { ticket } = (await joined.json()) as { ticket: string };
-      const done = await widePatContext.request.post(`${server.origin}/api/rooms/${wideRun.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-      assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-      wideRun.patId = ((await done.json()) as { member: { id: string } }).member.id;
+      wideRun.patId = await joinRoom(widePatContext, { origin: server.origin, roomId: wideRun.roomId, password: wideRun.password, name: "Pat", color: "#30a46c" });
 
-      const cookie = (await wideDmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+      const cookie = await cookieOf(wideDmContext, server.origin);
       wideOps = await OpSocket.open({ origin: server.origin, roomId: wideRun.roomId, cookie });
       await wideOps.send({ t: "character.create", character: { id: wideRun.thornChar, name: "Thorn", size: "medium", ownerIds: [wideRun.patId], actor: fighter(24) } });
       await wideOps.send({ t: "token.create", token: { id: wideRun.thorn, sceneId: wideRun.sceneId, size: "medium", visibility: "all", kind: "pc", name: "Thorn", x: 4, y: 6, disposition: "ally", actor: { ref: wideRun.thornChar } } });
@@ -947,51 +926,29 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
     after(async () => {
       if (process.env.E2E_DEBUG === "1") for (const c of [dmConsole, playerConsole]) console.error(`[${c.label}] errors`, c.errors, "warnings", c.warnings);
       ops?.close();
-      if (run.roomId && dmContext) {
-        try {
-          const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-          if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-        } catch (err) {
-          console.error(`Deleting room ${run.roomId} failed`, err);
-        }
-      }
+      if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
       await dmContext?.close();
       await playerContext?.close();
     });
 
     test("0. a DM's room with Pat's Thorn on the map and a label, the DM at 700 x 900 with a mouse", async () => {
-      await dm.goto(`${server.origin}/`);
-      await dm.getByLabel("Room name").fill(run.roomName);
-      await dm.getByLabel("Your name").fill("Dana the DM");
-      run.password = await dm.getByLabel("Player password").inputValue();
-      await dm.getByRole("button", { name: "Create room" }).click();
-      await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-      const link = (await dm.locator("code").first().textContent()) ?? "";
-      const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-      assert.ok(match, `DM link looks wrong: ${link}`);
-      run.roomId = match[1]!.replace("-", "");
-      await dm.getByLabel("I saved my DM link").check();
-      await dm.getByRole("button", { name: "Continue to the room" }).click();
+      const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+      run.roomId = made.roomId;
+      run.password = made.password;
       await waitFor("the DM's snapshot", () => dmSocket.state);
       run.sceneId = dmSocket.state!.meta.playerSceneId!;
       run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
-      const headers = { Origin: server.origin, "content-type": "application/json" };
-      const joined = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-      assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-      const { ticket } = (await joined.json()) as { ticket: string };
-      const done = await playerContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-      assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-      run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+      run.patId = await joinRoom(playerContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
 
-      const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+      const cookie = await cookieOf(dmContext, server.origin);
       ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
       await ops.send({ t: "character.create", character: { id: run.thorn.characterId, name: "Thorn", size: "medium", ownerIds: [run.patId], actor: actor(24) } });
       await ops.send({ t: "token.create", token: { id: run.thorn.id, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "pc", name: "Thorn", x: 4, y: 3, disposition: "ally", actor: { ref: run.thorn.characterId } } });
       await ops.send({ t: "build.label", sceneId: run.sceneId, labelId: run.label, label: { x: 3.5, y: 6.5, text: "Gate", size: 1 } });
       await waitFor("the room's parts in the DM's view", () => (dmSocket.state?.tokens[run.thorn.id] && dmSocket.state?.labels[run.label] ? true : null));
       await setUp(dm, { width: 700, height: 900 });
-      assert.equal(await dm.evaluate(() => (globalThis as unknown as Win).matchMedia("(any-pointer: fine)").matches), true, "a desktop context has a mouse");
+      assert.equal(await dm.evaluate(() => matchMedia("(any-pointer: fine)").matches), true, "a desktop context has a mouse");
     });
 
     test("PS-B sm-1. a phone with touch only: no arrows, Expand sheet before Close, the grabber 5 px down", async () => {
@@ -1000,7 +957,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
         await phone.addCookies(await dmContext.cookies(server.origin));
         const page = await phone.newPage();
         await setUpOn(page, { width: 390, height: 844 });
-        assert.equal(await page.evaluate(() => (globalThis as unknown as Win).matchMedia("(any-pointer: fine)").matches), false, "Chromium's touch emulation has no fine pointer");
+        assert.equal(await page.evaluate(() => matchMedia("(any-pointer: fine)").matches), false, "Chromium's touch emulation has no fine pointer");
         const sheet = await openPanelBy(page, "Chat", true);
         assert.equal(await upOf(sheet).count(), 0);
         assert.equal(await downOf(sheet).count(), 0);
@@ -1149,7 +1106,7 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
       await mouseDrag(dm, band, -rise, { release: { x: band.x - 200, y: band.y - rise - 20 } });
       await waitFor("the sheet to fill the screen", async () => ((await isFull(sheet)) ? true : null), 3_000);
       assert.equal(await settled(sheet), "rest");
-      assert.equal(await dm.evaluate(() => (globalThis as unknown as Win).getSelection()?.toString() ?? ""), "", "a drag on the band selects nothing");
+      assert.equal(await dm.evaluate(() => getSelection()?.toString() ?? ""), "", "a drag on the band selects nothing");
       // Down the band again, past half the way back: normal.
       const fullBand = mid(await rectOf(bandOf(sheet)));
       await mouseDrag(dm, fullBand, 8 + Math.max(normal.top / 2, 44) + 30);
@@ -1162,10 +1119,10 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
       await mouseDragTo(dm, { x: title.x + 60, y: title.y + 150 });
       assert.equal(await transformOf(sheet), "", "a drag on the title moved the sheet");
       await dm.mouse.up();
-      assert.notEqual(await dm.evaluate(() => (globalThis as unknown as Win).getSelection()?.toString() ?? ""), "", "the title's text selects");
+      assert.notEqual(await dm.evaluate(() => getSelection()?.toString() ?? ""), "", "the title's text selects");
       assert.equal(await settled(sheet), "rest");
       assert.equal(await sheet.count(), 1);
-      await dm.evaluate(() => (globalThis as unknown as Win).getSelection()?.removeAllRanges());
+      await dm.evaluate(() => getSelection()?.removeAllRanges());
       await sheet.getByRole("button", { name: "Close Chat" }).click();
     });
 

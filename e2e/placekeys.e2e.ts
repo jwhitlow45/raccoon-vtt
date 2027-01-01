@@ -15,6 +15,7 @@ import { K } from "../client/lib/view.ts";
 import { ConsoleWatch, mapCanvasBox, OpSocket, openSideTab, pagePoint, pickTool, pressOption, readCamera, reopenRoom, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { openGroup, previewAs } from "./helpers/groups.ts";
 import { pressFast } from "./helpers/pace.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Placing things on the map by keys alone: the placement marker
@@ -79,7 +80,7 @@ const row = (page: Page) => page.getByRole("toolbar", { name: "Add token options
 /** What has focus: its label, else its words, else its role. "page" when nothing has it. */
 function focused(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const d = (globalThis as unknown as { document: PageDoc }).document;
+    const d = document;
     const a = d.activeElement;
     if (!a || a === d.body) return "page";
     return a.getAttribute("aria-label") ?? (a.textContent?.trim() || a.getAttribute("role") || a.tagName);
@@ -106,7 +107,7 @@ async function says(page: Page, want: string | RegExp): Promise<void> {
 /** Waits until the marker shows with focus on it, and gives its name. */
 async function markerFocused(page: Page): Promise<string> {
   await marker(page).waitFor();
-  await waitFor("focus on the marker", () => page.evaluate((s) => ((globalThis as unknown as { document: PageDoc }).document.activeElement?.matches(s) ? true : null), MARKER), 5_000);
+  await waitFor("focus on the marker", () => page.evaluate((s) => (document.activeElement?.matches(s) ? true : null), MARKER), 5_000);
   return (await marker(page).getAttribute("aria-label")) ?? "";
 }
 
@@ -234,12 +235,7 @@ async function goblinCard(count: number, hidden = false): Promise<Locator> {
 }
 
 async function join(context: BrowserContext, name: string, color: string): Promise<void> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
+  await joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 /** The DM's room on a phone of the size given, signed in as the DM's laptop is. */
@@ -305,36 +301,20 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("pk-1. a room with Pat on a phone and a table display", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     assert.deepEqual(dmSocket.state!.scenes[run.sceneId]!.bounds, BOUNDS);
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 
     await openSideTab(dm, "DM");

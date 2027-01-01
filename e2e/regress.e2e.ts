@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, dragCells, openSideTab, OpSocket, Shots, showCells, SocketWatch, startServer, tapCell, movePlayersLine, waitFor, type Server } from "./harness.ts";
+import { cookieOf, createRoom, creature as bareCreature, deleteRoom } from "./helpers/room.ts";
 
 /**
  * Older features on a wave 4 build that the live play review after wave 4
@@ -63,7 +64,7 @@ function circleFilled(page: Page, color: string): Promise<boolean> {
 /** What has focus: its tag, and its name by its label, its aria-label or its text. */
 function focused(page: Page): Promise<{ tag: string; name: string }> {
   return page.evaluate(() => {
-    const doc = (globalThis as unknown as { document: { activeElement: unknown } }).document;
+    const doc = document;
     const el = doc.activeElement as {
       tagName: string;
       textContent: string | null;
@@ -78,23 +79,11 @@ function focused(page: Page): Promise<{ tag: string; name: string }> {
 
 /** An element's computed background color. */
 function backgroundOf(locator: Locator): Promise<string> {
-  return locator.evaluate((el) => (globalThis as unknown as { getComputedStyle(el: unknown): { backgroundColor: string } }).getComputedStyle(el).backgroundColor);
+  return locator.evaluate((el) => getComputedStyle(el).backgroundColor);
 }
 
 function actor() {
-  return {
-    hp: { cur: 7, max: 7, temp: 0 },
-    life: "alive",
-    ac: 13,
-    speeds: { walk: 30 },
-    initBonus: 0,
-    passivePerception: 10,
-    senses: "",
-    effects: [],
-    deathSaves: { ok: 0, fail: 0 },
-    notes: "",
-    dmNotes: "",
-  };
+  return bareCreature(7, { ac: 13 });
 }
 
 describe("raccoon-vtt older features on a wave 4 build", { timeout: 180_000 }, () => {
@@ -117,32 +106,16 @@ describe("raccoon-vtt older features on a wave 4 build", { timeout: 180_000 }, (
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("1. the DM creates a room and a player joins from a phone, each join step starting with focus on it (LPD-DESK-9)", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
 
     // A new device is answered 403 by GET /me before it joins, which Chrome logs.
@@ -181,7 +154,7 @@ describe("raccoon-vtt older features on a wave 4 build", { timeout: 180_000 }, (
   });
 
   test("2. on a dark vision scene, Visible to players counts the goblin in the party's torchlight (LP4-REGRESS-1)", async () => {
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({
       t: "scene.create",
@@ -272,7 +245,7 @@ describe("raccoon-vtt older features on a wave 4 build", { timeout: 180_000 }, (
     // chip's own caret (QOL chips C7), the chip's name has 46 px of a 390 px phone beside Chat's button, where it had 64
     // before it and 128 before any of them, and this one takes about 43.
     const longer = "Bo Ash";
-    const cookie = (await playerContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(playerContext, server.origin);
     const own = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     try {
       await own.send({ t: "member.update", memberId: run.patId, name: longer });

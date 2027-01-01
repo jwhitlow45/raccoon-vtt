@@ -8,6 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { barControl, ConsoleWatch, openSideTab, OpSocket, pagePoint, reopenRoom, Shots, sideTabName, SocketWatch, startServer, tapCell, Touches, waitFor, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The side panel's tabs in one row with a grouped More menu
@@ -93,7 +94,7 @@ type DomEl = {
 };
 
 function actor(hp: number) {
-  return { hp: { cur: hp, max: hp, temp: 0 }, life: "alive", ac: 13, speeds: { walk: 30 }, initBonus: 1, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return creature(hp, { ac: 13, initBonus: 1 });
 }
 
 /** The window, its safe areas and the interface size, as the layout and reach runs set them. */
@@ -106,7 +107,7 @@ async function view(page: Page, cdp: CDPSession, size: { width: number; height: 
 async function reloadAt(page: Page, scale: number, sidePanel: "keep" | "clear" = "keep"): Promise<void> {
   await page.evaluate(
     ({ s, clear }) => {
-      const store = (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } }).localStorage;
+      const store = localStorage;
       store.setItem("rvtt.uiScale", String(s));
       if (clear) store.removeItem("rvtt.sidePanel");
     },
@@ -317,45 +318,23 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("0. a DM's room with a goblin, a journal page Pat can read, a pin on a page, and Pat at a computer", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
     run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
-    const headers = { Origin: server.origin, "content-type": "application/json" };
-    const joined = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-    assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-    const { ticket } = (await joined.json()) as { ticket: string };
-    const done = await patContext.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Pat", color: "#30a46c" } });
-    assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-    run.patId = ((await done.json()) as { member: { id: string } }).member.id;
+    run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
 
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     await ops.send({ t: "token.create", token: { id: run.goblin, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "monster", name: "Goblin", x: 8, y: 6, disposition: "hostile", actor: { inline: actor(7) } } });
     await ops.send({ t: "journal.create", page: { id: run.lore, title: "Lore", access: "all", blocks: [{ id: randomUUID().replace(/-/g, "").slice(0, 12), text: "The citadel fell." }] } });
@@ -429,7 +408,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     assert.ok(await tablist(dm).getByRole("tab", { name: "More panels" }).isVisible(), "More is More panels again");
 
     // In a wider side panel a player's Journal is in the row, so its badge sits on its tab's corner and its count stays in the tab's name (docs/design/design-v1-icons-2.md 3.1).
-    await pat.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.sidePanelWidth", "480"));
+    await pat.evaluate(() => localStorage.setItem("rvtt.sidePanelWidth", "480"));
     await reloadAt(pat, 1);
     await openSideTab(pat, "Journal");
     await pat.getByRole("tabpanel", { name: sideTabName("Journal") }).getByRole("button", { name: /^Lore/ }).click();
@@ -447,7 +426,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     );
     await shots.take(pat, "paneltabs-player-journal-badge");
     await ops.send({ t: "journal.delete", pageId: bell });
-    await pat.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.sidePanelWidth"));
+    await pat.evaluate(() => localStorage.removeItem("rvtt.sidePanelWidth"));
     await reloadAt(pat, 1);
   });
 
@@ -763,7 +742,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
       assert.equal(await sidePanel(page).locator("h2:not([data-pane-title])").filter({ hasText: /^Journal$/ }).count(), 0, "a whole name gets no header");
       assert.ok((await rowBoxes(page)).every((b, i) => sameBox(b, before[i]!)), "Journal moved a tab");
       await openSideTab(page, "Initiative");
-      await page.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.sidePanelWidth", "440"));
+      await page.evaluate(() => localStorage.setItem("rvtt.sidePanelWidth", "440"));
       await page.reload();
       await tablist(page).getByRole("tab").first().waitFor();
       await page.addStyleTag({ content: 'aside, aside * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
@@ -789,10 +768,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
       const page = await touch.newPage();
       const watch = new ConsoleWatch("touch");
       watch.attach(page);
-      const headers = { Origin: server.origin, "content-type": "application/json" };
-      const joined = await touch.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-      const { ticket } = (await joined.json()) as { ticket: string };
-      await touch.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name: "Quin", color: "#e93d82" } });
+      await joinRoom(touch, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Quin", color: "#e93d82" });
       watch.allow = [/status of 403 .*\/api\/rooms\/[0-9A-Z]{8}\/me\)$/];
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
@@ -899,7 +875,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
 
   test("fd-10b. at every width the side panel can be dragged to, the row and More hold the DM's panels in order inside the list, every name whole, a player's Characters stands after Dice as close as any tab, and More stands at the widest too, with Two panels", async () => {
     const store = (width: string | null) => {
-      const kept = (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void; removeItem(k: string): void } }).localStorage;
+      const kept = localStorage;
       if (width === null) kept.removeItem("rvtt.sidePanelWidth");
       else kept.setItem("rvtt.sidePanelWidth", width);
     };
@@ -986,7 +962,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
   test("qe-1. This device's Tab row starts with every panel ticked but Chat, Journal and Areas unticked make DM the fourth tab with them in More, a use moves no tab, ticking them back gives the row back, and Chat ticked stands after Dice", async () => {
     await view(dm, dmCdp, { width: 1280, height: 800 });
     await reloadAt(dm, 1);
-    assert.equal(await dm.evaluate(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.tabRow")), null, "the Tab row stored before any tick");
+    assert.equal(await dm.evaluate(() => localStorage.getItem("rvtt.tabRow")), null, "the Tab row stored before any tick");
     assert.deepEqual(await rowTitles(dm), ROW, "the row untouched");
 
     const ticks = await tabRowTicks(dm);
@@ -1000,7 +976,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
       const row = await rowTitles(dm);
       return row.join() === ["Token", "Initiative", "Dice", "DM"].join() ? row : null;
     });
-    const left = JSON.parse((await dm.evaluate(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.tabRow"))) ?? "null") as { dm: string[] };
+    const left = JSON.parse((await dm.evaluate(() => localStorage.getItem("rvtt.tabRow"))) ?? "null") as { dm: string[] };
     assert.deepEqual([...left.dm].sort(), ["areas", "journal"], "the stored row keeps the panels left out");
     await more(dm).click();
     await menu(dm).waitFor();
@@ -1051,10 +1027,10 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     const sibling = await pat.context().newPage();
     try {
       await sibling.goto(`${server.origin}/`);
-      await sibling.evaluate(() => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.sidePanelWidth", "460"));
+      await sibling.evaluate(() => localStorage.setItem("rvtt.sidePanelWidth", "460"));
       await waitFor("the row to take the wider room", async () => (Math.abs((await room()) - before) >= 0.5 ? true : null));
     } finally {
-      await sibling.evaluate(() => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem("rvtt.sidePanelWidth")).catch(() => undefined);
+      await sibling.evaluate(() => localStorage.removeItem("rvtt.sidePanelWidth")).catch(() => undefined);
       await sibling.close();
     }
     assert.equal(await menu(pat).count(), 1, "the menu is still open after the row fit again");

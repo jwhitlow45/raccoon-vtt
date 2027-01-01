@@ -9,6 +9,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pauseClock, pickTool, resultLine, resultLines, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, TURN_BOX, trackerFold, type ResultLine, type Server, type TouchAt } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { nextRoll, nextRollOf, pressNextRoll } from "./helpers/nextRoll.ts";
+import { cookieOf, createRoom, creature as bareCreature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The one-roll mode menu (docs/design/design-v1-roll-mode-menu.md), its steps
@@ -85,7 +86,7 @@ function newFight(): void {
 }
 
 function actor(over: Record<string, unknown> = {}) {
-  return { hp: { cur: 30, max: 30, temp: 0 }, life: "alive", ac: 14, speeds: { walk: 30 }, initBonus: 1, passivePerception: 12, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "", ...over };
+  return bareCreature(30, { ac: 14, initBonus: 1, passivePerception: 12, ...over });
 }
 
 /** Thorn's block: a weapon, a healing spell and two plain rolls, a d20 and a d8, so each kind of named roll shows. */
@@ -105,13 +106,7 @@ const THORN_STATS = {
 };
 
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 function tokenOp(id: string, extra: Record<string, unknown>) {
@@ -798,35 +793,19 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("dpf1-0. the DM's room at 1440 x 900, Pat on a phone with Thorn, a goblin and a dragon", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+    const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
     run.patId = await join(patContext, "Pat", "#30a46c");
     await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { bounds: BOUNDS, fogEnabled: false } });
@@ -2218,7 +2197,6 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     const wren = uuidv7();
     const ash = uuidv7();
     const asks: string[] = [];
-    const cookieOf = async (context: BrowserContext) => (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
     const help = ["Roll secretly: request answers keep the request's visibility."];
     /** Asks a DEX save of Thorn and `sibling`, and waits until `page`'s state has it. */
     const ask = async (sibling: string, socket: SocketWatch) => {
@@ -2255,8 +2233,8 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     };
     try {
       const breeId = await join(breeContext, "Bree", "#3e63dd");
-      breeOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(breeContext) });
-      patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(patContext) });
+      breeOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(breeContext, server.origin) });
+      patOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(patContext, server.origin) });
       await ops.send({ t: "character.create", character: { id: wren, name: "Wren", size: "medium", ownerIds: [breeId], actor: actor(), level: 3, stats: THORN_STATS } });
       await ops.send({ t: "character.create", character: { id: ash, name: "Ash", size: "medium", ownerIds: [run.patId], actor: actor(), level: 3, stats: THORN_STATS } });
       await waitFor("Ash on Pat's page", () => patSocket.state?.characters[ash]);
@@ -2321,10 +2299,10 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     let whisperer: OpSocket | null = null;
     try {
       const dmId = await waitFor("the DM member", () => dmSocket.you?.memberId ?? null);
-      const cookie = (await patContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+      const cookie = await cookieOf(patContext, server.origin);
       whisperer = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
       await dm.setViewportSize({ width: 320, height: 440 });
-      await dm.evaluate(() => (globalThis as unknown as { localStorage: { setItem(key: string, value: string): void } }).localStorage.setItem("rvtt.uiScale", "1.3"));
+      await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1.3"));
       await dm.goto(`${server.origin}/r/${run.roomId}`);
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await dm.locator(".konvajs-content").first().waitFor();
@@ -2369,7 +2347,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       whisperer?.close();
       await ops.send({ t: "encounter.end" });
       await dm.setViewportSize(COMPUTER);
-      await dm.evaluate(() => (globalThis as unknown as { localStorage: { setItem(key: string, value: string): void } }).localStorage.setItem("rvtt.uiScale", "1"));
+      await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
       await dm.goto(`${server.origin}/r/${run.roomId}`);
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     }

@@ -13,6 +13,7 @@ import { soundView, viewShows } from "./soundRoom.ts";
 import { PAST } from "./helpers/panelSweep.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
+import { cookieOf, createRoom as makeRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
  * The music player in the Sound panel (docs/design/design-v1-music-player.md
@@ -71,19 +72,11 @@ const MOODS = ["at dusk", "at night", "in the rain", "theme", "chase", "lament",
 const LENGTHS = [95_000, 128_000, 151_000, 174_000, 196_000, 214_000, 238_000, 262_000];
 
 async function createRoom(page: Page, context: BrowserContext): Promise<void> {
-  await page.goto(`${server.origin}/`);
-  await page.getByLabel("Room name").fill(run.roomName);
-  await page.getByLabel("Your name").fill("Dana the DM");
-  await page.getByRole("button", { name: "Create room" }).click();
-  await page.getByRole("heading", { name: "Save your DM link" }).waitFor();
-  run.dmLink = (await page.locator("code").first().textContent()) ?? "";
-  const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(run.dmLink);
-  assert.ok(match, `DM link looks wrong: ${run.dmLink}`);
-  run.roomId = match[1]!.replace("-", "");
-  await page.getByLabel("I saved my DM link").check();
-  await page.getByRole("button", { name: "Continue to the room" }).click();
+  const made = await makeRoom(page, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+  run.roomId = made.roomId;
+  run.dmLink = made.link;
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
-  const cookie = (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = await cookieOf(context, server.origin);
   ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
 }
 
@@ -242,8 +235,7 @@ async function setScheme(page: Page, scheme: "dark" | "light", scale = 1): Promi
 /** What has focus in the page: its tag, its name, and the maker's opener mark it carries (music/open.ts MAKER_OPENER). */
 function focused(page: Page = dm): Promise<{ tag: string; label: string | null; opener: string | null }> {
   return page.evaluate(() => {
-    type El = { tagName: string; getAttribute(n: string): string | null };
-    const el = (globalThis as unknown as { document: { activeElement: El | null } }).document.activeElement;
+    const el = document.activeElement;
     return { tag: el?.tagName ?? "", label: el?.getAttribute("aria-label") ?? null, opener: el?.getAttribute("data-maker-opener") ?? el?.getAttribute("data-opener") ?? null };
   });
 }
@@ -304,7 +296,7 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
   after(async () => {
     if (process.env.E2E_DEBUG === "1") console.error(`[dm] errors`, dmConsole.errors, server?.output().split("\n").slice(-40).join("\n"));
     ops?.close();
-    if (run.roomId && desk) await desk.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } }).catch(() => {});
+    if (run.roomId && desk) await deleteRoom(desk, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
@@ -837,7 +829,7 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
         if (leave === "cancel") await win.locator("footer").getByRole("button", { name: "Cancel", exact: true }).click();
         else if (leave === "close") await win.getByRole("button", { name: /^Close/ }).last().click();
         else if (leave === "escape") await dm.keyboard.press("Escape");
-        else await dm.evaluate(() => (globalThis as unknown as { history: { back(): void } }).history.back());
+        else await dm.evaluate(() => history.back());
       };
       const sent = dmSocket.sent.length;
       await press();

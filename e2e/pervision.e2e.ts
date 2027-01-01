@@ -17,6 +17,7 @@ import { pickPhase } from "./helpers/viewMenu.ts";
 import { assertNoticeCover, watchNoticeCover } from "./fu38b.steps.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { assertCanvasAt, ConsoleWatch, dragCells, expandBar, openSceneGroup, openSideTab, PREVIEW_SOCKET, OpSocket, pagePoint, pressFit, Shots, showCells, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, barControl } from "./harness.ts";
+import { cookieOf, createRoom, creature as bareCreature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * Per-player vision (docs/design/design-v1-per-player-vision.md section 10, steps
@@ -224,21 +225,11 @@ async function upload(data: Buffer): Promise<{ id: string; width: number; height
 
 /** Joins the room as a player from a context, as the join page does, and returns the new member's id. */
 async function join(context: BrowserContext, name: string, color: string): Promise<string> {
-  const headers = { Origin: server.origin, "content-type": "application/json" };
-  const joined = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join`, { headers, data: { password: run.password } });
-  assert.ok(joined.ok(), `joining answered ${joined.status()}`);
-  const { ticket } = (await joined.json()) as { ticket: string };
-  const done = await context.request.post(`${server.origin}/api/rooms/${run.roomId}/join/complete`, { headers, data: { ticket, name, color } });
-  assert.ok(done.ok(), `completing the join answered ${done.status()}`);
-  return ((await done.json()) as { member: { id: string } }).member.id;
-}
-
-async function cookieOf(context: BrowserContext): Promise<string> {
-  return (await context.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
+  return joinRoom(context, { origin: server.origin, roomId: run.roomId, password: run.password, name, color });
 }
 
 function actor() {
-  return { hp: { cur: 20, max: 20, temp: 0 }, life: "alive", ac: 14, speeds: { walk: 30 }, initBonus: 0, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  return bareCreature(20, { ac: 14 });
 }
 
 function creature(id: string, name: string, at: { x: number; y: number }, extra: Record<string, unknown>) {
@@ -646,35 +637,19 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       console.error(server?.output().split("\n").slice(-40).join("\n"));
     }
     ops?.close();
-    if (run.roomId && dmContext) {
-      try {
-        const res = await dmContext.request.delete(`${server.origin}/api/rooms/${run.roomId}`, { headers: { Origin: server.origin }, data: { name: run.roomName } });
-        if (!res.ok()) console.error(`Deleting room ${run.roomId} answered ${res.status()}`);
-      } catch (err) {
-        console.error(`Deleting room ${run.roomId} failed`, err);
-      }
-    }
+    if (run.roomId && dmContext) await deleteRoom(dmContext, server.origin, run);
     await browser?.close();
     await server?.stop();
     rmSync(work, { recursive: true, force: true });
   });
 
   test("pv-0. the DM lays out a dark scene with Day and Night, Ana and Ben join on phones, and a table display pairs", async () => {
-    await dm.goto(`${server.origin}/`);
-    await dm.getByLabel("Room name").fill(run.roomName);
-    await dm.getByLabel("Your name").fill("Dana the DM");
-    run.password = await dm.getByLabel("Player password").inputValue();
-    await dm.getByRole("button", { name: "Create room" }).click();
-    await dm.getByRole("heading", { name: "Save your DM link" }).waitFor();
-    const link = (await dm.locator("code").first().textContent()) ?? "";
-    const match = /\/r\/([0-9A-Z]{4}-[0-9A-Z]{4})#dm=/.exec(link);
-    assert.ok(match, `DM link looks wrong: ${link}`);
-    run.roomId = match[1]!.replace("-", "");
-    await dm.getByLabel("I saved my DM link").check();
-    await dm.getByRole("button", { name: "Continue to the room" }).click();
+    const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
+    run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => sockets.dm.state);
     run.sceneId = sockets.dm.state!.meta.playerSceneId!;
-    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext) });
+    ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(dmContext, server.origin) });
 
     const day = await upload(await picture([120, 110, 95]));
     const night = await upload(await picture([30, 34, 60]));
@@ -814,7 +789,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
   });
 
   test("pv-4. View as Ben and as Ana each show only that player's view, after the loading line, and no whisper between them", async () => {
-    const anaOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(anaContext) });
+    const anaOps = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(anaContext, server.origin) });
     try {
       await anaOps.send({ t: "log.whisper", to: [run.benId], text: WHISPER });
     } finally {
@@ -1122,7 +1097,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       const fromBar = bar.getByRole("button", { name: "More for Pack mule", exact: true });
       wrong.push(...(await openPlayers(dm, fromBar, "the bar at 1440 x 900", true, "More for Pack mule")));
       await shots.take(dm, "viewas-list-bar-1440x900");
-      const savedView = await dm.evaluate((id) => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem(`rvtt.view.${id}`), run.roomId);
+      const savedView = await dm.evaluate((id) => localStorage.getItem(`rvtt.view.${id}`), run.roomId);
       await dm.getByRole("menuitem", { name: "View as Ben", exact: true }).click();
       // FU39-B: the hook changes the preview's memory, leaving the DM's pick and turns saved as they were.
       const preview = dm.locator('dialog[aria-label="Viewing as Ben"]');
@@ -1135,7 +1110,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       const previewView = preview.getByRole("button", { name: "View: Isometric", exact: true });
       await previewView.waitFor();
       await waitFor("FU39-B: the preview turned halfway", async () => ((await previewView.locator("svg").first().evaluate((el) => (el as unknown as { style: { transform: string } }).style.transform)) === "scale(-1, -1)" ? true : null));
-      assert.equal(await dm.evaluate((id) => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem(`rvtt.view.${id}`), run.roomId), savedView, "FU39-B: preview hook overwrote the DM's view");
+      assert.equal(await dm.evaluate((id) => localStorage.getItem(`rvtt.view.${id}`), run.roomId), savedView, "FU39-B: preview hook overwrote the DM's view");
       // The shared preview check measures the Top-down stage, kept at zero size in Isometric.
       await dm.evaluate(() => (globalThis as unknown as { __rvttIsoHook: { pick(p: string): void } }).__rvttIsoHook.pick("topDown"));
       await preview.getByRole("button", { name: "View: Top-down", exact: true }).waitFor();
@@ -1744,9 +1719,9 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await page.keyboard.type("4");
       other = await dmContext.newPage();
       await other.bringToFront();
-      await waitFor("the page's window behind another", async () => (await page.evaluate(() => (globalThis as unknown as { document: { hasFocus(): boolean } }).document.hasFocus())) === false || null);
+      await waitFor("the page's window behind another", async () => (await page.evaluate(() => document.hasFocus())) === false || null);
       await page.bringToFront();
-      await waitFor("the page's window in front again", async () => (await page.evaluate(() => (globalThis as unknown as { document: { hasFocus(): boolean } }).document.hasFocus())) || null);
+      await waitFor("the page's window in front again", async () => (await page.evaluate(() => document.hasFocus())) || null);
       own.updated = true;
       own.close();
       await waitFor("the page told of the update", () => own.told > 0 || null);
