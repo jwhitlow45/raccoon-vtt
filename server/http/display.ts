@@ -22,6 +22,7 @@ import { TooBusyError } from "../rooms/errors.ts";
 import { CLOSE_GRANT_REVOKED, RoomNotFoundError } from "../rooms/gateway.ts";
 import type { RoomManager } from "../rooms/manager.ts";
 import { errorHandler, mediaSwitches, sendAsset } from "./assets.ts";
+import { isUuid } from "#shared/ids.ts";
 
 /**
  * Table displays (docs/design/design-v1-dm-tools.md 3.1): a TV that shows the
@@ -44,8 +45,6 @@ import { errorHandler, mediaSwitches, sendAsset } from "./assets.ts";
  */
 
 const RedeemBody = z.object({ code: z.string().min(1).max(40) });
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * The redemption, as DM invites do it: one statement that spends a code only
@@ -230,7 +229,7 @@ export async function registerDisplayRoutes(app: FastifyInstance, kit: AuthKit, 
       async (req, reply) => {
         const roomId = parseRoomId(req.params.id);
         const { assetId, variant } = req.params;
-        if (!roomId || !UUID.test(assetId) || !isVariant(variant)) throw new AssetError(404, "not_found");
+        if (!roomId || !isUuid(assetId) || !isVariant(variant)) throw new AssetError(404, "not_found");
         const grant = await app.auth.displayGrant(req, roomId);
         if (!grant) throw new AssetError(404, "not_found");
         const row = await getAsset(app.pool, assetId);

@@ -18,6 +18,7 @@ import { CommitOutcomeUnknown, type Queryable } from "../auth/tx.ts";
 import { refusesContent } from "../dbErrors.ts";
 import { counted } from "./counted.ts";
 import { recordIds, type IdRow } from "./createIds.ts";
+import { isUuid } from "#shared/ids.ts";
 
 /**
  * Everything the room engine reads from or writes to Postgres (design
@@ -1522,8 +1523,6 @@ export function assetFactOf(r: AssetFactRow): AssetFact {
   return fact;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /**
  * Every `assetId` string in a raw op, and a scene's `thumb`, found before
  * the op is parsed, so the rows can be read outside the actor's synchronous
@@ -1538,7 +1537,7 @@ export function assetIdsOf(raw: unknown, depth = 0): string[] {
     return out;
   }
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if ((key === "assetId" || key === "thumb") && typeof value === "string" && UUID.test(value)) out.push(value.toLowerCase());
+    if ((key === "assetId" || key === "thumb") && typeof value === "string" && isUuid(value.toLowerCase())) out.push(value.toLowerCase());
     else if (value && typeof value === "object") out.push(...assetIdsOf(value, depth + 1));
   }
   return out;

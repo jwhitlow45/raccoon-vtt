@@ -1,4 +1,5 @@
 import { AssetError } from "./errors.ts";
+import { bump } from "../counts.ts";
 
 /**
  * Intake slots (design section 11.1): the bound on how many request bodies
@@ -122,10 +123,4 @@ export class Semaphore {
       this.#inUse--;
     };
   }
-}
-
-function bump(map: Map<string, number>, key: string, delta: number): void {
-  const next = (map.get(key) ?? 0) + delta;
-  if (next <= 0) map.delete(key);
-  else map.set(key, next);
 }

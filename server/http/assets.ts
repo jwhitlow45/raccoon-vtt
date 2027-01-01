@@ -24,6 +24,7 @@ import { ipKey } from "../auth/ipKey.ts";
 import { asError, HttpError } from "../auth/http.ts";
 import { registerSearchRoutes } from "./search.ts";
 import { isThumbnailUrl } from "#shared/searchThumbnails.ts";
+import { isUuid } from "#shared/ids.ts";
 
 /**
  * Asset routes (design sections 10.8, 11.1 and 11.2):
@@ -57,8 +58,6 @@ const SOUND_TYPE = "audio/mpeg";
 function mediaType(req: FastifyRequest): string {
   return (req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const UploadQuery = z.object({
   kind: z.enum(ASSET_KINDS),
@@ -207,7 +206,7 @@ export async function registerAssetRoutes(app: FastifyInstance, opts: AssetRoute
       // lookup does not tell a guesser that an id exists. A player in the
       // asset's room also waits for the visibility read, which an unknown id
       // never runs, so that time remains.
-      if (!UUID.test(assetId) || !isVariant(variant)) throw new AssetError(404, "not_found");
+      if (!isUuid(assetId) || !isVariant(variant)) throw new AssetError(404, "not_found");
       const row = await getAsset(app.pool, assetId);
       const grant = await app.auth.grant(req, reply, row?.room_id ?? NO_ROOM);
       if (!row || !grant) throw new AssetError(404, "not_found");

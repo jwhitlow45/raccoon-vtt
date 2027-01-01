@@ -19,6 +19,7 @@ import { buildExportZip, exportableState, roomExport, roomManifest } from "../ro
 import { importRoom, IMPORT_LIMITS } from "../rooms/importRoom.ts";
 import type { RoomManager } from "../rooms/manager.ts";
 import { diskHasRoom } from "./rooms.ts";
+import { bump } from "../counts.ts";
 
 /**
  * Room export and import (design 16.4 and 10.3).
@@ -262,10 +263,4 @@ function parseForm(req: FastifyRequest): z.infer<typeof ImportForm> {
     throw new HttpError(400, "invalid_form");
   }
   return parseStoredBody(ImportForm, json);
-}
-
-function bump(map: Map<string, number>, key: string, delta: number): void {
-  const next = (map.get(key) ?? 0) + delta;
-  if (next <= 0) map.delete(key);
-  else map.set(key, next);
 }

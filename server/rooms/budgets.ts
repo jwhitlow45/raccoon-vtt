@@ -1,3 +1,4 @@
+import { bump } from "../counts.ts";
 /**
  * The counters behind the socket limits (design sections 7.2, 7.6 and 10.4):
  * token buckets for rates, a sliding window for the snapshot budget, and the
@@ -878,10 +879,4 @@ export class SocketRegistry {
       bump(this.#byIp, ip, -1);
     };
   }
-}
-
-function bump(map: Map<string, number>, key: string, delta: number): void {
-  const next = (map.get(key) ?? 0) + delta;
-  if (next <= 0) map.delete(key);
-  else map.set(key, next);
 }

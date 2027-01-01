@@ -15,6 +15,7 @@ import type { RoomManager } from "../rooms/manager.ts";
 import { isAssetKind, type AssetView } from "./kinds.ts";
 import { roomStoredBytes } from "./quota.ts";
 import { deleteUnreferencedFiles, kindExtensions, purgeTrash, type FileKey } from "./store.ts";
+import { isUuid } from "#shared/ids.ts";
 
 /**
  * Cleanup of unused images (docs/design/design-v1-dm-tools.md 3.19).
@@ -52,7 +53,6 @@ import { deleteUnreferencedFiles, kindExtensions, purgeTrash, type FileKey } fro
  * it does once nothing names it, since two sounds may name one file.
  */
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ROOM_ID = /^[0-9A-HJKMNP-TV-Z]{8}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -91,7 +91,7 @@ function usedIds(state: RoomState): Set<string> {
   const out = new Set<string>();
   for (const id of referencedAssetIds(state)) {
     const lower = id.toLowerCase();
-    if (UUID.test(lower)) out.add(lower);
+    if (isUuid(lower)) out.add(lower);
   }
   return out;
 }
@@ -187,7 +187,7 @@ export type LibraryDeletion =
  * follow their rows into the trash when no other room names them.
  */
 export async function deleteLibraryImages(deps: CleanupDeps, roomId: string, requested: readonly string[]): Promise<LibraryDeletion> {
-  const ids = [...new Set(requested.map((id) => id.toLowerCase()))].filter((id) => UUID.test(id));
+  const ids = [...new Set(requested.map((id) => id.toLowerCase()))].filter((id) => isUuid(id));
   await forgetRememberedImages(deps, roomId, ids);
   type Outcome = { result: LibraryDeletion; rows: DeletedRow[] };
   const remove = async (used: ReadonlySet<string>): Promise<Outcome> => {

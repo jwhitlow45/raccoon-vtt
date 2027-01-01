@@ -37,6 +37,13 @@ export function uuidv7(now: number = Date.now()): string {
 
 const UUIDV7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Whether `id` is a UUID of any version, in lower case as the server writes every id. */
+export function isUuid(id: string): boolean {
+  return UUID.test(id);
+}
+
 /** Whether `id` is a version 7 id, whose time anyone can read. */
 export function isUuidv7(id: string): boolean {
   return UUIDV7.test(id);
