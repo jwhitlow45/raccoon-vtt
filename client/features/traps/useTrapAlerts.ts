@@ -3,6 +3,7 @@ import type { LogEntry } from "#shared/model.ts";
 import { useRoomScope } from "../../state/scope.ts";
 import { useIsDisplay, useRoomActions, useRoomStore, useRoomUi } from "../../state/view.ts";
 import { useStartGroupSave } from "../dice/groupSave/start.ts";
+import { usePreview } from "../dm/previewContext.ts";
 import { playTrapSound } from "../encounter/alerts.ts";
 import { stopNoteSlot } from "../movement/store.ts";
 import { lastMoveSlot } from "../tokens/undoMove.ts";
@@ -19,7 +20,8 @@ const NO_LINES: readonly LogEntry[] = [];
  * trap log, with Save and damage while its springing waits with a save,
  * damage or conditions, and the Passive Perception hint with Mark found. A
  * player gets one, with its sound, for each players' line that names a
- * creature they play. Sound plays only where this device has it on.
+ * creature they play. Sound plays only where this device has it on, and
+ * never in a preview, since the DM's own page under it plays it too.
  * A DM's toast for a trap on another scene offers Show, which goes there
  * and toasts again with the creatures' names and the button, since only
  * then does the DM hold the trap, its creatures and its card.
@@ -38,6 +40,7 @@ export function useTrapAlerts(): void {
   const actions = useRoomActions();
   const scope = useRoomScope();
   const display = useIsDisplay();
+  const preview = usePreview() !== null;
   // In a ref, so a scene switch, which makes a new start, never resubscribes and forgets the moves being watched.
   const starter = useStartGroupSave();
   const start = useRef(starter);
@@ -114,7 +117,7 @@ export function useTrapAlerts(): void {
         const action = you.role !== "dm" ? undefined : a.show ? show(a.show) : saveAction(a);
         // Each is a line of the trap log, the DM's or the players', which the Log shows too.
         ui.notify(a.text, "info", undefined, action, true);
-        if (a.sound) playTrapSound(a.sound);
+        if (a.sound && !preview) playTrapSound(a.sound);
       }
       if (you.role === "dm") {
         // A card an undo brought back keeps its old `made`, so only a fall since the last toast is new.
@@ -129,7 +132,7 @@ export function useTrapAlerts(): void {
     };
     update();
     return store.subscribe(update);
-  }, [store, ui, actions, scope, display]);
+  }, [store, ui, actions, scope, display, preview]);
 }
 
 /**

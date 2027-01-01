@@ -1,5 +1,5 @@
 import "../../components/testing/register.ts";
-import { place, settled } from "../../components/testing/dom.ts";
+import { fakeWindow, place, settled } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
@@ -15,6 +15,19 @@ import { member, room, token } from "#shared/testutil.ts";
 const buzzes: unknown[] = [];
 Object.defineProperty(globalThis, "navigator", { configurable: true, value: { vibrate: (pattern: unknown) => (buzzes.push(pattern), true), userAgent: "" } });
 Object.assign(globalThis, { addEventListener() {}, removeEventListener() {} });
+/** A part of an audio context that takes any call, and notes its start. */
+const node = (sound: string) => (): unknown => new Proxy(() => {}, { get: (_of, name) => (name === "start" ? () => void buzzes.push(sound) : name === "length" ? 0 : node(sound)()), set: () => true, apply: () => node(sound)() });
+class Audio {
+  state = "running";
+  currentTime = 0;
+  sampleRate = 1;
+  createOscillator = node("tone");
+  createBufferSource = node("noise");
+  createBuffer = node("");
+  createBiquadFilter = node("");
+  createGain = node("");
+}
+Object.assign(fakeWindow, { AudioContext: Audio });
 
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -23,7 +36,8 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { PingController } = await import("../pings/PingController.ts");
 const { useYourTurnNotice } = await import("../encounter/InitiativeStrip.tsx");
-const { useAnnounceTurn } = await import("../encounter/alerts.ts");
+const { setSoundOn, useAnnounceTurn } = await import("../encounter/alerts.ts");
+const { useTrapAlerts } = await import("../traps/useTrapAlerts.ts");
 const { setLowPower } = await import("../device/settings.ts");
 const { PreviewContext } = await import("./previewContext.ts");
 // A ping's ring runs a frame clock for as long as it shows, which the test page would wait out.
@@ -54,11 +68,12 @@ async function open(Part: () => unknown, kind: Kind | null) {
   await settled();
   ends.add(() => (root.unmount(), at.remove()));
   buzzes.length = 0;
-  return async (change: object) => {
+  const now = async (change: object) => {
     store.setState(change as never);
     await settled();
     return buzzes.splice(0);
   };
+  return Object.assign(now, { toasts: () => store.getState().toasts.map((t) => t.text) });
 }
 
 const PREVIEWS: readonly Kind[] = ["member", "party", "tv"];
@@ -70,7 +85,7 @@ describe("a preview is silent", () => {
     const ephemeral = { drags: {}, rulers: {}, aoes: {}, pings: [], lasers: {}, focus: null };
     for (const kind of [null, ...PREVIEWS]) {
       const now = await open(pings, kind);
-      assert.deepEqual(await now({ ephemeral: { ...ephemeral, pings: [ping] } }), kind ? [] : [60], `a ping, ${kind}`);
+      assert.deepEqual(await now({ ephemeral: { ...ephemeral, pings: [ping] } }), kind ? [] : ["tone", 60], `a ping, ${kind}`);
       assert.deepEqual(await now({ ephemeral: { ...ephemeral, focus: { id: 9, x: 1, y: 1, sceneId: "s1" } } }), kind ? [] : [120], `look here, ${kind}`);
     }
   });
@@ -85,6 +100,18 @@ describe("a preview is silent", () => {
       await now({ view: { ...state, encounter: fight("two") } });
       assert.deepEqual(await now({ view: { ...state, encounter: fight("one") } }), kind ? [] : [[120, 80, 120]], String(kind));
       assert.equal(shown, true, String(kind));
+    }
+  });
+
+  test("as a trap springs on the previewed player's creature, which still says so", async (t) => {
+    setSoundOn(true);
+    t.after(() => setSoundOn(false));
+    for (const kind of [null, "member"] as const) {
+      const now = await open(() => (useTrapAlerts(), null), kind);
+      const state = room({ tokens: { a: token("a", { ownerIds: ["p1"] }) } });
+      const sprung = { id: "12:1", at: "", kind: "event", data: { type: "trapSeen", by: ["a"], message: "The floor gives way!", sound: "crash" } };
+      assert.deepEqual(await now({ view: { ...state, trapSeen: [sprung] } }), kind ? [] : ["noise"], String(kind));
+      assert.match(now.toasts().join(), /The floor gives way!/, String(kind));
     }
   });
 
