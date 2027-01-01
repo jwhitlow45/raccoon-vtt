@@ -385,15 +385,53 @@ describe("a concentration check is settled once, for everybody who can answer it
     });
   }
 
-  test("Failed closes it by ending the concentration, and Passed and Legendary Resistance hear that", async (t) => {
+  test("Failed closes it by ending the concentration, and every later answer hears that", async (t) => {
     const s = await table(t, legendary);
     await s.dm.apply(hit(s.goblin, 1));
     const check = checkOf(s, s.goblin);
     await s.dm.apply(failed({ tokenId: s.goblin }, "hex", check));
     assert.deepEqual(s.read(s.goblin).slice(0, 2), [TOLD, TOLD]);
-    for (const late of [passed(check), resisted(s.goblin, check)]) assert.deepEqual(await refused(s.other, late), invalid(CHECK_ENDED));
+    for (const late of [passed(check), resisted(s.goblin, check), failed({ tokenId: s.goblin }, "hex", check)]) assert.deepEqual(await refused(s.other, late), invalid(CHECK_ENDED));
     assert.equal(goblin(s).legendary!.resistUsed, 0);
-    assert.deepEqual((await refused(s.other, failed({ tokenId: s.goblin }, "hex", check))).map(({ code }) => code), ["gone"], "a second Failed asks for what is done, which a page says nothing of");
+    assert.deepEqual((await refused(s.other, failed({ tokenId: s.goblin }, "hex"))).map(({ code }) => code), ["gone"], "a condition taken off twice by hand asks for what is done, which a page says nothing of");
+    // Undo brings the save back, and Redo of that Failed settles it as before.
+    await s.dm.restore();
+    await s.dm.restore("play", "redo");
+    assert.deepEqual(await refused(s.other, failed({ tokenId: s.goblin }, "hex", check)), invalid(CHECK_ENDED));
+  });
+
+  test("between a player and the DM the later Failed hears that the concentration ended, and one begun since stays without a word (LP119-2)", async (t) => {
+    for (const [first, second] of [["hers", "dm"], ["dm", "hers"]] as const) {
+      const s = await table(t);
+      await s.dm.apply(hit(s.pc));
+      const check = checkOf(s, s.bree);
+      const answer = failed({ characterId: s.bree }, "conc", check);
+      await s[first].apply(answer);
+      assert.deepEqual(await refused(s[second], answer), invalid(CHECK_ENDED), first);
+      const next = uuidv7(1_000);
+      await s.dm.apply({ t: "actor.effect.add", target: { characterId: s.bree }, effect: { id: next, key: "concentrating", spell: "Bane" } });
+      assert.deepEqual((await refused(s[second], failed({ characterId: s.bree }, next, check))).map(({ code }) => code), ["gone"], `${first}: the one begun since`);
+      assert.deepEqual(bree(s), [next]);
+      assert.deepEqual((await refused(s.pat, answer)).map(({ code }) => code), ["forbidden"], "a player it is not");
+    }
+  });
+
+  test("a player's Failed hears the same of a concentration the DM hid since as of one that ended", async (t) => {
+    const s = await table(t);
+    await s.dm.apply(hit(s.pc));
+    const check = checkOf(s, s.bree);
+    await s.dm.apply({ t: "actor.effect.update", target: { characterId: s.bree }, effectId: "conc", patch: { hiddenFromPlayers: true } });
+    const hidden = await refused(s.hers, failed({ characterId: s.bree }, "conc", check));
+    assert.deepEqual(hidden, invalid(CHECK_ENDED));
+    await s.dm.apply({ t: "actor.effect.remove", target: { characterId: s.bree }, effectId: "conc" });
+    assert.deepEqual(hidden, await refused(s.hers, failed({ characterId: s.bree }, "conc", check)));
+    // One never there is told apart from neither.
+    assert.deepEqual(hidden, await refused(s.hers, failed({ characterId: s.bree }, "other", check)));
+    // Nor are they where the save still waits for another concentration.
+    const both = await table(t, (f) => f.state.characters[f.bree]!.actor.effects.push(effect("quiet", { key: "concentrating", spell: "Hex", hiddenFromPlayers: true })));
+    await both.dm.apply(hit(both.pc));
+    for (const id of ["quiet", "other"]) assert.deepEqual(await refused(both.hers, failed({ characterId: both.bree }, id, checkOf(both, both.bree))), [{ code: "gone", message: "that is not here" }], id);
+    assert.deepEqual(bree(both), ["conc", "quiet"]);
   });
 
   test("between a player and the DM the first answer counts, and only the creature's player is told of a pass", async (t) => {

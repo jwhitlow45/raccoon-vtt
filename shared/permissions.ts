@@ -315,9 +315,9 @@ function decide(op: Op, actor: Viewer, state: RoomState, deps: PermissionDeps, s
   const check = new Check(state, actor, deps, stands);
   const decision = actor.role === "dm" ? forDm(op, check) : forPlayer(op, check);
   // After the role's checks, so a player who names a hidden effect hears that it is not there, never what it holds.
-  if (!decision.ok) return decision;
+  if (!decision.ok) return lateFailed(check, op) ?? decision;
   if ((op.t === "actor.effect.remove" || op.t === "actor.outcome" || op.t === "actor.checkPass") && op.check !== undefined) {
-    const answers = answersCheck(state, actor, op);
+    const answers = answersCheck(state, actor, op, op.t !== "actor.effect.remove" || check.effect(op.target, op.effectId) !== undefined);
     if (!answers.ok) return answers;
   }
   if (deps.roomSound === false && namesSoundFile(op, state)) return refuse("invalid", SOUND_OFF);
@@ -936,9 +936,10 @@ function mapVideosUsable(c: Check, places: readonly { widthPx: number; heightPx:
  * the room holds it, since their older pages show it. A page sends every
  * concentration the creature has, since a player's line doesn't say which
  * ones the check asks about, so one begun since the damage is refused here,
- * without a word on the page.
+ * without a word on the page. `there` is false for a Failed whose
+ * concentration the sender's copy lacks.
  */
-function answersCheck(state: RoomState, actor: Viewer, op: OpOf<"actor.effect.remove" | "actor.outcome" | "actor.checkPass">): Decision {
+function answersCheck(state: RoomState, actor: Viewer, op: OpOf<"actor.effect.remove" | "actor.outcome" | "actor.checkPass">, there: boolean): Decision {
   const passes = op.t === "actor.checkPass";
   const stored = state.log.find((line) => line.id === op.check);
   const read = stored && projectLogEntry(state, stored, actor, { sceneId: null })?.data;
@@ -948,9 +949,22 @@ function answersCheck(state: RoomState, actor: Viewer, op: OpOf<"actor.effect.re
   if (read.gone) {
     if (marks?.undone) return refuse("invalid", DAMAGE_UNDONE);
     if (checkPassed(marks)) return refuse("invalid", CHECK_PASSED);
-    if (op.t !== "actor.effect.remove") return refuse("invalid", CHECK_ENDED);
+    if (op.t !== "actor.effect.remove" || !there) return refuse("invalid", CHECK_ENDED);
   }
   return op.t === "actor.effect.remove" && marks?.on !== undefined && !marks.on.includes(op.effectId) ? NOT_ASKED : OK;
+}
+
+/**
+ * How a check was settled, for a player whose Failed came after that
+ * (LP119-2): the concentration it names is not in their copy any more, so
+ * the role's checks refuse it without a word. One that the DM hid since
+ * hears the same as one that ended, and while the save still waits neither
+ * hears anything of it. Null for every other refusal.
+ */
+function lateFailed(check: Check, op: Op): Decision | null {
+  if (op.t !== "actor.effect.remove" || op.check === undefined || !check.target(op.target).owned) return null;
+  const answers = answersCheck(check.state, check.actor, op, false);
+  return !answers.ok && answers.code === "invalid" ? answers : null;
 }
 
 /**
