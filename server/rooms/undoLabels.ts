@@ -5,7 +5,7 @@ import { PLAYERS_SEE_WORDS, playersSeeOf } from "#shared/playersSee.ts";
 import { gridOfScene, gridOfToken, projectEntity, type ProjectedToken } from "#shared/project.ts";
 import { isResizeOp, type ActorTarget, type ClientOp, type OpOf, type TokenPatch } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
-import { labelParts, labelText, memberOf, numberable, numberScope, previewNumbers, shownName, type NumberToken } from "#shared/numbering.ts";
+import { labelParts, labelText, numberScope, previewNumbers, type NumberToken } from "#shared/numbering.ts";
 import { testText } from "#shared/rules/skills.ts";
 import { LINK_LABELS, climbLabel, linkDir } from "#shared/rules/floorLinks.ts";
 import { sizeCategory } from "#shared/rules/footprint.ts";
@@ -783,16 +783,8 @@ function seenBy(state: RoomState, viewer: Viewer, tokenId: string): ProjectedTok
  */
 function tokenName(token: (NumberToken & Pick<Token, "id">) | undefined, room: RoomState | null): string {
   if (!token) return "a token";
-  const label = labelParts(room, token, room ? "board" : "own", room ? previewOf(room, token) : undefined);
+  const label = labelParts(room, token, room ? "board" : "own", room ? previewNumbers(room, numberScope(room, token)) : undefined);
   return labelText({ ...label, name: quoted(label.name, "a token") });
-}
-
-/** The DM's bracketed number for one creature, where it has one. Only creatures of its shown name decide it, so no others are sorted. */
-function previewOf(room: RoomState, token: NumberToken & Pick<Token, "id">): ReadonlyMap<string, number> | undefined {
-  if (!numberable(room, token) || memberOf(room, token)) return undefined;
-  const name = shownName(token);
-  const tokens = Object.fromEntries(Object.entries(room.tokens).filter(([, t]) => shownName(t) === name));
-  return previewNumbers({ ...room, tokens }, numberScope(room, token));
 }
 
 /**
