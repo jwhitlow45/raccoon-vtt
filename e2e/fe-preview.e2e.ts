@@ -471,16 +471,20 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
     }
   });
 
-  test("fe-preview-4. V4: in a blackout both say that the DM has paused the game, and Exit works", async () => {
+  test("fe-preview-4. V4: in a blackout both say that the DM has paused the game, the banner names no scene until it ends, and Exit works", async () => {
     await ops.send({ t: "view.blackout", blackout: true });
     for (const kind of ["party", "tv"] as const) {
       const preview = await open(kind);
       await preview.getByText("The DM has paused the game.").first().waitFor();
       assert.deepEqual(Object.keys(tap.state?.tokens ?? {}), [], "nothing under the blackout is sent");
+      await banner(preview).filter({ hasText: `Viewing as the ${kind === "tv" ? "TV" : "party"}. The players' screens are black. Nothing here is saved.` }).waitFor();
+      assert.doesNotMatch(await banner(preview).innerText(), /Crypt/);
       await shots.take(dm, `fe-preview-${kind}-blackout`);
+      await ops.send({ t: "view.blackout", blackout: false });
+      await banner(preview).filter({ hasText: "on Crypt of Bones." }).waitFor();
       await leave(preview);
+      await ops.send({ t: "view.blackout", blackout: kind === "party" });
     }
-    await ops.send({ t: "view.blackout", blackout: false });
   });
 
   test("fe-preview-5. V5: Escape and Exit by keys leave from every state, and focus goes back to what opened it", async () => {
@@ -606,6 +610,22 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
     }
     await dm.goBack();
     await sheet.waitFor({ state: "detached" });
+    assert.equal(dm.url(), room);
+
+    // A tablet that turns moves the DM's panel between the side and a sheet under the preview. Back leaves the preview first, either way.
+    await reopenAt(WIDE);
+    const narrowed = await open("party");
+    await dm.setViewportSize(PHONE);
+    await sheet.waitFor({ state: "attached" });
+    await dm.goBack();
+    await narrowed.waitFor({ state: "detached" });
+    assert.ok(await sheet.isVisible(), "Back left the sheet that came up under the preview");
+    const widened = await open("party");
+    await dm.setViewportSize(WIDE);
+    await sheet.waitFor({ state: "detached" });
+    await dm.goBack();
+    await widened.waitFor({ state: "detached" });
+    assert.ok(await dm.getByRole("tabpanel", { name: sideTabName("DM") }).isVisible(), "and the panel beside the map");
     assert.equal(dm.url(), room);
     await reopenAt(WIDE);
   });
