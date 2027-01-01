@@ -40,6 +40,31 @@ function put(roomId: string, link: NewDmLink | null): void {
   }
 }
 
+const CHANNEL = "raccoon.dmLink";
+/** Said where a kept link was, once another tab of this browser has replaced it. */
+const REPLACED_ELSEWHERE = "The DM link was replaced again in another tab. The one made here no longer works.";
+
+let tabs: BroadcastChannel | null | undefined;
+
+/**
+ * The browser's other tabs. They share its sign-in, which a replacement
+ * leaves signed in, so nothing else would tell one of them that the link it
+ * keeps has ended. What they are told is the room, never the link.
+ */
+function otherTabs(): BroadcastChannel | null {
+  if (tabs !== undefined) return tabs;
+  tabs = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
+  if (tabs) {
+    tabs.onmessage = (e: MessageEvent<unknown>) => {
+      // One still asked for here stays: its answer is the newer link.
+      if (typeof e.data === "string" && links.getState()[e.data]?.at === "made") put(e.data, { at: "refused", why: REPLACED_ELSEWHERE });
+    };
+    // Node, where the unit tests load this file, keeps a process alive while a channel is open.
+    (tabs as { unref?: () => void }).unref?.();
+  }
+  return tabs;
+}
+
 /**
  * Replaces a room's DM link by `ask`, which gives the new path. The link is
  * held from here on, and not from its answer. While one is asked for, a
@@ -56,13 +81,17 @@ export function replaceDmLink(roomId: string, ask: () => Promise<string>, why: (
     return under.done;
   }
   const request: NewDmLink = { at: "asked" };
+  const others = otherTabs();
   put(roomId, request);
   const answer = (link: NewDmLink) => {
     if (links.getState()[roomId] === request) put(roomId, link);
     return link.at === "made";
   };
   const done = ask()
-    .then((path) => answer({ at: "made", path }), (err: unknown) => answer({ at: "refused", why: why(err) }))
+    .then((path) => {
+      others?.postMessage(roomId);
+      return answer({ at: "made", path });
+    }, (err: unknown) => answer({ at: "refused", why: why(err) }))
     .finally(() => asked.delete(roomId));
   asked.set(roomId, { request, done });
   return done;

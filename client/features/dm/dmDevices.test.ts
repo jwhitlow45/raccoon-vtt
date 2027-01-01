@@ -386,6 +386,44 @@ describe("a new DM link", () => {
     assert.deepEqual(r.holds(), []);
   });
 
+  test("goes once another tab of this browser replaces it again, which is told the room alone, and a reason stands in its place", async () => {
+    const r = await linked();
+    await r.openPart("DM link");
+    // As another tab loads it, with links of its own.
+    const other = (await import(`./newDmLink.ts?tab=${"2"}`)) as typeof import("./newDmLink.ts");
+    const heard: unknown[] = [];
+    const ear = new BroadcastChannel("raccoon.dmLink");
+    const told = () => new Promise<void>((done) => (ear.onmessage = (e) => (heard.push((e as MessageEvent).data), done())));
+    let next = told();
+    await other.replaceDmLink("r2", async () => "/r/R2#dm=secret", String);
+    await next;
+    await settled();
+    assert.ok(r.words().includes("dm=new-key"), "another room's is no business of this one");
+    next = told();
+    await other.replaceDmLink("r1", async () => "/r/R1#dm=newest", String);
+    await next;
+    await settled();
+    // One this tab has asked for and not had yet is the newer.
+    let answer = (_path: string) => {};
+    const mine = replaceDmLink("r3", () => new Promise((done) => (answer = done)), String);
+    next = told();
+    await other.replaceDmLink("r3", async () => "/r/R3#dm=older", String);
+    await next;
+    await settled();
+    for (const room of ["r1", "r2", "r3"]) other.forgetDmLink(room);
+    next = told();
+    answer("/r/R3#dm=newer");
+    await Promise.all([mine, next]);
+    assert.equal(r.asksToClose(), true, "held until it is saved");
+    forgetDmLink("r3");
+    await settled();
+    ear.close();
+    assert.deepEqual(heard, ["r2", "r1", "r3", "r3"]);
+    assert.ok(!r.words().includes("dm=new-key"));
+    assert.ok(r.words().includes("The DM link was replaced again in another tab. The one made here no longer works."), r.words());
+    assert.deepEqual([r.holds(), r.asksToClose(), r.button("Replace the DM link…").disabled], [[], false, false]);
+  });
+
   test("goes with the DM's seat, so it holds nothing for a player who can't save it", async () => {
     const r = await linked();
     await r.draw(false);
