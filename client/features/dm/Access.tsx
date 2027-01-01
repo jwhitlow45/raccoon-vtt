@@ -24,7 +24,7 @@ import { theme } from "../../lib/theme.ts";
 import { useRoomView } from "../../state/view.ts";
 import { ConfirmAction, SecretLink } from "./controls.tsx";
 import { ASK_ONLY_LINK_NOTE, useJoinMode } from "./JoinRequests.tsx";
-import { forgetDmLink, replaceDmLink, useNewDmLink, useUnsavedDmLink } from "./newDmLink.ts";
+import { forgetDmLink, readDmDevices, replaceDmLink, useNewDmLink, useUnsavedDmLink } from "./newDmLink.ts";
 import { absoluteLink, deviceSeenText, inviteCountdown, inviteUsed, passwordProblem, signOutNames, weakPasswordText } from "./invite.ts";
 import { PlayerLinkShare } from "./PlayerLinkShare.tsx";
 import { devicesSummary } from "./summaries.ts";
@@ -431,7 +431,7 @@ export function DmDevices() {
   // The error stays until a load succeeds, so a reload that fails while offline does not make it flicker.
   const load = useCallback(async () => {
     try {
-      const res = await api.listDmDevices(roomId);
+      const res = await readDmDevices(roomId);
       setDevices(res.devices);
       setInvites(res.invites);
       setError(null);

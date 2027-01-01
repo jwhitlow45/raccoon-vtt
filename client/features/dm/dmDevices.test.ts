@@ -1,10 +1,11 @@
 import { fakeWindow, page, PageElement, PageEvent, place, pointer, settled, type PageNode } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { afterEach, describe, test } from "node:test";
+import { afterEach, beforeEach, describe, test } from "node:test";
 import type { ReactNode } from "react";
 import { createStore } from "zustand/vanilla";
 import { DM, room } from "#shared/testutil.ts";
+import type { DmDevice } from "../../lib/api.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 
 // The Menu's About page brings licenses in as text, which only the build does.
@@ -17,10 +18,11 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { createRoomStore } = await import("../../state/store.ts");
 const { DmDevices } = await import("./Access.tsx");
-const { forgetDmLink, NewDmLinkHold, replaceDmLink } = await import("./newDmLink.ts");
+const { forgetDmLink, lookAtDmLinks, NewDmLinkHold, newDmLinkOf, replaceDmLink } = await import("./newDmLink.ts");
 const { PreviewContext } = await import("./previewContext.ts");
 const { default: MenuPanel } = await import("../../panels/MenuPanel.tsx");
 const { menuPageSlot } = await import("../../panels/menuPage.ts");
+const { RoomRoute } = await import("../../pages/RoomRoute.tsx");
 
 /*
  * The DM devices ask before each sign out, and more than one question may
@@ -36,10 +38,41 @@ const shownWords = (at: PageNode): string => (at instanceof PageElement ? (at.st
 
 const real = { ...api };
 let leave = () => {};
+/** Closes the other tabs a test opened, whose links and locks would outlive it where it fails. */
+const closing: (() => void)[] = [];
+/** The server's count of each room's DM links, and the rooms this browser is no DM of any more. */
+const revisions = new Map<string, number>();
+const notDm = new Set<string>();
+const revisionOf = (roomId: string) => revisions.get(roomId) ?? 1;
+/** The server makes a room another link. */
+const madeFor = (roomId: string, path: string) => {
+  revisions.set(roomId, revisionOf(roomId) + 1);
+  return { path, revision: revisionOf(roomId) };
+};
+/** The list as the server answers it, with these devices in it. */
+const listed = async (roomId: string, devices: DmDevice[] = []) => {
+  if (notDm.has(roomId)) throw new ApiError(403, "No.", "no_access", null);
+  return { devices, invites: [], revision: revisionOf(roomId) };
+};
+beforeEach(() => void (api.listDmDevices = (roomId) => listed(roomId)));
 afterEach(() => {
   leave();
+  leave = () => {};
+  for (const close of closing.splice(0)) close();
   Object.assign(api, real);
+  revisions.clear();
+  notDm.clear();
 });
+/** The person turns to this tab. */
+async function toTheFront(): Promise<void> {
+  for (const l of [...(fakeWindow.listeners.get("focus") ?? [])]) l.fn(new PageEvent("focus"));
+  await settled();
+}
+/** Waits for what comes by way of the browser: another tab's message, or a lock. */
+async function until(seen: () => boolean, what: string): Promise<void> {
+  for (let i = 0; i < 200 && !seen(); i++) await settled();
+  assert.ok(seen(), what);
+}
 
 type Answer = { sessionId: string; ok(): void; no(why?: Error): void };
 
@@ -48,7 +81,7 @@ async function drawn() {
   let left = ["laptop", "tablet"];
   const waiting: Answer[] = [];
   api.getConfig = (async () => ({})) as unknown as typeof api.getConfig;
-  api.listDmDevices = async () => ({ devices: left.map((sessionId) => ({ sessionId, memberId: "dm1", device: sessionId, lastSeenAt: new Date().toISOString(), online: true, current: false })), invites: [] });
+  api.listDmDevices = (roomId) => listed(roomId, left.map((sessionId) => ({ sessionId, memberId: "dm1", device: sessionId, lastSeenAt: new Date().toISOString(), online: true, current: false })));
   api.revokeDmDevice = (_roomId, sessionId) =>
     new Promise<void>((done, fail) => {
       waiting.push({
@@ -130,20 +163,22 @@ describe("a new DM link", () => {
   /** The room page's hold with the DM link part in it or not, as the Members page opens and closes. */
   async function linked(options: { /** The server's answer waits for `answer` or `refuse`. */ waits?: true } = {}) {
     let asked = 0;
+    let lists = 0;
     let devices = ["laptop", "tablet"];
     let answer = () => {};
-    let refuse = () => {};
+    let refuse = (_why?: Error) => {};
     api.getConfig = (async () => ({})) as unknown as typeof api.getConfig;
-    api.listDmDevices = async () => ({ devices: devices.map((sessionId, i) => ({ sessionId, memberId: "dm1", device: sessionId, lastSeenAt: new Date().toISOString(), online: true, current: i === 0 })), invites: [] });
+    api.listDmDevices = (roomId) => (lists++, listed(roomId, devices.map((sessionId, i) => ({ sessionId, memberId: "dm1", device: sessionId, lastSeenAt: new Date().toISOString(), online: true, current: i === 0 }))));
     api.revokeDmDevice = async () => void (devices = devices.slice(1));
     api.replaceDmLink = (() =>
       new Promise((done, fail) => {
         asked++;
         answer = () => {
           devices = devices.slice(0, 1);
-          done({ dmLink: PATH, revision: 1 });
+          const { path, revision } = madeFor("r1", PATH);
+          done({ dmLink: path, revision });
         };
-        refuse = () => fail(new Error("refused"));
+        refuse = (why = new Error("refused")) => fail(why);
         if (!options.waits) answer();
       })) as unknown as typeof api.replaceDmLink;
     const at = place();
@@ -192,7 +227,15 @@ describe("a new DM link", () => {
     await settled();
     /** Whether the browser would ask before the tab goes. */
     const asksToClose = () => !fakeWindow.document.dispatchEvent(new PageEvent("beforeunload"));
+    /** The server tells this room's page that its access changed. */
+    const told = () => then(() => now.source.accessChanged());
+    /** The room ends for this page, as where the DM was signed out or the room deleted. */
+    const end = (kind: "revoked" | "deleted") => {
+      notDm.add("r1");
+      return then(() => now.source.setEnded({ kind, code: 4001 }));
+    };
     const demote = async () => {
+      notDm.add("r1");
       now.source.applySnapshot({ t: "snapshot", seq: 2, state: room(), you: { memberId: DM.memberId, role: "player", sceneId: "s1" }, watermark: 0 } as never);
       await settled();
     };
@@ -200,7 +243,7 @@ describe("a new DM link", () => {
       run();
       await settled();
     };
-    return { draw, openPart, viewAs, answer: () => then(answer), refuse: () => then(refuse), goHome, comeBack, button, demote, asked: () => asked, asksToClose, ui: () => now.source.ui, pages: () => now.scope.get(menuPageSlot), holds: () => now.source.ui.reloadHolds(), words: () => at.root.textContent };
+    return { draw, openPart, viewAs, answer: () => then(answer), refuse: (why?: Error) => then(() => refuse(why)), told, end, lists: () => lists, goHome, comeBack, button, demote, asked: () => asked, asksToClose, ui: () => now.source.ui, pages: () => now.scope.get(menuPageSlot), holds: () => now.source.ui.reloadHolds(), words: () => at.root.textContent };
   }
 
   test("stays through a close of its page, holds the page's reload and the tab's close, and says who was signed out, until the DM has saved it", async () => {
@@ -244,7 +287,7 @@ describe("a new DM link", () => {
 
   test("asked for twice at once is made once, and each asking hears the one answer", async () => {
     let asks = 0;
-    const ask = async () => (asks++, { path: PATH, revision: 1 });
+    const ask = async () => (asks++, madeFor("r2", PATH));
     const both = [replaceDmLink("r2", ask, String), replaceDmLink("r2", ask, String)];
     assert.deepEqual([await Promise.all(both), asks], [[true, true], 1]);
     forgetDmLink("r2");
@@ -353,7 +396,7 @@ describe("a new DM link", () => {
     await pointer(leaveRoom(), later());
     assert.match(r.words(), /Something you typed or picked isn't sent yet\. Leave anyway\?/);
     await pointer(page.querySelector('[data-opener="menu-about"]')!, later());
-    await replaceDmLink("r1", async () => ({ path: PATH, revision: 1 }), String);
+    await replaceDmLink("r1", async () => madeFor("r1", PATH), String);
     r.pages().setPage(null);
     await settled();
     assert.equal(anyway().length, 0, "the question went as the page opened");
@@ -363,7 +406,7 @@ describe("a new DM link", () => {
 
     forgetDmLink("r1");
     await pointer(leaveRoom(), later());
-    await replaceDmLink("r1", async () => ({ path: PATH, revision: 1 }), String);
+    await replaceDmLink("r1", async () => madeFor("r1", PATH), String);
     await settled();
     await pointer(anyway()[0]!, later());
     assert.match(r.words(), NAMED, "asked anew, and still here");
@@ -375,7 +418,7 @@ describe("a new DM link", () => {
   test("of another room this tab left holds the page's reload in the room it is in now, and Leave room there asks nothing", async () => {
     const r = await linked();
     await pointer(r.button("I saved it"));
-    await replaceDmLink("r2", async () => ({ path: PATH, revision: 1 }), String);
+    await replaceDmLink("r2", async () => madeFor("r2", PATH), String);
     await r.draw(false, createElement(MenuPanel, { key: "menu", close() {} } as never));
     assert.deepEqual(r.holds(), [{ until: "go back to your other room and save its new DM link", place: true }]);
     await pointer(page.querySelector('[data-opener="menu-leave"]')!);
@@ -386,42 +429,170 @@ describe("a new DM link", () => {
     assert.deepEqual(r.holds(), []);
   });
 
+  /** The module as another tab of the browser loads it, with links of its own, and all that the tabs say to each other. */
+  async function otherTab(n: number) {
+    const tab = (await import(`./newDmLink.ts?tab=${n}`)) as typeof import("./newDmLink.ts");
+    const heard: string[] = [];
+    const ear = new BroadcastChannel("raccoon.dmLink") as BroadcastChannel & { unref(): void };
+    ear.unref();
+    ear.onmessage = (e) => void heard.push(JSON.stringify((e as MessageEvent).data));
+    const close = () => (ear.close(), ["r1", "r2"].forEach(tab.forgetDmLink));
+    closing.push(close);
+    return { ...tab, heard, close };
+  }
+  const REPLACED = "The DM link was replaced again in another tab. The one made here no longer works.";
+
   test("goes once another tab of this browser replaces it again, which is told the room and a number, never the link, and a reason stands in its place", async () => {
     const r = await linked();
     await r.openPart("DM link");
-    // As another tab loads it, with links of its own.
-    const other = (await import(`./newDmLink.ts?tab=${"2"}`)) as typeof import("./newDmLink.ts");
-    const heard: unknown[] = [];
-    const ear = new BroadcastChannel("raccoon.dmLink");
-    const told = () => new Promise<void>((done) => (ear.onmessage = (e) => (heard.push((e as MessageEvent).data), done())));
-    let next = told();
-    await other.replaceDmLink("r2", async () => ({ path: "/r/R2#dm=secret", revision: 9 }), String);
-    await next;
-    await settled();
+    const other = await otherTab(1);
+    await other.replaceDmLink("r2", async () => madeFor("r2", "/r/R2#dm=secret"), String);
+    await until(() => other.heard.includes('{"room":"r2","revision":2}'), "told of");
     assert.ok(r.words().includes("dm=new-key"), "another room's is no business of this one");
-    next = told();
-    await other.replaceDmLink("r1", async () => ({ path: "/r/R1#dm=newest", revision: 2 }), String);
-    await next;
-    await settled();
-    // One this tab has asked for and not had yet is the newer.
-    let answer = (_made: { path: string; revision: number }) => {};
-    const mine = replaceDmLink("r3", () => new Promise((done) => (answer = done)), String);
-    next = told();
-    await other.replaceDmLink("r3", async () => ({ path: "/r/R3#dm=older", revision: 4 }), String);
-    await next;
-    await settled();
-    for (const room of ["r1", "r2", "r3"]) other.forgetDmLink(room);
-    next = told();
-    answer({ path: "/r/R3#dm=newer", revision: 5 });
-    await Promise.all([mine, next]);
-    assert.equal(r.asksToClose(), true, "held until it is saved");
-    forgetDmLink("r3");
-    await settled();
-    ear.close();
-    assert.deepEqual(heard, [{ room: "r2", revision: 9 }, { room: "r1", revision: 2 }, { room: "r3", revision: 4 }, { room: "r3", revision: 5 }]);
+    await other.replaceDmLink("r1", async () => madeFor("r1", "/r/R1#dm=newest"), String);
+    await until(() => r.words().includes(REPLACED), r.words());
     assert.ok(!r.words().includes("dm=new-key"));
-    assert.ok(r.words().includes("The DM link was replaced again in another tab. The one made here no longer works."), r.words());
+    assert.doesNotMatch(other.heard.join(), /dm=/);
+    other.close();
     assert.deepEqual([r.holds(), r.asksToClose(), r.button("Replace the DM link…").disabled], [[], false, false]);
+  });
+
+  test("goes once the server names a newer one, though no tab had word of it: in the room at once, and out of it as the tab comes to the front", async () => {
+    const r = await linked();
+    await r.openPart("DM link");
+    await r.told();
+    assert.ok(r.words().includes("dm=new-key"), "the newest stays");
+    madeFor("r1", "lost on its way");
+    await r.told();
+    assert.ok(!r.words().includes("dm=new-key"));
+    assert.ok(r.words().includes(REPLACED));
+    forgetDmLink("r1");
+
+    await replaceDmLink("r1", async () => madeFor("r1", PATH), String);
+    await r.goHome();
+    madeFor("r1", "lost on its way");
+    assert.equal(r.asksToClose(), true);
+    await toTheFront();
+    assert.equal(r.asksToClose(), false);
+    await r.comeBack();
+    await r.openPart("DM link");
+    assert.ok(r.words().includes(REPLACED), "why, once back in the room");
+  });
+
+  test("whose answer was lost says so once the server names a newer one, and keeps the error while it does not", async () => {
+    const LOST = "The DM link was replaced, but the new one did not reach this page. The old one no longer works. Replace it again for a new link.";
+    const offline = new ApiError(0, "Could not reach the server. Check your connection.", "network", null);
+    const r = await linked({ waits: true });
+    await r.refuse(offline);
+    await r.told();
+    assert.ok(r.words().includes(offline.message) && !r.words().includes(LOST));
+    madeFor("r1", "made after all");
+    await r.told();
+    assert.ok(r.words().includes(LOST) && !r.words().includes(offline.message), r.words());
+    assert.deepEqual([r.holds(), r.asksToClose(), r.button("Replace the DM link…").disabled], [[], false, false]);
+    leave();
+
+    const early = await linked({ waits: true });
+    madeFor("r1", "lost on its way");
+    await early.told();
+    assert.equal(early.asksToClose(), true, "its own answer may still come");
+    await early.refuse(offline);
+    assert.ok(early.words().includes(LOST), early.words());
+  });
+
+  test("that the server no longer knows, since its database was restored, goes and blames no other tab", async () => {
+    const r = await linked();
+    await r.openPart("DM link");
+    revisions.set("r1", 1);
+    await r.told();
+    assert.ok(r.words().includes("The server went back to an earlier copy of this room. The DM link made here no longer works."), r.words());
+    assert.ok(!r.words().includes("dm=new-key"));
+    // The next one counts from there, and stays.
+    await replaceDmLink("r1", async () => madeFor("r1", "/r/R1#dm=next"), String);
+    await r.told();
+    assert.ok(r.words().includes("dm=next"));
+  });
+
+  test("goes as the room ends for this device, and one of a room the tab has left as it comes to the front, but not while the server can't be asked", async () => {
+    for (const kind of ["revoked", "deleted"] as const) {
+      const r = await linked();
+      await r.draw(false);
+      await replaceDmLink("r2", async () => madeFor("r2", PATH), String);
+      await r.end(kind);
+      assert.deepEqual(r.holds(), [{ until: "go back to your other room and save its new DM link", place: true }], kind);
+      const answering = api.listDmDevices;
+      notDm.add("r2");
+      api.listDmDevices = () => Promise.reject(new ApiError(0, "Could not reach the server.", "network", null));
+      await toTheFront();
+      assert.equal(r.holds().length, 1, "not known is not gone");
+      api.listDmDevices = answering;
+      await toTheFront();
+      assert.deepEqual([r.holds(), r.asksToClose()], [[], false], kind);
+      leave();
+      notDm.clear();
+    }
+  });
+
+  test("stays through one refusal, as of a request on its way while another tab claims DM and renews the sign-in", async () => {
+    const r = await linked();
+    await r.openPart("DM link");
+    const answering = api.listDmDevices;
+    let refusals = 1;
+    api.listDmDevices = (roomId) => (refusals-- > 0 ? Promise.reject(new ApiError(403, "No.", "no_access", null)) : answering(roomId));
+    await r.draw(false);
+    await r.told();
+    assert.ok(refusals < 0);
+    await r.draw(true);
+    assert.ok(r.words().includes("dm=new-key"));
+  });
+
+  test("still asked for waits for its own answer where the list is refused meanwhile, and the answer says why", async () => {
+    const r = await linked({ waits: true });
+    notDm.add("r1");
+    await r.told();
+    assert.equal(r.asksToClose(), true);
+    await r.refuse(new ApiError(403, "No.", "no_access", null));
+    assert.ok(r.words().includes("Only a DM device can do that. This device may have been signed out."), r.words());
+    assert.equal(r.asksToClose(), false);
+  });
+
+  test("stays where a list asked for before it, about the link it follows, comes late", async () => {
+    await replaceDmLink("r2", async () => madeFor("r2", "/r/R2#dm=first"), String);
+    const answering = api.listDmDevices;
+    let late = () => {};
+    api.listDmDevices = () => new Promise((done) => (late = () => done({ devices: [], invites: [], revision: 1 })));
+    lookAtDmLinks();
+    api.listDmDevices = answering;
+    forgetDmLink("r2");
+    await replaceDmLink("r2", async () => madeFor("r2", "/r/R2#dm=second"), String);
+    late();
+    await settled();
+    assert.deepEqual(newDmLinkOf("r2"), { at: "made", path: "/r/R2#dm=second", revision: 3 });
+    forgetDmLink("r2");
+  });
+
+  test("is no business of a view as a player over the room, which asks the server for no list", async () => {
+    const r = await linked();
+    await r.draw(false);
+    const before = r.lists();
+    await r.viewAs();
+    assert.equal(r.lists(), before);
+  });
+
+  test("goes as the tab comes back to a room that is gone", async () => {
+    const r = await linked();
+    await r.goHome();
+    notDm.add("r1");
+    assert.equal(r.asksToClose(), true);
+    api.getMe = () => Promise.reject(new ApiError(403, "No.", "no_access", null));
+    api.getRoom = () => Promise.reject(new ApiError(404, "Not found.", "room_not_found", null));
+    const at = place();
+    const root = createRoot(at.root as never);
+    root.render(createElement(RoomRoute, { roomId: "r1", link: null }));
+    await settled();
+    assert.equal(r.asksToClose(), false);
+    root.unmount();
+    at.remove();
   });
 
   test("goes with the DM's seat, so it holds nothing for a player who can't save it", async () => {

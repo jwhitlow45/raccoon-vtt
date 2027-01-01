@@ -5,6 +5,7 @@ import { LoadBoundary, LoadFailureNotice } from "../components/LoadBoundary.tsx"
 import { Loading } from "../components/Loading.tsx";
 import { chromeZoom } from "../features/device/layout.ts";
 import { useUiScale } from "../features/device/settings.ts";
+import { lookAtDmLinks } from "../features/dm/newDmLink.ts";
 import { forgetKeptEdits } from "../features/edits/device.ts";
 import { api, ApiError, type JoinMode, type Me } from "../lib/api.ts";
 import { rememberRoom } from "../lib/knownRooms.ts";
@@ -83,6 +84,8 @@ export function RoomRoute(props: { roomId: string; link: LinkPassword | null }) 
         if (!(err instanceof ApiError) || ![401, 403, 404].includes(err.status)) throw err;
         // Signed out while the page was closed: what was written from that seat goes with it.
         forgetKeptEdits(roomId);
+        // So does a DM link this tab still keeps for it, which has no page here to be saved on.
+        lookAtDmLinks();
         try {
           const info = await api.getRoom(roomId);
           settle({ kind: "join", roomName: info.name, joinMode: info.joinMode });

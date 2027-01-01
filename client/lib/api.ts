@@ -760,7 +760,8 @@ export const api = {
   redeemBareInvite: (input: DmClaimChoice & { token: string }) =>
     request<Me & { roomId: string }>("POST", "/api/dm/redeem", { json: input }),
 
-  listDmDevices: (roomId: string) => request<{ devices: DmDevice[]; invites: DmInviteState[] }>("GET", `${room(roomId)}/dm/devices`),
+  /** `revision` is the number of the room's DM link, higher for each one that replaces it. */
+  listDmDevices: (roomId: string) => request<{ devices: DmDevice[]; invites: DmInviteState[]; revision: number }>("GET", `${room(roomId)}/dm/devices`),
 
   revokeDmDevice: (roomId: string, sessionId: string) =>
     request<void>("DELETE", `${room(roomId)}/dm/devices/${encodeURIComponent(sessionId)}`),
