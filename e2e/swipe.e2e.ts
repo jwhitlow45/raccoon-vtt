@@ -2488,7 +2488,11 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
     const formula = sheet.getByLabel("Dice formula", { exact: true });
     await formula.fill("2d6+3");
     await formula.blur();
-    await backSwipe(dmCdp, await leftBodyPoint(sheet), 8 + (await rectOf(sheet)).width / 2 + 60);
+    // From the line over the field, since a drag that starts in a field is the field's own and never the panel's.
+    await f.down(await leftBodyPoint(sheet, 30));
+    await f.drag(0, { dx: 8 + (await rectOf(sheet)).width / 2 + 60 });
+    assert.ok((await translateXOf(movingBody(sheet))) > 0, "FL-14: the swipe over unsaved words moved nothing, so it proves nothing");
+    await f.up();
     assert.equal(await pageSettled(movingBody(sheet)), "rest");
     assert.equal(await sheet.count(), 1, "FL-14: unsaved words let the swipe go back");
     assert.equal(await formula.inputValue(), "2d6+3");
