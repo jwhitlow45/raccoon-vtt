@@ -73,7 +73,7 @@
 - **tokens**: the hp entry picks damage, heal, temp hp or set in one frame over the number and apply
 - **ui**: draw labels as plain words in their color, without an outline
 - **panels**: mark the open side panel tab with a line in place of a box
-- **sync**: an open page reloads itself after an update that changes only how the app looks or works
+- **sync**: an open page reloads itself after an update that changes the page, also where the change format stays
 - **combat**: the turn card, end turn and next use one control per kind of tap, and roll is the one solid button while the dm asks
 - **dice**: a creature without numbers asks the bonus of each roll, and a sheet opens its attacks and spells in the dice panel
 - **dice**: the dice panel, group save and the cast block use one control per kind of tap
@@ -537,7 +537,7 @@
 - **dice**: a group save's row takes its creature's bonus of now while another's stat block still loads
 - **dice**: ask again on a fall card names the token that is still lent when the creature's other one is not
 - **dice**: an applied group save's rows say what the save did, not what the creature has since
-- **encounter**: a late Failed is refused after an Undo however old its save is
+- **encounter**: a late Failed is refused after an Undo also where its save has left the live log and the room still keeps it
 - **dice**: a row that rolls again takes a typed bonus once its creature's numbers are gone
 - **dice**: a group save's rows show and roll the bonus a creature has now, not the one of the first roll
 - **dice**: ask again leaves out a character that is gone or that no player plays, and a row nobody can be asked for says so
@@ -1479,7 +1479,7 @@
 
 ### Performance
 
-- **log**: a hit on many creatures reaches every page with less work for the server
+- **log**: a hit on many creatures is less work for the server
 - **tokens**: whether a character can be placed stops at the first spot and is asked once per map, not at every change of the room
 - **traps**: a creature's move redraws no trap mark in isometric
 - **dice**: a long run of spaces behind a mode in front of the dice is read at once

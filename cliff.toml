@@ -54,15 +54,15 @@ commit_preprocessors = [
   { pattern = 'on a phone, first in the panel list, and always open', replace = 'on a phone, and always open' },
   { pattern = 'rings say what they mean, and what these do explains the buttons$', replace = 'rings say what they mean' },
   { pattern = 'a room slot for the setup sheets, and a stat block editor that starts on a new weapon', replace = 'the stat block editor can start on a new weapon' },
-  { pattern = 'an open page reloads once for another build at the same change format', replace = 'an open page reloads itself after an update that changes only how the app looks or works' },
+  { pattern = 'an open page reloads once for another build at the same change format', replace = 'an open page reloads itself after an update that changes the page, also where the change format stays' },
   { pattern = 'the reading.s gap keeps to the space scale, and a curly', replace = 'a curly' },
-  { pattern = 'even once its save has left the live log', replace = 'however old its save is' },
+  { pattern = 'even once its save has left the live log', replace = 'also where its save has left the live log and the room still keeps it' },
   { pattern = 'a forked child is never killed beside its postmaster the process listing missed', replace = 'a start or a stop of the app no longer ends a part of its own running database' },
   { pattern = 'two members. rolls sent under one tag are two rolls', replace = 'rolls two people send at the same moment are two rolls' },
   { pattern = 'presses one thing whatever order the cards. ids sort in', replace = 'presses one thing' },
   { pattern = 'a room.s load drops records with no id before it numbers creatures, and mends the players. scene and scene orders they leave', replace = 'a room with broken records from an old version opens without them' },
   { pattern = ' or once withdrawn, and the silent urgent voice is no alert', replace = ' or once withdrawn' },
-  { pattern = '^perf\(fanout\): a viewer.s log lines are projected together, so many hits read their roll.s dice once', replace = 'perf(log): a hit on many creatures reaches every page with less work for the server' },
+  { pattern = '^perf\(fanout\): a viewer.s log lines are projected together, so many hits read their roll.s dice once', replace = 'perf(log): a hit on many creatures is less work for the server' },
 ]
 commit_parsers = [
   # These two describe server AVIF decoding that no release ships: the server refuses every AVIF.
