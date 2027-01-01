@@ -102,7 +102,7 @@ export function pressApply(env: Pick<ApplyEnv, "room" | "applies">, room: RoomSt
 export function sendOutcome(env: ApplyEnv, me: string, page: Page, op: NonNullable<Page["plan"]>, receipts: Pick<ReceiptTracker, "sending" | "answer">, onRemint?: OnRemint): void {
   const room = env.room().confirmed as RoomState | null | undefined;
   const batch = op.roll !== undefined && room ? damageRoll(page, me, room.log)?.batch : undefined;
-  const settle = batch !== undefined && room ? onTheWay(env, batch, hitBy(room, me, op), "save") : undefined;
+  const settle = batch !== undefined && room ? onTheWay(env, batch, hitBy(room, me, op), "apply") : undefined;
   receipts.sending(op.plan, 0);
   const n = env.actions.dispatch(op, {
     quiet: true,

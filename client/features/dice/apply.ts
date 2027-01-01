@@ -240,7 +240,7 @@ export function lostWords(name: string): string {
  * one write say what became of each. An answer that was lost is settled by
  * the log where that shows a line which was not there at the press.
  */
-export function onTheWay(env: Pick<ApplyEnv, "room" | "applies">, key: string, holders: readonly string[], as: "chip" | "entry" | "save"): (answerOf: (holder: string) => OpAnswer) => { taken: string[]; lost: string[] } {
+export function onTheWay(env: Pick<ApplyEnv, "room" | "applies">, key: string, holders: readonly string[], as: "chip" | "apply"): (answerOf: (holder: string) => OpAnswer) => { taken: string[]; lost: string[] } {
   const roll = rollApplied(env.applies, key);
   const then = Object.fromEntries(holders.map((holder) => [holder, linesOn(landingsRoom(env.room()), key, holder)]));
   // An entry's or a save's Apply is the next press after a chip that was turned away, so those words go. A refusal's stand until it lands.
@@ -272,7 +272,7 @@ type Heard = { taken: string[]; met: string[]; lost: string[]; refusals: OpRefus
  * that the presser was told of. False, and nothing is on its way, where the
  * store queued none. Quiet, since `done` says why one was refused.
  */
-function sendRoll(env: ApplyEnv, key: string, line: string, targets: readonly HpTarget[], change: HpChange, crit: boolean, as: "chip" | "entry", told: Told, done: (heard: Heard) => void): boolean {
+function sendRoll(env: ApplyEnv, key: string, line: string, targets: readonly HpTarget[], change: HpChange, crit: boolean, as: "chip" | "apply", told: Told, done: (heard: Heard) => void): boolean {
   const on = rollHits(landingsRoom(env.room()), key);
   const holders = targets.map((t) => t.holder);
   const settle = onTheWay(env, key, holders, as);
@@ -328,7 +328,7 @@ export function sendFilledEntry(env: ApplyEnv, targets: readonly HpTarget[], cha
   const nameOf = (holder: string) => all.find((t) => t.holder === holder)!.name;
   const claimed = standing(env, key, all.map((t) => t.holder), told ?? undefined);
   if (claimed.free.length === 0) return askAbout(appliedNow(env, key), claimed, nameOf) ?? "unsent";
-  const sent = sendRoll(env, key, line, all.filter((t) => claimed.free.includes(t.holder)), change, crit, "entry", told ?? TOLD_NOTHING, ({ taken, met, lost, refusals, answers }) => {
+  const sent = sendRoll(env, key, line, all.filter((t) => claimed.free.includes(t.holder)), change, crit, "apply", told ?? TOLD_NOTHING, ({ taken, met, lost, refusals, answers }) => {
     const old = refusals.some((r) => r.message === ROLL_TOO_OLD);
     const ask = askAbout(appliedNow(env, key), { landed: [...claimed.landed, ...met], going: claimed.going, lost: [...claimed.lost, ...lost] }, nameOf);
     const others = refusals.filter((r) => r.message !== ALREADY_APPLIED && r.message !== ROLL_TOO_OLD);
