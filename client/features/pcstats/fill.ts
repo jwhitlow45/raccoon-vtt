@@ -8,7 +8,7 @@ import { speedText } from "../tokens/companionBlocks.ts";
 /**
  * The review of a fill (docs/design/design-v1-pc-stats.md 6.1), as plain
  * functions for node --test: what it read, and one line for each other
- * field of the character it would change, new value then current, each
+ * field of the character it would change, current value then new, each
  * with a tick the player may take off. The name starts off. The size is
  * never set, since a player may not change it.
  */
@@ -48,28 +48,33 @@ function sameSpeeds(a: Actor["speeds"], b: Actor["speeds"]): boolean {
   return a.walk === b.walk && a.fly === b.fly && a.swim === b.swim && a.climb === b.climb && a.burrow === b.burrow && (a.hover ?? false) === (b.hover ?? false);
 }
 
+/** A change in words, what the character has first, in the order it happens: "AC 15, becomes 16". */
+export function becomes(now: string, next: string | number): string {
+  return `${now}, becomes ${next}`;
+}
+
 /** One line per field the fill would change, in the review's order. */
 export function alsoLines(fill: PcFill, character: Pick<Character, "name" | "level" | "actor" | "classes">): AlsoLine[] {
   const actor = character.actor;
   const lines: AlsoLine[] = [];
   if (fill.level !== undefined && fill.level !== character.level) {
-    lines.push({ key: "level", text: `Level ${fill.level}, now ${character.level ?? "not set"}`, on: true });
+    lines.push({ key: "level", text: becomes(`Level ${character.level ?? "not set"}`, fill.level), on: true });
   }
   if (fill.classes !== undefined && !sameClasses(fill.classes, character.classes)) {
-    lines.push({ key: "classes", text: `Classes: ${classesWords(fill.classes, fill.classNames)}, now ${classesWords(character.classes)}`, on: true });
+    lines.push({ key: "classes", text: becomes(`Classes: ${classesWords(character.classes)}`, classesWords(fill.classes, fill.classNames)), on: true });
   }
   const a = fill.actor;
   // In a shape the AC and speeds are the creature's, and End the shape puts the character's from before it back, so a fill leaves both (W7B-P-9).
   const shaped = actor.srdId !== undefined;
-  if (!shaped && a.ac !== undefined && a.ac !== actor.ac) lines.push({ key: "ac", text: `AC ${a.ac}, now ${actor.ac}`, on: true });
-  if (a.hpMax !== undefined && a.hpMax !== actor.hp.max) lines.push({ key: "hpMax", text: `Max HP ${a.hpMax}, now ${actor.hp.max}`, on: true });
-  if (!shaped && a.speeds !== undefined && !sameSpeeds(a.speeds, actor.speeds)) lines.push({ key: "speeds", text: `Speed ${speedText(a.speeds)}, now ${speedText(actor.speeds)}`, on: true });
+  if (!shaped && a.ac !== undefined && a.ac !== actor.ac) lines.push({ key: "ac", text: becomes(`AC ${actor.ac}`, a.ac), on: true });
+  if (a.hpMax !== undefined && a.hpMax !== actor.hp.max) lines.push({ key: "hpMax", text: becomes(`Max HP ${actor.hp.max}`, a.hpMax), on: true });
+  if (!shaped && a.speeds !== undefined && !sameSpeeds(a.speeds, actor.speeds)) lines.push({ key: "speeds", text: becomes(`Speed ${speedText(actor.speeds)}`, speedText(a.speeds)), on: true });
   if (a.senses !== undefined && sensesWords(a.senses) !== sensesWords(actor.senses)) {
-    lines.push({ key: "senses", text: `Senses ${sensesWords(a.senses) || "none"}, now ${sensesWords(actor.senses) || "none"}`, on: true });
+    lines.push({ key: "senses", text: becomes(`Senses ${sensesWords(actor.senses) || "none"}`, sensesWords(a.senses) || "none"), on: true });
   }
   // A sheet link the player already chose stays theirs.
   if (a.sheetUrl !== undefined && actor.sheetUrl === undefined) lines.push({ key: "sheetUrl", text: `Sheet link ${a.sheetUrl}`, on: true });
-  if (fill.name !== undefined && fill.name !== character.name) lines.push({ key: "name", text: `Name ${fill.name}, now ${character.name}`, on: false });
+  if (fill.name !== undefined && fill.name !== character.name) lines.push({ key: "name", text: becomes(`Name ${character.name}`, fill.name), on: false });
   return lines;
 }
 

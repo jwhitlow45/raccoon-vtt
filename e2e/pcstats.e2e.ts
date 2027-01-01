@@ -895,10 +895,10 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await review.getByText("Read from D&D Beyond: Wren Ashdown, level 7.").waitFor();
     // With no record of a past sync the fill takes what it read, and lists each typed value it replaces (docs/design/design-v1-resync.md 3.3).
     await review.getByRole("heading", { name: /^Overwritten changes \(\d+\)$/ }).waitFor();
-    assert.equal(await review.getByRole("checkbox", { name: "AC 13, now 15", exact: true }).isChecked(), true);
+    assert.equal(await review.getByRole("checkbox", { name: "AC 15, becomes 13", exact: true }).isChecked(), true);
     await review.getByText("Worked out from the armor. Check it.", { exact: true }).waitFor();
-    assert.equal(await review.getByRole("checkbox", { name: /^Name Wren Ashdown, now Bree$/ }).isChecked(), false, "the name starts off");
-    assert.equal(await review.getByRole("checkbox", { name: /^Level 7, now 9$/ }).isChecked(), true);
+    assert.equal(await review.getByRole("checkbox", { name: /^Name Bree, becomes Wren Ashdown$/ }).isChecked(), false, "the name starts off");
+    assert.equal(await review.getByRole("checkbox", { name: /^Level 9, becomes 7$/ }).isChecked(), true);
     await shots.take(ana, "pcstats-ddb-review");
     await review.getByRole("button", { name: "Use it" }).click();
     await editor(ana).getByRole("button", { name: "Save", exact: true }).click();

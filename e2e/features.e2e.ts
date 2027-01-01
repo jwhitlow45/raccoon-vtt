@@ -286,7 +286,7 @@ async function resync(): Promise<unknown[]> {
   await dialog.locator("textarea").fill(JSON.stringify(THORN_DDB));
   await dialog.getByRole("button", { name: "Read it", exact: true }).tap();
   const review = player.getByRole("dialog", { name: "Re-sync review" });
-  const classes = review.getByRole("checkbox", { name: "Classes: Fighter 4, now Fighter 3", exact: true });
+  const classes = review.getByRole("checkbox", { name: "Classes: Fighter 3, becomes Fighter 4", exact: true });
   await classes.waitFor();
   assert.equal(await classes.isChecked(), true, "the Classes line ticked, whatever the slot parts show (D-261127-306)");
   await review.getByRole("button", { name: "Apply", exact: true }).tap();

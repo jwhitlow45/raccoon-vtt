@@ -7,6 +7,7 @@ import { readResources } from "#shared/rules/resourceSync.ts";
 import type { ClassResource } from "#shared/model.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
 import { actor, character } from "#shared/testutil.ts";
+import { becomes } from "./fill.ts";
 import {
   alsoLine,
   bareValue,
@@ -81,11 +82,11 @@ const sling = (over: Partial<PcRoll> = {}): PcRoll => ({ id: "w", name: "Sling",
 describe("a field's words", () => {
   test("the new value, then now and the current one, as today's review says it", () => {
     assert.equal(sayValue("abilities.wis", 18), "Wisdom 18");
-    assert.equal(`${sayValue("saves.dex", true)}, now ${bareValue("saves.dex", false)}`, "Dexterity save: Proficient, now not proficient");
-    assert.equal(`${sayValue("skills.perception", "expert")}, now ${bareValue("skills.perception", "prof")}`, "Perception: Expertise, now Proficient");
-    assert.equal(`${sayValue("adjust.skills.perception", 2)}, now ${bareValue("adjust.skills.perception", 0)}`, "Perception bonus +2, now +0");
-    assert.equal(`${sayValue("defenses.fire", "resistant")}, now ${bareValue("defenses.fire", null)}`, "Fire: Resistant, now none");
-    assert.equal(`${sayValue("critOn", 19)}, now ${bareValue("critOn", 20)}`, "Critical hits on 19 and 20, now 20");
+    assert.equal(becomes(sayValue("saves.dex", false), bareValue("saves.dex", true)), "Dexterity save: Not proficient, becomes Proficient");
+    assert.equal(becomes(sayValue("skills.perception", "prof"), bareValue("skills.perception", "expert")), "Perception: Proficient, becomes Expertise");
+    assert.equal(becomes(sayValue("adjust.skills.perception", 0), bareValue("adjust.skills.perception", 2)), "Perception bonus +0, becomes +2");
+    assert.equal(becomes(sayValue("defenses.fire", null), bareValue("defenses.fire", "resistant")), "Fire: None, becomes Resistant");
+    assert.equal(becomes(sayValue("critOn", 20), bareValue("critOn", 19)), "Critical hits on 20, becomes 19 and 20");
     assert.equal(sayValue("spellAbility", "cha"), "Spellcasting ability: Charisma");
     assert.equal(sayValue("jack", true), "Jack of All Trades: Yes");
     assert.equal(sayValue("speeds", { walk: 35, fly: 30 }), "Speed 35 ft, Fly 30 ft");
@@ -96,15 +97,15 @@ describe("the review's lines (3.3)", () => {
   test("a re-sync that turns Jack of All Trades on or off says so", () => {
     const jackFill = (jack: boolean): PcFill => ({ ...fillOf({}), stats: { ...fillOf({}).stats, jack } });
     const lines = (p: SyncPlan) => p.items.filter((i) => i.section === "changes").map((i) => changeLine(i, blocks(p), false));
-    assert.deepEqual(lines(plan(synced(jackFill(false)), jackFill(true))), ["Jack of All Trades: Yes, now no"]);
-    assert.deepEqual(lines(plan(synced(jackFill(true)), jackFill(false))), ["Jack of All Trades: No, now yes"]);
+    assert.deepEqual(lines(plan(synced(jackFill(false)), jackFill(true))), ["Jack of All Trades: No, becomes yes"]);
+    assert.deepEqual(lines(plan(synced(jackFill(true)), jackFill(false))), ["Jack of All Trades: Yes, becomes no"]);
   });
 
-  test("changes from D&D Beyond: a field, a roll added, updated and removed, and a first sync without now", () => {
+  test("changes from D&D Beyond: a field, a roll added, updated and removed, and a first sync with the new value alone", () => {
     const first = synced(fillOf({ abilities: { ...empty().abilities, wis: 16 }, rolls: [shillelagh({ id: "r1" }), sling({ id: "r2" })] }));
     const p = plan(first, fillOf({ abilities: { ...empty().abilities, wis: 18 }, rolls: [shillelagh({ id: "r3", dice: [{ formula: "1d10", mod: true, type: "bludgeoning" }] }), { id: "r4", name: "Moonbeam", kind: "spell", ability: "spell", level: 2, save: { ability: "con" }, dice: [{ formula: "2d10", type: "radiant" }] }] }));
     const lines = p.items.filter((i) => i.section === "changes").map((i) => changeLine(i, blocks(p), false));
-    assert.deepEqual(lines, ["Wisdom 18, now 16", "Updates Shillelagh (cantrip): +3 to hit, 1d10 Bludgeoning, now +3 to hit, 1d8 Bludgeoning", "Removes Sling", "Adds Moonbeam (level 2): DC 11 Constitution save, 2d10 Radiant"]);
+    assert.deepEqual(lines, ["Wisdom 16, becomes 18", "Updates Shillelagh (cantrip): +3 to hit, 1d8 Bludgeoning, becomes +3 to hit, 1d10 Bludgeoning", "Removes Sling", "Adds Moonbeam (level 2): DC 11 Constitution save, 2d10 Radiant"]);
     const fresh = plan(bree(), fillOf({ abilities: { ...empty().abilities, str: 8 } }));
     assert.equal(changeLine(fresh.items[0]!, blocks(fresh), true), "Strength 8");
   });
@@ -183,10 +184,10 @@ describe("the review's lines (3.3)", () => {
     const hurt = plan(first, fillOf({}, { actor: { ac: 16, hpMax: 45, sheetUrl: "https://www.dndbeyond.com/characters/87654321" } }));
     const lines = hurt.also.map((a) => alsoLine(a, first, "ddb"));
     assert.deepEqual(lines, [
-      { text: "AC 16, now 15", help: "Worked out from the armor. Check it." },
-      { text: "Max HP 45, now 38", help: "Bree keeps 20 HP, now out of 45." },
-      { text: `Sheet link https://www.dndbeyond.com/characters/87654321, now ${SHEET}`, help: "So the next re-sync gets this character." },
-      { text: "Name Bree Tallow, now Bree" },
+      { text: "AC 15, becomes 16", help: "Worked out from the armor. Check it." },
+      { text: "Max HP 38, becomes 45", help: "Bree keeps 20 HP, now out of 45." },
+      { text: `Sheet link ${SHEET}, becomes https://www.dndbeyond.com/characters/87654321`, help: "So the next re-sync gets this character." },
+      { text: "Name Bree, becomes Bree Tallow" },
     ]);
     const full = { ...first, actor: { ...first.actor, hp: { cur: 38, max: 38, temp: 0 } } };
     assert.equal(alsoLine(hurt.also[1]!, full, "ddb").help, "Bree is unhurt and stays at full HP: 45 of 45.");
@@ -295,11 +296,11 @@ describe("class resources' words", () => {
   test("Changes: added with its spent count, updated with only what differs, removed", () => {
     assert.equal(changeLine(item("add", { theirs: theirs({ used: 1 }) }), blocks, false), "Adds Rage: 3 uses, one back on a Short Rest, all on a Long Rest, 2 of 3 left");
     assert.equal(changeLine(item("add", { theirs: theirs() }), blocks, true), "Adds Rage: 3 uses, one back on a Short Rest, all on a Long Rest");
-    assert.equal(changeLine(item("update", { mine, theirs: theirs({ max: 4 }) }), blocks, false), "Updates Rage: 4 uses, now 3");
+    assert.equal(changeLine(item("update", { mine, theirs: theirs({ max: 4 }) }), blocks, false), "Updates Rage: 3 uses, becomes 4");
     const inspiration: ClassResource = { id: "bi", name: "Bardic Inspiration", max: 3, used: 0, reset: "long" };
-    assert.equal(changeLine(item("update", { mine: inspiration, theirs: readResources([{ name: "Bardic Inspiration", max: 3, reset: "short" }])[0]! }), blocks, false), "Updates Bardic Inspiration: back on a Short or Long Rest, now back on a Long Rest");
+    assert.equal(changeLine(item("update", { mine: inspiration, theirs: readResources([{ name: "Bardic Inspiration", max: 3, reset: "short" }])[0]! }), blocks, false), "Updates Bardic Inspiration: back on a Long Rest, becomes back on a Short or Long Rest");
     const dice: ClassResource = { id: "sd", name: "Superiority Dice", max: 6, used: 0, reset: "short" };
-    assert.equal(changeLine(item("update", { mine: dice, theirs: readResources([{ name: "Superiority Dice", max: 6, reset: "short", pool: true }])[0]! }), blocks, false), "Updates Superiority Dice: a pool of 6, now 6 uses");
+    assert.equal(changeLine(item("update", { mine: dice, theirs: readResources([{ name: "Superiority Dice", max: 6, reset: "short", pool: true }])[0]! }), blocks, false), "Updates Superiority Dice: 6 uses, becomes a pool of 6");
     assert.equal(changeLine(item("remove", { mine: { ...mine, name: "Divine Intervention" } }), blocks, false), "Removes Divine Intervention");
   });
 
@@ -326,7 +327,7 @@ describe("class resources' words", () => {
   });
 
   test("Also set's spent line and its help", () => {
-    assert.deepEqual(spentLine({ id: "spent:x", name: "Rage", max: 3, theirs: 0, now: 2 }), { text: "Rage 3 of 3 left, now 1 of 3", help: "Unticked keeps what was spent here." });
+    assert.deepEqual(spentLine({ id: "spent:x", name: "Rage", max: 3, theirs: 0, now: 2 }), { text: "Rage 1 of 3 left, becomes 3 of 3", help: "Unticked keeps what was spent here." });
   });
 
   test("Check these: the no-room line, and the losses warning's class resources", () => {

@@ -474,11 +474,11 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     const keep = spell.getByRole("checkbox", { name: "Keep mine", exact: true });
     assert.equal(await keep.isChecked(), false, "Keep mine starts unticked");
     await keep.check();
-    const ac = review.getByRole("checkbox", { name: "AC 12, now 15", exact: true });
+    const ac = review.getByRole("checkbox", { name: "AC 15, becomes 12", exact: true });
     assert.equal(await ac.isChecked(), true, "the AC line starts ticked");
     await review.getByText("Worked out from the armor. Check it.", { exact: true }).waitFor();
     await ac.uncheck();
-    assert.equal(await review.getByRole("checkbox", { name: "Name Bree Tallow, now Bree", exact: true }).isChecked(), false, "the name starts off");
+    assert.equal(await review.getByRole("checkbox", { name: "Name Bree, becomes Bree Tallow", exact: true }).isChecked(), false, "the name starts off");
     // The review in line (e2e/helpers/alignment.ts), checked once the step is done so a drift fails only this step.
     const aligned = alignmentLines(await measureAlignment(review), "the editor's review at 390 x 844");
     await shots.take(ana, "resync-editor-review-390");
@@ -534,10 +534,10 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     assert.match(await readLine(review), /^Read from D&D Beyond: Bree Tallow, level 6\. Last synced on [A-Z][a-z]{2} \d{1,2}\.$/);
     assert.equal(anaDdb.last(), NUMBER, "the sheet link's number is fetched");
     await review.getByRole("heading", { name: "Changes from D&D Beyond (2)", exact: true }).waitFor();
-    await review.getByText("Wisdom 18, now 16", { exact: true }).waitFor();
+    await review.getByText("Wisdom 16, becomes 18", { exact: true }).waitFor();
     await review.getByText(/^Adds Moonbeam \(level 2\): /).waitFor();
-    assert.equal(await review.getByRole("checkbox", { name: "Level 6, now 5", exact: true }).isChecked(), true);
-    assert.equal(await review.getByRole("checkbox", { name: "Max HP 45, now 38", exact: true }).isChecked(), true);
+    assert.equal(await review.getByRole("checkbox", { name: "Level 5, becomes 6", exact: true }).isChecked(), true);
+    assert.equal(await review.getByRole("checkbox", { name: "Max HP 38, becomes 45", exact: true }).isChecked(), true);
     await review.getByText("Bree keeps 20 HP, now out of 45.", { exact: true }).waitFor();
     await review.getByRole("heading", { name: "Kept changes (4)", exact: true }).waitFor();
     // Conflicts first, then the groups in Changes' order: Spellcasting, then Features (AC), then Rolls.
@@ -612,7 +612,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     assert.equal(await all.isChecked(), false);
     await all.click();
     assert.equal(await all.isChecked(), true, "ticked while every kept row is");
-    await review.getByRole("checkbox", { name: "Level 6, now 5", exact: true }).uncheck();
+    await review.getByRole("checkbox", { name: "Level 5, becomes 6", exact: true }).uncheck();
     await pressFoot(review, "Apply");
     let done = ana.getByRole("dialog", { name: "Bree is re-synced" });
     await done.getByRole("status").filter({ hasText: "7 changes came in, 1 roll came back, and 2 of your changes stayed." }).waitFor();
@@ -750,7 +750,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     review = ana.getByRole("dialog", { name: "Re-sync review" });
     assert.match(await readLine(review), /^Read from D&D Beyond: Bree Tallow, level 6\. Last synced on /, "the record's number, so three ways");
     assert.equal(anaDdb.last(), NUMBER, "the number typed is fetched");
-    const sheetLine = review.getByRole("checkbox", { name: `Sheet link ${SHEET}, now ${ddbSheetUrl(OTHER)}`, exact: true });
+    const sheetLine = review.getByRole("checkbox", { name: `Sheet link ${ddbSheetUrl(OTHER)}, becomes ${SHEET}`, exact: true });
     assert.equal(await sheetLine.isChecked(), true, "the sheet link line starts ticked");
     await review.getByText("So the next re-sync gets this character.", { exact: true }).waitFor();
     await shots.take(ana, "resync-sheet-link");
@@ -888,7 +888,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     };
     anaDdb.next({ fixture: faster });
     const review = await openResync(ana);
-    await review.getByRole("checkbox", { name: "Speed 35 ft, now 30 ft", exact: true }).waitFor();
+    await review.getByRole("checkbox", { name: "Speed 30 ft, becomes 35 ft", exact: true }).waitFor();
     await playedBy([]);
     await review.getByText("This character was deleted or is no longer yours, so it cannot be re-synced.", { exact: true }).waitFor();
     assert.equal(await crashed.count(), 0, "the room stays up");
@@ -898,7 +898,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await review.getByText("Bree changed on another device. The lists show the latest.", { exact: true }).waitFor();
     assert.equal(await review.getByText("This character was deleted or is no longer yours, so it cannot be re-synced.", { exact: true }).count(), 0, "the notice goes");
     assert.equal(await review.getByRole("button", { name: "Apply", exact: true }).isEnabled(), true, "Apply is on again");
-    await review.getByRole("checkbox", { name: "Speed 35 ft, now 30 ft", exact: true }).waitFor();
+    await review.getByRole("checkbox", { name: "Speed 30 ft, becomes 35 ft", exact: true }).waitFor();
     // Out of the party she leaves Ana's copy, and the review holds the notice alone until she is back.
     await playedBy([], false);
     await review.getByText("This character was deleted or is no longer yours, so it cannot be re-synced.", { exact: true }).waitFor();
@@ -906,7 +906,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await waitFor("Bree gone from Ana's view", () => (anaSocket.state && !breeIn(anaSocket) ? true : null));
     assert.equal(await crashed.count(), 0, "the room stays up");
     await playedBy([run.anaId]);
-    await review.getByRole("checkbox", { name: "Speed 35 ft, now 30 ft", exact: true }).waitFor();
+    await review.getByRole("checkbox", { name: "Speed 30 ft, becomes 35 ft", exact: true }).waitFor();
     await review.getByRole("button", { name: "Cancel", exact: true }).click();
     await review.waitFor({ state: "detached" });
     await waitFor("Bree's block back in Ana's view", () => breeIn(anaSocket)?.stats ?? null);
@@ -988,7 +988,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
       anaDdb.next({ fixture: () => fixtureC() });
       const review = await openResync(ana);
       await review.getByText("Nothing new from D&D Beyond.", { exact: true }).waitFor();
-      const line = review.getByRole("checkbox", { name: "Wild Shape 1 of 3 left, now 0 of 3", exact: true });
+      const line = review.getByRole("checkbox", { name: "Wild Shape 0 of 3 left, becomes 1 of 3", exact: true });
       assert.equal(await line.isChecked(), false, "the spent line starts unticked");
       await review.getByText("Unticked keeps what was spent here.", { exact: true }).waitFor();
       assert.equal(await review.getByRole("button", { name: "Apply", exact: true }).count(), 0, "Done is the one button");
@@ -1004,7 +1004,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     assert.deepEqual(aligned, [], "the spent line's review is out of line");
     anaDdb.next({ fixture: () => fixtureC() });
     const review = await openResync(ana);
-    await review.getByRole("checkbox", { name: "Wild Shape 1 of 3 left, now 0 of 3", exact: true }).check();
+    await review.getByRole("checkbox", { name: "Wild Shape 0 of 3 left, becomes 1 of 3", exact: true }).check();
     await pressFoot(review, "Apply");
     const done = ana.getByRole("dialog", { name: "Bree is re-synced" });
     await pastVoice(done.getByRole("status")).filter({ hasText: /\S/ }).waitFor();
@@ -1017,12 +1017,12 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
   test("ddbres-3. fixture C2 raises Luck Points to 4. The DM spends Breath Weapon while Ana's review is open: the status says Bree changed, an unticked Breath Weapon line appears, and Apply lands with Luck Points 4 and the DM's spend kept", async () => {
     anaDdb.next({ fixture: () => fixtureC(1) });
     const review = await openResync(ana);
-    await review.getByText("Updates Luck Points: 4 uses, now 3", { exact: true }).waitFor();
+    await review.getByText("Updates Luck Points: 3 uses, becomes 4", { exact: true }).waitFor();
     assert.equal(await review.getByRole("checkbox", { name: /^Breath Weapon / }).count(), 0);
     const breathId = breeIn(dmSocket)!.resources!.find((r) => r.name === "Breath Weapon")!.id;
     await ops.send({ t: "actor.use", target: { characterId: run.bree.characterId }, use: { kind: "resource", id: breathId } });
     await review.getByText("Bree changed on another device. The lists show the latest.", { exact: true }).waitFor();
-    const line = review.getByRole("checkbox", { name: "Breath Weapon 3 of 3 left, now 2 of 3", exact: true });
+    const line = review.getByRole("checkbox", { name: "Breath Weapon 2 of 3 left, becomes 3 of 3", exact: true });
     await line.waitFor();
     assert.equal(await line.isChecked(), false);
     await shots.take(ana, "ddbres-live-spend");

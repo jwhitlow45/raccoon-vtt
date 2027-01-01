@@ -22,16 +22,16 @@ describe("the review", () => {
     assert.equal(readLine({ ...FILL, source: "paste" }), "Read from the pasted text.");
   });
 
-  test("a line for each field that would change, new then current, the name off, and the sheet link only where there is none", () => {
+  test("a line for each field that would change, current then new, the name off, and the sheet link only where there is none", () => {
     const bree = character("bree", { name: "Bree", level: 4, actor: actor({ ac: 15, hp: { cur: 33, max: 33, temp: 0 }, speeds: { walk: 25 }, senses: "" }) });
     assert.deepEqual(alsoLines(FILL, bree), [
-      { key: "level", text: "Level 5, now 4", on: true },
-      { key: "ac", text: "AC 16, now 15", on: true },
-      { key: "hpMax", text: "Max HP 38, now 33", on: true },
-      { key: "speeds", text: "Speed 30 ft, now 25 ft", on: true },
-      { key: "senses", text: "Senses Darkvision 60 ft, now none", on: true },
+      { key: "level", text: "Level 4, becomes 5", on: true },
+      { key: "ac", text: "AC 15, becomes 16", on: true },
+      { key: "hpMax", text: "Max HP 33, becomes 38", on: true },
+      { key: "speeds", text: "Speed 25 ft, becomes 30 ft", on: true },
+      { key: "senses", text: "Senses none, becomes Darkvision 60 ft", on: true },
       { key: "sheetUrl", text: "Sheet link https://www.dndbeyond.com/characters/12345678", on: true },
-      { key: "name", text: "Name Bree Tallow, now Bree", on: false },
+      { key: "name", text: "Name Bree, becomes Bree Tallow", on: false },
     ]);
     const same = character("bree", { name: "Bree Tallow", level: 5, actor: actor({ ac: 16, hp: { cur: 38, max: 38, temp: 0 }, speeds: { walk: 30 }, senses: "Darkvision 60 ft", sheetUrl: "https://example.com" }) });
     assert.deepEqual(alsoLines(FILL, same), [], "nothing changes, and a sheet link already chosen stays");
@@ -86,10 +86,10 @@ describe("the character as Save would leave it (docs/design/design-v1-resync.md 
 describe("the classes in the review", () => {
   const read = { ...FILL, classes: [{ id: "fighter" as const, level: 3, third: true as const }, { id: "wizard" as const, level: 2 }], classNames: ["Fighter", "Wizard"] };
 
-  test("Classes: Fighter 3 (its subclass casts spells), Wizard 2, now none, ticked, and Save sends them without spent counts", () => {
+  test("Classes: none, becomes Fighter 3 (its subclass casts spells), Wizard 2, ticked, and Save sends them without spent counts", () => {
     const bree = character("bree", { name: "Bree Tallow", level: 5, actor: actor({ ac: 16, hp: { cur: 38, max: 38, temp: 0 }, speeds: { walk: 30 }, senses: "Darkvision 60 ft.", sheetUrl: FILL.actor.sheetUrl }) });
     const lines = alsoLines(read, bree);
-    assert.deepEqual(lines, [{ key: "classes", text: "Classes: Fighter 3 (its subclass casts spells), Wizard 2, now none", on: true }]);
+    assert.deepEqual(lines, [{ key: "classes", text: "Classes: none, becomes Fighter 3 (its subclass casts spells), Wizard 2", on: true }]);
     const also = alsoSet(read, lines);
     assert.deepEqual(alsoPatch(also, bree), { classes: read.classes });
     assert.deepEqual(pendingCharacter(bree, also, null).classes, read.classes);
@@ -101,14 +101,14 @@ describe("the classes in the review", () => {
     assert.deepEqual(alsoLines(read, bree), []);
     assert.deepEqual(alsoLines({ ...FILL }, bree), []);
     const artificer = { ...FILL, classes: [{ id: "other" as const, level: 3, die: 8 as const }, { id: "wizard" as const, level: 2 }], classNames: ["Artificer", "Wizard"] };
-    assert.deepEqual(alsoLines(artificer, bree).map((l) => l.text), ["Classes: Artificer 3 (Other class, d8), Wizard 2, now Wizard 2, Fighter 3 (its subclass casts spells)"]);
+    assert.deepEqual(alsoLines(artificer, bree).map((l) => l.text), ["Classes: Wizard 2, Fighter 3 (its subclass casts spells), becomes Artificer 3 (Other class, d8), Wizard 2"]);
     assert.equal(classesWords([{ id: "other", level: 3, die: 8 }]), "Other class 3 (d8)");
     assert.equal(classesWords([]), "none");
   });
 
   test("a re-sync's lines: Also set, Kept with D&D Beyond's classes, and Overwrite", () => {
     const also = alsoLine({ type: "also", id: "also:classes", key: "classes", now: [], theirs: [{ id: "other", level: 3, die: 8 }], on: true, names: ["Artificer"] }, character("bree", {}), "ddb");
-    assert.equal(also.text, "Classes: Artificer 3 (Other class, d8), now none");
+    assert.equal(also.text, "Classes: none, becomes Artificer 3 (Other class, d8)");
     const kept = keptRow({ type: "field", id: "field:classes", key: "classes", group: "Features", section: "kept", base: [{ id: "wizard", level: 5 }], now: [{ id: "wizard", level: 6 }], theirs: [{ id: "wizard", level: 7 }], conflict: true }, { now: { stats: { rolls: [] } as never, level: 6 }, after: { stats: { rolls: [] } as never, level: 7 } });
     assert.deepEqual(kept, { first: "Classes: Wizard 6", tag: "Also changed in D&D Beyond", theirs: "D&D Beyond now says Wizard 7. At the last sync it said Wizard 5.", tick: "Overwrite with Wizard 7" });
     assert.equal(overwriteWords({ key: "classes", theirs: [] }), "Overwrite with D&D Beyond's", "never Overwrite with none");

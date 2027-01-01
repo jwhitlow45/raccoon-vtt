@@ -8,7 +8,7 @@ import { sensesWords, type AlsoItem, type FieldItem, type FieldKey, type FieldVa
 import { countWords, RESET_WORDS } from "../resources/logic.ts";
 import { signed } from "#shared/statBlock.ts";
 import { speedText, whose } from "../tokens/companionBlocks.ts";
-import { classesWords, readLine } from "./fill.ts";
+import { becomes, classesWords, readLine } from "./fill.ts";
 import { rollReading, rollTitle } from "./reading.ts";
 
 /**
@@ -16,7 +16,7 @@ import { rollReading, rollTitle } from "./reading.ts";
  * node --test: each item's line in the review, the read line, Warnings,
  * the losses warning, the done line and every refusal. The merge's items
  * hold values (shared/rules/pcSync.ts), and these say them in the stat
- * block's words, the new value first, then "now" and the current one.
+ * block's words, a change as "Wisdom 16, becomes 18".
  */
 
 function capital(text: string): string {
@@ -42,7 +42,7 @@ const FLAG_LABELS: Record<string, string> = { jack: "Jack of All Trades", alert:
 
 const DEFENSE_WORDS: Record<string, string> = { resistant: "Resistant", immune: "Immune", vulnerable: "Vulnerable" };
 
-/** A value alone, as it reads after "now" or "D&D Beyond says": "16", "not proficient", "+2", "Charisma", "19 and 20". */
+/** A value alone, as it reads after "becomes" or "D&D Beyond says": "16", "not proficient", "+2", "Charisma", "19 and 20". */
 export function bareValue(key: FieldKey, value: FieldValue): string {
   const [part] = key.split(".");
   switch (part) {
@@ -168,9 +168,9 @@ export function resourceReading(r: ResourceShape): string {
 }
 
 /**
- * Only what differs between two of a resource's shapes, new then "now"
- * old: "4 uses, now 3", "back on a Short or Long Rest, now back on a Long
- * Rest", "a pool of 6, now 6 uses", the name first when it differs.
+ * Only what differs between two of a resource's shapes: "3 uses, becomes 4",
+ * "back on a Long Rest, becomes back on a Short or Long Rest", "6 uses,
+ * becomes a pool of 6", the name first when it differs.
  */
 function resourceChange(theirs: FillResource, mine: ClassResource): string {
   const pool = (theirs.pool === true) === (mine.pool === true);
@@ -181,17 +181,17 @@ function resourceChange(theirs: FillResource, mine: ClassResource): string {
     now.push(mine.name);
   }
   if (theirs.max !== mine.max || !pool) {
-    next.push(lower(countWords(theirs.max, theirs.pool === true)));
-    now.push(pool && next.length === 1 ? String(mine.max) : lower(countWords(mine.max, mine.pool === true)));
+    now.push(lower(countWords(mine.max, mine.pool === true)));
+    next.push(pool && now.length === 1 ? String(theirs.max) : lower(countWords(theirs.max, theirs.pool === true)));
   }
   if (theirs.reset !== mine.reset) {
     next.push(lower(RESET_WORDS[theirs.reset]));
     now.push(lower(RESET_WORDS[mine.reset]));
   }
-  return `${next.join(", ")}, now ${now.join(", ")}`;
+  return becomes(now.join(", "), next.join(", "));
 }
 
-/** A class resource's line under Changes (6.1): "Adds Rage: 3 uses, …, 2 of 3 left", "Updates Rage: 4 uses, now 3", "Removes Divine Intervention". */
+/** A class resource's line under Changes (6.1): "Adds Rage: 3 uses, …, 2 of 3 left", "Updates Rage: 3 uses, becomes 4", "Removes Divine Intervention". */
 function resourceChangeLine(item: ResourceItem): string {
   const theirs = item.theirs?.resource;
   switch (item.case) {
@@ -206,16 +206,16 @@ function resourceChangeLine(item: ResourceItem): string {
   }
 }
 
-/** A line under Changes from D&D Beyond: "Wisdom 18, now 16", "Adds Moonbeam (level 2): …", "Removes Shortbow". A first sync leaves out "now". */
+/** A line under Changes from D&D Beyond: "Wisdom 16, becomes 18", "Adds Moonbeam (level 2): …", "Removes Shortbow". A first sync gives the new value alone. */
 export function changeLine(item: SyncItem, blocks: ReadingBlocks, first: boolean): string {
-  if (item.type === "field") return first ? sayValue(item.key, item.theirs) : `${sayValue(item.key, item.theirs)}, now ${bareValue(item.key, item.now)}`;
+  if (item.type === "field") return first ? sayValue(item.key, item.theirs) : becomes(sayValue(item.key, item.now), bareValue(item.key, item.theirs));
   if (item.type === "resource") return resourceChangeLine(item);
   const theirs = item.theirs?.roll;
   switch (item.case) {
     case "add":
       return `Adds ${rollTitle(theirs!)}: ${reading(blocks.after, theirs!)}`;
     case "update":
-      return `Updates ${rollTitle(item.mine!)}: ${reading(blocks.after, theirs!)}, now ${reading(blocks.now, item.mine!)}`;
+      return `Updates ${rollTitle(item.mine!)}: ${becomes(reading(blocks.now, item.mine!), reading(blocks.after, theirs!))}`;
     case "remove":
       return `Removes ${rollTitle(item.mine!)}`;
     default:
@@ -275,12 +275,12 @@ function resourceKeptRow(item: ResourceItem, tag: string | undefined): KeptRow {
 
 /** A line under Overwritten changes, the editor's: "Spellcasting ability: Charisma, becomes Wisdom". */
 export function replacesLine(item: SyncItem, blocks: ReadingBlocks): string {
-  if (item.type === "field") return `${sayValue(item.key, item.now)}, becomes ${bareValue(item.key, item.theirs)}`;
+  if (item.type === "field") return becomes(sayValue(item.key, item.now), bareValue(item.key, item.theirs));
   if (item.type === "resource") {
     const theirs = item.theirs!.resource;
-    return `${item.mine!.name}: ${resourceReading(item.mine!)}, becomes ${theirs.name === item.mine!.name ? "" : `${theirs.name}: `}${resourceReading(theirs)}`;
+    return becomes(`${item.mine!.name}: ${resourceReading(item.mine!)}`, `${theirs.name === item.mine!.name ? "" : `${theirs.name}: `}${resourceReading(theirs)}`);
   }
-  return `${rollTitle(item.mine!)}: ${reading(blocks.now, item.mine!)}, becomes ${reading(blocks.after, item.theirs!.roll)}`;
+  return becomes(`${rollTitle(item.mine!)}: ${reading(blocks.now, item.mine!)}`, reading(blocks.after, item.theirs!.roll));
 }
 
 /** An item's line cut short, for a group's summary. */
@@ -312,22 +312,22 @@ export function groupSummary(items: readonly SyncItem[], blocks: ReadingBlocks, 
 export function alsoLine(item: AlsoItem, character: Pick<Character, "name" | "actor">, source: PcFill["source"]): { text: string; help?: string } {
   switch (item.key) {
     case "name":
-      return { text: `Name ${item.theirs as string}, now ${item.now as string}` };
+      return { text: becomes(`Name ${item.now as string}`, item.theirs as string) };
     case "sheetUrl":
-      return item.now === undefined ? { text: `Sheet link ${item.theirs as string}` } : { text: `Sheet link ${item.theirs as string}, now ${item.now as string}`, help: "So the next re-sync gets this character." };
+      return item.now === undefined ? { text: `Sheet link ${item.theirs as string}` } : { text: becomes(`Sheet link ${item.now as string}`, item.theirs as string), help: "So the next re-sync gets this character." };
     case "hpMax": {
       const max = item.theirs as number;
       const hp = character.actor.hp;
       const full = character.actor.life === "alive" && hp.cur === hp.max;
       const help = full ? `${character.name} is unhurt and stays at full HP: ${max} of ${max}.` : `${character.name} keeps ${Math.min(hp.cur, max)} HP, now out of ${max}.`;
-      return { text: `${sayValue("hpMax", max)}, now ${bareValue("hpMax", item.now)}`, help };
+      return { text: becomes(sayValue("hpMax", item.now), max), help };
     }
     case "ac":
-      return { text: `${sayValue("ac", item.theirs)}, now ${bareValue("ac", item.now)}`, ...(source === "ddb" ? { help: "Worked out from the armor. Check it." } : {}) };
+      return { text: becomes(sayValue("ac", item.now), bareValue("ac", item.theirs)), ...(source === "ddb" ? { help: "Worked out from the armor. Check it." } : {}) };
     case "classes":
-      return { text: `Classes: ${classesWords(item.theirs as ClassLevel[] | undefined, item.names)}, now ${bareValue("classes", item.now)}` };
+      return { text: becomes(sayValue("classes", item.now), classesWords(item.theirs as ClassLevel[] | undefined, item.names)) };
     default:
-      return { text: `${sayValue(item.key, item.theirs)}, now ${bareValue(item.key, item.now)}` };
+      return { text: becomes(sayValue(item.key, item.now), bareValue(item.key, item.theirs)) };
   }
 }
 
@@ -382,9 +382,9 @@ export function goneDroppedLine(dropped: SyncResult["goneDropped"]): string | nu
   return `${capital(listWords(kinds))} you deleted ${tail}`;
 }
 
-/** An Also set line for a linked resource's count spent (4.3): "Rage 3 of 3 left, now 1 of 3", with its help. */
+/** An Also set line for a linked resource's count spent (4.3): "Rage 1 of 3 left, becomes 3 of 3", with its help. */
 export function spentLine(line: SyncResult["spent"][number]): { text: string; help: string } {
-  return { text: `${line.name} ${line.max - line.theirs} of ${line.max} left, now ${line.max - line.now} of ${line.max}`, help: "Unticked keeps what was spent here." };
+  return { text: becomes(`${line.name} ${line.max - line.now} of ${line.max} left`, `${line.max - line.theirs} of ${line.max}`), help: "Unticked keeps what was spent here." };
 }
 
 /** The player's own rolls D&D Beyond has too that the record had no room to link (2.4): names up to three, then a count. */

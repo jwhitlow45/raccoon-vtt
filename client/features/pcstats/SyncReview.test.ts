@@ -140,8 +140,8 @@ describe("the review's class resources (docs/design/design-v1-ddb-resources.md 6
     const spent = { ...base, resources: base.resources!.map((r) => ({ ...r, used: 2 })) };
     const { html } = render(spent, { ...withResources(fillOf({ spellAbility: "wis" }), [rage]), name: "Bree Tallow" });
     assert.match(html, /id="label-also"/);
-    const words = html.indexOf("Rage 3 of 3 left, now 1 of 3");
-    assert.ok(words > 0 && words < html.indexOf("Name Bree Tallow, now Bree"), "before the name's line");
+    const words = html.indexOf("Rage 1 of 3 left, becomes 3 of 3");
+    assert.ok(words > 0 && words < html.indexOf("Name Bree, becomes Bree Tallow"), "before the name's line");
     assert.match(html, /Unticked keeps what was spent here\./);
     assert.doesNotMatch(html.slice(html.lastIndexOf("<input", words), words), /checked=""/, "unticked");
   });
@@ -179,8 +179,8 @@ describe("the review's class resources (docs/design/design-v1-ddb-resources.md 6
     assert.doesNotMatch(only, /Spellcasting ability/);
     assert.doesNotMatch(only, /A warning\./);
     assert.doesNotMatch(only, /Name Bree Tallow/);
-    assert.match(only, /Updates Rage: 4 uses, now 3/);
-    assert.match(only, /Rage 4 of 4 left, now 2 of 4/);
+    assert.match(only, /Updates Rage: 3 uses, becomes 4/);
+    assert.match(only, /Rage 2 of 4 left, becomes 4 of 4/);
   });
 
   test("after a refused Save, Warnings holds only the line for the markers Use it's splice cuts, the dropped list it is handed (OP-21)", () => {
