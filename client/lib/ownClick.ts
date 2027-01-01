@@ -9,9 +9,9 @@
  * where that one is gone. Holding the row still instead would have to hold
  * every width in it too.
  *
- * A row that grew shorter meanwhile leaves the click to what lies beside it,
- * such as the map, and never hears of it. So the page is listened to until
- * the press has clicked or another begins.
+ * A row that grew shorter meanwhile, or that left with its control, leaves the
+ * click to what lies there now, such as the map, and never hears of it. So the
+ * page is listened to until the press has clicked or another begins.
  *
  * A press that slid off its control on purpose clicks nothing, as ever,
  * and a click made by a key or a screen reader has no press to hear.
@@ -81,10 +81,11 @@ export function ownClick(): OwnClick {
       (e) => {
         if (e.detail === 0 || heard.some((el) => el?.contains(e.target as Node))) return;
         forget();
-        if (!on.isConnected || !within(box, e)) return;
+        if (!within(box, e)) return;
+        // Where the control is gone too: what lies there now came under the finger, and was not what it pressed.
         e.preventDefault();
         e.stopPropagation();
-        giveBack(on, e);
+        if (on.isConnected) giveBack(on, e);
       },
       how,
     );

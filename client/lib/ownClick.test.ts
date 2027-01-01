@@ -176,10 +176,19 @@ describe("a click counts for the control its press began on", () => {
     assert.equal(beside(55), true, "the next click there has no press of the row's");
     down();
     assert.equal(beside(65), true, "a press that slid off on purpose is the page's");
+  });
+
+  test("one whose own control is gone is for nothing that lies there now, and one that slid off it is the page's still", () => {
+    const { place, down, beside } = onPage();
     down();
     place.isConnected = false;
-    assert.equal(beside(55), true);
-    assert.deepEqual(place.clicks, [1]);
+    assert.equal(beside(30), false);
+    assert.equal(beside(30), true, "the next click there has no press of the row's");
+    place.isConnected = true;
+    down();
+    place.isConnected = false;
+    assert.equal(beside(65), true);
+    assert.deepEqual(place.clicks, []);
   });
 
   test("a press that made no click is over with the next press anywhere, and with a cancel", () => {

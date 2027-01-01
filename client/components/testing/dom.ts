@@ -42,8 +42,11 @@ export class PageEvent {
 
 class Target {
   readonly listeners = new Map<string, Listener[]>();
-  addEventListener(type: string, fn: Listener["fn"], options?: boolean | { capture?: boolean }): void {
+  addEventListener(type: string, fn: Listener["fn"], options?: boolean | { capture?: boolean; signal?: AbortSignal }): void {
     const capture = typeof options === "boolean" ? options : options?.capture === true;
+    const signal = typeof options === "boolean" ? undefined : options?.signal;
+    if (signal?.aborted) return;
+    signal?.addEventListener("abort", () => this.removeEventListener(type, fn, capture), { once: true });
     const list = this.listeners.get(type) ?? [];
     if (!list.some((l) => l.fn === fn && l.capture === capture)) this.listeners.set(type, [...list, { fn, capture }]);
   }
