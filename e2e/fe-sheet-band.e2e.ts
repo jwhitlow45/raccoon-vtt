@@ -670,7 +670,7 @@ describe("fe-sheet-band: HP and spell slots at the top of a creature's panel", {
     await at(dm, PHONE);
     const sheet = await panelOf(dm, run.lirael, "Lirael");
     await bandOf(sheet).waitFor();
-    assert.equal(await sheet.locator("[data-hp-amounts]").count(), 0, "a load offers the amount that went before it once more");
+    assert.equal(await sheet.locator("[data-hp-amounts]").count(), 0, "the amount that had gone before the load is offered again");
     await scrollTo(sheet, 0);
     await dm.waitForTimeout(OWN_PRESS_MS);
     rolled = await rolls(sheet, foldLine(sheet, "Uses and rest"), "on a phone");

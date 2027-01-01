@@ -54,17 +54,16 @@ function anotherBuild(mark: string): { dist: string; script: string } {
   cpSync(DIST, dist, { recursive: true, filter: (from) => !from.endsWith(".map") && !linked.includes(path.relative(DIST, from)) });
   for (const folder of linked) symlinkSync(path.join(DIST, folder), path.join(dist, folder));
   const assets = path.join(dist, "assets");
-  // A file whose hash starts with the mark would keep its name, and the browser the file it has by it, which imports the build before: two apps in one page.
-  const renamed = (f: string) => [mark, `_${mark[0]}`].map((m) => f.replace(HASHED, `-${m}$1`)).find((name) => name !== f)!;
-  const named = new Map(readdirSync(assets).filter((f) => HASHED.test(f)).map((f) => [f, renamed(f)]));
+  // No new name is one of the build before, as where a hash starts with the mark: the browser keeps that file, which imports the build before, and would run two apps in one page.
+  const before = readdirSync(assets).filter((f) => HASHED.test(f));
+  const renamed = (f: string) => [mark, `_${mark[0]}`, `${mark[0]}_`].map((m) => f.replace(HASHED, `-${m}$1`)).find((name) => !before.includes(name)) ?? assert.fail(`no free name for ${f}`);
+  const named = new Map(before.map((f) => [f, renamed(f)]));
   assert.equal(new Set(named.values()).size, named.size, "two files would share a name");
   for (const file of [path.join(dist, "index.html"), ...[...named.keys()].filter((f) => /\.(js|css)$/.test(f)).map((f) => path.join(assets, f))]) {
     const text = readFileSync(file, "utf8");
     writeFileSync(file, text.replace(/[\w.-]+-[\w-]{8}\.\w+/g, (name) => named.get(name) ?? name));
   }
-  // In two steps, since one file's new name can be the old name of another that has not moved yet.
-  for (const [from, to] of named) renameSync(path.join(assets, from), path.join(assets, `${to}.moved`));
-  for (const to of named.values()) renameSync(path.join(assets, `${to}.moved`), path.join(assets, to));
+  for (const [from, to] of named) renameSync(path.join(assets, from), path.join(assets, to));
   return { dist, script: named.get(FIRST)! };
 }
 
