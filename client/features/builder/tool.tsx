@@ -32,6 +32,7 @@ import { edgeAt, erasable, terrainAt } from "./query.ts";
 import { labelUnder, tapMapLabel } from "./labelTap.ts";
 import { builderSlot, resetGesture } from "./store.ts";
 import { gestureCells, partySeesAny } from "./inSight.ts";
+import { afterTapClick } from "./stamps/afterClick.ts";
 import { withStampMode } from "./stamps/pointer.ts";
 import { withHeightMode } from "./heights/pointer.ts";
 import { withLightMode } from "../lights/pointer.ts";
@@ -166,11 +167,13 @@ export function closePolygon(ctx: Pick<ToolContext, "scene" | "actions" | "ui" |
 /** A tap on a label opens its edit pane (LabelPane.tsx), and a tap elsewhere places a new one. */
 function tapLabel(p: ToolPointer, ctx: ToolContext): void {
   if (tapMapLabel(ctx, builderTool.id, p.world)) return;
-  const builderState = ctx.scope.get(builderSlot).store;
+  const { store: builderState, labelField } = ctx.scope.get(builderSlot);
   const { labelText, labelSize } = builderState.getState();
   const text = labelText.trim();
   if (!text) {
     builderState.setState({ note: "Type the label's text first." });
+    // The letters typed next would switch tools from the map. A finger's tap takes the focus off the field again with its click, so the field gets it after that.
+    afterTapClick(() => labelField.current?.focus({ preventScroll: true }));
     return;
   }
   ctx.actions.dispatch({

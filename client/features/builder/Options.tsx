@@ -208,7 +208,7 @@ export default function BuilderOptions() {
     if (wingStranded) builderState.setState(NO_WING);
   }, [wingStranded, builderState]);
   const dungeonButton = useRef<HTMLButtonElement>(null);
-  const { wingOpener } = useScoped(builderSlot);
+  const { wingOpener, labelField } = useScoped(builderSlot);
   useEffect(() => {
     // The button where it is drawn and takes a press, else ⋯, whose popover held it or whose row it left as a wall came.
     const find = () => (dungeonButton.current?.isConnected && !dungeonButton.current.disabled ? dungeonButton.current : more());
@@ -414,7 +414,7 @@ export default function BuilderOptions() {
   if (s.mode === "rough") slots.push(...(hex ? hexRoughSlots : heightSlots));
   if (s.mode === "label") {
     slots.push(
-      { id: "labelText", priority: 1, flex: theme.layout.options.field, control: <OptInput label="Label text" placeholder="Label text" short="Label" maxLength={80} width={160} value={s.labelText} onChange={(labelText) => set({ labelText })} /> },
+      { id: "labelText", priority: 1, flex: theme.layout.options.field, control: <OptInput ref={labelField} label="Label text" placeholder="Label text" short="Label" maxLength={80} width={160} value={s.labelText} onChange={(labelText) => set({ labelText, note: null })} /> },
       {
         id: "labelSize",
         priority: 2,

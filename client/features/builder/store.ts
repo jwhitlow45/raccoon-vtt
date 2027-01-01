@@ -197,6 +197,8 @@ export const builderSlot = scopeSlot(
     })),
     /** Where focus goes back as Add a wing's Generate a dungeon closes, set by the options while they are drawn. */
     wingOpener: { find: null as (() => HTMLElement | null) | null },
+    /** Label mode's field, which takes the focus when the map is tapped before a word is typed (tool.tsx tapLabel). */
+    labelField: { current: null as HTMLInputElement | null },
     gesture: { stroke: null, downAt: null, labelGrab: null, asking: false, hex: null, link: null, wing: null } as BuilderGesture,
   }),
   (b) => {
