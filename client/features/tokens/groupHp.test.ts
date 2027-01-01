@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { changedFor } from "#shared/changedFor.ts";
 import { clientOpSchema } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
-import { actor, customMonster, DM, P1, room, token } from "#shared/testutil.ts";
+import { actor, character, customMonster, DM, P1, room, token } from "#shared/testutil.ts";
 import type { RoomState, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp, HpChange } from "#shared/protocol.ts";
@@ -410,6 +410,23 @@ describe("an entry that changes nobody says so (HEAL-FULL-UNDO)", () => {
   test("a player who reads the HP hears it as the DM does, and one who reads only how it is doing hears nothing", () => {
     assert.equal(said(["full"], "+5", { by: P1 }), "Nothing changed: full was at full HP.");
     assert.equal(said(["full"], "+5", { by: { memberId: "p2", role: "player" } }), null);
+  });
+
+  test("a player hears the same of a creature with HP of its own and of one a character plays whom they are not told of (A123-01)", () => {
+    for (const played of [false, true]) {
+      const its = (cur: number) => actor({ hp: { cur, max: 20, temp: 0 } });
+      const words = (cur: number) => {
+        const before = room({ tokens: { ranger: token("ranger", { name: "Ranger", hpVisibility: "exact", actor: played ? { ref: "spy" } : { inline: its(cur) } }) }, ...(played ? { characters: { spy: character("spy", { name: "Korvath", ownerIds: [], actor: its(cur) }) } } : {}) });
+        const op = hp("ranger", { kind: "heal", amount: 1 });
+        const done = applyOp(before, op, P1, { seq: 1, at: new Date(0).toISOString() });
+        assert.ok(done.ok);
+        const held = projectState(done.state, P1, { sceneId: "s1" }) as unknown as RoomState;
+        assert.ok("inline" in held.tokens.ranger!.actor && held.characters.spy === undefined, "the case under test: nothing names the character");
+        const answer: HpAnswer = { answer: "taken", ...(changedFor(P1, op, before, done.state, done.touched) ? {} : { idle: true as const }) };
+        return unchangedWords([target("ranger", { name: "Ranger" })], { kind: "heal", amount: 1 }, new Map([["token:ranger", answer]]), held);
+      };
+      assert.deepEqual([words(19), words(20)], [null, "Nothing changed: Ranger was at full HP."], played ? "played" : "its own");
+    }
   });
 
   test("a player's healing that made up for a DM's damage in the same moment is no such case, though their page showed the same HP before and after (A-HP-R2-01)", () => {

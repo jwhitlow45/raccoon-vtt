@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { CRITICAL_SPENT } from "#shared/criticals.ts";
 import { ALREADY_APPLIED, ROLL_TOO_OLD } from "#shared/landings.ts";
-import type { LogEntry, RoomState } from "#shared/model.ts";
+import type { Character, HpVisibility, LogEntry, RoomState, Token } from "#shared/model.ts";
 import { oneRollTable } from "#shared/oneRollTestutil.ts";
 import type { Op, ServerMessage } from "#shared/protocol.ts";
-import { character, member, token } from "#shared/testutil.ts";
+import { actor, character, member, token } from "#shared/testutil.ts";
 import { bothAnswer, openTwins, same, together, type Answer } from "./limitsTwinTesting.ts";
 import { each, liveIsFresh, Room, type Event, type Who } from "./numberingTesting.ts";
 import { ScopeClient, until } from "./undoScopeTesting.ts";
@@ -302,4 +302,47 @@ describe("a gesture over two tokens", () => {
       assert.deepEqual(answers[0], [ALREADY_APPLIED], id);
     }
   });
+});
+
+describe("an answer to a player's HP change, where the creature's HP is its own or a character's they are not told of (A123-01)", () => {
+  const HP = { cur: 9, max: 10, temp: 0 };
+  /** The same goblin twice: with HP of its own, and played by a character. `over` is what hides the character from P1. */
+  function apart(hpVisibility: HpVisibility, over: Partial<Character>, shown: Partial<Token>): [RoomState, RoomState] {
+    const [own, played] = [oneRollTable(), oneRollTable()];
+    const goblin = { ...own.tokens.g1!, ...shown, hpVisibility };
+    own.tokens.g1 = { ...goblin, actor: { inline: actor({ hp: HP }) } };
+    played.tokens.g1 = { ...goblin, actor: { ref: "spy" } };
+    played.characters.spy = character("spy", { name: "Korvath", ownerIds: [], actor: actor({ hp: HP }), ...over });
+    // A character of the party's reads to the table by its name alone while a token of it hides one, so both rooms have it and a figure that is it.
+    if (over.party) for (const state of [own, played]) {
+      state.characters.spy = structuredClone(played.characters.spy!);
+      state.tokens.figure = token("figure", { kind: "pc", x: 9, y: 9, nameHidden: true, hpVisibility: "hidden", actor: { ref: "spy" } });
+    }
+    return [own, played];
+  }
+
+  const hidden: [string, Partial<Character>, Partial<Token>][] = [
+    ["the DM's own character", {}, {}],
+    ["one of the party's under a hidden name", { party: true }, { nameHidden: true, publicName: "Hooded figure", fogExempt: true }],
+  ];
+  for (const [who, over, shown] of hidden) {
+    for (const hpVisibility of ["exact", "bar", "label", "hidden"] as const) {
+      test(`${who}, its HP read as ${hpVisibility}: the same frames and answers, byte for byte`, async (t) => {
+        const pair = await openTwins(t, ...apart(hpVisibility, over, shown), over.party ? {} : { b: ["spy"] });
+        const changed: unknown[][] = [[], []];
+        for (const [i, room] of pair.entries()) {
+          const page = await ScopeClient.open(room.actor, room.member("p1"), "player", undefined, true);
+          room.clients.p1 = page;
+          room.pages.push({ label: "p1, which asks what its ops changed", sent: page.sent, read: 0 });
+          // Up to full, at full, down again, and past half.
+          for (const [kind, amount] of [["heal", 1], ["heal", 5], ["damage", 1], ["damage", 4], ["heal", 2]] as const) {
+            const event = await room.apply("p1", { t: "actor.hp", target: { tokenId: "g1" }, change: { kind, amount } } as Op);
+            changed[i]!.push(event.ackDetails?.find((d) => d.n === page.n)?.changed);
+          }
+        }
+        assert.deepEqual(changed[0], { exact: [true, false, true, true, true], bar: [true, false, true, true, true], label: [false, false, false, true, true], hidden: [false, false, false, false, false] }[hpVisibility]);
+        same(pair, hpVisibility);
+      });
+    }
+  }
 });
