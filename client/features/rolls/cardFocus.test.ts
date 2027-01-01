@@ -1,4 +1,4 @@
-import { assertFocus, page, PageEvent, place, pointer, settled, type PageElement, type PageInput } from "../../components/testing/dom.ts";
+import { assertFocus, page, PageEvent, place, pointer, settled, type, type PageElement, type PageInput } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStore } from "zustand/vanilla";
@@ -57,6 +57,8 @@ type Phone = {
   field: PageInput;
   /** Chat opens over the map with `draft` in its field, which takes the focus as the player goes on typing. */
   chat(draft: string): Promise<PageInput>;
+  /** Every op the page sent. */
+  sent: readonly unknown[];
   /** What the token bar was told to do, and what its HP entry left for its return. */
   bar: { shown: boolean[]; left(): unknown[] };
 };
@@ -80,11 +82,13 @@ async function phone(run: (at: Phone) => Promise<void>): Promise<void> {
     await settled();
   };
   const shown: boolean[] = [];
+  const sent: unknown[] = [];
   const buttons = () => page.body.querySelectorAll("button");
-  root.render(createElement(RoomProvider, { store: store as never, actions: { dispatch: () => 1, newId: () => "t1" } as never, ui: { closeSheets() {}, showActions: (open: boolean) => void shown.push(open) } as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope, children: [createElement(TypedHp, { key: "bar" }), createElement(PlayerRolls, { key: "rolls" })] }) }));
+  root.render(createElement(RoomProvider, { store: store as never, actions: { dispatch: (op: unknown) => sent.push(op), newId: () => "t1" } as never, ui: { closeSheets() {}, holdReload: () => () => {}, showActions: (open: boolean) => void shown.push(open) } as never, assets: { url: () => "" } as never, children: createElement(RoomScopeProvider, { scope, children: [createElement(TypedHp, { key: "bar" }), createElement(PlayerRolls, { key: "rolls" })] }) }));
   await settled();
   try {
     await run({
+      sent,
       bar: { shown, left: () => [...scope.get(hpDraftSlot).values()] },
       field,
       sheet,
@@ -218,3 +222,56 @@ test("a chip's tap puts the token bar away, and the number typed in it waits the
     assert.deepEqual([at.bar.shown, at.bar.left()], [[false], [HEAL]]);
   });
 });
+
+test("Change is off and no longer the solid button while the card holds the total as it was sent, and back once another is typed (LP3-E6)", async () => {
+  await phone(async (at) => {
+    const total = () => page.body.querySelector('input[aria-label="Own dice: total Thorn rolled"]') as PageInput;
+    await at.asks(ask("1"));
+    await write(total(), "17");
+    assert.deepEqual(look(at.button("Send")), ["main", "on"]);
+    await at.asks(ask("1", { total: 17, tag: "t1" }));
+    assert.deepEqual(look(at.button("Change")), ["act", "off: 17 is sent. Type another total to change it."]);
+    await write(total(), "018");
+    assert.deepEqual(look(at.button("Change")), ["main", "on"]);
+    await write(total(), "017");
+    assert.deepEqual(look(at.button("Change")), ["act", "off: 17 is sent. Type another total to change it."], "the same number in other digits");
+    await submit(total());
+    assert.deepEqual(at.sent, [], "nor does Enter send it again");
+    await write(total(), "16");
+    await submit(total());
+    assert.deepEqual(at.sent, [{ t: "roll.answer", rollId: "1", target: { characterId: "thorn" }, total: 16, tag: "t1" }]);
+  });
+});
+
+test("the same total for the other of two choices is a change", async () => {
+  await phone(async (at) => {
+    const two = (more = {}): RollRequest => ({ ...ask("1", more), test: { kind: "check", choices: [{ ability: "str" }, { ability: "dex" }] } });
+    await at.asks(two({ total: 17, choice: 0, tag: "t1" }));
+    await pointer(at.button("STR or DEX check"));
+    const [strength, dexterity] = page.body.querySelectorAll('input[type="radio"]');
+    assert.equal(look(at.button("Change"))[0], "act");
+    await pointer(dexterity!);
+    assert.deepEqual(look(at.button("Change")), ["main", "on"]);
+    await pointer(strength!);
+    assert.equal(look(at.button("Change"))[0], "act");
+  });
+});
+
+/** The kind a button is drawn as, and whether a press does something, with its reason where not. */
+function look(button: PageElement): [string | null, string] {
+  const off = button.getAttribute("aria-disabled") === "true";
+  return [button.getAttribute("data-kind"), off ? `off: ${button.querySelector("span[hidden]")?.textContent}` : "on"];
+}
+
+/** Types a whole new value in a field. */
+async function write(field: PageInput, text: string): Promise<void> {
+  field.focus();
+  field.setSelectionRange(0, field.value.length);
+  await type(text);
+}
+
+/** Enter in the field, which the browser makes its form's submit. */
+async function submit(field: PageInput): Promise<void> {
+  field.closest("form")!.dispatchEvent(new PageEvent("submit"));
+  await settled();
+}

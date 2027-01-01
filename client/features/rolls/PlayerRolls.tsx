@@ -1031,8 +1031,11 @@ function CreatureAnswer(props: {
   const tall = props.tall === true && !props.atFoot;
   const failFold = useFailFold(key);
   const canFail = request.test.kind === "save" && !failsFirst;
+  const typedTotal = parseTotal(text);
+  // What the field holds is the answer as it was sent, so Change has nothing to send until the total or the choice is another.
+  const asSent = target.total !== undefined && typedTotal.ok && typedTotal.total === target.total && (!two || choice === target.choice);
   // The one solid button: the answer the player has begun, else the one the rules give.
-  const lead = typeTotals && text.trim() !== "" ? "send" : failsFirst ? "fail" : "roll";
+  const lead = typeTotals && text.trim() !== "" && !asSent ? "send" : failsFirst ? "fail" : "roll";
   const failName = preset?.fails ? CONDITIONS[preset.fails].name : null;
 
   /** Settles one op by its own answer. A lost one is settled by where it landed while the request is open (5.6), never sent again. */
@@ -1149,9 +1152,8 @@ function CreatureAnswer(props: {
   const submit = () => {
     // The Total field is hidden while typed totals are off, so no draft of it is ever sent.
     if (!typeTotals) return;
-    const parsed = parseTotal(text);
-    if (!parsed.ok) step({ t: "check", error: parsed.error });
-    else send({ total: parsed.total });
+    if (!typedTotal.ok) step({ t: "check", error: typedTotal.error });
+    else if (!asSent) send({ total: typedTotal.total });
   };
   const setInput = (patch: Partial<RollInputs>) => {
     const next = { ...inputs, ...patch };
@@ -1372,6 +1374,7 @@ function CreatureAnswer(props: {
                   busy={busy === "send"}
                   busyWords={connected ? "Sending" : "Waiting for the connection to send"}
                   disabled={busy === null ? text.trim() === "" : busy !== "send"}
+                  why={busy === null && asSent ? `${target.total} is sent. Type another total to change it.` : undefined}
                 >
                   {answerLabel(false, connected, answered(target))}
                 </Main>
