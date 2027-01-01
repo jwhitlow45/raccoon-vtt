@@ -6,12 +6,12 @@ import { ownEntry } from "#shared/records.ts";
 import { byFallAge } from "#shared/rules/fallCards.ts";
 import { fallDice, floorBelow } from "#shared/rules/floorLinks.ts";
 import { sameScene } from "#shared/rules/floors.ts";
+import { listWords } from "#shared/text.ts";
 import { displayName } from "../../lib/scene.ts";
 import { findDoor } from "../doors/doors.ts";
 import { foldedWith, type FoldedButton } from "../rolls/foldedWith.ts";
 import type { ChipButton } from "../rolls/logic.ts";
 import type { Labels } from "../../lib/labels.ts";
-import { listWords } from "../../lib/words.ts";
 import { floorWord } from "./rules.ts";
 
 /*

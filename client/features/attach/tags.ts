@@ -1,11 +1,11 @@
 import type { Encounter, InitEntry, RoomState, Token } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { carriedIndex, holderOf, isCreature } from "#shared/rules/attach.ts";
+import { listWords } from "#shared/text.ts";
 import { sortedEntries } from "../encounter/logic.ts";
 import { displayName } from "../../lib/scene.ts";
 import { attachAllowed, type AttachViewer, type RightsView } from "./rights.ts";
 import type { Labels } from "../../lib/labels.ts";
-import { listWords } from "../../lib/words.ts";
 
 /**
  * The words a link adds to the token panel's name block and the tracker's

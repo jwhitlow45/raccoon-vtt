@@ -6,13 +6,13 @@ import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { actsOnCharacterTurn } from "#shared/reducer/companions.ts";
 import { damageTypeName, type DamageType } from "#shared/rules/damage.ts";
 import { lineNumber } from "#shared/logRings.ts";
+import { counted, listWords } from "#shared/text.ts";
 import { marksTime } from "../attach/tags.ts";
 import { turnMoverId } from "../attach/turns.ts";
 import { entryName, ownsEntry, playerOwnedEntry, type AnswerView } from "../encounter/logic.ts";
 import { rechargeRange } from "../encounter/saveCards.ts";
 import type { ModuleId } from "../modules/registry.ts";
 import type { Labels } from "../../lib/labels.ts";
-import { counted, listWords } from "../../lib/words.ts";
 
 /*
  * The combat uses of a creature (docs/design/design-v1-combat-controls.md 4 to 6),

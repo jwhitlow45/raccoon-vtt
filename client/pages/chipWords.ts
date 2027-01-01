@@ -1,5 +1,5 @@
+import { listWords } from "#shared/text.ts";
 import { MOVING_PLAYERS } from "../features/scenes/movePlayers.ts";
-import { listWords } from "../lib/words.ts";
 
 /**
  * The words of the top bar's chips and their menus

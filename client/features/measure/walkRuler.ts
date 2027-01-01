@@ -19,12 +19,12 @@ import { flatSearchOf, hasHeights, ledgeFoot } from "../movement/routeDrag.ts";
 import { cutForWalkers, dropMode, dropView, keyStep, moveOpsOf, planWalk, routeTarget, walkerOf, walkStart, type Aim, type DropPlan, type DropView, type Found } from "../movement/drop.ts";
 import { dragLead } from "../attach/groups.ts";
 import { carriedIndex } from "#shared/rules/attach.ts";
+import { listWords } from "#shared/text.ts";
 import { towingWord, walkersFor } from "../attach/walk.ts";
 import type { RouteJob } from "../movement/routeWork.ts";
 import { dragReading, EXTRA_WORDS, walkWords, type DragWalk } from "./movement.ts";
 import { beforeFloorLine } from "../floors/linkWords.ts";
 import { formatFeet, tokenStop, type Point, type RulerStop } from "./ruler.ts";
-import { listWords } from "../../lib/words.ts";
 
 /**
  * The ruler's walking mode (docs/design/design-v1-movement.md 3.3), kept free of

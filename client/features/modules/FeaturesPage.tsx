@@ -1,10 +1,10 @@
+import { counted } from "#shared/text.ts";
 import { useId, useState, type ReactNode } from "react";
 import { ChooseCards, Fold, GoRow, Part, Parts, Remove, Together, TurnOn, TypeAlone } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { featuresFoldsSlot, useFolds } from "../../lib/folds.ts";
 import { theme } from "../../lib/theme.ts";
-import { counted } from "../../lib/words.ts";
 import { EndRow } from "../dm/EndRow.tsx";
 import { hiddenModules, moduleShown, presetOf, unmetNeeds } from "./gate.ts";
 import { useFeaturesHere } from "./Gate.tsx";

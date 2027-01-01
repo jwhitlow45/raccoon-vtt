@@ -1,6 +1,6 @@
+import { listWords } from "#shared/text.ts";
 import { CREATURE_HOMES, MODULES, modulesFor, moduleById, needsOf, simpleFor, type ClaimKind, type ConditionName, type Holder, type Home, type ModuleDef, type ModuleId, type Role } from "./registry.ts";
 import { featureChoices, NO_CHOICES, ownShown, type FeatureChoices, type Preset } from "./store.ts";
-import { listWords } from "../../lib/words.ts";
 
 /**
  * The one guard every entry point asks (docs/design/design-v1-features.md 8,

@@ -10,7 +10,7 @@ import { onSqueezedLattice, ownWalk, previewSqueezed, walkEnds, type Walker } fr
 import { alongStraightLeg, hexRouteFeet, legSteps, plainLegCost, routeFeet, routeLattice, routeWalk, spotRect, straightCost, walkSqueezes, walkTrace, type LegCost, type RoutePiece, type RoutePoint, type SizedSpot, type WalkSpot, type WalkTrace } from "#shared/rules/route.ts";
 import { formatFeet, type DistanceRules, type Point } from "./ruler.ts";
 import { isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
-import { listWords } from "../../lib/words.ts";
+import { listWords } from "#shared/text.ts";
 
 /**
  * How far a creature has moved this turn (features sections 4 and 10), kept

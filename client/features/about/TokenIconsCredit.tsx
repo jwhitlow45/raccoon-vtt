@@ -1,6 +1,6 @@
+import { listWords } from "#shared/text.ts";
 import { GoLink } from "../../components/kinds/index.ts";
 import { theme } from "../../lib/theme.ts";
-import { listWords } from "../../lib/words.ts";
 import { tokenIconsSection } from "./credits.ts";
 
 /**

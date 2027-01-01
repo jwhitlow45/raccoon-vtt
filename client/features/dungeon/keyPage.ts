@@ -1,6 +1,7 @@
 import type { PartyGroup, Pin } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { TRINKETS } from "#shared/srd/trinkets.ts";
+import { listWords } from "#shared/text.ts";
 import { BAND_NAMES } from "../traps/rules.ts";
 import { DAIS_RISE } from "./heights.ts";
 import { latticeFor } from "./lattice.ts";
@@ -10,7 +11,6 @@ import { DIFFICULTY_LABEL } from "../encounters/budget.ts";
 import { CHOICE_NAMES, HEIGHT_PRESETS, LIT_PRESETS, MONSTER_PRESETS, SECRET_PRESETS, SIZE_SIDES, TRAP_PRESETS, type DungeonSettings, type StockChoices } from "./settings.ts";
 import { THEME_SPECS } from "./themes.ts";
 import { fightWords, sizeLine } from "./words.ts";
-import { listWords } from "../../lib/words.ts";
 
 /*
  * The DM key (phase 2, 5.6 and section 6): a DM-only journal page in

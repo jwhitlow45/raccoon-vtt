@@ -1,5 +1,5 @@
+import { listWords } from "#shared/text.ts";
 import { unsavedChanges } from "../lib/chunkLoad.ts";
-import { listWords } from "../lib/words.ts";
 import type { ReloadHold, RoomView } from "../state/types.ts";
 
 /** What leaving the room now would cut short or lose. */

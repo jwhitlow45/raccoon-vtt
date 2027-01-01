@@ -21,7 +21,7 @@ import { ABILITY_NAMES } from "#shared/rules/skills.ts";
 import type { ModuleId } from "../modules/registry.ts";
 import { pickStart, spentCounts } from "../slots/logic.ts";
 import { wellFormed } from "#shared/storable.ts";
-import { counted, listWords } from "../../lib/words.ts";
+import { counted, listWords } from "#shared/text.ts";
 
 /**
  * The words and the drafts of a character's class resources

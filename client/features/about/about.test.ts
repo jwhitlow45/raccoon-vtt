@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { CREDITS, TOKEN_ICONS } from "#shared/credits.ts";
+import { listWords } from "#shared/text.ts";
 import { creditSections, tokenIconsSection } from "./credits.ts";
 import { parseInline, parseMarkdown, plainText } from "./notice.ts";
-import { listWords } from "../../lib/words.ts";
 
 const NOTICE = readFileSync(new URL("../../../shared/srd/NOTICE.md", import.meta.url), "utf8");
 const ATTRIBUTION =

@@ -3,7 +3,8 @@ import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
 import { CLASS_IDS, CLASS_NAMES, presetById, type ClassId } from "#shared/rules/classResources.ts";
 import { hpFull, noDiceLeft, noSlotsLeft } from "#shared/reducer/uses.ts";
 import { dieKey, diceOf, levelOf, MAX_CLASSES, MAX_LEVEL, slotsOf, THIRD_CLASSES, THIRD_FROM, type Pact } from "#shared/rules/spellSlots.ts";
-import { listWords, plainMinus } from "../../lib/words.ts";
+import { listWords } from "#shared/text.ts";
+import { plainMinus } from "../../lib/words.ts";
 
 /**
  * The words, rows and drafts of a character's spell slots, Pact Magic slots

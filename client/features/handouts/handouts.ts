@@ -2,8 +2,8 @@ import type { Handout, HandoutPage, Member } from "#shared/model.ts";
 import { MAX_NAME, textSchemas, type ClientOp } from "#shared/protocol.ts";
 import type { ViewerPage } from "./HandoutViewer.tsx";
 import { cutText, wellFormed } from "#shared/storable.ts";
+import { listWords } from "#shared/text.ts";
 import { ApiError } from "../../lib/api.ts";
-import { listWords } from "../../lib/words.ts";
 import { imageErrorMessage } from "../images/errors.ts";
 
 /**

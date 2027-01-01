@@ -10,8 +10,8 @@ import type { Summary } from "./client.ts";
 import type { PartyGroup } from "#shared/model.ts";
 import type { Difficulty } from "#shared/srd/xp-budget.ts";
 import type { LevelBand } from "#shared/srd/traps.ts";
+import { counted } from "#shared/text.ts";
 import { DIFFICULTY_LABEL, partySize, xpText } from "../encounters/budget.ts";
-import { counted } from "../../lib/words.ts";
 
 /**
  * Every sentence the Generate a dungeon dialog shows

@@ -4,9 +4,9 @@ import { ownsToken, perPlayerScene, seenAllMarked, sightHolders, withheldWhereIt
 import { partyMarked, playersToken } from "#shared/players.ts";
 import { holderOf } from "#shared/rules/attach.ts";
 import { HOLDERS_FULL } from "#shared/reducer/map.ts";
+import { listWords } from "#shared/text.ts";
 import { displayName } from "../../lib/scene.ts";
 import type { Labels } from "../../lib/labels.ts";
-import { listWords } from "../../lib/words.ts";
 import { SHARED_EYES } from "./settings.ts";
 
 /**

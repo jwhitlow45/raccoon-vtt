@@ -9,6 +9,7 @@ import type { ActorTarget } from "#shared/protocol.ts";
 import { ABILITY_ABBR as ABILITY_SHORT } from "#shared/rules/skills.ts";
 import { SKILLS } from "#shared/rules/skills.ts";
 import { loadedMonsters } from "#shared/srd/monsters.ts";
+import { listWords } from "#shared/text.ts";
 import { Act } from "../../../components/kinds/index.ts";
 import { wear } from "../../../components/kinds/look.ts";
 import { Words } from "../../../components/kinds/Press.tsx";
@@ -47,7 +48,6 @@ import { useRollModeMenu } from "../useRollModeMenu.tsx";
 import type { RollModeOverride, RollModeCapability } from "../rollMode.ts";
 import { useLabels } from "../../../state/labels.ts";
 import type { Labels } from "../../../lib/labels.ts";
-import { listWords } from "../../../lib/words.ts";
 
 /**
  * Several selected creatures (docs/design/design-v1-roll-options.md 4.4): a DC,

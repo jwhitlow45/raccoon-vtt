@@ -1,5 +1,5 @@
 import type { Character, Member, RoomState } from "#shared/model.ts";
-import { listWords } from "../../lib/words.ts";
+import { listWords } from "#shared/text.ts";
 
 /**
  * What the Remove section of a character's page says before Delete. The

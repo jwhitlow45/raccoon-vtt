@@ -2,9 +2,9 @@ import { clockNow, DAY_SECONDS, dateText, fightStarted, ROUND_SECONDS, timeText 
 import { LIMITS } from "#shared/limits.ts";
 import type { DurationAnchor, Effect, EffectEnds, RoomClock, RoomState } from "#shared/model.ts";
 import type { DurationInput } from "#shared/protocol.ts";
+import { counted } from "#shared/text.ts";
 import { displayName } from "../../lib/scene.ts";
 import type { Labels } from "../../lib/labels.ts";
-import { counted } from "../../lib/words.ts";
 
 /**
  * The duration form for effects (design section 9.5): the start or the end

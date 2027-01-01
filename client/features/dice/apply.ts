@@ -5,11 +5,11 @@ import { ALREADY_APPLIED, hpHolder, ROLL_TOO_OLD, type LandingsView } from "#sha
 import type { LogEntry, RoomState } from "#shared/model.ts";
 import type { HpChange } from "#shared/protocol.ts";
 import { partsText } from "#shared/rules/typedDamage.ts";
+import { listWords } from "#shared/text.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import type { Labels } from "../../lib/labels.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { displayName } from "../../lib/scene.ts";
-import { listWords } from "../../lib/words.ts";
 import { labelsOf } from "../../state/labels.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";

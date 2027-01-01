@@ -1,7 +1,7 @@
+import { listWords } from "#shared/text.ts";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { NOT_DM } from "../features/tokens/formStops.ts";
 import { heldFormsSlot, type HeldForm, type Stops } from "../lib/drafts.ts";
-import { listWords } from "../lib/words.ts";
 import { useScoped, useScopedIfAny } from "../state/scope.ts";
 import type { ReloadHold } from "../state/types.ts";
 import { useRoomStore, useRoomStoreIfAny, useRoomUi } from "../state/view.ts";

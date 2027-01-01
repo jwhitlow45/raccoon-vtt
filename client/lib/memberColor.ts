@@ -1,6 +1,6 @@
+import { listWords } from "#shared/text.ts";
 import { accentFor, luminance } from "./accent.ts";
 import { MEMBER_COLOR_NAMES, MEMBER_COLORS, theme, type Scheme } from "./theme.ts";
-import { listWords } from "./words.ts";
 
 /**
  * Who uses which member color, for the swatches on the join page and in the

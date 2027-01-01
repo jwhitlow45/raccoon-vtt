@@ -1,11 +1,11 @@
 import type { StoreApi } from "zustand/vanilla";
 import { createStore } from "zustand/vanilla";
 import type { HandoutDoc } from "#shared/model.ts";
+import { listWords } from "#shared/text.ts";
 import { scopeSlot } from "../../state/scope.ts";
 import type { OpRefusal, RoomActions, RoomView } from "../../state/types.ts";
 import { imageErrorMessage } from "./errors.ts";
 import type { DeleteResult } from "./library.ts";
-import { listWords } from "../../lib/words.ts";
 
 /**
  * Deleting a document from the DM's Library (docs/design/design-v1-pdf-handouts.md

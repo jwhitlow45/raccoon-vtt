@@ -9,10 +9,10 @@ import { carriedGroup, onHolder } from "#shared/rules/attach.ts";
 import { linkDir, linksOn, spaceOn } from "#shared/rules/floorLinks.ts";
 import { planMove, type Pose } from "#shared/rules/moveLeg.ts";
 import { ownEntry } from "#shared/records.ts";
+import { listWords } from "#shared/text.ts";
 import { displayName } from "../../lib/scene.ts";
 import type { RoomActions } from "../../state/types.ts";
 import type { Labels } from "../../lib/labels.ts";
-import { listWords } from "../../lib/words.ts";
 
 /*
  * Move to floor (docs/design/design-v1-floors.md 7.4): the DM moves the

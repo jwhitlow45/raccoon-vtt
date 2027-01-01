@@ -5,12 +5,12 @@ import type { LogEntry, RoomState, Token } from "#shared/model.ts";
 import { distanceFt } from "#shared/rules/distance.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { hpLess } from "#shared/rules/hp.ts";
+import { listWords } from "#shared/text.ts";
 import { displayName } from "../../lib/scene.ts";
 import { tokenAccess } from "../tokens/access.ts";
 import { damageSummary } from "./damageSummaryLines.ts";
 import { hpChips, type HpChip } from "./options.ts";
 import type { Labels } from "../../lib/labels.ts";
-import { listWords } from "../../lib/words.ts";
 
 /*
  * Who a damage roll's "Apply to" chips name, and what they carry (QOL audit

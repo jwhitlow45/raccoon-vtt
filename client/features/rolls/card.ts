@@ -9,9 +9,10 @@ import type { RollPreset } from "#shared/rules/rollReminders.ts";
 import { isWeatherRuleKey, WEATHER_RULE_NAMES } from "#shared/rules/weather.ts";
 import { effectiveRollMode, rollModeSources, type RollModeOverride } from "../dice/rollMode.ts";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
-import { listWords, plainMinus } from "../../lib/words.ts";
+import { plainMinus } from "../../lib/words.ts";
 import { CONDITIONS } from "#shared/srd/conditions.ts";
 import { signed } from "#shared/statBlock.ts";
+import { listWords } from "#shared/text.ts";
 
 /**
  * The player's card rolls a request's answer on the server

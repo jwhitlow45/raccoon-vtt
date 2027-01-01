@@ -1,7 +1,7 @@
 import { composeDate, DAY_SECONDS, DAYLIGHT, DAYLIGHT_BOUNDS, dateOf, dateText, nextDawn, partOfDay, timeText, type ComposedDate, type DateFields } from "#shared/calendar.ts";
 import { LIMITS } from "#shared/limits.ts";
 import type { Calendar, Daylight, LongRestStamp, RoomClock } from "#shared/model.ts";
-import { listWords } from "../../lib/words.ts";
+import { listWords } from "#shared/text.ts";
 
 /**
  * The words and small rules of the Time panel

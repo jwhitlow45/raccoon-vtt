@@ -1,5 +1,5 @@
+import { counted } from "#shared/text.ts";
 import type { DmDevice } from "../../lib/api.ts";
-import { counted } from "../../lib/words.ts";
 
 /*
  * What a folded part of the DM panel and of Members says it holds
