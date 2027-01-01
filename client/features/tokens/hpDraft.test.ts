@@ -45,7 +45,7 @@ describe("HP drafts through a blackout (LPD-PLAYER-7)", () => {
 });
 
 describe("which way an entry goes", () => {
-  const chip = { lineId: "9:0", lineIds: ["9:0"], amount: 6, text: "Use 6 (Scimitar damage)", critical: false };
+  const chip = { lineId: "9:0", amount: 6, text: "Use 6 (Scimitar damage)", critical: false };
   const targets = [{ target: { tokenId: "t1" }, holder: "token:t1", name: "Thorn", access: "all", atZero: false, dead: false }] as unknown as HpTarget[];
   const ways = (entry: HpDraft) => [entry.mode, entryWay(entry, "all"), entry.text];
 
@@ -251,7 +251,7 @@ describe("which way an entry goes", () => {
 });
 
 describe("a player's chip's fill waits for its token alone (QOL audit Q2, D-261106-117)", () => {
-  const fill = { tokenId: "g2", chip: { lineId: "9:0", lineIds: ["9:0"], amount: 6, text: "Use 6 (Scimitar damage)", critical: false }, focus: true };
+  const fill = { tokenId: "g2", chip: { lineId: "9:0", amount: 6, text: "Use 6 (Scimitar damage)", critical: false }, focus: true };
   test("only while that token alone is selected, so a later pick of another never gets it", () => {
     assert.equal(fillWaits(fill, ["g2"]), true);
     assert.equal(fillWaits(fill, []), false);

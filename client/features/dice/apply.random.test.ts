@@ -8,11 +8,11 @@ import { actor, chance, character, member, pick, rng, room, token } from "#share
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { hpTargets, type HpTarget } from "../tokens/groupHp.ts";
 import { answerEntry, applyEntry, editEntry, fillByUse, startEntry, type HpEntryState } from "../tokens/hpDraft.ts";
-import { appliedNow, applyNow, chipRoll, onItsWay, pressChip, rollApplied } from "./apply.ts";
+import { appliedNow, applyNow, onItsWay, pressChip, rollApplied } from "./apply.ts";
 import { newPage, type Page } from "./groupSave/chain.ts";
 import { groupRows } from "./groupSave/rows.ts";
 import { RollTable, saveOn, type RollPage } from "./rollTable.testutil.ts";
-import { rollChip } from "./targets.ts";
+import { chipKey, rollChip } from "./targets.ts";
 
 /*
  * Random tables of two DM devices, a player and a player's older page in
@@ -164,8 +164,8 @@ class Device {
     for (const batch of batches) {
       const chip = rollChip(diceOf(this.held, batch));
       if (!chip) continue;
-      const applied = new Set(appliedNow(this.page.env, chipRoll(chip)).map((hit) => hit.holder));
-      const record = rollApplied(this.page.applies, chipRoll(chip).key);
+      const applied = new Set(appliedNow(this.page.env, chipKey(chip)).map((hit) => hit.holder));
+      const record = rollApplied(this.page.applies, chipKey(chip));
       for (const holder of new Set(TOKENS.filter((id) => this.held.tokens[id]).map((id) => this.holder(id)))) {
         assert.equal(applied.has(holder), hitsOn(this.held, batch, holder).length > 0 || this.bare(batch, holder), `${at}: ${this.who.memberId}'s chip for ${holder} is checked by its log, or by what it was taken for without a line`);
         assert.equal(onItsWay(record, holder), this.going(batch, holder), `${at}: ${this.who.memberId}'s chip for ${holder} waits while a press is out`);

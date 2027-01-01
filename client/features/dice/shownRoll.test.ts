@@ -8,7 +8,6 @@ import { actor, diceLine, room, token } from "#shared/testutil.ts";
 import { FakeClock } from "../../state/testing.ts";
 import type { Live } from "../../components/testing/live.ts";
 import { applySlot } from "./apply.ts";
-import { tagKey } from "./targets.ts";
 import { diceChoicesSlot } from "./useDicePanel.ts";
 import { receiptsSlot } from "./useReceipt.ts";
 import { LAND_MS, type Stage, type StageModule } from "./throw/store.ts";
@@ -131,7 +130,7 @@ function table(opts: { card: boolean; crew?: number }) {
   const land = () => page.settled(() => clock.advance(LAND_MS));
   /** An attack's words in the panel, and whether their box let go of the top. */
   const words = () => page.page.body.children.find((n) => n.type === "section")!.all().filter((n) => n.props["data-attack-line"] !== undefined).map((n) => [n.shown, n.props["data-loose"] !== undefined]);
-  return { view, sent, show, pane, chips, words, tap, draw, roll, land, held: () => throws.held(tag), order: () => scope.get(applySlot).getState().rolls[tagKey("dm1", tag)]?.order };
+  return { view, sent, show, pane, chips, words, tap, draw, roll, land, held: () => throws.held(tag), order: () => scope.get(applySlot).getState().rolls[tag]?.order };
 }
 
 describe("a very short Dice panel and the roll it shows", () => {

@@ -5,9 +5,8 @@ import type { LogEntry, RoomState } from "#shared/model.ts";
 import type { Op, OpOf } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import type { OnRemint } from "../../../state/types.ts";
-import { APPLY_OLD, appliedNow, askAbout, onTheWay, standing, TOLD_OLD, type ApplyEnv, type Ask, type Claim, type RollRef, type Told } from "../apply.ts";
+import { APPLY_OLD, appliedNow, askAbout, onTheWay, standing, TOLD_OLD, type ApplyEnv, type Ask, type Claim, type Told } from "../apply.ts";
 import { rollHits, rollLine, type RollHit } from "../roomLandings.ts";
-import { tagKey } from "../targets.ts";
 import type { ReceiptTracker } from "../useReceipt.ts";
 import { openRequests, type Page } from "./chain.ts";
 import { prepareSave, type SaveAuthority, type SaveSession } from "./reopen.ts";
@@ -23,19 +22,19 @@ import { prepareSave, type SaveAuthority, type SaveSession } from "./reopen.ts";
 
 /**
  * The roll whose damage the page applies, or null for a typed amount and a
- * roll still on its way, which name none. Its tag and its roller give it,
- * `me` or the asker for a roll an ask brought. Its batch is unknown once its
- * line left the live log. Null too for an ask's roll in an older draft that
+ * roll still on its way, which name none. Its tag and its roller find it,
+ * `me` or the asker for a roll an ask brought. It has no batch once its line
+ * left the live log, and is then too old to check. Null too for an ask's roll in an older draft that
  * names no roller, which asks nothing rather than about another member's
  * roll.
  */
-export function damageRoll(page: Pick<Page, "damage" | "cast">, me: string, log: readonly LogEntry[]): RollRef | null {
+export function damageRoll(page: Pick<Page, "damage" | "cast">, me: string, log: readonly LogEntry[]): { batch?: string } | null {
   const damage = page.damage;
   if (damage?.state !== "committed") return null;
   const by = damage.imported ? (damage.by ?? page.cast?.ask.by) : me;
   if (by === undefined) return null;
   const line = log.find(({ data }) => data?.type === "dice" && data.by === by && data.tag === damage.tag)?.data;
-  return { key: tagKey(by, damage.tag), batch: line?.type === "dice" ? line.batch : undefined };
+  return line?.type === "dice" && line.batch !== undefined ? { batch: line.batch } : {};
 }
 
 /** The creatures an outcome writes an HP line on as the room stands, by the name its landings there would have. None where the room would refuse it for something else. Without its page, whose record the room alone keeps. */
@@ -73,15 +72,16 @@ const OLD: Ask = { words: `${APPLY_OLD} Press Apply again to send it anyway.`, t
  * said, as typed amounts do, citing nothing.
  */
 function citedOutcome(env: Pick<ApplyEnv, "room" | "applies">, room: RoomState, me: string, page: Page, op: OpOf<"actor.outcome">, last: Told | null): OpOf<"actor.outcome"> | Ask {
-  const ref = damageRoll(page, me, room.log);
-  if (ref === null || last?.old) return op;
-  const line = rollLine(room, ref.batch);
-  if (line === undefined) return OLD;
+  const roll = damageRoll(page, me, room.log);
+  if (roll === null || last?.old) return op;
+  const { batch } = roll;
+  const line = rollLine(room, batch);
+  if (batch === undefined || line === undefined) return OLD;
   const cites = { ...op, roll: line };
   const hit = hitBy(room, me, cites);
-  const left = standing(env, ref, hit, last ?? undefined);
-  const told = rollHits(room, ref.batch).flatMap((on) => (hit.includes(on.holder) ? on.ids.filter((id) => last?.ids.includes(id)) : []));
-  return worded(appliedNow(env, ref), page.rows, left, last) ?? { ...cites, landed: told };
+  const left = standing(env, batch, hit, last ?? undefined);
+  const told = rollHits(room, batch).flatMap((on) => (hit.includes(on.holder) ? on.ids.filter((id) => last?.ids.includes(id)) : []));
+  return worded(appliedNow(env, batch), page.rows, left, last) ?? { ...cites, landed: told };
 }
 
 /**
@@ -101,8 +101,8 @@ export function pressApply(env: Pick<ApplyEnv, "room" | "applies">, room: RoomSt
 /** Sends an outcome, tagged by its plan (doc 1 1.2), so its receipt settles it. Until the answer its roll is on its way, on every surface, to the creatures it hits. */
 export function sendOutcome(env: ApplyEnv, me: string, page: Page, op: NonNullable<Page["plan"]>, receipts: Pick<ReceiptTracker, "sending" | "answer">, onRemint?: OnRemint): void {
   const room = env.room().confirmed as RoomState | null | undefined;
-  const ref = op.roll !== undefined && room ? damageRoll(page, me, room.log) : null;
-  const settle = ref && room ? onTheWay(env, ref, hitBy(room, me, op), "save") : undefined;
+  const batch = op.roll !== undefined && room ? damageRoll(page, me, room.log)?.batch : undefined;
+  const settle = batch !== undefined && room ? onTheWay(env, batch, hitBy(room, me, op), "save") : undefined;
   receipts.sending(op.plan, 0);
   const n = env.actions.dispatch(op, {
     quiet: true,
@@ -126,10 +126,10 @@ export function sendOutcome(env: ApplyEnv, me: string, page: Page, op: NonNullab
  */
 export function refusedOutcome(room: RoomState, me: string, sent: Page, old: boolean, ids: readonly string[] | undefined): Ask | null {
   if (old) return OLD;
-  const ref = damageRoll(sent, me, room.log);
-  if (ref === null || !sent.plan) return null;
+  const roll = damageRoll(sent, me, room.log);
+  if (roll === null || !sent.plan) return null;
   const names = sent.plan.targets.map(({ target }) => creatureSeen(room.tokens, target));
-  const hits = rollHits(room, ref.batch);
+  const hits = rollHits(room, roll.batch);
   const landed = hits.filter((on) => names.includes(on.holder) && (!ids || on.ids.some((id) => ids.includes(id)))).map((on) => on.holder);
   return worded(hits, sent.rows, { landed, going: [], lost: [] }, { ids: sent.plan.landed ?? [], bare: [] });
 }

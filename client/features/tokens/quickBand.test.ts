@@ -939,7 +939,7 @@ describe("HP in the band is the same HP", () => {
     const p = await panel({ token: "t1" });
     assert.equal(p.scope.get(barKeysSlot).hp ?? null, null, "only the token window takes the digits");
     const { hpFillSlot } = await import("./hpDraft.ts");
-    const fill = { tokenId: "t1", chip: { lineId: "1:0", lineIds: ["1:0"], amount: 14, text: "Use 14", critical: false }, focus: true };
+    const fill = { tokenId: "t1", chip: { lineId: "1:0", amount: 14, text: "Use 14", critical: false }, focus: true };
     p.scope.get(hpFillSlot).setState({ fill });
     await settled();
     assert.equal(p.field("HP change")!.value, "");

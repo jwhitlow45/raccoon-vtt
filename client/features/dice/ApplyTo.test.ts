@@ -20,7 +20,7 @@ const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { ApplyTo } = await import("./ApplyTo.tsx");
 const { applySlot } = await import("./apply.ts");
-const { tagKey } = await import("./targets.ts");
+const { chipKey, rollChip } = await import("./targets.ts");
 const { hpFillSlot } = await import("../tokens/hpDraft.ts");
 const { theme } = await import("../../lib/theme.ts");
 
@@ -42,9 +42,6 @@ function table(names: readonly string[] = CREW): RoomState {
   return { ...base, meta: { ...base.meta, settings: { ...base.meta.settings, playersApplyDamage: true } } };
 }
 
-/** The DM's roll, by its roller and tag. */
-const KEY = tagKey("dm1", "tag");
-
 /** The row on one page of a real room (rollTable.testutil.ts), where `you` rolled 7 Piercing. */
 function mount(state: RoomState, you: Viewer = DM, opts: { surfaces?: number; selected?: string[]; origin?: string | null } = {}) {
   const origin = opts.origin === undefined ? "me" : opts.origin;
@@ -57,6 +54,7 @@ function mount(state: RoomState, you: Viewer = DM, opts: { surfaces?: number; se
   const store = createStore(() => ({ view: device.held, confirmed: device.held, you, sceneId: "s1", roomId: "r1", connection: "open", pending: [], local: { selectedIds: opts.selected ?? [], multi: false, panel: null, panelList: false, sheetHidden: false } }));
   const scope = new RoomScope();
   const lines = [...device.held.log];
+  const key = chipKey(rollChip(lines)!);
   const page = live(
     createElement(RoomProvider, {
       store: store as never,
@@ -95,7 +93,7 @@ function mount(state: RoomState, you: Viewer = DM, opts: { surfaces?: number; se
     taken: (i: number) => assert.equal(device.take(i), null),
     refused: (i: number) => device.answer(i, "refused", refusalOf("that creature is gone")),
     lost: (i: number) => device.lose(i),
-    sent, row, press, set, fill: () => scope.get(hpFillSlot).getState().fill, roll: () => scope.get(applySlot).getState().rolls[KEY], clock: () => clock };
+    sent, row, press, set, fill: () => scope.get(hpFillSlot).getState().fill, roll: () => scope.get(applySlot).getState().rolls[key], key, clock: () => clock };
 }
 
 const without = (...ids: string[]) => (state: RoomState): RoomState => ({ ...state, tokens: Object.fromEntries(Object.entries(state.tokens).filter(([id]) => !ids.includes(id))) });
@@ -268,7 +266,7 @@ describe("one press is one press", () => {
 
   test("a chip an entry sends to is busy on every surface, and More creatures waits for it", () => {
     const t = mount(table(), DM, { surfaces: 2 });
-    t.page.settled(() => t.scope.get(applySlot).setState((s) => ({ rolls: { [KEY]: { ...s.rolls[KEY]!, waits: ["token:Thistle"] } } })));
+    t.page.settled(() => t.scope.get(applySlot).setState((s) => ({ rolls: { [t.key]: { ...s.rolls[t.key]!, waits: ["token:Thistle"] } } })));
     for (const i of [0, 1]) assert.equal(t.row(i).chip("Thistle").props["aria-busy"], true);
     t.press(t.row().more);
     t.press(t.row().chip("Thistle"));
@@ -282,7 +280,7 @@ describe("a player's row", () => {
     t.press(t.row().chip("Thistle"));
     assert.equal(t.sent.length, 0);
     assert.equal(t.fill()?.tokenId, "Thistle");
-    assert.equal(t.fill()?.chip.roll, tagKey("p1", "tag"));
+    assert.equal(chipKey(t.fill()!.chip), t.key);
     t.page.settled(() => t.scope.get(hpFillSlot).setState({ fill: null }));
     // Another device applies it meanwhile.
     t.page.settled(() => assert.equal(t.room.take(DM, { t: "actor.hp", target: { tokenId: "Thistle" }, change: { kind: "damage", amount: 7 }, roll: t.device.held.log[0]!.id, landed: [] }), null));

@@ -29,9 +29,9 @@ const { hpTargets, sendHpEntry } = await import("../tokens/groupHp.ts");
 const { answerEntry, applyEntry, editEntry, fillByUse, startEntry } = await import("../tokens/hpDraft.ts");
 const { parseHpInput } = await import("../tokens/hpInput.ts");
 const { ApplyTo } = await import("./ApplyTo.tsx");
-const { appliedNow, applyNow, APPLY_BUSY, APPLY_GONE, APPLY_OLD, APPLY_UNKNOWN, chipRoll, offeredChips, pressChip, rollApplied, rowLine, toastChips, turnChips } = await import("./apply.ts");
-const { keyedChips } = await import("./hpChips.ts");
-const { rollChip } = await import("./targets.ts");
+const { appliedNow, applyNow, APPLY_BUSY, APPLY_GONE, APPLY_OLD, APPLY_UNKNOWN, offeredChips, pressChip, rollApplied, rowLine, toastChips, turnChips } = await import("./apply.ts");
+const { hpChips } = await import("./options.ts");
+const { chipKey, rollChip } = await import("./targets.ts");
 
 const DM: Viewer = { memberId: "dm1", role: "dm" };
 const DM2: Viewer = { memberId: "dm2", role: "dm" };
@@ -66,13 +66,13 @@ function surfaces(page: RollPage, lines = () => diceOf(page)) {
   const chip = () => rollChip(lines())!;
   const fills: string[] = [];
   const targets = (...ids: string[]): HpTarget[] => hpTargets(ids.map((id) => view().tokens[id]!), { role: page.who.role, memberId: page.who.memberId, characters: view().characters, playersApplyDamage: true, labels: labelsOf({ view: view(), you: page.who } as never) });
-  const roll = () => rollApplied(page.applies, chipRoll(chip()).key);
+  const roll = () => rollApplied(page.applies, chipKey(chip()));
   return {
     page, chip, fills, targets, roll,
     press: (to: ApplyTarget, at: number) => pressChip(page.env, chip(), to, () => fills.push(to.holder), at),
     toast: (to: ApplyTarget) => applyNow(page.env, chip(), to),
-    line: () => rowLine(roll(), appliedNow(page.env, chipRoll(chip())), view(), labelsOf({ view: view(), you: page.who } as never)).text,
-    checked: () => appliedNow(page.env, chipRoll(chip())).map((hit) => hit.holder.replace(/^\w+:/, "")),
+    line: () => rowLine(roll(), appliedNow(page.env, chipKey(chip())), view(), labelsOf({ view: view(), you: page.who } as never)).text,
+    checked: () => appliedNow(page.env, chipKey(chip())).map((hit) => hit.holder.replace(/^\w+:/, "")),
     offers: (...ids: string[]) => offeredChips([chip()], page.applies.getState().rolls, page.held, targets(...ids)).length > 0,
     entry(...ids: string[]) {
       let state = fillByUse(startEntry(), chip(), targets(...ids));
@@ -147,7 +147,7 @@ describe("one roll lands once, whichever device made the first hit", () => {
     const { t, on, thorn } = table(CURE(ANA, "g3"));
     t.set((s) => ({ ...s, characters: { "c-thorn": { ...s.characters["c-thorn"]!, actor: actor({ hp: { cur: 3, max: 20, temp: 0 } }) } } }));
     const entries = [on(PAT), on(DM)].map((s) => {
-      const chip = keyedChips(s.page.held.log, s.page.who.memberId, "heal", () => "Ana")[0]!;
+      const chip = hpChips(s.page.held.log, s.page.who.memberId, "heal", () => "Ana")[0]!;
       let state = fillByUse(startEntry(), chip, s.targets("thorn"), "heal");
       const apply = (at: number) => void (state = applyEntry(state, { env: s.page.env, targets: s.targets("thorn"), access: "all", key: "thorn", at, heard: (press, heard) => void (state = answerEntry(state, press, heard, at)) }).state);
       return { page: s.page, apply, words: () => state.told?.words };
@@ -362,7 +362,7 @@ describe("a roll too old to check", () => {
     assert.equal(rollChip(pat.page.held.log)?.amount, 6, "a hidden creature rolled the first part");
     t.set((s) => ({ ...s, log: s.log.slice(1) }));
     assert.equal(rollChip(dm.page.held.log), null);
-    assert.deepEqual(keyedChips(dm.page.held.log, "dm1", "damage", () => "DM"), []);
+    assert.deepEqual(hpChips(dm.page.held.log, "dm1", "damage", () => "DM"), []);
     // Dice typed with no words are damage too.
     const bare = (part: number): Rolled => ({ by: DM, batch: "bare", part, rolls: [{ total: 4 }] });
     const typed = table(bare(0), bare(1));
@@ -378,7 +378,7 @@ describe("two controls of one page", () => {
     const { t } = table(slash(PAT), slash(ANA, { tokenId: "g3" }));
     const page = t.page(DM);
     const [pats, anas] = diceOf(page).map((line) => rollChip([line])!);
-    assert.notEqual(pats!.roll, anas!.roll);
+    assert.notEqual(chipKey(pats!), chipKey(anas!));
     for (const chip of [pats!, anas!]) {
       void applyNow(page.env, chip, G("g1"));
       assert.equal(page.take(), null);
@@ -391,7 +391,7 @@ describe("two controls of one page", () => {
   test("a chip pressed 150 ms after More creatures is the rest of a double tap: it sends nothing for the DM and fills nothing for a player, and once that time is over it is a press", () => {
     for (const who of [PAT, DM]) {
       const s = table().on(who);
-      const turned = turnChips(s.page.applies, chipRoll(s.chip()).key, [...["g1", "g2", "g3", "g4"].map(G), THORN], 1_000);
+      const turned = turnChips(s.page.applies, chipKey(s.chip()), [...["g1", "g2", "g3", "g4"].map(G), THORN], 1_000);
       assert.deepEqual(turned?.shown.map((t) => t.name), ["Thorn"], "the case under test: the names changed");
       const before = s.roll();
       for (const after of [0, 150, PRESS_AGAIN_MS - 1]) s.press(G("g1"), 1_000 + after);
@@ -603,8 +603,8 @@ describe("an entry's ops", () => {
     const both = [slash(PAT, {}, { batch: "two" }), slash(PAT, { total: 5 }, { batch: "two", part: 1 })];
     for (const who of [DM, PAT]) {
       const s = table(...both).on(who);
-      const [first] = s.chip().lineIds;
-      assert.equal(s.chip().lineIds.length, 2);
+      const [first, second] = diceOf(s.page).map((line) => line.id);
+      assert.equal(s.chip().lineId, second, "the case under test: a roll of two lines");
       s.entry("g1", "g2").apply(1_000);
       assert.deepEqual([0, 1].map((i) => [op(s.page, i).roll, op(s.page, i).landed]), [[first, []], [first, []]]);
       const typed = parseHpInput("10", "heal");
@@ -619,7 +619,7 @@ describe("an entry's ops", () => {
     const full = (id: string) => ({ ...t.state.tokens[id]!, actor: { inline: actor({ hp: { cur: 7, max: 7, temp: 0 } }) } });
     t.set((state) => ({ ...state, tokens: { ...state.tokens, g1: full("g1"), g2: full("g2") } }));
     const dm = on(DM);
-    const chip = keyedChips(dm.page.held.log, "dm1", "heal", () => "Pat")[0]!;
+    const chip = hpChips(dm.page.held.log, "dm1", "heal", () => "Pat")[0]!;
     /** A press, and what the entry holds and says before and after its answer. */
     const press = (ids: string[], at: number) => {
       let state = fillByUse(startEntry(), chip, dm.targets(...ids), "heal");
@@ -637,7 +637,7 @@ describe("applyNow, the DM's chip", () => {
   test("one quiet actor.hp with the roll's parts, busy until taken, and then the creature is checked", async () => {
     const dm = table().on(DM);
     const done = dm.toast(THORN);
-    assert.deepEqual(op(dm.page, 0), { t: "actor.hp", target: { tokenId: "thorn" }, change: { kind: "damage", amount: 6, parts: [{ amount: 6, type: "slashing" }] }, roll: dm.chip().lineIds[0], landed: [] });
+    assert.deepEqual(op(dm.page, 0), { t: "actor.hp", target: { tokenId: "thorn" }, change: { kind: "damage", amount: 6, parts: [{ amount: 6, type: "slashing" }] }, roll: dm.chip().lineId, landed: [] });
     assert.equal(dm.page.sent[0]!.quiet, true, "the row says a refusal, not a toast");
     assert.equal(dm.roll().busy, "character:c-thorn");
     assert.equal(await dm.toast(THORN), APPLY_BUSY, "a second tap says so, so a toast's chip keeps its toast");
@@ -657,7 +657,7 @@ describe("applyNow, the DM's chip", () => {
     const two = table(typed).on(DM);
     void toastChips(two.page.env, diceOf(two.page), { sceneId: "s1", selected: ["thorn"] })[0]!.send();
     assert.deepEqual([op(one.page, 0).change, op(two.page, 0).change], [entry.change, entry.change]);
-    const filled = parseHpInput("16", "damage", keyedChips(diceOf(two.page), "dm1", "damage", () => "Pat")[0]);
+    const filled = parseHpInput("16", "damage", hpChips(diceOf(two.page), "dm1", "damage", () => "Pat")[0]);
     assert.deepEqual(filled.ok && filled.change, entry.change);
   });
 

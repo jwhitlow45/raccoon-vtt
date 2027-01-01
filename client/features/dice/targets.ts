@@ -208,40 +208,21 @@ export function rollOrigin(lines: readonly LogEntry[]): RollOrigin {
 }
 
 /**
- * The key of the roll this member sent under this tag. A tag names one of
- * its roller's rolls for good, and the server takes the same one from
- * another member too, so the roller is part of the key. Only the roller and
- * the DM are sent it. The roller's device chose its words, so the prefix
- * keeps it apart from a batch.
+ * The key a chip's roll is kept under: its batch, which the server makes of
+ * the roller and the tag, so each line of the roll has it on every device,
+ * and a group save finds it for its damage roll. Hiding a creature takes its
+ * line from a player's copy, so no line's id could name the roll for good.
+ * It stands in for a batch only where a line has none, and the log shows
+ * nothing under it then.
  */
-export function tagKey(by: string, tag: string): string {
-  return `tag|${by}|${tag}`;
-}
-
-/**
- * One roll's own key: its roller and tag where this device was sent the
- * tag, which is how a group save knows its damage roll too, with or without
- * a line of it. Else its roller and batch, or its line's id for a line with
- * neither.
- * Hiding a creature takes its line from a player's copy, so no line's id
- * could name the roll for good, neither the newest in view nor the first.
- */
-export function rollKey(line: LogEntry): string {
-  const data = line.data;
-  if (data?.type !== "dice") return line.id;
-  if (data.tag !== undefined) return tagKey(data.by, data.tag);
-  return data.batch !== undefined ? `${data.by}|${data.batch}` : line.id;
-}
-
-/** The key a chip's roll is kept under. */
-export function chipKey(chip: Pick<HpChip, "roll" | "lineId">): string {
-  return chip.roll ?? chip.lineId;
+export function chipKey(chip: Pick<HpChip, "batch" | "lineId">): string {
+  return chip.batch ?? chip.lineId;
 }
 
 /**
  * What a damage roll's chips carry, as the HP entry's Use does
  * (options.ts hpChips): its amount, its parts with their types, whether it
- * was a critical hit, and its lines, so a chip and Use never disagree.
+ * was a critical hit, and its roll, so a chip and Use never disagree.
  * A bare formula typed with no words, such as 2d6+3, counts too: it is
  * damage rolled by hand, with no label to say so and no d20 to make it a
  * test. Null for anything else, for an amount of nothing, and for lines
@@ -252,13 +233,12 @@ export function rollChip(lines: readonly LogEntry[]): HpChip | null {
   const first = lines[0]?.data;
   if (first?.type !== "dice" || (first.part ?? 0) > 0) return null;
   const [labeled] = hpChips(lines, first.by, "damage", () => "");
-  if (labeled) return labeled.amount > 0 ? { ...labeled, roll: rollKey(lines[0]!) } : null;
+  if (labeled) return labeled.amount > 0 ? labeled : null;
   const rolls = lines.flatMap((line) => (line.data?.type === "dice" ? line.data.rolls : []));
   if (rolls.length === 0 || rolls.some((r) => r.label !== undefined || keptD20(r) !== null)) return null;
   const amount = rolls.reduce((n, r) => n + r.total, 0);
   if (amount <= 0) return null;
-  const ids = lines.map((line) => line.id);
-  return { lineId: ids.at(-1)!, lineIds: ids, roll: rollKey(lines[0]!), ...(first.batch !== undefined ? { batch: first.batch } : {}), amount, text: `Use ${amount}`, critical: false };
+  return { lineId: lines.at(-1)!.id, ...(first.batch !== undefined ? { batch: first.batch } : {}), amount, text: `Use ${amount}`, critical: false };
 }
 
 /** A chip's amount as the HP entry's preview says it: "6 Slashing damage", "6 Slashing damage + 3 Fire damage", "9 damage". */

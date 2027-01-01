@@ -8,11 +8,11 @@ import { actor, AT, castAsk, castTable, DM, member, P1, room, token } from "#sha
 import { uuidv7 } from "#shared/ids.ts";
 import { hpTargets } from "../../tokens/groupHp.ts";
 import { answerEntry, applyEntry, fillByUse, startEntry } from "../../tokens/hpDraft.ts";
-import { appliedNow, applyNow, chipRoll, rollApplied } from "../apply.ts";
+import { appliedNow, applyNow, rollApplied } from "../apply.ts";
 import { castStart } from "../cast/castStart.ts";
 import { rollHits } from "../roomLandings.ts";
 import { RollTable, type Rolled, type RollPage } from "../rollTable.testutil.ts";
-import { rollChip, rollKey, tagKey } from "../targets.ts";
+import { chipKey, rollChip } from "../targets.ts";
 import { ReceiptTracker } from "../useReceipt.ts";
 import { castSeen, newPage, type Page } from "./chain.ts";
 import { damageRoll, namedBeside, pressApply, refusedOutcome, sendOutcome, withTook, type SaveAsk } from "./landings.ts";
@@ -88,7 +88,7 @@ describe("a group save beside the other controls of its page", () => {
     t.device.take();
     assert.equal(save(), `Already applied to Goblin 1. ${AGAIN}, or Skip Goblin 1.`);
     assert.equal(save(), null);
-    assert.deepEqual(rollApplied(t.device.applies, chipRoll(t.chip()).key).waits, ["token:g1", "token:g2"]);
+    assert.deepEqual(rollApplied(t.device.applies, chipKey(t.chip())).waits, ["token:g1", "token:g2"]);
     assert.equal(await t.press("g2"), "Already applying this roll.");
     const entry = t.entry("g2");
     assert.equal(entry(), "Already applying to Goblin 2.");
@@ -120,7 +120,7 @@ describe("a group save beside the other controls of its page", () => {
     save();
     save();
     t.device.take();
-    const on = () => appliedNow(t.device.env, chipRoll(t.chip())).map((hit) => [hit.holder, hit.ids.length]);
+    const on = () => appliedNow(t.device.env, chipKey(t.chip())).map((hit) => [hit.holder, hit.ids.length]);
     assert.deepEqual(on(), [["token:g1", 2], ["token:g2", 1]]);
     t.t.undo(DM);
     assert.deepEqual(on(), [["token:g1", 1]]);
@@ -136,8 +136,8 @@ describe("which roll an outcome applies", () => {
 
   test("the one in the Damage field, by its roller and tag, as its chips and entries know it. A typed amount and a roll still on its way name none", () => {
     const log = LINE(DM, "mine");
-    assert.deepEqual(damageRoll(mine, "dm1", log), { key: rollKey(log[0]!), batch: (log[0]!.data as { batch: string }).batch });
-    assert.deepEqual(damageRoll(mine, "dm1", LINE(DM, "other")), { key: tagKey("dm1", "mine"), batch: undefined }, "its line has left the log");
+    assert.deepEqual(damageRoll(mine, "dm1", log), { batch: (log[0]!.data as { batch: string }).batch });
+    assert.deepEqual(damageRoll(mine, "dm1", LINE(DM, "other")), {}, "its line has left the log");
     assert.equal(damageRoll({ damage: null }, "dm1", log), null);
     assert.equal(damageRoll({ damage: { tag: "mine", state: "sending" } }, "dm1", log), null);
   });
@@ -148,7 +148,7 @@ describe("which roll an outcome applies", () => {
     const held = newPage({ ...opened, id: "s", sceneId: "s1", source: { kind: "selection", tokenIds: ["g1"] }, secret: false, switches: { dcShown: false, resultShown: true } } as Parameters<typeof newPage>[0]);
     assert.ok(held.cast, "the case under test: the page holds the ask");
     const log: LogEntry[] = [...LINE(DM, "mine"), ...LINE(P1, "mine")];
-    const theirs = { key: rollKey(log[1]!), batch: (log[1]!.data as { batch: string }).batch };
+    const theirs = { batch: (log[1]!.data as { batch: string }).batch };
     assert.deepEqual(damageRoll(held, "dm1", log), theirs);
     const alone = castSeen(held, { present: false, end: "withdrawn" });
     assert.equal(alone.cast, undefined, "the case under test: the ask is gone from the page, and the roll stays");
@@ -182,13 +182,13 @@ describe("what an outcome names beside its creatures counts towards its size", (
     const t = table();
     for (const id of ["g1", "g1", "g2"]) {
       const landed = rollHits(t.device.held, t.chip().batch).flatMap((hit) => hit.ids);
-      t.other.dispatch({ t: "actor.hp", target: { tokenId: id }, change: { kind: "damage", amount: 1 }, roll: t.chip().lineIds[0]!, landed: [...landed] });
+      t.other.dispatch({ t: "actor.hp", target: { tokenId: id }, change: { kind: "damage", amount: 1 }, roll: t.chip().lineId, landed: [...landed] });
       assert.equal(t.other.take(), null);
     }
     const held = { ...t.t.state, rolls: { q1: {} as never, other: {} as never } };
     const asked: Page = { ...page(3, []), requests: [{ rollId: "q1", holders: [], state: "open" }, { rollId: "gone", holders: [], state: "open" }] };
     const beside = namedBeside(held, "dm1", asked, asked.rows.slice(0, 1));
-    assert.deepEqual([beside.roll, beside.landed?.length, beside.closes], [t.chip().lineIds[0], 2, ["q1"]]);
+    assert.deepEqual([beside.roll, beside.landed?.length, beside.closes], [t.chip().lineId, 2, ["q1"]]);
   });
 
   test("100 creatures with a condition each fit with two hits on every one, and a page at the edge does not once they count", (t) => {
@@ -222,7 +222,7 @@ describe("an outcome that does not go", () => {
     const t = table();
     t.device.queues = () => false;
     t.save("g1")();
-    assert.deepEqual([t.device.sent.length, rollApplied(t.device.applies, chipRoll(t.chip()).key).waits], [0, undefined]);
+    assert.deepEqual([t.device.sent.length, rollApplied(t.device.applies, chipKey(t.chip())).waits], [0, undefined]);
   });
 
   test("one refused by a receipt, which names nobody: every creature of the outcome that the roll is on, and none it left out", () => {
@@ -230,7 +230,7 @@ describe("an outcome that does not go", () => {
     t.save("g1", "g2")();
     const sent = t.device.sent[0]!.op as NonNullable<Page["plan"]>;
     for (const id of ["g1", "g3"]) {
-      t.other.dispatch({ t: "actor.hp", target: { tokenId: id }, change: { kind: "damage", amount: 1 }, roll: t.chip().lineIds[0]!, landed: [] });
+      t.other.dispatch({ t: "actor.hp", target: { tokenId: id }, change: { kind: "damage", amount: 1 }, roll: t.chip().lineId, landed: [] });
       assert.equal(t.other.take(), null);
     }
     const page = { rows: [], damage: { tag: "damage", state: "committed", amounts: [28] }, plan: sent } as unknown as Page;
@@ -275,6 +275,6 @@ test("the record of a page's presses starts empty and holds no hit of its own", 
   const save = t.save("g1");
   save();
   t.device.take();
-  const store = createStore(() => rollApplied(t.device.applies, chipRoll(t.chip()).key));
+  const store = createStore(() => rollApplied(t.device.applies, chipKey(t.chip())));
   assert.deepEqual(store.getState(), { busy: null, said: null, taken: ["token:g1"], lost: {} });
 });

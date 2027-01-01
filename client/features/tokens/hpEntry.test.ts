@@ -27,7 +27,6 @@ const { hpDraftKey, hpDraftSlot } = await import("./hpDraft.ts");
 const { hpTargets } = await import("./groupHp.ts");
 const { ApplyTo } = await import("../dice/ApplyTo.tsx");
 const { applySlot } = await import("../dice/apply.ts");
-const { tagKey } = await import("../dice/targets.ts");
 const { live } = await import("../../components/testing/live.ts");
 const { refusalOf, RollTable } = await import("../dice/rollTable.testutil.ts");
 
@@ -57,7 +56,7 @@ describe("the HP entry's frame, field and Apply", () => {
     });
     const target = oneTarget({ tokenId: "a" }, "all", false, { name: "Frost", dead: false, max: 20 }, token("a"));
     const scope = new RoomScope();
-    const chip = { amount: 11, parts: [{ amount: 11, type: "cold" as const }], lineId: "1:0", lineIds: ["1:0"], text: "Use 11 (Cold damage)", critical: false };
+    const chip = { amount: 11, parts: [{ amount: 11, type: "cold" as const }], lineId: "1:0", text: "Use 11 (Cold damage)", critical: false };
     scope.get(hpDraftSlot).set(hpDraftKey("bar", [target]), { mode: "damage", text: "11", crit: false, chip });
     const store = createStore(() => ({ view: state, you: DM }));
     const el = createElement(HpEntry, { targets: [target], access: "all", place: "bar" });

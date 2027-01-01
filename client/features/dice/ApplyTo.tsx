@@ -115,7 +115,7 @@ export function ApplyTo(props: { lines: readonly LogEntry[]; /** What the Dice p
   const key = chip ? chipKey(chip) : null;
   const state: RollApplied = useStore(env.applies, (s) => (key !== null ? (s.rolls[key] ?? NOTHING_YET) : NOTHING_YET));
   const known = useRoomView(landingsRoom);
-  const applied = useMemo(() => appliedTo(known, chip?.batch, state), [known, chip?.batch, state]);
+  const applied = useMemo(() => (key !== null ? appliedTo(known, key, state) : []), [known, key, state]);
   const first = props.lines[0]?.data;
   const mine = first?.type === "dice" && you !== null && first.by === you.memberId;
   const offered = you !== null && view !== null && chip !== null && offersChips(you, mine, view.meta.settings.playersApplyDamage);

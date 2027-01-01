@@ -206,7 +206,7 @@ type Typed = { name: string; way: HpMode; change: HpChange; put(t: Table): Promi
 type Table = Awaited<ReturnType<typeof table>>;
 const changeOf = (way: HpMode, n: number): HpChange => (way === "set" ? { kind: way, cur: n } : { kind: way, amount: n });
 const fire: HpChange = { kind: "damage", amount: 10, parts: [{ amount: 10, type: "fire" }] };
-const rolled = (mode: "damage" | "heal"): HpDraft => ({ mode, text: "6", crit: false, chipMode: mode, chip: { amount: 6, lineId: "9:0", lineIds: ["9:0"], batch: "b1", text: "Use 6", critical: false, ...(mode === "damage" ? { parts: [{ amount: 6, type: "cold" as const }] } : {}) } });
+const rolled = (mode: "damage" | "heal"): HpDraft => ({ mode, text: "6", crit: false, chipMode: mode, chip: { amount: 6, lineId: "9:0", batch: "b1", text: "Use 6", critical: false, ...(mode === "damage" ? { parts: [{ amount: 6, type: "cold" as const }] } : {}) } });
 const typed = (text: string, change: HpChange, picked: HpMode = "damage"): Typed => ({
   name: `"${text}" with ${labelOf(picked)} picked`,
   way: change.kind,

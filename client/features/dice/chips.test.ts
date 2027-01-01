@@ -102,7 +102,7 @@ describe("HP chips", () => {
     const [chip] = hpChips(log, "me", "damage", nameOf);
     assert.equal(chip!.amount, 84);
     assert.equal(chip!.text, "Use 84 (Scimitar damage for 21 hits)");
-    assert.deepEqual([...chip!.lineIds].sort(), ["10:0", "9:0"]);
+    assert.deepEqual([chip!.batch, chip!.lineId], ["b1", "10:0"]);
   });
 });
 
@@ -162,7 +162,7 @@ describe("FL-3 rolled damage parts", () => {
     const chip = hpChips(log, "me", "damage", nameOf)[0]!;
     assert.equal(chip.amount, 15);
     assert.deepEqual(chip.parts, [{ amount: 3, type: "fire" }, { amount: 3, type: "fire" }, { amount: 5 }, { amount: 4, type: "cold" }]);
-    assert.deepEqual(chip.lineIds, ["20:0", "21:0"]);
+    assert.deepEqual([chip.batch, chip.lineId], ["b2", "21:0"]);
     assert.equal("types" in chip, false, "the server determines the types actually dealt");
   });
 

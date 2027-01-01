@@ -14,7 +14,6 @@ import { refusalOf, RollTable } from "../rollTable.testutil.ts";
 import { newPage, setAmount, type Page } from "./chain.ts";
 import { amountsOf, asPressed, buildPlan, MISSED_WORDS, rowOutcome } from "./plan.ts";
 import { groupRows } from "./rows.ts";
-import { tagKey } from "../targets.ts";
 import { ReceiptTracker, receiptsSlot } from "../useReceipt.ts";
 import { bindSaveLifecycle } from "./lifecycle.ts";
 import { groupSaveSlot } from "./store.ts";
@@ -814,6 +813,7 @@ function drawSave(over: Partial<Page>, hit: string[], monsters: RoomState["monst
   const table = new RollTable(state, [{ by: DM, tag: "dmg", rolls: [{ formula: "8d6", total: 28, label: "Fire", type: "fire" }] }]);
   const [device, other] = [table.page(DM), table.page(DM2)];
   const roll = table.state.log[0]!.id;
+  const { batch } = table.state.log[0]!.data as { batch: string };
   /** Another DM's device applies the roll, for 1 so that the two differ. */
   const elsewhere = (tokenId: string, landed: string[] = []) => {
     other.dispatch({ t: "actor.hp", target: { tokenId }, change: { kind: "damage", amount: 1 }, roll, landed });
@@ -868,13 +868,12 @@ function drawSave(over: Partial<Page>, hit: string[], monsters: RoomState["monst
     find: (what: typeof found) => void (found = what),
     /** How a chip of the roll would stand beside the page. */
     chips: () => {
-      const ref = { key: tagKey(DM.memberId, "dmg"), batch: (table.state.log.find((l) => l.id === roll)?.data as { batch?: string } | undefined)?.batch };
       const env = { applies, room: () => store.getState() as never };
-      const { free: _free, ...kept } = standing(env, ref, ids.map((id) => `token:${id}`));
+      const { free: _free, ...kept } = standing(env, batch, ids.map((id) => `token:${id}`));
       return kept;
     },
     /** A chip of the roll on its way to a creature. */
-    busy: (holder: string) => patchRoll(applies, tagKey(DM.memberId, "dmg"), { busy: holder }),
+    busy: (holder: string) => patchRoll(applies, batch, { busy: holder }),
     page: () => saves.getState().page!,
     setPage: (next: Partial<Page>) => drawn.settled(() => saves.setState({ page: { ...saves.getState().page!, ...next } })),
     log: () => device.held.log.filter((l) => l.data?.type === "hp"),

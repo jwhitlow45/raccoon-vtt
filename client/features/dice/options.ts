@@ -580,14 +580,11 @@ export function spendOnStart(start: () => boolean, spend: (() => void) | null): 
 /**
  * A damage or healing roll's total offered in an HP entry (4.3): "Use 9
  * (Bree's Longsword damage)". A roll the splitter sent as several lines is
- * one chip: `lineIds` are all of them, `lineId` the newest.
+ * one chip, and `lineId` the newest of them.
  */
 export type HpChip = {
   lineId: string;
-  lineIds: string[];
-  /** The roll it came from, by its key (targets.ts rollKey), so one roll stays one roll whichever of its lines are in view. */
-  roll?: string;
-  /** What its dice lines and the hits it made are kept under, by which the log says where it landed (roomLandings.ts). */
+  /** The roll it came from: its dice lines and the hits it made keep the same one, by which the log says where it landed (roomLandings.ts). A line from an old log may have none. */
   batch?: string;
   amount: number;
   text: string;
@@ -646,7 +643,6 @@ export function hpChips(log: readonly LogEntry[], me: string, kind: "damage" | "
       const l = counts(e);
       return l && l.data.batch === batch && l.data.by === data.by ? [l] : [];
     });
-    const ids = lines.map((l) => l.entry.id);
     const rolls = lines.flatMap((l) => l.data.rolls);
     let chip: HpChip | null = null;
     if ((lines[0]!.data.part ?? 0) === 0) {
@@ -657,7 +653,7 @@ export function hpChips(log: readonly LogEntry[], me: string, kind: "damage" | "
       const what = chipWhat(data.rolls[0]!);
       const text = own ? `Use ${amount} (${what})` : `Use ${amount} (${nameOf(data.by)}'s ${what})`;
       // A line rolled before the server marked a crit says so only in its label.
-      chip = { lineId: entry.id, lineIds: ids, ...(batch !== undefined ? { batch } : {}), amount, text, critical: rolls.some((r) => r.crit !== undefined || /\bcritical\b/i.test(r.label ?? "")), ...(parts ? { parts } : {}), ...(breakdown ? { breakdown } : {}) };
+      chip = { lineId: entry.id, ...(batch !== undefined ? { batch } : {}), amount, text, critical: rolls.some((r) => r.crit !== undefined || /\bcritical\b/i.test(r.label ?? "")), ...(parts ? { parts } : {}), ...(breakdown ? { breakdown } : {}) };
     }
     if (own) mine = chip;
     else theirs = chip;
