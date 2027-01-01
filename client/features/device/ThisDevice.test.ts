@@ -19,6 +19,13 @@ test("Full screen's help names its key, and only itself where it has none or the
   assert.equal(fullscreenHelp(null), "Hides the browser's bars");
 });
 
+test("Low power's help says that what moves on the map stands still, in no more than one line of the side panel", async () => {
+  const { LOW_POWER_HELP } = await import("./ThisDevice.tsx");
+  assert.match(LOW_POWER_HELP, /no animations/);
+  // 43 characters hold one line at 1440 and 390 px, 52 do not.
+  assert.ok(LOW_POWER_HELP.length <= 43, LOW_POWER_HELP);
+});
+
 /*
  * Theme (docs/design/design-v1-light-theme.md 4.1): Dark, Light and Auto
  * in that order, Dark the device's first choice, in one radio group named

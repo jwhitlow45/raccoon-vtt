@@ -72,7 +72,8 @@ import {
  * guide ("Where things are").
  */
 
-const LOW_POWER_HELP = "Saves battery, the map looks softer";
+/** Weather, animated maps and dice rolls are its animations, each held still or left out. */
+export const LOW_POWER_HELP = "Saves battery: softer map, no animations";
 /** Say token moves' help (fresh-eyes announce section 4). */
 const SAY_MOVES_HELP = "A screen reader says where tokens move";
 
