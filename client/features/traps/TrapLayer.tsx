@@ -88,7 +88,7 @@ export const TrapLayer = memo(function TrapLayer(props: LayerProps) {
   // Isometric places the names together, so none covers another's (isoTrapNames). Top-down's TrapNameLayer places each alone.
   // Top-down's names keep off the other traps' badges. Isometric's keep off the badges as they stand (isoTrapNames).
   const badges = useMemo(() => (iso ? NO_BADGES : trapBadgeBoxes(grid, props.scene.id, traps, chunks, props.scale, dm)), [iso, grid, props.scene.id, traps, chunks, props.scale, dm]);
-  const bodies = useBodies(grid, props.scene.id, true);
+  const bodies = useBodies(grid, props.scene.id, iso === null);
   const standing = useMemo(
     () => (iso && names ? isoTrapNames(grid, props.scene.id, traps, chunks, props.scale, dm, frames, iso, view, names, linkPills) : null),
     [iso, names, grid, props.scene.id, traps, chunks, props.scale, dm, frames, view, linkPills],
@@ -240,7 +240,7 @@ function bodiesOnce(g: Grid, sceneId: string, tokens: Readonly<Record<string, To
 /** What a turned trap name keeps off on this page (trapNamePill). Not `turns`, as in Isometric, which turns none (Pill.tsx `flip`), it reads no token and stays the same function, so a creature's move draws nothing anew for it. */
 export function useBodies(g: Grid, sceneId: string, turns: boolean): () => readonly Box[] {
   const tokens = useTreeShownView((s) => (turns ? (s.floorView?.tokens ?? NO_TOKENS) : NO_TOKENS));
-  return useMemo(() => (turns ? bodiesOnce(g, sceneId, tokens) : NO_BODIES), [g, sceneId, tokens, turns]);
+  return useMemo(() => bodiesOnce(g, sceneId, tokens), [g, sceneId, tokens]);
 }
 
 /** Each trap's badge of a scene as Top-down draws it, in cells, by trap id: what another trap's name keeps off. */
