@@ -5,6 +5,7 @@ import type { FunctionComponent } from "react";
 import { clockNow } from "#shared/calendar.ts";
 import type { Calendar, RoomState } from "#shared/model.ts";
 import { clientOpSchema, type ClientOp, type OpOf } from "#shared/protocol.ts";
+import { entry } from "#shared/testutil.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { CHANGED_UNDER_DATE, CLOSED, GONE, LOST, unsavedText } from "../edits/kept.ts";
 import { Server, Window } from "../edits/testing.ts";
@@ -216,6 +217,25 @@ describe("a date of its own", () => {
     await settled();
     assert.equal(dialog(), true);
     assert.deepEqual(not.unsaved().map((e) => e.why), [LOST]);
+  });
+
+  test("whose answer is lost is done where the room stands at that very date, as set by another DM first, in a running fight too, and asks where that date is one of another calendar", async () => {
+    for (const calendar of [undefined, months("Rime")]) {
+      const w = table(undefined, { encounter: { rev: 1, round: 11, activeEntryId: "e1", entries: [entry("e1")], startSeq: 5 } });
+      await opens(w);
+      await write(field("Day"), "20");
+      await press("Save");
+      w.server.change({ t: "clock.set", at: updates(w)[0]!.at! });
+      assert.notEqual(clock(w).t, updates(w)[0]!.at, "the set-up: the fight's rounds are in the date");
+      w.lands();
+      assert.ok(!w.server.state.log.some(({ data }) => data?.type === "clock" && data.claim !== undefined), "the set-up: it moved nothing, so no line has its claim");
+      if (calendar) w.server.change({ t: "clock.update", calendar });
+      w.drop();
+      w.connect();
+      await settled();
+      assert.deepEqual([dialog(), w.unsaved().length, w.says()], calendar ? [true, 1, []] : [false, 0, []]);
+      await clear();
+    }
   });
 
   test("kept through a reload, goes out again with its claim", async () => {

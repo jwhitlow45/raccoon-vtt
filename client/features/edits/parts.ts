@@ -1,4 +1,4 @@
-import { dateText, timeText } from "#shared/calendar.ts";
+import { clockNow, dateText, timeText } from "#shared/calendar.ts";
 import { EDIT_PARTS, type EditOpName, type EditPart } from "#shared/editParts.ts";
 import { editExpect, editHash, editValue, type EditRoom, type EditTarget } from "#shared/edits.ts";
 import type { AbilityKey, Calendar, ClassLevel, JournalPage, PartyGroup, RoomState, SavedEncounterMonster, StatBlock, StatBlockEntry } from "#shared/model.ts";
@@ -65,15 +65,17 @@ type Parts = Readonly<Partial<Record<SavedPart, { readonly base: unknown; readon
  * room holds, and the two joined (joinPart), which is what the room holds
  * where nothing is left to save. A date is no change of the calendar, so it
  * stands beside one that this very edit brings, and the room has it once its
- * line is in the log.
+ * line is in the log. One that moves the clock nowhere writes no line, and the
+ * room has that while it stands at the same date.
  */
-export function partIn(room: EditRoom & Partial<Pick<RoomState, "log">>, { target, parts, make }: { target: EditTarget; parts: Parts; make?: MakeOp }, part: SavedPart, prefer?: Prefer): { now: unknown; joined: Joined } {
+export function partIn(room: EditRoom & Partial<Pick<RoomState, "log" | "encounter">>, { target, parts, make }: { target: EditTarget; parts: Parts; make?: MakeOp }, part: SavedPart, prefer?: Prefer): { now: unknown; joined: Joined } {
   const now = partNow(room, target, part);
   const { base, mine } = parts[part]!;
   // Gone, unless this is the edit that makes it.
   if (now === undefined && !make) return { now, joined: null };
   if (part !== "at") return { now, joined: joinPart(part, base, now, mine, prefer) };
-  const held = room.log?.some(({ data }) => data?.type === "clock" && data.claim === (mine as TypedDate).claim);
+  const date = mine as TypedDate;
+  const held = room.log?.some(({ data }) => data?.type === "clock" && data.claim === date.claim) || (samePart(now, date.calendar) && clockNow(room.clock!, room.encounter) === date.at);
   return { now, joined: held ? { value: now } : joinPart(part, samePart(now, parts.calendar?.mine) ? now : base, now, mine, prefer) };
 }
 

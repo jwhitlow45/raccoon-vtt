@@ -28,7 +28,7 @@ const START = Date.UTC(2026, 0, 1);
 mock.timers.enable({ apis: ["Date"], now: START });
 
 type Step = readonly [number, number, number];
-const met = { askedCalendar: 0, askedDate: 0, gone: 0, chose: 0, lostThere: 0, lostNot: 0, topped: 0, reloaded: 0, sentAgain: 0 };
+const met = { askedCalendar: 0, askedDate: 0, gone: 0, chose: 0, lostThere: 0, lostNot: 0, topped: 0, reloaded: 0, sentAgain: 0, stood: 0 };
 
 class World {
   readonly server = new Server();
@@ -42,6 +42,7 @@ class World {
   /** The clock each was saved for. */
   readonly clockOf = new Map<string, string>();
   readonly landed = new Set<string>();
+  readonly dates = new Map<string, TypedDate>();
   /** Let go by a choice, or replaced by what the same person typed after it. */
   readonly let = new Set<string>();
 
@@ -89,6 +90,7 @@ class World {
       ...(what === 1 ? {} : { calendar: { base, mine } }),
       ...(what === 0 ? {} : { at: { base, mine: { at: this.#n * 60 + 7, claim, calendar: mine } satisfies TypedDate } }),
     };
+    if (parts.at) this.dates.set(claim, parts.at.mine as TypedDate);
     this.#onTop(w, parts);
     this.own.get(w.who.memberId)!.push(mine);
     for (const key of this.keysOf({ parts })) {
@@ -138,13 +140,27 @@ class World {
     if (op.claim) {
       assert.ok(this.#saw(w, op.claim, now!.calendar), `3: ${op.claim} landed in ${nameOf(now!.calendar)}`);
       this.landed.add(op.claim);
-      // A date that is the time already moves nothing and writes no line, and only its writer can tell by then whether it is still wanted.
+      // A date that is the time already moves nothing and writes no line, so its writer may be asked about it once the clock has moved on.
       assert.ok(this.server.state.log.filter(({ data }) => data?.type === "clock" && data.claim === op.claim).length <= 1, `4: ${op.claim} moved the clock twice`);
     }
   }
   #saw = (w: Window, key: string, calendar: Calendar) => [...this.shownTo.get(key)!, ...this.own.get(w.who.memberId)!].some((c) => samePart(c, calendar));
 
-  step([what, who, a]: Step): void {
+  /** Each date the room stands at is there, whoever set it. */
+  #stands(): void {
+    const clock = this.server.state.clock;
+    for (const [claim, { at, calendar }] of this.dates) {
+      if (!clock || clock.t !== at || this.landed.has(claim) || !samePart(clock.calendar, calendar)) continue;
+      this.landed.add(claim);
+      met.stood++;
+    }
+  }
+
+  step(step: Step): void {
+    this.#does(step);
+    this.#stands();
+  }
+  #does([what, who, a]: Step): void {
     const w = this.windows[who % 2]!;
     const clock = this.server.state.clock;
     if (what > 29) return this.open(w);
@@ -169,7 +185,11 @@ class World {
       this.server.change({ t: "clock.update", calendar });
       if (calendar === saving) this.landed.add(nameOf(calendar));
     }
-    else this.server.change(a % 2 ? { t: "clock.advance", by: 60 } : ({ t: "clock.set", at: ++this.#n * 60 } as ClientOp));
+    else {
+      const typed = w.waiting.map(({ op }) => (op.t === "clock.update" ? op.at : undefined)).find((at) => at !== undefined);
+      const at = typed !== undefined && a % 3 === 0 ? typed : ++this.#n * 60;
+      this.server.change(a % 2 ? { t: "clock.advance", by: 60 } : ({ t: "clock.set", at } as ClientOp));
+    }
   }
   #comes(w: Window): void {
     if (w.online) return;
@@ -183,7 +203,7 @@ class World {
 
   ends(): void {
     for (const w of this.windows) this.#comes(w);
-    for (let i = 0; i < 12; i++) for (const w of this.windows) (w.hear(), this.lands(w), w.hear());
+    for (let i = 0; i < 12; i++) for (const w of this.windows) (w.hear(), this.lands(w), this.#stands(), w.hear());
     const held: KeptEdit[] = this.windows.flatMap((w) => w.unsaved());
     const inHand = new Set(held.flatMap((edit) => this.keysOf(edit)));
     for (const key of this.clockOf.keys()) assert.ok(this.landed.has(key) || inHand.has(key) || this.let.has(key), `5: ${key} is nowhere`);
