@@ -121,7 +121,7 @@ function explain(parts: readonly Part[], { terms }: Roll): boolean {
  */
 function addedBy(parts: readonly Part[], roll: Roll, counted: readonly string[], explained: boolean): readonly string[] | "as read" | "unclear" {
   const words = withoutModes(roll.front).replace(BRACKETS, (pair) => (/\d/.test(pair) ? pair : blank(pair))).replace(TARGET, blank);
-  const diced = [...words.matchAll(NAMED_DICE)].flatMap(([dice]) => sourcesIn(dice, DIE_SOURCES));
+  const namedDice = [...words.matchAll(NAMED_DICE)].map(({ 0: dice, index }) => ({ sources: sourcesIn(dice, DIE_SOURCES), term: (/[-\u2212]\s*$/.test(words.slice(0, index)) ? "-" : "+") + /\d*d\d+/i.exec(dice)![0].toLowerCase().replace(/^d/, "1d") }));
   const said = words.replace(NAMED_DICE, blank).replace(SUM, blank);
   const [numbers, own] = [parts.filter(({ term }) => !isDie(term)), numbersOf(roll.terms)];
   const sources = numbers.flatMap((part) => part.sources);
@@ -130,9 +130,11 @@ function addedBy(parts: readonly Part[], roll: Roll, counted: readonly string[],
   const unknown = /\p{L}/u.test(said.replace(all(namesOf(roll)), ""));
   const due = parts.filter(({ term, dealt }) => isDie(term) && !(dealt && roll.test));
   const add = (some: readonly Part[]) => some.map(({ term }) => term);
-  // The first dice are the roll's own. Those behind them may be the ones in brackets, unless they have the name of others.
-  const behind = roll.terms.filter(isDie).slice(1);
-  const isOther = ({ sources }: Part) => diced.length > 0 && !sources.some((source) => diced.includes(source));
+  // A test's own die is the d20, wherever it stands, and a hit's are the first. The others may be the ones in brackets, unless each of their size has the name of another.
+  const dies = roll.terms.filter(isDie);
+  const behind = dies.toSpliced(roll.test ? Math.max(0, dies.findIndex((term) => /d20(?!\d)/.test(term))) : 0, 1);
+  const named = namedDice.map(({ term }) => term);
+  const isOther = ({ sources, term }: Part) => countOf(named, term) > 0 && countOf(behind, term) <= countOf(named, term) && !namedDice.some((dice) => sources.some((source) => dice.sources.includes(source)));
   const same = add(due.filter((part) => !isOther(part)));
   if (same.some((term) => countOf(behind, term) > 0 && countOf(behind, term) !== countOf(same, term))) return "as read";
   const dice = due.filter((part) => isOther(part) || countOf(behind, part.term) === 0);
@@ -164,7 +166,7 @@ function addedBy(parts: readonly Part[], roll: Roll, counted: readonly string[],
  * own place.
  */
 export function corrected(text: string, hide: (words: string) => string, read: (text: string) => Read | undefined): { text: string } | { unclear: string } | undefined {
-  const penalties = [...text.matchAll(PENALTY)].map(({ 0: said, 1: n, index: at }) => ({ at, end: at + said.length, term: `-${Number(n)}` }));
+  const penalties = [...text.matchAll(PENALTY)].map(({ 0: said, 1: n, index: at }) => ({ at, end: at + said.length, term: `-${Number(n)}`, tired: /exhaust/i.test(said) }));
   const found = [...pairsIn(text), ...penalties];
   const ending = ENDING.exec(found.reduce((said, { at, end }) => said.slice(0, at) + MARK.repeat(end - at) + said.slice(end), text))!.index;
   const last = found.filter(({ at }) => at >= ending);
@@ -180,8 +182,8 @@ export function corrected(text: string, hide: (words: string) => string, read: (
   const one = rolls?.find(({ terms }, i) => grown?.[i]?.terms.length === terms.length + 1);
   if (!one) return undefined;
   const roll = { ...one, front, named: isNamed(front.slice(0, start), one) && isNamed(front.slice(slot), one) };
-  // Two penalties may be one that is said twice, as in "-2 exhaustion, -2 exhaustion penalty", and so may one that the sum takes off too, as in "1d20+5-2 Stealth -2 exhaustion". A name in quotes may say anything of one.
-  if (off.length > 0 && (off.length > 1 || !roll.test || !roll.named || QUOTED.test(front) || roll.terms.includes(off[0]!.term))) return undefined;
+  // Two penalties may be one that is said twice, as in "-2 exhaustion, -2 exhaustion penalty", and so may one that the sum takes off too, as in "1d20+5-2 Stealth -2 exhaustion". A name in quotes may say anything of one. "-2 Bane" or "-2 penalty" may be what a die that the sum takes off came to, which exhaustion never is.
+  if (off.length > 0 && (off.length > 1 || !roll.test || !roll.named || QUOTED.test(front) || roll.terms.includes(off[0]!.term) || (!off[0]!.tired && roll.terms.some((term) => isDie(term) && term.startsWith("-"))))) return undefined;
 
   const hidden = (places: readonly Place[]) => places.reduce((said, { at, end }) => said.slice(0, at) + hide(text.slice(at, end)) + said.slice(end), text);
   const termsIn = (said: string) => read(said)?.flatMap(({ terms }) => terms);

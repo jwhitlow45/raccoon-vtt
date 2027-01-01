@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import fc from "fast-check";
 import { readingOf, typedRolls } from "./logic.ts";
 
@@ -86,6 +87,39 @@ test("a hit with its parts in square brackets deals its own dice, its number onc
     }),
     { numRuns: 4_000 },
   );
+});
+
+test("a d20 test takes each of its bonus dice once, whether its sum holds them first, last or twice, and one more only where those of its size there have other names", () => {
+  const named = fc.record({ sides: fc.constantFrom(4, 4, 6, 8), name: fc.constantFrom("bless", "guidance", "Bardic Inspiration"), said: fc.boolean(), listed: fc.boolean() });
+  let [more, first] = [0, 0];
+  fc.assert(
+    fc.property(
+      fc.uniqueArray(named, { minLength: 1, maxLength: 2, selector: ({ name }) => name }).chain((dice) => fc.tuple(fc.constant(dice), fc.shuffledSubarray(["1d20", "+", ...dice.keys()], { minLength: dice.length + 2 }))),
+      fc.integer({ min: 1, max: 9 }),
+      fc.option(fc.tuple(fc.constantFrom(4, 6, 8), fc.constantFrom("bless", "guidance", "Bardic Inspiration")), { nil: undefined }),
+      fc.constantFrom("adv", "dis"),
+      ([dice, order], n, extra, mode) => {
+        fc.pre(!extra || dice.every(({ name }) => name !== extra[1]));
+        const sum = order.map((piece) => (piece === "1d20" ? piece : piece === "+" ? `${n}` : `1d${dice[Number(piece)]!.sides}${dice[Number(piece)]!.said ? ` ${dice[Number(piece)]!.name}` : ""}`));
+        // What stands behind a die with its name is read as more of the name, so that one stands last.
+        fc.pre(order[0] !== "+" && order.slice(0, -1).every((piece) => !dice[Number(piece)]?.said));
+        const parts = [`+${n} DEX`, ...dice.filter(({ listed }) => listed).map(({ sides, name }) => `+1d${sides} ${name}`), ...(extra ? [`+1d${extra[0]} ${extra[1]}`] : [])];
+        const text = `${sum.join("+")} (${mode}, ${parts.join(", ")})`;
+        fc.pre(fits(text));
+        const typed = ["+1d20", `+${n}`, ...dice.map(({ sides }) => `+1d${sides}`)];
+        // A die of the sum that has no name may be the extra one, so then nothing is added.
+        const isMore = extra !== undefined && dice.every(({ sides, said }) => sides !== extra[0] || said);
+        const read = termsOf(text);
+        // With a die in the sum that nothing names, the text may be left as it was typed.
+        if (isMore && !dice.every(({ said, listed }) => said || listed) && isDeepStrictEqual(read, typed.sort())) return;
+        assert.deepEqual(read, [...typed, ...(isMore ? [`+1d${extra[0]}`] : [])].sort(), text);
+        if (isMore) more++;
+        if (order[0] !== "1d20") first++;
+      },
+    ),
+    { numRuns: 6_000 },
+  );
+  assert.ok(more > 300 && first > 300, `${more} with one more die, ${first} with a bonus die in front`);
 });
 
 test("a d20 takes off the one penalty at the end, behind names of rolls alone, and never a second, nor one that the sum has behind a name", () => {

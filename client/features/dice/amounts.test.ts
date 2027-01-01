@@ -259,6 +259,16 @@ describe("dice in brackets beside the roll's own", () => {
     corrects([["1d6+3+1d6 [+3 DEX, +1d6 sneak attack]", "1d6+3+1d6"]]);
   });
 
+  test("are those of the sum wherever the d20 stands, and one more only where each of its size there has the name of another", () => {
+    keeps([
+      ["1d4+1d20+5 (adv, +1d4 guidance)", "1d4+1d20+5 adv"],
+      ["1d4+1d20 (adv, +1d4 guidance)", "1d4+1d20 adv"],
+      ["1d20+5+1d4+1d4 guidance (adv, +5 DEX, +1d4 bless)", "1d20+5+1d4+1d4 adv"],
+      ["1d20+5+1d4-1d4 bane (adv, +5 DEX, +1d4 bless)", "1d20+5+1d4-1d4 adv"],
+    ]);
+    corrects([["1d4+1d20+5 (adv, +5 DEX, +1d6 bless)", "1d4+1d20+5+1d6 adv"]]);
+  });
+
   test("are more dice where those behind the roll's own are taken off", () => {
     corrects([["1d20+5-1d4 (adv, +1d4 bless)", "1d20+5-1d4+1d4 adv"]]);
   });
@@ -357,6 +367,15 @@ describe("a minus right at its number", () => {
 
   test("is part of the name beside a die of brackets that is taken off too, which it may be the result of", () => {
     keeps([["1d20+5 -2 Bane (adv, -1d4 Bane)", "1d20+5-2 adv"]]);
+  });
+
+  test("is part of the name where the sum takes a die off, which it may be the result of, unless it is exhaustion", () => {
+    keeps([
+      ["1d20+5-d4 Stealth (+5 DEX, -d4 Bane) -2 Bane", "1d20+5-1d4"],
+      ["1d20+5-1d4 Stealth -2 Bane", "1d20+5-1d4"],
+      ["1d20+5-1d4 Stealth -3 penalty", "1d20+5-1d4"],
+    ]);
+    corrects([["1d20+5-1d4 Stealth -2 exhaustion", "1d20+5-1d4-2"]]);
   });
 
   test("is part of the name before any other word, right or wrong", () => {
