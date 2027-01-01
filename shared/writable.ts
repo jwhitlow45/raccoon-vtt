@@ -40,10 +40,11 @@ export function isWritable(value: unknown): boolean {
 export function keptPer<K extends object, V>(make: (of: K) => V): (of: K) => V {
   const kept = new WeakMap<K, { readonly value: V }>();
   return (of) => {
+    if (isWritable(of)) return make(of);
     const hit = kept.get(of);
     if (hit) return hit.value;
     const value = make(of);
-    if (!isWritable(of)) kept.set(of, { value });
+    kept.set(of, { value });
     return value;
   };
 }

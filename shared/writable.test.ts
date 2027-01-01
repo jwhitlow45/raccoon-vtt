@@ -8,7 +8,7 @@ import { Tx } from "./reducer/tx.ts";
 import { visionRules } from "./ruleHooks.ts";
 import { sceneWalls } from "./rules/walls.ts";
 import { DM, FULL_TILE_BITS, P1, env, room, scene, token } from "./testutil.ts";
-import { isWritable, markFinished, markWritable } from "./writable.ts";
+import { isWritable, keptPer, markFinished, markWritable } from "./writable.ts";
 import { SQUARES } from "./rules/grid.ts";
 
 /**
@@ -24,6 +24,16 @@ describe("caches and objects an op still writes into", () => {
     assert.equal(isWritable(result.state), false);
     assert.equal(isWritable(result.state.tokens), false);
     assert.equal(isWritable(before.tokens), false, "a collection the op did not copy was never writable");
+  });
+
+  test("an answer kept before the object was marked is not served while an op writes into it", () => {
+    const size = keptPer((of: Record<string, number>) => Object.keys(of).length);
+    const all: Record<string, number> = { a: 1 };
+    assert.equal(size(all), 1);
+    markWritable(all);
+    all.b = 2;
+    assert.equal(size(all), 2);
+    markFinished(all);
   });
 
   test("the party's sight and its token lists", () => {
