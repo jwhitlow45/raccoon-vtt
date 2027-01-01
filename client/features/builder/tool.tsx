@@ -26,7 +26,6 @@ import {
   snapToCorner,
   strokeCells,
   strokeMaySend,
-  type Point,
 } from "./cells.ts";
 import { tapFreeWall } from "./freeWallTap.ts";
 import { edgeAt, erasable, terrainAt } from "./query.ts";

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import fc from "fast-check";
 import { CHARACTER_CHANGED } from "#shared/limits.ts";
-import { ABILITY_KEYS, type Character, type DdbBase, type PcRoll, type PcStats } from "#shared/model.ts";
+import { ABILITY_KEYS, type Character, type PcRoll, type PcStats } from "#shared/model.ts";
 import { canApply } from "#shared/permissions.ts";
 import { stableStringify } from "#shared/project.ts";
 import { holds } from "#shared/propertyTestutil.ts";

@@ -20,7 +20,6 @@ const { RoomProvider } = await import("../state/view.ts");
 const { RoomScopeProvider } = await import("../state/scope.ts");
 const { default: DmPanel } = await import("./DmPanel.tsx");
 const { joinRequestsSlot } = await import("../features/dm/JoinRequests.tsx");
-const { dmPanelFoldsSlot } = await import("../lib/folds.ts");
 const { pdfJobSlot } = await import("../features/handouts/pdf/job.ts");
 const { partySightSlot } = await import("../features/vision/sightMode.ts");
 const { publishFocus } = await import("../features/dm/camera.ts");

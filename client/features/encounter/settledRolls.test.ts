@@ -7,7 +7,7 @@ import type { LogEntry, RoomState, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { pendingSaves } from "#shared/rules/saveEnds.ts";
-import { actor, chance, character, diceLine, DM, effect, int, P1, pick, rng, room, token } from "#shared/testutil.ts";
+import { actor, character, diceLine, DM, effect, int, P1, pick, rng, room, token } from "#shared/testutil.ts";
 import { concentrationCheck, openChecks } from "./logic.ts";
 import { checkAnswered, settledRows, writesTo, type CardUp } from "./saveCards.ts";
 

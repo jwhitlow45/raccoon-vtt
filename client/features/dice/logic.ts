@@ -1,6 +1,6 @@
 import { acceptsRollMode, isTest, type RollModeOverride } from "./rollMode.ts";
 import { askedCritical } from "#shared/dice/crit.ts";
-import { advantageFields, applyMode, diceCount, FORMULA_ERRORS, formatFormula, formulaRange, parseFormula, scan, splitRollText, unclearModes, type AdvantageMode, type AdvantageSource, type Formula } from "#shared/dice/formula.ts";
+import { advantageFields, applyMode, diceCount, FORMULA_ERRORS, formatFormula, formulaRange, parseFormula, scan, splitRollText, unclearModes, type AdvantageSource, type Formula } from "#shared/dice/formula.ts";
 import { hitOf, naturalOf } from "#shared/dice/roll.ts";
 import { creatureName, critSumText, labelText, oneDamage, type LogNames } from "#shared/logText.ts";
 import { ABILITY_KEYS, type DiceResult, type DiceRoll, type LogEntry, type LogEvent } from "#shared/model.ts";
@@ -47,10 +47,6 @@ export type RecentRow =
   | { kind: "bare"; key: string; by: string; count: number; at: string; ids: string[] }
   /** A request's answer the server rolled. */
   | { kind: "answer"; key: string; line: AnswerLine; at: string; ids: string[] };
-
-function diceOf(entry: LogEntry): DiceLine | null {
-  return entry.kind === "event" && entry.data?.type === "dice" ? entry.data : null;
-}
 
 /**
  * Every dice line and every rolled answer in the viewer's log, newest

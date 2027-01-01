@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { AssetId, MapVideo } from "#shared/model.ts";
+import type { AssetId } from "#shared/model.ts";
 import { api } from "../../lib/api.ts";
 import { scopeSlot, useScopedIfAny } from "../../state/scope.ts";
 import type { StepResult } from "./stepDown.ts";

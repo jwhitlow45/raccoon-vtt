@@ -1,6 +1,6 @@
 import { isComposing } from "../../lib/composing.ts";
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
 import { startsSecret } from "#shared/dice/secret.ts";
 import type { Effect, InitEntry, Token } from "#shared/model.ts";
 import { playersTypeTotals } from "#shared/permissions.ts";

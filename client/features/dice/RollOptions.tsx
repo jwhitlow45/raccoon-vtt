@@ -1,4 +1,3 @@
-import { pointerWords } from "../../lib/pointerWords.ts";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { bonusFor, type D20Test, type NamedRoll } from "#shared/dice/bonus.ts";
 import { attackTest } from "#shared/dice/named.ts";

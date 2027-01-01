@@ -1,6 +1,6 @@
 import { useStore } from "zustand";
 import { LIMITS } from "#shared/limits.ts";
-import type { Scene, Trap, TrapAction, TrapZone } from "#shared/model.ts";
+import type { Trap, TrapAction, TrapZone } from "#shared/model.ts";
 import { cellWord, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { LEVEL_BANDS, trapPreset, type LevelBand } from "#shared/srd/traps.ts";
 import { TAP_SLOP_PX } from "../../lib/gestures.ts";
@@ -44,10 +44,6 @@ export function zoneHint(g: Grid, kind: ZoneKind): string {
     case "door":
       return "Tap a door to trap it.";
   }
-}
-
-function trapName(ctx: ToolContext, id: string): string {
-  return ctx.getState().view?.traps[id]?.name ?? "the trap";
 }
 
 /** The zone a finished gesture drew, or null with the reason told. A tap places a new trap's squares at its start's size, and adds one square to a trap's own. */

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from "react";
 import { bonusFor, type D20Test } from "#shared/dice/bonus.ts";
 import type { AdvantageSource } from "#shared/dice/formula.ts";
 import { uuidv7 } from "#shared/ids.ts";
@@ -98,7 +98,7 @@ import { parseDamageOverride } from "./damageInput.ts";
 import { Loading } from "../../../components/Loading.tsx";
 import { useArmed } from "../../../components/useArmed.ts";
 import { saveRechargeSpendSchema } from "#shared/saveOutcomeContract.ts";
-import { noticeWords, reconcileSave, resumeSaveEdits, saveEditable, startedOver, SAVE_MEMORY_ONLY, OUTCOME_UNAVAILABLE, type SaveHistory, type SaveSession } from "./reopen.ts";
+import { noticeWords, resumeSaveEdits, saveEditable, startedOver, SAVE_MEMORY_ONLY, type SaveHistory, type SaveSession } from "./reopen.ts";
 import { authorityOf, knownSaveHistory, serverTime } from "./lifecycle.ts";
 import { askAgain, refusedAsk, rerollSaves } from "./reroll.ts";
 import { useLabels } from "../../../state/labels.ts";

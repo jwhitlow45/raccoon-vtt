@@ -4,7 +4,7 @@ import fc from "fast-check";
 import type { ImageRef, ModelRef } from "#shared/model.ts";
 import { runSettings } from "#shared/propertyTestutil.ts";
 import type { DrawnSheet, DrawOptions } from "./client.ts";
-import { ModelSession, PICTURE_COLORS_MAX, distinctPictures, pictureColorOffer, pictureKey, roomModels, sharedModel, type ColorChoice, type RoomModel, type SessionDeps } from "./session.ts";
+import { ModelSession, PICTURE_COLORS_MAX, pictureColorOffer, pictureKey, roomModels, sharedModel, type ColorChoice, type RoomModel, type SessionDeps } from "./session.ts";
 
 /**
  * The 3D model sheet's state machine (session.ts, docs/design/design-v1-token-models.md

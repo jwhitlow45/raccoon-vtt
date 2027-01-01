@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { LimitedUse } from "#shared/dice/uses.ts";
 import { uuidv7 } from "#shared/ids.ts";
@@ -297,7 +297,6 @@ function UseLine(props: LineProps) {
   const { row, target, form } = props;
   const send = useUseSend(props.onStatus);
   const recharge = useRechargeRoll(props.holder, row.kind === "ability" ? row.use.key : "", props.turn, props.onStatus);
-  const id = useId();
   const line = useRef<HTMLLIElement>(null);
   /*
    * A press often takes its own button away: Restore of a mark the block no longer lists, a recharge's Use as it

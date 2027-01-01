@@ -5,7 +5,7 @@ import type { Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import type { RoutePiece } from "#shared/rules/route.ts";
 import { publicWorld } from "#shared/rules/walkWorld.ts";
-import { DM, actor, env, room, token } from "#shared/testutil.ts";
+import { DM, actor, env, token } from "#shared/testutil.ts";
 import { dropView, moveOpsOf, planWalk } from "./drop.ts";
 import { frameFields, walkPreview } from "./preview.ts";
 import { line, raised, seenRoom, thorn, world } from "./testing.ts";

@@ -4,7 +4,6 @@ import type { ActorTarget } from "#shared/protocol.ts";
 import type { Stops } from "../../lib/drafts.ts";
 import { displayName } from "../../lib/scene.ts";
 import { labelsOf } from "../../state/labels.ts";
-import type { RoomUi } from "../../state/store.ts";
 import type { OpAnswer, OpRefusal, RoomActions, RoomView } from "../../state/types.ts";
 import { reasonText } from "../resources/logic.ts";
 import { creatureStops } from "./formStops.ts";

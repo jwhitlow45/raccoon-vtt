@@ -6,7 +6,7 @@ import { opSchema } from "#shared/protocol.ts";
 import { standsInScene } from "#shared/rules/sceneEdge.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import { hexCenter, type HexGrid } from "#shared/rules/hex.ts";
-import { DM, P1, int, pick, rng, room, scene, token } from "#shared/testutil.ts";
+import { P1, int, pick, rng, room, scene, token } from "#shared/testutil.ts";
 import { groupOffsetOnScene, heldShortOfCreature, keptOnScene, measuredLanding, moveOpsOf, pressedAim, planGroup, planOne, type DropPlan } from "./drop.ts";
 import { groupDragOf } from "./dragTesting.ts";
 import { teleportMove } from "./teleport.ts";

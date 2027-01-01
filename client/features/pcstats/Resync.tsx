@@ -17,7 +17,7 @@ import { useReloadHold } from "../../state/reloadHold.ts";
 import type { OpAnswer, OpRefusal, TakenHow, UnknownCause } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { editsPcStats } from "../tokens/access.ts";
-import { DDB_WORDS, getDdbFill, importErrorText, readPastedJson, retryable } from "./ddb.ts";
+import { getDdbFill, importErrorText, readPastedJson, retryable } from "./ddb.ts";
 import { DdbStep } from "./PcStatsEditor.tsx";
 import { blockTooBigText, doneLine, lateApplyText, lateUndoText, recordTooBigText, refusalText, RESYNC_WORDS, resyncNumber } from "./resync.ts";
 import { openResync, resyncHolds, stepResync, type ResyncEffect, type ResyncEvent, type ResyncState, type SyncAnswer, type SyncOp } from "./resyncFlow.ts";

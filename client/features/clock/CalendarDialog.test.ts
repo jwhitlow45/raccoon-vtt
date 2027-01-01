@@ -1,4 +1,4 @@
-import { page, PageElement, PageInput, pointer, settled } from "../../components/testing/dom.ts";
+import { page, PageElement, pointer, settled } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { FunctionComponent } from "react";

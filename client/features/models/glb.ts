@@ -30,7 +30,6 @@ const BIN_CHUNK = 0x004e4942;
 
 const TRIANGLES = 4;
 const STRIP = 5;
-const FAN = 6;
 
 const BYTE = 5120;
 const UBYTE = 5121;

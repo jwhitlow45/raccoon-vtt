@@ -20,7 +20,6 @@ import {
   damageSettled,
   discard,
   dmRoll,
-  dmRollSettled,
   mark,
   markGone,
   newPage,

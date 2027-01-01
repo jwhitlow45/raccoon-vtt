@@ -4,7 +4,7 @@ import { damageTypeName } from "#shared/rules/damage.ts";
 import { LIMITS } from "#shared/limits.ts";
 import type { PcFill } from "#shared/rules/pcFill.ts";
 import type { FillResource } from "#shared/rules/pcFill.ts";
-import { sensesWords, type AlsoItem, type FieldItem, type FieldKey, type FieldValue, type ResourceItem, type RollItem, type SyncItem, type SyncPlan, type SyncResult } from "#shared/rules/pcSync.ts";
+import { sensesWords, type AlsoItem, type FieldItem, type FieldKey, type FieldValue, type ResourceItem, type SyncItem, type SyncPlan, type SyncResult } from "#shared/rules/pcSync.ts";
 import { countWords, RESET_WORDS } from "../resources/logic.ts";
 import { signed } from "#shared/statBlock.ts";
 import { fullWords } from "../../lib/fullWords.ts";

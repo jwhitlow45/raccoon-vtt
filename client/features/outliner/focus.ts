@@ -38,7 +38,6 @@ import { frameRect, openlyListed, rowRect, type OutlineRow } from "./rows.ts";
  */
 export function focusOutlineRow(row: OutlineRow, env: { scope: RoomScope; ui: RoomUi; actions: RoomActions; sceneId: string; tokens: RoomState["tokens"]; selected: string | null; keyless?: boolean }): void {
   pick(row, env);
-  const token = row.kind === "token" ? env.tokens[row.id] : undefined;
   // The map moves once the pick is drawn, so the item lands clear of the window it opens, and nothing keeps clear of a sheet or a window it closed.
   env.scope.get(fitSlot).show?.(env.sceneId, (now, room) => {
     if (row.kind === "token") {

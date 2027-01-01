@@ -65,7 +65,7 @@ describe("fail-closed scene gate", () => {
   });
 
   test("a missing scene or unreadable bounds draws nothing", () => {
-    const { state, sceneId } = stateWithScene();
+    const { state } = stateWithScene();
     assert.deepEqual(sceneGate({ view: state, sceneId: "other", role: "player" }), { kind: "noScene" });
     assert.deepEqual(sceneGate({ view: state, sceneId: null, role: "player" }), { kind: "noScene" });
     const bad = stateWithScene({ bounds: { w: 0, h: 10 } });

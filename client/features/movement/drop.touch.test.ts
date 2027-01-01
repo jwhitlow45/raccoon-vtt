@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { lift } from "#shared/discoveryTestutil.ts";
-import type { RoomState, Token } from "#shared/model.ts";
+import type { RoomState } from "#shared/model.ts";
 import { canApply } from "#shared/permissions.ts";
 import { projectState } from "#shared/project.ts";
 import { applyOp } from "#shared/reducer.ts";

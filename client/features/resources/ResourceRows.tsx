@@ -105,7 +105,6 @@ function ResourceRow(props: { target: ActorTarget; resource: ClassResource; back
   const amountField = useRef<HTMLInputElement>(null);
   const fieldFocused = useRef(false);
   const useButton = useRef<HTMLButtonElement>(null);
-  const id = useId();
   const remaining = left(r);
   const pool = r.pool === true;
   const verb = amount?.verb;

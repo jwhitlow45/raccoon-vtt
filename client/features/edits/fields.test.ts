@@ -1,4 +1,4 @@
-import { page, PageEvent, PageInput, pointer, press, settled, type, type PageElement } from "../../components/testing/dom.ts";
+import { page, PageEvent, PageInput, pointer, press, settled, type } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import type { ClassLevel } from "#shared/model.ts";

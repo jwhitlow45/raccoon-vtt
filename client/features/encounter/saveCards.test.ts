@@ -11,7 +11,7 @@ import { mark, newPage } from "../dice/groupSave/chain.ts";
 import { buildPlan } from "../dice/groupSave/plan.ts";
 import { groupRows } from "../dice/groupSave/rows.ts";
 import { BONUS_WORDS, knownOrTyped, TYPE_BONUS } from "../rolls/card.ts";
-import { actor, apply, AT, character, DM, effect, entry, P1, P2, room, scene, token } from "#shared/testutil.ts";
+import { actor, apply, AT, character, DM, effect, P1, P2, room, scene, token } from "#shared/testutil.ts";
 import {
   AWAY_CHECK_WORDS,
   askSaveOp,

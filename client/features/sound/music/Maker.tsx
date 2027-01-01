@@ -23,8 +23,8 @@ import { nameOf, orderFor, scenesNamingPlaylist, soundsByUse, totalMs, type Play
 import { NO_MUSIC, PLAYING_CHANGES, playlistDetail, playlistLeavesScenes, REPEAT_CHOICES } from "../panel/words.ts";
 import { keyMovedInList, movedInList } from "./dragOrder.ts";
 import { matches } from "./Library.tsx";
-import { changedFields, draftDirty, savedFields, savedTracks } from "./makerDraft.ts";
-import { draftOf, type MakerDraft, type MakerFields, type MakerState, type MakerTab } from "./open.ts";
+import { changedFields, draftDirty, savedFields } from "./makerDraft.ts";
+import { draftOf, type MakerDraft, type MakerState, type MakerTab } from "./open.ts";
 import { dragRowStyle, Handle, HandleHelp, MoveStatus, useRowDrag } from "./parts.tsx";
 import { HANDLE_KEYS, OrderedList, OrderRow, TrackLine } from "./UpNext.tsx";
 import {

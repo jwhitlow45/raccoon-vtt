@@ -8,7 +8,7 @@ import { keptD20 } from "#shared/dice/roll.ts";
 import { LIMITS } from "#shared/limits.ts";
 import { actingToken, actsAs } from "#shared/players.ts";
 import type { ActorTarget, ClientOp } from "#shared/protocol.ts";
-import { ABILITY_KEYS, SKILL_KEYS, type SkillKey, type CharacterId, type CritRule, type DiceRoll, type InitEntry, type LogEntry, type LogEvent, type RollRequest, type RollTarget, type RoomState, type TokenId, type UseMark, type Viewer } from "#shared/model.ts";
+import { ABILITY_KEYS, type CharacterId, type CritRule, type DiceRoll, type InitEntry, type LogEntry, type LogEvent, type RollRequest, type RollTarget, type RoomState, type TokenId, type UseMark, type Viewer } from "#shared/model.ts";
 import { initiativeRowOf } from "#shared/rules/initiative.ts";
 import type { RollPreset } from "#shared/rules/rollReminders.ts";
 import { isWeatherRuleKey, WEATHER_RULE_NAMES } from "#shared/rules/weather.ts";

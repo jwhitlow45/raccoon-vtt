@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import type { Character, RoomState, Token } from "#shared/model.ts";
 import { character, reveal, room, scene, token } from "#shared/testutil.ts";
 import { viewToScreen, type Camera, type Insets, type Size } from "../../lib/camera.ts";
-import { heightsStand, isometric, standScale, TOP_DOWN, toView, viewBox } from "../../lib/view.ts";
+import { heightsStand, isometric, standScale, toView } from "../../lib/view.ts";
 import { windowCover } from "../../canvas/barDock.ts";
 import { clearMap, fitScale, frameCamera } from "../../canvas/clearMap.ts";
 import { sheetCover } from "../../canvas/covers.ts";

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { Light, RoomState, Scene, Trap } from "#shared/model.ts";
-import { room, scene } from "#shared/testutil.ts";
+import { scene } from "#shared/testutil.ts";
 import { Server, Window } from "../features/edits/testing.ts";
 
 const { createElement } = await import("react");

@@ -83,7 +83,6 @@ function world(opts: { pages?: number; title?: string | null; failDraw?: number[
   const failDraw = new Set(opts.failDraw ?? []);
   const tooLarge = new Set(opts.tooLarge ?? []);
   let lastPage = 0;
-  let ids = 0;
   /** The fake clock, which each upload moves on by `pageMs`, as a link of that speed would. */
   let clock = 0;
 

@@ -189,7 +189,7 @@ export function creatureRolls(dice: DiceView, creature: ActorTarget, had?: reado
   const state = dice.view;
   const found = find(state, creature);
   if (!found) return null;
-  const { token, character, actor } = found;
+  const { character, actor } = found;
   const needs = srdNeeds(dice, creature);
   if ((needs.monsters && dice.srd.monsters === null) || (needs.rolls && dice.srd.rolls === null)) return null;
   const sources: RollSources = {

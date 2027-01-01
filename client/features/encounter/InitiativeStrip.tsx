@@ -835,7 +835,7 @@ function FightAlerts() {
   const overlay = asked !== null && asked !== "column" && !folded;
   const heldTop = useRef<HeldTop>(null);
   const column = alertColumnTop({ chrome, alerts, rolls, turnHidden, folded, forFootCard, forPane, overlay, laneRow, barSummary, asked, roomSummary, firstHeight, height, noticesSpanning, zoom, lasting, mapToasts, held: heldTop.current });
-  const { laneTop, drawnIds, colTop } = column;
+  const { laneTop, colTop } = column;
   useLayoutEffect(() => {
     heldTop.current = heldAfter(column);
   }, [column.cardsWaiting, column.candidateCramped, column.heldKey, colTop]);

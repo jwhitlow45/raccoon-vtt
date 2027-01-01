@@ -1,4 +1,4 @@
-import { page, PageElement, place, pointer, press, settled } from "../../components/testing/dom.ts";
+import { PageElement, place, pointer, press, settled } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Effect } from "#shared/model.ts";

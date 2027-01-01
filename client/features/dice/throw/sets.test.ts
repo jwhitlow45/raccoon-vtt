@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { contrast } from "../../../lib/accent.ts";
-import { boardTheme, theme } from "../../../lib/theme.ts";
+import { boardTheme } from "../../../lib/theme.ts";
 import { DEFAULT_DICE_SET, DICE_SETS, diceSet, parseDiceSet } from "./sets.ts";
 
 /**

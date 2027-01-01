@@ -1,4 +1,3 @@
-import { pointerWords } from "../../lib/pointerWords.ts";
 import { hpHolder } from "#shared/landings.ts";
 import { sameImage } from "#shared/imageRef.ts";
 import { actsOnCharacterTurn } from "#shared/reducer/companions.ts";

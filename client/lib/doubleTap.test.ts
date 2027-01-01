@@ -653,7 +653,7 @@ describe("one tap on the map", () => {
   });
 
   test("keeps nothing from a mouse, whose click goes to what holds both its ends, from keys, or from what always takes a press", () => {
-    const { p, map, button, opens } = mapAndCard();
+    const { p, map, opens } = mapAndCard();
     assert.deepEqual(tapThrough(p, 1000, map, p.body, { pointerType: "mouse", meanwhile: opens() }), HEARD);
     const keys = mapAndCard();
     keys.p.send("pointerdown", 1000, keys.map, { pointerType: "touch" });

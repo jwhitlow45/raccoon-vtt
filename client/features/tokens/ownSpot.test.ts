@@ -42,10 +42,6 @@ function walled(r: Rect): Record<string, WallFeature> {
 const HALL: Rect = { x: 2, y: 2, w: 6, h: 6 };
 /** Shares the hall's east wall. */
 const VAULT: Rect = { x: 8, y: 2, w: 6, h: 6 };
-const within = (r: Rect, p: Point, fp: Bounds = MEDIUM) => {
-  const [x, y] = [p.x + fp.w / 2, p.y + fp.h / 2];
-  return x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
-};
 
 /** A hall and a vault beside it on a 30 by 30 map, where players create characters. Bree is player 2's, Thorn player 1's and not on the map. */
 function table(vision: SceneVision | undefined, over: { tokens?: Token[]; fog?: boolean } = {}): RoomState {

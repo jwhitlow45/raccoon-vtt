@@ -328,7 +328,6 @@ class Rig {
   konvaHeld: VideoLike | null = null;
   cameraPending = false;
   #cameraDrawing = false;
-  #layerListeners = new Set<() => void>();
   layer: LayerLike;
   /** Video draws: wall time, media time where known, and whether a wrap or new source came before it. */
   draws: { now: number; media: number | null; jumped: boolean }[] = [];
@@ -388,7 +387,6 @@ class Rig {
 
   #makeLayer(): LayerLike {
     const listeners = new Set<() => void>();
-    this.#layerListeners = listeners;
     return {
       draw: () => {
         const held = this.konvaHeld as FakeVideo | null;

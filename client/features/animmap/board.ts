@@ -218,7 +218,6 @@ export class AnimMapBoard {
   #callbackTimer: number | null = null;
   #lastMediaS: number | null = null;
   #drawing = false;
-  #wasLoading = false;
   #settling = false;
   #again = false;
   #shown: BoardShown = { element: null, assetId: null, holdsSrc: false };

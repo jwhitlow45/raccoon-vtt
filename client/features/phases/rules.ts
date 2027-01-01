@@ -2,7 +2,6 @@ import { LIMITS } from "#shared/limits.ts";
 import type { MapPhase, MapVideo, PhaseGrid, Scene } from "#shared/model.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
 import { NOT_SAME_SHAPE, phaseProblem, TOO_SMALL } from "#shared/reducer/phases.ts";
-import { pointerWords } from "../../lib/pointerWords.ts";
 import { cutText } from "#shared/storable.ts";
 
 /**

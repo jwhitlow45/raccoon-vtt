@@ -11,7 +11,7 @@ import { distance, TAP_SLOP_PX } from "../../lib/gestures.ts";
 import { retryableLazy } from "../../lib/retryableLazy.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { dispatchGesture } from "../../state/actions.ts";
-import { fogMessages, fogOps, hexRoomShapes, polyShape, rectShape, roomShapes, snapPoint, strokeShapes, type Point } from "./shapes.ts";
+import { fogMessages, fogOps, hexRoomShapes, polyShape, rectShape, roomShapes, snapPoint, strokeShapes } from "./shapes.ts";
 import { fogSlot, resetFogGesture, startFogGesture } from "./store.ts";
 import { fogCycle } from "../toolChoices.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";

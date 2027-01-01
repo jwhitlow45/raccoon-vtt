@@ -12,7 +12,6 @@ const { drawnRowsKey } = await import("../../components/sheetFocus.ts");
 const { rowsMoved } = await import("../../lib/pressAgain.ts");
 const { deskDrawnIds } = await import("../rolls/DmDesk.tsx");
 const { EDGE } = await import("../../canvas/barDock.ts");
-const { TURN_PILL_PX } = await import("./parts.tsx");
 
 /* Escape leaves a field for the nearest home around it, so a card that names none sends the focus from its bonus or its total to the map (ALERT-HOME). */
 test("every card of the alerts column is its own focus home", () => {

@@ -182,7 +182,7 @@ describe("a new scene from several files: the one Setup group", () => {
     assert.deepEqual([floors[1]!.fogEnabled, floors[1]!.vision?.on, floors[1]!.vision?.light], [true, true, "dark"]);
     assert.notEqual(floors[0]!.vision?.on, true);
     const edgesOn = (id: string) => Object.values(state.buildChunks).filter((c) => c?.sceneId === id).reduce((n, c) => n + Object.keys(c!.edges).length + (c!.walls?.length ?? 0), 0);
-    for (const [i, f] of files.entries()) assert.equal(edgesOn(f.scene.id), f.plan.edges.length + f.plan.walls.length, `${f.scene.id}'s walls`);
+    for (const f of files) assert.equal(edgesOn(f.scene.id), f.plan.edges.length + f.plan.walls.length, `${f.scene.id}'s walls`);
     assert.equal(Object.values(state.lights).filter((l) => l?.sceneId === "hall").length, 1);
     // Every op is the file's whose floor the dialog names beside its step.
     assert.equal(ops.floorAt.length, ops.ops.length);

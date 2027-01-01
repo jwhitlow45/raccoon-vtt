@@ -4,9 +4,7 @@ import fc from "fast-check";
 import { STAT_BLOCK_FILE_BYTES, STAT_BLOCK_FILE_FORMAT, STAT_BLOCK_FILE_VERSION } from "#core/rules/dnd5e/statBlockFile.ts";
 import { STAT_BLOCK_SCHEMA_VERSION } from "#core/rules/dnd5e/statBlock.ts";
 import { sampleStatBlock } from "#core/testing/statBlock.ts";
-import type { StatBlock } from "#shared/model.ts";
 import { holds } from "#shared/propertyTestutil.ts";
-import { emptyStatBlock } from "#shared/statBlock.ts";
 import {
   DRAG_EVENTS,
   dropRead,

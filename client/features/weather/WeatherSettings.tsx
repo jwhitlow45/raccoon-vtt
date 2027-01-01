@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import type { Scene } from "#shared/model.ts";
 import { weatherHasRules, weatherRuleLines, type WeatherRuleLine } from "#shared/rules/weather.ts";
 // The shared type is read here as Weather, since SceneWeather names this file's controls.
-import { weatherParts, type SceneWeather as Weather, type WeatherKind } from "#shared/weather.ts";
+import { weatherParts, type SceneWeather as Weather } from "#shared/weather.ts";
 import { useHeld } from "../../components/Held.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { ChooseLong, ChooseOne, TurnOn } from "../../components/kinds/index.ts";

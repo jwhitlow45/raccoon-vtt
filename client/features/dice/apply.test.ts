@@ -108,7 +108,7 @@ const op = (page: RollPage, i: number) => clientOpSchema.parse(page.sent[i]!.op)
 
 describe("one roll lands once, whichever device made the first hit", () => {
   test("two DM devices press one chip at once: HP falls once, both chips are checked, and the second page says whom it met", async () => {
-    const { t, on, hp } = table();
+    const { on, hp } = table();
     const [a, b] = [on(DM), on(DM2)];
     a.press(G("g1"), 1_000);
     const toast = b.toast(G("g1"));
@@ -375,7 +375,7 @@ describe("a roll too old to check", () => {
 
   for (const late of [false, true]) {
     test(`one that is on a creature already and went out of the log ${late ? "on its way to others" : "before the press"}: the words tell of both, every one by name, and nothing goes again (A123-03, D-270101-039)`, () => {
-      const { t, on, hp } = table();
+      const { t, hp } = table();
       const lines = [...t.state.log];
       const dm = surfaces(t.page(DM), () => lines);
       dm.press(G("g1"), 1_000);

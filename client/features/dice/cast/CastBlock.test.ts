@@ -10,7 +10,6 @@ import { creatureRolls } from "../creature.ts";
 import { diceFoldsSlot } from "../diceFolds.ts";
 import { optionSlot } from "../optionState.ts";
 import { castReceiptsSlot, castSendsSlot, type CastSend } from "./cast.ts";
-import { tokenPattern } from "../../../components/testing/tokenPattern.ts";
 
 let menuSources: import("../useRollModeMenu.tsx").UseRollModeMenuOptions[] = [];
 (globalThis as Record<symbol, unknown>)[Symbol.for("cast-menu-sources")] = (options: import("../useRollModeMenu.tsx").UseRollModeMenuOptions) => menuSources.push(options);

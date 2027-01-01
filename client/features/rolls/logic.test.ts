@@ -8,7 +8,7 @@ import { applyOp } from "#shared/reducer.ts";
 import { ABILITY_KEYS, SKILL_KEYS } from "#shared/model.ts";
 import { SKILLS } from "#shared/rules/skills.ts";
 import { NO_INPUTS } from "./card.ts";
-import { actor, AT, chance, character, DM, effect, env, int, P1, pick as pickOne, rng, room, token } from "#shared/testutil.ts";
+import { actor, AT, character, DM, effect, env, int, P1, pick as pickOne, rng, room, token } from "#shared/testutil.ts";
 import { sheetOpen } from "../../state/types.ts";
 import {
   allAnsweredIds,

@@ -1,6 +1,6 @@
 import { pointerWords } from "../lib/pointerWords.ts";
 import type { OwnIcon } from "../components/kinds/signs.ts";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Actor, Character, CreatureSize, HpVisibility, Token, TokenKind } from "#shared/model.ts";
 import { coveredToken } from "#shared/players.ts";
 import type { ActorPatch, ClientOp, TokenPatch } from "#shared/protocol.ts";
@@ -257,7 +257,6 @@ function TokenDetails(props: PanelProps) {
     );
 
   const actor: Partial<Actor> | undefined = "inline" in token.actor ? token.actor.inline : character?.actor;
-  const fp = footprint(token);
   const name = displayName(token, labels);
   const update = (patch: TokenPatch) => actions.dispatch({ t: "token.update", tokenId: token.id, patch });
   const patchActor = (patch: ActorPatch) => {

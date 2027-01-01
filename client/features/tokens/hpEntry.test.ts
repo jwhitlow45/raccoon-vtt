@@ -19,14 +19,13 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { DeathSaves, HpEntry, HpSection, oneTarget } = await import("./HpSection.tsx");
-const { actor, character, customMonster, diceLine, DM, entry, room, token } = await import("#shared/testutil.ts");
+const { actor, character, customMonster, DM, entry, room, token } = await import("#shared/testutil.ts");
 const { projectState } = await import("#shared/project.ts");
 const { ALREADY_APPLIED, ROLL_TOO_OLD } = await import("#shared/landings.ts");
 const { PRESS_AGAIN_MS } = await import("../../lib/pressAgain.ts");
 const { hpDraftKey, hpDraftSlot } = await import("./hpDraft.ts");
 const { hpTargets } = await import("./groupHp.ts");
 const { ApplyTo } = await import("../dice/ApplyTo.tsx");
-const { applySlot } = await import("../dice/apply.ts");
 const { live } = await import("../../components/testing/live.ts");
 const { refusalOf, RollTable } = await import("../dice/rollTable.testutil.ts");
 

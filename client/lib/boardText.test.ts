@@ -26,7 +26,6 @@ import {
   type Obstacle,
   type PlacedLabel,
   type Room,
-  type Side,
 } from "./boardText.ts";
 import { SQUARES } from "#shared/rules/grid.ts";
 import { chance, int, pick, rng } from "#shared/testutil.ts";

@@ -681,7 +681,6 @@ describe("a chip menu's item in the shared Menu", () => {
 });
 
 describe("the DM menu on a floor (design-v1-floors.md 18.6, 7.3)", () => {
-  const ground: Scene = sceneOf("ground", { name: "Tower", floor: { of: "ground", level: 0, name: "Ground floor" } });
   const upper: Scene = sceneOf("upper", { name: "Tower", floor: { of: "ground", level: 1, name: "Upper floor" } });
   const players = { id: "ground", name: "Tower · Ground floor" };
   const screens = (view: DmMenuView) => dmMenuSections(view).find((s) => s.key === "screens")!;

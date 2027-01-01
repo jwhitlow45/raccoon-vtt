@@ -153,7 +153,6 @@ async function mount(of: Page, answers: object = {}) {
     },
   };
 }
-type Mounted = Awaited<ReturnType<typeof mount>>;
 
 /** Every route into the page that names a control, from what the DM's catalogs offer now. */
 function routes(of: Page, ctx: SearchContext): SearchRoute[] {

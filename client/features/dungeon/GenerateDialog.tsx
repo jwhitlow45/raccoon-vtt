@@ -301,7 +301,6 @@ export function GenerateDialog(props: {
   const startsDark = choices.lit > 0 && !keptLit;
   const fogWarning = useRoomView((s) => fogLine(startsDark ? { preset: "explore" } : pickNow(props.intent, s.view, "builder").pick, secretRooms));
   const { problem } = flow;
-  const plan = current?.plan ?? null;
   // The hold reads the newest answer, which stays while the next request draws (D-261127-600).
   const judged = lastAnswered(flow);
   const heldPlan = judged?.result.plan ?? null;

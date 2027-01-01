@@ -1,4 +1,4 @@
-import { assertFocus, letGo, page, place, press, settled, type PageElement, type PageInput } from "../../components/testing/dom.ts";
+import { assertFocus, letGo, place, press, settled, type PageElement, type PageInput } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore, useStore } from "zustand";

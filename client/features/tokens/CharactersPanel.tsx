@@ -9,7 +9,7 @@ import { usePanelHeader, type PanelClose, type PanelProps } from "../panels.ts";
 import { Empty } from "../../components/Empty.tsx";
 import { ErrorText, FieldRow } from "../../components/Field.tsx";
 import { aboutOf, Act, ActionRow, Acts, GoRow, Leave, Line, Main, Open, TickBox, TypeAlone } from "../../components/kinds/index.ts";
-import { Help, Note, Section } from "../../components/Panel.tsx";
+import { Help, Section } from "../../components/Panel.tsx";
 import { Row, RowList } from "../../components/Row.tsx";
 import { useAnswersOnceRead } from "../../components/useAnswers.ts";
 import { SHOWS_ATTR } from "../../lib/doubleTap.ts";

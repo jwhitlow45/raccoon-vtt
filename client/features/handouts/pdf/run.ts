@@ -31,7 +31,7 @@ import {
   type Phase,
   type Stop,
 } from "./job.ts";
-import { clearLedger, ledgerKey, readLedger, recoveryOf, writeLedger, type Ledger, type LedgerStorage, type UncertainPage } from "./ledger.ts";
+import { clearLedger, ledgerKey, readLedger, recoveryOf, writeLedger, type Ledger, type LedgerStorage } from "./ledger.ts";
 import { DESTROY_GRACE_MS, DrawCancelled, ReaderRefusal, type PdfDocument } from "./reader.ts";
 import { pdfTitle, titleProblem } from "./title.ts";
 

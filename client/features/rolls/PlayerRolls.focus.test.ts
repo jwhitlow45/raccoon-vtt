@@ -2,7 +2,6 @@ import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RollRequest, RollTarget } from "#shared/model.ts";
-import { targetKey } from "./logic.ts";
 import { focusRollHeader, rollArrival } from "./rollFocus.ts";
 
 const { rememberAnswerFocus, rollResultEffect } = await import("./PlayerRolls.tsx");

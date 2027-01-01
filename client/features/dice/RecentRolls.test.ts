@@ -9,7 +9,7 @@ import { character, DM, member, P1, room, token } from "#shared/testutil.ts";
 import { memberInk } from "../../lib/accent.ts";
 import { theme } from "../../lib/theme.ts";
 import { diceFoldsSlot } from "./diceFolds.ts";
-import { againInput, againNames, recentRolls } from "./logic.ts";
+import { againNames, recentRolls } from "./logic.ts";
 
 /*
  * Recent rolls as a fold of the Dice panel (docs/design/design-v1-dice-pass.md 6.1

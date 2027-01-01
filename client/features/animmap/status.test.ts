@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import fc from "fast-check";
-import type { MapVideo } from "#shared/model.ts";
 import {
   boardVideoStatus,
   decoderLeases,
@@ -16,7 +15,6 @@ import {
   type DecoderUser,
 } from "./status.ts";
 
-const VIDEO: MapVideo = { assetId: "v1", widthPx: 1920, heightPx: 1080, container: "webm", video: "vp09.00.40.08", fps: 30, durationMs: 42_000, kbps: 4_000 };
 
 describe("the board's live status", () => {
   test("readers hear a change of video or reason, and nothing else", () => {

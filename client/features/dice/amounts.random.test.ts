@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import fc from "fast-check";
-import { AREA_SPELLS } from "#shared/srd/area-spells.ts";
-import { SAVE_SPELLS } from "#shared/srd/save-spells.ts";
 import { readingOf as frozenReading, typedRolls as frozenRolls } from "./frozenReader.testing.ts";
 import { readingOf, typedRolls, type TypedRolls } from "./logic.ts";
 
