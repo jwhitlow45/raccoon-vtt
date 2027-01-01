@@ -7,7 +7,7 @@ import { sightOf } from "#shared/keys.ts";
 import { footprintRect } from "#shared/rules/footprint.ts";
 import { sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { useTreeShownView } from "../../canvas/relief/context.ts";
-import { hostileInnerRing } from "../../canvas/tokenMarks.ts";
+import { hostileInnerRing, innerStrokes, strokeRings } from "../../canvas/tokenMarks.ts";
 import { FogRaster } from "../../lib/fogTiles.ts";
 import { boardTheme } from "../../lib/theme.ts";
 import { BOARD_DISPOSITION_RING } from "../../lib/tokenView.ts";
@@ -60,7 +60,7 @@ export const OpeningWindow = memo(function OpeningWindow(props: LayerProps) {
           <Drop key={h.link.id} outline={holeOutline(grid, h.link.rect)} />
         ))}
       {byFloor.map((f) => (
-        <FarFloor key={f.far.id} far={f.far} holes={f.holes} grid={grid} role={props.role} />
+        <FarFloor key={f.far.id} far={f.far} holes={f.holes} grid={grid} role={props.role} scale={props.scale} />
       ))}
     </Group>
   );
@@ -94,7 +94,7 @@ function Drop(props: { outline: HoleOutline }) {
  * once for all of them, and its fog and sight as one raster each, read
  * through every hole.
  */
-function FarFloor(props: { far: Scene; holes: HoleSpec[]; grid: Grid; role: "dm" | "player" }) {
+function FarFloor(props: { far: Scene; holes: HoleSpec[]; grid: Grid; role: "dm" | "player"; scale: number }) {
   const { far, holes, role } = props;
   const outlines = useMemo(() => holes.map((h) => ({ id: h.link.id, o: holeOutline(props.grid, h.link.rect) })), [holes, props.grid]);
   const crops = useStore(useScoped(windowSlot), (s) => s.crops);
@@ -118,7 +118,7 @@ function FarFloor(props: { far: Scene; holes: HoleSpec[]; grid: Grid; role: "dm"
           <Group key={hole.link.id} clipFunc={clipTo(o)} listening={false}>
             {crop ? <KImage image={crop} x={o.x} y={o.y} width={o.w} height={o.h} listening={false} /> : <Rect x={o.x} y={o.y} width={o.w} height={o.h} fill={boardTheme.color.stage} listening={false} />}
             {farTokensIn({ scenes: { [far.id]: far }, tokens }, far.id, hole.link.rect).map((t) => (
-              <FlatToken key={t.id} token={t} grid={farGrid} />
+              <FlatToken key={t.id} token={t} grid={farGrid} scale={props.scale} />
             ))}
             {seen ? <RasterCrop canvas={seen.canvas} version={seen.version} bounds={far.bounds} o={o} smooth opacity={1} /> : null}
             {fog ? <RasterCrop canvas={fog.canvas} version={fog.version} bounds={far.bounds} o={o} smooth={false} opacity={role === "dm" ? 0.5 : 1} /> : null}
@@ -136,10 +136,10 @@ const FLAT_RING_PX = 2;
 /**
  * A creature on the floor below, flat: its picture in its round, or its
  * square for an object, ringed in its side's color, and a hostile one's ring
- * doubled as on the board (canvas/tokenMarks.ts hostileInnerRing). Exported
- * for its test.
+ * doubled as on the board and from the same zoom on (canvas/tokenMarks.ts
+ * hostileInnerRing). Exported for its test.
  */
-export function FlatToken(props: { token: Token; grid: Grid }) {
+export function FlatToken(props: { token: Token; grid: Grid; scale: number }) {
   const { token } = props;
   const assets = useAssets();
   const url = tokenUrl(assets, token);
@@ -148,6 +148,7 @@ export function FlatToken(props: { token: Token; grid: Grid }) {
   const r = footprintRect(props.grid, token);
   const square = token.kind === "object";
   const ring = BOARD_DISPOSITION_RING[token.disposition] ?? boardTheme.color.neutral;
+  const inner = hostileInnerRing(token.disposition, r.w * props.scale, r.h * props.scale, FLAT_RING_PX);
   return (
     <Group listening={false}>
       <Group
@@ -160,27 +161,11 @@ export function FlatToken(props: { token: Token; grid: Grid }) {
         {image ? <KImage image={image} x={r.x} y={r.y} width={r.w} height={r.h} listening={false} /> : <Rect x={r.x} y={r.y} width={r.w} height={r.h} fill={boardTheme.color.surfaceRaised} listening={false} />}
       </Group>
       <Shape
+        x={r.x + r.w / 2}
+        y={r.y + r.h / 2}
         listening={false}
         perfectDrawEnabled={false}
-        sceneFunc={(ctx, shape) => {
-          const px = 1 / (shape.getAbsoluteScale().x || 1);
-          /** One ring `by` px in from the token's edge. */
-          const stroke = (by: number, widthPx: number, color: string) => {
-            const d = by * px;
-            ctx.beginPath();
-            if (square) ctx.rect(r.x + d, r.y + d, r.w - 2 * d, r.h - 2 * d);
-            else ctx.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2 - d, r.h / 2 - d, 0, 0, Math.PI * 2);
-            ctx.lineWidth = widthPx * px;
-            ctx.strokeStyle = color;
-            ctx.stroke();
-          };
-          const inner = hostileInnerRing(token.disposition, r.w / px, r.h / px, FLAT_RING_PX);
-          if (inner) {
-            stroke(inner.insetPx, inner.bandPx, boardTheme.color.textHalo);
-            stroke(inner.insetPx, inner.widthPx, ring);
-          }
-          stroke(0, FLAT_RING_PX, ring);
-        }}
+        sceneFunc={(ctx) => strokeRings(ctx, { radiusX: r.w / 2, radiusY: r.h / 2, square }, [...(inner ? innerStrokes(inner, ring, boardTheme.color.textHalo) : []), { insetPx: 0, widthPx: FLAT_RING_PX, color: ring }])}
       />
     </Group>
   );

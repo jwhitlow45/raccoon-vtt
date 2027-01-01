@@ -22,7 +22,7 @@ import { useChipIcon } from "./chipIcons.ts";
 import { LABEL_FAMILY } from "./measureText.ts";
 import { PLATE_STROKE, plateRect } from "./textBoxes.ts";
 import { TokenShadow } from "./TokenShadow.tsx";
-import { hostileInnerRing, numberBadgeWidth, screenRing, type InnerRing, type Notch, type TokenMarks } from "./tokenMarks.ts";
+import { hostileInnerRing, innerStrokes, numberBadgeWidth, strokeRings, type InnerRing, type Notch, type TokenMarks } from "./tokenMarks.ts";
 import { SHIELD_BOUNDS, SHIELD_PATH } from "../components/acBadge.ts";
 import type { PlacedLines, TokenText } from "./useBoardText.ts";
 import { useTokenImage } from "./useImage.ts";
@@ -802,34 +802,7 @@ function EnemyRings(props: { x?: number; y?: number; ring: InnerRing; color: str
         else ctx.ellipse(0, 0, radiusX + reach, radiusY + reach, 0, 0, Math.PI * 2);
         ctx.fillStrokeShape(shape);
       }}
-      sceneFunc={(ctx) => {
-        const g = ctx._context;
-        const ratio = ctx.getCanvas().getPixelRatio();
-        const t = g.getTransform();
-        const path = (inPx: number) => {
-          const r = screenRing(t, radiusX, radiusY, square, inPx * ratio);
-          g.beginPath();
-          if ("corners" in r) {
-            for (const [x, y] of r.corners) g.lineTo(x, y);
-            g.closePath();
-          } else g.ellipse(0, 0, r.radiusX, r.radiusY, r.rotation, 0, Math.PI * 2);
-        };
-        const stroke = (widthPx: number, style: string) => {
-          g.lineWidth = widthPx * ratio;
-          g.strokeStyle = style;
-          g.stroke();
-        };
-        g.save();
-        g.setTransform(1, 0, 0, 1, t.e, t.f);
-        path(ring.insetPx);
-        stroke(ring.bandPx, boardTheme.color.textHalo);
-        stroke(ring.widthPx, color);
-        if (firstPx !== undefined) {
-          path(0);
-          stroke(firstPx, color);
-        }
-        g.restore();
-      }}
+      sceneFunc={(ctx) => strokeRings(ctx, { radiusX, radiusY, square }, [...innerStrokes(ring, color, boardTheme.color.textHalo), ...(firstPx === undefined ? [] : [{ insetPx: 0, widthPx: firstPx, color }])])}
     />
   );
 }

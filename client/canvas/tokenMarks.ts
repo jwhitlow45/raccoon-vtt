@@ -1,3 +1,4 @@
+import type Konva from "konva";
 import type { Actor, Effect, Token, TokenKind } from "#shared/model.ts";
 import { hpLess } from "#shared/rules/hp.ts";
 import { chipFit, type BoardSizes } from "../lib/boardScale.ts";
@@ -221,6 +222,40 @@ export function hostileInnerRing(disposition: Token["disposition"], widthPx: num
   if (Math.min(widthPx, heightPx) < Math.max(INNER_RING_MIN_TOKEN_PX, INNER_RING_MIN_WIDTHS * ringPx)) return null;
   return { insetPx: 1.75 * ringPx, widthPx: 0.75 * ringPx, bandPx: 1.75 * ringPx };
 }
+
+/** A ring to stroke: how far in from the token's edge its middle runs, its width, both in screen pixels, and its color. */
+export type RingStroke = { insetPx: number; widthPx: number; color: string };
+
+/**
+ * Strokes rings about a shape's own zero point, in order, in the canvas's own
+ * pixels, so each is as wide at the front as at the sides on a creature that
+ * lies flat in Isometric.
+ */
+export function strokeRings(ctx: Konva.Context, of: { radiusX: number; radiusY: number; square: boolean }, rings: readonly RingStroke[]): void {
+  const g = ctx._context;
+  const ratio = ctx.getCanvas().getPixelRatio();
+  const t = g.getTransform();
+  g.save();
+  g.setTransform(1, 0, 0, 1, t.e, t.f);
+  for (const { insetPx, widthPx, color } of rings) {
+    const r = screenRing(t, of.radiusX, of.radiusY, of.square, insetPx * ratio);
+    g.beginPath();
+    if ("corners" in r) {
+      for (const [x, y] of r.corners) g.lineTo(x, y);
+      g.closePath();
+    } else g.ellipse(0, 0, r.radiusX, r.radiusY, r.rotation, 0, Math.PI * 2);
+    g.lineWidth = widthPx * ratio;
+    g.strokeStyle = color;
+    g.stroke();
+  }
+  g.restore();
+}
+
+/** A hostile creature's second ring over its black band, as its strokes. */
+export const innerStrokes = (ring: InnerRing, color: string, band: string): RingStroke[] => [
+  { insetPx: ring.insetPx, widthPx: ring.bandPx, color: band },
+  { insetPx: ring.insetPx, widthPx: ring.widthPx, color },
+];
 
 /** How a token's own cells draw on the canvas: the four numbers of a canvas transform that turn and scale. */
 type Drawn = { a: number; b: number; c: number; d: number };
