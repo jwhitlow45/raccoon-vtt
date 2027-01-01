@@ -134,7 +134,7 @@ describe("a double tap in a character's rows", () => {
   });
   const uses = () => createElement(ClassResourceRows, { characterId: "pat", target: { characterId: "pat" }, form: "list", label: "Uses" });
   const slots = () => createElement(SlotRows, { characterId: "pat", form: "full", label: "Slots" });
-  const dice = () => createElement(HitDiceRows, { character: pat, actor: undefined });
+  const dice = () => createElement(HitDiceRows, { character: pat, actor: undefined, typed: {}, onTyped: () => {} });
 
   for (const [what, shows, button] of [
     ["one use of Second Wind", uses, "Use Second Wind"],

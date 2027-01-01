@@ -15,7 +15,7 @@ import { hiddenModules } from "../modules/gate.ts";
 import { HiddenHere, useFeaturesHere } from "../modules/Gate.tsx";
 import { reasonText, restBackText } from "../resources/logic.ts";
 import { HitDiceCount, HitDiceRows } from "../slots/HitDiceRows.tsx";
-import { dieRows } from "../slots/logic.ts";
+import { dieRows, NOT_SPENT, unspentDie, type TypedDice } from "../slots/logic.ts";
 import { MAX_HP_AMOUNT } from "./hpInput.ts";
 import { canRest as mayRest, fightStopsRest, NO_REST, RestController, type RestKind } from "./restCard.ts";
 import { FieldRow, Note, NumberField, Section } from "./ui.tsx";
@@ -127,7 +127,9 @@ function takeFocus(finish: HTMLElement): void {
  * count of its Hit Point Dice stands under the rest choice, and the Short
  * Rest card rolls them one at a time on the server's dice, each healing at
  * once, in place of the typed HP. Cancel after a roll keeps what the dice
- * did, and Finish restores what the rest restores, with no heal.
+ * did, and Finish restores what the rest restores, with no heal. A roll
+ * typed and not spent is no part of the rest, so Finish stops at its field
+ * and says so there.
  *
  * Hit Point Dice hidden on this device take the count line and the dice
  * words, Spell slots the slot words, and the section's foot names them
@@ -157,6 +159,7 @@ export function RestSection(props: {
   const [heal, setHeal] = useState<number | null>(null);
   // The HP typed and not yet committed: a press on Finish can leave focus in the field, which commits on blur (ui.tsx onPending).
   const typed = useRef<number | null | undefined>(undefined);
+  const [rolls, setRolls] = useState<TypedDice>({});
   const canRest = mayRest(props.actor);
   const blocked = useRoomView(fightStopsRest);
   const closed = !canRest || blocked;
@@ -178,7 +181,8 @@ export function RestSection(props: {
   const hidden = hiddenModules(here.role ?? "dm", here.choices);
   const diceShown = !hidden.has("hitDice");
   const back = kind ? restBackText(props.resources, kind, character?.spent, hidden) : null;
-  const dice = character ? dieRows(character).length > 0 : false;
+  const dieLines = dieRows(character);
+  const dice = dieLines.length > 0;
   const slots = hasSlots(character?.classes) && !hidden.has("spellSlots");
   const tracked = (props.resources?.length ?? 0) > 0;
   const note = useRoomView((s) => {
@@ -194,10 +198,19 @@ export function RestSection(props: {
 
   const choose = (next: RestKind) => {
     // A card opened anew holds nothing typed into the last one.
-    if (kind === null) setHeal(null);
+    if (kind === null) {
+      setHeal(null);
+      setRolls({});
+    }
     control.choose(props.target, next);
   };
   const finish = (button: HTMLElement) => {
+    const left = kind === "short" ? unspentDie(dieLines, rolls) : null;
+    if (left !== null) {
+      setRolls((all) => ({ ...all, [left]: { ...all[left]!, error: NOT_SPENT } }));
+      button.closest("section")?.querySelector(`[data-hit-die="${left}"]`)?.querySelector("input")?.focus();
+      return;
+    }
     // Read before the focus moves, which commits the field: this press still holds the drawing from before.
     const hp = typed.current === undefined ? heal : typed.current;
     takeFocus(button);
@@ -228,7 +241,7 @@ export function RestSection(props: {
               <Note>Spend Hit Point Dice one at a time. Each one heals at once.</Note>
               {back ? <Note tone="info">{back}</Note> : null}
               <Held held={waiting}>
-                <HitDiceRows character={character} actor={props.actor} />
+                <HitDiceRows character={character} actor={props.actor} typed={rolls} onTyped={setRolls} />
               </Held>
             </>
           ) : kind === "short" ? (

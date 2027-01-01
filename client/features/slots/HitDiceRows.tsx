@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { uuidv7 } from "#shared/ids.ts";
 import type { Actor, Character, HitDieSize } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
@@ -37,6 +37,8 @@ import {
   typedOutcome,
   type DieGuard,
   type DieRow,
+  type TypedDice,
+  type TypedDie,
 } from "./logic.ts";
 
 /**
@@ -83,8 +85,12 @@ function writeCon(characterId: string, text: string): void {
  * at the table, and Restore. Constitution is the modifier the Dice panel
  * rolls with, the stat block's or a shape's mixed in. Only with no block
  * and no shape does a field stand above the rows, which this device keeps.
+ *
+ * What is typed for a roll is the card's own (`typed`), so its Finish can
+ * ask for a roll that is not spent yet, and a look at the Long Rest loses
+ * nothing.
  */
-export function HitDiceRows(props: { character: Character; actor: Pick<Actor, "hp" | "srdId"> | undefined }) {
+export function HitDiceRows(props: { character: Character; actor: Pick<Actor, "hp" | "srdId"> | undefined; typed: TypedDice; onTyped: Dispatch<SetStateAction<TypedDice>> }) {
   const { character } = props;
   const rows = dieRows(character);
   const read = useCharacterRollNumbers(rows.length > 0 ? character.id : null);
@@ -132,7 +138,7 @@ export function HitDiceRows(props: { character: Character; actor: Pick<Actor, "h
       ) : null}
       <ul aria-label={`${character.name}'s Hit Point Dice`} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: theme.space(3) }}>
         {rows.map((row) => (
-          <DieLine key={row.die} character={character} hp={props.actor?.hp} row={row} con={con} sendCon={sendCon} conError={conError} loading={source.kind === "loading"} failed={source.kind === "failed"} guard={guard} held={held} onStatus={setStatus} />
+          <DieLine key={row.die} character={character} hp={props.actor?.hp} row={row} con={con} sendCon={sendCon} conError={conError} loading={source.kind === "loading"} failed={source.kind === "failed"} guard={guard} held={held} onStatus={setStatus} typing={props.typed[row.die] ?? null} onTyped={props.onTyped} />
         ))}
       </ul>
       {source.kind === "failed" ? <SrdLoadFailed what="The Constitution modifier" inline /> : null}
@@ -158,8 +164,10 @@ function DieLine(props: {
   guard: DieGuard;
   held: boolean;
   onStatus(status: RowStatus): void;
+  typing: TypedDie | null;
+  onTyped: Dispatch<SetStateAction<TypedDice>>;
 }) {
-  const { row, character } = props;
+  const { row, character, typing } = props;
   const actions = useRoomActions();
   const card = useCardRoll(dieRollRow(character.id, row.die));
   const [sent, setSent] = useState<{ n: number; back: boolean } | null>(null);
@@ -174,12 +182,16 @@ function DieLine(props: {
     },
     [],
   );
-  const [typing, setTyping] = useState<{ text: string; error: string | null } | null>(null);
+  /** From what the field holds by then, since a Spend's answer may come after more was typed, or after the card. */
+  const setTyping = (next: (was: TypedDie | undefined) => TypedDie | undefined) => props.onTyped((all) => ({ ...all, [row.die]: next(all[row.die]) }));
   const field = useRef<HTMLInputElement>(null);
   const typeButton = useRef<HTMLButtonElement>(null);
   const opening = typing !== null;
+  // One that comes back with its text, after a look at the Long Rest, was not opened by a press and takes no focus.
+  const open = useRef(opening);
   useEffect(() => {
-    if (opening) field.current?.focus();
+    if (opening && !open.current) field.current?.focus();
+    open.current = opening;
   }, [opening]);
   const off = spendOff(row, props.hp, character.name);
   // Roll waits on Constitution: busy while the shape's numbers load, off with the load-failure line if they fail.
@@ -189,16 +201,17 @@ function DieLine(props: {
   const result = first && face !== undefined ? rolledText(face, first.total - face) : null;
   const trouble = rollTrouble(card.receipt, card.unsent);
 
-  const send = (op: ClientOp, back: boolean, after?: () => void) =>
+  const send = (op: ClientOp, back: boolean, after?: (taken: boolean) => void) =>
     props.guard.run((done) => {
       const onAnswer: OnAnswer = (answer, refusal) => {
         done();
         props.onStatus(answer === "refused" ? { text: reasonText(refusal), refused: true } : null);
-        if (answer === "taken") after?.();
+        after?.(answer === "taken");
       };
       const n = actions.dispatch(op, { quiet: true, onAnswer });
       if (n === null) {
         props.onStatus(NOT_SENT);
+        after?.(false);
         return false;
       }
       setSent({ n, back });
@@ -221,14 +234,21 @@ function DieLine(props: {
     });
   };
   const closeTyping = () => {
-    setTyping(null);
+    setTyping(() => undefined);
     typeButton.current?.focus();
   };
   const spend = () => {
-    if (!typing) return;
+    if (!typing || props.guard.held()) return;
     const outcome = typedOutcome(typing.text);
-    if (!outcome.ok) setTyping({ ...typing, error: outcome.error });
-    else send(hitDieOp(character.id, row.die, { heal: outcome.heal }), false, closeTyping);
+    if (!outcome.ok) return setTyping((was) => was && { ...was, error: outcome.error });
+    const press = Symbol("spend");
+    // Before it goes, as an answer may come inside the dispatch.
+    setTyping((was) => was && { text: was.text, error: null, sent: press });
+    send(hitDieOp(character.id, row.die, { heal: outcome.heal }), false, (taken) => {
+      // A roll typed since is another one, and stays.
+      setTyping((was) => (was?.sent !== press ? was : taken ? undefined : { text: was.text, error: null }));
+      if (taken) typeButton.current?.focus();
+    });
   };
   const con = props.con ?? 0;
   return (
@@ -247,7 +267,7 @@ function DieLine(props: {
         <RowButton label={rollLabel(row, con)} off={rollOff} onStatus={props.onStatus} busy={props.held || card.waiting || props.loading} busyWords={props.loading ? "Loading" : "Rolling"} onClick={roll}>
           {rollText(row.die, con)}
         </RowButton>
-        <RowButton ref={typeButton} label={`Type a roll for a d${row.die} Hit Point Die`} off={off} onStatus={props.onStatus} expanded={typing !== null} onClick={() => (typing ? closeTyping() : (props.onStatus(null), setTyping({ text: "", error: null })))}>
+        <RowButton ref={typeButton} label={`Type a roll for a d${row.die} Hit Point Die`} off={off} onStatus={props.onStatus} expanded={typing !== null} onClick={() => (typing ? closeTyping() : (props.onStatus(null), setTyping(() => ({ text: "", error: null }))))}>
           Type a roll…
         </RowButton>
         <RowButton label={dieBackLabel(row.die)} off={row.left >= row.max ? dieFullText(row.die) : null} onStatus={props.onStatus} busy={props.held || (busy && sent?.back === true)} onClick={() => send(hitDieOp(character.id, row.die, { back: true }), true)}>
@@ -263,7 +283,7 @@ function DieLine(props: {
           text={typing.text}
           error={typing.error}
           busy={props.held || (busy && sent?.back === false)}
-          onText={(text) => setTyping({ text, error: null })}
+          onText={(text) => setTyping(() => ({ text, error: null }))}
           onSubmit={spend}
           onCancel={closeTyping}
         />

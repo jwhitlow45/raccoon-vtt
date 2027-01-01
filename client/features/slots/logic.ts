@@ -208,6 +208,19 @@ export function typedOutcome(text: string): { ok: true; heal: number } | { ok: f
   return { ok: true, heal: n };
 }
 
+/** What is typed under a die's Type a roll…, why it can't be taken as it stands, and the press of Spend that has it on its way. */
+export type TypedDie = { text: string; error: string | null; sent?: symbol };
+export type TypedDice = Partial<Record<HitDieSize, TypedDie>>;
+
+/** What the rest's Finish says under a typed roll that no Spend has sent, which the rest would leave behind. */
+export const NOT_SPENT = "This roll is not spent yet. Spend it, or clear it to finish without it.";
+
+/** The first of the rows whose typed roll nobody has spent. One on its way is spent, and an empty field holds nothing. */
+export function unspentDie(rows: readonly DieRow[], typed: TypedDice): HitDieSize | null {
+  const waits = ({ die }: DieRow) => typed[die] !== undefined && typed[die].sent === undefined && typed[die].text.trim() !== "";
+  return rows.find(waits)?.die ?? null;
+}
+
 export function hitDieOp(characterId: string, die: HitDieSize, opts: { heal?: number; back?: boolean }): ClientOp {
   return { t: "actor.use", target: { characterId }, use: { kind: "hitDie", die, ...(opts.heal !== undefined ? { heal: opts.heal } : {}) }, ...(opts.back ? { back: true as const } : {}) };
 }
