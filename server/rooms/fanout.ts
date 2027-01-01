@@ -1,6 +1,6 @@
 import { chunkKey, doorChunk, keys, parseKey, partsKey, readEntity, type EntityKey } from "#shared/keys.ts";
 import type { Label, LogEntry, RoomState, SceneId, Stamp, Trap, Viewer } from "#shared/model.ts";
-import { allKeys, changedSightKeys, diffProjection, hashValue, heldGroundMap, keepTokenLists, keysToProject, namedByMemory, perPlayerScene, playerChunkBatch, projectEntity, projectState, rankedStamp, sightHolders, stampCells, stampOrder, stampRanks, viewerSceneId, type HeldEntry, type ProjectedState } from "#shared/project.ts";
+import { allKeys, changedSightKeys, diffProjection, entityProjector, hashValue, heldGroundMap, keepTokenLists, keysToProject, namedByMemory, perPlayerScene, playerChunkBatch, projectEntity, projectState, rankedStamp, sightHolders, stampCells, stampOrder, stampRanks, viewerSceneId, type HeldEntry, type ProjectedState } from "#shared/project.ts";
 import { MAX_KEPT_REFUSALS, type Change, type RefusalCode } from "#shared/protocol.ts";
 import type { OpAcknowledgment } from "#shared/undoContract.ts";
 import { visionRules, type PartySight } from "#shared/ruleHooks.ts";
@@ -286,6 +286,7 @@ class Projector {
       for (const key of candidates) out.set(key, own(key)());
       return out;
     }
+    const line = entityProjector(this.#state, conn.viewer, { sceneId: conn.sceneId });
     // Encoded arrays, since a scene id, which the DM names, may hold any separator (FANOUT-CLASS-KEYS).
     const scenes = partsKey(["scene", ...[...held].sort()]);
     for (const key of candidates) {
@@ -295,7 +296,9 @@ class Projector {
         continue;
       }
       const kind = key.slice(0, key.indexOf(":"));
-      if (SCENE_KINDS.has(kind)) out.set(key, this.#shared(scenes, key, own(key)));
+      // The hits of one roll each read its dice, so a viewer's lines are projected together.
+      if (kind === "log") out.set(key, line(key));
+      else if (SCENE_KINDS.has(kind)) out.set(key, this.#shared(scenes, key, own(key)));
       // A key of a scene kind whose entity is gone, or any other kind, reads who the player is: per member.
       else if (floor === null) out.set(key, own(key)());
       else if (kind === "sight") out.set(key, this.#shared(this.#classesOf(conn, floor).sight, key, own(key)));

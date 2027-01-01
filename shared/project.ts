@@ -5385,6 +5385,16 @@ export function projectEntity(key: EntityKey, state: RoomState, viewer: Viewer, 
   return projectEntityCtx(ctxOf(state, viewer, opts), key);
 }
 
+/**
+ * projectEntity for many keys of one viewer, with what the projections of
+ * several read worked out once between them, such as the dice of a roll that
+ * many hits came from (diceRead). Only for a state no op still writes into.
+ */
+export function entityProjector(state: RoomState, viewer: Viewer, opts: ProjectOpts): (key: EntityKey) => unknown {
+  let ctx: Ctx | undefined;
+  return (key) => projectEntityCtx((ctx ??= ctxOf(state, viewer, opts)), key);
+}
+
 /*
  * Projections the reducer asks for while it applies an op: who a
  * correction's copies go to (undoCorrection.ts) and whether a trap step
