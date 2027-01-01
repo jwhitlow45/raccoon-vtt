@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import fc from "fast-check";
 import { acquireLock, type HeldLock, type Listener, type LockIo, type LockOutcome } from "./lock.ts";
+import { rng } from "../../shared/testutil.ts";
 
 /**
  * The lock over many orders of its contenders' system calls
@@ -249,24 +250,12 @@ function settle(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-/** mulberry32, so a seed replays one order of steps exactly. */
-function random(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 type Before = "empty" | "stale" | "owner" | "guardLeft";
 type Scenario = { seed: number; contenders: number; before: Before; killRate: number; letGoRate: number };
 
 async function scenario({ seed, contenders, before, killRate, letGoRate }: Scenario): Promise<void> {
   const world = new World();
-  const rnd = random(seed);
+  const rnd = rng(seed);
   // Contender 1 sets the folder up alone: it owns it, was killed owning it, or was also killed holding the guard.
   if (before !== "empty") {
     const first = world.start(1);

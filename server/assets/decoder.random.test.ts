@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { ImageDecoder, type DecoderChild, type DecoderMessage, type DecoderRequest } from "./decoder.ts";
 import { AssetError } from "./errors.ts";
+import { rng } from "../../shared/testutil.ts";
 
 /**
  * The decoder (decoder.ts) under random orders of what a child and the
@@ -63,17 +64,6 @@ class FakeChild extends EventEmitter implements DecoderChild {
   }
 }
 
-function prng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 async function flush(): Promise<void> {
   for (let i = 0; i < 8; i++) await new Promise((resolve) => setImmediate(resolve));
 }
@@ -94,7 +84,7 @@ afterEach(() => mock.timers.reset());
 
 test("random orders of a child's and the clock's events keep every invariant", async () => {
   for (let seed = 1; seed <= 400; seed++) {
-    const rand = prng(seed);
+    const rand = rng(seed);
     const pick = <T>(items: readonly T[]): T => items[Math.floor(rand() * items.length)]!;
     const children: FakeChild[] = [];
     const decoder = new ImageDecoder({

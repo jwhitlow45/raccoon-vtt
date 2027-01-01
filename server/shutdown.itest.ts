@@ -18,6 +18,7 @@ import { applySchema } from "./db.ts";
 import { SNAPSHOT_WRITE_MS } from "./rooms/persistence.ts";
 import { randomIp, Socket, TestClient } from "./rooms/testing.ts";
 import { closeServer, SHUTDOWN_DEADLINE_MS, shutDown, type StepFailure } from "./shutdown.ts";
+import { rng } from "../shared/testutil.ts";
 
 /**
  * A deploy's shutdown with sockets open (design 15.4, LP5-OPS-3): every
@@ -594,21 +595,9 @@ test("a room this process only tried to delete is checked too: a delete that fai
   );
 });
 
-/** A seeded generator of numbers in [0, 1), so a failing random run can be run again. */
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 test("random snapshot and delete failures around a stop: it fails naming exactly the rooms it touched whose snapshot is behind their last change (OPS-SOL-6)", { timeout: 180_000 }, async () => {
   const seed = Number(process.env.SHUTDOWN_SEED ?? Math.floor(Math.random() * 2 ** 31));
-  const random = mulberry32(seed);
+  const random = rng(seed);
   const pick = <T>(of: readonly T[]): T => of[Math.floor(random() * of.length)]!;
   type Plan = { snapshotsFail: "never" | "first" | "after the early deletes"; deleteAt: "never" | "before the stop" | "in the grace" | "as the rooms close"; deleteFails: boolean };
   for (let trial = 0; trial < 8; trial++) {

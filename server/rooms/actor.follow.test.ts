@@ -4,7 +4,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { createInitialState } from "#shared/initial.ts";
 import type { Member, RoomState } from "#shared/model.ts";
 import type { EphEvent, Op, ServerMessage } from "#shared/protocol.ts";
-import { member, scene, token } from "#shared/testutil.ts";
+import { member, scene, token, rng } from "#shared/testutil.ts";
 import { RoomActor, type ActorDeps } from "./actor.ts";
 import { SnapshotBudget } from "./budgets.ts";
 import { Connection } from "./connection.ts";
@@ -498,17 +498,6 @@ describe("a focus that waits for its tick", () => {
   });
 });
 
-/** A small seeded generator, so a failing run names its seed. */
-function seeded(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let x = Math.imul(a ^ (a >>> 15), 1 | a);
-    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
-    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** A socket and what the model says of it: whether it is open, holds a snapshot now (`live`), ever had one (`arrived`), and each focus it should have been sent. */
 type Place = { seat: Seat; kind: "dm" | "player" | "display" | "preview"; holdsRoof: boolean; device: string; open: boolean; live: boolean; arrived: boolean; want: number[] };
 type Change = { follow: boolean } | { blackout: boolean } | { players: "tower" | "vault" } | { roof: boolean };
@@ -624,7 +613,7 @@ class Model {
 test("over random turns of Follow me, scenes, floors, blackouts, sockets and slow commits, every socket is sent the model's focus frames and no other", async (t) => {
   const totals = new Model().seen;
   for (let seed = 1; seed <= 40; seed++) {
-    const rand = seeded(seed);
+    const rand = rng(seed);
     const pick = <T>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
     const r = await ticking(t);
     const m = new Model();

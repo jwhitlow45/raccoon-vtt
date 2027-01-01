@@ -5,7 +5,7 @@ import type { RoomState, Viewer } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import type { Op } from "#shared/protocol.ts";
 import { LINK_WORDS } from "#shared/rules/floorLinks.ts";
-import { DM } from "#shared/testutil.ts";
+import { DM, rng } from "#shared/testutil.ts";
 import { UndoTable } from "./undoTesting.ts";
 
 /*
@@ -166,18 +166,6 @@ describe("a fall's undo and redo by the ends as shown (STAIRS-REV-1, phase 4 4.5
     }
   });
 });
-
-/** A small seeded generator, so a failing run names its seed. */
-function rng(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let x = s;
-    x = Math.imul(x ^ (x >>> 15), x | 1);
-    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
-    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** The pair as stored, but for its revs. */
 function stableLinks(t: UndoTable): string {

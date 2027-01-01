@@ -8,7 +8,7 @@ import { opSchema, type Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { ZERO_HP_UNCONSCIOUS_ID } from "#shared/rules/hp.ts";
 import { pendingSaves } from "#shared/rules/saveEnds.ts";
-import { DM, P1, P2, actor, character, effect, entry, env, member, room, token } from "#shared/testutil.ts";
+import { DM, P1, P2, actor, character, effect, entry, env, member, room, token, rng } from "#shared/testutil.ts";
 import { UndoTable } from "./undoTesting.ts";
 
 /*
@@ -192,18 +192,6 @@ describe("the undo of a hide (7, D-261121-131)", () => {
     assert.deepEqual(Object.keys(t.state.rolls), ["r1"]);
   });
 });
-
-/** A small seeded generator, so a failing run names its seed. */
-function rng(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let x = s;
-    x = Math.imul(x ^ (x >>> 15), x | 1);
-    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
-    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 describe("classLines.random: twin B maps each hide to a removal, and Bree's player reads the same until a reveal or a new ask", () => {
   for (let seed = 1; seed <= 60; seed++) {

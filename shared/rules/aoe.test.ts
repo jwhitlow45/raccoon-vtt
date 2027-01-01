@@ -18,16 +18,7 @@ import {
 } from "./aoe.ts";
 import { deriveWalls, indexBuild, pointInPolygon, type WallSet } from "./walls.ts";
 import { SQUARES } from "./grid.ts";
-
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import { rng } from "../testutil.ts";
 
 function tpl(over: Partial<AreaTemplateInput> = {}): AreaTemplateInput {
   const shape = over.shape ?? "sphere";
@@ -289,7 +280,7 @@ describe("the shortcut agrees with full sampling", () => {
   }
 
   test("random templates on an open scene", () => {
-    const rand = mulberry32(1);
+    const rand = rng(1);
     for (let i = 0; i < 60; i++) {
       const tokens: Record<string, AreaToken> = {};
       const t = randomTemplate(rand, 24, tokens);
@@ -298,7 +289,7 @@ describe("the shortcut agrees with full sampling", () => {
   });
 
   test("random templates on scenes with walls", () => {
-    const rand = mulberry32(2);
+    const rand = rng(2);
     for (let i = 0; i < 60; i++) {
       const tokens: Record<string, AreaToken> = {};
       const walls = randomWalls(rand, 24);
@@ -308,7 +299,7 @@ describe("the shortcut agrees with full sampling", () => {
   });
 
   test("cones and lines aimed up or down", () => {
-    const rand = mulberry32(5);
+    const rand = rng(5);
     const pitches = [-90, -60, -30, -10, 15, 45, 75, 90];
     for (let i = 0; i < 60; i++) {
       const tokens: Record<string, AreaToken> = {};
@@ -320,7 +311,7 @@ describe("the shortcut agrees with full sampling", () => {
   });
 
   test("the 4x4 aiming preview uses the same rule at its own resolution", () => {
-    const rand = mulberry32(3);
+    const rand = rng(3);
     for (let i = 0; i < 20; i++) {
       const tokens: Record<string, AreaToken> = {};
       const walls = i % 2 ? randomWalls(rand, 24) : null;

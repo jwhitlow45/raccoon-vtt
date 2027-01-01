@@ -13,6 +13,7 @@ import { memoryGrowth } from "./remember.ts";
 import type { Pool } from "./persistence.ts";
 import { SNAPSHOT_VERSION } from "#shared/migrate.ts";
 import { fakeSocket } from "./socketTesting.ts";
+import { rng } from "#shared/testutil.ts";
 
 /**
  * THROW-REFUSE over random sequences. Ops that throw before staging, after
@@ -65,18 +66,6 @@ function member(name: string, kind: Member["kind"]): Member {
   return { id: uuidv7(), rev: 0, name, color: "#336699", kind, createdAt: new Date().toISOString() };
 }
 
-/** A small seeded generator, so a failing sequence replays. */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 type Action = "chat" | "beforeStaging" | "afterStaging" | "askRead" | "reconnect" | "newId" | "resend" | "wait";
 const ACTIONS: Action[] = ["chat", "chat", "beforeStaging", "beforeStaging", "afterStaging", "askRead", "reconnect", "newId", "resend", "wait"];
 
@@ -104,7 +93,7 @@ const reached = { refusals: 0, throttled: 0, afterStaging: 0, newIds: 0, throttl
 let live: RoomActor | null = null;
 
 async function run(seed: number, steps: number, script?: readonly Action[]): Promise<void> {
-  const rand = seeded(seed);
+  const rand = rng(seed);
   const dm = member("DM", "dm");
   const pc = member("Pip", "player");
   const state = createInitialState({ roomName: "Faults", dm });

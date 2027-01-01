@@ -38,16 +38,6 @@ function cands(rows: readonly (readonly [number, number, number, number, number,
   };
 }
 
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 const BIG = { pairs: 1e9, pieces: 1e9 };
 
 function seg(p: Pieces | Candidates, k: number): [number, number, number, number] {
@@ -272,7 +262,7 @@ describe("splitSegments", () => {
   });
 
   test("random scenes split into pieces that never cross, cover the walls, and stay within the counts", () => {
-    const rand = mulberry32(7);
+    const rand = rng(7);
     for (let trial = 0; trial < 40; trial++) {
       const c = randomScene(rand, 12);
       const p = splitSegments(c);
@@ -284,7 +274,7 @@ describe("splitSegments", () => {
   });
 
   test("the same walls in any order split into the same pieces", () => {
-    const rand = mulberry32(11);
+    const rand = rng(11);
     const c = randomScene(rand, 10);
     const key = (p: Pieces) =>
       Array.from({ length: p.n }, (_, k) => {
@@ -307,7 +297,7 @@ describe("splitSegments", () => {
 
 describe("countSplit", () => {
   test("counts each pair of a free wall and a segment that share a cell row and overlap along x once", () => {
-    const rand = mulberry32(3);
+    const rand = rng(3);
     for (let trial = 0; trial < 30; trial++) {
       const c = randomScene(rand, 12);
       const box = (k: number) => {
@@ -384,7 +374,7 @@ describe("clipToBox", () => {
   });
 
   test("clipped pieces stay in the box, on their walls, touch the box only at their ends, and never cross", () => {
-    const rand = mulberry32(5);
+    const rand = rng(5);
     for (let trial = 0; trial < 30; trial++) {
       const c = randomScene(rand, 12);
       const p = splitSegments(c);

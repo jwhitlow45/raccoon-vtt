@@ -8,7 +8,7 @@ import { projectState } from "#shared/project.ts";
 import type { Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { encodeTile, fullTileBits, TILE_BYTES, TILE_SUB } from "#shared/rules/fog.ts";
-import { DM, env, member, room, scene, token } from "#shared/testutil.ts";
+import { DM, env, member, room, scene, token, rng } from "#shared/testutil.ts";
 import { capRoom, perPlayerRoom } from "../../scripts/bench-vision.ts";
 import { chunkCharge, layerCharge, MEMORY_CAP } from "./memorySize.ts";
 import { remapState } from "./remap.ts";
@@ -66,18 +66,6 @@ function stored(partial: RoomState, players: readonly string[]): RoomState {
   };
 }
 
-/** A deterministic stream of numbers in [0, 1). */
-function stream(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 const q64 = (v: number) => Math.round(v * 64) / 64;
 
 /** Files free walls into a room's chunks by their midpoints, as the reducer does. */
@@ -118,7 +106,7 @@ describe("players' copies at the caps fit 3 MiB (5.5, LK-36, ASTRA-32)", () => {
   });
 
   test("4,000 free walls on Reveal by hand, 4,000 8-cell diagonals, and 4,000 short doors in place of the bench's walls", () => {
-    const r = stream(2026);
+    const r = rng(2026);
     const bench = stored(capRoom("dark").state, ["p1"]);
     const extra: FreeWall[] = [];
     for (let k = wallCount(bench); k < LIMITS.freeWallsPerScene; k++) {
@@ -165,7 +153,7 @@ describe("players' copies at the caps fit 3 MiB (5.5, LK-36, ASTRA-32)", () => {
 
   test("a large cave map's imported walls, cut into lattice walls of up to 8 cells, fit with room to edit", () => {
     // A Universal VTT cave's walls as the import stores them: long winding polylines, each leg on the 1/64 lattice.
-    const r = stream(77);
+    const r = rng(77);
     const walls: FreeWall[] = [];
     let k = 0;
     for (let line = 0; line < 120 && k < LIMITS.freeWallsPerScene; line++) {

@@ -11,7 +11,7 @@ import { canApply, expectOf } from "../permissions.ts";
 import { ddbSyncForImport, ddbSyncPatchSchema, EXPECT_PARTS, MAX_PC_ROLLS, opSchema, pcStatsForImport, type Op } from "../protocol.ts";
 import { applyOp } from "../reducer.ts";
 import { stampedAt } from "../reducer/tokens.ts";
-import { DM, P1, character as testCharacter, actor as testActor, room } from "../testutil.ts";
+import { DM, P1, character as testCharacter, actor as testActor, room, rng } from "../testutil.ts";
 import type { PcFill } from "./pcFill.ts";
 import {
   afterSync,
@@ -48,17 +48,6 @@ import { uuidv7 } from "../ids.ts";
  * edited, removed and added on both sides, reads that are not whole or
  * lose a class, and ticks at random.
  */
-
-function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 type R = () => number;
 const pick = <T>(r: R, list: readonly T[]): T => list[Math.floor(r() * list.length)]!;

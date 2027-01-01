@@ -38,9 +38,10 @@ import { ownWalk, type MovingToken } from "../shared/rules/movement.ts";
 import { sceneWalls } from "../shared/rules/walls.ts";
 import { forgetStepCaches, MAX_SETTLED, WalkSearch, WalkWorld, type WalkInput } from "../shared/rules/walk.ts";
 import { seenAtEvery } from "../shared/project.ts";
-import { atCap, chunksOf, mulberry32, randomWalls, type Build } from "./bench-walls.ts";
+import { atCap, chunksOf, randomWalls, type Build } from "./bench-walls.ts";
 import { capRoom } from "./bench-vision.ts";
 import { stats, type Ms } from "./benchStats.ts";
+import { rng } from "../shared/testutil.ts";
 
 const SIZE = 200;
 
@@ -105,7 +106,7 @@ export function cases(): Case[] {
   const built = dungeon();
   const rooms = stateOf(built, "bench-route-dungeon");
   // The dungeon crossed by free walls up to the split's pieces cap: the densest wall build a scene may hold where a creature still walks.
-  const crossing: FreeWall[] = randomWalls(mulberry32(2026), LIMITS.freeWallsPerScene, 20, 20, 120);
+  const crossing: FreeWall[] = randomWalls(rng(2026), LIMITS.freeWallsPerScene, 20, 20, 120);
   const capped = stateOf({ ...built, walls: crossing.slice(0, atCap(built, crossing)) }, "bench-route-caps");
   const medium = { size: "medium" as const, x: 45, y: 47, elevation: 0 };
   const large = { size: "large" as const, x: 45, y: 47, elevation: 0 };

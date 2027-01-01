@@ -6,6 +6,7 @@ import { footprintRect, placedOnHex } from "./footprint.ts";
 import { SQUARES } from "./grid.ts";
 import type { HexGrid } from "./hex.ts";
 import { deriveWalls, indexBuild } from "./walls.ts";
+import { rng } from "../testutil.ts";
 
 /*
  * Areas through openings (docs/design/design-v1-floors.md phase 4, 9.2): an
@@ -102,20 +103,11 @@ describe("only the part over the opening counts", () => {
 });
 
 describe("a creature across an opening is caught as one on the area's floor standing on just its part there, at its moved height", () => {
-  function mulberry32(seed: number): () => number {
-    let a = seed;
-    return () => {
-      a = (a + 0x6d2b79f5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
   const SHAPES: AreaShape[] = ["sphere", "cube", "cylinder", "cone", "line"];
   const SIZES = ["tiny", "small", "medium", "large", "huge"] as const;
 
   test("over 1,500 random areas, creatures and rules", () => {
-    const rand = mulberry32(4402);
+    const rand = rng(4402);
     const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
     const hole = { x: 6, y: 6, w: 3, h: 2 };
     let caught = 0;

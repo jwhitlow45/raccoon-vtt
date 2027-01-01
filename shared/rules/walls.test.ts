@@ -29,6 +29,7 @@ import {
   type WallSet,
 } from "./walls.ts";
 import { SQUARES } from "./grid.ts";
+import { rng } from "../testutil.ts";
 
 function chunk(cells: string[], edges: Record<string, EdgeFeature> = {}): BuildChunk {
   return { sceneId: "s", cx: 0, cy: 0, rev: 1, cells: Object.fromEntries(cells.map((k) => [k, "stone" as const])), edges };
@@ -39,16 +40,6 @@ function rect(x: number, y: number, w: number, h: number): string[] {
   const out: string[] = [];
   for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) out.push(`${i},${j}`);
   return out;
-}
-
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 describe("deriveWalls", () => {
@@ -99,7 +90,7 @@ describe("deriveWalls", () => {
       plus[`${i},2,n`] = { kind: "wall" };
       plus[`2,${i},w`] = { kind: "wall" };
     }
-    const rand = mulberry32(3);
+    const rand = rng(3);
     const sets = [deriveWalls(indexBuild([chunk([], plus)]), 1), ...Array.from({ length: 30 }, () => randomWalls(rand, 20))];
     for (const walls of sets) {
       const b = walls.blockers;
@@ -187,7 +178,7 @@ describe("visibilityPolygon", () => {
   });
 
   test("matches ray casting against every wall on random maps", () => {
-    const rand = mulberry32(42);
+    const rand = rng(42);
     for (let trial = 0; trial < 40; trial++) {
       const walls = randomWalls(rand, 20);
       // Half the trials start on grid intersections, where rays run exactly
@@ -212,7 +203,7 @@ describe("visibilityPolygon", () => {
   });
 
   test("row crossings agree with the point test", () => {
-    const rand = mulberry32(7);
+    const rand = rng(7);
     const walls = randomWalls(rand, 20);
     const poly = visibilityPolygon(10.3, 9.7, walls.blockers, { x0: -1, y0: -1, x1: 21, y1: 21 });
     const index = indexPolygon(poly, 0, 20);
@@ -557,7 +548,7 @@ describe("the split set against an independent ray cast", () => {
   }
 
   test("visibility over the split pieces matches a ray cast against the unsplit walls, for whole-scene, culled and light boxes", () => {
-    const rand = mulberry32(42);
+    const rand = rng(42);
     const size = 12;
     let checked = 0;
     for (let trial = 0; trial < 30; trial++) {
@@ -716,7 +707,7 @@ describe("raised edges (section 4.2)", () => {
   });
 
   test("raised runs crossing each other at grid points are cut, so no stored grid segments cross", () => {
-    const rand = mulberry32(7);
+    const rand = rng(7);
     for (let trial = 0; trial < 40; trial++) {
       const heights: Record<string, number> = {};
       for (let k = 0; k < 40; k++) heights[`${Math.floor(rand() * 12)},${Math.floor(rand() * 12)}`] = [5, 10, -5][Math.floor(rand() * 3)]!;
@@ -844,7 +835,7 @@ describe("stair marks as Stairs cells (section 2.1)", () => {
 
 describe("sight sets with raised edges against an independent ray cast", () => {
   test("visibility over the pieces for an eye matches a ray cast against the unsplit walls and the raised edges above it", () => {
-    const rand = mulberry32(99);
+    const rand = rng(99);
     const size = 12;
     let checked = 0;
     for (let trial = 0; trial < 24; trial++) {

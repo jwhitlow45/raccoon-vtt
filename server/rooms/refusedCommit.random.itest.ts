@@ -4,6 +4,7 @@ import { OP_FAULT_WORDS } from "./actor.ts";
 import { CLOSE } from "./connection.ts";
 import { Device, ownDatabase, RELOADED, RETRYING, rig, stored, until, type Rig } from "./refusedCommitTesting.ts";
 import { failCommits, type Engine } from "./testing.ts";
+import { rng } from "../../shared/testutil.ts";
 
 /*
  * The random twin of refusedCommit.itest.ts: a seeded run of events against
@@ -29,17 +30,6 @@ const EVENTS = Number(process.env.RCD_EVENTS ?? 200);
 const WINDOW = 10 * 60_000;
 const CODES = ["22P02", "22001", "54000", "23514"] as const;
 const FAULT = { reject: { code: "invalid", message: OP_FAULT_WORDS } };
-
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
 
 /** The room's reading of refused batches as the design states it, kept beside the real one. */
 class Model {
@@ -94,7 +84,7 @@ describe("refused batches, at random", () => {
   });
 
   test(`${EVENTS} events, seed ${SEED}`, { timeout: 30 * 60_000 }, async (ctx) => {
-    const random = mulberry32(SEED);
+    const random = rng(SEED);
     const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
     const t = (): Engine => r.t;
     const model = new Model();

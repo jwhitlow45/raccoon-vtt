@@ -20,7 +20,7 @@ import { encodeTile, TILE_BYTES, TILE_SUB } from "../shared/rules/fog.ts";
 import { hexCenter, hexSubcells, sceneHexes, type HexGrid } from "../shared/rules/hex.ts";
 import { gridOfShape } from "../shared/rules/grid.ts";
 import { placedOnHex } from "../shared/rules/footprint.ts";
-import { actor, room, scene, token } from "../shared/testutil.ts";
+import { actor, room, scene, token, rng } from "../shared/testutil.ts";
 import { send, sitDown } from "./bench-server4.ts";
 import { stats } from "./benchStats.ts";
 
@@ -30,16 +30,6 @@ const RUNS = 15;
 const BUDGET = 60;
 const g = gridOfShape("hexRows") as HexGrid;
 const bounds = { w: 64, h: 48 };
-
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const q = (v: number) => Math.round(v * 64) / 64;
 
@@ -64,7 +54,7 @@ function lift(state: RoomState, holder: string | null, subs: readonly (readonly 
 }
 
 function benchRoom(): RoomState {
-  const r = mulberry32(0x43b);
+  const r = rng(0x43b);
   const members: Record<string, Member> = { dm: { id: "dm", rev: 0, name: "DM", color: "#ff0000", kind: "dm", createdAt: "2026-10-14T00:00:00.000Z" } };
   const players = Array.from({ length: PLAYERS }, (_, i) => `p${i + 1}`);
   for (const id of players) members[id] = { id, rev: 0, name: id, color: "#00ff00", kind: "player", createdAt: "2026-10-14T00:00:00.000Z" };

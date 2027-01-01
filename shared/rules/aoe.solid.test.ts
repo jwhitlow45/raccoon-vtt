@@ -5,6 +5,7 @@ import { defaultIncludeOrigin, hexStackPrisms, resolveArea, type AreaContext, ty
 import { axisSteps, hexSetSteps, legFeet } from "./distance.ts";
 import { gridOfShape, SQUARES } from "./grid.ts";
 import { hexInScene, sceneHexes, type HexGrid } from "./hex.ts";
+import { rng } from "../testutil.ts";
 
 /**
  * The solid an area catches with (docs/design/design-v1-iso-area-shapes.md 4.1):
@@ -12,16 +13,6 @@ import { hexInScene, sceneHexes, type HexGrid } from "./hex.ts";
  * one interval since every shape is convex, and names its parameters in
  * cells so the isometric drawing reads the rules' own numbers.
  */
-
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function tok(id: string, over: Partial<AreaToken> = {}): AreaToken {
   return { id, rev: 1, size: "medium", x: 10, y: 10, elevation: 0, ...over };
@@ -161,7 +152,7 @@ function nearSurface(area: ResolvedArea, x: number, y: number, z: number): boole
 
 describe("every shape's span holds exactly the heights inside it", () => {
   test("random templates and random points: inside exactly when the span holds the height", () => {
-    const rand = mulberry32(7);
+    const rand = rng(7);
     let inside = 0;
     let spans = 0;
     for (let i = 0; i < 600; i++) {
@@ -195,7 +186,7 @@ describe("every shape's span holds exactly the heights inside it", () => {
   });
 
   test("random templates at their singular points: apexes, axis columns, poles, box edges and corners, and the cells lined up with the origin", () => {
-    const rand = mulberry32(11);
+    const rand = rng(11);
     let checked = 0;
     for (let i = 0; i < 200; i++) {
       const tokens: Record<string, AreaToken> = {};
@@ -266,7 +257,7 @@ describe("every shape's span holds exactly the heights inside it", () => {
 
 describe("the solid names the rules' own parameters", () => {
   test("random templates: a point is in the named solid exactly when the shape holds it", () => {
-    const rand = mulberry32(11);
+    const rand = rng(11);
     const kinds = new Set<string>();
     for (let i = 0; i < 600; i++) {
       const tokens: Record<string, AreaToken> = {};

@@ -6,16 +6,7 @@ import { legStop, ownWalk, type MovingToken } from "./movement.ts";
 import { routeFeet, type RoutePoint } from "./route.ts";
 import { CLOSED_DOOR, line, OPEN_DOOR, SECRET_DOOR, tok, world, type WorldSpec } from "./world.testutil.ts";
 import { findRoute, openLeg, WalkSearch, WalkWorld, type WalkCreature, type WalkInput, type WalkRoute } from "./walk.ts";
-
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import { rng } from "../testutil.ts";
 
 function input(build: BuildState, token: MovingToken, over: Partial<WalkInput> = {}): WalkInput {
   return { build, token: ownWalk(token), rules: { feetPerCell: 5, diagonal: "five" }, seen: null, creatures: [], areas: [], prone: false, counter: { h: 0, v: 0 }, ...over };
@@ -652,7 +643,7 @@ describe("the search against a brute-force reference", () => {
   });
 
   test("random scenes: the cost is the reference's, and every piece passes the leg test", () => {
-    const rand = mulberry32(2026);
+    const rand = rng(2026);
     const terrains: TerrainId[] = ["difficult", "rubble", "water", "pit", "stone"];
     for (let run = 0; run < 160; run++) {
       const W = 7 + Math.floor(rand() * 4);
@@ -723,7 +714,7 @@ describe("5-10-5 residues against the reference", () => {
    * search that kept only the cheapest state per square would get wrong.
    */
   test("random walled scenes with Plant Growth: a cheaper state never hides a better count", () => {
-    const rand = mulberry32(55);
+    const rand = rng(55);
     for (let run = 0; run < 400; run++) {
       const W = 4 + Math.floor(rand() * 3);
       const edges: Record<string, EdgeFeature> = {};

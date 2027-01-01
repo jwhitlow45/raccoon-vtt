@@ -29,20 +29,11 @@ import { clearVisionCache, holderSight, partySight, seenFogBits, sightTileLevels
 import { sceneWalls } from "../shared/rules/walls.ts";
 import { SQUARES } from "../shared/rules/grid.ts";
 import { stats, type Ms } from "./benchStats.ts";
+import { rng } from "../shared/testutil.ts";
 
 const SIZE = 200;
 const CHUNK = 16;
 const world: VisionWorld = { walls: sceneWalls };
-
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 type Build = { cells: Map<string, TerrainId>; edges: Map<string, EdgeFeature>; walls: FreeWall[]; heights: Map<string, number> };
 
@@ -193,7 +184,7 @@ const MAX_LIGHT = { bright: 120, dim: 120 };
  * monster) and 100 free lights, every light and sense at its cap.
  */
 export function capRoom(level: "bright" | "dark"): { state: RoomState; pieces: number } {
-  const rand = mulberry32(2026);
+  const rand = rng(2026);
   const build = dungeon(rand);
   const pool = randomWalls(rand, LIMITS.freeWallsPerScene);
   const sceneId = "bench";
@@ -615,7 +606,7 @@ function perPlayerRows(runs: number, rows: BenchRow[]): void {
    * state's projection reads them, and by the point query, as a sweep's
    * moment asks before any raster is drawn.
    */
-  const rand = mulberry32(7);
+  const rand = rng(7);
   const creatures = Array.from({ length: 500 }, () => ({ size: "medium" as const, x: Math.floor(rand() * 400) / 2, y: Math.floor(rand() * 400) / 2 }));
   const judge = (s: RoomState) => {
     let n = 0;

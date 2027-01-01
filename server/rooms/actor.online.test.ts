@@ -12,6 +12,7 @@ import type { RoomGateway } from "./gateway.ts";
 import type { Pool } from "./persistence.ts";
 import { STANDING_CLOCK } from "./undoScopeTesting.ts";
 import { fakeSocket } from "./socketTesting.ts";
+import { rng } from "#shared/testutil.ts";
 
 /**
  * Who the join page says is online (RoomActor.onlineMemberIds) is who every
@@ -33,17 +34,6 @@ function memoryPool(state: RoomState, dmId: string): Pool {
       return { rows: [], rowCount: 0 };
     });
   return { query: run, connect: () => Promise.resolve({ query: run, release: () => undefined }) } as unknown as Pool;
-}
-
-/** A small seeded generator, so a failure names the run that shows it. */
-function random(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
-  };
 }
 
 type Kind = "player" | "dm" | "display" | "preview";
@@ -109,7 +99,7 @@ test("a table display and a DM viewing as a player put nobody online, and a play
 
 test("over random arrivals and departures it lists exactly whom presence lists", async () => {
   for (let seed = 1; seed <= 12; seed++) {
-    const next = random(seed);
+    const next = rng(seed);
     const { actor, dm, players, open } = await sit();
     // Always here, so every step has a device to read presence from.
     const watcher = await open("dm", dm.id);

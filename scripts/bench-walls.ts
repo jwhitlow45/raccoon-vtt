@@ -25,21 +25,11 @@ import { landing, legStop, ownWalk, type MovingToken } from "../shared/rules/mov
 import { AREAS, SIGHT } from "../shared/rules/segments.ts";
 import { countChunksSplit, sceneWalls, splitCheck } from "../shared/rules/walls.ts";
 import { dropView, planOne } from "../client/features/movement/drop.ts";
-import { room } from "../shared/testutil.ts";
+import { room, rng } from "../shared/testutil.ts";
 import { stats, type Ms } from "./benchStats.ts";
 
 const SIZE = 200;
 const CHUNK = 16;
-
-export function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 export type Build = { cells: Map<string, TerrainId>; edges: Map<string, EdgeFeature>; walls: FreeWall[]; heights?: Map<string, number>; marks?: Map<string, StairMark> };
 
@@ -225,7 +215,7 @@ function heightCheckerboard(): Build {
 type Scenario = { name: string; build: Build };
 
 function scenarios(): Scenario[] {
-  const rand = mulberry32(2026);
+  const rand = rng(2026);
   const rooms = dungeon(rand);
   const empty: Build = { cells: new Map(), edges: new Map(), walls: [] };
   // Crossing walls over the dungeon, crossing its walls, each other and its pillars, up to the pieces cap.
@@ -263,7 +253,7 @@ function scenarios(): Scenario[] {
   const pillars = `${LIMITS.pillarsPerScene} pillars, ${LIMITS.drawnEdgesPerScene} drawn edges, ${LIMITS.doorsAndWindowsPerScene} of them doors and windows (their caps)`;
   return [
     { name: "builder dungeon, no free walls", build: rooms },
-    { name: "builder dungeon with a platform and a stair in every room", build: raisedDungeon(mulberry32(2027)) },
+    { name: "builder dungeon with a platform and a stair in every room", build: raisedDungeon(rng(2027)) },
     { name: "heights on every other cell (80,000 raised edges)", build: heightCheckerboard() },
     { name: `import, 1,000 free walls`, build: { ...empty, walls: imported } },
     { name: "4,000 free walls stacked 1/64 apart", build: { ...empty, walls: stacked } },
@@ -393,7 +383,7 @@ function freeCorridor(): Build {
 }
 
 export function runMovementBench(runs = 200): MoveRow[] {
-  const rand = mulberry32(2028);
+  const rand = rng(2028);
   const raised = raisedDungeon(rand);
   const checkers = checkerboard();
   const crossing = randomWalls(rand, LIMITS.freeWallsPerScene, 20, 20, 120);
