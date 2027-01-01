@@ -91,6 +91,8 @@ export function EntryRow(props: {
   selected: boolean;
   onExpand(): void;
   onShow(): void;
+  /** The Roll beside the value went, with the total it landed here: another row's buttons may stand in its place. */
+  onRollGone?(): void;
   /** A tap on a companion listed under the row, which does what a row tap does for its token. */
   onShowToken(tokenId: string): void;
   drag: RowDrag | null;
@@ -165,6 +167,12 @@ export function EntryRow(props: {
   useBoardFontEpoch();
   // Beside the box only while the row has no value: a set row's Roll waits in its options as "Roll again", so a stray tap mid-fight never reorders it (W7B-P-6).
   const rollBeside = entry.value === null && rolls && rollFitsBeside(mine ? null : name, { ...parts, end: endPx(DOTS_PX, false) });
+  const rolledBeside = useRef(false);
+  const { onRollGone } = props;
+  useLayoutEffect(() => {
+    if (rolledBeside.current && !rollBeside && rollAt !== null) onRollGone?.();
+    rolledBeside.current = rollBeside;
+  });
   // A player knows their own creature by its first letters and its number, and looks for its Roll. The DM's own rows may differ in their last word alone.
   const oneLine = rollBeside && mine;
   const build = oneLine ? "beside" : rowBuild(name, parts, theme.font.input);

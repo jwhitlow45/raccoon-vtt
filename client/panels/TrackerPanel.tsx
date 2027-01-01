@@ -708,6 +708,8 @@ function EntryList(props: { close(): void }) {
     if (expanded !== null && expanded !== id && entries.findIndex((e) => e.id === expanded) < entries.findIndex((e) => e.id === id)) setPulledUp((n) => n + 1);
     setExpanded(expanded === id ? null : id);
   };
+  // A double tap's second half may still be down on a Roll as its total lands, and would roll for the creature that comes up there, or open it and close the sheet. A typed value moves rows too, and the tap that ends the typing is meant for where it lands.
+  const rollGone = useCallback(() => setPulledUp((n) => n + 1), []);
   const guard = usePressGuard(trackerRowKeys(entries.map((e) => e.id), pulledUp));
 
   if (entries.length === 0) {
@@ -741,6 +743,7 @@ function EntryList(props: { close(): void }) {
             selected={multi && entry.tokenId !== undefined && selectedIds.includes(entry.tokenId)}
             onExpand={() => expand(entry.id)}
             onShow={() => show(entry.tokenId)}
+            onRollGone={rollGone}
             onShowToken={show}
             drag={rowDrag}
             linePx={linePx}

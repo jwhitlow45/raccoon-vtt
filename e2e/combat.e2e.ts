@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import type { LogEvent } from "#shared/model.ts";
 import { loadMonsters, monsterActor } from "#shared/srd/monsters.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { applyHp, busyButton, assertCanvasAt, hpApply, hpWay, namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, trackerFold, TURN_BOX, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { applyHp, busyButton, assertCanvasAt, hpApply, hpWay, namedId, barControl, ConsoleWatch, openPage, openSideTab, OpSocket, pagePoint, Shots, sideTabName, SocketWatch, startServer, tapCell, Touches, trackerFold, TURN_BOX, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { foldLine, foldValue, openGroup, previewAs } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { chipsReady, pressSettled } from "./helpers/pressAgain.ts";
@@ -3777,6 +3777,53 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       await ops.send({ t: "token.delete", tokenId: away }).catch(() => {});
     }
     assert.deepEqual(off, []);
+  });
+
+  test("cut-3. on a phone, a second tap on a row's Roll that is down as the total lands opens no creature and leaves Initiative open (LP3-E4)", async () => {
+    const block = monsterActor((await loadMonsters()).find((m) => m.srdId === "goblin-warrior")!);
+    const [imp, bat] = [uuidv7(), uuidv7()];
+    await ops.send({ t: "encounter.end" }).catch(() => {});
+    for (const [i, [id, name]] of ([[imp, "Imp"], [bat, "Bat"]] as const).entries()) {
+      await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name, size: "medium", x: 4 + 2 * i, y: 16, visibility: "all", disposition: "hostile", actor: { inline: block } } });
+    }
+    const rows = { imp: uuidv7(), bat: uuidv7() };
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    try {
+      await ops.send({ t: "encounter.start", entries: [{ id: rows.imp, tokenId: imp }, { id: rows.bat, tokenId: bat }] });
+      await ops.send({ t: "encounter.next" });
+      await context.addCookies(await dmContext.cookies(server.origin));
+      const phone = await context.newPage();
+      const wire = await routedSocket(phone);
+      await openPage(phone, `${server.origin}/r/${run.roomId}`);
+      await phone.getByRole("status", { name: "Connected" }).first().waitFor();
+      const fingers = new Touches(await context.newCDPSession(phone));
+      await openTracker(phone);
+      const roll = phone.getByRole("button", { name: /^Roll .* Initiative for Imp$/ });
+      await roll.waitFor();
+      await pressSettled();
+      const box = (await roll.boundingBox())!;
+      const spot = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+      wire.hold = /"t":"(roll\.dice|dice\.roll)"/;
+      await fingers.start(spot);
+      await fingers.end();
+      await waitFor("the roll on the wire", () => (wire.held.length > 0 ? true : null));
+      await fingers.start(spot, 120);
+      release(wire);
+      await roll.waitFor({ state: "detached", timeout: 2_000 });
+      await fingers.end();
+      await phone.waitForTimeout(600);
+      assert.equal(await phone.locator("[data-entry-row]").first().isVisible(), true, "Initiative closed under the second tap");
+      assert.equal(await phone.getByRole("dialog", { name: "Imp actions" }).count(), 0, "the second tap opened the creature");
+      assert.equal(wire.sent.filter((m) => /"t":"(roll\.dice|dice\.roll)"/.test(m)).length, 1, `one roll for the double tap: ${wire.sent.filter((m) => m.includes("roll")).join(" | ")}`);
+      // The next tap counts again.
+      await pressSettled();
+      await phone.getByRole("button", { name: /^Roll .* Initiative for Bat$/ }).tap();
+      await waitFor("the Bat's total", () => (typeof dmSocket.state?.encounter?.entries.find((e) => e.id === rows.bat)?.value === "number" ? true : null));
+    } finally {
+      await context.close();
+      await ops.send({ t: "encounter.end" }).catch(() => {});
+      for (const id of [imp, bat]) await ops.send({ t: "token.delete", tokenId: id });
+    }
   });
 
   test("14. no page logged an error", () => {

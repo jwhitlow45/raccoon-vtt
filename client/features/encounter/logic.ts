@@ -815,8 +815,9 @@ export function expiryNotice(entry: LogEntry): ExpiryNotice | null {
 
 /**
  * What the tracker's guard over its rows reads (components/rowsInPlace.ts
- * `usePressGuard`), `pulledUp` counting the rows that moved up as the
- * options over them shut. Remove brings another creature's row under the
+ * `usePressGuard`), `pulledUp` counting the times that rows moved up as the
+ * options over them shut, or that a Roll gave its place to what its total
+ * brought there. Remove brings another creature's row under the
  * finger. A new order of the same creatures starts nothing, since Move up
  * and Move down pressed several times in a row by keys follow their
  * creature. The count stands first: after the rows, each one that joins at
