@@ -106,6 +106,7 @@ describe("a roll typed in the Short Rest card", () => {
     assert.deepEqual(r.sent.map((s) => s.op), [{ t: "actor.use", target: { characterId: "pat" }, use: { kind: "hitDie", die: 6, heal: 6 } }]);
     await r.answer(0, "taken");
     assert.ok(r.field(6) === null);
+    assertFocus(r.button("Type a roll for a d6"));
     await r.tap("Finish the Short Rest");
     assert.deepEqual(r.sent[1]!.op, { t: "actor.rest", target: { characterId: "pat" }, kind: "short" });
   });
@@ -164,6 +165,7 @@ describe("a roll typed in the Short Rest card", () => {
     await typeText("2");
     await r.answer(0, "taken");
     assert.equal(r.field(6)!.value, "42", "it is not what was spent");
+    assertFocus(r.field(6));
   });
 
   test("is kept through a look at the Long Rest, which takes no dice, and a card opened anew starts empty", async () => {

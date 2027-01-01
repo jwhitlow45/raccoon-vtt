@@ -184,6 +184,8 @@ function DieLine(props: {
   );
   /** From what the field holds by then, since a Spend's answer may come after more was typed, or after the card. */
   const setTyping = (next: (was: TypedDie | undefined) => TypedDie | undefined) => props.onTyped((all) => ({ ...all, [row.die]: next(all[row.die]) }));
+  const latest = useRef(typing);
+  latest.current = typing;
   const field = useRef<HTMLInputElement>(null);
   const typeButton = useRef<HTMLButtonElement>(null);
   const opening = typing !== null;
@@ -245,9 +247,10 @@ function DieLine(props: {
     // Before it goes, as an answer may come inside the dispatch.
     setTyping((was) => was && { text: was.text, error: null, sent: press });
     send(hitDieOp(character.id, row.die, { heal: outcome.heal }), false, (taken) => {
-      // A roll typed since is another one, and stays.
+      // A roll typed since is another one, and stays with the focus.
+      const closes = taken && latest.current?.sent === press;
       setTyping((was) => (was?.sent !== press ? was : taken ? undefined : { text: was.text, error: null }));
-      if (taken) typeButton.current?.focus();
+      if (closes) typeButton.current?.focus();
     });
   };
   const con = props.con ?? 0;
