@@ -12,7 +12,7 @@ import type { HistoryScope } from "#shared/undoContract.ts";
 import { undoScope } from "#shared/undoScope.ts";
 import { climbOf, fallsKept, fallsRestored, keptFrom, MOVED_SINCE, plannedOn, poseRestore, posesAfter, ridesChanged, TRAPPED_ON_THE_WAY, UndoStacks, withoutFallCards, type UndoEntry, type Walk } from "./undo.ts";
 import { dmHistoryValues, dmPoseRestore } from "./undoDm.ts";
-import { describeOp } from "./undoLabels.ts";
+import { changedCreatures, describeOp } from "./undoLabels.ts";
 
 /**
  * A room's ops and its members' undo stacks as the room actor keeps them
@@ -110,7 +110,7 @@ export class UndoTable {
       return blocker.buried ? `${verb} the ${blocker.scope} steps through ${blocker.label} first` : `${verb} the ${blocker.scope} step first: ${blocker.label}`;
     }
     this.stacks.consume(who.memberId, from, scope, step.id!);
-    return reason;
+    return reason === CHANGED_SINCE && who.role === "dm" ? (changedCreatures(this.state, dmPoseRestore(this.state, step.entries, step.values)) ?? reason) : reason;
   }
 
   /** Peek and validate before consuming, so an own other-scope conflict can retain the expected head. */

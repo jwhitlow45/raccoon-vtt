@@ -88,7 +88,7 @@ import { NO_TURN_ALERTS, type TurnAlertSink } from "../push/types.ts";
 import { TurnWatch } from "./turnWatch.ts";
 import { growthBound, layerCap, measuredFromStored, memoryReserves, scenesOverByNumbering, shareOp, shedOf, SizeGuard, storedBytes, touchedScenes, widestPerPlayerReserve, type FarJudge, type GuardMark } from "./sizeGuard.ts";
 import { climbOf, fallsKept, fallsRestored, keptFrom, MOVED_SINCE, NOT_NEWEST, TRAPPED_ON_THE_WAY, partysGone, placedBack, plannedOn, poseRestore, posesAfter, ridesChanged, UndoStacks, withoutFallCards, type UndoEntry, type Walk } from "./undo.ts";
-import { describeHpEvent, describeOp, tallyOf, wingLabel } from "./undoLabels.ts";
+import { changedCreatures, describeHpEvent, describeOp, tallyOf, wingLabel } from "./undoLabels.ts";
 import { undoScope } from "#shared/undoScope.ts";
 import type { HistoryDirection, HistoryMessage, HistoryScope, OpAcknowledgment, StackHistoryCommand } from "#shared/undoContract.ts";
 import { dmHistoryValues, dmPoseRestore } from "./undoDm.ts";
@@ -3164,6 +3164,7 @@ export class RoomActor {
     const taken = code === "invalid" && viewer.role === "dm" ? levelTakenWords(this.#staged.state, step.entries, direction) : null;
     if (step.id && !isPlayingRefusal(reason) && !(stairs && viewer.role === "dm") && taken === null) this.#undo.consume(viewer.memberId, direction, scope, step.id);
     if (taken !== null) return taken;
+    if (reason === CHANGED_SINCE && viewer.role === "dm") return changedCreatures(this.#staged.state, dmPoseRestore(this.#staged.state, step.entries, step.values)) ?? reason;
     if (!stairs) return reason;
     // Stairs the restore would put back are not there to remove: the words name what stands in their way instead (FL2-OPUS-2).
     const absent = restoredLinkWords(this.#staged.state, step.entries);

@@ -1,10 +1,11 @@
 import { spanText } from "#shared/calendar.ts";
-import { chunkKey, doorChunk, keys } from "#shared/keys.ts";
-import type { Actor, LogEvent, RoomState, Token, Viewer } from "#shared/model.ts";
+import { chunkKey, doorChunk, keys, parseKey, readEntity } from "#shared/keys.ts";
+import type { Actor, Character, LogEvent, RoomState, Token, Viewer } from "#shared/model.ts";
 import { PLAYERS_SEE_WORDS, playersSeeOf } from "#shared/playersSee.ts";
 import { gridOfScene, gridOfToken, projectEntity, type ProjectedToken } from "#shared/project.ts";
-import { isResizeOp, type ActorTarget, type ClientOp, type OpOf, type TokenPatch } from "#shared/protocol.ts";
+import { isResizeOp, type ActorTarget, type ClientOp, type OpOf, type RestoreEntry, type TokenPatch } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
+import { guardMatches } from "#shared/reducer/misc.ts";
 import { labelParts, labelText, numberScope, previewNumbers, type NumberToken } from "#shared/numbering.ts";
 import { testText } from "#shared/rules/skills.ts";
 import { LINK_LABELS, climbLabel, linkDir } from "#shared/rules/floorLinks.ts";
@@ -200,7 +201,7 @@ export function describeOp(op: ClientOp, before: RoomState, viewer?: Viewer, aft
     case "actor.life":
       return op.life === "dead" ? `marking ${target(op.target)} dead` : `reviving ${target(op.target)}`;
     case "actor.rest":
-      return `${op.kind === "long" ? "a Long Rest" : "a Short Rest"} for ${target(op.target)}`;
+      return `${restWords(op.kind)} for ${target(op.target)}`;
     case "actor.effect.add":
       return `adding ${effectName(op.effect.key, op.effect.label)} to ${target(op.target)}`;
     case "actor.effect.update":
@@ -563,6 +564,8 @@ export type Tally =
   | { verb: "adding" | "moving" | "changing" | "deleting"; tokenIds: string[] }
   | { verb: "renaming"; folder: string; to: string }
   | ({ verb: "erasing" } & Erased)
+  /** Characters rested together, each by an op of its own. */
+  | { verb: "resting"; kind: OpOf<"actor.rest">["kind"]; characters: string[] }
   /** A group's conditions over 100 creatures, sent in batches (docs/design/design-v1-dm-tools.md 3.5): creature keys and effect names. */
   | { verb: "effects"; creatures: string[]; added: string[]; removed: string[] }
   /**
@@ -593,6 +596,8 @@ export function tallyOf(op: ClientOp, before?: RoomState, after?: RoomState): Ta
       return { verb: "deleting", tokenIds: op.tokenIds };
     case "actor.effects":
       return effectsTally(op, before);
+    case "actor.rest":
+      return { verb: "resting", kind: op.kind, characters: ["tokenId" in op.target ? op.target.tokenId : op.target.characterId] };
     case "scene.update": {
       const copy = before ? copyTally(op, before) : undefined;
       if (copy) return copy;
@@ -642,6 +647,10 @@ export function addTally(step: Tally | undefined, op: Tally | undefined): Tally 
     const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
     return { verb: "effects", creatures: union(step.creatures, op.creatures), added: union(step.added, op.added), removed: union(step.removed, op.removed) };
   }
+  if (step.verb === "resting" || op.verb === "resting") {
+    if (step.verb !== "resting" || op.verb !== "resting" || step.kind !== op.kind) return undefined;
+    return { verb: "resting", kind: step.kind, characters: [...new Set([...step.characters, ...op.characters])] };
+  }
   if (step.verb !== op.verb) return undefined;
   return { verb: step.verb, tokenIds: [...new Set([...step.tokenIds, ...op.tokenIds])] };
 }
@@ -663,6 +672,7 @@ export function describeTally(tally: Tally): string | undefined {
   }
   // One creature is named by the op's own phrase, which knows its name.
   if (tally.verb === "effects") return tally.creatures.length > 1 ? effectsWords(tally, `${tally.creatures.length} creatures`) : undefined;
+  if (tally.verb === "resting") return tally.characters.length > 1 ? `${restWords(tally.kind)} for ${tally.characters.length} characters` : undefined;
   return tally.tokenIds.length > 1 ? `${tally.verb} ${tally.tokenIds.length} tokens` : undefined;
 }
 
@@ -685,6 +695,33 @@ function copyTally(op: OpOf<"scene.update">, before: RoomState): Tally | undefin
     if (same) sources[s.id] = s.name;
   }
   return { verb: "copying", patch: JSON.stringify([patch.fogEnabled, vision.on, vision.light, vision.perPlayer]), to: { [op.sceneId]: target.name }, sources };
+}
+
+const restWords = (kind: OpOf<"actor.rest">["kind"]): string => (kind === "long" ? "a Long Rest" : "a Short Rest");
+
+/**
+ * Why a DM's step over several creatures no longer fits, by the ones that
+ * changed: "Bree was changed since". The step's own label counts them, or
+ * names what they did together, so "it" would say nothing. Null for a step
+ * over one creature, which its label names, and where something else of the
+ * step changed. Read on the whole room, so for a DM's eyes alone.
+ */
+export function changedCreatures(state: RoomState, entries: readonly RestoreEntry[]): string | null {
+  const nameOf = (e: RestoreEntry): string | null => {
+    const parsed = parseKey(e.key);
+    const now = readEntity(state, e.key) ?? e.value;
+    if (parsed?.kind === "token") return tokenName((now ?? undefined) as Token | undefined, state);
+    return parsed?.kind === "character" ? quoted((now as Character | null | undefined)?.name, "a character") : null;
+  };
+  const creatures = entries.flatMap((e) => {
+    const name = nameOf(e);
+    return name === null ? [] : [{ name, changed: !guardMatches(e, readEntity(state, e.key)) }];
+  });
+  const changed = [...new Set(creatures.flatMap((c) => (c.changed ? [c.name] : [])))];
+  const [first, second] = changed;
+  if (creatures.length < 2 || first === undefined) return null;
+  if (second === undefined) return `${first} was changed since`;
+  return `${first} and ${changed.length === 2 ? second : `${changed.length - 1} others`} were changed since`;
 }
 
 /** Names come from people, so a long one is cut to keep the toast to a line or two. */

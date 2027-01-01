@@ -907,6 +907,41 @@ describe("undo", () => {
 });
 
 describe("undo answers", () => {
+  test("a refused undo of the party's Long Rest names who changed since, not the first who rested", async () => {
+    const [dm, other] = [member("DM", "dm"), member("Laptop", "dm")];
+    const { state } = roomWithGoblin(dm);
+    const hurt = { ...inline, hp: { cur: 3, max: 20, temp: 0 } };
+    state.characters = { thorn: testCharacter("thorn", { name: "Thorn", actor: hurt }), bree: testCharacter("bree", { name: "Bree", actor: hurt }), vex: testCharacter("vex", { name: "Vex", actor: hurt }) };
+    const db = new FakeDb({ state, dmGrants: [dm.id, other.id] });
+    const actor = await RoomActor.load(deps(db));
+    assert.ok(actor);
+    try {
+      const phone = connect(actor, dm);
+      const laptop = connect(actor, other);
+      await hello(actor, phone.conn, { clientId: "c1", resumeFrom: 1 });
+      await hello(actor, laptop.conn, { clientId: "c2", resumeFrom: 1 });
+      let n = 0;
+      let hits = 0;
+      for (const [hit, words] of [
+        [["bree"], "Bree was changed since"],
+        [["vex", "bree"], "Bree and Vex were changed since"],
+        [["thorn", "bree", "vex"], "Thorn and 2 others were changed since"],
+      ] as const) {
+        for (const characterId of ["thorn", "bree", "vex"]) await actor.op(phone.conn, ++n, { t: "actor.rest", target: { characterId }, kind: "long" }, words);
+        assert.notEqual(await answerTo(phone.sent, n), "stuck");
+        for (const characterId of hit) await actor.op(laptop.conn, ++hits, { t: "actor.hp", target: { characterId }, change: { kind: "damage", amount: 1 } });
+        assert.notEqual(await answerTo(laptop.sent, hits), "stuck");
+        await sendWithHistory(actor, phone.conn, ++n, { t: "undo" });
+        const refused = await answerTo(phone.sent, n);
+        assert.ok(refused !== "stuck");
+        assert.deepEqual(refused.rejects, [{ n, code: "invalid", message: `could not undo a Long Rest for 3 characters: ${words}` }]);
+      }
+    } finally {
+      db.freeze();
+      void actor.shutdown({ code: 1012, snapshot: false });
+    }
+  });
+
   test("undos of one token chain, say what they took back, and a refusal names the step", async () => {
     const dm = member("DM", "dm");
     const other = member("Laptop", "dm");
@@ -1484,7 +1519,7 @@ describe("an area's damage", () => {
       await sendWithHistory(actor, table.conn, 3, { t: "undo" });
       const whole = await answerTo(table.sent, 3);
       assert.ok(whole !== "stuck");
-      assert.deepEqual(whole.rejects, [{ n: 3, code: "invalid", message: "could not undo damaging 2 creatures: it was changed since" }]);
+      assert.deepEqual(whole.rejects, [{ n: 3, code: "invalid", message: "could not undo damaging 2 creatures: Goblin 2 was changed since" }]);
       assert.deepEqual([hp(tokenId), hp(second)], [{ cur: 1, max: 7, temp: 0 }, { cur: 7, max: 7, temp: 3 }]);
       // The other creature's line still comes back on its own.
       await sendWithHistory(actor, table.conn, 4, { t: "undo", log: lineOf(tokenId).id });
