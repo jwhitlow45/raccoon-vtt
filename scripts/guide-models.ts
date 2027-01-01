@@ -14,15 +14,16 @@
  */
 import { binaryStl, figure, zUp } from "../client/features/models/fixtures.testutil.ts";
 import { namedId, pagePoint, waitFor } from "../e2e/harness.ts";
+import { openGroup } from "../e2e/helpers/groups.ts";
 import { dismissToasts } from "../e2e/helpers/toasts.ts";
 import { actor, DESK, guideRoom, isometric, picture, reload } from "./guideRoom.ts";
 
 const BOUNDS = { w: 12, h: 9 };
 /** Spread across the view, so none stands in front of another and draws its covered outline. */
 const KNIGHTS = [
-  { name: "Stone knight", x: 2, y: 6, size: "medium", color: "stone", rotation: 0 },
-  { name: "Bronze knight", x: 4, y: 4, size: "medium", color: "bronze", rotation: 90 },
-  { name: "Iron knight", x: 6, y: 1, size: "large", color: "iron", rotation: 0 },
+  { name: "Stone knight", x: 2, y: 6, size: "medium", color: "Stone", rotation: 0 },
+  { name: "Bronze knight", x: 4, y: 4, size: "medium", color: "Bronze", rotation: 90 },
+  { name: "Iron knight", x: 6, y: 1, size: "large", color: "Iron", rotation: 0 },
 ] as const;
 
 await guideRoom("models", {}, async ({ dm, dmSocket, ops, sceneId }) => {
@@ -47,12 +48,13 @@ await guideRoom("models", {}, async ({ dm, dmSocket, ops, sceneId }) => {
     await dm.getByRole("menuitem", { name: "Details", exact: true }).click();
     const panel = dm.getByRole("tabpanel", { name: "Token", exact: true });
     await panel.getByRole("heading", { name: k.name }).first().waitFor();
+    await openGroup(panel, "Image");
     await panel.getByRole("button", { name: "3D model…", exact: true }).click();
     const sheet = dm.getByRole("dialog", { name: "3D model", exact: true });
     await sheet.locator('input[type="file"]').setInputFiles({ name: "knight.stl", mimeType: "application/octet-stream", buffer: stl });
     await sheet.locator("[data-model-options]").waitFor({ timeout: 30_000 });
-    if (k.color !== "stone") {
-      await sheet.getByRole("combobox", { name: "Color" }).selectOption(k.color);
+    if (k.color !== "Stone") {
+      await sheet.getByRole("radiogroup", { name: "Color" }).getByRole("radio", { name: k.color, exact: true }).check();
       await waitFor("the drawing in its color", async () => ((await sheet.getByRole("button", { name: "Save", exact: true }).isEnabled()) ? true : null));
     }
     // The sheet itself, read and colored but not yet saved, for the guide's picture of its choices.
