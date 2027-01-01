@@ -33,6 +33,9 @@ import { pastVoice } from "./helpers/voice.ts";
  * 9): additions with their counts spent, a spend here kept against D&D
  * Beyond's, a live spend while the review is open, an edit kept with
  * Overwrite and its Undo, and 14 limited uses cut to 12 at every size.
+ * In the srec steps the DM re-syncs, or removes the block, while Ana's own
+ * sheet is open with a read or an edit of hers, and her Save keeps both
+ * (docs/design/design-v1-one-roll-once.md 4).
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus twenty-six, one file
  * after another as the others. The other environment variables are the
@@ -1122,6 +1125,141 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
     await ops.send({ t: "encounter.end" });
     assert.equal(breeEffects(), before.effects, "no effect was added");
     assert.deepEqual({ ana: consoles.ana.errors.length, cy: consoles.cy.errors.length, dm: consoles.dm.errors.length }, { ana: before.ana, cy: before.cy, dm: before.dm }, "no page logged an error");
+  });
+
+  /** Bree as rs-0 typed her, her numbers as D&D Beyond's, synced once from fixture A by the DM. */
+  async function syncedAgain(): Promise<void> {
+    const reset = { stats: { ...TYPED, spellAbility: "wis" }, level: 5, resources: [], classes: [], ddbSync: null, actor: { ac: 15, hp: { cur: 38, max: 38 }, sheetUrl: SHEET } };
+    await ops.send({ t: "character.update", characterId: run.bree.characterId, patch: reset });
+    await dmResync(fixtureA);
+    await waitFor("the first sync in Ana's view", () => (breeIn(anaSocket)?.ddbSync?.from === NUMBER && breeIn(anaSocket)?.actor.ac === 12 ? true : null));
+  }
+
+  /** The DM's Re-sync on Bree's page, applied with the ticks it opens with. */
+  async function dmResync(fixture: () => Json): Promise<void> {
+    const panel = await openCharacters(dm);
+    await openCard(panel, run.bree.characterId);
+    await openGroup(panel, "Stat block");
+    dmDdb.next({ fixture });
+    await panel.getByRole("button", { name: "Re-sync from D&D Beyond…", exact: true }).click();
+    const review = dm.getByRole("dialog", { name: "Re-sync review" });
+    await readLine(review);
+    await pressFoot(review, "Apply");
+    const done = dm.getByRole("dialog", { name: "Bree is re-synced" });
+    await pastVoice(done.getByRole("status")).filter({ hasText: /\S/ }).waitFor();
+    await pressFoot(done, "Done");
+    await done.waitFor({ state: "detached" });
+  }
+
+  /** Bree's editor on one of Ana's pages, with a read of `fixture` used and not saved yet. */
+  async function readInEditor(page: Page, fixture: () => Json): Promise<Locator> {
+    const panel = await breeBlock(page);
+    await panel.getByRole("button", { name: "Edit", exact: true }).click();
+    const sheet = editor(page);
+    await sheet.waitFor();
+    anaDdb.next({ fixture });
+    await sheet.getByRole("button", { name: "D&D Beyond…", exact: true }).click();
+    await page.getByRole("dialog", { name: "D&D Beyond" }).getByRole("button", { name: "Get it", exact: true }).click();
+    const review = page.getByRole("dialog", { name: "Import review" });
+    await readLine(review);
+    await pressFoot(review, "Use it");
+    await sheet.getByRole("button", { name: "Save", exact: true }).waitFor();
+    return sheet;
+  }
+
+  /** What the next re-sync says of a sheet whose every value is D&D Beyond's: nothing new, and nothing called Ana's own. */
+  async function nothingNew(fixture: () => Json): Promise<void> {
+    anaDdb.next({ fixture });
+    const review = await openResync(ana);
+    await review.getByText("Nothing new from D&D Beyond.", { exact: true }).waitFor();
+    assert.equal(await review.getByRole("heading", { name: /^Kept changes/ }).count(), 0, "no value is taken for a change of Ana's");
+    await shots.take(ana, "srec-nothing-new-390");
+    await pressFoot(review, "Done");
+    await review.waitFor({ state: "detached" });
+  }
+
+  const scoresOf = (scores: number[]) => bree({ scores });
+  /** Strength raised to 16, as Ana reads her sheet, and Dexterity raised after it, with Moonbeam learned, as the DM does. */
+  const stronger = () => scoresOf([16, 14, 14, 12, 16, 8]);
+  const quicker = () => bree({ scores: [16, 18, 14, 12, 16, 8], spells: [cantrip("Shillelagh", "1d8", "bludgeoning"), MOONBEAM] });
+
+  test("srec-1. at 390 x 844 Ana's read is used and not saved yet as the DM re-syncs a newer one: her Save keeps both, and her next re-sync has nothing new and calls nothing hers", async () => {
+    await reopen(dm, DESKTOP);
+    await reopen(ana, PHONE);
+    await syncedAgain();
+    const sheet = await readInEditor(ana, stronger);
+    await dmResync(quicker);
+    await waitFor("the DM's re-sync in Ana's view", () => (breeIn(anaSocket)?.stats?.abilities.dex === 18 ? true : null));
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    await sheet.waitFor({ state: "detached" });
+    const saved = await waitFor("Ana's Save", () => (breeIn(anaSocket)?.stats?.abilities.str === 16 ? breeIn(anaSocket)! : null));
+    assert.deepEqual([saved.stats!.abilities.dex, saved.actor.ac], [18, 14]);
+    assert.deepEqual([saved.ddbSync!.base.abilities?.str, saved.ddbSync!.base.abilities?.dex, saved.ddbSync!.base.ac], [16, 18, 14], "the record has each one's read");
+    assert.deepEqual(saved.stats!.rolls.map((r) => r.name).sort(), ["Moonbeam", "Shillelagh", "Shortbow"]);
+    assert.equal(Object.keys(saved.ddbSync!.rolls).length, 3, "Moonbeam's entry included");
+    await shots.take(ana, "srec-saved-390");
+    await nothingNew(quicker);
+  });
+
+  test("srec-2. Ana's Save on its way as the DM links another D&D Beyond character: it goes again by itself, her Strength is on the sheet, and the record is the other character's alone", async () => {
+    await syncedAgain();
+    const page = await anaContext.newPage();
+    consoles.ana.attach(page);
+    await anaDdb.attach(page);
+    const wire = { held: null as string[] | null, saves: [] as string[], on: null as ((text: string) => void) | null };
+    await page.routeWebSocket(/\/ws\?room=/, (ws) => {
+      const upstream = ws.connectToServer();
+      wire.on = (text) => upstream.send(text);
+      ws.onMessage((m) => {
+        const text = typeof m === "string" ? m : m.toString("utf8");
+        const save = text.includes('"t":"character.update"');
+        if (save) wire.saves.push(text);
+        if (save && wire.held) wire.held.push(text);
+        else upstream.send(m);
+      });
+      upstream.onMessage((m) => ws.send(m));
+    });
+    await page.setViewportSize(DESKTOP);
+    await page.goto(`${server.origin}/r/${run.roomId}`);
+    await page.getByRole("status", { name: "Connected" }).first().waitFor();
+    await page.locator(".konvajs-content").first().waitFor();
+    const sheet = await readInEditor(page, stronger);
+    wire.held = [];
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    await waitFor("the Save held on its way", () => (wire.held!.length === 1 ? true : null));
+    await ops.send({ t: "character.update", characterId: run.bree.characterId, patch: { actor: { sheetUrl: ddbSheetUrl(OTHER) } } });
+    await dmResync(fixtureOther);
+    await waitFor("the other character's record in Ana's view", () => (breeIn(anaSocket)?.ddbSync?.from === OTHER ? true : null));
+    const [first] = wire.held.splice(0);
+    wire.held = null;
+    wire.on!(first!);
+    await sheet.waitFor({ state: "detached" });
+    assert.equal(wire.saves.length, 2, "refused once, then sent again over the room's");
+    const saved = await waitFor("Ana's Save", () => (breeIn(anaSocket)?.stats?.abilities.str === 16 ? breeIn(anaSocket)! : null));
+    assert.deepEqual([saved.ddbSync!.from, saved.ddbSync!.base.abilities?.str], [OTHER, 15], "Corin Vale's record, whole");
+    await page.close();
+  });
+
+  test("srec-3. Bree's block is removed while Ana edits it: her Save brings the whole sheet back, with its level and the record of when it was synced", async () => {
+    await syncedAgain();
+    const before = breeIn(anaSocket)!;
+    const panel = await breeBlock(ana);
+    await panel.getByRole("button", { name: "Edit", exact: true }).click();
+    const sheet = editor(ana);
+    await sheet.waitFor();
+    const strength = sheet.getByLabel("Strength score", { exact: true });
+    await strength.fill("17");
+    await strength.press("Tab");
+    await ops.send({ t: "character.update", characterId: run.bree.characterId, patch: { stats: null, level: null } });
+    await waitFor("no block in Ana's view", () => (breeIn(anaSocket)!.stats === undefined && breeIn(anaSocket)!.ddbSync === undefined ? true : null));
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    await sheet.waitFor({ state: "detached" });
+    const saved = await waitFor("the block back", () => (breeIn(anaSocket)?.stats ? breeIn(anaSocket)! : null));
+    assert.deepEqual(saved.stats, { ...before.stats!, abilities: { ...before.stats!.abilities, str: 17 } });
+    assert.deepEqual([saved.level, saved.ddbSync], [before.level, before.ddbSync], "its time too");
+    await (await breeBlock(ana)).getByText(/^Last synced from D&D Beyond on /).waitFor();
+    await shots.take(ana, "srec-back-390");
+    await reopen(ana, DESKTOP);
   });
 
   test("rs-12. no page logged an error, and every import request was planned", () => {
