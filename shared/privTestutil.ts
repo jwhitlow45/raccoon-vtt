@@ -236,10 +236,6 @@ export const APART = "zq";
 export const ROOM_R = { x: 2, y: 2, w: 10, h: 8 } as const;
 export const ROOM_F = { x: 24, y: 2, w: 10, h: 8 } as const;
 
-/** A cell in room R or F by column and row inside it. */
-export const inRoomR = (i: number, j = 0) => ({ x: 7 + i, y: 3 + j });
-export const inRoomF = (i: number, j = 0) => ({ x: 26 + i, y: 3 + j });
-
 /** P1's character Ayla and P2's Bree, each with a token of the same id in room R. */
 export const AYLA = "ayla";
 export const BREE = "bree";

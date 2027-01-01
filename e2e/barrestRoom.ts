@@ -326,10 +326,6 @@ export async function firstEmpty(page: Page, v: Awaited<ReturnType<typeof view>>
   const i = hits.indexOf("CANVAS");
   return i < 0 ? null : clear[i]!;
 }
-/** Whether a screen point falls on an empty cell of the map, clear of every token by a fifth of a cell. */
-export async function emptyAt(page: Page, p: { x: number; y: number }): Promise<boolean> {
-  return (await firstEmpty(page, await view(page), [p])) !== null;
-}
 /** Chrome gives a touch this near a button to the button (its touch adjustment), so a swipe meant for the map starts further off. */
 const FINGER = 12;
 /**

@@ -377,18 +377,6 @@ export function encodeBox(b: Box): Buffer {
   return Buffer.concat([h, body]);
 }
 
-/** The first box by a path of types below `root` (a box's children, or a list). */
-export function findBox(root: Box | Box[], ...path: string[]): Box {
-  let nodes = Array.isArray(root) ? root : (root.kids ?? []);
-  let found: Box | undefined;
-  for (const type of path) {
-    found = nodes.find((n) => n.type === type);
-    if (!found) throw new Error(`no box ${type} on the path`);
-    nodes = found.kids ?? [];
-  }
-  return found!;
-}
-
 /** Big-endian fields, each [bytes, value], for fixed box layouts. */
 export function fields(...parts: Array<[1 | 2 | 3 | 4 | 8, number | bigint] | Buffer>): Buffer {
   return Buffer.concat(

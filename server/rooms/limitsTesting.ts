@@ -2,13 +2,11 @@ import { FAR, HISTORY_BYTES, LIMITS, MARKED_POOL, MOST_SIGHT_HOLDERS, exploredRe
 import { chunkKey, holderTileKey, tileKey } from "#shared/keys.ts";
 import { DM_LINE_BASE, MAX_LOG, PARTY_LINE_BASE, PARTY_SLOT, memberRing, ringed, rosterRanks } from "#shared/logRings.ts";
 import { SNAPSHOT_VERSION } from "#shared/migrate.ts";
-import { CHUNK_CELLS, type BuildChunk, type CompanionBlock, type DiceRoll, type Effect, type EncounterSnapshot, type InitEntry, type LogEntry, type Member, type RemindedPairs, type RoomSettings, type RoomState, type Token } from "#shared/model.ts";
+import { CHUNK_CELLS, type BuildChunk, type CompanionBlock, type DiceRoll, type EncounterSnapshot, type InitEntry, type LogEntry, type Member, type RemindedPairs, type RoomSettings, type RoomState, type Token } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
-import { MAX_CHAT, MAX_EFFECT_LEVEL, MAX_NAME, MAX_NOTES, MAX_PATH_CORNERS, MAX_PATH_STOPS, type Op } from "#shared/protocol.ts";
+import { MAX_CHAT, MAX_NAME, MAX_NOTES, MAX_PATH_CORNERS, MAX_PATH_STOPS, type Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { encodeTile, fullTileBits } from "#shared/rules/fog.ts";
-import { EFFECTS_PER_CLASS } from "#shared/rules/effects.ts";
-import { ZERO_HP_UNCONSCIOUS_ID } from "#shared/rules/hp.ts";
 import { SAVE_OUTCOME_LEDGER_BYTES, SAVE_OUTCOME_RECORD_BYTES, SAVE_OUTCOME_RECORDS, type SaveOutcomeLedger, type SaveOutcomeRecord } from "#shared/saveOutcomeContract.ts";
 import { actor, castAsk, character, companionBlock, DM, drawing, effect, entry, env, room, scene, token } from "#shared/testutil.ts";
 import { EXPORT_FORMAT, EXPORT_FORMAT_VERSION } from "./exportRoom.ts";
@@ -541,63 +539,6 @@ export function measureBounds(full: FullRoom): Bounds {
 
 /** A coordinate at its most characters: the schema takes any number from -1,000 to 1,000. */
 const WIDE_COORD = -999.9999999999999;
-
-/**
- * The bytes the exempt kinds of the far line (shared/farLine.ts) can add
- * to one creature beyond what it holds when made (design 5.3): its path
- * record at the stored schema's widths, its HP at its widest digits, its
- * use marks at their count and widths, and its conditions at both classes'
- * counts and the automatic one, each at a condition's widths. Each part is
- * measured against the fixture's own creature.
- */
-export type CreatureGrowth = { path: number; hp: number; uses: number; effects: number; total: number };
-
-export function creatureGrowth(state: RoomState, holders: readonly string[]): CreatureGrowth {
-  const base = Object.values(state.tokens).find((t) => "inline" in t.actor)!;
-  const inline = (t: Token) => ("inline" in t.actor ? t.actor.inline : actor());
-  const sized = (t: Token) => serializedBytes(t);
-  const seenBy = [...holders].sort().slice(0, MOST_SIGHT_HOLDERS);
-  const stop = {
-    x: WIDE_COORD,
-    y: WIDE_COORD,
-    elevation: -100_000,
-    uncounted: true as const,
-    seen: true as const,
-    seenBy,
-    joinedUnseen: true as const,
-    footprint: { w: 19.999999999999996, h: 19.999999999999996, squeeze: true as const },
-    via: Array.from({ length: 2 * MAX_PATH_CORNERS }, () => WIDE_COORD),
-    moved: 999_999.9999999999,
-    cost: 999_999.9999999999,
-    diag: [999_999.9999999999, 999_999.9999999999] as [number, number],
-    routeSeen: true as const,
-    carried: true as const,
-  };
-  const widePrior = { moved: 999_999.9999999999, cost: 999_999.9999999999, diag: [999_999.9999999999, 999_999.9999999999] as [number, number], seenDiag: [999_999.9999999999, 999_999.9999999999] as [number, number] };
-  const withPath: Token = { ...base, path: { turn: Number.MAX_SAFE_INTEGER, prior: widePrior, stops: Array.from({ length: MAX_PATH_STOPS }, () => stop) } };
-  const withHp: Token = { ...base, actor: { inline: { ...inline(base), hp: { cur: 100_000, max: 100_000, temp: 100_000 } } } };
-  const mark = { kind: "day" as const, name: wide(LIMITS.useNameChars), used: LIMITS.usesPerDay, max: LIMITS.usesPerDay, short: true as const };
-  const uses = Object.fromEntries(Array.from({ length: LIMITS.usesPerActor }, (_, i) => [widestId("use", i).slice(0, LIMITS.useKeyChars), mark]));
-  const withUses: Token = { ...base, actor: { inline: { ...inline(base), uses } } };
-  const effect = (i: number, hidden: boolean): Effect => ({
-    id: widestId("effect", i),
-    key: "custom",
-    label: wide(MAX_NAME),
-    glyph: wide(8),
-    color: "#ffffffff",
-    level: MAX_EFFECT_LEVEL,
-    spell: wide(MAX_NAME),
-    hiddenFromPlayers: hidden,
-    triggerShown: true,
-    save: { ability: "wis", dc: LIMITS.rollDcMax, spell: true },
-    duration: { remaining: 100_000, boundary: "turnStart", anchor: { entryId: widestId("row", i) } },
-    due: { id: "999999999999999999:999999", state: "dismissed" },
-  });
-  const effects = [...Array.from({ length: EFFECTS_PER_CLASS }, (_, i) => effect(i, false)), ...Array.from({ length: EFFECTS_PER_CLASS }, (_, i) => effect(EFFECTS_PER_CLASS + i, true)), { id: ZERO_HP_UNCONSCIOUS_ID, key: "unconscious" as const }];
-  const withEffects: Token = { ...base, actor: { inline: { ...inline(base), effects } } };
-  const growth = { path: sized(withPath) - sized(base), hp: sized(withHp) - sized(base), uses: sized(withUses) - sized(base), effects: sized(withEffects) - sized(base) };
-  return { ...growth, total: growth.path + growth.hp + growth.uses + growth.effects };
-}
 
 /**
  * Astra's marked room of design 6.4, on scenes of `cells` squares a side:
