@@ -77,13 +77,8 @@ await guideRoom("pervision", {}, async ({ dm, dmSocket, join, ops, sceneId }) =>
     const preview = dm.locator(`dialog[aria-label="Viewing as ${name}"]`);
     await preview.locator(".konvajs-content").first().waitFor();
     await preview.getByRole("button", { name: /^Initiative, round 1\./ }).waitFor();
-    // Ana's map fits what she has seen, and a notch of the wheel brings in Bree at its edge.
     await preview.getByRole("button", { name: /^Fit the map/ }).click();
     await blur(dm);
-    if (name === "Ana") {
-      await dm.mouse.move(300, 400);
-      await dm.mouse.wheel(0, 240);
-    }
     await dm.mouse.move(5, 790);
     await picture(dm, file);
     await preview.getByRole("button", { name: "Exit", exact: true }).click();
