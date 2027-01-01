@@ -321,7 +321,7 @@ async function main(): Promise<void> {
       add({ row: "state", scene: name, value: (await boardState(page)) === "playing" ? 1 : 0, unit: "share" });
       // Hidden, as a locked phone: no draws.
       await page.evaluate(() => {
-        const doc = (globalThis as unknown as { document: { dispatchEvent(e: unknown): void } }).document;
+        const doc = document;
         Object.defineProperty(doc, "visibilityState", { configurable: true, get: () => "hidden" });
         doc.dispatchEvent(new Event("visibilitychange"));
       });

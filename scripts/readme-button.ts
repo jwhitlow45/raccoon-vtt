@@ -23,7 +23,7 @@ try {
     await page.goto(`file://${fileURLToPath(new URL(`docs/images/${name}.html`, root))}`);
     await page.locator("#version").evaluate((el, v) => (el.textContent = `v${v}`), version);
     // The server project types scripts without the DOM library, so the page's document is reached through globalThis.
-    await page.evaluate(() => (globalThis as unknown as { document: { fonts: { ready: Promise<unknown> } } }).document.fonts.ready);
+    await page.evaluate(() => document.fonts.ready);
     const shot = await page.locator("#button").screenshot({ omitBackground: true });
     writeFileSync(new URL(`docs/images/${name}.png`, root), writePngText(shot, "Version", version));
     console.log(`docs/images/${name}.png: v${version}`);

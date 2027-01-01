@@ -51,7 +51,7 @@ function rgb(hex: string): string {
 /** What has focus: its role, its name and, for a radio, its group and whether it is checked. */
 function focused(): Promise<{ tag: string; role: string | null; name: string; group: string | null; checked: boolean | null; value: string | null }> {
   return page.evaluate(() => {
-    const doc = (globalThis as unknown as { document: { activeElement: unknown; getElementById(id: string): { textContent: string | null } | null } }).document;
+    const doc = document;
     const el = doc.activeElement as {
       tagName: string;
       type?: string;
@@ -91,7 +91,7 @@ async function focusCard(title: string): Promise<void> {
 /** The outline an element draws, as computed. */
 function outline(locator: Locator): Promise<{ style: string; width: string; color: string }> {
   return locator.evaluate((el) => {
-    const s = (globalThis as unknown as { getComputedStyle(el: unknown): { outlineStyle: string; outlineWidth: string; outlineColor: string } }).getComputedStyle(el);
+    const s = getComputedStyle(el);
     return { style: s.outlineStyle, width: s.outlineWidth, color: s.outlineColor };
   });
 }
@@ -117,7 +117,7 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
   test("1. the kit page opens in the crest yellow, with nothing in the console", async () => {
     await page.goto(`${ORIGIN}/dev/kit`);
     await page.getByRole("heading", { name: "Kit", exact: true }).waitFor();
-    const accent = await page.evaluate(() => (globalThis as unknown as { getComputedStyle(el: unknown): { getPropertyValue(n: string): string }; document: { documentElement: unknown } }).getComputedStyle((globalThis as unknown as { document: { documentElement: unknown } }).document.documentElement).getPropertyValue("--rvtt-accent").trim());
+    const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--rvtt-accent").trim());
     assert.equal(accent, "#f7df00");
     await shots.take(page, "kit-yellow");
     assert.deepEqual(consoleWatch.errors, []);
@@ -204,7 +204,7 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
   test("6. a body folded with hidden over its inline display is neither seen nor reached by Tab", async () => {
     const folded = page.locator('[data-kit="folded"]');
     const inside = page.getByRole("button", { name: "Inside the folded bar" });
-    assert.equal(await folded.evaluate((el) => (globalThis as unknown as { getComputedStyle(el: unknown): { display: string } }).getComputedStyle(el).display), "none");
+    assert.equal(await folded.evaluate((el) => getComputedStyle(el).display), "none");
     assert.equal(await inside.isVisible(), false);
     await page.getByRole("button", { name: "Before the folded bar" }).focus();
     await page.keyboard.press("Tab");
@@ -421,7 +421,7 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
     assert.equal((await focused()).name, "Back to Menu");
     await page.keyboard.press("Enter");
     await sheet.getByRole("heading", { name: "Menu" }).waitFor();
-    assert.equal(await notes.nth(1).evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), true, "the second Notes has focus");
+    assert.equal(await notes.nth(1).evaluate((el) => el === document.activeElement), true, "the second Notes has focus");
   });
 
   test("19. a marked row that moved is found by its id, and a removed one hands focus to the title", async () => {
@@ -487,8 +487,8 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
   });
 
   test("22. in the light theme the focus ring is each accent resolved for light, ink on a highlight notice, and every notice's words read on its fill", async () => {
-    const root = () => page.evaluate(() => (globalThis as unknown as { document: { documentElement: { getAttribute(n: string): string | null } } }).document.documentElement.getAttribute("data-rvtt-scheme"));
-    const stored = () => page.evaluate(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("rvtt.theme"));
+    const root = () => page.evaluate(() => document.documentElement.getAttribute("data-rvtt-scheme"));
+    const stored = () => page.evaluate(() => localStorage.getItem("rvtt.theme"));
     const before = await stored();
     await page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "Light", exact: true }).check();
     assert.equal(await root(), "light");
@@ -511,7 +511,7 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
     assert.equal((await focused()).name, "Exit preview");
     assert.deepEqual(await outline(exit), { style: "solid", width: "2px", color: INK }, "ink on the cream, as in dark");
     const highlight = page.getByText("You are viewing as Pat.").locator("..");
-    const fill = await highlight.evaluate((el) => (globalThis as unknown as { getComputedStyle(el: unknown): { backgroundColor: string } }).getComputedStyle(el).backgroundColor);
+    const fill = await highlight.evaluate((el) => getComputedStyle(el).backgroundColor);
     assert.equal(fill, rgb(theme.color.highlightFill), "the highlight keeps its cream on a light page");
     const sweep = await sweepContrast(page.locator('section[aria-label="Notices and empty states"]'), "the kit's notices in light");
     assert.ok(sweep.measured.filter((m) => m.kind === "text").length >= 6, `measured ${sweep.measured.length}`);
@@ -525,12 +525,11 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
   });
 
   test("23. forced colors, on a dark and a light ground, tell what is chosen by an edge and keep a swatch's color, on the same boxes", async () => {
-    type Look = { boxShadow: string; backgroundColor: string };
     /** What is drawn with an inner edge among `l`, by its words or its radio's name. */
     const edged = (l: Locator) =>
       l.evaluateAll((els) =>
         els
-          .filter((el) => (globalThis as unknown as { getComputedStyle(el: unknown): Look }).getComputedStyle(el).boxShadow.includes("inset"))
+          .filter((el) => getComputedStyle(el).boxShadow.includes("inset"))
           .map((el) => {
             const it = el as unknown as { textContent: string | null; querySelector(s: string): { getAttribute(n: string): string | null } | null };
             return it.querySelector("input")?.getAttribute("aria-label") ?? it.textContent;
@@ -549,7 +548,7 @@ describe("raccoon-vtt shared components on the kit page", { timeout: 180_000 }, 
       const picked = await group("Your color").locator("input:checked").getAttribute("aria-label");
       const ability = await group("Ability").filter({ has: page.locator("input:checked") }).textContent();
       const swatch = page.locator('[data-swatch=""]').first();
-      const paint = () => swatch.evaluate((el) => (globalThis as unknown as { getComputedStyle(el: unknown): Look }).getComputedStyle(el).backgroundColor);
+      const paint = () => swatch.evaluate((el) => getComputedStyle(el).backgroundColor);
       const color = await paint();
       for (const colorScheme of ["dark", "light"] as const) {
         await page.emulateMedia({ forcedColors: "active", colorScheme });

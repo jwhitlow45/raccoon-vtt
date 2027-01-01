@@ -703,7 +703,7 @@ export async function saveOutlineLines(page: Page, root: Locator, screen: string
   });
   const lines = [...styled.lines];
   const boxes = root.locator("[data-ability-grid] > [data-save-proficient]");
-  const dpr = await page.evaluate(() => (globalThis as unknown as { devicePixelRatio: number }).devicePixelRatio);
+  const dpr = await page.evaluate(() => devicePixelRatio);
   let shot = 0;
   for (let i = 0; i < (await boxes.count()) && shot < OUTLINE_PIXEL_BOXES; i++) {
     const box = boxes.nth(i);

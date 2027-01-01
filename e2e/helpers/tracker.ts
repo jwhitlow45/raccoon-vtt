@@ -1,7 +1,6 @@
 import type { Locator, Page } from "playwright-core";
 import { TURN_BOX } from "../harness.ts";
 
-type Frames = { requestAnimationFrame(run: () => void): number };
 
 /**
  * Opens the tracker, the side panel's tab from 900 layout px up, else the
@@ -19,7 +18,7 @@ export async function openTracker(page: Page): Promise<Locator> {
   else await page.getByRole("button", { name: /^Initiative, round/ }).first().click();
   await page.locator(TURN_BOX).first().waitFor();
   await page.evaluate(() => {
-    const { requestAnimationFrame: frame } = globalThis as unknown as Frames;
+    const frame = requestAnimationFrame;
     return new Promise<void>((done) => frame(() => frame(() => done())));
   });
   return page.locator("[data-round-section]").first();

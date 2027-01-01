@@ -158,7 +158,6 @@ function plainMp4(recorded: Buffer): Buffer {
 async function plays(page: Page, bytes: Buffer, type: string): Promise<{ duration: number; looped: boolean; width: number; error: number | null }> {
   return page.evaluate(
     async ({ base64, type }) => {
-      const { document } = globalThis as unknown as Browser;
       const raw = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
       const video = document.createElement("video");
       video.muted = true;

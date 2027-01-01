@@ -36,29 +36,18 @@ const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
 let server: Server;
 let browser: Browser;
 
-/** The page's globals these checks read. The e2e files compile without the DOM's types, so each evaluate casts to this. */
-type Win = {
-  document: {
-    getElementById(id: string): { getBoundingClientRect(): { top: number }; scrollIntoView(): void } | null;
-    documentElement: { scrollWidth: number };
-    activeElement: { id: string; tagName: string; textContent: string | null } | null;
-    querySelector(selector: string): { textContent: string | null } | null;
-  };
-  innerWidth: number;
-  location: { hash: string };
-};
 type Img = { complete: boolean; naturalWidth: number };
 
 /** The row an outline marks as the place being read, by its text ("2.5Initiative"), once it reads `text`. */
 async function waitForMarked(page: Page, within: string, text: string): Promise<void> {
   await page
     .waitForFunction(
-      ([within, text]) => (globalThis as unknown as Win).document.querySelector(`${within} [aria-current="location"]`)?.textContent === text,
+      ([within, text]) => document.querySelector(`${within} [aria-current="location"]`)?.textContent === text,
       [within, text] as const,
       { timeout: 5_000 },
     )
     .catch(async () => {
-      const marked = await page.evaluate((within) => (globalThis as unknown as Win).document.querySelector(`${within} [aria-current="location"]`)?.textContent ?? null, within);
+      const marked = await page.evaluate((within) => document.querySelector(`${within} [aria-current="location"]`)?.textContent ?? null, within);
       assert.fail(`the outline marks ${marked}, not ${text}`);
     });
 }
@@ -68,7 +57,7 @@ const OUTLINE = 'nav[aria-label="Guide outline"]';
 /** What has focus, as its tag and then its id or else its text ("H3 initiative", "BUTTON Contents"). */
 function focusedName(page: Page): Promise<string | null> {
   return page.evaluate(() => {
-    const el = (globalThis as unknown as Win).document.activeElement;
+    const el = document.activeElement;
     return el ? `${el.tagName} ${el.id || el.textContent}` : null;
   });
 }
@@ -76,14 +65,14 @@ function focusedName(page: Page): Promise<string | null> {
 /** The outline an element draws, as computed. */
 function outlineOf(locator: Locator): Promise<{ style: string; width: string }> {
   return locator.evaluate((el) => {
-    const s = (globalThis as unknown as { getComputedStyle(el: unknown): { outlineStyle: string; outlineWidth: string } }).getComputedStyle(el);
+    const s = getComputedStyle(el);
     return { style: s.outlineStyle, width: s.outlineWidth };
   });
 }
 
 /** Where the heading sits in the window: just under its top when the page has scrolled to it. */
 async function headingTop(page: Page, id: string): Promise<number> {
-  const top = await page.evaluate((id) => (globalThis as unknown as Win).document.getElementById(id)?.getBoundingClientRect().top ?? null, id);
+  const top = await page.evaluate((id) => document.getElementById(id)?.getBoundingClientRect().top ?? null, id);
   assert.notEqual(top, null, `#${id} is on the page`);
   return top!;
 }
@@ -148,15 +137,15 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
           await shots.take(page, "guidelook-b-phone-sheet");
           await sheet.locator('a[href="#initiative"]').click();
           await sheet.waitFor({ state: "detached" });
-          assert.equal(await page.evaluate(() => (globalThis as unknown as Win).document.activeElement?.id), "initiative", "focus lands on the heading");
+          assert.equal(await page.evaluate(() => document.activeElement?.id), "initiative", "focus lands on the heading");
         }
-        assert.equal(await page.evaluate(() => (globalThis as unknown as Win).location.hash), "#initiative");
+        assert.equal(await page.evaluate(() => location.hash), "#initiative");
         const initiative = await headingTop(page, "initiative");
         assert.ok(initiative >= 0 && initiative < 60, `#initiative at ${initiative}`);
         if (device.name === "phone") {
           // The sheet's jump is an entry in the history, as a link's is, so Back returns to where the reader was.
           await page.goBack();
-          await page.waitForFunction((hash) => (globalThis as unknown as Win).location.hash === hash, `#${device.section}`);
+          await page.waitForFunction((hash) => location.hash === hash, `#${device.section}`);
 
           // guidelook-d: a sheet dismissed after an earlier pick, by Escape or by its close button, gives focus back to the Contents button, not to that pick's heading.
           const button = page.getByRole("button", { name: "Contents", exact: true });
@@ -168,14 +157,14 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
             else await sheet.getByRole("button", { name: /^Close/ }).click();
             await sheet.waitFor({ state: "detached" });
             const focused = await page.evaluate(() => {
-              const el = (globalThis as unknown as Win).document.activeElement;
+              const el = document.activeElement;
               return el ? `${el.tagName} ${el.textContent}` : null;
             });
             assert.equal(focused, "BUTTON Contents", `after ${dismiss}`);
           }
         }
 
-        assert.equal(await page.evaluate(() => (globalThis as unknown as Win).document.documentElement.scrollWidth - (globalThis as unknown as Win).innerWidth), 0, "no sideways scroll");
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "no sideways scroll");
         assert.deepEqual(watch.errors, []);
       } finally {
         await context.close();
@@ -242,8 +231,7 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
       // After a tap, a select box follows the other controls, as iOS keeps focus on one once its picker closes. A text
       // field keeps its focus look, which shows where typing goes.
       await page.evaluate(() => {
-        type Made = { id: string; type?: string; append(...nodes: unknown[]): void };
-        const doc = (globalThis as unknown as { document: { createElement(tag: string): Made; body: Made } }).document;
+        const doc = document;
         const select = doc.createElement("select");
         select.id = "fr-select";
         const option = doc.createElement("option");
@@ -273,7 +261,7 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
     try {
       await desk.goto(`${server.origin}/docs/dm-guide`);
       await desk.locator(OUTLINE).getByRole("link", { name: "Contents", exact: true }).click();
-      await desk.waitForFunction(() => (globalThis as unknown as Win).location.hash === "#contents");
+      await desk.waitForFunction(() => location.hash === "#contents");
       await desk.keyboard.press("Tab");
       const name = await focusedName(desk);
       assert.match(name ?? "", /^(A|BUTTON) /, `Tab lands on a control, not ${name}`);
@@ -325,11 +313,11 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
       await shots.take(page, "guidelook-c-callout");
 
       // Reading on moves the outline's mark, and the part being read opens in it.
-      await page.evaluate(() => (globalThis as unknown as Win).document.getElementById("dice")?.scrollIntoView());
+      await page.evaluate(() => document.getElementById("dice")?.scrollIntoView());
       await waitForMarked(page, OUTLINE, "2.6Dice");
       assert.ok(await page.locator(OUTLINE).locator('a[href="#the-group-save"]').isVisible(), "Running fights is open in the outline");
       assert.equal(await page.locator(OUTLINE).locator('a[href="#fog"]').count(), 0, "Making maps is folded");
-      await page.evaluate(() => (globalThis as unknown as Win).document.getElementById("a-forest-road-ambush")?.scrollIntoView());
+      await page.evaluate(() => document.getElementById("a-forest-road-ambush")?.scrollIntoView());
       await waitForMarked(page, OUTLINE, "4.1A forest road ambush");
       await shots.take(page, "guidelook-c-example");
       assert.deepEqual(watch.errors, []);
@@ -374,7 +362,7 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
         assert.equal(await page.locator(OUTLINE).count(), 0);
 
         // A page somebody reads before a game: 5.5 screens of a phone at the most, of which the text takes 4.5 and its pictures the rest.
-        const tall = () => page.evaluate(() => (globalThis as unknown as { document: { documentElement: { scrollHeight: number } } }).document.documentElement.scrollHeight);
+        const tall = () => page.evaluate(() => document.documentElement.scrollHeight);
         const whole = await tall();
         assert.ok(whole <= 5.5 * 844, `${whole} px, ${(whole / 844).toFixed(2)} screens`);
         // Without the pictures the page is its text alone, with no space left round them.
@@ -387,7 +375,7 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
 
         for (const [width, height] of [[390, 844], [320, 568], [195, 422], [720, 450], [1440, 900]] as const) {
           await page.setViewportSize({ width, height });
-          assert.equal(await page.evaluate(() => (globalThis as unknown as Win).document.documentElement.scrollWidth - (globalThis as unknown as Win).innerWidth), 0, `no sideways scroll at ${width}x${height}`);
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `no sideways scroll at ${width}x${height}`);
         }
         await page.emulateMedia({ colorScheme: "light" });
         await shots.take(page, `guide-start-a-${doc.path.split("/").pop()}-light`);
@@ -451,7 +439,7 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
       await cards.first().tap();
       const title = page.getByRole("heading", { level: 1, name: "DM quick start", exact: true });
       await title.waitFor();
-      await page.waitForFunction(() => (globalThis as unknown as Win).document.activeElement?.tagName === "H1");
+      await page.waitForFunction(() => document.activeElement?.tagName === "H1");
 
       const grid = page.getByRole("link", { name: "Lining up the grid", exact: true });
       await grid.tap();
@@ -528,7 +516,7 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
           ["failed", "This picture did not load. Reload the page to try again."],
         ] as const) {
           const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.scale, ...(size.touch ? { isMobile: true, hasTouch: true } : {}) });
-          await context.addInitScript((ui) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", ui), ui);
+          await context.addInitScript((ui) => localStorage.setItem("rvtt.uiScale", ui), ui);
           const page = await context.newPage();
           // Held, the picture stays on its way.
           await page.route("**/assets/home-create-*.webp", (route) => (state === "failed" ? route.abort("failed") : undefined));
@@ -545,7 +533,7 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
               // A turning spinner's box grows and shifts with its angle, so it is measured at rest.
               const spinner = (el as unknown as { querySelector(s: string): { style: { animation: string } } | null }).querySelector("svg");
               if (spinner) spinner.style.animation = "none";
-              const range = (globalThis as unknown as { document: { createRange(): { selectNodeContents(n: unknown): void; getBoundingClientRect(): { x: number; y: number; width: number; height: number } } } }).document.createRange();
+              const range = document.createRange();
               range.selectNodeContents(el);
               const r = range.getBoundingClientRect();
               return { x: r.x, y: r.y, width: r.width, height: r.height };
@@ -575,7 +563,7 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
       assert.equal(await figure.getByText("Loading the picture…").count(), 0);
       // The broken image's own icon and alt text are cleared from sight, not from a screen reader, and its box still holds the page in place.
       const image = figure.locator("img");
-      assert.equal(await image.evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { opacity: string } }).getComputedStyle(el).opacity), "0");
+      assert.equal(await image.evaluate((el) => getComputedStyle(el).opacity), "0");
       assert.equal(await page.getByRole("img", { name: "The Home page's form for a new room: Room name, Your name and the suggested Player password." }).count(), 1);
       const size = (await image.boundingBox())!;
       assert.ok(size.height > 150, `the failed picture's box is ${size.height} px tall`);
@@ -595,7 +583,7 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
           await page.goto(`${server.origin}${path}`);
           const home = page.getByRole("button", { name: "Home", exact: true });
           await home.waitFor();
-          const over = await page.evaluate(() => (globalThis as unknown as Win).document.documentElement.scrollWidth - (globalThis as unknown as Win).innerWidth);
+          const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
           assert.equal(over, 0, `${path} at ${width}: ${over} px wider than the screen`);
           const [arrow, bar] = [(await home.locator("svg path").first().boundingBox())!, (await page.locator('img[src="/icon.svg"]').first().locator("xpath=..").boundingBox())!];
           const off = arrow.x + arrow.width - (bar.x + bar.width);
@@ -639,7 +627,7 @@ describe("raccoon-vtt DM guide page", { timeout: 90_000 }, () => {
       await page.getByRole("heading", { name: "Docs", exact: true }).waitFor();
       await page.getByRole("button", { name: "Home", exact: true }).click();
       await page.getByRole("button", { name: "Join" }).waitFor();
-      assert.equal(await page.evaluate(() => (globalThis as unknown as Win).document.documentElement.scrollWidth - (globalThis as unknown as Win).innerWidth), 0, "no sideways scroll");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "no sideways scroll");
       assert.deepEqual(watch.errors, []);
     } finally {
       await context.close();

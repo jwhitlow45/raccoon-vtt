@@ -36,13 +36,7 @@ export function wrappedButtons(root: Locator, prefix: string): Promise<{ seen: n
  */
 export function wordLines(el: Locator): Promise<string[][]> {
   return el.evaluate((node) => {
-    type R = { top: number; bottom: number; width: number; height: number };
-    type T = { textContent: string | null };
-    type D = {
-      createRange(): { setStart(n: unknown, o: number): void; setEnd(n: unknown, o: number): void; getClientRects(): ArrayLike<R> };
-      createTreeWalker(root: unknown, show: number): { nextNode(): T | null };
-    };
-    const doc = (globalThis as unknown as { document: D }).document;
+    const doc = document;
     const walker = doc.createTreeWalker(node, 4);
     const words: { word: string; top: number; bottom: number }[] = [];
     for (let text = walker.nextNode(); text; text = walker.nextNode()) {

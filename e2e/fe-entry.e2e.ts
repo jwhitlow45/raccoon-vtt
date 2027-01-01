@@ -95,7 +95,7 @@ const column = (page: Page) => page.locator("main > div").first();
 /** How far the page runs past the window's side. */
 const overflow = (page: Page) =>
   page.evaluate(() => {
-    const root = (globalThis as unknown as { document: { documentElement: { scrollWidth: number; clientWidth: number } } }).document.documentElement;
+    const root = document.documentElement;
     return root.scrollWidth - root.clientWidth;
   });
 const sizeButton = (page: Page, percent: number) => page.locator("header").getByRole("button", { name: `Interface size ${percent}%`, exact: true });
@@ -473,7 +473,7 @@ describe("raccoon-vtt fe-entry e2e: the pages outside a room", { timeout: 480_00
           await page.goto(`${server.origin}/`);
           await page.getByLabel("Room name").waitFor();
           await drawnAt(page, percent, `Home, ${what}`);
-          grounds.add(await page.locator("main").evaluate((el) => (globalThis as unknown as { getComputedStyle(el: unknown): { backgroundColor: string } }).getComputedStyle(el).backgroundColor));
+          grounds.add(await page.locator("main").evaluate((el) => getComputedStyle(el).backgroundColor));
           await shot("home");
           await sizeButton(page, percent).click();
           await sizeDialog(page).getByRole("radio", { name: `${percent}%`, exact: true }).waitFor({ state: "attached" });

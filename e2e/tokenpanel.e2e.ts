@@ -736,7 +736,7 @@ panelFile(null, () => {
       // Each of these panels is under 320 px wide: 259, 259 and 268 (docs/design/design-v1-token-panel.md, the size table).
       await hpPairSideBySide(panel, size.label, "above");
       await noSideScroll(panel, `${size.label}, the panel`);
-      const pageWide = await dm.evaluate(() => (globalThis as unknown as { document: { documentElement: El } }).document.documentElement.scrollWidth > (globalThis as unknown as { innerWidth: number }).innerWidth);
+      const pageWide = await dm.evaluate(() => document.documentElement.scrollWidth > innerWidth);
       assert.equal(pageWide, false, `${size.label}: the page scrolls sideways`);
       await shots.take(dm, `tokenpanel-${size.label.replace(/ /g, "")}-panel-rows`);
     }

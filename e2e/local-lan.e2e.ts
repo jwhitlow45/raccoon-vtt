@@ -233,11 +233,11 @@ for (const kind of BROWSERS) {
         await page.getByRole("button", { name: "Player link copied" }).first().waitFor();
         // Neither way of copying works: the text is selected and the words say so.
         await page.evaluate(() => {
-          (globalThis as unknown as { document: { execCommand: () => boolean } }).document.execCommand = () => false;
+          document.execCommand = () => false;
         });
         await page.getByRole("button", { name: /^(Copy player link|Player link copied)$/ }).first().click();
         await page.getByText("Selected. Use your device's Copy.", { exact: true }).waitFor();
-        const selected = await page.evaluate(() => (globalThis as unknown as { getSelection(): { toString(): string } | null }).getSelection()?.toString() ?? "");
+        const selected = await page.evaluate(() => getSelection()?.toString() ?? "");
         assert.ok(selected.startsWith(`${lanOrigin}/r/`), `the link is selected: ${selected}`);
         await shots.take(page, "ll-4-copy-selected");
       } finally {

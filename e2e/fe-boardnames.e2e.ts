@@ -165,7 +165,7 @@ function sentSince(from: number): Sent[] {
 
 /** The DM's "Show my view on the table display" switch, as their page reads it when it next loads. */
 function showView(on: boolean): Promise<void> {
-  return dm.evaluate(([key, value]) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem(key, value), [`rvtt.showView.${run.roomId}`, on ? "on" : "off"] as const);
+  return dm.evaluate(([key, value]) => localStorage.setItem(key, value), [`rvtt.showView.${run.roomId}`, on ? "on" : "off"] as const);
 }
 
 /** Connects a new page as a table display. */
@@ -199,7 +199,7 @@ async function pairFollowing(tv: Page): Promise<void> {
 const showsFloor = (page: Page, floor: string) => waitFor(`${floor} shown`, async () => ((await shownFloor(page)) === floor ? true : null));
 
 /** "Camera follows the turn", as the DM's page reads it when it next loads. */
-const followTurn = (on: boolean) => dm.evaluate((v) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.followTurn", v), on ? "on" : "off");
+const followTurn = (on: boolean) => dm.evaluate((v) => localStorage.setItem("rvtt.followTurn", v), on ? "on" : "off");
 
 /** Both on a scene on a phone. The DM's camera there. */
 async function openedOn(sceneId: string) {
@@ -227,7 +227,6 @@ async function slowPage(): Promise<Page> {
   const page = await dmContext.newPage();
   await page.goto(server.origin);
   await page.addInitScript(() => {
-    const { performance } = globalThis as unknown as { performance: { now(): number } };
     const now = performance.now.bind(performance);
     performance.now = () => now() / 20;
   });

@@ -551,7 +551,7 @@ function frames(page: Page, n = 4): Promise<void> {
   return page.evaluate(
     (count) =>
       new Promise<void>((resolve) => {
-        const raf = (globalThis as unknown as { requestAnimationFrame(cb: () => void): number }).requestAnimationFrame;
+        const raf = requestAnimationFrame;
         let i = 0;
         const step = () => (++i < count ? raf(step) : setTimeout(resolve, 0));
         raf(step);
@@ -737,7 +737,7 @@ async function tokenPoint(page: Page, id: string, down = 0.75): Promise<{ x: num
       if (x < 0 || y < 0 || x > stage.width() || y > stage.height()) return { off: true as const };
       const box = stage.container().getBoundingClientRect();
       // Nothing over the canvas there, such as the action bar, may take the press.
-      const doc = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { closest(s: string): unknown } | null } }).document;
+      const doc = document;
       if (!doc.elementFromPoint(box.left + x, box.top + y)?.closest(".konvajs-content")) return { off: true as const };
       return { x: box.left + x, y: box.top + y };
     }
@@ -811,7 +811,7 @@ function emptySpot(page: Page, box: { x: number; y: number; width: number; heigh
   return page.evaluate((b) => {
     type Stage = { width(): number; listening(): boolean; getIntersection(p: { x: number; y: number }): unknown };
     const konva = (globalThis as unknown as { Konva: { stages: Stage[] } }).Konva;
-    const doc = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document;
+    const doc = document;
     const stage = konva.stages.find((s) => s.width() > 0 && s.listening());
     for (const f of [0.45, 0.35, 0.55, 0.25, 0.65, 0.15, 0.75]) {
       const p = { x: b.x + 30, y: b.y + b.height * f };

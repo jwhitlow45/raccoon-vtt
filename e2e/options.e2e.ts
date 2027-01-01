@@ -197,7 +197,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     assert.equal(await stroke.evaluate((b) => b === b.ownerDocument.activeElement), true, "Escape returns focus to the chip");
     await dm.keyboard.press("Enter");
     await dm.getByRole("dialog", { name: "Stroke" }).waitFor();
-    assert.equal(await dm.evaluate(() => (globalThis as unknown as { document: PageDoc }).document.activeElement?.getAttribute("value")), "4", "Enter moves focus to the chosen width, Mid");
+    assert.equal(await dm.evaluate(() => document.activeElement?.getAttribute("value")), "4", "Enter moves focus to the chosen width, Mid");
     await dm.keyboard.press("Escape");
 
     // Two fingers pan with the popover open, arriving 50 ms apart, and it stays open, also when one lifts first.
@@ -432,7 +432,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     assert.equal(await strip.count(), 8);
     assert.ok(
       await dm.evaluate(() => {
-        const s = (globalThis as unknown as { document: PageDoc }).document.querySelector('nav[aria-label="Tools"] div[style*="overflow"]')!;
+        const s = document.querySelector('nav[aria-label="Tools"] div[style*="overflow"]')!;
         return s.scrollWidth <= s.clientWidth;
       }),
       "the tools do not scroll",
@@ -449,7 +449,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     await setup.focus();
     await dm.keyboard.press("Enter");
     await menu.waitFor();
-    const focused = () => dm.evaluate(() => (globalThis as unknown as { document: PageDoc }).document.activeElement?.textContent ?? "");
+    const focused = () => dm.evaluate(() => document.activeElement?.textContent ?? "");
     assert.equal(await focused(), "Add token");
     await dm.keyboard.press("ArrowDown");
     assert.equal(await focused(), "Pin");
@@ -536,7 +536,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     const ruler = tools(dm).getByRole("button", { name: "Ruler" });
     // Its caret shows before its tool is active, and once active its description says it is in use, in place of a pressed state.
     const described = (b: Locator) => b.evaluate((el) => {
-      const doc = (globalThis as unknown as { document: { getElementById(id: string): { textContent: string | null } | null } }).document;
+      const doc = document;
       return (el.getAttribute("aria-describedby") ?? "").split(" ").map((id: string) => doc.getElementById(id)?.textContent ?? "").join(" ");
     });
     // The mark stands in the button's corner, the button's own last child.
@@ -742,7 +742,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     await dm.keyboard.press("Enter");
     await dm.locator('[data-rvtt-slot="discard"]').first().waitFor({ state: "detached" });
     const focused = await dm.evaluate(() => {
-      const active = (globalThis as unknown as { document: PageDoc }).document.activeElement;
+      const active = document.activeElement;
       return {
         slot: active?.closest("[data-rvtt-slot]")?.getAttribute("data-rvtt-slot") ?? null,
         more: active?.closest("[data-rvtt-more]") !== null && active?.closest("[data-rvtt-more]") !== undefined,
@@ -759,7 +759,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     /** The focused element: its name, and whether it stands inside `within`. */
     const focusIn = (page: Page, within: string) =>
       page.evaluate((sel) => {
-        const active = (globalThis as unknown as { document: PageDoc }).document.activeElement;
+        const active = document.activeElement;
         return { name: active?.getAttribute("aria-label") ?? active?.textContent ?? "", inside: active?.closest(sel) !== null && active?.closest(sel) !== undefined, body: active?.tagName === "BODY" };
       }, within);
 

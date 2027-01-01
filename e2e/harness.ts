@@ -1194,7 +1194,7 @@ export async function showCells(page: Page, _bounds: { w: number; h: number }, c
 export async function assertCanvasAt(page: Page, p: { x: number; y: number }): Promise<void> {
   const found = await page.evaluate(
     ([x, y]) => {
-      const el = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string; textContent: string | null } | null } }).document.elementFromPoint(x, y);
+      const el = document.elementFromPoint(x, y);
       return el ? { tag: el.tagName, words: (el.textContent ?? "").trim().slice(0, 80) } : null;
     },
     [p.x, p.y] as const,

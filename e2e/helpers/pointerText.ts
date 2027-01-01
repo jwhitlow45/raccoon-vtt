@@ -8,6 +8,6 @@ import { pointerWordsFor } from "../../client/lib/pointerRules.ts";
  */
 export async function pointerText(on: Page | Locator, text: string): Promise<string> {
   const page = "evaluate" in on && "goto" in on ? on : on.page();
-  const coarse = await page.evaluate(() => (globalThis as unknown as { matchMedia(q: string): { matches: boolean } }).matchMedia("(pointer: coarse)").matches);
+  const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
   return pointerWordsFor(text, {}, coarse);
 }

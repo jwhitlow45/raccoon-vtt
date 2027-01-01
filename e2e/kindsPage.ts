@@ -69,7 +69,7 @@ export const open = async (width: number, scale = 1, query = "", on = page) => {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${vite.origin}/dev/kit?page=kinds&scale=${scale}${query}`);
   await page.locator("[data-kinds]").waitFor();
-  await page.evaluate(() => (globalThis as unknown as { document: { fonts: { ready: Promise<unknown> } } }).document.fonts.ready.then(() => undefined));
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
 };
 export const figure = (sample: string, state: string): Locator => page.locator(`[data-sample="${sample}"] figure[data-state="${state}"]`);
 /** How far what a box holds reaches past its own height. */
@@ -78,9 +78,9 @@ export const past = (l: Locator) => l.evaluate((el) => (el as unknown as { scrol
 export const box = async (l: Locator) => {
   const b = await l.boundingBox();
   assert.ok(b, "drawn");
-  return { ...b, y: b.y + (await page.evaluate(() => (globalThis as unknown as { scrollY: number }).scrollY)) };
+  return { ...b, y: b.y + (await page.evaluate(() => scrollY)) };
 };
-export const hasFocus = (l: Locator) => l.evaluate((el) => (globalThis as unknown as Dom).document.activeElement === (el as unknown));
+export const hasFocus = (l: Locator) => l.evaluate((el) => document.activeElement === (el as unknown));
 /** Where a control's words stand, without the tap area around them, on the page as `box` reads it. */
 export const letters = (l: Locator): Promise<Rect> =>
   l.evaluate((el) => {

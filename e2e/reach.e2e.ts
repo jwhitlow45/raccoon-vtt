@@ -165,7 +165,7 @@ describe("raccoon-vtt short-screen reach", { timeout: 1_800_000 }, () => {
           await show.tap();
           await frame.waitFor({ state: "visible", timeout: 3000 }).catch(() => undefined);
           if (!(await frame.isVisible())) await miss(`${label}: Show did not bring the window back`);
-          const focused = await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null } | null } }).document.activeElement?.getAttribute("aria-label") ?? null);
+          const focused = await dm.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? null);
           if (focused !== "Goblin 1 actions") await miss(`${label}: Show left focus on ${focused}, not the window's frame`);
         }
       } else {

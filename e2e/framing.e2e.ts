@@ -48,7 +48,7 @@ async function over(page: Page): Promise<{ map: Rect; top: number; foot: number;
   const box = await mapCanvasBox(page, { visible: true });
   const read = await page.evaluate(() => {
     type Node = { getBoundingClientRect(): { left: number; top: number; right: number; bottom: number; width: number; height: number }; closest(s: string): unknown; parentElement: Node | null; children: ArrayLike<Node>; hasAttribute(n: string): boolean };
-    const doc = (globalThis as unknown as { document: { querySelector(s: string): Node | null; querySelectorAll(s: string): ArrayLike<Node> } }).document;
+    const doc = document;
     const rect = (n: Node | null | undefined) => {
       const r = n?.getBoundingClientRect();
       return r && r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
@@ -153,7 +153,7 @@ async function followFrom(page: Page, on: boolean): Promise<void> {
 }
 
 async function turnFollow(on: boolean): Promise<void> {
-  await dm.evaluate((v) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.followTurn", v), on ? "on" : "off");
+  await dm.evaluate((v) => localStorage.setItem("rvtt.followTurn", v), on ? "on" : "off");
 }
 
 describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () => {
@@ -880,7 +880,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
       const p = await spot(player, run.thorn);
       const half = cell / 2 - 2;
       const seen = await player.evaluate(
-        (points) => points.map(([x, y]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(x!, y!)?.tagName),
+        (points) => points.map(([x, y]) => document.elementFromPoint(x!, y!)?.tagName),
         [[p.x, p.y], [p.x - half, p.y - half], [p.x + half, p.y - half], [p.x - half, p.y + half], [p.x + half, p.y + half]],
       );
       assert.deepEqual(seen, Array(5).fill("CANVAS"), `${at}: nothing stands over the token: ${JSON.stringify({ p, cell, edge })}`);

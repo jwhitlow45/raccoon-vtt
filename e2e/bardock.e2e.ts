@@ -7,41 +7,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type CDPSession, type Locator, type Page } from "playwright-core";
 import { barControl, dragCells, hpApply, hpWayBox, openSideTab, pagePoint, touchSwipe, waitFor } from "./harness.ts";
-import {
-  actor,
-  assertNoConsoleErrors,
-  barFrame,
-  barRect,
-  chrome,
-  closeAll,
-  countDmSnapshots,
-  createRoom,
-  damageGoblins,
-  DESK,
-  dm,
-  dmCdp,
-  dmContext,
-  dmSocket,
-  type Doc,
-  type El,
-  openBrowsers,
-  ops,
-  player,
-  playerCdp,
-  playerSocket,
-  type Rect,
-  rectOf,
-  run,
-  server,
-  setUp,
-  shots,
-  sidePanelChoice,
-  SIZE_KEY,
-  SPOT_KEY,
-  work,
-  WINDOW_STATUS,
-  underSnapshotBudget,
-} from "./bardockRoom.ts";
+import { actor, assertNoConsoleErrors, barFrame, barRect, chrome, closeAll, countDmSnapshots, createRoom, damageGoblins, DESK, dm, dmCdp, dmContext, dmSocket, type El, openBrowsers, ops, player, playerCdp, playerSocket, type Rect, rectOf, run, server, setUp, shots, sidePanelChoice, SIZE_KEY, SPOT_KEY, work, WINDOW_STATUS, underSnapshotBudget } from "./bardockRoom.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { UNSEEN_MS } from "../client/lib/pressAgain.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
@@ -91,7 +57,7 @@ function cards(page: Page): Promise<Rect[]> {
 /** The page point at a cell's center, after checking the map takes a tap there. */
 async function cellPoint(page: Page, cell: { x: number; y: number }): Promise<{ x: number; y: number }> {
   const p = await pagePoint(page, run.bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
-  const tag = await page.evaluate(([x, y]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(x, y)?.tagName ?? null, [p.x, p.y] as const);
+  const tag = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName ?? null, [p.x, p.y] as const);
   assert.equal(tag, "CANVAS", `the map does not take a tap at cell ${cell.x},${cell.y}`);
   return p;
 }
@@ -129,11 +95,11 @@ async function touchDrag(cdp: CDPSession, from: { x: number; y: number }, to: { 
 }
 
 function storedSpot(page: Page): Promise<string | null> {
-  return page.evaluate((key) => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem(key), SPOT_KEY);
+  return page.evaluate((key) => localStorage.getItem(key), SPOT_KEY);
 }
 
 function storedSize(page: Page): Promise<string | null> {
-  return page.evaluate((key) => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem(key), SIZE_KEY);
+  return page.evaluate((key) => localStorage.getItem(key), SIZE_KEY);
 }
 
 /** The window's resize handle. */
@@ -171,7 +137,7 @@ function handleOnTop(page: Page, points: readonly { x: number; y: number }[]): P
   return page.evaluate(
     (pts) =>
       pts.map((p) => {
-        const top = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): El | null } }).document.elementFromPoint(p.x, p.y);
+        const top = document.elementFromPoint(p.x, p.y);
         return top !== null && top.closest("[data-resize-handle], [data-resize-band]") !== null;
       }),
     points,
@@ -180,7 +146,7 @@ function handleOnTop(page: Page, points: readonly { x: number; y: number }[]): P
 
 function focusedName(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const a = (globalThis as unknown as { document: Doc }).document.activeElement;
+    const a = document.activeElement;
     return (a?.getAttribute("aria-label") ?? a?.textContent ?? "").trim();
   });
 }
@@ -210,7 +176,7 @@ function selectOptions(page: Page): Locator {
  */
 async function probeWidth(page: Page, scale: number): Promise<number> {
   const widths = await page.evaluate(() =>
-    Array.from((globalThis as unknown as { document: Doc }).document.querySelectorAll("[data-bar-width-probe] > button")).map((b) => b.getBoundingClientRect().width),
+    Array.from(document.querySelectorAll("[data-bar-width-probe] > button")).map((b) => b.getBoundingClientRect().width),
   );
   assert.equal(widths.length, 3, "the page draws no hidden buttons to measure");
   return Math.max(304, Math.ceil(26 + widths.reduce((sum, w) => sum + w / scale, 0) + 2 * 4) + 1);
@@ -342,7 +308,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     assert.ok(touched.left < touchStart.left - 100 && touched.top > touchStart.top + 100, `the touch drag did not move the bar: ${JSON.stringify({ touchStart, touched })}`);
     assert.ok(await player.getByRole("dialog", { name: "Thorn actions" }).isVisible(), "the touch drag closed the bar");
     await shots.take(player, "bardock-dragged-touch");
-    await player.evaluate((key) => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem(key), SPOT_KEY);
+    await player.evaluate((key) => localStorage.removeItem(key), SPOT_KEY);
 
     // A concentration check for a goblin the DM answers for puts a card in the column, and a drop on it lands under it.
     await ops.send({ t: "actor.effect.add", target: { tokenId: run.goblins[0]!.id }, effect: { id: uuidv7(), key: "concentrating", spell: "Hex" } });
@@ -798,7 +764,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await damageGoblins();
     await dm.locator('[data-alert="concentration"]').first().waitFor();
     const thorn = await pagePoint(dm, run.bounds, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 });
-    const free = await dm.evaluate(([x, y]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { tagName: string } | null } }).document.elementFromPoint(x, y)?.tagName ?? null, [thorn.x, thorn.y] as const);
+    const free = await dm.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName ?? null, [thorn.x, thorn.y] as const);
     if (free === "CANVAS") {
       await dm.mouse.click(thorn.x, thorn.y);
     } else {
@@ -1219,7 +1185,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     assert.ok(touchBar.bottom - touchBar.top > 200, "a touch tablet took the stored height");
     assert.equal(await barFrame(player).getByRole("button", { name: "Reset window position and size" }).count(), 0, "a size a touch device ignores shows Reset");
     await clickCell(player, EMPTY);
-    await player.evaluate((key) => (globalThis as unknown as { localStorage: { removeItem(k: string): void } }).localStorage.removeItem(key), SIZE_KEY);
+    await player.evaluate((key) => localStorage.removeItem(key), SIZE_KEY);
   });
 
   test("17. the handle's reach: at the largest size, at each corner, with the side panel shown and hidden, and stacked under a check, the whole disc and both bands are on top", async () => {

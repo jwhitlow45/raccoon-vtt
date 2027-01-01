@@ -63,7 +63,7 @@ kindsFile("the controls by kind, what they do", () => {
     for (let i = 0; i < 12 && at !== "Send"; i++) {
       await page.keyboard.press("Tab");
       const now = await page.evaluate(() => {
-        const el = (globalThis as unknown as Dom).document.activeElement!;
+        const el = document.activeElement!;
         const { top, bottom } = (el.closest("label") ?? el).getBoundingClientRect();
         return { name: el.textContent ?? "", inFoot: el.closest("[data-foot]") !== null, top, bottom };
       });
@@ -441,7 +441,7 @@ kindsFile("the controls by kind, what they do", () => {
     const dialog = page.getByRole("dialog", { name: "Delete The Drowned Abbey?" });
     const title = dialog.getByRole("heading", { name: "Delete The Drowned Abbey?" });
     // The page's own size leaves a dialog alone, which takes the device's, or less where 200% leaves a phone no room.
-    const device = (scale: number) => page.evaluate((s) => (globalThis as unknown as { localStorage: { setItem(k: string, v: string): void } }).localStorage.setItem("rvtt.uiScale", String(s)), scale);
+    const device = (scale: number) => page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
     await open(1280);
     for (const { width, scale } of SCREENS) {
       const where = `${width} px at ${scale * 100}%`;
@@ -450,7 +450,7 @@ kindsFile("the controls by kind, what they do", () => {
       await asks.focus();
       await page.keyboard.press("Enter");
       assert.equal(await hasFocus(dialog), true, `${where}: a reader starts at the question`);
-      assert.match((await dialog.evaluate((el) => (globalThis as unknown as { document: { getElementById(id: string): El | null } }).document.getElementById((el as unknown as El).getAttribute("aria-describedby")!)?.textContent)) ?? "", /^Its creatures, fog and drawings go with it\./);
+      assert.match((await dialog.evaluate((el) => document.getElementById((el as unknown as El).getAttribute("aria-describedby")!)?.textContent)) ?? "", /^Its creatures, fog and drawings go with it\./);
       assert.equal(await dialog.getByRole("button", { name: /^Close/ }).count(), 0, `${where}: no cross`);
       const cut = await title.evaluate((el) => (el as unknown as El).scrollWidth - (el as unknown as El).clientWidth);
       assert.ok(cut <= 0, `${where}: the title is whole, ${cut} px too wide`);
@@ -492,7 +492,7 @@ kindsFile("the controls by kind, what they do", () => {
     await deed.click();
     assert.equal(await deed.getAttribute("aria-busy"), "true");
     await closedByBrowser();
-    await comesTo(() => dialog.evaluate((el) => (el as unknown as El).contains((globalThis as unknown as Dom).document.activeElement)), true, "open again, with the focus on what is lost");
+    await comesTo(() => dialog.evaluate((el) => (el as unknown as El).contains(document.activeElement)), true, "open again, with the focus on what is lost");
     await page.keyboard.press("Escape");
     assert.equal(await dialog.count(), 1, "its own Cancel is off too");
     await comesTo(() => deed.getAttribute("aria-busy"), null, "the deed failed");
@@ -551,12 +551,12 @@ kindsFile("the controls by kind, what they do", () => {
     await open(1280);
     const link = figure("Act", "A link that works for a moment").getByRole("link");
     const rest = await box(link);
-    const hash = () => page.evaluate(() => (globalThis as unknown as { location: { hash: string } }).location.hash);
+    const hash = () => page.evaluate(() => location.hash);
     await link.focus();
     await page.keyboard.press("Enter");
     assert.equal(await link.getAttribute("aria-busy"), "true");
     assert.equal(await hash(), "#packed", "at rest it leads there");
-    await page.evaluate(() => (globalThis as unknown as { history: { replaceState(state: null, title: string, url: string): void } }).history.replaceState(null, "", "#"));
+    await page.evaluate(() => history.replaceState(null, "", "#"));
     const pages = page.context().pages().length;
     await page.keyboard.press("Enter");
     // By force, or they would wait until it is free again.
@@ -577,7 +577,7 @@ kindsFile("the controls by kind, what they do", () => {
     await views.getByRole("tab", { name: "Party" }).focus();
     await page.keyboard.press("ArrowRight");
     assert.equal(await views.getByRole("tab", { name: "Monsters" }).getAttribute("aria-selected"), "true");
-    const active = () => page.evaluate(() => (globalThis as unknown as Dom).document.activeElement?.textContent ?? "");
+    const active = () => page.evaluate(() => document.activeElement?.textContent ?? "");
     assert.equal(await active(), "Monsters");
 
     const theme = figure("Choose one", "Live");
@@ -650,7 +650,7 @@ kindsFile("the controls by kind, what they do", () => {
     // A context that takes touches says that it has no mouse to hover with, as a phone does.
     await open(390);
     const tapped = figure("Act", "Live").getByRole("button");
-    const line = (l: Locator) => l.evaluate((el) => (globalThis as unknown as { getComputedStyle(el: unknown): { borderTopColor: string } }).getComputedStyle(el).borderTopColor);
+    const line = (l: Locator) => l.evaluate((el) => getComputedStyle(el).borderTopColor);
     const before = await line(tapped);
     await tapped.tap();
     await comesTo(() => line(tapped), before, "a finger that has let go leaves no look of a press or a mouse");

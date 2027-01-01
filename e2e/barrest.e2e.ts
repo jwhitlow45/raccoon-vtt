@@ -291,7 +291,7 @@ restFile(null, () => {
       assert.deepEqual(await steady(dm), strip, "Collapse left another box than the strip");
       assert.deepEqual(await readCamera(dm), before, "Collapse moved the map");
       // Its name is its aria-label or its words, which it keeps hidden from sight when the chevron stands alone (D-261024-46).
-      assert.equal(await dm.evaluate(() => { const a = (globalThis as unknown as { document: { activeElement: { getAttribute(n: string): string | null; textContent: string | null } | null } }).document.activeElement; return a ? (a.getAttribute("aria-label") ?? a.textContent?.trim() ?? null) : null; }), "Expand", "focus after Collapse");
+      assert.equal(await dm.evaluate(() => { const a = document.activeElement; return a ? (a.getAttribute("aria-label") ?? a.textContent?.trim() ?? null) : null; }), "Expand", "focus after Collapse");
 
       // Close ends it: the next bar rests.
       await thorn.getByRole("button", { name: "Expand", exact: true }).click();
@@ -1183,7 +1183,7 @@ restFile(null, () => {
         const r = await rectOf(risen);
         return risen.evaluate(
           (el, p) => {
-            const top = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } }).document.elementFromPoint(p.x, p.y);
+            const top = document.elementFromPoint(p.x, p.y);
             const node = el as unknown as { contains(n: unknown): boolean };
             return top === el || node.contains(top) ? "row" : String((top as { outerHTML?: string } | null)?.outerHTML?.slice(0, 80));
           },
@@ -1440,7 +1440,6 @@ restFile(null, () => {
     /** The field's description as a screen reader reads it: the text of every element its aria-describedby names. */
     async function describedAs(field: Locator): Promise<string> {
       return field.evaluate((el) => {
-        const { document } = globalThis as unknown as { document: { getElementById(id: string): PageEl | null } };
         const ids = ((el as unknown as PageEl).getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean);
         return ids.map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
       });
@@ -1505,7 +1504,7 @@ restFile(null, () => {
       await collapseButton(thorn).waitFor();
       const focused = () =>
         pat.evaluate(() => {
-          const el = (globalThis as unknown as PageGlobals).document.activeElement;
+          const el = document.activeElement;
           return { name: el?.textContent?.trim() ?? "", open: el?.getAttribute("aria-expanded") ?? null, inRow: el?.closest("[data-rest-row]") !== null };
         });
       assert.deepEqual(await focused(), { name: "Conditions", open: "true", inRow: false }, "focus on the expanded bar's Conditions, open");
@@ -1597,7 +1596,7 @@ restFile(null, () => {
       ];
       const focused = () =>
         dm.evaluate(() => {
-          const el = (globalThis as unknown as PageGlobals).document.activeElement;
+          const el = document.activeElement;
           return { name: el?.getAttribute("aria-label") ?? el?.textContent?.trim() ?? "", open: el?.getAttribute("aria-expanded") ?? null };
         });
       for (const { view, row } of views) {
@@ -1704,7 +1703,7 @@ restFile(null, () => {
         await opener.tap();
         await bar.getByRole("button", { name: "Readied action", exact: true }).scrollIntoViewIfNeeded();
         const held = await rectOf(opener);
-        assert.equal(await opener.evaluate((el, p) => el.contains((globalThis as unknown as { document: { elementFromPoint(x: number, y: number): never } }).document.elementFromPoint(p.x, p.y)), await centerOf(opener)), true, `${at}: the button is covered or out of view`);
+        assert.equal(await opener.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), await centerOf(opener)), true, `${at}: the button is covered or out of view`);
         await shots.take(pat, `fe10token-9-scrolled-${view.width}`);
         await pressSettled();
         await opener.tap();
@@ -2365,7 +2364,7 @@ restFile(null, () => {
     test("s2-bar-1. by keyboard, Undo move in Pat's strip and Duplicate in the DM's bar each go with their press and hand focus to the bar's frame that stands then, as Revive does (LP21-BAR-1, D-261024-42)", async () => {
       const focusedOn = (page: Page) =>
         page.evaluate(() => {
-          const a = (globalThis as unknown as { document: { activeElement: { tagName: string; getAttribute(n: string): string | null; textContent: string | null } | null } }).document.activeElement;
+          const a = document.activeElement;
           if (!a || a.tagName === "BODY") return "the page";
           return `${a.tagName.toLowerCase()} ${a.getAttribute("aria-label") ?? (a.textContent ?? "").trim().slice(0, 60)}`;
         });

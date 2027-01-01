@@ -177,7 +177,7 @@ kindsFile("the controls by kind, how they look and stand", () => {
         }
       }
       const { scroll, client } = await page.evaluate(() => {
-        const root = (globalThis as unknown as Dom).document.documentElement;
+        const root = document.documentElement;
         return { scroll: root.scrollWidth, client: root.clientWidth };
       });
       if (scroll > client) wrong.push(`${screen}: the page scrolls sideways by ${scroll - client} px`);
@@ -209,7 +209,7 @@ kindsFile("the controls by kind, how they look and stand", () => {
         for (const scale of [1, 1.3, 2]) {
           await mine.goto(`${vite.origin}/dev/kit?page=kinds&scale=${scale}&theme=${theme}`);
           await mine.locator("[data-kinds]").waitFor();
-          await mine.evaluate(() => (globalThis as unknown as { document: { fonts: { ready: Promise<unknown> } } }).document.fonts.ready.then(() => undefined));
+          await mine.evaluate(() => document.fonts.ready.then(() => undefined));
           const all = await readPainted(mine, "[data-sample] figure");
           for (const c of all) if (c.unread.length) wrong.push(`${theme} at ${scale * 100}%: ${c.name}: no ink found for its ${c.unread.join(" and ")}`);
           const read = all.filter((c) => c.words !== null);

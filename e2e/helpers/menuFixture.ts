@@ -16,7 +16,7 @@ export async function moreMenuFixture(page: Page, origin: string, scale: number)
   await page.addScriptTag({ content: await bundle });
   await page.getByRole("tablist", { name: "Panels" }).locator('[aria-haspopup="menu"]').waitFor();
   await page.evaluate(async () => {
-    const doc = (globalThis as unknown as { document: { fonts: { ready: Promise<unknown> } } }).document;
+    const doc = document;
     await doc.fonts.ready;
   });
 }

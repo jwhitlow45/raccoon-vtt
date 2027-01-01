@@ -2441,7 +2441,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await player.getByText(`${total} Slashing damage`).first().waitFor();
       // A phone keeps the keyboard down.
       const focus = await js<string>(player, `return \`focus went to \${focused.join(", then ") || "nothing"}, with a \${matchMedia("(pointer: coarse)").matches ? "coarse" : "fine"} pointer\`;`);
-      assert.equal(await entry.evaluate((el) => el === (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement), false, `the filled field took focus on a phone: ${focus}`);
+      assert.equal(await entry.evaluate((el) => el === document.activeElement), false, `the filled field took focus on a phone: ${focus}`);
       await player.waitForTimeout(400);
       assert.equal(sentOps(playerSocket.sent.slice(sent), "actor.hp"), 0, "the chip sent the damage before Apply was pressed");
       await shots.take(player, "qe-5-pat-chip-filled");
