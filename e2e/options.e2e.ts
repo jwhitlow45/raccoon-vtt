@@ -708,6 +708,17 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     // A focused control is not moved into ⋯ by a resize.
     await view(dm, dmCdp, DESK);
     const redo = options(dm).locator('[data-options-row] [data-rvtt-slot="redo"] button');
+    // Redo takes the focus only while there is something to bring back.
+    const before = Object.keys(dmSocket.state?.drawings ?? {}).length;
+    const from = await pagePoint(dm, dmSocket.state!.scenes[run.sceneId]!.bounds, { x: 4, y: 4 });
+    await dm.mouse.move(from.x, from.y);
+    await dm.mouse.down();
+    await dm.mouse.move(from.x + 60, from.y + 20, { steps: 6 });
+    await dm.mouse.up();
+    await waitFor("a stroke to take back", () => (Object.keys(dmSocket.state?.drawings ?? {}).length > before ? true : null));
+    await options(dm).locator('[data-options-row] [data-rvtt-slot="undo"] button').click();
+    await waitFor("the stroke taken back", () => (Object.keys(dmSocket.state?.drawings ?? {}).length === before ? true : null));
+    await waitFor("Redo on", async () => ((await redo.isEnabled()) ? true : null));
     await redo.focus();
     await view(dm, dmCdp, SIZES[0]!);
     assert.equal(await options(dm).locator('[data-options-row] [data-rvtt-slot="redo"]').count(), 1, "Redo held focus, so it stays in the row");
