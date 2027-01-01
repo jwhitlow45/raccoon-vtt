@@ -57,6 +57,15 @@ describe("the X-card's button", () => {
     assert.notEqual(closed.style.visibility, "hidden");
   });
 
+  for (const over of [true, false])
+    test(`the closed card says what it is for and the open one what its X does, ${over ? "in the Menu" : "on the pause screen"}`, async () => {
+      const t = await mount(over);
+      const closed = t.button("X-card")!;
+      assert.equal(closed.textContent, "X-cardSafety tool. If something isn't OK for you, ask the table to edit it out. Nobody will know who.");
+      await pointer(closed, { focuses: false });
+      assert.equal(t.words()?.textContent.replace("click", "tap"), "If something isn't OK for you, tap the X. A card asks everyone to edit it out. Nobody will know who.");
+    });
+
   test("on the pause screen the card stands in the button's place", async () => {
     const t = await mount(false);
     await pointer(t.button("X-card")!, { focuses: false });

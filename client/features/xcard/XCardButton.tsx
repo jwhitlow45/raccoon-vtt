@@ -83,14 +83,7 @@ export function XCardButton(props: { over?: boolean }) {
       <span style={{ flex: 1, minWidth: 0, display: "grid", gap: theme.space(0.5), lineHeight: theme.leading.tight, overflowWrap: "break-word" }}>
         <span style={{ fontSize: theme.font.input, fontWeight: theme.weight.strong }}>X-card</span>
         <span style={{ fontSize: theme.font.small, color: quiet }}>
-          {preview ? (
-            NOT_IN_PREVIEW
-          ) : (
-            <>
-              <span style={{ display: "block" }}>Edit out what just happened.</span>
-              <span style={{ display: "block" }}>Nobody will know who.</span>
-            </>
-          )}
+          {preview ? NOT_IN_PREVIEW : "Safety tool. If something isn't OK for you, ask the table to edit it out. Nobody will know who."}
         </span>
       </span>
       <Icon name="chevronDown" size="sm" style={{ flex: "none", color: quiet }} />
@@ -167,7 +160,7 @@ export function XCardCard(props: { words: RefObject<HTMLParagraphElement | null>
     >
       {/* As high as the closed card, less this card's padding, so the X starts under where the finger that opened it was, however few lines the words take. */}
       <p ref={props.words} tabIndex={-1} style={{ margin: 0, minHeight: props.framed ? CLOSED_MIN - theme.space(4) : undefined, fontSize: theme.font.input, lineHeight: 1.4 }}>
-        {pointerWords("Tap the X to ask the table to edit out what just happened. Nobody will know who tapped it.")}
+        {pointerWords("If something isn't OK for you, tap the X. A card asks everyone to edit it out. Nobody will know who.")}
       </p>
       <button
         type="button"
