@@ -191,7 +191,7 @@ export class RollPage {
     const now = this.#now();
     const lines = now.log.filter((line) => !before.log.some(({ id }) => id === line.id)).map((line) => ({ key: `log:${line.id}`, value: line }));
     // The room tells a DM, and a player's page reads it off its two copies, as the store does.
-    const idle = refusal === null && (this.who.role === "dm" ? told : op.t === "actor.hp" && hpLeftAsItWas(op.target, before, now, lines, 1)) ? true : undefined;
+    const idle = refusal === null && (this.who.role === "dm" ? told : op.t === "actor.hp" && hpLeftAsItWas(op.target, before, now, lines, [op.target])) ? true : undefined;
     this.answer(i, refusal ? "refused" : "taken", refusal ?? undefined, idle);
     for (const page of this.table.pages) if (page !== this) page.hear();
     return refusal?.message ?? null;

@@ -201,7 +201,7 @@ export function applyEntry(now: HpEntryState, by: EntryApply): { state: HpEntryS
   const sent = sendFilledEntry(by.env, by.targets, parsed.change, crit, chip, entry.told?.covers ?? null, (heard) => by.heard(press, heard));
   if (sent === "unsent") return unsent;
   if (sent === "sent") return { state: { ...CLEAR, waits: press }, applied: true };
-  return { state: { ...(sent.over ? CLEAR : { ...entry, ...QUIET }), told: toldBy(sent, null, by.at, by.key) }, applied: false };
+  return { state: { ...(sent.over ? CLEAR : { ...entry, ...QUIET }), told: toldBy(sent, null, by.at, by.key) }, applied: sent.over === true };
 }
 
 /**

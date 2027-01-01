@@ -64,7 +64,7 @@ function worded(applied: RollHits, rows: Page["rows"], left: Omit<Claim, "free">
 }
 
 /** Of the whole save, which goes as one. */
-const OLD: Ask = { words: `${APPLY_OLD} To apply it, type the amounts in the creatures' HP entries.`, told: null };
+const OLD: Ask = { words: `${APPLY_OLD} To apply it, type the amount in Damage. Skip anyone it already hit.`, told: null };
 
 /**
  * The outcome as it goes out, citing its roll and the landings on the

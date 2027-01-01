@@ -336,7 +336,7 @@ describe("sendHpEntry's numbers", () => {
 /** What a player's page reads off its copies before and after the frame that answers its HP change (client/state/hpAnswer.ts). */
 function readOff(op: ClientOp, before: RoomState, after: RoomState, by: Viewer): boolean {
   const copy = (state: RoomState) => projectState(state, by, { sceneId: "s1" });
-  return op.t === "actor.hp" && hpLeftAsItWas(op.target, copy(before), copy(after), [], 1);
+  return op.t === "actor.hp" && hpLeftAsItWas(op.target, copy(before), copy(after), [], [op.target]);
 }
 
 describe("an entry that changes nobody says so (HEAL-FULL-UNDO)", () => {

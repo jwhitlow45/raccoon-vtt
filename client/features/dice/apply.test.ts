@@ -87,7 +87,7 @@ function surfaces(page: RollPage, lines = () => diceOf(page)) {
         apply(at: number) {
           now = at;
           const next = applyEntry(state, { env: page.env, targets: targets(...ids), access: "all", key: ids.join(), at, heard: (press, heard) => {
-            toasts.push(...heard.refusals.map((r) => r.text), ...(heard.ask && state.waits !== press ? [heard.ask.words] : []));
+            toasts.push(...heard.refusals.map((r) => r.text), ...(heard.ask && state.waits !== press ? [heard.ask.away ?? heard.ask.words] : []));
             state = answerEntry(state, press, heard, now);
           } });
           state = next.state;
@@ -344,14 +344,14 @@ describe("a roll too old to check", () => {
       }
       assert.equal(dm.line(), ROLL_TOO_OLD);
       assert.equal(await dm.toast(G("g1")), ROLL_TOO_OLD);
-      assert.deepEqual([entry.words(), entry.state().text], [`${APPLY_OLD} To apply it, type 6.`, ""]);
+      assert.deepEqual([entry.words(), entry.state().text], [`${APPLY_OLD} To apply it, type 6 Slashing.`, ""]);
       const before = page.sent.length;
       entry.apply(5_000);
       assert.equal(page.sent.length, before, "there is no retry (D-270101-039)");
-      entry.edit("6");
+      entry.edit("6 Slashing");
       assert.equal(entry.apply(6_000), true);
       const sent = op(page, before);
-      assert.deepEqual([sent.roll, sent.landed, sent.change], [undefined, undefined, { kind: "damage", amount: 6 }], "a number like any other");
+      assert.deepEqual([sent.roll, sent.landed, sent.change], [undefined, undefined, { kind: "damage", amount: 6, parts: [{ amount: 6, type: "slashing" }] }], "typed as the words say, it is the same damage with no roll");
       assert.equal(page.take(), null);
       assert.deepEqual([hp("g1"), hp("g2")], [10, 4]);
     }
@@ -368,7 +368,7 @@ describe("a roll too old to check", () => {
       if (gone) entry.edit("");
       assert.deepEqual([dm.page.take(), dm.page.take()], [null, ROLL_TOO_OLD]);
       assert.deepEqual([hp("g1"), hp("g2"), entry.state().text], [4, 10, ""]);
-      const words = "That roll is too old to check, so nothing changed for Skeleton. To apply it, select Skeleton alone and type 6.";
+      const words = "That roll is too old to check, so nothing changed for Skeleton. To apply it, select Skeleton alone and type 6 Slashing.";
       assert.deepEqual([entry.words(), entry.toasts], gone ? [null, [words]] : [words, []]);
     }
   });
@@ -392,7 +392,7 @@ describe("a roll too old to check", () => {
         bury(1);
         assert.deepEqual([dm.page.take(), dm.page.take()], [ROLL_TOO_OLD, ROLL_TOO_OLD]);
       }
-      assert.deepEqual([entry.words(), entry.state().text], ["Already applied to Goblin. That roll is too old to check, so nothing changed for Skeleton and Bree. To apply it, select them alone and type 6.", ""]);
+      assert.deepEqual([entry.words(), entry.state().text], ["Already applied to Goblin. That roll is too old to check, so nothing changed for Skeleton and Bree. To apply it, select them alone and type 6 Slashing.", ""]);
       entry.apply(5_000);
       assert.deepEqual([dm.page.sent.length, hp("g1"), hp("g2")], [late ? 3 : 1, 4, 10]);
     });
@@ -406,10 +406,10 @@ describe("a roll too old to check", () => {
     first.apply(1_000);
     bury(t);
     both.apply(2_000);
-    assert.equal(both.words(), "Already applying to Goblin. That roll is too old to check, so nothing changed for Skeleton. To apply it, select Skeleton alone and type 6.");
+    assert.equal(both.words(), "Already applying to Goblin. That roll is too old to check, so nothing changed for Skeleton. To apply it, select Skeleton alone and type 6 Slashing.");
     assert.equal(dm.page.take(), ROLL_TOO_OLD);
     both.apply(4_000);
-    assert.deepEqual([dm.page.sent.length, first.words()], [1, `${APPLY_OLD} To apply it, type 6.`]);
+    assert.deepEqual([dm.page.sent.length, first.words()], [1, `${APPLY_OLD} To apply it, type 6 Slashing.`]);
     assert.ok(!both.words()?.includes("Already applied"));
   });
 
@@ -425,6 +425,37 @@ describe("a roll too old to check", () => {
     other.apply(2_000);
     one.apply(3_000);
     assert.deepEqual([pat.page.sent.length, pat.page.take(), hp("g1")], [1, null, 4]);
+  });
+
+  test("what the words say to type is the roll's own damage, part by part, for a resistance to count (OA3-1)", () => {
+    for (const [parts, words, whole = parts] of [
+      [[{ amount: 6, type: "fire" }, { amount: 3, type: "cold" }], "6 Fire + 3 Cold"],
+      [[{ amount: 2 }, { amount: 6, type: "fire" }, { amount: 0, type: "cold" }, { amount: 1 }], "6 Fire + 3", [{ amount: 6, type: "fire" }, { amount: 3 }]],
+      [[{ amount: 6, type: "fire" }, { amount: 5, type: "fire" }], "6 Fire + 5 Fire"],
+    ] as const) {
+      const { t, on } = table();
+      const dm = on(DM);
+      const amount = parts.reduce((sum, part) => sum + part.amount, 0);
+      const chip = { ...dm.chip(), amount, parts: [...parts] };
+      bury(t);
+      const next = applyEntry(fillByUse(startEntry(), chip, dm.targets("g1")), { env: dm.page.env, targets: dm.targets("g1"), access: "all", key: "k", at: 1_000, heard: () => undefined });
+      assert.deepEqual([next.state.told!.words, next.applied], [`${APPLY_OLD} To apply it, type ${words}.`, true], "and the entry let go of the number, so the focus goes to the field (OA3-3)");
+      const typed = parseHpInput(words, "damage");
+      assert.deepEqual(typed.ok && typed.change, { kind: "damage", amount, parts: whole });
+    }
+  });
+
+  test("the words say Crit too where it was on for one they leave out that is at 0 HP (A123-11)", () => {
+    const { t, on } = table(slash(DM, { crit: "doubleDice", tokenId: "g4" }));
+    t.set((s) => ({ ...s, characters: { "c-thorn": { ...s.characters["c-thorn"]!, actor: actor({ hp: { cur: 0, max: 20, temp: 0 }, life: "dying" }) } } }));
+    const dm = on(DM);
+    const [chip, going] = [dm.chip(), dm.entry("g1")];
+    going.apply(500);
+    bury(t);
+    const words = (...ids: string[]) => applyEntry(fillByUse(startEntry(), chip, dm.targets(...ids)), { env: dm.page.env, targets: dm.targets(...ids), access: "all", key: "k", at: 1_000, heard: () => undefined }).state.told!.words;
+    assert.equal(words("thorn"), `${APPLY_OLD} To apply it, type 6 Slashing and press Crit.`);
+    assert.equal(words("g1", "thorn"), "Already applying to Goblin. That roll is too old to check, so nothing changed for Thorn. To apply it, select Thorn alone and type 6 Slashing and press Crit.");
+    assert.equal(words("g2"), `${APPLY_OLD} To apply it, type 6 Slashing.`);
   });
 
   test("healing is typed with a plus", () => {

@@ -4,6 +4,7 @@ import { createStore } from "zustand/vanilla";
 import { ALREADY_APPLIED, hpHolder, ROLL_TOO_OLD, type LandingsView } from "#shared/landings.ts";
 import type { LogEntry, RoomState } from "#shared/model.ts";
 import type { HpChange } from "#shared/protocol.ts";
+import { partsText } from "#shared/rules/typedDamage.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import type { Labels } from "../../lib/labels.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
@@ -210,8 +211,8 @@ function whom(names: readonly string[]): string {
   return names.length > 2 ? `${names.length} of these creatures` : names.join(" and ");
 }
 
-/** What an Apply that sent nothing, or not to everyone, says of the creatures it left out, and what the next one may go ahead with. Null `told` where it may not. `over`: nor may any later one, since the roll is too old to check. */
-export type Ask = { words: string; told: Told | null; over?: true };
+/** What an Apply that sent nothing, or not to everyone, says of the creatures it left out, and what the next one may go ahead with. Null `told` where it may not. `over`: nor may any later one, since the roll is too old to check, and `away` says so where the entry no longer stands for those creatures. */
+export type Ask = { words: string; told: Told | null; over?: true; away?: string };
 
 /** An Apply's words on these creatures, a sentence for each kind, or null for none. `applied` is whom the roll is applied to now. */
 export function askAbout(applied: RollHits, left: Omit<Claim, "free">, nameOf: (holder: string) => string): Ask | null {
@@ -325,7 +326,12 @@ export function sendFilledEntry(env: ApplyEnv, targets: readonly HpTarget[], cha
   const key = chipKey(chip);
   const { all, nameOf } = reachedBy(targets, change, crit);
   const claimed = standing(env, key, all.map((t) => t.holder), told ?? undefined);
-  const tooOld = (to: readonly string[], left: string | undefined): Ask => ({ words: [...(left ? [left] : []), to.length === all.length ? `${APPLY_OLD} To apply it, type ${typedAs(change, chip)}.` : oldOn(to.map(nameOf), typedAs(change, chip))].join(" "), told: null, over: true });
+  const tooOld = (to: readonly string[], left: string | undefined): Ask => {
+    const typed = `${typedAs(change, chip)}${crit && all.some((t) => t.atZero && to.includes(t.holder)) ? " and press Crit" : ""}`;
+    const before = left ? `${left} ` : "";
+    const away = `${before}${oldOn(to.map(nameOf), typed)}`;
+    return { words: to.length === all.length ? `${before}${APPLY_OLD} To apply it, type ${typed}.` : away, away, told: null, over: true };
+  };
   const line = rollLine(landingsRoom(env.room()), key);
   const ask = askAbout(appliedNow(env, key), claimed, nameOf);
   if (line === undefined) {
@@ -342,9 +348,11 @@ export function sendFilledEntry(env: ApplyEnv, targets: readonly HpTarget[], cha
   return sent ? "sent" : "unsent";
 }
 
-/** An amount as it is typed by hand: bare it deals damage, and with a plus it heals. */
+/** A change as it is typed by hand: damage with its types, so that a resistance counts, and healing with a plus. An untyped part stands last, since a type word behind it would take it along. */
 function typedAs(change: HpChange, chip: HpChip): string {
-  return `${change.kind === "heal" ? "+" : ""}${chip.amount}`;
+  if (change.kind !== "damage" || !change.parts) return `${change.kind === "heal" ? "+" : ""}${chip.amount}`;
+  const bare = change.parts.reduce((sum, { type, amount }) => sum + (type ? 0 : amount), 0);
+  return partsText([...change.parts.filter(({ type, amount }) => type && amount > 0), ...(bare > 0 ? [{ amount: bare }] : [])]);
 }
 
 /** What is said of some of an entry's creatures, whose roll is too old to check: all by name, since they are to be picked apart from the others. */

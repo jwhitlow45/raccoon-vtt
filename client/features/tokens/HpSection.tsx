@@ -229,7 +229,7 @@ export function HpEntry(props: {
       for (const words of new Set(answer.refusals.map((refusal) => refusal.text))) ui.notify(words, "error");
       const mine = latest.current?.entry.waits === press;
       // The number was changed meanwhile, or the entry is gone with the selection, so nothing else says what its press came to.
-      if (!mine && answer.ask) ui.notify(answer.ask.words, "info");
+      if (!mine && answer.ask) ui.notify(answer.ask.away ?? answer.ask.words, "info");
       if (mine) setEntry((now) => answerEntry(now, press, answer, performance.now()));
       if (answer.taken) latest.current?.used?.();
     };

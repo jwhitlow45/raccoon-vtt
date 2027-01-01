@@ -70,7 +70,7 @@ One selector over `landings` decides for the chips, the toasts, the HP entries, 
 - **An entry** sends nothing to a creature with a landing and names it. The next Apply is the go-ahead and sends exactly the ids those words spoke of. While a press to a creature is on its way, no second one goes to it. Today a go-ahead can, and its page could not name the first.
 - **The field empties** at the press, so the next amount is never typed onto the last one, and Apply is busy until the answers are in. Where any creature took the amount the words name who was left out. Where none did, the number is back.
 - **A lost answer** is settled by the log after the reconnect, where it shows the landing. Where it shows none, the next press warns first, as today ("This may have happened to Goblin 2. Check Chat, then press again."), since a hit can land without a link.
-- **Too old** sends nothing, then or later (D-270101-039). The entry empties and says whom it left out and how to apply it: with those creatures selected alone, by typing the amount, which is a press of its own that nothing checks. The group save sends nothing either, and its amounts can be typed in the creatures' HP entries.
+- **Too old** sends nothing, then or later (D-270101-039). The entry empties and says whom it left out and how to apply it: with those creatures selected alone, by typing the amount with its damage types, which is a press of its own that nothing checks. The group save sends nothing either, and goes once the amount is typed in its Damage field, which names no roll.
 - **A reloaded turn card** offers its chips again (`cardOffersApplyTo` goes), since the log tells what landed. No surface offers chips or Use for a roll whose first line says it is a later part.
 
 ### 1.6 The group save
@@ -150,9 +150,9 @@ No new control, panel or setting. The words show where that control's refusals s
 | HP entry, nothing sent or refused so | Already applied to Goblin 2. Press Apply again to send it anyway. (as today) |
 | Group save | Already applied to Goblin 1. Press Apply again to send it anyway, or Skip Goblin 1. (as today) |
 | A roll too old, from the room and on a chip | That roll is too old to check, so nothing changed. Type the amount to apply it. |
-| The same in an entry, for all of its creatures | That roll is too old to check, so nothing changed. To apply it, type 6. |
-| The same for some of them | That roll is too old to check, so nothing changed for Goblin 2. To apply it, select Goblin 2 alone and type 6. |
-| The same in a group save | That roll is too old to check, so nothing changed. To apply it, type the amounts in the creatures' HP entries. |
+| The same in an entry, for all of its creatures | That roll is too old to check, so nothing changed. To apply it, type 6 Fire. |
+| The same for some of them | That roll is too old to check, so nothing changed for Goblin 2. To apply it, select Goblin 2 alone and type 6 Fire. |
+| The same in a group save | That roll is too old to check, so nothing changed. To apply it, type the amount in Damage. Skip anyone it already hit. |
 | Move players, Show players | The players or that map changed as you pressed. Nobody was moved. |
 | End the fight | That fight is over and another one has started. Nothing was ended. |
 | Stop the clock | That clock was stopped and another one is running. Nothing was stopped. |

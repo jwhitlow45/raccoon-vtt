@@ -641,8 +641,19 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.show([{ ids: ["Bree"], place: "bar" }]);
     t.taken(0);
     t.old(1);
-    assert.deepEqual(t.toasts, ["That roll is too old to check, so nothing changed for Morgan. To apply it, select Morgan alone and type 7."]);
+    assert.deepEqual(t.toasts, ["That roll is too old to check, so nothing changed for Morgan. To apply it, select Morgan alone and type 7 Slashing."]);
     assert.deepEqual([t.entry().value(), t.entry().said()], ["", ""], "the entry of another creature holds no number of it and says nothing");
+  });
+
+  test("where the whole press was too late and the selection has changed, the toast names whom it was for (A123-13)", () => {
+    const t = mount([{ ids: ["Thistle", "Morgan"], place: "bar" }]);
+    t.entry().fill();
+    t.entry().apply();
+    t.room.set((state) => ({ ...state, log: [] }));
+    t.show([{ ids: ["Bree"], place: "bar" }]);
+    t.old(0);
+    t.old(1);
+    assert.deepEqual(t.toasts, ["That roll is too old to check, so nothing changed for Thistle and Morgan. To apply it, select them alone and type 7 Slashing."]);
   });
 
   test("a healing roll in two entries lands once", () => {
@@ -833,11 +844,11 @@ describe("an amount a roll filled in lands on a creature once", () => {
     t.taken(0);
     t.room.set((state) => ({ ...state, log: [] }));
     t.entry().apply();
-    assert.equal(t.entry().said(), "Already applied to Thistle. That roll is too old to check, so nothing changed. To apply it, type 7.");
+    assert.equal(t.entry().said(), "Already applied to Thistle. That roll is too old to check, so nothing changed. To apply it, type 7 Slashing.");
     assert.deepEqual([t.sent.length, t.entry().value()], [1, ""]);
-    t.entry().type("7");
+    t.entry().type("7 slashing");
     t.entry().apply();
-    assert.deepEqual(t.sent[1]!.op, { t: "actor.hp", target: { tokenId: "Thistle" }, change: { kind: "damage", amount: 7 } });
+    assert.deepEqual(t.sent[1]!.op, { t: "actor.hp", target: { tokenId: "Thistle" }, change: { kind: "damage", amount: 7, parts: [{ amount: 7, type: "slashing" }] } });
     assert.equal(t.entry().value(), "", "a typed amount is done at once");
     assert.ok(t.checked("Thistle"), "this page still knows what its chip did");
   });

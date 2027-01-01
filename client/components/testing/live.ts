@@ -48,6 +48,9 @@ export class LiveNode {
   getClientRects(): object[] {
     return this.isConnected ? [this.getBoundingClientRect()] : [];
   }
+  /** A held press listens past React. No test here holds one. */
+  addEventListener(): void {}
+  removeEventListener(): void {}
   /** What the code itself marks on an element, beside the attributes that React gives it. */
   readonly #marks = new Map<string, string>();
   hasAttribute(name: string): boolean {

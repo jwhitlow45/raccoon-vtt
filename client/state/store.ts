@@ -2187,7 +2187,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       for (const n of msg.blocked ?? []) say(n, { blocked: true });
       for (const { n, changed } of ownDetails) if (!changed) say(n, { idle: true });
       const hpChanges = s.you?.role === "player" ? accepted.flatMap(({ n, op }) => (op.t === "actor.hp" ? [{ n, target: op.target }] : [])) : [];
-      for (const { n, target } of hpChanges) if (hpLeftAsItWas(target, s.confirmed, confirmed, msg.changes, hpChanges.length)) say(n, { idle: true });
+      for (const { n, target } of hpChanges) if (hpLeftAsItWas(target, s.confirmed, confirmed, msg.changes, hpChanges.map((change) => change.target))) say(n, { idle: true });
       tell(
         s.pending.filter((p) => settled.has(p.n) && !retried.has(p.n)),
         (p) => (refusedNow.has(p.n) ? "refused" : "taken"),

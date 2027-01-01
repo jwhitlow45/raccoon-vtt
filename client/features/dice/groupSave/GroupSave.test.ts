@@ -785,7 +785,7 @@ const DM2 = { memberId: "dm2", role: "dm" as const };
 function rolledSave(run: (t: ReturnType<typeof drawSave>) => void | Promise<void>, over: Partial<Page> = {}, hit = ["g1"], monsters: RoomState["monsters"] = {}): Promise<void> {
   // Its number fields ask the page what has focus as they mount, and its rows measure their names, here by their letters alone.
   const browser = globalThis as { document?: unknown; ResizeObserver?: unknown };
-  browser.document = { activeElement: null, createElement: () => ({ getContext: () => null }) };
+  browser.document = Object.assign(new EventTarget(), { activeElement: null, createElement: () => ({ getContext: () => null }) });
   // The foot's row of buttons and the foot itself watch their size.
   browser.ResizeObserver = class {
     observe() {}
@@ -964,13 +964,20 @@ describe("a damage roll that is on a creature of the page already", () => {
       }, { states: { "token:g1": { way: "type", amount: 5 } } }),
     ));
 
-  test("a roll whose line left the log: Apply says it is too old to check, and no press sends it (D-270101-039)", () =>
+  test("a roll whose line left the log: Apply says it is too old to check and sends nothing, until its amount is typed in Damage as the words say (D-270101-039, OA3-2)", () =>
     rolledSave((t) => {
       t.table.set((state) => ({ ...state, log: [] }));
       t.apply();
-      assert.deepEqual([t.said(), t.sent.length], [["That roll is too old to check, so nothing changed. To apply it, type the amounts in the creatures' HP entries."], 0]);
+      assert.deepEqual([t.said(), t.sent.length], [["That roll is too old to check, so nothing changed. To apply it, type the amount in Damage. Skip anyone it already hit."], 0]);
       t.apply();
       assert.equal(t.sent.length, 0);
+      const named = (words: string) => t.all().find((n) => n.type === "button" && n.words === words)!;
+      t.drawn.click(named("Edit"), 10_000);
+      const field = t.all().find((n) => n.type === "input" && n.props.placeholder === "8d6 fire, or 28")!;
+      t.drawn.settled(() => (field.props.onChange as (e: object) => void)({ target: { value: "28 fire" } }));
+      t.apply(11_000);
+      assert.deepEqual([t.sent.length, "roll" in t.outcome(0), t.device.take()], [1, false, null]);
+      assert.deepEqual(["g1", "g2", "g3"].map((id) => hpOf(t.table.state, id)), [61, 62, 62]);
     }));
 });
 
@@ -1073,7 +1080,7 @@ describe("an outcome the room refuses over a hit that crossed it", () => {
       t.apply();
       for (let i = 0; i < 200; i++) assert.equal(t.table.take(DM2, { t: "log.chat", text: `c${i}` }), null);
       assert.equal(t.device.take(), ROLL_TOO_OLD);
-      assert.deepEqual(t.said(), ["That roll is too old to check, so nothing changed. To apply it, type the amounts in the creatures' HP entries."]);
+      assert.deepEqual(t.said(), ["That roll is too old to check, so nothing changed. To apply it, type the amount in Damage. Skip anyone it already hit."]);
       t.apply();
       assert.deepEqual([t.sent.length, t.said().length, t.log().length], [1, 1, 0]);
     }, {}, []));
