@@ -4,9 +4,10 @@ import { fitRect, wholeView, type Camera, type Rect, type Size } from "../../lib
 import { drawnHeights, isometric, K, TOP_DOWN, toView, toWorld, viewBox, type DrawnHeights, type Turn, type View, type ViewBox, type ViewPoint } from "../../lib/view.ts";
 import { fitTarget } from "../../lib/fitTarget.ts";
 import type { FogMask } from "../../lib/fogTiles.ts";
-import type { Labels } from "../../lib/labels.ts";
-import { displayName, footprint } from "../../lib/scene.ts";
+import { labelOf, type Label, type Labels } from "../../lib/labels.ts";
+import { footprint } from "../../lib/scene.ts";
 import type { Ended } from "../../state/types.ts";
+import { hasStarted, whoseTurn } from "../encounter/logic.ts";
 
 /**
  * A table display's rules (docs/design/design-v1-dm-tools.md 3.1), as pure
@@ -376,15 +377,28 @@ export const MENU_MS = 5_000;
 /** The menu while it asks before Leave: two sentences to read and an answer to reach with a remote. It still hides by itself, so a question nobody answers never stays over the map. */
 export const MENU_ASKS_MS = 30_000;
 
-/** "Turn: Thorn": whose turn, when the room is in a fight and the display may see who acts. */
-export function turnText(input: { encounter: RoomState["encounter"]; tokens: RoomState["tokens"]; characters: RoomState["characters"]; labels: Labels }): string | null {
-  const e = input.encounter;
-  if (!e || e.activeEntryId === null) return null;
-  const row = e.entries.find((r) => r.id === e.activeEntryId);
-  if (!row) return null;
-  const token = row.tokenId !== undefined ? input.tokens[row.tokenId] : undefined;
-  const name = token ? displayName(token, input.labels) : row.characterId !== undefined ? input.characters[row.characterId]?.name : row.label;
-  return name ? `Turn: ${name}` : null;
+/**
+ * The round and who acts, in parts for a line that may cut the name and
+ * keep its number (components/CutName.tsx), once the fight's first turn has
+ * started. For a creature the table can't see, the words of a player's own
+ * turn strip.
+ */
+export function turnBanner(view: Pick<RoomState, "encounter" | "tokens" | "characters">, labels: Labels): { round: number; who: Label } | null {
+  const { encounter } = view;
+  if (!encounter || !hasStarted(encounter)) return null;
+  const row = encounter.entries.find((r) => r.id === encounter.activeEntryId);
+  const token = row?.tokenId === undefined ? undefined : view.tokens[row.tokenId];
+  const name = (row?.characterId === undefined ? undefined : view.characters[row.characterId]?.name) ?? row?.label;
+  const { name: another } = whoseTurn({ dm: false, started: true, activeName: null, yours: false });
+  return { round: encounter.round, who: token ? labelOf(labels, token) : { name: name ?? another } };
+}
+
+/** How wide the banner over the map gets, of the page's width. */
+export const BANNER_SHARE = 0.8;
+
+/** Whether the round stands on a line of its own over the name: where beside it a long name would keep fewer than four letters, its number and "'s turn". `px` is the size of its letters. */
+export function bannerStacks(pageWidth: number, px: number): boolean {
+  return pageWidth * BANNER_SHARE < 14 * px;
 }
 
 // ---------------------------------------------------------------- the end

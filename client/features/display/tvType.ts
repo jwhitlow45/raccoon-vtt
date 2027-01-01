@@ -13,7 +13,7 @@ export const TV_TEXT = {
   body: 18,
   /** "Waiting for the DM to choose a scene" and a handout that did not load. */
   message: 20,
-  /** Whose turn it is, over the map. */
+  /** The round, whose turn it is and the date, over the map, at a Text size of 100%. */
   turn: 22,
   /** A handout's title and the closing page's heading. */
   title: 28,

@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState } from "#shared/model.ts";
-import { entry, reveal, rng, room, scene, token } from "#shared/testutil.ts";
+import { PREVIEW_IDS } from "#shared/protocol.ts";
+import { character, entry, reveal, rng, room, scene, token } from "#shared/testutil.ts";
 import { projectState } from "#shared/project.ts";
 import { fitRect, screenToView, wholeView, type Rect } from "../../lib/camera.ts";
 import { isometric, TOP_DOWN, toView, toWorld, viewBox, type Turn } from "../../lib/view.ts";
 import { viewEvent } from "../dm/tableDisplay.ts";
+import { labelsFor } from "../../lib/labels.ts";
 import { raised, world } from "../movement/testing.ts";
 import { pageName } from "../handouts/handouts.ts";
 import { revealedMask } from "../../lib/fogTiles.ts";
 import {
+  bannerStacks,
   barEnabled,
   barFirstFocus,
   barFocusAfter,
@@ -29,7 +32,7 @@ import {
   REFIT_MS,
   showsWhole,
   stepPage,
-  turnText,
+  turnBanner,
   VOLUME_CHOICES,
   volumeChosen,
 } from "./logic.ts";
@@ -135,13 +138,34 @@ describe("a tap on the display", () => {
     assert.equal(displayPress({ overlay: null, menu: true, key: "Enter" }), "menuKey", "a remote's keys work the menu");
   });
 
-  test("whose turn it is, when the display may see the creature that acts", () => {
-    const state = room({ tokens: { g: token("g", { name: "Goblin", number: 2 }) } });
-    const encounter = { round: 1, activeEntryId: "e1", entries: [entry("e1", { tokenId: "g" })], started: true } as unknown as NonNullable<typeof state.encounter>;
-    assert.equal(turnText({ labels: new Map(), encounter, tokens: state.tokens, characters: {} }), "Turn: Goblin 2");
-    assert.equal(turnText({ labels: new Map(), encounter: { ...encounter, activeEntryId: null }, tokens: state.tokens, characters: {} }), null);
-    assert.equal(turnText({ labels: new Map(), encounter: { ...encounter, activeEntryId: "hidden" }, tokens: state.tokens, characters: {} }), null, "a row the display does not hold names no one");
-    assert.equal(turnText({ labels: new Map(), encounter: null, tokens: {}, characters: {} }), null);
+  test("the banner says the round and who acts, as far as the table may know", () => {
+    const state = room({ tokens: { g: token("g", { name: "Goblin", number: 2 }) }, characters: { ana: character("ana", { name: "Ana" }) } });
+    const entries = [entry("token", { tokenId: "g" }), entry("character", { characterId: "ana" }), entry("lair", { label: "Lair action" }), entry("elsewhere", { tokenId: "gone" }), entry("named", { tokenId: "gone", label: "Ogre" })];
+    const at = (activeEntryId: string | null, started = true) =>
+      turnBanner({ ...state, encounter: { rev: 0, round: 3, activeEntryId, entries, started } as unknown as NonNullable<typeof state.encounter> }, new Map());
+    assert.deepEqual(at("token"), { round: 3, who: { name: "Goblin", number: 2 } });
+    assert.deepEqual(at("character"), { round: 3, who: { name: "Ana" } });
+    assert.deepEqual(at("lair"), { round: 3, who: { name: "Lair action" } });
+    assert.deepEqual(at("named"), { round: 3, who: { name: "Ogre" } });
+    for (const unseen of [null, "elsewhere", "hidden"]) assert.deepEqual(at(unseen), { round: 3, who: { name: "Another creature" } }, `${unseen}`);
+    assert.equal(at(null, false), null, "before the first turn");
+    assert.equal(turnBanner({ ...state, encounter: null }, new Map()), null);
+  });
+
+  test("a hidden creature's turn reaches the banner as another creature's, and a disguised one's as the name players read", () => {
+    const state = room({ tokens: { spy: token("spy", { name: "Nyx", visibility: "dm" }), orc: token("orc", { name: "Grukk", nameHidden: true, publicName: "Farmer" }) } });
+    state.meta.settings.revealHiddenOnTurn = false;
+    const banner = (acting: string) => {
+      const encounter = { rev: 0, round: 1, activeEntryId: acting, entries: [entry("spy", { tokenId: "spy", hidden: true }), entry("orc", { tokenId: "orc", hadTurn: true })] } as unknown as NonNullable<typeof state.encounter>;
+      const sent = projectState({ ...state, encounter }, { memberId: PREVIEW_IDS.tv, role: "player" }, { sceneId: "s1" }) as unknown as RoomState;
+      return turnBanner(sent, labelsFor(sent, "player"));
+    };
+    assert.deepEqual(banner("spy"), { round: 1, who: { name: "Another creature" } });
+    assert.deepEqual(banner("orc"), { round: 1, who: { name: "Farmer" } });
+  });
+
+  test("the round stands over the name only where a long name has no room beside it: an upright phone at its larger sizes", () => {
+    for (const [width, size, stacked] of [[1920, 1.5, false], [1920, 2, false], [1280, 2, false], [844, 2, false], [390, 1, false], [390, 1.15, true], [390, 2, true], [320, 1, true]] as const) assert.equal(bannerStacks(width, 22 * size), stacked, `${width} px at ${size}`);
   });
 });
 

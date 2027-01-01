@@ -1,5 +1,5 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import { clockNow } from "#shared/calendar.ts";
 import { handoutPages } from "#shared/handouts.ts";
@@ -7,6 +7,7 @@ import type { Handout } from "#shared/model.ts";
 import { MapStage } from "../../canvas/Stage.tsx";
 import { SceneLoadingOverlay } from "../../canvas/SceneLoading.tsx";
 import { ConnectionDot } from "../../components/ConnectionStatus.tsx";
+import { CutName } from "../../components/CutName.tsx";
 import { Said } from "../../components/kinds/Said.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Notice } from "../../components/Notice.tsx";
@@ -19,6 +20,7 @@ import { BANNER_DELAY_MS, type ConnectionState } from "../../lib/connection.ts";
 import { revealedMask } from "../../lib/fogTiles.ts";
 import { browserBuildReload } from "../../lib/buildReload.ts";
 import { liftIn } from "../../canvas/boardPick.ts";
+import { useBoardScale } from "../../canvas/useBoardText.ts";
 import { enterFullscreen, exitFullscreen, fullscreenSupported, useFullscreen } from "../../lib/fullscreen.ts";
 import { navigate } from "../../lib/navigation.ts";
 import { sceneGate } from "../../lib/scene.ts";
@@ -47,6 +49,8 @@ import { SoundHost } from "../sound/engine/SoundHost.tsx";
 import { somethingToHear, useSoundHere } from "../sound/engine/store.ts";
 import { NewDmLinkHold } from "../dm/newDmLink.ts";
 import {
+  BANNER_SHARE,
+  bannerStacks,
   BAR_BUTTONS,
   barFirstFocus,
   barFocusAfter,
@@ -64,7 +68,7 @@ import {
   refitAt,
   showsWhole,
   stepPage,
-  turnText,
+  turnBanner,
   VOLUME_CHOICES,
   volumeChosen,
   type BarButton,
@@ -99,7 +103,7 @@ import { dialogAbove, keyPlace } from "./previewKeys.ts";
 import { TvButton } from "./TvButton.tsx";
 import { TV_RING, TvAct, TvBarButton, TvChoose, TvLeaves, TvQuestion, TvRow, TvTurnOn } from "./TvMenu.tsx";
 import { TV_HANDOUT_SCRIM, TV_TEXT } from "./tvType.ts";
-import { labelsOf } from "../../state/labels.ts";
+import { useLabels } from "../../state/labels.ts";
 
 /**
  * A table display's room (docs/design/design-v1-dm-tools.md 3.1): the player scene
@@ -309,7 +313,10 @@ function DisplayTable(props: DisplayScreenProps) {
   }, [menu, overlay, press, paging, preview, under]);
 
   const { camera, ownFit } = useDisplayCamera(gate, mode, viewChoice.shown);
-  const turn = useRoomView((s) => (showTurn && s.view ? turnText({ encounter: s.view.encounter, tokens: s.view.tokens, characters: s.view.characters, labels: labelsOf(s) }) : null));
+  // The preview's own, and not the DM's interface size, which useUiScale gives there (PlayerPreview.tsx TvPreview).
+  const size = useBoardScale();
+  const page = useBoxSize(root);
+  const stacked = page !== null && bannerStacks(page.width, TV_TEXT.turn * size);
 
   return (
     <div ref={root} style={{ ...(preview ? { position: "absolute", inset: 0 } : { position: "fixed", inset: 0, height: "100dvh" }), overflow: "hidden", background: theme.color.stage, color: theme.color.text, fontFamily: theme.font.body }}>
@@ -352,8 +359,8 @@ function DisplayTable(props: DisplayScreenProps) {
         />
         {gate.kind === "ready" ? (
           <TopPills>
-            {turn ? <Pill text={turn} /> : null}
-            {showDate ? <DatePill /> : null}
+            {showTurn ? <TurnBanner size={size} stacked={stacked} /> : null}
+            {showDate ? <DatePill size={size} /> : null}
           </TopPills>
         ) : null}
         <DisplayBanner state={connection} />
@@ -931,7 +938,8 @@ function TopPills(props: { children: ReactNode }) {
         left: "50%",
         transform: "translateX(-50%)",
         zIndex: 12,
-        maxWidth: "80%",
+        width: "max-content",
+        maxWidth: `${BANNER_SHARE * 100}%`,
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
@@ -944,19 +952,49 @@ function TopPills(props: { children: ReactNode }) {
   );
 }
 
+/** "Round 2" and "Goblin Warrior 1's turn" while the display's view holds a fight that has started. The name has the color of the ring around the creature on the map. */
+function TurnBanner(props: { size: number; stacked: boolean }) {
+  const view = useRoomView((s) => s.view);
+  const labels = useLabels();
+  const turn = useMemo(() => (view ? turnBanner(view, labels) : null), [view, labels]);
+  if (!turn) return null;
+  return (
+    <Pill size={props.size} stacked={props.stacked}>
+      <span style={{ flex: "none", color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>Round {turn.round}</span>
+      <span style={VISUALLY_HIDDEN}>, </span>
+      <CutName label={turn.who} after="'s turn" fontPx={TV_TEXT.turn * props.size} weight={theme.weight.bold} center={props.stacked} style={{ maxWidth: "100%" }} />
+    </Pill>
+  );
+}
+
 /** "Day 4, 6:00 AM, Dawn" while the display's view holds a clock, which it holds only while the DM shares it (docs/design/design-v1-calendar-c2c3.md 3.5). */
-function DatePill() {
+function DatePill(props: { size: number }) {
   const text = useRoomView((s) => {
     const clock = s.view?.clock;
     return clock ? chipName(clockNow(clock, s.view?.encounter), clock).replace(/^Time: /, "") : null;
   });
-  return text ? <Pill text={text} label={`Time: ${text}`} /> : null;
+  if (!text) return null;
+  return (
+    <Pill size={props.size} label={`Time: ${text}`}>
+      <span style={{ minWidth: 0, overflowWrap: "anywhere", textAlign: "center", textWrap: "balance" }}>
+        {/* A second line starts with the time or the part of the day, and never between 6:00 and AM. */}
+        {text.split(/(?<=,) /).map((part, i) => (
+          <Fragment key={i}>
+            {i > 0 ? " " : null}
+            <span style={{ display: "inline-block" }}>{part}</span>
+          </Fragment>
+        ))}
+      </span>
+    </Pill>
+  );
 }
 
 /** A TV reads its turn, its date and a lost connection aloud. In "View as the TV" that would be said over the DM's own page. */
 const useAloud = () => (usePreview() === null ? undefined : "off");
 
-function Pill(props: { text: string; label?: string }) {
+/** What the table reads over the map, at the display's text size. The preview's says nothing aloud: the DM would hear it beside their own. */
+function Pill(props: { size: number; label?: string; stacked?: boolean; children: ReactNode }) {
+  const { size, stacked } = props;
   return (
     <div
       role="status"
@@ -964,20 +1002,23 @@ function Pill(props: { text: string; label?: string }) {
       aria-label={props.label}
       style={{
         maxWidth: "100%",
-        padding: `${theme.space(2)}px ${theme.space(4)}px`,
-        borderRadius: theme.radius.pill,
+        display: "flex",
+        flexDirection: stacked ? "column" : "row",
+        alignItems: "center",
+        columnGap: theme.space(3) * size,
+        padding: `${theme.space(2) * size}px ${theme.space(4) * size}px`,
+        // Half the height of one line with its room, so one line makes a pill, and two have the same corners.
+        borderRadius: TV_TEXT.turn * size,
         background: theme.color.overlay,
         border: `${theme.line.border}px solid ${theme.color.accentSoft}`,
         color: theme.color.accentSoft,
-        fontSize: TV_TEXT.turn,
+        fontSize: TV_TEXT.turn * size,
         fontWeight: theme.weight.bold,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
+        lineHeight: theme.leading.tight,
         pointerEvents: "none",
       }}
     >
-      {props.text}
+      {props.children}
     </div>
   );
 }

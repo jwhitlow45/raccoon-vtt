@@ -56,9 +56,10 @@ const UNSEEN: CSSProperties = { ...CELL, opacity: 0, pointerEvents: "none" };
  * as wide as with the browser's dots, what measures it reads the same, and
  * a screen reader hears all of it. The tooltip holds it too. `inline`
  * stands it in a line of text, whose foot it takes, since a box that cuts
- * has no baseline of its own.
+ * has no baseline of its own. `center` keeps a cut name in the middle of a
+ * line that stands under another: the dots end it up to a letter early.
  */
-export function CutName({ label, after = "", fontPx, weight, inline = false, style, title, ref, ...rest }: { label: Label; after?: After; fontPx: number; weight: number; inline?: boolean; ref?: RefObject<HTMLSpanElement | null> } & Omit<ComponentPropsWithoutRef<"span">, "children">) {
+export function CutName({ label, after = "", fontPx, weight, inline = false, center = false, style, title, ref, ...rest }: { label: Label; after?: After; fontPx: number; weight: number; inline?: boolean; center?: boolean; ref?: RefObject<HTMLSpanElement | null> } & Omit<ComponentPropsWithoutRef<"span">, "children">) {
   const own = useRef<HTMLSpanElement>(null);
   const line = ref ?? own;
   const words = useRef<HTMLSpanElement>(null);
@@ -87,7 +88,7 @@ export function CutName({ label, after = "", fontPx, weight, inline = false, sty
       style={{ ...LINE, display: `${inline ? "inline-" : ""}${cut === null ? "block" : "grid"}`, ...(inline ? { verticalAlign: "bottom" } : null), fontSize: fontPx, fontWeight: weight, ...style }}
     >
       {cut === null ? null : (
-        <span aria-hidden style={CELL}>
+        <span aria-hidden style={center ? { ...CELL, marginInlineStart: Math.max(0, (room! - widthOf(cut)) / 2) } : CELL}>
           {cut}
         </span>
       )}

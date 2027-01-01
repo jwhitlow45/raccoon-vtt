@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import type { Handout } from "#shared/model.ts";
 import { projectState } from "#shared/project.ts";
 import { PREVIEW_IDS } from "#shared/protocol.ts";
-import { room, token } from "#shared/testutil.ts";
+import { entry, room, scene, token } from "#shared/testutil.ts";
 import { BANNER_DELAY_MS } from "../../lib/connection.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 
@@ -30,6 +30,7 @@ const storage = {
 Object.assign(globalThis, {
   localStorage: storage,
   sessionStorage: storage,
+  ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
   fetch: (url: unknown) => {
     did.fetch.push(String(url));
     return Promise.resolve(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
@@ -65,6 +66,7 @@ const { createPreview } = await import("../dm/preview.ts");
 const { DisplayScreen } = await import("./DisplayRoom.tsx");
 const { forgetDmLink, replaceDmLink } = await import("../dm/newDmLink.ts");
 const settings = await import("../device/settings.ts");
+const { holdBoardScale } = await import("../../lib/boardScale.ts");
 for (const [name, subscribe] of [["uiScale", settings.subscribeUiScale], ["weather", settings.subscribeWeatherMode], ["animatedMaps", settings.subscribeAnimatedMaps]] as const) subscribe(() => did.applied.push(name));
 
 const handoutOf = (id: string, title: string, pages = 1): Handout => ({ id, rev: 0, assetId: "a", title, to: "all", shownAt: "2026-10-17T19:10:00.000Z", ...(pages > 1 ? { pages: Array.from({ length: pages }, (_, i) => ({ assetId: `p${i}`, width: 10, height: 10 })) } : {}) }) as Handout;
@@ -81,10 +83,11 @@ afterEach(async () => {
 });
 
 /** The page as TvPreview stands it: in the preview's dialog, beside a banner with Exit. */
-async function tv(options: { preview?: false; handout?: Handout; fight?: true } = {}): Promise<Tv> {
+async function tv(options: { preview?: false; handout?: Handout; acting?: string; fight?: true } = {}): Promise<Tv> {
   const preview = options.preview !== false;
   const id = PREVIEW_IDS.tv;
-  const state = room({ tokens: { g1: token("g1") } });
+  const state = room({ tokens: { g1: token("g1", { name: "Goblin Warrior", number: 1, met: 1 }) }, scenes: { s1: scene("s1", { numbers: { names: { "Goblin Warrior": [1, 2] } } }) } });
+  if (options.acting !== undefined) state.encounter = { rev: 0, round: 2, activeEntryId: options.acting, entries: [entry("e1", { tokenId: "g1", hadTurn: true })] } as never;
   if (options.fight) {
     state.encounter = { rev: 0, round: 1, activeEntryId: "one", entries: [{ id: "one", tokenId: "g1", initiative: 12, order: 0 }] } as never;
     state.clock = { id: "c1", rev: 0, t: 3 * 86_400 + 6 * 3_600, shown: true, calendar: { kind: "days" } };
@@ -232,12 +235,10 @@ describe("what the preview does not run", () => {
     /** What a screen reader says by itself: the live regions, which a status is unless it says otherwise. */
     const aloud = (at: Tv) => at.root.querySelectorAll('[role="status"]').filter((el) => el.getAttribute("aria-live") !== "off" && words(el) !== "").map(words);
     for (const preview of [undefined, false] as const) {
+      kept.clear();
       const at = await tv({ fight: true, ...(preview === false ? { preview } : {}) });
-      if (preview === undefined) {
-        await tap(at);
-        await pointer(row(at, TURN));
-        await pointer(row(at, "Show the date and time"));
-      }
+      await tap(at);
+      await pointer(row(at, "Show the date and time"));
       t.mock.timers.enable({ apis: ["setTimeout"] });
       at.drop();
       await settled();
@@ -295,6 +296,39 @@ test("a tab turned into a table display keeps a new DM link that is not saved ye
     assert.equal(real.held(), null, room);
     await real.end();
   }
+});
+
+describe("the round and whose turn it is, over the map", () => {
+  const status = (at: Tv) => at.root.querySelectorAll('[role="status"]').find((el) => el.textContent.startsWith("Round"));
+
+  test("show from the first look at a fight, in words a screen reader hears whole, and aloud on a real TV alone", async () => {
+    for (const preview of [undefined, false] as const) {
+      kept.clear();
+      const at = await tv({ preview, acting: "e1" });
+      assert.equal(status(at)?.textContent, "Round 2, Goblin Warrior 1's turn");
+      assert.equal(status(at)?.getAttribute("aria-live") ?? null, preview === false ? null : "off");
+      await tap(at);
+      await pointer(row(at, TURN));
+      assert.equal(status(at), undefined);
+      await at.end();
+    }
+  });
+
+  test("say another creature's turn for one the table can't see, and nothing with no fight", async () => {
+    assert.equal(status(await tv({ acting: "hidden" }))?.textContent, "Round 2, Another creature's turn");
+    assert.equal(status(await tv()), undefined);
+  });
+
+  test("have the size the board has under the preview, never the DM's interface size", async () => {
+    settings.setUiScale(2);
+    const held = holdBoardScale(1.5);
+    try {
+      assert.equal(status(await tv({ acting: "e1" }))?.style["fontSize"], "33px");
+    } finally {
+      held.release();
+      settings.setUiScale(1);
+    }
+  });
 });
 
 describe("handouts in the preview", () => {
