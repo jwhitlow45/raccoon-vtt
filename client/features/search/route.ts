@@ -26,6 +26,7 @@ import {
   type ThisDeviceSection,
 } from "../../lib/folds.ts";
 import { coveredTop, nearInScrollBox, scrollBox, startInScrollBox } from "../../lib/reveal.ts";
+import { ring } from "../../lib/ring.ts";
 import { theme } from "../../lib/theme.ts";
 import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
 import type { RoomUi } from "../../state/store.ts";
@@ -384,9 +385,6 @@ export function landing(request: Pick<SearchRoute, "panel" | "page" | "anchor">,
   return row ? { t: "land", el: row } : PANEL;
 }
 
-/** How long a landed control wears its ring (design-v1-qol.md 5, Acting), so a tap that draws no focus ring still shows where it went. */
-export const RING_MS = 1_500;
-
 /** Room above a landed control, so its label or its section's header shows over it. */
 const LAND_MARGIN = theme.space(3);
 
@@ -455,17 +453,4 @@ function offReason(control: HTMLElement, container: RouteView["container"]): { a
   if (!anchor) return null;
   const target = focusTarget(anchor);
   return target.matches(":disabled") ? null : { anchor, target };
-}
-
-/**
- * The ring, as an animation that ends by itself, so nothing restores a
- * style React may have changed meanwhile. The color is the focus ring's,
- * read now: a keyframe's own var() is not read alike in every browser.
- */
-function ring(el: HTMLElement): void {
-  if (typeof el.animate !== "function" || typeof getComputedStyle !== "function") return;
-  const style = getComputedStyle(el);
-  const color = ["--rvtt-focus", "--rvtt-accent", "--rvtt-base-accent"].map((name) => style.getPropertyValue(name).trim()).find((v) => v !== "") ?? theme.color.crest;
-  const frame = { outline: `2px solid ${color}`, outlineOffset: "2px" };
-  el.animate([frame, frame], { duration: RING_MS });
 }

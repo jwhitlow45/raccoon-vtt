@@ -1,10 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useStore } from "zustand";
 import { Act, Leave, Line, Main } from "../../components/kinds/index.ts";
 import type { Busy } from "../../components/kinds/Press.tsx";
 import { Notice } from "../../components/Notice.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { focusThere, nearestHome, pageHome } from "../../lib/opener.ts";
+import { ring } from "../../lib/ring.ts";
 import { sceneGate } from "../../lib/scene.ts";
 import { theme } from "../../lib/theme.ts";
 import { useLastingCount } from "../../pages/lasting.ts";
@@ -19,7 +20,7 @@ import { keepAway, useJoinsAway } from "../encounter/joinAway.ts";
 import { useStood } from "../vision/useStood.ts";
 import { BLACK_MS } from "../vision/blackMap.ts";
 import { dismissStep, nextStepSlot } from "./memory.ts";
-import { letGo, noticeForm, panelOf, stepOf, toSay, type NextStep, type StepButton } from "./nextStep.ts";
+import { letGo, noticeForm, panelOf, saysNoToken, stepOf, toSay, type NextStep, type StepButton } from "./nextStep.ts";
 import { sayStep, takenOf } from "./speech.ts";
 import { takeStep } from "./take.ts";
 
@@ -76,11 +77,18 @@ function PlayersStep(props: { shows(panelId: string): boolean; covered: boolean 
   const drawn = step && (black === null || stood) && others === 0 && !props.covered && !(panel && props.shows(panel)) ? step : null;
 
   const gate = sceneGate({ view: confirmed, sceneId, role: "player" }).kind;
-  // Before the page paints, so words on their way to the room's voice never outlast the box.
+  const box = useRef<HTMLDivElement>(null);
+  // Before the page paints, so words on their way to the room's voice never outlast the box, nor does a toast that says the same stand beside it.
   useLayoutEffect(() => {
     memory.drawn = drawn;
+    memory.point = () => {
+      const notice = box.current?.firstElementChild;
+      if (notice) ring(notice as HTMLElement);
+    };
+    if (saysNoToken(drawn)) memory.endToast();
     return () => {
       memory.drawn = null;
+      memory.point = null;
     };
   }, [memory, drawn]);
   useEffect(() => {
@@ -103,6 +111,7 @@ function PlayersStep(props: { shows(panelId: string): boolean; covered: boolean 
     <StepBox
       // A box of its own for each step and form, so one that leaves under focus hands it on, and one that comes up under a finger, as Join the fight does after Place Thistle, takes no press at first (components/Notice.tsx `float`).
       key={`${drawn.kind} ${drawn.subject} ${row}`}
+      box={box}
       step={drawn}
       row={row}
       places={row ? 1 : form.places}
@@ -114,10 +123,10 @@ function PlayersStep(props: { shows(panelId: string): boolean; covered: boolean 
   );
 }
 
-function StepBox(props: { step: NextStep; row: boolean; places: number; busy: boolean | undefined; onTake(button: StepButton): void; onDismiss(button: HTMLElement): void }) {
-  const { step, row } = props;
+function StepBox(props: { box: RefObject<HTMLDivElement | null>; step: NextStep; row: boolean; places: number; busy: boolean | undefined; onTake(button: StepButton): void; onDismiss(button: HTMLElement): void }) {
+  const { box, step, row } = props;
   const wordsId = useId();
-  const box = useLeavesFocus();
+  useLeavesFocus(box);
   const buttons = step.buttons.slice(0, props.places);
   const working: Busy = props.busy === undefined ? {} : { busy: props.busy, busyWords: "Adding" };
   const main = buttons.map((button, i) => {
@@ -210,9 +219,8 @@ function Words(props: { id: string; step: NextStep }): ReactNode {
  * and acted on just after, so a press that sent focus somewhere keeps it
  * there.
  */
-function useLeavesFocus() {
+function useLeavesFocus(box: RefObject<HTMLDivElement | null>): void {
   const scope = useRoomScope();
-  const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = box.current;
     return () => {
@@ -223,6 +231,5 @@ function useLeavesFocus() {
         if ((active === null || active === document.body) && !focusThere(home)) focusMap(scope.get(mapFocusSlot));
       });
     };
-  }, [scope]);
-  return box;
+  }, [scope, box]);
 }

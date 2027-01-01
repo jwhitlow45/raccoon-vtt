@@ -161,6 +161,14 @@ async function findMyToken(): Promise<void> {
   await pat.getByRole("button", { name: "Find my token", exact: true }).first().click();
 }
 
+/** A press of Find my token while the notice says the same: the notice wears a ring, and no toast repeats its words (LP123B-F-1). */
+async function findPointsAtTheNotice(): Promise<void> {
+  await findMyToken();
+  await waitFor("the notice's ring", () => step().evaluate((el) => (el as unknown as { firstElementChild: { getAnimations(): unknown[] } }).firstElementChild.getAnimations().length > 0), 1_000);
+  await sleep(300);
+  assert.equal(await pat.locator("[data-toast]").count(), 0, "a toast repeats the notice");
+}
+
 /** Pat's name menu, opened. */
 async function nameMenu(): Promise<Locator> {
   await pat.locator('header[data-rvtt-topbar] [data-chip="you"]').first().click();
@@ -416,11 +424,6 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     assert.equal(await nameField().inputValue(), "Thistle Half-typed", "the notice opened a new form");
     await closeSheets();
 
-    await findMyToken();
-    await toast("You have no character yet.").getByRole("button", { name: "Make your character" }).tap();
-    assert.equal(await nameField().inputValue(), "Thistle Half-typed", "Find my token's toast opened a new form");
-    await closeSheets();
-
     const menu = await nameMenu();
     assert.equal((await menuItems(menu))[0], "newCharacter", "the name menu does not start with the step");
     await shots.take(pat, "fe-nextstep-1-menu");
@@ -429,6 +432,18 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await closeSheets();
     await stepIs("make", MAKE);
     assert.equal(await timesSaid(MAKE), 1, "said again after a panel");
+
+    // Words a screen reader has just been given stay in their region for five seconds, and the same words again are no news to it meanwhile.
+    await waitFor("the voice's region to empty", async () => ((await pat.locator("[data-rvtt-voice]").allTextContents()).every((text) => text.trim() === "") ? true : null));
+    await findPointsAtTheNotice();
+    await said(MAKE, 2);
+    // Dismissed, the notice no longer answers the press, so a toast does.
+    await press("Dismiss");
+    await findMyToken();
+    await toast("You have no character yet.").getByRole("button", { name: "Make your character" }).tap();
+    assert.equal(await nameField().inputValue(), "Thistle Half-typed", "Find my token's toast opened a new form");
+    await closeSheets();
+    await patAt(PHONE, 1);
   });
 
   test("fe-nextstep-2. in a room where players make no characters Pat is told to ask the DM, and nothing offers to make one", async () => {
@@ -438,9 +453,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
       assert.deepEqual(await buttonNames(), ["Dismiss"]);
       await said(ASK);
       await shots.take(pat, "fe-nextstep-2-ask");
-      await findMyToken();
-      await toast(ASK).waitFor();
-      assert.equal(await toast(ASK).getByRole("button", { name: "Make your character" }).count(), 0);
+      await findPointsAtTheNotice();
       const menu = await nameMenu();
       assert.ok(!(await menuItems(menu)).includes("newCharacter"), "the name menu offers a character Pat cannot make");
       await pat.keyboard.press("Escape");
@@ -546,14 +559,11 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     assert.deepEqual(await buttonNames(), ["Dismiss", "Place Thistle"]);
     await said(PLACE);
     await shots.take(pat, "fe-nextstep-5-place");
-    // Find my token says the same, with the same button.
-    await findMyToken();
-    await toast(PLACE).getByRole("button", { name: "Place Thistle" }).waitFor();
+    await findPointsAtTheNotice();
+    await shots.take(pat, "fe-nextstep-5-pointed-at");
     await press("Place Thistle");
     const token = await waitFor("Thistle on the map", () => tokensOf(thistle)[0]);
     await noStep("Thistle is on the map");
-    // The toast goes with it, long before its own time runs out.
-    await toast(PLACE).waitFor({ state: "detached", timeout: 3_000 });
     assert.equal(await focusOn(), "map");
     assert.equal(tokensOf(thistle).length, 1);
     const { w, h } = dmSocket.state!.scenes[run.road]!.bounds;
@@ -573,9 +583,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     await waitFor("three Place buttons", async () => ((await buttonNames()).length === 4 ? true : null));
     assert.deepEqual(await buttonNames(), ["Place Ash", "Place Bramble", "Place Thistle", "Dismiss"]);
     await shots.take(pat, "fe-nextstep-6-three");
-    await findMyToken();
-    await toast(`${SEVERAL} Place one from Characters.`).waitFor();
-    assert.equal(await toast(SEVERAL).getByRole("button", { name: /^Place / }).count(), 0);
+    await findPointsAtTheNotice();
     await pat.setViewportSize(PHONE_SIDEWAYS);
     try {
       await waitFor("one Place button", async () => ((await buttonNames()).length === 2 ? true : null));
@@ -594,8 +602,7 @@ describe("fe-nextstep: what a player who has just arrived does next", { concurre
     const thistle = await give("Thistle");
     await stepIs("dmPlaces", DM_PLACES);
     assert.deepEqual(await buttonNames(), ["Dismiss"]);
-    await findMyToken();
-    await toast(DM_PLACES).waitFor();
+    await findPointsAtTheNotice();
     // Focus in the notice as it leaves goes to the map, not off the page.
     await button("Dismiss").focus();
     await putCharacter(thistle, "Thistle", { x: 4, y: 4 });

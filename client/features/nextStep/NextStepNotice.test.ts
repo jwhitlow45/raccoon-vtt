@@ -278,6 +278,21 @@ test("the room hands it its own test of what is on screen, and follows the joins
 /** Long enough for the notice to be handed to the room's voice, and too short for the voice to say it. */
 const HANDED_MS = 120;
 
+test("Find my token's message goes as the notice that says the same shows, and stays beside one that says something else", () => {
+  const seat = new Seat();
+  const memory = seat.scope.get(nextStepSlot);
+  let ended = 0;
+  memory.endToast = () => void ended++;
+  seat.draw(inFight());
+  assert.deepEqual([memory.drawn?.kind, ended], ["join", 0]);
+  seat.draw(withCharacters("Thistle"), { shows: "characters" });
+  assert.deepEqual([memory.drawn, ended], [null, 0], "hidden by the panel that holds its button");
+  seat.draw(withCharacters("Thistle"));
+  assert.deepEqual([memory.drawn?.kind, ended, typeof memory.point], ["place", 1, "function"]);
+  seat.leave();
+  assert.deepEqual([memory.drawn, memory.point], [null, null]);
+});
+
 describe("what the notice says aloud", () => {
   const MAKE = "You have no character yet. Make one here, or ask the DM to give you one.";
 

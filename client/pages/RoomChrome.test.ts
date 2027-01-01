@@ -6,6 +6,8 @@ import type { Op } from "#shared/protocol.ts";
 import { character, DM, P1, room, token } from "#shared/testutil.ts";
 import { LocalServer } from "../dev/localServer.ts";
 import { characterToken } from "../features/tokens/factory.ts";
+import { announcerSlot, TOGETHER_MS } from "../features/announce/service.ts";
+import { nextStepSlot } from "../features/nextStep/memory.ts";
 import { createRoomStore } from "../state/store.ts";
 import { FakeClock, FakeOutbox } from "../state/testing.ts";
 import { accentFor } from "../lib/accent.ts";
@@ -150,13 +152,15 @@ describe("Find my token's toast while it stands", () => {
     store.setOutbox(outbox);
     const resync = () => store.applySnapshot(server.hello({ resumeFrom: store.prepareHello().resumeFrom }));
     resync();
+    const scope = new RoomScope();
     const tree = drawn(FindButton, {}, (child) =>
-      createElement(RoomProvider, { store: view, actions: store as never, ui, assets: {} as never, children: createElement(RoomScopeProvider, { scope: new RoomScope(), children: child }) }),
+      createElement(RoomProvider, { store: view, actions: store as never, ui, assets: {} as never, children: createElement(RoomScopeProvider, { scope, children: child }) }),
     ) as unknown as { props: { children: { props: { onClick(): void } } } };
     const find = () => tree.props.children.props.onClick();
     find();
     return {
-      server, store, ui, find, resync,
+      server, store, ui, find, resync, scope,
+      memory: scope.get(nextStepSlot),
       toasts: () => view.getState().toasts.map((t) => t.text),
       /** The toast's button, as ToastNote presses it. */
       press: () => {
@@ -203,6 +207,39 @@ describe("Find my token's toast while it stands", () => {
       then(p);
       assert.deepEqual(p.toasts(), ["Saved."]);
     });
+
+  describe("while the notice under the bar says the same", () => {
+    const notice = (kind: string, words: string) => ({ kind, subject: "token:s1", words, shown: words, buttons: [] }) as never;
+
+    test("a press puts up no second message: the notice is pointed at and said again, each time", async () => {
+      const p = await asked(withThistle);
+      p.ui.dismissToast(p.store.store.getState().toasts[0]!.id);
+      let pointed = 0;
+      Object.assign(p.memory, { drawn: notice("place", THISTLE), point: () => void pointed++ });
+      const said: string[] = [];
+      p.scope.get(announcerSlot).listen("room", ({ text }) => void (text !== "" && said.push(text)));
+      p.find();
+      await new Promise((done) => setTimeout(done, TOGETHER_MS + 30));
+      p.find();
+      await new Promise((done) => setTimeout(done, TOGETHER_MS + 30));
+      assert.deepEqual([p.toasts(), pointed, said], [[], 2, [THISTLE, THISTLE]]);
+    });
+
+    test("one that says something else, as of a black map, leaves the press its message", async () => {
+      const p = await asked(withThistle);
+      p.ui.dismissToast(p.store.store.getState().toasts[0]!.id);
+      Object.assign(p.memory, { drawn: notice("black", "You can't see any of this map yet."), point: () => assert.fail("the wrong notice is pointed at") });
+      p.find();
+      assert.deepEqual(p.toasts(), [THISTLE]);
+    });
+
+    test("a message that came first goes as the notice shows", async () => {
+      const p = await asked(withThistle);
+      assert.deepEqual(p.toasts(), [THISTLE]);
+      p.memory.endToast();
+      assert.deepEqual(p.toasts(), []);
+    });
+  });
 
   test("stays while it is true, and its button then places Thistle once", async () => {
     const p = await asked(withThistle);

@@ -7,7 +7,9 @@ import { sendJoin } from "../encounter/joinAway.ts";
 import { openNewCharacter } from "../tokens/characterPage.ts";
 import { placeMine } from "../tokens/placeMine.ts";
 import { focusPlaced } from "../tokens/placement.ts";
-import { findNone, stepOf, type StepButton } from "./nextStep.ts";
+import { announcerSlot } from "../announce/service.ts";
+import { nextStepSlot } from "./memory.ts";
+import { findNone, saysNoToken, stepOf, type StepButton } from "./nextStep.ts";
 
 type Page = {
   scope: RoomScope;
@@ -58,24 +60,37 @@ export function takeStep(page: Page, does: StepButton["does"]): void {
  * other device or the DM, takes the toast away at once, so its words are
  * never false and its button never does nothing.
  *
+ * While the notice that says the same step stands, no toast repeats it: the
+ * notice wears a ring for a moment and is said again. A toast that came first
+ * goes as that notice shows (NextStepNotice.tsx).
+ *
  * It watches the room itself and not from a component, since the top bar
  * may leave the page while the toast stands.
  */
 export function sayFindNone(page: AskingPage, preview: boolean): void {
-  const { room, ui } = page;
+  const { scope, room, ui } = page;
   const said = findNone(room.getState(), preview);
   if (!said) return;
+  const memory = scope.get(nextStepSlot);
+  if (memory.drawn && saysNoToken(memory.drawn)) {
+    memory.point?.();
+    scope.get(announcerSlot).say([{ key: `find-none:${++memory.pointed}`, text: memory.drawn.words, channel: "room", kind: "notice" }]);
+    return;
+  }
   const { text, button } = said;
   ui.notify(text, "info", undefined, button ? { label: button.text, run: () => takeStep(page, button.does) } : undefined);
   const toast = room.getState().toasts.find((t) => t.text === text);
   if (!toast) return;
+  const end = () => {
+    stop();
+    ui.dismissToast(toast.id);
+  };
   const stop = room.subscribe((s) => {
     if (!s.toasts.some((t) => t.id === toast.id)) return stop();
     const now = findNone(s, preview);
-    if (now?.text === text && sameButton(now.button, button)) return;
-    stop();
-    ui.dismissToast(toast.id);
+    if (now?.text !== text || !sameButton(now.button, button)) end();
   });
+  memory.endToast = end;
 }
 
 /** Two characters may have one name, so a button's words do not tell whose it is. */

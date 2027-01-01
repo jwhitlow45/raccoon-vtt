@@ -14,6 +14,12 @@ export const nextStepSlot = scopeSlot(() => ({
   voice: SILENT as Voice,
   /** The step whose box is on the page now, or null while anything hides it. */
   drawn: null as NextStep | null,
+  /** Rings that box, for a press that would only say its words again (take.ts sayFindNone). */
+  point: null as (() => void) | null,
+  /** Takes away Find my token's toast, which says the same as the box. */
+  endToast: (): void => undefined,
+  /** How many presses the box has answered, so the room's voice says each. */
+  pointed: 0,
   /** Stops listening for the last step offered to the room's voice (speech.ts). */
   stop: (): void => undefined,
 }));

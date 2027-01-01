@@ -62,6 +62,11 @@ export function panelOf(kind: StepKind): "characters" | "tracker" | null {
   return kind === "join" ? "tracker" : "characters";
 }
 
+/** Whether a step says that the player has no token here, as Find my token does with none to find. The fight's and a black map's say something else. */
+export function saysNoToken(step: Pick<NextStep, "kind"> | null): boolean {
+  return step !== null && panelOf(step.kind) === "characters";
+}
+
 /** Characters of a name that the notice and the toast draw. */
 export const NAME_CHARS = 24;
 /** Place buttons that stand at once. The rest are in Characters. */
