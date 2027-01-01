@@ -1,3 +1,4 @@
+import type { Defense } from "#shared/dice/defenses.ts";
 import { d20Formula } from "#shared/dice/formula.ts";
 import { LIMITS } from "#shared/limits.ts";
 import type { CastAsk, CastEnd, DiceRoll, Effect, LogEntry, RollRequest, RollTest, RoomState } from "#shared/model.ts";
@@ -160,10 +161,14 @@ export type Settle = "sending" | "committed" | "refused" | "unknown";
 
 /**
  * How a creature stood as Apply was pressed: the keys of its effects, its
- * HP with the temporary ones, and its Legendary Resistances left. An outcome
- * can change each of these, and its row is worked out from them.
+ * HP with the temporary ones, its Legendary Resistances left, and the
+ * defenses and Evasion that count for the page's damage and conditions. An
+ * outcome can change the first three, and a new form, another stat block or
+ * the creature's delete the rest (SVT-5). Its row is worked out from them.
+ * No `defenses` is a page applied before it kept them, or while the
+ * creature's block could not be read.
  */
-export type Stood = { effects?: Effect["key"][]; hp?: number; legendary?: number };
+export type Stood = { effects?: Effect["key"][]; hp?: number; legendary?: number; defenses?: Defense[]; evasion?: true };
 
 export type Page = {
   id: string;
@@ -914,9 +919,10 @@ export function rowPresent(page: Pick<Page, "source">, view: Pick<RoomState, "to
  * Creatures the view no longer holds: after the roll their rows hold, and Apply leaves them out.
  * The view holds only the scene on screen (with its floors), so with the DM on another scene a missing token says
  * nothing about whether it was deleted, and every row keeps what it had (`held` false).
+ * So does a page whose Apply was pressed: a creature deleted since took what it took (SVT-5).
  */
 export function markGone(page: Page, held: boolean, present: (row: RowBase) => boolean): Page {
-  if (!held) return page;
+  if (!held || page.phase === "applying" || page.phase === "applied") return page;
   let next = page;
   for (const row of page.rows) {
     const gone = !present(row);

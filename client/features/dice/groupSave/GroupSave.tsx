@@ -345,9 +345,9 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   useDiceView(casters);
   const listing = dice && page.phase === "setup" && !reopened ? { ...page, rows: setupRows(dice, page, fromSource, labels) } : page;
   const rolling = d20Of(page.test, page.spell);
-  // A bonus can change after the page first rolled, as when a character levels up. A new roll takes the one of now (serverRolls), so the row's words and buttons do too (US-16). While its own numbers are not here to read, a row keeps the one it had, and no row waits for another's (US-19).
+  // A bonus can change after the page first rolled, as when a character levels up. A new roll takes the one of now (serverRolls), so the row's words and buttons do too (US-16). While its own numbers are not here to read, a row keeps the one it had, and no row waits for another's (US-19). An applied one keeps its own for good.
   const rows = (view ? seated(listing, view) : listing).rows.map((row) => {
-    if (!dice || !rolling || !view?.tokens[row.tokenId]) return row;
+    if (!dice || !rolling || !view?.tokens[row.tokenId] || page.phase === "applying" || page.phase === "applied") return row;
     const own = creatureRolls(dice, row.target);
     if (own === null && loading) return row;
     const bonus = knownBonus(own, rolling);
@@ -574,7 +574,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
       return;
     }
     const did = didWords(current.rows.map(now.damaged), current.outcome.conditions);
-    const step = prepareSave({ ...active, page: { ...asPressed(current, confirmed), did } }, op, authority);
+    const step = prepareSave({ ...active, page: { ...asPressed(current, { ...dice, view: confirmed }), did } }, op, authority);
     if (step.error) { setError(step.error); return; }
     const outcome = step.send.find(command => command.kind === "outcome");
     if (outcome && serializedBytes(outcome.op) > LIMITS.outcomeOpBytes) { setError("That outcome is too large. Use fewer creatures or conditions."); return; }
@@ -618,7 +618,7 @@ function GroupSavePage(props: { page: Page; parent: "Dice" | "Areas"; onBack(): 
   const closeAsk = () => {
     if (!editableNow() && !pageRef.current.cast?.closing || blocked || offScene) return;
     const base = page.phase === "setup" ? { ...pageRef.current, rows } : pageRef.current;
-    run(closeTheAsk(asPressed(base, confirmedRoom() ?? view)));
+    run(closeTheAsk(asPressed(base, { ...dice, view: confirmedRoom() ?? view })));
   };
 
   const close = () => {

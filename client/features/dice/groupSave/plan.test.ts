@@ -408,31 +408,31 @@ test("whoever moved, left or came back before and after the press, an applied pa
     const stood = markGone(page, true, (row) => rowPresent(page, now, row));
     const plan = buildPlan(stood, { ...DICE, view: now }, [{ amount: 9 }], { plan: "plan", newId: () => "e" });
     if (!plan) continue;
-    let applied: Page = { ...asPressed(stood, now), phase: "applied", apply: "taken" };
+    let applied: Page = { ...asPressed(stood, { ...DICE, view: now }), phase: "applied", apply: "taken" };
     if (seed % 2) applied = { ...restoreChoices("p", captureChoices(applied)), phase: "applied", apply: "taken" };
     seen.missed += applied.missed?.length ?? 0;
     const later = table();
-    applied = markGone(applied, true, (row) => rowPresent(applied, later, row));
+    assert.equal(markGone(applied, true, (row) => rowPresent(applied, later, row)), applied, "a creature gone since took what it took (SVT-5)");
     const hit = plan.targets.filter((x) => x.damage?.save?.result === "fail").map((x) => ("tokenId" in x.target ? x.target.tokenId : ""));
     for (const row of applied.rows) {
       const outcome = rowOutcome(applied, row, { ...DICE, view: later }, [{ amount: 9 }]);
       const failed = outcome.result === "fail";
       assert.equal(failed, hit.includes(row.tokenId), `seed ${seed}, ${row.name}: its result`);
-      if (later.tokens[row.tokenId]) assert.equal(outcome.amount, failed ? 9 : 0, `seed ${seed}, ${row.name}: what it took`);
+      assert.equal(outcome.amount, failed ? 9 : 0, `seed ${seed}, ${row.name}: what it took`);
       if (applied.missed?.includes(row.holder) && later.tokens[row.tokenId]?.sceneId === "s1") seen.back++;
     }
   }
   assert.ok(seen.missed > 100 && seen.back > 50, JSON.stringify(seen));
 });
 
-test("once applied, a row says what the save did, whatever that changed of the creature it was worked out from (LP118-3)", () => {
-  const seen = { alike: 0, live: 0, words: new Set<string>() };
+test("once applied, a row says what the save did, whatever that changed of the creature it was worked out from, and whatever became of the creature since (LP118-3, SVT-5)", () => {
+  const seen = { alike: 0, live: 0, became: 0, words: new Set<string>() };
   for (let seed = 1; seed <= 600; seed++) {
     const r = rng(seed);
     const ids = ["a", "b", "c"];
     const some = <T,>(of: readonly T[]) => of.filter(() => int(r, 0, 2) === 0);
     const view = room({
-      monsters: { drake: customMonster("drake", { resistances: "Cold", traits: [{ name: "Evasion", text: "It takes half." }] }) },
+      monsters: { drake: customMonster("drake", { resistances: "Cold; slashing from nonmagical attacks", immunities: "Poison, Thunder; Prone", traits: [{ name: "Evasion", text: "It takes half." }] }) },
       tokens: Object.fromEntries(ids.map((id) => [id, token(id, {
         name: id,
         actor: { inline: actor({
@@ -451,7 +451,7 @@ test("once applied, a row says what the save did, whatever that changed of the c
       phase: "rolled",
       rows: groupRows(dice, ids, save, false, new Map()),
     };
-    page = { ...page, states: Object.fromEntries(page.rows.map((row) => [row.holder, { way: "type" as const, typed: pick(r, [4, 9, 18]), legendary: int(r, 0, 1) === 1, ...(int(r, 0, 3) === 0 ? { conditions: pick(r, ["on", "off"] as const) } : {}), ...(int(r, 0, 5) === 0 ? { amount: 7 } : {}) }])) };
+    page = { ...page, states: Object.fromEntries(page.rows.map((row) => [row.holder, { way: "type" as const, typed: pick(r, [4, 9, 18]), legendary: int(r, 0, 1) === 1, ...(int(r, 0, 3) === 0 ? { conditions: pick(r, ["on", "off"] as const) } : {}), ...(int(r, 0, 3) === 0 ? { amount: pick(r, [7, "12 thunder + 3 fire"]) } : {}) }])) };
     const amounts = amountsOf(page)!;
     let n = 0;
     const plan = buildPlan(page, dice, amounts, { plan: "0192f0a8-6c1e-7a4b-9c3d-00000000000a", newId: () => `0192f0a8-6c1e-7a4b-9c3d-0000000001${String(n++).padStart(2, "0")}` });
@@ -459,20 +459,27 @@ test("once applied, a row says what the save did, whatever that changed of the c
     const result = applyOp(view, clientOpSchema.parse(plan), DM, { seq: 1, at: "2026-12-27T00:00:00.000Z" });
     assert.ok(result.ok, `seed ${seed}`);
     const after = { ...dice, view: result.state };
-    const reads = (p: Page, d: DiceView) => p.rows.map((row) => { const outcome = rowOutcome(p, row, d, amounts); return { ...outcome, said: rowWords(p, row, outcome) }; });
+    // The qualified defenses are for a row's switches, which an applied one does not show.
+    const reads = (p: Page, d: DiceView) => p.rows.map((row) => { const { qualified: _switches, ...outcome } = rowOutcome(p, row, d, amounts); return { ...outcome, said: rowWords(p, row, { ...outcome, qualified: [] }) }; });
     const before = reads(page, dice);
-    const pressed = asPressed(page, view);
+    const pressed = asPressed(page, dice);
     const done: Page = { ...pressed, phase: "applied", apply: "taken", plan };
     // As a reload keeps it, and as Redo locks it again from the kept choices.
     const kept = saveDraftSchema.parse(JSON.parse(JSON.stringify(draftOf({ page: done, reopen: null })))).page;
     const redone: Page = { ...restoreChoices("p", JSON.parse(JSON.stringify(captureChoices(pressed)))), phase: "applied", apply: "taken" };
-    for (const applied of [{ ...done, phase: "applying" as const }, done, kept, redone]) assert.deepEqual(reads(applied, after), before, `seed ${seed}`);
+    // Then the room goes on: another stat block, this one edited, or the creature deleted.
+    const edited = { ...after, view: { ...after.view, monsters: { drake: customMonster("drake", { vulnerabilities: "Cold, Fire, Slashing", immunities: "Prone" }), ghost: customMonster("ghost", { immunities: "Fire, Cold, Slashing" }) } } };
+    const shaped = { ...edited, view: { ...edited.view, tokens: Object.fromEntries(Object.entries(edited.view.tokens).map(([id, t]) => [id, "inline" in t.actor ? { ...t, actor: { inline: { ...t.actor.inline, monsterId: "ghost" } } } : t])) } };
+    const deleted = { ...after, view: { ...after.view, tokens: {} } };
+    for (const applied of [{ ...done, phase: "applying" as const }, done, kept, redone]) for (const now of [after, edited, shaped, deleted]) assert.deepEqual(reads(applied, now), before, `seed ${seed}`);
+    const asLive = { ...done, stood: Object.fromEntries(Object.entries(done.stood!).map(([holder, { defenses: _d, evasion: _e, ...rest }]) => [holder, rest])) };
+    for (const now of [edited, shaped, deleted]) if (JSON.stringify(reads(asLive, now)) !== JSON.stringify(before)) seen.became++;
     // Undone, it is worked out from the creature as it stands again.
     assert.deepEqual(reads(restoreChoices("p", captureChoices(pressed)), dice), before, `seed ${seed}: undone`);
     const { stood: _stood, ...live } = done;
     for (const [i, row] of reads(live, after).entries()) if (JSON.stringify(row) === JSON.stringify(before[i])) seen.alike++; else seen.live++;
     for (const row of before) for (const note of row.said.notes) seen.words.add(note.replace(/ (Prone|Petrified|Stunned|Unconscious).*/, ""));
   }
-  assert.ok(seen.live > 300, JSON.stringify(seen));
-  for (const words of ["Gains", "Already", "Drops to 0 HP"]) assert.ok(seen.words.has(words), `${words}: ${[...seen.words].join(", ")}`);
+  assert.ok(seen.live > 300 && seen.became > 300, JSON.stringify(seen));
+  for (const words of ["Gains", "Already", "Drops to 0 HP", "Immune to"]) assert.ok(seen.words.has(words), `${words}: ${[...seen.words].join(", ")}`);
 });

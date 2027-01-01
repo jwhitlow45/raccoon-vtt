@@ -546,7 +546,7 @@ test("a creature off the floors its area reaches keeps its row, which says why i
   const held = { ...page, states: failed };
   const plan = buildPlan(held, { ...DICE, view: viewOf("up") }, [{ amount: 9, type: "fire" }], { plan: "plan", newId: () => "e" })!;
   assert.deepEqual(plan.targets.map((x) => x.target), [{ tokenId: "near" }]);
-  const pressed = asPressed(held, viewOf("up"));
+  const pressed = asPressed(held, { ...DICE, view: viewOf("up") });
   const done = { ...pressed, phase: "applied" as const, apply: "taken" as const, plan };
   // A page that Redo locks again is built from the kept choices alone, with no plan.
   const redone = { ...restoreChoices("p", JSON.parse(JSON.stringify(captureChoices(pressed)))), phase: "applied" as const, apply: "taken" as const };
@@ -569,17 +569,17 @@ test("a creature off the floors its area reaches keeps its row, which says why i
     assert.match(markup, />Gains Prone</);
     assert.doesNotMatch(markup, /Already Prone/);
   }
-  // One that is still gone says both, and one the save did reach and that was deleted since says only that it is gone.
+  // One that was gone at the press says both, and one that the save reached says what it took though it was deleted since (SVT-5).
   const { mover: _left, ...stayed } = viewOf("up").tokens;
-  const goneNow = (holder: string) => ({ ...done, states: { ...done.states, [holder]: { ...done.states[holder], gone: true } } });
-  const missed = drawPage(goneNow("token:mover"), [], "open", null, {}, undefined, { ...viewOf("up"), tokens: stayed });
+  const missed = drawPage({ ...done, states: { ...done.states, "token:mover": { ...done.states["token:mover"], gone: true } } }, [], "open", null, {}, undefined, { ...viewOf("up"), tokens: stayed });
   assert.match(missed, />Gone</);
   assert.equal(missed.split(MISSED_WORDS).length - 1, away.split("Off the floors this area reaches").length - 1);
-  const alone = { ...goneNow("token:near"), rows: page.rows.filter((r) => r.holder === "token:near") };
+  const alone = { ...done, rows: page.rows.filter((r) => r.holder === "token:near") };
   const reachedOnce = drawPage(alone, [], "open", null, {}, undefined, { ...viewOf("up"), tokens: left });
-  assert.match(reachedOnce, />Gone</);
-  assert.ok(!reachedOnce.includes(MISSED_WORDS));
-  const all = { ...asPressed(held, viewOf("s1")), phase: "applied" as const, apply: "taken" as const };
+  assert.match(reachedOnce, />9</);
+  assert.match(reachedOnce, />Gains Prone</);
+  assert.ok(!reachedOnce.includes(">Gone<") && !reachedOnce.includes(MISSED_WORDS));
+  const all = { ...asPressed(held, { ...DICE, view: viewOf("s1") }), phase: "applied" as const, apply: "taken" as const };
   assert.match(drawPage(all, [], "open", null, {}, undefined, viewOf("up")), />0 pass, 2 fail</, "one that left since took what it took");
   // Before the roll the button counts whom the page reaches, and that is who rolls.
   const setup = draw("up", { phase: "setup", source: { kind: "selection", tokenIds: ["near", "mover"] }, states: {} });
@@ -972,6 +972,14 @@ describe("recent DCs in the group save (docs/design/design-v1-qol.md 3, Q9)", ()
     });
     assert.equal(items.get("rvtt.saveDcs.r1"), "[17]");
   });
+});
+
+test("an applied row keeps the bonus it had, and one still to roll takes its creature's bonus of now (SVT-5, US-16)", () => {
+  const view = room({ monsters: { wolf: customMonster("wolf") }, tokens: { g1: token("g1", { name: "Guard", actor: { inline: actor({ monsterId: "wolf" }) } }) } });
+  const marked: Page = { ...PAGE, source: { kind: "selection", tokenIds: ["g1"] }, phase: "rolled", rows: groupRows({ ...DICE, view }, ["g1"], PAGE.test, false, new Map()).map((row) => ({ ...row, bonus: 7 })), states: { "token:g1": { way: "server", mark: "fail" } } };
+  const draw = (over: Partial<Page>) => drawPage({ ...marked, ...over }, [], "open", null, {}, undefined, view);
+  assert.match(draw({}), /Server \+2/);
+  assert.match(draw({ phase: "applied", apply: "taken" }), /Server \+7/);
 });
 
 test("the notice of a taken Apply counts whom it hurt, whether the damage was typed for the whole save, rolled or typed on one row", () => {

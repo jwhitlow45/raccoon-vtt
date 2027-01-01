@@ -1,6 +1,7 @@
 import type { ConditionKey, Effect, RoomState, Token } from "#shared/model.ts";
 import { anyPlayer, playersToken } from "#shared/project.ts";
 import { MAX_DAMAGE_PARTS, type ActorTarget, type DurationInput, type OpOf, type OutcomeDamage } from "#shared/protocol.ts";
+import type { Defense } from "#shared/dice/defenses.ts";
 import { DAMAGE_TYPES, type DamageType } from "#shared/rules/damage.ts";
 import { formatFormula, parseFormula } from "#shared/dice/formula.ts";
 import { effectName } from "#shared/logText.ts";
@@ -101,10 +102,11 @@ export function durationFor(page: Page, target: ActorTarget): DurationInput | un
 export function rowOutcome(page: Page, row: RowBase, dice: DiceView, amounts: PartAmount[] | null): RowOutcome {
   const state = stateOf(page, row);
   // An outcome changes what it was worked out from: it gives the condition, takes the HP and spends the Legendary Resistance. Once
-  // applied, the row says what it did by how the creature stood at the press (LP118-3).
-  const stood = (pressed(page) ? page.stood?.[row.holder] : undefined) ?? standing(dice.view, row.target);
+  // applied, the row says what it did by how the creature stood at the press (LP118-3), whatever became of the creature since (SVT-5).
+  const kept = pressed(page) ? page.stood?.[row.holder] : undefined;
+  const stood = kept ?? standing(dice.view, row.target);
   const effects = (stood.effects ?? []).map((key) => ({ key }));
-  const rolls = creatureRolls(dice, row.target, effects);
+  const rolls = kept?.defenses ? { defenses: kept.defenses, evasion: kept.evasion === true } : creatureRolls(dice, row.target, effects);
   const base = rowResult(row, state, page.test, page.dc);
   const legendaryLeft = base === "fail" && page.test.kind === "save" ? (stood.legendary ?? 0) : 0;
   const resisted = legendaryLeft > 0 && state.legendary === true;
@@ -331,14 +333,31 @@ export function seated(page: Page, view: Pick<RoomState, "tokens" | "scenes">): 
 /** An applied row's words where the Apply did not reach its creature. */
 export const MISSED_WORDS = "This save did not reach it, so it took nothing";
 
+/**
+ * What a creature sets against the page's damage and conditions. Its other
+ * defenses are left out, since a kept page holds these for up to a hundred
+ * creatures and some stat blocks list a dozen.
+ */
+function against(page: Page, row: RowBase, dice: DiceView, amounts: PartAmount[] | null): Pick<Stood, "defenses" | "evasion"> {
+  const rolls = creatureRolls(dice, row.target);
+  if (!rolls) return {};
+  const typed = stateOf(page, row).amount;
+  const override = typed === undefined ? null : parseDamageOverride(typed);
+  const parts = [...(amounts ?? []), ...(override?.ok ? (override.parts ?? []) : [])];
+  const counts = new Set<Defense["of"] | undefined>(["all", ...parts.map((part) => part.type), ...(page.outcome.conditions as ConditionKey[])]);
+  return { defenses: rolls.defenses.filter((d) => counts.has(d.of)), ...(rolls.evasion ? { evasion: true as const } : {}) };
+}
+
 /** The page as an Apply pressed now leaves it, with the creatures it does not reach and how the others stand. It reads them where the plan does (buildPlan), so the two agree. */
-export function asPressed(page: Page, view: Pick<RoomState, "tokens" | "scenes" | "characters">): Page {
+export function asPressed(page: Page, dice: DiceView): Page {
+  const { view } = dice;
   const { missed: _last, ...rest } = page;
+  const amounts = amountsOf(page, page.fill?.damageType);
   const missed: string[] = [];
   const stood: Record<string, Stood> = {};
   for (const row of page.rows) {
     const token = reachedBy(page, row, view);
-    if (token) stood[row.holder] = standing(view, { tokenId: token.id });
+    if (token) stood[row.holder] = { ...standing(view, { tokenId: token.id }), ...against(page, onToken(page, row, token.id), dice, amounts) };
     else missed.push(row.holder);
   }
   return { ...rest, stood, ...(missed.length > 0 ? { missed } : {}) };

@@ -237,6 +237,13 @@ const stood = z.strictObject({
   effects: z.array(z.enum([...CONDITION_KEYS, ...STATUS_KEYS, "custom"])).max(EFFECTS_STORED_MOST).optional(),
   hp: integer.optional(),
   legendary: counter.optional(),
+  defenses: z.array(z.strictObject({
+    kind: z.enum(["immune", "resist", "vulnerable"]),
+    of: z.union([z.enum(DAMAGE_TYPES), z.enum(CONDITION_KEYS), z.literal("all")]),
+    qualifier: text.optional(),
+    source: text,
+  })).optional(),
+  evasion: z.literal(true).optional(),
 }) satisfies z.ZodType<Stood>;
 
 const commonFields = {
