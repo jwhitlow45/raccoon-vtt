@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { pick, rng } from "#shared/testutil.ts";
 import { focusFromStage, focusSent, followSends, sentAfterLayout, type Sent } from "../features/dm/camera.ts";
 import { viewEvent } from "../features/dm/tableDisplay.ts";
 import { cameraAt, clampScale, screenToView, viewToScreen, zoomAt, type Camera, type Insets, type Point } from "../lib/camera.ts";
@@ -692,6 +693,79 @@ test("a zoom on the floor a turn has gone to waits while all of a floor goes out
   own.toFloor("ground", { floor: "upper", camera: { ...cam(-100), scale: 66 } }, { to: "floor", tokenId: null, byItself: false }, nobody);
   own.sends({ at: { x: 1, y: 2 }, whole: true, live: at(0).live });
   assert.equal(own.brings(at(-300), first).camera.scale, 42);
+});
+
+test("a pinch held while a turn takes the DM from floor to floor counts once for the others, whatever goes out meanwhile", () => {
+  const away = { tokenId: null, byItself: true };
+  for (let seed = 1; seed <= 500; seed++) {
+    const r = rng(seed);
+    const own = moved();
+    own.sends({ at: middleOf(cam(-100)), whole: false, live: at(0).live });
+    let [floor, mine, total] = ["ground", cam(-100), 1];
+    /** The fingers down: what they took hold of, this map then, and how far apart they are since. */
+    let hand: { others: Camera; mine: Camera; factor: number } | null = null;
+    const now = (): Place => ({ ...under(mine), floor });
+    const trail: string[] = [];
+    for (let step = 0; step < 14; step++) {
+      const does = pick(r, ["pinch", "pinch", "pinch", "turn", "turn", "lift", "send", "read"] as const);
+      trail.push(does);
+      if (does === "pinch") {
+        hand ??= { others: own.theirs(now(), none), mine, factor: 1 };
+        const by = total < 0.5 ? 1.3 : total > 2 ? 0.8 : pick(r, [1 / hand.factor, 0.8, 0.9, 1, 1.1, 1.3]);
+        hand.factor *= by;
+        total *= by;
+        const to = zoomAt(hand.mine, { x: 300, y: 90 }, hand.factor, 5);
+        own.grips(now(), to, { others: hand.others, factor: hand.factor, drags: false }, free);
+        mine = to;
+      } else if (does === "turn") {
+        const to = floor === "ground" ? "upper" : "ground";
+        own.toFloor(to, { floor, camera: mine }, away, nobody);
+        floor = to;
+      } else if (does === "lift") hand = null;
+      else if (does === "read") own.theirs(now(), none);
+      else {
+        const { live, whole, middle } = own.read(now());
+        own.sends({ at: middle(), whole, live });
+      }
+      const { scale } = own.theirs(now(), none);
+      assert.ok(Math.abs(scale / (33 * total) - 1) < 1e-9, `seed ${seed}, ${trail.join()}: ${scale}, not ${33 * total}`);
+    }
+  }
+});
+
+test("two fingers that come to one point take the others as far out as they go, and apart again they zoom on from there", () => {
+  const own = moved();
+  own.sends({ at: middleOf(cam(-100)), whole: false, live: at(0).live });
+  own.toFloor("upper", { floor: "ground", camera: cam(-100) }, { tokenId: null, byItself: true }, nobody);
+  const up = at(-100, "upper");
+  const others = own.theirs(up, none);
+  const pinch = (factor: number, by = others) => own.grips(up, { ...cam(-100), scale: clampScale(33 * factor, 5) }, { others: by, factor, drags: false }, free);
+  pinch(0);
+  assert.equal(own.theirs(up, none).scale, 5);
+  pinch(1.5);
+  assert.ok(Math.abs(own.theirs(up, none).scale - 49.5) < 1e-9);
+  // The same with a turn that comes while they are on one point.
+  const held = moved();
+  held.sends({ at: middleOf(cam(-100)), whole: false, live: at(0).live });
+  const took = held.theirs(at(-100), none);
+  const far = { ...cam(-100), scale: 5 };
+  held.grips(at(-100), far, { others: took, factor: 0, drags: false }, free);
+  assert.equal(held.theirs(under(far), none).scale, 5);
+  held.toFloor("upper", { floor: "ground", camera: far }, { tokenId: null, byItself: true }, nobody);
+  held.grips(up, { ...cam(-100), scale: 49.5 }, { others: took, factor: 1.5, drags: false }, free);
+  assert.ok(Math.abs(held.theirs(up, none).scale - 49.5) < 1e-9);
+  // Lifted on one point, hand after hand, and brought here: on a map the DM has moved, and on one nobody has.
+  const first = () => ({ x: 3, y: 4, scale: 21 });
+  const opened = new OwnView();
+  opened.moves("opens", "ground", null, { cam: cam(-100), out: cam(-100), first: {} });
+  opened.toFloor("upper", { floor: "ground", camera: cam(-100) }, { tokenId: null, byItself: true }, nobody);
+  for (const map of [own, opened]) {
+    const theirs = () => map.theirs(up, first);
+    for (let i = 0; i < 400; i++) map.grips(up, { ...cam(-100), scale: 5 }, { others: theirs(), factor: 0, drags: false }, free);
+    const { camera } = map.brings(up, theirs);
+    assert.ok([camera.x, camera.y, camera.scale].every(Number.isFinite), JSON.stringify(camera));
+    assert.equal(camera.scale, 5);
+  }
 });
 
 test("Stage.tsx sets the camera in one place, which asks who moves it", () => {

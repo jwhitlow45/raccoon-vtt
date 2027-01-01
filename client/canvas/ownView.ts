@@ -77,6 +77,18 @@ export type Keep = (c: Camera, was: Camera, clear: Insets) => Camera;
 /** A camera on a floor, in the view shown. */
 type Spot = { floor: string; camera: Camera };
 
+/**
+ * The hand that last zoomed the map, known by the camera of the others' that
+ * it took hold of (lib/gestures.ts Grip `others`). Its factor counts from
+ * there, also once a turn has taken the DM to another floor under it, and the
+ * others may have zoomed by a part of it before. `counted` is how far they
+ * had come from that camera as what waits for them was last `by`.
+ */
+type Hand = { others: Camera; by: number; counted: number };
+
+/** How far what waits for the others is followed, either way: well past the 100 times between the ends of a zoom. Two fingers on one point ask for 0 times, from which no later factor leads back. */
+const MOST_ZOOM = 1e6;
+
 /** The DM's own view, and what this screen's camera was as the app took the map from it, null once the view has turned since and for a map that has stood where it opened. The view is on no floor while the DM's own is still in the scene they came from. `shown` says that the app has since shown the DM something elsewhere. */
 type Left = Omit<Spot, "floor"> & { floor: string | null; screen: Camera | null; shown: boolean };
 
@@ -114,6 +126,7 @@ export class OwnView {
   #by = 1;
   /** How much of `#by` a camera handed out since has already, so that one handed back in, as a hand's `others` or a first view, does not get it twice. */
   #had = new WeakMap<Camera, number>();
+  #hand: Hand | null = null;
   /** The spot and the zoom Look here sent the others to, until anything of this map goes out. */
   #told: { floor: string; at: Point; zoom: number } | null = null;
   /** How far the others are from the DM's own middle since the view was switched (turns), or null where nothing keeps them from it. */
@@ -141,7 +154,7 @@ export class OwnView {
     // The fit a map has on the floor the app took it to is not the DM's own view.
     if (by === "fits" && (!this.#byHand || (this.#left && this.#left.floor !== floor))) return;
     this.#left = this.#zoom = null;
-    this.#counted();
+    this.#counted(("cam" in to ? to.out : to).scale);
     this.#out = "cam" in to && by !== "opens" && !sameCamera(to.cam, to.out) ? to.out : null;
     if (by === "fits") return;
     if (this.#told) this.#again++;
@@ -159,7 +172,7 @@ export class OwnView {
     if (this.#by === 1 || whole) return;
     if (this.#byHand && this.#left) [this.#left, this.#zoom] = [{ ...this.#left, camera: live.camera }, null];
     else this.#zoom = live.camera.scale;
-    this.#counted();
+    this.#counted(live.camera.scale);
   }
 
   /** The others have nothing of this page's: some have just come to follow it, or none do any more. */
@@ -219,6 +232,8 @@ export class OwnView {
    */
   grips(now: Place, cam: Camera, { others, factor, drags }: Grip, keep: Keep, nobody: () => boolean = () => false): boolean {
     const { floor, live, clear } = now;
+    if (this.#hand?.others !== others) this.#hand = { others, by: this.#had.get(others) ?? 1, counted: 1 };
+    const hand = this.#hand;
     const was = this.theirs(now, () => others);
     const scale = now.zooms(others.scale, factor);
     const still = heldCamera(cam, live.camera);
@@ -227,15 +242,15 @@ export class OwnView {
     if (left && !drags) {
       const told = this.#told?.floor === floor ? this.#told : null;
       if (left.floor !== floor && !told) {
-        const by = (this.#had.get(others) ?? 1) * factor;
-        if (by === this.#by) return !still;
+        const by = Math.min(MOST_ZOOM, Math.max(1 / MOST_ZOOM, (hand.by * factor) / hand.counted));
+        if (Math.abs(by / this.#by - 1) < 1e-9) return !still;
         const sent = this.#byHand ? null : this.#sent(now);
         if (sent) [this.#left, this.#byHand] = [{ ...left, camera: sent }, true];
         this.#by = by;
         return true;
       }
       if (scale === was.scale) return !still;
-      this.#counted();
+      this.#counted(scale);
       if (told) this.#spot = told.at;
       if (!this.#spot) {
         [this.#left, this.#zoom] = [left, scale];
@@ -417,9 +432,10 @@ export class OwnView {
     return left > 1e-6 ? { ...apart, by: { x: apart.by.x * left, y: apart.by.y * left } } : null;
   }
 
-  /** What `#by` came to is in the others' zoom from here on, or is nothing to them any more. */
-  #counted(): void {
+  /** What `#by` came to is in the others' zoom from here on, which is `scale`, or is nothing to them any more. */
+  #counted(scale: number): void {
     this.#by = 1;
+    if (this.#hand) this.#hand = { ...this.#hand, by: 1, counted: scale / this.#hand.others.scale };
     this.#had = new WeakMap();
   }
 
@@ -434,7 +450,7 @@ export class OwnView {
     if (Math.abs(this.#by - 1) > 1e-9) return;
     if (left?.floor === floor && left.screen && sameCamera(left.screen, screen) && sameCamera(left.camera, this.#out ?? screen)) {
       this.#left = this.#zoom = null;
-      this.#counted();
+      this.#counted(screen.scale);
     }
   }
 }
