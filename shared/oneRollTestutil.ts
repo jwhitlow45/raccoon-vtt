@@ -1,4 +1,5 @@
 import type { EntityKey } from "./keys.ts";
+import { creatureSeen } from "./landings.ts";
 import type { LogEntry, RoomState, Viewer } from "./model.ts";
 import { hashValue, projectState, type ProjectedState } from "./project.ts";
 import type { Op } from "./protocol.ts";
@@ -154,6 +155,23 @@ export function linksOf(view: ProjectedState, hits: readonly LogEntry[], state: 
     const ids = new Set(state.log.filter((l) => l.id === hit.id || l.copyOf === hit.id).map((l) => l.id));
     const data = view.log.find((l) => ids.has(l.id))?.data;
     return data?.type === "hp" ? data.batch : undefined;
+  });
+}
+
+/**
+ * The rule of 1.2 worked out from nothing but what the player holds, their
+ * projected copies of the two lines and of the tokens, and the roll the
+ * stored line keeps: a die of it in their log by someone the line names.
+ */
+export function namesARollersDie(view: ProjectedState, line: LogEntry, batch: string): boolean {
+  const source = line.data?.type === "hp" ? line.data.source : undefined;
+  const named = new Set((source?.creatures ?? []).map((ref) => creatureSeen(view.tokens, ref)));
+  return view.log.some(({ data }) => {
+    if (data?.type !== "dice" || data.batch !== batch) return false;
+    return data.rolls.some((die) => {
+      if (die.tokenId !== undefined || die.characterId !== undefined) return named.has(creatureSeen(view.tokens, die));
+      return source?.roller === data.by || (named.size > 0 && source?.rolled === undefined && source?.by === data.by);
+    });
   });
 }
 

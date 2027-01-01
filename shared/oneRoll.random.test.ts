@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ALREADY_APPLIED, creatureSeen } from "./landings.ts";
-import type { LogEntry, RoomState, Viewer } from "./model.ts";
-import { joined, LATE, linksOf, play, randomScript, say, twin, viewOf, type Played, type Script } from "./oneRollTestutil.ts";
+import { ALREADY_APPLIED } from "./landings.ts";
+import type { RoomState, Viewer } from "./model.ts";
+import { joined, LATE, linksOf, namesARollersDie, play, randomScript, say, twin, viewOf, type Played, type Script } from "./oneRollTestutil.ts";
 import { canApply } from "./permissions.ts";
-import { projectState, type ProjectedState } from "./project.ts";
+import { projectState } from "./project.ts";
 import { PREVIEW_IDS } from "./protocol.ts";
 import { P1, P2, rng } from "./testutil.ts";
 
@@ -54,23 +54,6 @@ function simulate(played: Played): Sim {
     heard: answers(played.state, played.rolls, P1),
     lateHeard: answers(after, played.rolls, LATE),
   };
-}
-
-/**
- * The rule of 1.2 worked out from nothing but what the player holds, their
- * projected copies of the two lines and of the tokens, and the roll the
- * stored line keeps: a die of it in their log by someone the line names.
- */
-function namesARollersDie(view: ProjectedState, line: LogEntry, batch: string): boolean {
-  const source = line.data?.type === "hp" ? line.data.source : undefined;
-  const named = new Set((source?.creatures ?? []).map((ref) => creatureSeen(view.tokens, ref)));
-  return view.log.some(({ data }) => {
-    if (data?.type !== "dice" || data.batch !== batch) return false;
-    return data.rolls.some((die) => {
-      if (die.tokenId !== undefined || die.characterId !== undefined) return named.has(creatureSeen(view.tokens, die));
-      return source?.roller === data.by || (named.size > 0 && source?.rolled === undefined && source?.by === data.by);
-    });
-  });
 }
 
 describe("which roll a hit came from tells a player nothing of what they do not read", () => {
