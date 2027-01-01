@@ -5,12 +5,17 @@ import { tileKey } from "#shared/keys.ts";
 import { canApply } from "#shared/permissions.ts";
 import { projectState } from "#shared/project.ts";
 import { decodeTile, encodeTile, fullTileBits, rasterizeFogOps, TILE_SUB } from "#shared/rules/fog.ts";
-import { character, int, pick, reveal, rng, room, scene, token } from "#shared/testutil.ts";
+import { placedOnHex } from "#shared/rules/footprint.ts";
+import { isHex, sceneGrid } from "#shared/rules/grid.ts";
+import { standsInScene } from "#shared/rules/sceneEdge.ts";
+import { chance, character, int, pick, reveal, rng, room, scene, token } from "#shared/testutil.ts";
 import { world } from "../movement/testing.ts";
-import { sizeFootprint, type Bounds, type Point } from "./factory.ts";
+import { freeAt, occupiedBoxes, sizeFootprint, type Bounds, type Point } from "./factory.ts";
+import { mapIsBlack } from "../vision/blackMap.ts";
 import { knownGround } from "./knownGround.ts";
-import { hasOwnSpot, ownSpot } from "./ownSpot.ts";
+import { ownSpot, ownSpotRefusal } from "./ownSpot.ts";
 import { NO_GROUND, NO_ROOM, placementScene, playerToken } from "./playerCharacters.ts";
+import { standsClear } from "./spots.ts";
 
 /*
  * Where a player's own token goes, read off the copy of the room the server
@@ -114,7 +119,7 @@ describe("where a player's own token goes", () => {
   test("where nothing shows and the party stands in the dark, the very space of its nearest member, since any side of it may be a wall nobody has seen", () => {
     const cale = token("cale", { kind: "pc", name: "Cale", ownerIds: ["p2"], x: 2, y: 2 });
     const state = table(DARK, { tokens: [bree({ x: 7, y: 4 }), cale] });
-    assert.equal(knownGround(copyOf(state), state.scenes.s1!)!.nearest({ x: 7.5, y: 4.5 }), null, "nothing shows");
+    assert.ok(mapIsBlack(copyOf(state), state.scenes.s1!));
     assert.deepEqual(spot(state, { x: 8.5, y: 4.5 }), placed(7, 4));
     assert.deepEqual(spot(state, { x: 1.5, y: 1.5 }), placed(2, 2));
     assert.deepEqual(spot(state, { x: 8.5, y: 4.5 }, LARGE), placed(6.5, 3.5), "a Large one looks out from the same point");
@@ -153,15 +158,54 @@ describe("where a player's own token goes", () => {
     assert.deepEqual(ownSpot(copy, copy.scenes.s1!, { x: 20, y: 20 }, MEDIUM), placed(4, 4));
   });
 
-  test("a Large one never leans out of the column that shows along the map's edge", () => {
-    for (const wallKnown of [false, true]) {
+  test("a Large one never leans out of the column that shows along the map's edge, and takes ground that holds it farther in", () => {
+    const column = { x: 0, y: 10, w: 1, h: 3 };
+    for (const [also, want] of [[null, NO_ROOM], [{ x: 20, y: 3, w: 2, h: 2 }, placed(20, 3)]] as const) {
       const state = table(undefined);
-      reveal(state, "s1", { x: 0, y: 10, w: 1, h: 3 });
-      if (wallKnown) reveal(state, "s1", { x: 2, y: 2, w: 1, h: 1 });
-      const walls = Object.values(copyOf(state).buildChunks).flatMap((chunk) => Object.keys(chunk.edges));
-      assert.equal(walls.length > 0, wallKnown);
-      assert.equal(spot(state, { x: 0.5, y: 11.5 }, LARGE), NO_ROOM, wallKnown ? "a wall known" : "no wall known");
+      reveal(state, "s1", column);
+      if (also) reveal(state, "s1", also);
+      assert.deepEqual(spot(state, { x: 0.5, y: 11.5 }, LARGE), want);
+      assert.deepEqual(spot(state, { x: 2.5, y: 11.5 }, LARGE), want, "from a black middle too");
     }
+  });
+
+  test("a Large one leans through the walls of a passage one square wide only where nothing that shows holds it clear of them", () => {
+    const passage = { x: 15, y: 12, w: 8, h: 1 };
+    for (const [also, want] of [[null, placed(17.5, 11.5)], [{ x: 24, y: 20, w: 3, h: 3 }, placed(24, 21)]] as const) {
+      const state = table(undefined);
+      const walls = world({ edges: walled(passage) }).buildChunks;
+      state.buildChunks = Object.fromEntries([...new Set([...Object.keys(state.buildChunks), ...Object.keys(walls)])].map((key) => [key, { ...(state.buildChunks[key] ?? walls[key])!, edges: { ...state.buildChunks[key]?.edges, ...walls[key]?.edges } }]));
+      reveal(state, "s1", passage);
+      if (also) reveal(state, "s1", also);
+      assert.deepEqual(spot(state, { x: 18.5, y: 28.5 }, LARGE), want);
+    }
+  });
+
+  test("from a black middle a Large one stands clear of a wall between two rooms that show, and shares the one space that holds it", () => {
+    const rooms = table(undefined);
+    reveal(rooms, "s1", { x: HALL.x, y: HALL.y, w: HALL.w + VAULT.w, h: HALL.h });
+    const at = spot(rooms, { x: 8, y: 20 }, LARGE);
+    assert.ok(typeof at !== "string" && at.at.y === 6 && (at.at.x === 6 || at.at.x === 8), JSON.stringify(at));
+    const shared = table(undefined, { tokens: [bree({ x: 20, y: 3 })] });
+    reveal(shared, "s1", { x: 20, y: 3, w: 2, h: 2 });
+    assert.deepEqual(spot(shared, { x: 10, y: 28 }, LARGE), placed(20, 3));
+  });
+
+  test("nobody goes in a pillar, not one so small that it touches no side", () => {
+    const state = table(undefined);
+    const key = "s1:1,1";
+    state.buildChunks[key] = { ...(state.buildChunks[key] ?? { sceneId: "s1", cx: 1, cy: 1, rev: 1, edges: {} }), cells: { "20,20": "pillar" } };
+    reveal(state, "s1", { x: 20, y: 20, w: 1, h: 1 });
+    for (const size of [{ w: 0.5, h: 0.5 }, MEDIUM]) assert.equal(spot(state, { x: 5, y: 28 }, size), NO_ROOM);
+  });
+
+  test("a Tiny one goes on shown ground with no middle of a square in it", () => {
+    const state = table(undefined);
+    const bits = new Uint8Array(fullTileBits().length);
+    for (const [sx, sy] of [[40, 40], [41, 40], [40, 41], [41, 41]] as const) bits[(sy * TILE_SUB + sx) >> 3]! |= 1 << ((sy * TILE_SUB + sx) & 7);
+    state.fogTiles = { [tileKey("s1", 0, 0)]: { sceneId: "s1", tx: 0, ty: 0, rev: 0, bits: encodeTile(bits) } };
+    assert.deepEqual(spot(state, { x: 25.5, y: 25.5 }, { w: 0.5, h: 0.5 }), placed(10, 10));
+    assert.equal(spot(state, { x: 25.5, y: 25.5 }), NO_ROOM, "some of the map shows, so a Medium one reads that there is no room");
   });
 
   test("ground that shows and holds nothing of the size says there is no room, not that the map is black", () => {
@@ -200,7 +244,23 @@ describe("where a player's own token goes on a scene with floors", () => {
     const back = tower([bree()]);
     assert.deepEqual(spot(back, { x: 20, y: 20 }, MEDIUM, "up"), placed(4, 4));
     const copy = copyOf(back);
-    assert.equal(hasOwnSpot(copy, copy.scenes.up!), true);
+    assert.equal(ownSpotRefusal(copy, copy.scenes.up!, MEDIUM), null);
+  });
+
+  test("a floor shown that only lacks the room sends nobody to another", () => {
+    const state = tower([], undefined);
+    for (const scene of Object.values(state.scenes)) scene.fogEnabled = false;
+    state.scenes.s1 = { ...state.scenes.s1!, bounds: { w: 2, h: 2 } };
+    assert.equal(spot(state, { x: 1, y: 1 }, { w: 3, h: 3 }), NO_ROOM, "no fog");
+    const fogged = tower([bree({ sceneId: "up" })]);
+    reveal(fogged, "s1", { x: 0, y: 10, w: 1, h: 3 });
+    assert.equal(spot(fogged, { x: 20, y: 20 }, LARGE), NO_ROOM, "a column that shows, with the party upstairs");
+  });
+
+  test("a black floor beside one that shows and lacks the room reads that there is no room", () => {
+    const state = tower([]);
+    reveal(state, "s1", { x: 0, y: 10, w: 1, h: 3 });
+    assert.equal(spot(state, { x: 20, y: 20 }, LARGE, "up"), NO_ROOM);
   });
 
   test("with every floor black and empty, nowhere, and by hand the middle of the floor shown", () => {
@@ -222,6 +282,12 @@ describe("where a player's own token goes on a scene with floors", () => {
   });
 });
 
+test("with no fog a button goes only from a creature larger than the map, whichever side of a wall the player looks at", () => {
+  const copy = copyOf(table(undefined, { fog: false }));
+  const small = { ...copy.scenes.s1!, bounds: { w: 2, h: 4 } };
+  assert.deepEqual([MEDIUM, LARGE, { w: 3, h: 3 }].map((size) => ownSpotRefusal(copy, small, size)), [null, null, NO_ROOM]);
+});
+
 describe("the ground a copy shows", () => {
   test("a square whose middle shows counts, and one that shows only its edge does not", () => {
     const bits = new Uint8Array(fullTileBits().length);
@@ -236,7 +302,6 @@ describe("the ground a copy shows", () => {
     assert.equal(ground.at({ x: 1.1, y: 0.5 }), true);
     assert.equal(ground.at({ x: 3.5, y: 0.5 }), true);
     for (const x of [5.5, 8.5]) assert.equal(ground.at({ x, y: 0.5 }), false, `half of the square at ${x}`);
-    assert.deepEqual(ground.nearest({ x: 0, y: 0 }), { x: 3.5, y: 0.5 });
   });
 
   test("nothing past the edge of a map made smaller, nor sight left over from before party vision went off", () => {
@@ -247,48 +312,132 @@ describe("the ground a copy shows", () => {
     assert.equal(knownGround(state, small)!.at({ x: 3.5, y: 1.5 }), false);
     assert.equal(knownGround(state, small)!.at({ x: 2.5, y: 1.5 }), true);
     const left = { ...room(), sight: { "s1:0,0": { f: 3 } } } as RoomState;
-    assert.equal(knownGround(left, small)!.nearest({ x: 1, y: 1 }), null);
-    assert.ok(knownGround(left, { ...small, vision: EXPLORE })!.nearest({ x: 1, y: 1 }));
+    assert.equal(knownGround(left, small)!.at({ x: 1.5, y: 1.5 }), false);
+    assert.equal(knownGround(left, { ...small, vision: EXPLORE })!.at({ x: 1.5, y: 1.5 }), true);
   });
 });
 
 describe("the rule as a whole", () => {
   const SIZES: Character["size"][] = ["tiny", "small", "medium", "large", "huge"];
+  const middleOf = (at: Point, size: Bounds) => ({ x: at.x + size.w / 2, y: at.y + size.h / 2 });
 
-  test("random tables: the spot is on ground the player's copy shows or in the party's own space, the server takes it, and a step with a button is never refused for a black map", () => {
+  const tokensOf = (copy: RoomState) => Object.values(copy.tokens);
+
+  /** A table of any of its kinds: who stands where, what was explored or revealed, its grid and its creature. */
+  function randomTable(r: () => number): RoomState {
+    const vision = pick(r, [undefined, EXPLORE, DARK, { ...DARK, perPlayer: true as const }]);
+    const tokens = [bree({ x: int(r, 2, 13), y: int(r, 2, 7) }), token("cale", { kind: "pc", ownerIds: ["p2"], x: int(r, 0, 29), y: int(r, 0, 29) })].slice(0, int(r, 0, 2));
+    const state = table(vision, { tokens });
+    if (chance(r, 0.4)) state.exploredTiles = explored({ x: int(r, 0, 20), y: int(r, 0, 20), w: int(r, 1, 6), h: int(r, 1, 6) });
+    for (let n = int(r, 0, 2); n > 0; n--) reveal(state, "s1", { x: int(r, 0, 28), y: int(r, 0, 28), w: pick(r, [0.5, 1, 2, 4]), h: pick(r, [0.5, 1, 3]) });
+    if (chance(r, 0.3)) state.scenes.s1 = { ...state.scenes.s1!, gridShape: pick(r, ["hexRows", "hexColumns"] as const) };
+    state.characters.thorn!.size = pick(r, SIZES);
+    return state;
+  }
+
+  test("random tables: the spot is on ground the player's copy shows, in the party's own space or by hand on a black map, the server takes it, and whether a press places never turns on where the player looks", () => {
     const r = rng(20261231);
-    let [onGround, withParty, nowhere, noRoom] = [0, 0, 0, 0];
-    for (let i = 0; i < 400; i++) {
-      const vision = pick(r, [EXPLORE, DARK, { ...DARK, perPlayer: true as const }]);
-      const tokens = [bree({ x: int(r, 2, 13), y: int(r, 2, 7) }), token("cale", { kind: "pc", ownerIds: ["p2"], x: int(r, 0, 29), y: int(r, 0, 29) })].slice(0, int(r, 0, 2));
-      const state = table(vision, { tokens });
-      if (i % 3 === 0) state.exploredTiles = explored({ x: int(r, 0, 20), y: int(r, 0, 20), w: int(r, 1, 6), h: int(r, 1, 6) });
-      if (i % 4 === 0) state.scenes.s1 = { ...state.scenes.s1!, gridShape: "hexRows" };
-      state.characters.thorn!.size = pick(r, SIZES);
+    const seen = { onGround: 0, withParty: 0, byHand: 0, [NO_GROUND]: 0, [NO_ROOM]: 0 };
+    for (let i = 0; i < 900; i++) {
+      const state = randomTable(r);
       const copy = copyOf(state);
       const shown = copy.scenes.s1!;
-      const center = { x: r() * 40 - 5, y: r() * 40 - 5 };
-      const made = playerToken({ view: copy, scene: shown, character: copy.characters.thorn!, memberId: "p1", center, id: "new" });
-      const why = `table ${i}: ${JSON.stringify(made)}`;
-      if (made === NO_GROUND) {
-        nowhere++;
-        continue;
+      const size = sizeFootprint(copy.characters.thorn!.size);
+      const refusal = ownSpotRefusal(copy, shown, size);
+      for (let look = 0; look < 3; look++) {
+        const center = { x: r() * 40 - 5, y: r() * 40 - 5 };
+        const made = playerToken({ view: copy, scene: shown, character: copy.characters.thorn!, memberId: "p1", center, id: "new" });
+        const why = `table ${i}: ${JSON.stringify({ made, center, refusal })}`;
+        assert.ok(made, why);
+        assert.equal(typeof made === "string" ? made : null, refusal, `the button's answer is the press's: ${why}`);
+        if (typeof made === "string") {
+          seen[made]++;
+          continue;
+        }
+        const middle = middleOf(made, size);
+        if (knownGround(copy, shown)!.at(middle)) seen.onGround++;
+        else if (tokensOf(copy).some((t) => t.x + 0.5 === middle.x && t.y + 0.5 === middle.y)) seen.withParty++;
+        else {
+          assert.ok(shown.vision?.on !== true && (mapIsBlack(copy, shown) || tokensOf(copy).length > 0), why);
+          seen.byHand++;
+        }
+        const verdict = canApply({ t: "token.create", token: made }, { memberId: "p1", role: "player" }, state, { canUseAsset: () => true });
+        assert.ok(verdict.ok, `${why} ${JSON.stringify(verdict)}`);
       }
-      assert.ok(hasOwnSpot(copy, shown), why);
-      if (made === NO_ROOM) {
-        noRoom++;
-        continue;
-      }
-      assert.ok(made, why);
-      const { w, h } = sizeFootprint(made.size);
-      const middle = { x: made.x + w / 2, y: made.y + h / 2 };
-      const shows = knownGround(copy, shown)!.at(middle);
-      assert.ok(shows || Object.values(copy.tokens).some((t) => t.x + 0.5 === middle.x && t.y + 0.5 === middle.y), why);
-      if (shows) onGround++;
-      else withParty++;
-      const verdict = canApply({ t: "token.create", token: made }, { memberId: "p1", role: "player" }, state, { canUseAsset: () => true });
-      assert.ok(verdict.ok, `${why} ${JSON.stringify(verdict)}`);
     }
-    assert.ok(onGround > 50 && withParty > 20 && nowhere > 20, JSON.stringify({ onGround, withParty, nowhere, noRoom }));
+    assert.ok(Object.values(seen).every((n) => n > 20), JSON.stringify(seen));
+  });
+
+  test("every hex is found by the one patch that shows under a creature's middle on it, across the seams of the fog's tiles too", () => {
+    for (const gridShape of ["hexRows", "hexColumns"] as const) for (const size of [MEDIUM, LARGE]) {
+      // Where a seam between two tiles cuts a row of hexes high, low and near its middle, along it and across it.
+      for (const along of [...Array.from({ length: 8 }, (_, i) => 14 + i), 127, 128, 129, 202, 203]) for (const across of [14, 15, 16, 17, 18]) {
+        const [col, row] = gridShape === "hexRows" ? [across, along] : [along, across];
+        const state = table(undefined);
+        state.scenes.s1 = { ...state.scenes.s1!, gridShape, bounds: { w: 200, h: 200 } };
+        const grid = sceneGrid(state.scenes.s1);
+        assert.ok(isHex(grid));
+        const at = placedOnHex(grid, { size: "custom", ...size, x: 0, y: 0 }, { col, row });
+        const middle = middleOf(at, size);
+        reveal(state, "s1", { x: middle.x - 0.25, y: middle.y - 0.25, w: 0.5, h: 0.5 });
+        const found = ownSpot(state, state.scenes.s1, { x: 2, y: 60 }, size);
+        assert.ok(typeof found !== "string" && Math.hypot(found.at.x - at.x, found.at.y - at.y) < 1e-9, `${gridShape} ${size.w} ${col},${row}: ${JSON.stringify(found)}`);
+      }
+    }
+  });
+
+  test("random tables: from a black middle, no free space on shown ground is nearer than the one taken, by every square and hex of the map asked one by one", () => {
+    const r = rng(893);
+    const held = { squares: 0, hexes: 0 };
+    for (let i = 0; i < 600; i++) {
+      const state = randomTable(r);
+      const copy = copyOf(state);
+      const shown = copy.scenes.s1!;
+      const ground = knownGround(copy, shown)!;
+      const size = sizeFootprint(copy.characters.thorn!.size);
+      const center = { x: r() * 30, y: r() * 30 };
+      if (ground.at(center)) continue;
+      const grid = sceneGrid(shown);
+      const clear = standsClear(copy, shown, size);
+      const free = freeAt(grid, size, occupiedBoxes(Object.values(copy.tokens), "s1"));
+      const step = size.w < 1 ? 0.5 : 1;
+      const all: Point[] = [];
+      for (let row = -2; row < 64; row++) for (let col = -2; col < 64; col++) all.push(isHex(grid) ? placedOnHex(grid, { size: "custom", ...size, x: 0, y: 0 }, { col, row }) : { x: col * step, y: row * step });
+      const away = (p: Point) => Math.hypot(middleOf(p, size).x - center.x, middleOf(p, size).y - center.y);
+      const open = all.filter((p) => ground.at(middleOf(p, size)) && standsInScene(grid, shown.bounds, { size: "custom", ...size, ...p }) && free(p) && clear.body(p)).map(away);
+      if (open.length === 0) continue;
+      const taken = ownSpot(copy, shown, center, size);
+      assert.ok(typeof taken !== "string", `table ${i}`);
+      assert.ok(Math.abs(away(taken.at) - Math.min(...open)) < 1e-9, `table ${i}: ${JSON.stringify(taken)} is ${away(taken.at)} away, and one is ${Math.min(...open)}`);
+      held[isHex(grid) ? "hexes" : "squares"]++;
+    }
+    assert.ok(held.squares > 40 && held.hexes > 20, JSON.stringify(held));
+  });
+
+  test("on eight floors of 200 by 200 with nothing shown the answer reads the one tile under the middle of each, so a page may ask at every change", () => {
+    const state = table(DARK);
+    for (let level = 0; level < 8; level++) {
+      const id = level === 0 ? "s1" : `f${level}`;
+      state.scenes[id] = { ...state.scenes.s1!, id, bounds: { w: 200, h: 200 }, floor: { of: "s1", level, name: `Floor ${level}` } };
+      if (level > 0) state.openFloors = { ...state.openFloors, [id]: { sceneId: id, rev: 0 } };
+    }
+    const copy = copyOf(state);
+    assert.equal(Object.keys(copy.scenes).filter((id) => copy.scenes[id]!.floor).length, 8);
+    let read = 0;
+    const counted = { ...copy, fogTiles: new Proxy(copy.fogTiles, { get: (tiles, key) => (read++, Reflect.get(tiles, key) as never) }) };
+    assert.equal(ownSpotRefusal(counted, counted.scenes.s1!, MEDIUM), NO_GROUND);
+    assert.equal(read, 8);
+  });
+
+  test("on a map explored by half the search stops at the tiles round the nearest spot", () => {
+    const state = table(DARK);
+    const bounds = { w: 200, h: 200 };
+    state.scenes.s1 = { ...state.scenes.s1!, bounds };
+    state.exploredTiles = rasterizeFogOps({}, "s1", bounds, [{ id: "r", mode: "reveal", shape: { kind: "rect", x: 0, y: 0, w: 200, h: 90 } }]) as Record<string, FogTile>;
+    const copy = copyOf(state);
+    const read = new Set<PropertyKey>();
+    const counted = { ...copy, fogTiles: new Proxy(copy.fogTiles, { get: (tiles, key) => (read.add(key), Reflect.get(tiles, key) as never) }) };
+    assert.deepEqual(ownSpot(counted, counted.scenes.s1!, { x: 100.5, y: 190.5 }, MEDIUM), placed(100, 89));
+    assert.ok(Object.keys(copy.fogTiles).length > 70 && read.size <= 12, `${read.size} of ${Object.keys(copy.fogTiles).length} tiles read`);
   });
 });

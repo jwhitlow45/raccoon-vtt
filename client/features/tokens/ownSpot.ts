@@ -9,6 +9,7 @@ import { mapIsBlack } from "../vision/blackMap.ts";
 import { visionOn } from "../vision/sightMode.ts";
 import type { Bounds, Point } from "./factory.ts";
 import { knownGround } from "./knownGround.ts";
+import { knownSpot } from "./knownSpot.ts";
 import { spotsRound } from "./spots.ts";
 
 /**
@@ -23,14 +24,17 @@ import { spotsRound } from "./spots.ts";
  *    side of the walls.
  * 2. With fog, the same on ground this player sees or has explored, or the
  *    DM has revealed. On a per-player scene that is this player's own map.
- * 3. Where the middle is black, the same round the nearest such ground.
+ * 3. Where the middle is black, or has no room for the creature, the nearest
+ *    space on such ground anywhere on the floor (knownSpot.ts).
  * 4. Where none of the floor shows or holds the creature, with the nearest
  *    of the party there. Under party vision that is the very space the
  *    party member stands on, since a wall nobody has seen may lie along any
  *    side of it. With fog the DM reveals by hand a token shows no ground,
  *    so there it goes beside them.
- * 5. Where the floor has nobody of the party either, the other floors of
- *    the scene that the players have reached, one with the party first.
+ * 5. Where the floor shows nothing and has nobody of the party either, the
+ *    other floors of the scene that the players have reached, one with the
+ *    party first. A floor that shows and only lacks the room sends nobody
+ *    to another.
  * 6. Where nothing shows and nobody of the party stands, nowhere under
  *    party vision, and the DM places the character. With fog the DM reveals
  *    by hand, the middle of the view.
@@ -40,22 +44,36 @@ export type OwnSpot = { sceneId: string; at: Point } | "noRoom" | "noGround";
 export type OwnSpotScene = Pick<Scene, "id" | "bounds" | "gridShape" | "autoWalls" | "fogEnabled" | "vision">;
 
 export function ownSpot(view: RoomState, scene: OwnSpotScene, center: Point, size: Bounds): OwnSpot {
-  let shows = false;
-  for (const floor of [scene, ...otherFloors(view, scene.id)]) {
-    const ground = knownGround(view, floor);
-    const from = !ground || ground.at(center) ? center : ground.nearest(center);
-    shows ||= from !== null;
-    const [near] = from ? spotsRound(view, floor, { center: from, footprint: size, ...(ground ? { ground: ground.at } : {}) }) : [];
-    const at = near ?? (ground && withParty(view, floor, center, size));
+  const black = mapIsBlack(view, scene);
+  const floors = [scene, ...(black ? otherFloors(view, scene.id) : [])];
+  for (const floor of floors) {
+    const at = spotOnFloor(view, floor, center, size);
     if (at) return { sceneId: floor.id, at };
   }
-  const [blind] = shows || visionOn(scene) ? [] : spotsRound(view, scene, { center, footprint: size });
-  return blind ? { sceneId: scene.id, at: blind } : shows ? "noRoom" : "noGround";
+  const [blind] = black && !visionOn(scene) ? spotsRound(view, scene, { center, footprint: size }) : [];
+  if (blind) return { sceneId: scene.id, at: blind };
+  return floors.every((floor) => mapIsBlack(view, floor)) ? "noGround" : "noRoom";
 }
 
-/** Whether `ownSpot` has anywhere to start from, so that no button offers a placing it can only refuse. */
-export function hasOwnSpot(view: RoomState, scene: OwnSpotScene): boolean {
-  return !visionOn(scene) || [scene, ...otherFloors(view, scene.id)].some((floor) => !mapIsBlack(view, floor) || partyOn(view, floor.id).length > 0);
+/**
+ * Why no press can place a creature this size, or null where one can, for
+ * whatever offers a button. Under fog the search takes in the whole floor,
+ * so where the player looks changes the spot and never whether there is one.
+ * With no fog it is one side of the walls, and a player with no room there
+ * looks elsewhere, so only a creature larger than the map has nowhere.
+ */
+export function ownSpotRefusal(view: RoomState, scene: OwnSpotScene, size: Bounds): "noRoom" | "noGround" | null {
+  const { w, h } = scene.bounds;
+  if (!scene.fogEnabled) return size.w <= w && size.h <= h ? null : "noRoom";
+  const spot = ownSpot(view, scene, { x: w / 2, y: h / 2 }, size);
+  return typeof spot === "string" ? spot : null;
+}
+
+function spotOnFloor(view: RoomState, floor: OwnSpotScene, center: Point, size: Bounds): Point | null {
+  const ground = knownGround(view, floor);
+  if (!ground) return spotsRound(view, floor, { center, footprint: size })[0] ?? null;
+  const [beside] = ground.at(center) ? spotsRound(view, floor, { center, footprint: size, ground: ground.at }) : [];
+  return beside ?? knownSpot(view, floor, ground, center, size) ?? withParty(view, floor, center, size);
 }
 
 /** A floor held only through a creature the DM hid is left out, since a token everyone sees would open it to them. */

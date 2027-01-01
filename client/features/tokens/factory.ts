@@ -536,6 +536,13 @@ function* ringCells(center: Point, ring: number, step: number): Generator<Point>
   for (let i = -ring + 1; i <= ring; i++) yield { x: center.x + i * step, y: center.y - d };
 }
 
+/** Whether a creature of this footprint at a spot takes nobody's space, as the searches above ask it. */
+export function freeAt(grid: Grid, fp: Footprint, occupied: readonly Placed[]): (p: Point) => boolean {
+  if (grid.shape !== "hex") return (p) => !occupied.some((t) => overlaps(t, { ...p, w: fp.w, h: fp.h }));
+  const taken = new Set(occupied.flatMap((b) => occupiedHexes(grid, { size: "custom", ...b }).map(hexKey)));
+  return (p) => !occupiedHexes(grid, { size: "custom", w: fp.w, h: fp.h, ...p }).some((h) => taken.has(hexKey(h)));
+}
+
 /** The boxes of the tokens already on a scene, for `spreadPositions`. */
 export function occupiedBoxes(tokens: Iterable<Pick<Token, "sceneId" | "x" | "y" | "size" | "w" | "h">>, sceneId: string): Placed[] {
   const boxes: Placed[] = [];

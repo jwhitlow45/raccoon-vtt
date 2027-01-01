@@ -73,6 +73,10 @@ describe("the kinds, the first that holds", () => {
     assert.deepEqual(read(step(state)), ["dmPlaces", "Thistle is not on the map yet. The DM puts it there."]);
     const together = { ...state, tokens: { bree: token("bree", { kind: "pc", name: "Bree", ownerIds: ["p2"] }) } };
     assert.equal(step(together)?.kind, "place");
+    // Bree stands in the map's corner, where a Large one over her own space would lean off it.
+    const large = { ...together, tokens: { bree: { ...together.tokens.bree, x: 0, y: 0 } }, characters: { thistle: thistle({ size: "large" }), wren: character("wren", { name: "Wren", ownerIds: ["p1"] }) } };
+    assert.deepEqual(read(step(large)), ["place", "Your characters are not on the map yet.", "Place Wren"]);
+    assert.equal(step({ ...large, characters: { thistle: thistle({ size: "large" }) } })?.kind, "dmPlaces");
     const shown = { ...state, fogTiles: {} };
     reveal(shown, "s1", { x: 2, y: 2, w: 1, h: 1 });
     assert.equal(step(shown)?.kind, "place");

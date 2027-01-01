@@ -1,9 +1,9 @@
 import { sightOf, tileKey } from "#shared/keys.ts";
 import { FOG_SUBCELLS, type RoomState, type Scene } from "#shared/model.ts";
-import { decodeTile, getBit, TILE_SUB } from "#shared/rules/fog.ts";
+import { decodeTile, getBit, TILE_CELLS, TILE_SUB } from "#shared/rules/fog.ts";
 import { seenFogBits } from "#shared/rules/vision.ts";
 import { visionOn } from "../vision/sightMode.ts";
-import type { Point } from "./factory.ts";
+import type { Bounds, Point } from "./factory.ts";
 
 /**
  * The ground a player's copy of the room shows on a scene with fog. Its fog
@@ -14,17 +14,24 @@ import type { Point } from "./factory.ts";
 export type KnownGround = {
   /** Whether the ground right under a point shows. */
   at(p: Point): boolean;
-  /** The middle of the nearest square whose middle shows, or null on a map that shows none. */
-  nearest(to: Point): Point | null;
+  /**
+   * The spot of a creature this size nearest a point, by its middle, whose
+   * middle shows and which `takes` takes, or null. `spots` gives the spots
+   * whose middles lie in a box. Only the tiles that show something are read,
+   * the nearest first, and none past the best spot found.
+   */
+  nearest(to: Point, size: Bounds, spots: (box: Box) => Iterable<Point>, takes: (p: Point) => boolean): Point | null;
 };
+
+export type Box = Point & Bounds;
 
 /** Null where the scene has no fog, so all of it shows. */
 export function knownGround(view: RoomState, scene: Pick<Scene, "id" | "bounds" | "fogEnabled" | "vision">): KnownGround | null {
   if (!scene.fogEnabled) return null;
   const sight = visionOn(scene) ? sightOf(view) : undefined;
+  const { bounds } = scene;
   const read = new Map<string, Uint8Array[]>();
-  const layersOf = (tx: number, ty: number): Uint8Array[] => {
-    const key = tileKey(scene.id, tx, ty);
+  const layersOf = (key: string): Uint8Array[] => {
     let layers = read.get(key);
     if (!layers) {
       const [fog, seen] = [view.fogTiles[key], sight?.[key]];
@@ -34,25 +41,44 @@ export function knownGround(view: RoomState, scene: Pick<Scene, "id" | "bounds" 
   };
   const shows = (sx: number, sy: number) => {
     const [tx, ty] = [Math.floor(sx / TILE_SUB), Math.floor(sy / TILE_SUB)];
-    return layersOf(tx, ty).some((bits) => getBit(bits, sx - tx * TILE_SUB, sy - ty * TILE_SUB));
+    return layersOf(tileKey(scene.id, tx, ty)).some((bits) => getBit(bits, sx - tx * TILE_SUB, sy - ty * TILE_SUB));
   };
-  const at = (p: Point) => p.x > 0 && p.y > 0 && p.x < scene.bounds.w && p.y < scene.bounds.h && touched(p.y).every((sy) => touched(p.x).every((sx) => shows(sx, sy)));
+  const at = (p: Point) => p.x > 0 && p.y > 0 && p.x < bounds.w && p.y < bounds.h && touched(p.y).every((sy) => touched(p.x).every((sx) => shows(sx, sy)));
+  /** The tiles that show something, each cut to the scene. */
+  const boxes = (): Box[] => {
+    const prefix = `${scene.id}:`;
+    const keys = new Set([...Object.keys(view.fogTiles), ...Object.keys(sight ?? {})].filter((key) => key.startsWith(prefix)));
+    return [...keys].flatMap((key) => {
+      const [x = NaN, y = NaN] = key.slice(prefix.length).split(",").map((n) => Number(n) * TILE_CELLS);
+      const box = { x, y, w: Math.min(TILE_CELLS, bounds.w - x), h: Math.min(TILE_CELLS, bounds.h - y) };
+      return box.w > 0 && box.h > 0 ? [box] : [];
+    });
+  };
   return {
     at,
-    nearest(to) {
+    nearest(to, size, spots, takes) {
       let best: Point | null = null;
       let least = Infinity;
-      for (let y = 0.5; y < scene.bounds.h; y++) {
-        for (let x = 0.5; x < scene.bounds.w; x++) {
-          const away = (x - to.x) ** 2 + (y - to.y) ** 2;
-          if (away >= least || !at({ x, y })) continue;
-          best = { x, y };
-          least = away;
+      for (const { box, away } of boxes().map((box) => ({ box, away: fromBox(to, box) })).sort((a, b) => a.away - b.away)) {
+        if (away >= least) break;
+        const here: { spot: Point; away: number }[] = [];
+        for (const spot of spots(box)) {
+          const middle = { x: spot.x + size.w / 2, y: spot.y + size.h / 2 };
+          const far = (middle.x - to.x) ** 2 + (middle.y - to.y) ** 2;
+          if (far < least && at(middle)) here.push({ spot, away: far });
         }
+        const found = here.sort((a, b) => a.away - b.away).find((one) => takes(one.spot));
+        if (found) ({ spot: best, away: least } = found);
       }
       return best;
     },
   };
+}
+
+/** How far a point is from a box, squared. */
+function fromBox(p: Point, box: Box): number {
+  const [dx, dy] = [Math.max(box.x - p.x, 0, p.x - box.x - box.w), Math.max(box.y - p.y, 0, p.y - box.y - box.h)];
+  return dx * dx + dy * dy;
 }
 
 /** The fog sub-cells a coordinate touches: two where it lies on a line between them, as the middle of a square does. */

@@ -12,7 +12,8 @@ import { staysAway, type JoinsAway } from "../encounter/joinAway.ts";
 import { entryActor, hasStarted, isDefeated, ownCandidates, ownsEntry } from "../encounter/logic.ts";
 import { nextOwnToken } from "../find/findToken.ts";
 import { ownsCharacter, ownsToken } from "../tokens/access.ts";
-import { hasOwnSpot } from "../tokens/ownSpot.ts";
+import { sizeFootprint } from "../tokens/factory.ts";
+import { ownSpotRefusal } from "../tokens/ownSpot.ts";
 import { newCharacterState, placementScene } from "../tokens/playerCharacters.ts";
 import { mapIsBlack, needsLight, sensesOf } from "../vision/blackMap.ts";
 import { lightOf } from "../vision/settings.ts";
@@ -170,10 +171,10 @@ function characterStep(view: StepView, memberId: MemberId, scene: Scene | null, 
   if (!first) return null;
   // The start floor's id, which stays the same on every floor the player looks at.
   const subject = `token:${start}`;
-  // On a black map with nobody of the party on it only the DM can place (tokens/ownSpot.ts).
-  const on = placementScene(view, scene.id);
-  const placed = view.meta.settings.playersCreateCharacters === true && on !== undefined && hasOwnSpot(view, on);
-  const buttons = placed ? living.slice(0, PLACE_MOST).map(placeButton) : [];
+  // Only the DM can place one that no press of the player's would, as any on a black map with nobody of the party on it (tokens/ownSpot.ts).
+  const on = view.meta.settings.playersCreateCharacters === true ? placementScene(view, scene.id) : undefined;
+  const buttons = on ? living.filter((c) => ownSpotRefusal(view, on, sizeFootprint(c.size)) === null).slice(0, PLACE_MOST).map(placeButton) : [];
+  const placed = buttons.length > 0;
   const several = `Your ${over ? "other " : ""}characters are not on the map yet.`;
   if (second) return plain(placed ? "place" : "dmPlaces", subject, placed ? several : `${several} The DM puts them there.`, buttons);
   return named(placed ? "place" : "dmPlaces", subject, first, (name) => (placed ? `${name} is not on the map yet.` : `${name} is not on the map yet. The DM puts it there.`), buttons);
