@@ -16,6 +16,7 @@ import { applyChanges, type ProjectedState } from "#shared/project.ts";
 import type { HistoryMessage } from "#shared/undoContract.ts";
 import { theme } from "../client/lib/theme.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
+import { OP_RATE } from "../server/rooms/budgets.ts";
 import { coverBrowser, coverContext } from "./coverage.ts";
 import { foldLine } from "./helpers/groups.ts";
 import { LOCALHOST_IN_CHROME, LOOPBACK } from "./helpers/localhost.ts";
@@ -1325,17 +1326,20 @@ export class OpSocket {
    * goes again under its number, in number order, as the app sends them
    * (client/state/store.ts retryOps). The server can answer a later op
    * busy before an earlier one, and the answers to the rest of the burst
-   * ride on the resend already waiting. Each resend in a row waits longer.
+   * ride on the resend already waiting. Each resend in a row waits longer,
+   * and never less than the room needs to take every op it holds: a quicker
+   * one is answered busy again, and ten seconds of those close the socket.
    * A run's setup sends faster than one socket's op rate whenever the room
    * answers quickly, so it meets busy as a member's device can.
    */
   private retryFrom(n: number): void {
     if (!this.unanswered.has(n) || this.resend) return;
+    const longer = Math.min(2_000, 200 * 2 ** this.retries++);
     this.resend = setTimeout(() => {
       this.resend = null;
       if (this.gone) return;
       for (const [, text] of [...this.unanswered].sort((a, b) => a[0] - b[0])) this.ws.send(text);
-    }, Math.min(2_000, 200 * 2 ** this.retries++));
+    }, Math.max(longer, (this.unanswered.size / OP_RATE.perSec) * 1_000));
   }
 
   private end(why: string): void {
