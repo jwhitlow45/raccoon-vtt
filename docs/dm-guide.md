@@ -2509,7 +2509,7 @@ The display shows the players' scene the way the players see it: fog, party visi
 
 The words on the TV start at a size that goes by the height of its screen, and **Text size** in the same menu changes the names on the map, the turn and the handouts together. If the names crowd each other on a busy map, pick a smaller one.
 
-A handout you show stays on the TV until you close it, or until somebody presses **Close** under the picture. A stray tap or a key on the remote leaves it up. With a remote, the first press of any button moves to Close and OK then presses it.
+A handout you show stays on the TV until you close it, or until somebody presses **Close** under the picture. A stray tap or a key on the remote leaves it up. With a remote, the first press of any button moves to **Close** and OK then presses it. Under a handout of several pages the arrows turn the pages instead, and OK moves to **Next page**, or to **Close** on the last one. From **Next page**, the right arrow goes on to **Close**.
 
 To have the display show what your own screen shows, turn on **Show my view on the table display** in the DM panel, then tap the display and pick **Follow the DM**. The display's menu also has its own **View**, so the TV can show the map in Isometric while your screen stays Top-down, or the other way round (see [The isometric view](#the-isometric-view)). On the display, tap the screen and use **Volume** to set how loud the room's sound is on that TV. **Off** keeps the last level, so the next level you pick returns the sound. A room can have up to 4 displays.
 
