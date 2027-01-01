@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { api, type ServerConfig } from "../../lib/api.ts";
+import { serverSwitch } from "../../lib/value.ts";
 
 /**
  * What GET /api/config says of turn alerts (docs/design/design-v1-turn-alerts.md
@@ -25,48 +26,21 @@ export function readServerAlerts(): Promise<ServerAlerts> {
 
 // ---------------------------------------------------------------- the group's switch
 
-/** Whether the server sends turn alerts, for the group and its search entries: null until the first read answers. */
-let shown: boolean | null = null;
-let asked: Promise<void> | null = null;
-const listeners = new Set<() => void>();
-
-function set(next: boolean | null): void {
-  if (next === shown) return;
-  shown = next;
-  for (const listener of listeners) listener();
-}
-
 /**
- * Asks once a page load, as Animated maps asks (features/animmap/status.ts).
- * The group shows only while the server sends turn alerts (D-261128-232),
- * so a failed read hides it and the next reader asks again.
+ * Whether the server sends turn alerts, for the group and its search
+ * entries. The group shows only while it does (D-261128-232), so a failed
+ * read hides it.
  */
-export function askServerTurnAlerts(): Promise<void> {
-  asked ??= readServerAlerts().then((alerts) => {
-    if (alerts.kind === "unknown") asked = null;
-    set(alerts.kind === "on");
-  });
-  return asked;
-}
+const sends = serverSwitch(() => readServerAlerts().then((alerts) => (alerts.kind === "unknown" ? null : alerts.kind === "on")));
 
-function subscribe(listener: () => void): () => void {
-  void askServerTurnAlerts();
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-const get = () => shown;
+export const askServerTurnAlerts = sends.ask;
 
 /** Whether the server sends turn alerts now, null until it is known. */
-export const serverTurnAlertsNow = (): boolean | null => shown;
+export const serverTurnAlertsNow = sends.now;
 
 /** Whether the group shows: false until the server says it sends turn alerts. The first reader asks. */
 export function useServerTurnAlerts(): boolean {
-  return useSyncExternalStore(subscribe, get, get) === true;
+  return useSyncExternalStore(sends.subscribe, sends.now, sends.now) === true;
 }
 
-/** Forgets the answer, so a test can give another. */
-export function resetServerTurnAlertsForTests(): void {
-  asked = null;
-  shown = null;
-}
+export const resetServerTurnAlertsForTests = sends.resetForTests;

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { AssetId } from "#shared/model.ts";
 import { api } from "../../lib/api.ts";
+import { serverSwitch, Value } from "../../lib/value.ts";
 import { scopeSlot, useScopedIfAny } from "../../state/scope.ts";
 import type { StepResult } from "./stepDown.ts";
 
@@ -65,25 +66,6 @@ export function deviceStillReason(lowPower: boolean, reducedMotion: boolean, ste
   return stepped;
 }
 
-/** A tiny store with useSyncExternalStore's shape, so one value has one source and every reader follows it. */
-class Value<T> {
-  #value: T;
-  readonly #listeners = new Set<() => void>();
-  constructor(value: T) {
-    this.#value = value;
-  }
-  readonly get = (): T => this.#value;
-  readonly set = (next: T): void => {
-    if (Object.is(next, this.#value)) return;
-    this.#value = next;
-    for (const listener of [...this.#listeners]) listener();
-  };
-  readonly subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
-}
-
 // ---------------------------------------------------------------- the board's live status
 
 /** The video the board is handling now and what it does with it, or null when the scene showing has none. */
@@ -122,56 +104,27 @@ export function useBoardVideo(): BoardVideo {
 
 // ---------------------------------------------------------------- the server's switch
 
-/** The server's switch: null until GET /api/config answers. */
-const serverSwitch = new Value<boolean | null>(null);
-let serverAsked: Promise<boolean> | null = null;
+/** Whether the server's owner turned animated maps on (ANIMATED_MAPS). */
+const serverMaps = serverSwitch(() => api.getConfig().then((config) => config.animatedMaps === true, () => null));
 
-/**
- * Whether the server's owner turned animated maps on (ANIMATED_MAPS, from GET
- * /api/config). Read once a page load. A failed read counts as off, the safe
- * answer, and is tried again by the next reader.
- */
-export function serverAnimatedMaps(): Promise<boolean> {
-  serverAsked ??= api.getConfig().then(
-    (config) => {
-      const on = config.animatedMaps === true;
-      serverSwitch.set(on);
-      return on;
-    },
-    () => {
-      serverAsked = null;
-      serverSwitch.set(false);
-      return false;
-    },
-  );
-  return serverAsked;
-}
+export const serverAnimatedMaps = serverMaps.ask;
 
-function subscribeServerSwitch(listener: () => void): () => void {
-  void serverAnimatedMaps();
-  return serverSwitch.subscribe(listener);
-}
-
-const serverOn = () => serverSwitch.get() === true;
+const serverOn = () => serverMaps.now() === true;
 
 /** The server's switch now, or null until it is known. */
-export const serverAnimatedMapsNow = (): boolean | null => serverSwitch.get();
+export const serverAnimatedMapsNow = serverMaps.now;
 
 /** The server's switch, false until it is known. The first reader asks the server. */
 export function useServerAnimatedMaps(): boolean {
-  return useSyncExternalStore(subscribeServerSwitch, serverOn, serverOn);
+  return useSyncExternalStore(serverMaps.subscribe, serverOn, serverOn);
 }
 
 /** The server's switch, or null until the server answers, for a line that should wait rather than say off. */
 export function useServerAnimatedMapsKnown(): boolean | null {
-  return useSyncExternalStore(subscribeServerSwitch, serverSwitch.get, serverSwitch.get);
+  return useSyncExternalStore(serverMaps.subscribe, serverMaps.now, serverMaps.now);
 }
 
-/** Forgets the switch, so a test can answer again. */
-export function resetServerAnimatedMapsForTests(): void {
-  serverAsked = null;
-  serverSwitch.set(null);
-}
+export const resetServerAnimatedMapsForTests = serverMaps.resetForTests;
 
 // ---------------------------------------------------------------- one decoder per window
 

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { LEAD_MS, type FiredEffect, type Playing, type Sound, type SoundId } from "#shared/sound.ts";
 import { api } from "../../../lib/api.ts";
+import { Value } from "../../../lib/value.ts";
 import { useRoomRoleIfAny } from "../../../state/view.ts";
 import { roomSoundChoice, roomSoundOnFor, setRoomSoundChoice, useRoomSoundChoice, useSoundMix } from "../../device/settings.ts";
 import { useDisplaySound, useDisplayVolume } from "../../display/remember.ts";
@@ -14,25 +15,6 @@ import { LISTEN_ELEMENT, soundContext, soundUnlock } from "./context.ts";
  * what this page does with the room's sound, the music's state, and
  * Listen here.
  */
-
-/** A tiny store with useSyncExternalStore's shape, so one value has one source and every reader follows it. */
-class Value<T> {
-  #value: T;
-  readonly #listeners = new Set<() => void>();
-  constructor(value: T) {
-    this.#value = value;
-  }
-  readonly get = (): T => this.#value;
-  readonly set = (next: T): void => {
-    if (Object.is(next, this.#value)) return;
-    this.#value = next;
-    for (const listener of [...this.#listeners]) listener();
-  };
-  readonly subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
-}
 
 // ---------------------------------------------------------------- the server's switch
 
