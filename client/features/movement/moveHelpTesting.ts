@@ -104,7 +104,7 @@ export class Table {
     const { op, onAnswer } = this.pending.shift()!;
     this.state = apply(this.state, (at ? { ...op, ...at, route: undefined } : op) as Op, this.#viewer, ++this.#seq);
     this.#commit();
-    if (at) onAnswer?.("taken", undefined, undefined, undefined, true);
+    if (at) onAnswer?.("taken", undefined, undefined, { blocked: true });
     else onAnswer?.("taken");
   }
 

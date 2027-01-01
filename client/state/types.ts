@@ -208,15 +208,17 @@ export type OpAnswer = "taken" | "refused" | "unknown";
 export type UnknownCause = "snapshot" | "expired";
 
 /**
- * Told once what became of an op: its answer, the reason when refused, how
- * an `unknown` came about, when taken with a sync record that had no `at`,
- * the `at` the server wrote on it (docs/design/design-v1-resync.md 3.4), and when
- * taken as a walk the real build stopped short, `blocked`
- * (docs/design/design-v1-map-discovery.md 6): it landed at its last clear spot.
- * `idle`: it was taken and changed nothing, since the room stood that way
- * already, as by the same press on another device, or a heal at full HP.
+ * What the server says of an op it took. `at`: what it wrote on a sync
+ * record that had none (docs/design/design-v1-resync.md 3.4). `blocked`: a walk
+ * the real build stopped short, which landed at its last clear spot
+ * (docs/design/design-v1-map-discovery.md 6). `idle`: it changed nothing, since
+ * the room stood that way already, as by the same press on another device,
+ * or a heal at full HP.
  */
-export type OnAnswer = (answer: OpAnswer, refusal?: OpRefusal, unknown?: UnknownCause, stamped?: string, blocked?: true, idle?: true) => void;
+export type TakenHow = { at?: string; blocked?: true; idle?: true };
+
+/** Told once what became of an op: its answer, the reason when refused, how an `unknown` came about, and what there is to say of one that was taken. */
+export type OnAnswer = (answer: OpAnswer, refusal?: OpRefusal, unknown?: UnknownCause, taken?: TakenHow) => void;
 
 /**
  * Why the server refused an op, told with a `refused` answer, for a sender

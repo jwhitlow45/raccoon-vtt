@@ -91,12 +91,12 @@ export function movePlayers(actions: Pick<RoomActions, "dispatch" | "newId">, sc
   let resolve!: (answer: MoveAnswer) => void;
   const answer = new Promise<MoveAnswer>((r) => (resolve = r));
   const arrived = room.pressed?.(scene.id);
-  const onAnswer: OnAnswer = (a, refusal, unknown, _stamped, _blocked, idle) => {
+  const onAnswer: OnAnswer = (a, refusal, unknown, taken) => {
     // The answer was lost to a reconnect, or to a resync: the server sends no refusal to a socket without a snapshot
     // (server/rooms/fanout.ts publishBatch). The store tells only once the snapshot that settled it is in, so where that has the players says.
     const end: MoveAnswer = a === "refused" ? { t: a, refusal } : a === "taken" ? { t: a } : unknown === "snapshot" ? lostMove(scene.id, opts.reveal === true, room.confirmed()) : { t: a };
     arrived?.(end.t === "taken" || end.t === "notShown");
-    if (end.t === "taken" && !idle) playSound();
+    if (end.t === "taken" && !taken?.idle) playSound();
     resolve(end);
   };
   const playSound = () => {

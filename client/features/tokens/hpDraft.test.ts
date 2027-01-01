@@ -128,7 +128,7 @@ describe("which way an entry goes", () => {
         told: (words: string) => void (entry = { ...entry, told: { words, at: 9_000, key: "k", covers: null }, waits: null }),
         answer(i: number, answer: OpAnswer) {
           now = at(to);
-          answers[i]!(answer, undefined, undefined, undefined, undefined, answer === "taken" && to === 20 ? true : undefined);
+          answers[i]!(answer, undefined, undefined, answer === "taken" && to === 20 ? { idle: true } : undefined);
         },
       };
     }
@@ -180,7 +180,7 @@ describe("which way an entry goes", () => {
         press("t0", 1_000);
         press("+5", 5_000);
         const said = order.map((i) => {
-          answers[i]!("taken", undefined, undefined, undefined, undefined, i === 0 ? true : undefined);
+          answers[i]!("taken", undefined, undefined, i === 0 ? { idle: true } : undefined);
           return entry.told?.words;
         });
         assert.deepEqual(said, [undefined, undefined]);

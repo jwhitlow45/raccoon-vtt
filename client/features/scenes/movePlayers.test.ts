@@ -21,7 +21,7 @@ const open: Scene = sceneOf("hall");
 const withSound: Scene = { ...fogged, sound: { music: { playlistId: "night", repeat: "all", fade: 5 }, loops: [] } };
 const room: MoveRoom = { viewingId: "start", sight: undefined, serverSound: "on", playlists, sounds, confirmed: () => null, pressedOn: () => ({}) };
 /** The answer to a move that found the players there already. */
-const IDLE: Parameters<OnAnswer> = ["taken", undefined, undefined, undefined, undefined, true];
+const IDLE: Parameters<OnAnswer> = ["taken", undefined, undefined, { idle: true }];
 
 const LATE = PRESS_CHANGED["room.setPlayerScene"];
 

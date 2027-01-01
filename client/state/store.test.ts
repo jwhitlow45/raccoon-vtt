@@ -15,7 +15,7 @@ import { DRAG_END_HOLD_MS, PREVIEW_IDLE_MS } from "./ephemeral.ts";
 import { unsavedChanges } from "../lib/chunkLoad.ts";
 import { createRoomStore, FORGET_UNSURE, OP_ANSWER_MS, refusalText, replayPending, turnPending, type RoomStore } from "./store.ts";
 import { applyTestHistory, TEST_HISTORY_HEAD, FakeClock, FakeOutbox } from "./testing.ts";
-import { INITIAL_LOCAL, panelView, sheetOpen, withoutBelow, withPanel, type LocalUi, type OpAnswer, type OpRefusal, type UnknownCause } from "./types.ts";
+import { INITIAL_LOCAL, panelView, sheetOpen, withoutBelow, withPanel, type LocalUi, type OpAnswer, type OpRefusal, type TakenHow, type UnknownCause } from "./types.ts";
 
 type Snapshot = Extract<ServerMessage, { t: "snapshot" }>;
 type Ev = Extract<ServerMessage, { t: "ev" }>;
@@ -871,7 +871,7 @@ describe("reconnect", () => {
     s.connect();
     const heard: [OpAnswer, true | undefined][] = [];
     for (const kind of ["heal", "damage", "heal"] as const) {
-      s.room.dispatch({ t: "actor.hp", target: { tokenId: "goblin" }, change: { kind, amount: 3 } }, { onAnswer: (answer, _refusal, _unknown, _stamped, _blocked, idle) => heard.push([answer, idle]) });
+      s.room.dispatch({ t: "actor.hp", target: { tokenId: "goblin" }, change: { kind, amount: 3 } }, { onAnswer: (answer, _refusal, _unknown, taken) => heard.push([answer, taken?.idle]) });
       const sent = s.outbox.sent.flatMap((m) => (m.t === "op" ? [{ n: m.n, op: m.op }] : []));
       s.outbox.sent = [];
       for (const m of s.server.batch(sent)) if (m.t === "ev") s.room.applyEv(m);
@@ -886,7 +886,7 @@ describe("reconnect", () => {
     const show = (held: PressRoom) => ({ t: "room.setPlayerScene", sceneId: "s2", lift: true, expect: pressValue(held, { t: "room.setPlayerScene", sceneId: "s2" })! }) as ClientOp;
     const details: unknown[] = [];
     const press = (op: ClientOp) => {
-      s.room.dispatch(op, { quiet: true, onAnswer: (answer, refusal, _unknown, _stamped, _blocked, idle) => heard.push([answer, refusal?.message, idle]) });
+      s.room.dispatch(op, { quiet: true, onAnswer: (answer, refusal, _unknown, taken) => heard.push([answer, refusal?.message, taken?.idle]) });
       const sent = s.outbox.sent.flatMap((m) => (m.t === "op" ? [{ n: m.n, op: m.op }] : []));
       s.outbox.sent = [];
       for (const m of s.server.batch(sent)) if (m.t === "ev") {
@@ -907,7 +907,7 @@ describe("reconnect", () => {
     const s = setup(room({ characters: { bree: character("bree", { name: "Bree" }) }, tokens: { g1: token("g1") } }));
     s.connect();
     const heard: { answer: OpAnswer; stamped: string | undefined }[] = [];
-    const listen = { onAnswer: (answer: OpAnswer, _refusal?: OpRefusal, _cause?: UnknownCause, stamped?: string) => heard.push({ answer, stamped }) };
+    const listen = { onAnswer: (answer: OpAnswer, _refusal?: OpRefusal, _cause?: UnknownCause, taken?: TakenHow) => heard.push({ answer, stamped: taken?.at }) };
     s.room.dispatch({ t: "character.update", characterId: "bree", patch: { ddbSync: { base: { level: 6 }, rolls: {} } } }, listen);
     s.room.dispatch(move("g1", 2, 2), listen);
     const [ev] = s.deliver() as Ev[];
@@ -924,7 +924,7 @@ describe("reconnect", () => {
     const s = setup(room({ tokens: { g1: token("g1"), g2: token("g2") } }));
     s.connect();
     const heard: { answer: OpAnswer; blocked: true | undefined }[] = [];
-    const listen = { onAnswer: (answer: OpAnswer, _refusal?: OpRefusal, _cause?: UnknownCause, _stamped?: string, blocked?: true) => heard.push({ answer, blocked }) };
+    const listen = { onAnswer: (answer: OpAnswer, _refusal?: OpRefusal, _cause?: UnknownCause, taken?: TakenHow) => heard.push({ answer, blocked: taken?.blocked }) };
     const a = s.room.dispatch(move("g1", 2, 2), listen)!;
     const b = s.room.dispatch(move("g2", 3, 3), listen)!;
     s.room.applyEv({ t: "ev", seq: s.state().seq + 1, changes: [], acks: [a, b], blocked: [a] });

@@ -62,7 +62,7 @@ describe("sending a drop", () => {
     const h = deps({ thorn: { sceneId: "s1", x: 6, y: 5 } });
     sendPlan({ moves: [{ tokenId: "thorn", x: 9, y: 5 }], stop: null, held: [] }, h.d);
     assert.deepEqual(h.notes, []);
-    h.answers[0]!("taken", undefined, undefined, undefined, true);
+    h.answers[0]!("taken", undefined, undefined, { blocked: true });
     assert.deepEqual(h.notes, [{ tokenId: "thorn", sceneId: "s1", blocker: "unknown", door: null, ghost: { x: 9, y: 5 }, aim: { x: 9, y: 5 }, at: { x: 6, y: 5 }, n: 41 }]);
     assert.deepEqual(h.bar, [false]);
   });
@@ -74,14 +74,14 @@ describe("sending a drop", () => {
     assert.deepEqual(h.notes, []);
     const k = deps({ thorn: { sceneId: "s1", x: 5, y: 5 } });
     sendPlan({ moves: [{ tokenId: "thorn", x: 5, y: 5 }], stop, held: [] }, k.d);
-    k.answers[0]!("taken", undefined, undefined, undefined, true);
+    k.answers[0]!("taken", undefined, undefined, { blocked: true });
     assert.deepEqual(k.notes, [{ ...stop, n: 41 }]);
   });
 
   test("blocked short of the device's own stop, the note moves to where the walk landed and names no kind", () => {
     const h = deps({ thorn: { sceneId: "s1", x: 4, y: 5 } });
     sendPlan({ moves: [{ tokenId: "thorn", x: 5, y: 5 }], stop, held: [] }, h.d);
-    h.answers[0]!("taken", undefined, undefined, undefined, true);
+    h.answers[0]!("taken", undefined, undefined, { blocked: true });
     assert.deepEqual(h.notes.at(-1), { ...stop, blocker: "unknown", at: { x: 4, y: 5 }, n: 41 });
   });
 
@@ -98,7 +98,7 @@ describe("sending a drop", () => {
     const h = deps({ thorn: { sceneId: "s1", x: 4, y: 6 } });
     sendPlan({ moves: [{ tokenId: "thorn", x: 9, y: 5 }], stop: null, held: [] }, h.d);
     sendPlan({ moves: [{ tokenId: "thorn", x: 4, y: 6 }], stop: null, held: [] }, h.d);
-    h.answers[0]!("taken", undefined, undefined, undefined, true);
+    h.answers[0]!("taken", undefined, undefined, { blocked: true });
     h.answers[1]!("taken");
     assert.deepEqual(h.notes, []);
     // Had the later walk been the blocked one, its note has its own number and spot.
@@ -106,7 +106,7 @@ describe("sending a drop", () => {
     sendPlan({ moves: [{ tokenId: "thorn", x: 9, y: 5 }], stop: null, held: [] }, k.d);
     sendPlan({ moves: [{ tokenId: "thorn", x: 4, y: 7 }], stop: null, held: [] }, k.d);
     k.answers[0]!("taken");
-    k.answers[1]!("taken", undefined, undefined, undefined, true);
+    k.answers[1]!("taken", undefined, undefined, { blocked: true });
     assert.deepEqual(k.notes, [{ tokenId: "thorn", sceneId: "s1", blocker: "unknown", door: null, ghost: { x: 4, y: 7 }, aim: { x: 4, y: 7 }, at: { x: 4, y: 6 }, n: 42 }]);
   });
 
@@ -114,13 +114,13 @@ describe("sending a drop", () => {
     const h = deps();
     sendPlan({ moves: [{ tokenId: "a", x: 1, y: 1 }, { tokenId: "b", x: 2, y: 1 }], stop: null, held: [] }, h.d);
     sendPlan({ moves: [{ tokenId: "a", x: 3, y: 1 }, { tokenId: "b", x: 4, y: 1 }], stop: null, held: [] }, h.d);
-    h.answers[0]!("taken", undefined, undefined, undefined, true);
+    h.answers[0]!("taken", undefined, undefined, { blocked: true });
     assert.deepEqual(h.toasts, []);
   });
 
   test("an answer heard while the plan is still sending waits for the plan's own note", () => {
     const h = deps({ thorn: { sceneId: "s1", x: 6, y: 5 } });
-    const d: SendDeps = { ...h.d, dispatch: (op, opts) => (h.sent.push(op), opts?.onAnswer?.("taken", undefined, undefined, undefined, true), 41) };
+    const d: SendDeps = { ...h.d, dispatch: (op, opts) => (h.sent.push(op), opts?.onAnswer?.("taken", undefined, undefined, { blocked: true }), 41) };
     sendPlan({ moves: [{ tokenId: "thorn", x: 9, y: 5 }], stop: null, held: [] }, d);
     assert.equal(h.notes.length, 1);
     assert.equal(h.notes[0]!.blocker, "unknown");
@@ -129,7 +129,7 @@ describe("sending a drop", () => {
   test("a group's blocked move says some stopped short, and names none", () => {
     const h = deps();
     sendPlan({ moves: [{ tokenId: "a", x: 1, y: 1 }, { tokenId: "b", x: 2, y: 1 }], stop: null, held: [] }, h.d);
-    h.answers[0]!("taken", undefined, undefined, undefined, true);
+    h.answers[0]!("taken", undefined, undefined, { blocked: true });
     assert.deepEqual(h.toasts, [GROUP_BLOCKED_TEXT]);
     assert.deepEqual(h.notes, []);
   });

@@ -174,8 +174,8 @@ export function sendHpEntry(actions: Pick<RoomActions, "dispatch" | "newId">, ta
     const n = actions.dispatch(op, {
       ...how,
       ...(opts.quiet ? { quiet: true } : {}),
-      onAnswer: (answer, refusal, _unknown, _stamped, _blocked, idle) => {
-        answers.set(holder, { answer, refusal, idle });
+      onAnswer: (answer, refusal, _unknown, taken) => {
+        answers.set(holder, { answer, refusal, idle: taken?.idle });
         finish();
       },
     });

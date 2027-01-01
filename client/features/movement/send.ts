@@ -70,10 +70,10 @@ export function sendPlan(plan: DropPlan, deps: SendDeps): number[] {
   let sending = true;
   for (const op of ops) {
     let n: number | null = null;
-    const onAnswer: OnAnswer = (answer, _refusal, _unknown, _stamped, blocked) => {
+    const onAnswer: OnAnswer = (answer, _refusal, _unknown, taken) => {
       const run = () => {
         if (n === null) return;
-        if (answer === "taken" && blocked) heardBlocked(op, n, deps);
+        if (taken?.blocked) heardBlocked(op, n, deps);
         else if (answer === "refused") walkRefused(n, deps);
       };
       if (sending) early.push(run);

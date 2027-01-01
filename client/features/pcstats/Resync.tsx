@@ -14,7 +14,7 @@ import { Notice } from "../../components/Notice.tsx";
 import { Help } from "../../components/Panel.tsx";
 import { theme } from "../../lib/theme.ts";
 import { useReloadHold } from "../../state/reloadHold.ts";
-import type { OpAnswer, OpRefusal, UnknownCause } from "../../state/types.ts";
+import type { OpAnswer, OpRefusal, TakenHow, UnknownCause } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { editsPcStats } from "../tokens/access.ts";
 import { DDB_WORDS, getDdbFill, importErrorText, readPastedJson, retryable } from "./ddb.ts";
@@ -198,7 +198,7 @@ export function ResyncDialog(props: { characterId: string; onClose(): void }) {
 
   const sendOp = (what: "apply" | "undo", sync: SyncOp) => {
     const who = name.current;
-    const onAnswer = (answer: OpAnswer, refusal?: OpRefusal, _unknown?: UnknownCause, stamped?: string) => {
+    const onAnswer = (answer: OpAnswer, refusal?: OpRefusal, _unknown?: UnknownCause, taken?: TakenHow) => {
       const sorted = answerOf(answer, refusal);
       if (!open.current) {
         const text = what === "apply" ? lateApplyText(who, answer, refusal?.message) : lateUndoText(who, answer, refusal?.message);
@@ -207,7 +207,7 @@ export function ResyncDialog(props: { characterId: string; onClose(): void }) {
       }
       if (sorted.answer === "fast") setRetryAt(Date.now() + LIMITS.companionBlockWriteRefillMs);
       if (sorted.answer === "stale" && what === "apply") staleRebuild.current = true;
-      send(what === "apply" ? { t: "applied", ...sorted, ...(stamped ? { at: stamped } : {}) } : { t: "undid", ...sorted });
+      send(what === "apply" ? { t: "applied", ...sorted, ...(taken?.at ? { at: taken.at } : {}) } : { t: "undid", ...sorted });
     };
     // In "view as a player" nothing is sent: the preview says so, and the review stays.
     const onRemint = what === "apply" ? (ids: ReadonlyMap<string, string>) => send({ t: "remint", ids }) : undefined;

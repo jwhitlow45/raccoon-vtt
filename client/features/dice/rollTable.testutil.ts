@@ -177,7 +177,7 @@ export class RollPage {
     sent.waits = false;
     this.settled(() => {
       this.hear();
-      sent.answer(answer, refusal, undefined, undefined, undefined, idle);
+      sent.answer(answer, refusal, undefined, idle && { idle });
     });
   }
 

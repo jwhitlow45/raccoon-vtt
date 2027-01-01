@@ -47,7 +47,7 @@ import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, s
 import { canonicalPanelId, panelById } from "../features/panels.ts";
 import { claimShown, toolShown } from "../features/modules/gate.ts";
 import { changesIn } from "../lib/chunkLoad.ts";
-import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSplitFits, withSwap, type Ended, type FloorAim, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHow, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type SideStand, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons, holdsPlace } from "./types.ts";
+import { crossWide, EMPTY_EPHEMERAL, INITIAL_LOCAL, MAX_REFUSED, withoutBelow, withoutPanel, withoutSheets, withPanel, withPanelList, withSheetExpanded, withSheetHidden, withSide, withSidePanelHidden, withSplit, withSplitFits, withSwap, type Ended, type FloorAim, type LocalUi, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PanelHow, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type SideStand, type TakenHow, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons, holdsPlace } from "./types.ts";
 
 export type { PendingOp } from "./types.ts";
 
@@ -1165,14 +1165,11 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
    * store holds the settled state, so a sender that reads the view sees it.
    * Each op is told once: it has left `pending` by then.
    */
-  function tell(ops: readonly PendingOp[], answer: (p: PendingOp) => OpAnswer, refusal?: (p: PendingOp) => OpRefusal | undefined, unknown?: UnknownCause, stamped?: ReadonlyMap<number, string>, blocked?: ReadonlySet<number>, idle?: ReadonlySet<number>): void {
+  function tell(ops: readonly PendingOp[], answer: (p: PendingOp) => OpAnswer, refusal?: (p: PendingOp) => OpRefusal | undefined, unknown?: UnknownCause, taken?: ReadonlyMap<number, TakenHow>): void {
     for (const p of ops) {
       const a = answer(p);
-      const at = a === "taken" ? stamped?.get(p.n) : undefined;
       if (a === "unknown" && unknown) p.onAnswer?.(a, undefined, unknown);
-      else if (a === "taken" && blocked?.has(p.n)) p.onAnswer?.(a, undefined, undefined, at, true);
-      else if (a === "taken" && idle?.has(p.n)) p.onAnswer?.(a, undefined, undefined, at, undefined, true);
-      else if (at !== undefined) p.onAnswer?.(a, undefined, undefined, at);
+      else if (a === "taken" && taken?.has(p.n)) p.onAnswer?.(a, undefined, undefined, taken.get(p.n));
       else p.onAnswer?.(a, refusal?.(p));
     }
   }
@@ -2179,14 +2176,17 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       const lastEv = { n: (s.lastEv?.n ?? 0) + 1, ownCorrectionSeqs: matched.map((id) => Number(id.split(":")[0])) };
       commit({ confirmed, seq: msg.seq, pending, refused, trapped, toasts, ephemeralFloors, projectedSceneId, forgetAsk, lastEv, ...(serverOffset === s.serverOffset ? {} : { serverOffset }) });
       const refusedNow = new Map(rejects.map((r) => [r.n, refusalOf(r)]));
+      const taken = new Map<number, TakenHow>();
+      const say = (n: number, how: TakenHow) => taken.set(n, { ...taken.get(n), ...how });
+      for (const { n, at } of msg.stamped ?? []) say(n, { at });
+      for (const n of msg.blocked ?? []) say(n, { blocked: true });
+      for (const { n, changed } of ownDetails) if (!changed) say(n, { idle: true });
       tell(
         s.pending.filter((p) => settled.has(p.n) && !retried.has(p.n)),
         (p) => (refusedNow.has(p.n) ? "refused" : "taken"),
         (p) => refusedNow.get(p.n),
         undefined,
-        new Map((msg.stamped ?? []).map((s) => [s.n, s.at])),
-        new Set(msg.blocked ?? []),
-        new Set(ownDetails.flatMap((detail) => (detail.changed ? [] : [detail.n]))),
+        taken,
       );
       if (get().ephemeralFloors !== s.ephemeralFloors) armSweep();
       if (retries.length > 0) askTime();
