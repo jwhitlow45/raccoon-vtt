@@ -432,6 +432,7 @@ describe("a roll too old to check", () => {
       [[{ amount: 6, type: "fire" }, { amount: 3, type: "cold" }], "6 Fire + 3 Cold"],
       [[{ amount: 2 }, { amount: 6, type: "fire" }, { amount: 0, type: "cold" }, { amount: 1 }], "6 Fire + 3", [{ amount: 6, type: "fire" }, { amount: 3 }]],
       [[{ amount: 6, type: "fire" }, { amount: 5, type: "fire" }], "6 Fire + 5 Fire"],
+      [[{ amount: 0, type: "cold" }, { amount: 1 }], "0 Cold + 1"],
     ] as const) {
       const { t, on } = table();
       const dm = on(DM);

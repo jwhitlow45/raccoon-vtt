@@ -4,7 +4,7 @@ import { createStore } from "zustand/vanilla";
 import { ALREADY_APPLIED, hpHolder, ROLL_TOO_OLD, type LandingsView } from "#shared/landings.ts";
 import type { LogEntry, RoomState } from "#shared/model.ts";
 import type { HpChange } from "#shared/protocol.ts";
-import { partsText } from "#shared/rules/typedDamage.ts";
+import { partsText, type PartAmount } from "#shared/rules/typedDamage.ts";
 import { listWords } from "#shared/text.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import type { Labels } from "../../lib/labels.ts";
@@ -349,11 +349,22 @@ export function sendFilledEntry(env: ApplyEnv, targets: readonly HpTarget[], cha
   return sent ? "sent" : "unsent";
 }
 
-/** A change as it is typed by hand: damage with its types, so that a resistance counts, and healing with a plus. An untyped part stands last, since a type word behind it would take it along. */
+/** A change as it is typed by hand: damage with its types, so that a resistance counts, and healing with a plus. */
 function typedAs(change: HpChange, chip: HpChip): string {
-  if (change.kind !== "damage" || !change.parts) return `${change.kind === "heal" ? "+" : ""}${chip.amount}`;
-  const bare = change.parts.reduce((sum, { type, amount }) => sum + (type ? 0 : amount), 0);
-  return partsText([...change.parts.filter(({ type, amount }) => type && amount > 0), ...(bare > 0 ? [{ amount: bare }] : [])]);
+  return change.kind === "damage" && change.parts ? typedParts(change.parts) : `${change.kind === "heal" ? "+" : ""}${chip.amount}`;
+}
+
+/**
+ * Damage as it is typed by hand, with its types. An untyped part stands
+ * last, since a type word behind it would take it along. Alone it would be
+ * a final number that no resistance counts for, so a type that came to 0
+ * stays in front of it.
+ */
+export function typedParts(parts: readonly PartAmount[]): string {
+  const bare = parts.reduce((sum, { type, amount }) => sum + (type ? 0 : amount), 0);
+  const typed = parts.filter(({ type }) => type);
+  const dealt = typed.filter(({ amount }) => amount > 0);
+  return partsText([...(dealt.length > 0 || bare === 0 ? dealt : typed.slice(0, 1)), ...(bare > 0 ? [{ amount: bare }] : [])]);
 }
 
 /** What is said of some of an entry's creatures, whose roll is too old to check: all by name, since they are to be picked apart from the others. */

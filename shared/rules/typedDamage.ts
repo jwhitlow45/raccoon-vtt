@@ -44,7 +44,9 @@ export function parseParts(text: string, fillType?: DamageType): { ok: true; par
     const type = (word as DamageType | undefined) ?? fillType;
     if (/^\d+$/.test(body)) {
       const amount = Number(body);
-      if (amount < 1 || amount > 100_000) return { ok: false, error: "Damage is 1 to 100,000." };
+      // A typed 0 stands beside another amount, as "0 Cold + 1", whose untyped 1 then counts for resistances as a roll's does.
+      const beside = word !== undefined && groups.some((other) => other !== group && !/^0+\s*[a-z]*$/i.test(other.trim()));
+      if ((amount < 1 && !beside) || amount > 100_000) return { ok: false, error: "Damage is 1 to 100,000." };
       parts.push(type ? { amount, type } : { amount });
       continue;
     }

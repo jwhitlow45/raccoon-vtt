@@ -152,7 +152,7 @@ No new control, panel or setting. The words show where that control's refusals s
 | A roll too old, from the room and on a chip | That roll is too old to check, so nothing changed. Type the amount to apply it. |
 | The same in an entry, for all of its creatures | That roll is too old to check, so nothing changed. To apply it, type 6 Fire. |
 | The same for some of them | That roll is too old to check, so nothing changed for Goblin 2. To apply it, select Goblin 2 alone and type 6 Fire. |
-| The same in a group save | That roll is too old to check, so nothing changed. To apply it, type the amount in Damage. Skip anyone it already hit. |
+| The same in a group save | That roll is too old to check, so nothing changed. To apply it, type 28 Fire in Damage. Skip anyone it already hit. |
 | Move players, Show players | The players or that map changed as you pressed. Nobody was moved. |
 | End the fight | That fight is over and another one has started. Nothing was ended. |
 | Stop the clock | That clock was stopped and another one is running. Nothing was stopped. |

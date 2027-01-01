@@ -135,6 +135,7 @@ describe("FL-3 typed HP damage", () => {
     }
     assert.match(error("10 lava"), /not a damage type/);
     assert.match(error("100001 fire"), /1 to 100,000/);
+    for (const nothing of ["0 fire", "0 fire + 0 cold"]) assert.match(error(nothing), /1 to 100,000/, nothing);
   });
 
   test("an unchanged rolled amount keeps its parts for both the preview and the press", () => {

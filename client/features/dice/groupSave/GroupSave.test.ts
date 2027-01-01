@@ -968,16 +968,17 @@ describe("a damage roll that is on a creature of the page already", () => {
     rolledSave((t) => {
       t.table.set((state) => ({ ...state, log: [] }));
       t.apply();
-      assert.deepEqual([t.said(), t.sent.length], [["That roll is too old to check, so nothing changed. To apply it, type the amount in Damage. Skip anyone it already hit."], 0]);
+      assert.deepEqual([t.said(), t.sent.length], [["That roll is too old to check, so nothing changed. To apply it, type 28 Fire in Damage. Skip anyone it already hit."], 0]);
       t.apply();
       assert.equal(t.sent.length, 0);
       const named = (words: string) => t.all().find((n) => n.type === "button" && n.words === words)!;
       t.drawn.click(named("Edit"), 10_000);
       const field = t.all().find((n) => n.type === "input" && n.props.placeholder === "8d6 fire, or 28")!;
-      t.drawn.settled(() => (field.props.onChange as (e: object) => void)({ target: { value: "28 fire" } }));
+      t.drawn.settled(() => (field.props.onChange as (e: object) => void)({ target: { value: "28 Fire" } }));
+      t.setPage({ states: { "token:g1": { way: "type", mark: "skip" } } });
       t.apply(11_000);
       assert.deepEqual([t.sent.length, "roll" in t.outcome(0), t.device.take()], [1, false, null]);
-      assert.deepEqual(["g1", "g2", "g3"].map((id) => hpOf(t.table.state, id)), [61, 62, 62]);
+      assert.deepEqual(["g1", "g2", "g3"].map((id) => hpOf(t.table.state, id)), [89, 62, 62], "Goblin 1 keeps the one hit it had");
     }));
 });
 
@@ -1080,7 +1081,7 @@ describe("an outcome the room refuses over a hit that crossed it", () => {
       t.apply();
       for (let i = 0; i < 200; i++) assert.equal(t.table.take(DM2, { t: "log.chat", text: `c${i}` }), null);
       assert.equal(t.device.take(), ROLL_TOO_OLD);
-      assert.deepEqual(t.said(), ["That roll is too old to check, so nothing changed. To apply it, type the amount in Damage. Skip anyone it already hit."]);
+      assert.deepEqual(t.said(), ["That roll is too old to check, so nothing changed. To apply it, type 28 Fire in Damage. Skip anyone it already hit."]);
       t.apply();
       assert.deepEqual([t.sent.length, t.said().length, t.log().length], [1, 1, 0]);
     }, {}, []));

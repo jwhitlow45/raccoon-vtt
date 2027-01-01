@@ -1,14 +1,16 @@
 import { creatureSeen } from "#shared/landings.ts";
+import { nonnegativeDamageParts } from "#shared/rules/typedDamage.ts";
 import { LIMITS, serializedBytes } from "#shared/limits.ts";
 import { lineNumber } from "#shared/logRings.ts";
 import type { LogEntry, RoomState } from "#shared/model.ts";
 import type { Op, OpOf } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import type { OnRemint } from "../../../state/types.ts";
-import { APPLY_OLD, appliedNow, askAbout, onTheWay, standing, type ApplyEnv, type Ask, type Claim, type Told } from "../apply.ts";
+import { APPLY_OLD, appliedNow, askAbout, onTheWay, standing, typedParts, type ApplyEnv, type Ask, type Claim, type Told } from "../apply.ts";
 import { rollHits, rollLine, type RollHits } from "../roomLandings.ts";
 import type { ReceiptTracker } from "../useReceipt.ts";
 import { openRequests, type Page } from "./chain.ts";
+import { amountsOf } from "./plan.ts";
 import { prepareSave, type SaveAuthority, type SaveSession } from "./reopen.ts";
 
 /*
@@ -63,8 +65,12 @@ function worded(applied: RollHits, rows: Page["rows"], left: Omit<Claim, "free">
   };
 }
 
-/** Of the whole save, which goes as one. */
-const OLD: Ask = { words: `${APPLY_OLD} To apply it, type the amount in Damage. Skip anyone it already hit.`, told: null };
+/** Of the whole save, which goes as one: what its roll came to, as Damage takes it typed, for a resistance to count. */
+function tooOld(page: Pick<Page, "outcome" | "damage" | "fill">): Ask {
+  const amounts = nonnegativeDamageParts(amountsOf(page, page.fill?.damageType) ?? []);
+  const typed = typedParts(amounts);
+  return { words: `${APPLY_OLD} To apply it, type ${typed || "the amount"} in Damage. Skip anyone it already hit.`, told: null };
+}
 
 /**
  * The outcome as it goes out, citing its roll and the landings on the
@@ -76,7 +82,7 @@ function citedOutcome(env: Pick<ApplyEnv, "room" | "applies">, room: RoomState, 
   if (roll === null) return op;
   const { batch } = roll;
   const line = rollLine(room, batch);
-  if (batch === undefined || line === undefined) return OLD;
+  if (batch === undefined || line === undefined) return tooOld(page);
   const cites = { ...op, roll: line };
   const hit = hitBy(room, me, cites);
   const left = standing(env, batch, hit, last ?? undefined);
@@ -125,7 +131,7 @@ export function sendOutcome(env: ApplyEnv, me: string, page: Page, op: NonNullab
  * Undo came with it and nobody is left to ask about.
  */
 export function refusedOutcome(room: RoomState, me: string, sent: Page, old: boolean, ids: readonly string[] | undefined): Ask | null {
-  if (old) return OLD;
+  if (old) return tooOld(sent);
   const roll = damageRoll(sent, me, room.log);
   if (roll === null || !sent.plan) return null;
   const names = sent.plan.targets.map(({ target }) => creatureSeen(room.tokens, target));
