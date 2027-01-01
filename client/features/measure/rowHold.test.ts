@@ -5,80 +5,64 @@ import { DM, room } from "#shared/testutil.ts";
 import { endPages, named, roomPage, widths } from "../../components/testing/roomPage.ts";
 
 /*
- * ⋯ stands in a tool's row for the sake of the control that has the focus: a
- * press on ⋯ takes that focus, and the row then has room for all it holds.
- * ⋯ stays until the click of that press, or the tap would open nothing.
+ * A tool's row waits while a press on it is down. The control pressed keeps
+ * the focus afterwards, which holds a row that is fitted to what it holds,
+ * and not one that only waited: what changed under the finger or with its
+ * click would stay behind ⋯ though there is room for it.
  */
 
-const { createElement: h } = await import("react");
+const { createElement: h, useState } = await import("react");
 const { OptionsStrip } = await import("./controls.tsx");
 const { OptAct } = await import("./optionKinds.tsx");
 
 afterEach(endPages);
 
-Object.assign(widths, { "wide:full": 300, "wide:compact": 50, "near:full": 100, "far:full": 100 });
+Object.assign(widths, { "wide:full": 300, "wide:compact": 50, "near:full": 100, "far:full": 100, "kind:full": 100 });
 
-const row = () =>
-  h(OptionsStrip, {
+/** Wide in its compact form, Near and Far, and Kind once Wide has been pressed, as a mode picked brings controls of its own. */
+function Row() {
+  const [picked, setPicked] = useState(false);
+  const act = (id: string, name: string, more: object = {}) => ({ id, control: h(OptAct, { icon: "edit", onClick: () => {}, children: name, ...more }) });
+  return h(OptionsStrip, {
     tool: "Test",
     slots: [
-      { id: "wide", priority: 5, compact: true, control: h(OptAct, { icon: "edit", compactAlone: true, onClick: () => {}, children: "Wide" }) },
-      { id: "near", priority: 1, control: h(OptAct, { icon: "edit", onClick: () => {}, children: "Near" }) },
-      { id: "far", priority: 2, control: h(OptAct, { icon: "edit", onClick: () => {}, children: "Far" }) },
+      { priority: 5, compact: true, ...act("wide", "Wide", { compactAlone: true, onClick: () => setPicked(true) }) },
+      { priority: 1, ...act("near", "Near") },
+      { priority: 2, ...act("far", "Far") },
+      picked && { priority: 1, ...act("kind", "Kind") },
     ],
   });
+}
 
 const PRIMARY = { button: 0, isPrimary: true, pointerType: "touch", detail: 1, clientX: 0, clientY: 20 };
 
 const press = async (on: PageElement, ...types: string[]) => {
-  for (const type of types) on.dispatchEvent(new PageEvent(type, PRIMARY));
-  if (types.includes("pointerdown")) on.focus();
-  await settled();
+  for (const type of types) {
+    on.dispatchEvent(new PageEvent(type, PRIMARY));
+    if (type === "pointerdown") on.focus();
+    await settled();
+  }
 };
 
-/** Past what a click waits for, on the clock the test runs on. */
-const after = async () => {
-  await new Promise((done) => setTimeout(done, 5));
-  await settled();
-};
-
-/** The phone turned under a finger on Wide, which keeps the focus and with it the row as it stood: Far waits behind ⋯ though there is room for it now. */
-async function turned() {
+test("a phone turned under a finger on the row shows what there is room for as the finger lifts", async () => {
   const at = roomPage(room(), DM);
-  await at.draw(row(), 250);
-  const dots = () => named(at.root, "button", /^More options$/)[0];
+  const shows = (name: string) => named(at.root, "button", new RegExp(`^${name}$`)).length;
+  await at.draw(h(Row), 250);
+  assert.deepEqual([shows("Far"), shows("More options")], [0, 1], "the set-up: Far waits behind ⋯");
   const wide = named(at.root, "button", /^Wide$/)[0]!;
   await press(wide, "pointerdown");
-  await at.draw(row(), 420);
-  await press(wide, "pointerup", "click");
-  await after();
-  assert.ok(dots(), "the set-up: ⋯ still stands in the row");
-  return { at, dots };
-}
-
-test("⋯ stays from the press on it to its click, which opens it with what waited there", async () => {
-  const { at, dots } = await turned();
-  const on = dots()!;
-  await press(on, "pointerdown");
-  await press(on, "pointerup");
-  assert.ok(on.isConnected && dots() === on, "it still stands as the finger lifts");
-  await press(on, "click");
-  await after();
-  assert.equal(dots()?.getAttribute("aria-expanded"), "true");
-  assert.equal(named(at.root, "button", /^Far$/).length, 1);
+  await at.draw(h(Row), 420);
+  assert.deepEqual([shows("Far"), shows("More options")], [0, 1], "nothing moves under the finger");
+  await press(wide, "pointerup");
+  assert.deepEqual([shows("Far"), shows("More options")], [1, 0]);
 });
 
-test("the row fits itself anew after a press that made no click, and at once where the press became a scroll", async (t) => {
-  for (const ends of ["pointerup", "pointercancel"]) {
-    const { dots } = await turned();
-    t.mock.timers.enable({ apis: ["setTimeout"] });
-    await press(dots()!, "pointerdown");
-    await press(dots()!, ends);
-    assert.equal(dots() !== undefined, ends === "pointerup", ends);
-    t.mock.timers.tick(400);
-    await settled();
-    assert.ok(dots() === undefined, `${ends}: with the focus gone from Wide there is room for all`);
-    t.mock.timers.reset();
-    endPages();
-  }
+test("a control that the click brings stands in the row at once where there is room, with the focus still on what was pressed", async () => {
+  const at = roomPage(room(), DM);
+  const shows = (name: string) => named(at.root, "button", new RegExp(`^${name}$`)).length;
+  await at.draw(h(Row), 420);
+  await press(named(at.root, "button", /^Wide$/)[0]!, "pointerdown", "pointerup", "click");
+  await new Promise((done) => setTimeout(done, 5));
+  await settled();
+  assert.deepEqual([shows("Kind"), shows("More options")], [1, 0]);
 });

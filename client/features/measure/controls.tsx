@@ -29,7 +29,6 @@ import { inPopoverBox, Popover, usePopover, type PopoverHandle } from "../../com
 import type { Rect } from "../../components/popoverPlace.ts";
 import { Swatches, type SwatchOption } from "../../components/Swatches.tsx";
 import { accessibleName, VISUALLY_HIDDEN } from "../../lib/a11y.ts";
-import { afterTapClick } from "../../lib/afterClick.ts";
 import { ownClick } from "../../lib/ownClick.ts";
 import { passWords, pointerWords } from "../../lib/pointerWords.ts";
 import { theme } from "../../lib/theme.ts";
@@ -279,8 +278,8 @@ export function StripWait(props: { text: string }) {
  * Every slot that may stand in the row is drawn once more in a hidden,
  * inert measuring layer, in each of its forms, and its widths are read in
  * layout px before paint. The fit runs again whenever the room, the slots
- * or a width change. It holds from a press that begins on the row to the
- * end of its click, which counts only for the control it began on
+ * or a width change. It holds while a press that began on the row is
+ * down, whose click counts only for the control it began on
  * (lib/ownClick.ts), and while ⋯ is open, never moves the focused control or the anchor
  * of an open popover out of the row, and when the focused control leaves,
  * focus goes to the slot in its place, never to the page (6.4).
@@ -356,9 +355,11 @@ export function OptionsStrip(props: {
     const known = fitSlots.filter((s): s is FitSlot => s !== null);
     const input = { room, slots: known, alwaysMore: always.length > 0, pins: [focused, anchor].filter((id): id is string => id !== null) };
     const before = last.current;
-    if (before && (pressed || more.open || !measured || pinHolds(before, input))) fit = heldFit(before.fit, input, more.open);
+    const waits = pressed || more.open || !measured;
+    if (before && (waits || pinHolds(before, input))) fit = heldFit(before.fit, input, more.open);
     else if (measured) fit = fitRow(input);
-    lastInput = input;
+    // A row that waits is not fitted to what changed meanwhile, such as a phone turned under the finger, so a pin must not hold it there afterwards.
+    lastInput = before && waits ? before.input : input;
   }
   useLayoutEffect(() => {
     last.current = fit && lastInput ? { fit, input: lastInput } : null;
@@ -368,24 +369,19 @@ export function OptionsStrip(props: {
   const rowEl = useRef<HTMLDivElement | null>(null);
   const focus = useFocusKeeper({ fit, order: inRow.map((s) => s.id), row: rowEl, moreButton, toolButton, onFocused: setFocused });
 
-  // The row refits once the click of the press that began on it is done: a press on ⋯ takes the focus that kept ⋯ in the row, and ⋯ would go before its click.
+  // The row refits once the press that began on it ends, which is before its click.
   const [own] = useState(ownClick);
-  const press = useRef<AbortController | null>(null);
   const onPointerDown = (e: ReactPointerEvent) => {
     own.down(e.nativeEvent, e.currentTarget);
-    if (pressed && !e.isPrimary) return;
-    press.current?.abort();
-    const { signal } = (press.current = new AbortController());
+    if (pressed) return;
     setPressed(true);
-    const how = { capture: true, signal };
     const end = () => {
-      // A press since holds the row itself.
-      if (signal.aborted) return;
-      press.current?.abort();
+      window.removeEventListener("pointerup", end, true);
+      window.removeEventListener("pointercancel", end, true);
       setPressed(false);
     };
-    window.addEventListener("pointercancel", end, how);
-    window.addEventListener("pointerup", () => afterTapClick(end, undefined, CLICK_COMES_MS), { ...how, once: true });
+    window.addEventListener("pointerup", end, true);
+    window.addEventListener("pointercancel", end, true);
   };
 
   const opened = useCallback((id: string, open: boolean) => setAnchor((prev) => (open ? id : prev === id ? null : prev)), []);
@@ -476,9 +472,6 @@ export function OptionsStrip(props: {
     </StripContext.Provider>
   );
 }
-
-/** How long the row waits for a lifted finger's click. A press that slid off its control makes none, so this is shorter than the helper's own wait. */
-const CLICK_COMES_MS = 350;
 
 function sameWidths(a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>): boolean {
   const keys = Object.keys(b);
