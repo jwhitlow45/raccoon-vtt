@@ -539,8 +539,8 @@ type Command = (
   | { t: "snapshot"; conn: Connection; key: ClientKey; admission: Admission }
   | { t: "sys"; op: ServerOnlyOp; from: SysFrom; resolve: () => void; reject: (err: Error) => void }
   | { t: "step"; run: DeletionRun<unknown>; resolve: (value: unknown) => void; reject: (err: Error) => void }
-  /** The server's music tick (docs/design/design-v1-music.md 6.4): its step is worked out when the queue reaches it, never before. */
-  | { t: "soundTick" }
+  /** The server's music tick (docs/design/design-v1-music.md 6.4): its step is worked out when the queue reaches it, never before. `gone`: a member came back after the 15 minutes that stop the sound. */
+  | { t: "soundTick"; gone?: true }
   /** A device's ask after a reconnect whether the room recorded its own uncertain creates' ids (#processIds). */
   | { t: "ids"; conn: Connection; k: number; ids: readonly string[] }
   /** The marked scenes' fixed shares, written at a room's first load on this format (#processShare). */
@@ -1321,12 +1321,16 @@ export class RoomActor {
 
   attach(conn: Connection): boolean {
     if (this.#closed) return false;
+    const member = conn.previewBy === null && !conn.display;
+    // Counted before this one comes in. A room that only a preview kept loaded had no tick that stops its music.
+    const wereGone = member && this.#membersGone();
     this.#connections.add(conn);
     // A preview is nobody in the room: no one hears it open or close, and the music does not wait for it.
     if (conn.previewBy === null) {
       this.#broadcastPresence(conn);
-      if (!conn.display) this.#lastMemberAt = this.#opts.now();
+      if (member) this.#lastMemberAt = this.#opts.now();
     }
+    if (wereGone && !this.replayFailed && soundOf(this.#staged.state) !== null) this.#enqueue({ t: "soundTick", gone: true });
     this.#armSoundTick();
     return true;
   }
@@ -2455,7 +2459,7 @@ export class RoomActor {
       case "step":
         return this.#runStep(cmd);
       case "soundTick":
-        return this.#processSoundTick();
+        return this.#processSoundTick(cmd.gone);
       case "ids":
         return this.#processIds(cmd);
       case "share":
@@ -5260,6 +5264,11 @@ export class RoomActor {
     return this.onlineMemberIds().size > 0;
   }
 
+  /** Whether the last member's socket closed so long ago that the room's sound is over. */
+  #membersGone(): boolean {
+    return !this.#membersHere() && this.#opts.now() >= this.#lastMemberAt + SOUND_LIMITS.membersGoneMs;
+  }
+
   #clearSoundTimer(): void {
     if (this.#soundTimer) clearTimeout(this.#soundTimer);
     this.#soundTimer = null;
@@ -5318,11 +5327,11 @@ export class RoomActor {
    * before it always wins and replay never recomputes, and stored as the
    * `sys.sound` it worked out, with the rev it read as `from`. It stops the
    * music, the loops and the effects 15 minutes after the last member
-   * socket closed, and anything that names a file while the server's switch
-   * is off. A refused step logs once a run and waits for a commit to
+   * socket closed, also where the first one back found them over (`gone`),
+   * and anything that names a file while the server's switch is off. A refused step logs once a run and waits for a commit to
    * `playing` or a minute (MUS-OPUS-42).
    */
-  #processSoundTick(): void {
+  #processSoundTick(gone = false): void {
     if (this.#closed || this.replayFailed) return;
     const state = this.#staged.state;
     const playing = soundOf(state);
@@ -5333,7 +5342,7 @@ export class RoomActor {
       return;
     }
     let op: ServerOnlyOp;
-    const silent = !this.#opts.roomSound || (!this.#membersHere() && now >= this.#lastMemberAt + SOUND_LIMITS.membersGoneMs);
+    const silent = !this.#opts.roomSound || gone || this.#membersGone();
     if (silent) {
       // With the switch off only the built-in effects may sound, and they are past by the time anyone could hear them again.
       op = { t: "sys.sound", from: playing.rev, music: null, loops: {}, effects: [] };

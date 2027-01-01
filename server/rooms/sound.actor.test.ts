@@ -241,6 +241,29 @@ describe("the members rule and the load rules (6.4)", () => {
     assert.equal(h.db.stored.length, 0);
   });
 
+  test("a member back after 15 minutes that only a DM's preview sat through finds the room silent, and one back sooner finds the music", async (t) => {
+    for (const [away, silent] of [[SOUND_LIMITS.membersGoneMs, true], [SOUND_LIMITS.membersGoneMs - 1, false]] as const) {
+      for (const who of ["dm", "player"] as const) {
+        const f = library(playing(run({ repeat: "one" }), { loops: { l1: { soundId: "rain", at: T0, volume: 70 } } }));
+        const h = await load(t, f.state);
+        const first = await ScopeClient.open(h.actor, f.dm, "dm", () => h.clock.now);
+        await scopeObserver(h.actor, { memberId: f.dm.id, role: "dm", previewOf: PREVIEW_IDS.party });
+        h.actor.detach(first.conn);
+        h.clock.now = T0 + away;
+        const back = await ScopeClient.open(h.actor, f[who], who, () => h.clock.now);
+        await settled();
+        assert.deepEqual(h.db.stored, silent ? [{ t: "sys.sound", from: 4, music: null, loops: {}, effects: [] }] : [], `the ${who} back after ${away} ms`);
+        if (!silent) continue;
+        // The next one in has nothing left to stop.
+        h.clock.now += 1_000;
+        await scopeObserver(h.actor, { memberId: f.player.id, role: "player" });
+        await settled();
+        assert.equal(h.db.stored.length, 1);
+        h.actor.detach(back.conn);
+      }
+    }
+  });
+
   test("a room loaded more than 15 minutes after its last commit starts silent, and one loaded sooner keeps its place", async (t) => {
     const f = library(playing(run({ repeat: "one" })));
     const late = await load(t, f.state, { lastActiveAt: T0 - SOUND_LIMITS.membersGoneMs - 1 });
