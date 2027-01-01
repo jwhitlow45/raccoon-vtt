@@ -100,6 +100,11 @@ const bree = (s: Seat) => Object.values(state(s).characters).find((c) => c.name 
 const hpOf = (s: Seat, token: Token): number => ("inline" in state(s).tokens[token.id]!.actor ? (state(s).tokens[token.id]!.actor as { inline: { hp: { cur: number } } }).inline.hp.cur : NaN);
 const acting = (s: Seat) => state(s).encounter?.entries.find((e) => e.id === state(s).encounter?.activeEntryId) ?? null;
 
+/** Waits until the map itself is in sight at each spot, as a person aims: a few toasts at once cover most of a phone on its side, and a tap on one only puts it away. */
+async function inSight(page: Page, ...spots: readonly { x: number; y: number }[]): Promise<void> {
+  for (const spot of spots) await waitFor(`the map in sight at ${Math.round(spot.x)}, ${Math.round(spot.y)}`, () => assertCanvasAt(page, spot).then(() => true, () => null));
+}
+
 async function drag(layout: Layout, page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
   if (layout.touch) {
     const cdp = await page.context().newCDPSession(page);
@@ -167,6 +172,7 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
         await dm.press("Fog");
         const view = { from: { x: layout.width * 0.12, y: layout.height * 0.27 }, to: { x: layout.width * 0.58, y: layout.height * 0.6 } };
         await restingCamera(dm.page);
+        await inSight(dm.page, view.from, view.to);
         await drag(layout, dm.page, view.from, view.to);
         const words = await waitFor("the button that reveals it", async () => ((await dm.shows("Reveal to players")) ? "Reveal to players" : (await dm.shows("Reveal")) ? "Reveal" : null));
         await dm.press(words);
@@ -183,7 +189,11 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
         await dm.press("Hidden from players");
         await dm.press("Place 3 on the map");
         const aim = async () => {
-          if (layout.touch) return dm.page.touchscreen.tap(layout.width * 0.35, layout.height * 0.45);
+          if (layout.touch) {
+            const spot = { x: layout.width * 0.35, y: layout.height * 0.45 };
+            await inSight(dm.page, spot);
+            return dm.page.touchscreen.tap(spot.x, spot.y);
+          }
           await dm.page.keyboard.press("ArrowLeft");
           await dm.page.keyboard.press("Enter");
         };
