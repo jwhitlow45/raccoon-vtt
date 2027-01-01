@@ -170,6 +170,22 @@ describe("the editor's flow", () => {
       assert.equal(editor(now).use(now, read(16, { ac: 15 }, "1d8")).record, null, "opened on that record, it has none of its own to send");
     });
 
+    test("an AC left unticked stays the player's past a re-sync that read no AC, such as one that changed the class resources alone", () => {
+      const { plan, use } = editor(linked);
+      use(linked, read(14, { ac: 17 }), withoutAc);
+      const mark = { [`${"a".repeat(12)}`]: { k: `r:${"b".repeat(12)}`, h: "c".repeat(12) } };
+      const resources: SyncCharacter = { ...linked, ddbSync: { ...linked.ddbSync!, res: mark } };
+      assert.deepEqual(lines(plan(resources, read(14, { ac: 17 }))), [["kept", "field:ac"]]);
+      // One that read another field anew says what it gave for that one, and nothing of the AC.
+      const senses = resync(linked, read(14, { senses: "Darkvision 60 ft." }));
+      assert.deepEqual(lines(plan(senses, read(14, { ac: 17, senses: "Darkvision 60 ft." }))), [["kept", "field:ac"]]);
+      assert.deepEqual(lines(plan(senses, read(14, { ac: 17, senses: "Darkvision 90 ft." }))), [["kept", "field:ac"], ["ticked", "also:senses"]]);
+      // Synced with another D&D Beyond character by now, its record alone says whose the AC is.
+      const other = "https://www.dndbeyond.com/characters/87654321";
+      const theirs = read(14, { ac: 16, sheetUrl: other });
+      assert.ok(lines(plan(typed(resync(linked, theirs), 18), theirs)).some(([section, id]) => section === "kept" && id === "field:ac"));
+    });
+
     test("an AC left unticked stays the player's in the next review, until someone's re-sync brings it in", () => {
       const { plan, use } = editor(linked);
       use(linked, read(14, { ac: 17 }), withoutAc);

@@ -514,7 +514,7 @@ function sameActorValue(key: ActorField, a: FieldValue, b: FieldValue): boolean 
   return same(a, b);
 }
 
-const BESIDE = ["ac", "hpMax", "speeds", "senses", "classes"] as const;
+export const BESIDE = ["ac", "hpMax", "speeds", "senses", "classes"] as const;
 
 /** `own`, the base of the character's record, with what D&D Beyond last gave for each field beside the block taken from the record that describes it (`beside`). */
 function besideBase(input: SyncInput, own: DdbBase | undefined): DdbBase | undefined {

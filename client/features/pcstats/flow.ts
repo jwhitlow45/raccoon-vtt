@@ -5,7 +5,7 @@ import { MAX_PC_ROLLS, type CharacterExpect, type CharacterPatch, type DdbSyncPa
 import { resourcesAfter, type ResourceSent } from "#shared/rules/classResources.ts";
 import type { FillMerge, PcFill } from "#shared/rules/pcFill.ts";
 import { mergeFill } from "#shared/rules/pcFill.ts";
-import { planSync, rekeySync, sameRecord, type SyncPlan, type SyncResult } from "#shared/rules/pcSync.ts";
+import { BESIDE, planSync, rekeySync, sameRecord, type SyncPlan, type SyncResult } from "#shared/rules/pcSync.ts";
 import { renamed } from "../../state/ids.ts";
 import { resourcePart, sameButLevels } from "#shared/rules/resourceSync.ts";
 import { draftDirty, type PcDraft } from "./draft.ts";
@@ -87,6 +87,26 @@ export type HeldResources = { fill: PcFill; ticks: ReadonlySet<string>; list?: R
 export type SyncUse = { stats: PcStats; level: number | undefined; also: AlsoSet; record: DdbSyncPatch | null; over?: DdbSync | undefined; resources: HeldResources | null };
 
 /**
+ * The record that says what D&D Beyond last gave for the fields beside the
+ * block that no fill has set, which are the character's own. That is the
+ * pending one, so a field left unticked in it stays the player's, but for a
+ * field that somebody's sync has read anew since that record was made. A sync
+ * that changed the class resources alone says nothing of the AC.
+ */
+function besideRecord({ record, over }: Pick<FlowState, "record" | "over">, saved: DdbSync | undefined): Pick<DdbSyncPatch, "base" | "from"> | null {
+  if (!record || !saved) return record ?? saved ?? null;
+  // Another character's sheet by now.
+  if (saved.from !== over?.from) return saved;
+  const base = { ...record.base };
+  for (const key of BESIDE) {
+    if (stableStringify(saved.base[key] ?? null) === stableStringify(over?.base[key] ?? null)) continue;
+    delete base[key];
+    if (saved.base[key] !== undefined) Object.assign(base, { [key]: saved.base[key] });
+  }
+  return { ...record, base };
+}
+
+/**
  * A D&D Beyond read in the editor, planned as a re-sync against the
  * character as Save would leave it: the draft, the fields earlier fills set
  * beside it and their record. With no block yet, nothing typed and no
@@ -102,10 +122,7 @@ export function editorSyncPlan(
   newId: () => string,
 ): SyncPlan {
   const block = opened.had || state.record !== null || draftDirty(opened.draft, state.draft) ? state.draft.stats : undefined;
-  // The fields beside the block that no fill has set are the character's own, described by its record, or by the draft's when that was
-  // read later: a field left unticked in it stays the player's.
-  const newer = saved.ddbSync !== undefined && !sameRecord(saved.ddbSync, state.over);
-  const beside = { record: state.record && !newer ? state.record : (saved.ddbSync ?? null), set: state.also };
+  const beside = { record: besideRecord(state, saved.ddbSync), set: state.also };
   // The class resources plan against the live list and the saved record's part, never a pending record, whose new ids the live list lacks (6.2 b).
   const character = { ...pendingCharacter({ ...saved, ddbSync: opened.ddbSync }, state.also, state.record), ...(saved.resources ? { resources: saved.resources } : {}) };
   const resourceRecord = saved.ddbSync
