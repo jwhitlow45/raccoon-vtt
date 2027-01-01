@@ -1,9 +1,10 @@
 import { memo, useMemo } from "react";
 import { Group, Shape } from "react-konva";
 import { viewMapsOf } from "#shared/keys.ts";
-import { FOG_SUBCELLS, type FogTile, type RoomState } from "#shared/model.ts";
+import { FOG_SUBCELLS, type RoomState } from "#shared/model.ts";
 import { withExploredByAny } from "../features/vision/exploredFog.ts";
 import { FogRaster } from "../lib/fogTiles.ts";
+import { RasterCanvas } from "../lib/rasterCanvas.ts";
 import { useRoomView } from "../state/view.ts";
 import type { Affine } from "./fogSeam.ts";
 import { useIsoGround } from "./relief/context.ts";
@@ -16,9 +17,6 @@ import { useIsoGround } from "./relief/context.ts";
  * hatch, so the two never read as one pattern.
  */
 export const STRIPE = { width: 1.5, spacing: 14, color: "rgba(255, 255, 255, 0.5)" } as const;
-
-/** Past this many changed places, one copy of the region around them is cheaper than one copy each, as for the fog image (FogShape.tsx). */
-const COPY_ONCE_FROM = 8;
 
 /** The stripe tile's side in device pixels, a whole number so that the tiles meet without a seam. */
 export function stripeTilePx(ratio: number): number {
@@ -82,49 +80,6 @@ export function paintStripes(g: CanvasRenderingContext2D, mask: CanvasImageSourc
 }
 
 /**
- * Where the ground is fully hidden, one pixel a sub-cell. It is the fog's
- * own raster with nothing on the soft edge, which lies on revealed ground.
- */
-class HiddenMask {
-  readonly raster: FogRaster;
-  readonly canvas: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D | null;
-  private readonly image: ImageData | null;
-  private version = 0;
-
-  constructor(bounds: { w: number; h: number }) {
-    this.raster = new FogRaster(bounds, [255, 255, 255], 0);
-    this.canvas = document.createElement("canvas");
-    this.canvas.width = this.raster.width;
-    this.canvas.height = this.raster.height;
-    this.ctx = this.canvas.getContext("2d");
-    this.image = this.ctx ? new ImageData(this.raster.rgba, this.raster.width, this.raster.height) : null;
-    if (this.ctx && this.image) this.ctx.putImageData(this.image, 0, 0);
-  }
-
-  get ok(): boolean {
-    return this.ctx !== null;
-  }
-
-  update(tiles: Record<string, FogTile | undefined>, sceneId: string): number {
-    const dirty = this.raster.update(tiles, sceneId);
-    if (dirty.length === 0) return this.version;
-    if (this.ctx && this.image) {
-      if (dirty.length < COPY_ONCE_FROM) {
-        for (const r of dirty) this.ctx.putImageData(this.image, 0, 0, r.x, r.y, r.w, r.h);
-      } else {
-        const x0 = Math.min(...dirty.map((r) => r.x));
-        const y0 = Math.min(...dirty.map((r) => r.y));
-        const x1 = Math.max(...dirty.map((r) => r.x + r.w));
-        const y1 = Math.max(...dirty.map((r) => r.y + r.h));
-        this.ctx.putImageData(this.image, 0, 0, x0, y0, x1 - x0, y1 - y0);
-      }
-    }
-    return ++this.version;
-  }
-}
-
-/**
  * Thin stripes over the ground no player has, for the DM alone: on dark art
  * the tint by itself leaves hidden and shown ground looking the same.
  * `tiles` is the fog the DM's board draws. On a per-player scene the tint
@@ -148,8 +103,9 @@ export const FogStripes = memo(function FogStripes(props: { sceneId: string; bou
   const isometric = useIsoGround() !== null;
   const exploredAny = useRoomView((s) => (s.floorView ? viewMapsOf(s.floorView).exploredAny : undefined));
   const known = withExploredByAny(tiles, exploredAny);
-  const mask = useMemo(() => new HiddenMask(bounds), [sceneId, bounds.w, bounds.h]);
-  const version = useMemo(() => mask.update(known, sceneId), [mask, known, sceneId]);
+  // Where the ground is fully hidden: the fog's own raster with nothing on the soft edge, which lies on revealed ground.
+  const mask = useMemo(() => new RasterCanvas(new FogRaster(bounds, [255, 255, 255], 0)), [sceneId, bounds.w, bounds.h]);
+  const version = useMemo(() => mask.copy(mask.raster.update(known, sceneId)), [mask, known, sceneId]);
   if (aligning) return null;
 
   const w = mask.canvas.width / FOG_SUBCELLS;

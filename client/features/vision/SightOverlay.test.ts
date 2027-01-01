@@ -41,7 +41,7 @@ test("FOGEDGE-ISO-SIGHT: partial edge pixels receive one full unseen tint at eve
       const scale = 23.37 * ratio;
       const t = { a: Math.cos(angle) * scale, b: Math.sin(angle) * scale / 2, c: -Math.sin(angle) * scale, d: Math.cos(angle) * scale / 2, e: 100.37, f: 50.13 };
       const paint = sightPaint(mode, true);
-      const props = { drawn: { ok: true, canvas: {} as HTMLCanvasElement, palette: paint.palette }, w: 8, h: 6, version: 0, isometric: true, opacity: paint.opacity };
+      const props = { drawn: { ok: true, canvas: {} as HTMLCanvasElement }, palette: paint.palette, w: 8, h: 6, version: 0, isometric: true, opacity: paint.opacity };
       const tree = SightSurface(props) as ReactElement<{ children?: ReactElement; opacity?: number; isolated?: boolean; sceneFunc?: (ctx: unknown) => void }>;
       const shape = (tree.props.children ?? tree) as ReactElement<{ sceneFunc(ctx: unknown): void }>;
       const groupOpacity = tree.props.opacity ?? 1;

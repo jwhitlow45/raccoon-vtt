@@ -2,6 +2,7 @@ import { memo, useMemo } from "react";
 import { Group, Shape } from "react-konva";
 import { FOG_SUBCELLS, type FogTile, type RoomState } from "#shared/model.ts";
 import { FogRaster } from "../lib/fogTiles.ts";
+import { RasterCanvas } from "../lib/rasterCanvas.ts";
 import { boardTheme } from "../lib/theme.ts";
 import { useRoomView } from "../state/view.ts";
 import { fogSeam } from "./fogSeam.ts";
@@ -15,54 +16,6 @@ function hexToRgb(hex: string): [number, number, number] {
 const FOG_RGB = hexToRgb(boardTheme.color.fog);
 /** How far past the scene's edge the fog frame reaches, in cells. Far enough for any zoom. */
 const FRAME_CELLS = 10_000;
-
-/** Past this many changed places, one copy of the region around them is cheaper than one copy each. */
-const COPY_ONCE_FROM = 8;
-
-/**
- * The fog image and the offscreen canvas it is copied into. A change of
- * fog copies only the tiles that changed (lib/fogTiles.ts FogRaster), which
- * matters on vision scenes, where the party's exploration changes the fog
- * on most moves.
- */
-class FogCanvas {
-  readonly raster: FogRaster;
-  readonly canvas: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D | null;
-  private readonly image: ImageData | null;
-  private version = 0;
-
-  constructor(bounds: { w: number; h: number }) {
-    this.raster = new FogRaster(bounds, FOG_RGB);
-    this.canvas = document.createElement("canvas");
-    this.canvas.width = this.raster.width;
-    this.canvas.height = this.raster.height;
-    this.ctx = this.canvas.getContext("2d");
-    this.image = this.ctx ? new ImageData(this.raster.rgba, this.raster.width, this.raster.height) : null;
-    if (this.ctx && this.image) this.ctx.putImageData(this.image, 0, 0);
-  }
-
-  get ok(): boolean {
-    return this.ctx !== null;
-  }
-
-  update(tiles: Record<string, FogTile | undefined>, sceneId: string): number {
-    const dirty = this.raster.update(tiles, sceneId);
-    if (dirty.length === 0) return this.version;
-    if (this.ctx && this.image) {
-      if (dirty.length < COPY_ONCE_FROM) {
-        for (const r of dirty) this.ctx.putImageData(this.image, 0, 0, r.x, r.y, r.w, r.h);
-      } else {
-        const x0 = Math.min(...dirty.map((r) => r.x));
-        const y0 = Math.min(...dirty.map((r) => r.y));
-        const x1 = Math.max(...dirty.map((r) => r.x + r.w));
-        const y1 = Math.max(...dirty.map((r) => r.y + r.h));
-        this.ctx.putImageData(this.image, 0, 0, x0, y0, x1 - x0, y1 - y0);
-      }
-    }
-    return ++this.version;
-  }
-}
 
 /**
  * The committed fog as one image node (design section 13.3).
@@ -93,8 +46,8 @@ export const FogShape = memo(function FogShape(props: {
   const { sceneId, bounds, tiles, translucent } = props;
   const aligning = useRoomView((s) => s.local.tool === "grid");
   const isometric = useIsoGround() !== null;
-  const canvas = useMemo(() => new FogCanvas(bounds), [sceneId, bounds.w, bounds.h]);
-  const version = useMemo(() => canvas.update(tiles as Record<string, FogTile | undefined>, sceneId), [canvas, tiles, sceneId]);
+  const canvas = useMemo(() => new RasterCanvas(new FogRaster(bounds, FOG_RGB)), [sceneId, bounds.w, bounds.h]);
+  const version = useMemo(() => canvas.copy(canvas.raster.update(tiles as Record<string, FogTile | undefined>, sceneId)), [canvas, tiles, sceneId]);
 
   const w = canvas.canvas.width / FOG_SUBCELLS;
   const h = canvas.canvas.height / FOG_SUBCELLS;
