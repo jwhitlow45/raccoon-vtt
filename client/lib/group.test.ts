@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { clientOpSchema, MAX_MOVES } from "#shared/protocol.ts";
-import { groupDrop, groupFollowers, moveOps, tokensByCenter, tokensInBox } from "./group.ts";
+import { groupDrop, groupFollowers, tokensByCenter, tokensInBox } from "./group.ts";
 import { SQUARES } from "#shared/rules/grid.ts";
 import { snapAnchor, type HexGrid } from "#shared/rules/hex.ts";
 import { occupiedHexes, placedOnHex, tokenRefHex } from "#shared/rules/footprint.ts";
@@ -68,15 +67,6 @@ describe("moving a group", () => {
       const taken = moves.flatMap((m) => occupiedHexes(g, { ...party.find((p) => p.id === m.tokenId)!, x: m.x, y: m.y }).map((h) => `${h.col},${h.row}`));
       assert.equal(new Set(taken).size, taken.length, `${orient}: no hex taken twice`);
     }
-  });
-
-  test("one token is a plain move, a group is one moveMany the server accepts", () => {
-    assert.deepEqual(moveOps([]), []);
-    assert.deepEqual(moveOps([{ tokenId: "a", x: 1, y: 1 }]), [{ t: "token.move", tokenId: "a", x: 1, y: 1 }]);
-    const many = moveOps(Array.from({ length: MAX_MOVES + 1 }, (_, i) => ({ tokenId: `t${i}`, x: i, y: 0 })));
-    assert.equal(many.length, 2);
-    for (const op of many) assert.ok(clientOpSchema.safeParse(op).success);
-    assert.equal(many[0]!.t === "token.moveMany" ? many[0]!.moves.length : 0, MAX_MOVES);
   });
 
   test("a box picks every token its area overlaps", () => {

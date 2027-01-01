@@ -925,7 +925,4 @@ export type RoomActions = {
   holdBuild?(cancel: () => void): () => void;
   /** A UUIDv7 for a create op (design section 6), dated by the server's time as the room reckons it. Made as its op is sent, never as an editor opens. */
   newId(): string;
-  moveToken(tokenId: string, x: number, y: number): void;
-  /** Moves several tokens at once, as one `token.moveMany` (lib/group.ts). */
-  moveTokens(moves: readonly { tokenId: string; x: number; y: number }[]): void;
 };

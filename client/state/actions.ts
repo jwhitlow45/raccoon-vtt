@@ -1,5 +1,4 @@
 import { clientMessageSchema, outboundEph, type ClientOp, type EphEvent } from "#shared/protocol.ts";
-import { moveOps } from "../lib/group.ts";
 import { loneDrag, type RoomSocket } from "./socket.ts";
 import type { RoomStore } from "./store.ts";
 import type { OpAnswer, RoomActions } from "./types.ts";
@@ -77,10 +76,6 @@ export function createRoomActions(room: RoomStore, socket: Pick<RoomSocket, "sen
     // Sealed under the member's key and dated by the server's clock as the room reckons it, which the room's id gate reads
     // (docs/design/design-v1-player-limits.md 3.4).
     newId: () => room.newId(),
-    moveToken: (tokenId, x, y) => void room.dispatch({ t: "token.move", tokenId, x, y }),
-    moveTokens(moves) {
-      dispatchGesture(actions, moveOps(moves));
-    },
   };
   return actions;
 }

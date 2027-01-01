@@ -121,15 +121,13 @@ describe("view as a player (docs/design/design-v1-per-player-vision.md 7.4)", ()
     }
   });
 
-  test("a dropped token snaps back, and the banner hears about it", async () => {
+  test("the preview's own banner hears of a refused change, and no toast says it twice", () => {
     const src = source();
     let refused = 0;
     const preview = createPreview(src, thorn, { onRefuse: () => refused++ });
     try {
       const thornToken = byName(preview.store.getState().view!, "Thorn")!;
-      preview.actions.moveToken(thornToken.id, thornToken.x + 3, thornToken.y);
-      assert.equal(preview.store.getState().view!.tokens[thornToken.id]?.x, thornToken.x + 3);
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      assert.equal(preview.actions.dispatch({ t: "token.move", tokenId: thornToken.id, x: thornToken.x + 3, y: thornToken.y }), null);
       assert.equal(preview.store.getState().view!.tokens[thornToken.id]?.x, thornToken.x);
       assert.equal(src.getState().view!.tokens[thornToken.id]?.x, thornToken.x, "the player's view never moved");
       assert.equal(refused, 1);

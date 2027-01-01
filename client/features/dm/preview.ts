@@ -197,9 +197,6 @@ export type Preview = {
   dispose(): void;
 };
 
-/** How long a refused drag shows where it was dropped before it snaps back, as a server refusal would. */
-const SNAP_BACK_MS = 250;
-
 /**
  * A read-only room for the Room page to draw a player's view from. It
  * follows the preview socket's store (`source`), the player's own
@@ -211,7 +208,6 @@ const SNAP_BACK_MS = 250;
 export function createPreview(source: PreviewSource, memberId: string, options: { name?: string; onRefuse?: () => void; showFloor?(sceneId: SceneId | null): void } = {}): Preview {
   const notice = previewNotice(options.name);
   let toastSeq = 0;
-  let snapTimer: ReturnType<typeof setTimeout> | null = null;
 
   // What the player's own room shows, as their socket holds it. The view keeps its identity until the server changes it.
   const derive = (src: RoomView): Pick<RoomView, "view" | "floorView" | "sceneId" | "projectedSceneId" | "floorFollow" | "floorShift" | "connection" | "serverVersion" | "online" | "roomId" | "ephemeral"> => ({
@@ -325,28 +321,6 @@ export function createPreview(source: PreviewSource, memberId: string, options: 
     answerForget: () => {},
   };
 
-  /**
-   * The canvas leaves dropped tokens where the finger let go until the view
-   * moves them. Show the drop for a moment, then the unchanged view, so the
-   * tokens snap back the way a refused move does.
-   */
-  const showRefusedMoves = (moves: readonly { tokenId: string; x: number; y: number }[]) => {
-    const view = store.getState().view;
-    refuse();
-    if (!view) return;
-    const tokens = { ...view.tokens };
-    for (const m of moves) {
-      const token = tokens[m.tokenId];
-      if (token) tokens[m.tokenId] = { ...token, x: m.x, y: m.y };
-    }
-    store.setState({ view: { ...view, tokens } });
-    if (snapTimer) clearTimeout(snapTimer);
-    snapTimer = setTimeout(() => {
-      snapTimer = null;
-      refresh();
-    }, SNAP_BACK_MS);
-  };
-
   const actions: RoomActions = {
     dispatch() {
       refuse();
@@ -363,21 +337,12 @@ export function createPreview(source: PreviewSource, memberId: string, options: 
     undo: refuse,
     redo: refuse,
     newId: () => uuidv7(),
-    moveToken(tokenId, x, y) {
-      showRefusedMoves([{ tokenId, x, y }]);
-    },
-    moveTokens(moves) {
-      showRefusedMoves(moves);
-    },
   };
 
   return {
     store,
     ui,
     actions,
-    dispose() {
-      unsubscribe();
-      if (snapTimer) clearTimeout(snapTimer);
-    },
+    dispose: unsubscribe,
   };
 }

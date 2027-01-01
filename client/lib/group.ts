@@ -1,5 +1,3 @@
-import type { ClientOp } from "#shared/protocol.ts";
-import { MAX_MOVES } from "#shared/protocol.ts";
 import type { Grid } from "#shared/rules/grid.ts";
 import { drawnAt, footprint, snapPosition } from "./scene.ts";
 
@@ -9,7 +7,7 @@ import { drawnAt, footprint, snapPosition } from "./scene.ts";
  * and the rest of the group follow by the same offset. On the drop each one
  * snaps to the grid by its own footprint, so a Tiny token keeps its half
  * cells beside a Medium one, and the whole move goes out as one
- * `token.moveMany`: one op, one undo step.
+ * `token.moveMany`: one op, one undo step (features/movement/drop.ts).
  */
 
 type Placed = { id: string; x: number; y: number; size: Parameters<typeof footprint>[0]["size"]; w?: number; h?: number };
@@ -66,15 +64,6 @@ export function groupDrop(g: Grid, tokens: readonly Placed[], dx: number, dy: nu
     if (at.x !== t.x || at.y !== t.y) moves.push({ tokenId: t.id, x: at.x, y: at.y });
   }
   return moves;
-}
-
-/** The ops for a set of moves: one `token.move` for a single token, else `token.moveMany` in batches the protocol takes. */
-export function moveOps(moves: readonly Move[]): ClientOp[] {
-  if (moves.length === 0) return [];
-  if (moves.length === 1) return [{ t: "token.move", ...moves[0]! }];
-  const ops: ClientOp[] = [];
-  for (let i = 0; i < moves.length; i += MAX_MOVES) ops.push({ t: "token.moveMany", moves: moves.slice(i, i + MAX_MOVES) });
-  return ops;
 }
 
 /**
