@@ -5,10 +5,10 @@ import { fitRect, NO_INSETS, wholeView, type Camera, type Insets, type Rect, typ
 import { drawnHeights, isometric, K, TOP_DOWN, toView, toWorld, viewBox, type DrawnHeights, type Turn, type View, type ViewBox, type ViewPoint } from "../../lib/view.ts";
 import { fitTarget } from "../../lib/fitTarget.ts";
 import type { FogMask } from "../../lib/fogTiles.ts";
-import { labelOf, type Label, type Labels } from "../../lib/labels.ts";
+import type { Label, Labels } from "../../lib/labels.ts";
 import { footprint } from "../../lib/scene.ts";
 import type { Ended } from "../../state/types.ts";
-import { hasStarted, whoseTurn } from "../encounter/logic.ts";
+import { ANOTHER_CREATURE, entryLabel, hasStarted, onAnotherScene } from "../encounter/logic.ts";
 
 /**
  * A table display's rules (docs/design/design-v1-dm-tools.md 3.1), as pure
@@ -382,10 +382,7 @@ export function turnBanner(view: Pick<RoomState, "encounter" | "tokens" | "chara
   const { encounter } = view;
   if (!encounter || !hasStarted(encounter)) return null;
   const row = encounter.entries.find((r) => r.id === encounter.activeEntryId);
-  const token = row?.tokenId === undefined ? undefined : view.tokens[row.tokenId];
-  const name = (row?.characterId === undefined ? undefined : view.characters[row.characterId]?.name) ?? row?.label;
-  const { name: another } = whoseTurn({ dm: false, started: true, activeName: null, yours: false });
-  return { round: encounter.round, who: token ? labelOf(labels, token) : { name: name ?? another } };
+  return { round: encounter.round, who: row && !onAnotherScene(view, row) ? entryLabel(view, row, labels) : { name: ANOTHER_CREATURE } };
 }
 
 /** How wide the banner over the map gets, of the page's width. */

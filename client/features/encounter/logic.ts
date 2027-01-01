@@ -343,6 +343,9 @@ export function hasStarted(encounter: Pick<Encounter, "activeEntryId" | "started
   return encounter.started ?? encounter.activeEntryId !== null;
 }
 
+/** Whoever acts, to a viewer who can't see them. */
+export const ANOTHER_CREATURE = "Another creature";
+
 /**
  * Whose turn it is, as far as this viewer may know: `name` for the strip's
  * short label, `line` for the tracker's heading. Before Start nobody acts,
@@ -352,7 +355,7 @@ export function whoseTurn(input: { dm: boolean; started: boolean; activeName: st
   const { activeName } = input;
   if (activeName !== null) return { name: activeName, line: input.yours ? "Your turn" : `${activeName}'s turn` };
   if (!input.started) return { name: "Not started", line: input.dm ? "Press Start for the first turn" : "The fight has not started yet" };
-  return { name: "Another creature", line: "Another creature's turn" };
+  return { name: ANOTHER_CREATURE, line: `${ANOTHER_CREATURE}'s turn` };
 }
 
 /**
