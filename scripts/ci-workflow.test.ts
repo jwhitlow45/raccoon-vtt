@@ -17,6 +17,12 @@ import { readerOf, readWorkflow, runAfter } from "./workflowTestutil.ts";
 const workflow = readWorkflow("ci.yml");
 const { jobBlock, stepScript } = readerOf(workflow);
 
+/** The step, as a job writes it, that runs one of the repository's own actions. */
+const uses = (step: string, action: string) => `      - name: ${step}\n        uses: ./.github/actions/${action}\n`;
+const FONT_STEP = uses("Roboto as the system font", "roboto-font");
+const CHROME_STEP = uses("Chrome for Testing", "chrome-for-testing");
+const actionScript = (action: string, step: string) => stepScript(step, readFileSync(new URL(`../.github/actions/${action}/action.yml`, import.meta.url), "utf8"));
+
 /** The condition, as ci.yml writes it, for a pull request whose commit the push run tests. */
 const PUSH_TESTED = "startsWith(github.head_ref, 'ci/') && github.event.pull_request.head.repo.full_name == github.repository";
 
@@ -223,7 +229,8 @@ describe("the lan-webkit job", () => {
     assert.ok(block.indexOf("- run: pnpm install --frozen-lockfile") < block.indexOf("- name: WebKit's system packages"));
     assert.ok(block.indexOf("- name: WebKit's system packages") < block.indexOf("- name: WebKit\n"));
     assert.ok(block.indexOf("- name: WebKit\n") < block.indexOf("- name: e2e/local-lan.e2e.ts in Chromium and WebKit"));
-    assert.equal(stepIn("lan-webkit", "Roboto as the system font"), stepIn("e2e", "Roboto as the system font"));
+    for (const job of ["lan-webkit", "e2e"]) assert.ok(jobBlock(job).includes(FONT_STEP), `${job} sets the fonts by the one action`);
+    assert.match(actionScript("roboto-font", "Fetch and set Roboto"), /test "\$\(fc-match --format='%\{family\}' sans-serif\)" = Roboto$/);
     assert.ok(block.includes("name: dist\n          path: dist\n"), "the job runs the build's bundle");
   });
 
@@ -255,8 +262,10 @@ describe("the browser the e2e jobs run", () => {
   test("every job that runs e2e files downloads the pin, checks it, and hands its path to the harness before the run", () => {
     for (const job of jobs.filter((j) => jobBlock(j).includes("run: node scripts/e2e-shard.ts"))) {
       const block = jobBlock(job);
-      const script = stepRun(job, "Chrome for Testing");
       const mac = job === "e2e-macos";
+      // The Linux jobs share an action, and the Mac's step is its own.
+      if (!mac) assert.ok(block.includes(CHROME_STEP), `${job} sets the browser up by the one action`);
+      const script = mac ? stepRun(job, "Chrome for Testing") : actionScript("chrome-for-testing", "Download and check Chrome");
       assert.ok(script.includes(`/$CHROME_VERSION/${mac ? "mac-arm64" : "linux64"}/`), `${job} downloads the pinned version for its platform`);
       assert.ok(script.includes(mac ? '"$CHROME_MAC_ARM64_SHA256  ' : '"$CHROME_LINUX64_SHA256  '), `${job} checks the zip against the pinned checksum`);
       assert.match(script, /sha256sum -c|shasum -a 256 -c/);
@@ -267,7 +276,7 @@ describe("the browser the e2e jobs run", () => {
   });
 
   test("the Linux jobs download the pin with the same step", () => {
-    assert.equal(stepRun("lan-webkit", "Chrome for Testing"), stepRun("e2e", "Chrome for Testing"));
+    for (const job of ["lan-webkit", "e2e"]) assert.ok(jobBlock(job).includes(CHROME_STEP), `${job} downloads the pin by the one action`);
   });
 
   test("the nightly run is the e2e shards on the image's Chrome, unpinned, and gates nothing", () => {
@@ -279,9 +288,7 @@ describe("the browser the e2e jobs run", () => {
     const shards = /\n {8}shard: \[(.+)\]\n/.exec(nightly)?.[1]?.split(", ");
     assert.deepEqual(shards, Array.from({ length: SHARDS }, (_, i) => String(i + 1)), "the same shards as ci.yml");
     assert.ok(!jobBlock("ci-passed").includes("nightly"), "CI passed does not wait on the nightly run");
-    const fonts = (text: string) => /- name: Roboto as the system font\n {8}run: \|\n([\s\S]*?)\n {6}\S/.exec(text)?.[1];
-    assert.ok(fonts(nightly), "the nightly run sets the fonts");
-    assert.equal(fonts(nightly), fonts(workflow), "the fonts step of the e2e job, word for word");
+    assert.ok(nightly.includes(FONT_STEP), "the nightly run sets the fonts, by the e2e job's action");
   });
 });
 

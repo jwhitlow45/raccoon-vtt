@@ -94,19 +94,8 @@ jobs:
         with:
           name: dist
           path: dist
-      # The e2e job's step, word for word (scripts/ci-workflow.test.ts).
       - name: Roboto as the system font
-        run: |
-          deb=fonts-roboto-unhinted_0~20170802-3_all.deb
-          pool=ubuntu/pool/universe/f/fonts-roboto
-          curl -fsS --max-time 5 -o "$RUNNER_TEMP/$deb" "http://azure.archive.ubuntu.com/$pool/$deb" || curl -fsS --retry 3 --max-time 60 -o "$RUNNER_TEMP/$deb" "http://archive.ubuntu.com/$pool/$deb"
-          echo "21852f3ef1a13ae4cb9cfabd89a3cd0b3979f189bd14801d3010e8a7da3bff0e  $RUNNER_TEMP/$deb" | sha256sum -c --quiet -
-          dpkg-deb -x "$RUNNER_TEMP/$deb" "$RUNNER_TEMP/roboto"
-          mkdir -p ~/.local/share/fonts ~/.config/fontconfig
-          cp -r "$RUNNER_TEMP/roboto/usr/share/fonts/truetype/roboto" ~/.local/share/fonts/
-          cp e2e/fonts.conf ~/.config/fontconfig/fonts.conf
-          fc-cache ~/.local/share/fonts
-          test "$(fc-match --format='%{family}' sans-serif)" = Roboto
+        uses: ./.github/actions/roboto-font
       # E2E_CHROME_PATH stays unset, so the harness launches the image's
       # Google Chrome stable (channel "chrome").
       - run: google-chrome --version

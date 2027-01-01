@@ -310,37 +310,10 @@ jobs:
         with:
           name: dist
           path: dist
-      # The fallback font behind Inter: Ubuntu 24.04's Roboto, the fonts of
-      # fonts-roboto-unhinted 2:0~20170802-3 (fonts-roboto only depends on
-      # it), from the archive's pool by its checksum and into the user's
-      # fonts. apt's index update took most of the step's time before. The
-      # runner's own mirror answers in a tenth of a second, but about one
-      # fetch in ten crawls for 30 s, so it gets 5 s before the main archive,
-      # which takes 1 to 2 s, is asked. The last line fails the step unless
-      # fontconfig now answers Roboto.
       - name: Roboto as the system font
-        run: |
-          deb=fonts-roboto-unhinted_0~20170802-3_all.deb
-          pool=ubuntu/pool/universe/f/fonts-roboto
-          curl -fsS --max-time 5 -o "$RUNNER_TEMP/$deb" "http://azure.archive.ubuntu.com/$pool/$deb" || curl -fsS --retry 3 --max-time 60 -o "$RUNNER_TEMP/$deb" "http://archive.ubuntu.com/$pool/$deb"
-          echo "21852f3ef1a13ae4cb9cfabd89a3cd0b3979f189bd14801d3010e8a7da3bff0e  $RUNNER_TEMP/$deb" | sha256sum -c --quiet -
-          dpkg-deb -x "$RUNNER_TEMP/$deb" "$RUNNER_TEMP/roboto"
-          mkdir -p ~/.local/share/fonts ~/.config/fontconfig
-          cp -r "$RUNNER_TEMP/roboto/usr/share/fonts/truetype/roboto" ~/.local/share/fonts/
-          cp e2e/fonts.conf ~/.config/fontconfig/fonts.conf
-          fc-cache ~/.local/share/fonts
-          test "$(fc-match --format='%{family}' sans-serif)" = Roboto
-      # The harness launches "Chrome" from E2E_CHROME_PATH when it is set,
-      # which here is the pinned Chrome for Testing (env above), and logs the
-      # version each file ran on.
+        uses: ./.github/actions/roboto-font
       - name: Chrome for Testing
-        run: |
-          zip=chrome-linux64.zip
-          curl -fsS --retry 3 --max-time 120 -o "$RUNNER_TEMP/$zip" "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/linux64/$zip"
-          echo "$CHROME_LINUX64_SHA256  $RUNNER_TEMP/$zip" | sha256sum -c --quiet -
-          unzip -q "$RUNNER_TEMP/$zip" -d "$RUNNER_TEMP/chrome"
-          echo "E2E_CHROME_PATH=$RUNNER_TEMP/chrome/chrome-linux64/chrome" >> "$GITHUB_ENV"
-          "$RUNNER_TEMP/chrome/chrome-linux64/chrome" --version
+        uses: ./.github/actions/chrome-for-testing
       - name: e2e shard ${{ matrix.shard }}
         id: shard
         run: node scripts/e2e-shard.ts ${{ matrix.shard }} ${{ strategy.job-total }} ${{ needs.build.outputs.docs-only == 'true' && '--only guide' || '' }} --deadline "$E2E_DEADLINE"
@@ -485,29 +458,10 @@ jobs:
         with:
           name: dist
           path: dist
-      # The e2e job's step, word for word (scripts/ci-workflow.test.ts).
       - name: Roboto as the system font
-        run: |
-          deb=fonts-roboto-unhinted_0~20170802-3_all.deb
-          pool=ubuntu/pool/universe/f/fonts-roboto
-          curl -fsS --max-time 5 -o "$RUNNER_TEMP/$deb" "http://azure.archive.ubuntu.com/$pool/$deb" || curl -fsS --retry 3 --max-time 60 -o "$RUNNER_TEMP/$deb" "http://archive.ubuntu.com/$pool/$deb"
-          echo "21852f3ef1a13ae4cb9cfabd89a3cd0b3979f189bd14801d3010e8a7da3bff0e  $RUNNER_TEMP/$deb" | sha256sum -c --quiet -
-          dpkg-deb -x "$RUNNER_TEMP/$deb" "$RUNNER_TEMP/roboto"
-          mkdir -p ~/.local/share/fonts ~/.config/fontconfig
-          cp -r "$RUNNER_TEMP/roboto/usr/share/fonts/truetype/roboto" ~/.local/share/fonts/
-          cp e2e/fonts.conf ~/.config/fontconfig/fonts.conf
-          fc-cache ~/.local/share/fonts
-          test "$(fc-match --format='%{family}' sans-serif)" = Roboto
-      # Chromium is the shards' pinned Chrome for Testing, set up as in the
-      # e2e job (scripts/ci-workflow.test.ts).
+        uses: ./.github/actions/roboto-font
       - name: Chrome for Testing
-        run: |
-          zip=chrome-linux64.zip
-          curl -fsS --retry 3 --max-time 120 -o "$RUNNER_TEMP/$zip" "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/linux64/$zip"
-          echo "$CHROME_LINUX64_SHA256  $RUNNER_TEMP/$zip" | sha256sum -c --quiet -
-          unzip -q "$RUNNER_TEMP/$zip" -d "$RUNNER_TEMP/chrome"
-          echo "E2E_CHROME_PATH=$RUNNER_TEMP/chrome/chrome-linux64/chrome" >> "$GITHUB_ENV"
-          "$RUNNER_TEMP/chrome/chrome-linux64/chrome" --version
+        uses: ./.github/actions/chrome-for-testing
       # WebKit is Playwright's own build for the lockfile's playwright-core,
       # with the system packages it needs.
       # A slow apt mirror once held this step for 29 minutes of the job's old

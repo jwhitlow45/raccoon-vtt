@@ -1,0 +1,18 @@
+name: Chrome for Testing
+description: The pinned Chrome for Testing for the browser tests on Linux, by CHROME_VERSION and CHROME_LINUX64_SHA256 in the workflow's environment.
+
+runs:
+  using: composite
+  steps:
+    # The harness launches "Chrome" from E2E_CHROME_PATH when it is set,
+    # which here is the pinned Chrome for Testing, and logs the version each
+    # file ran on.
+    - name: Download and check Chrome
+      shell: bash
+      run: |
+        zip=chrome-linux64.zip
+        curl -fsS --retry 3 --max-time 120 -o "$RUNNER_TEMP/$zip" "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/linux64/$zip"
+        echo "$CHROME_LINUX64_SHA256  $RUNNER_TEMP/$zip" | sha256sum -c --quiet -
+        unzip -q "$RUNNER_TEMP/$zip" -d "$RUNNER_TEMP/chrome"
+        echo "E2E_CHROME_PATH=$RUNNER_TEMP/chrome/chrome-linux64/chrome" >> "$GITHUB_ENV"
+        "$RUNNER_TEMP/chrome/chrome-linux64/chrome" --version
