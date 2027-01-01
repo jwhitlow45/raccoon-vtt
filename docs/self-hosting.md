@@ -621,15 +621,24 @@ changes. [Run one now](#run-one-now) shows the line a good backup prints.
 step 2 describes. Set an exact release such as `RACCOON_VERSION=0.1.2` to
 change versions only when you edit that line.
 
-A new minor or major release can come with a new `compose.yml`. Download the
-one at its tag, as in step 1, but keep your `.env`. A `RACCOON_VERSION` set
-there wins over the new file, so set it to the new release or remove the line.
-Then run the command above. When the new file changes the proxy's rules or the
-backup script, `up -d` restarts `egress` and `backup` with them on its own.
-Read the [update notes](#update-notes) for the release you move to, since some
-updates change how rooms are saved and older releases cannot read them. [Going
-back to an older build](#going-back-to-an-older-build) says what returning to
-one takes.
+A new minor or major release can come with a new `compose.yml`. Download that
+one file at the release's tag. Step 1's block also downloads an example
+`.env`, which would replace yours and the secrets in it:
+
+```bash
+cd ~/raccoon-vtt &&
+tag=vX.Y.Z &&
+curl -fsSLo compose.yml "https://github.com/jwhitlow45/raccoon-vtt/raw/$tag/selfhost/compose.yml"
+```
+
+A `RACCOON_VERSION` set in your `.env` wins over the new file, so set it to the
+new release or remove the line. Then run the command above. When the new file
+changes the proxy's rules or the backup script, `up -d` restarts `egress` and
+`backup` with them on its own. Read the [update notes](#update-notes) for the
+release you move to, since some updates change how rooms are saved and older
+releases cannot read them.
+[Going back to an older build](#going-back-to-an-older-build) says what
+returning to one takes.
 
 ### Back up and restore
 

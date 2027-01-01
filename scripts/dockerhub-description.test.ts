@@ -413,7 +413,8 @@ describe("the Docker Hub overview", () => {
   });
 
   test("downloads the release's files with the commands of README.md and docs/self-hosting.md", () => {
-    const curls = (text: string) => text.split("\n").filter((l) => l.startsWith("curl -fsSLo "));
+    // An update downloads one of the two again, by the same command.
+    const curls = (text: string) => [...new Set(text.split("\n").filter((l) => l.startsWith("curl -fsSLo ")))];
     assert.equal(curls(full).length, 2);
     // The README and the self-hosting guide write this repository's address, and the overview gets the address of the repository the workflow runs in.
     for (const doc of ["README.md", "docs/self-hosting.md"])
