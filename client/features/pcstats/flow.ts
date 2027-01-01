@@ -348,6 +348,13 @@ function dropGet(state: FlowState): { state: FlowState; effects: FlowEffect[] } 
   return state.get === null ? { state, effects: NONE } : { state: { ...state, get: null }, effects: [{ kind: "abort", id: state.get }] };
 }
 
+/** The draft as typed. A level typed after a fill set one is the one Save sends. */
+function edited(state: FlowState, draft: PcDraft): FlowState {
+  if (draft.level === state.draft.level || state.also.level === undefined) return { ...state, draft };
+  const { level: _level, ...also } = state.also;
+  return { ...state, draft, also };
+}
+
 const NONE: FlowEffect[] = [];
 
 export function stepFlow(state: FlowState, event: FlowEvent): { state: FlowState; effects: FlowEffect[] } {
@@ -357,7 +364,7 @@ export function stepFlow(state: FlowState, event: FlowEvent): { state: FlowState
     case "edit":
       // While a Save waits, the draft it sent is the draft: the fields hold still until its answer.
       if (state.saving) return { state, effects: NONE };
-      return { state: { ...state, draft: event.update(state.draft) }, effects: NONE };
+      return { state: edited(state, event.update(state.draft)), effects: NONE };
     case "open":
       return { state: { ...state, step: event.step, error: null }, effects: NONE };
     case "back": {

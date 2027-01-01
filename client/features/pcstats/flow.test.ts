@@ -260,6 +260,14 @@ describe("the editor's flow", () => {
     assert.deepEqual(effects, ["send"], "a second tap while the first waits sends nothing");
   });
 
+  test("a level typed after a fill set one is the one Save sends, and any other edit leaves the fill's", () => {
+    const filled = run(openFlow({ stats: BLOCK, level: 5 }), { t: "open", step: "paste" }, { t: "read", fill: { ...FILL, level: 6 }, lines: [{ key: "level", text: "Level 5, becomes 6", on: true }, { key: "ac", text: "AC 16", on: true }] }, { t: "use" }).state;
+    assert.deepEqual([filled.draft.level, filled.also], [6, { level: 6, ac: 16 }]);
+    assert.deepEqual(run(filled, { t: "edit", update: (d) => ({ ...d, stats: { ...d.stats, jack: true } }) }).state.also, filled.also);
+    const { draft, also } = run(filled, { t: "edit", update: (d) => ({ ...d, level: 7 }) }).state;
+    assert.deepEqual({ ...savePatch({ stats: BLOCK, level: 5 }, true, draft), ...alsoPatch(also, { actor: actor() }) }, { stats: { saves: ["dex"] }, level: 7, actor: { ac: 16 } });
+  });
+
   test("a refusal leaves the draft as it was, taken closes, and nothing more happens once closed", () => {
     const start = openFlow({ stats: BLOCK, level: 5 });
     const refused = run(start, { t: "save" }, { t: "saved", answer: "refused" });
