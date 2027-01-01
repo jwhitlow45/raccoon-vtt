@@ -30,11 +30,13 @@ const map = { camera: { x: 0, y: 0, scale: 40 }, viewport: { width: 390, height:
 
 const pit = newTrapInput({ grid: sceneGrid({}), id: "x", sceneId: "s1", start: "hidden-pit", band: "1-4", zone: { cells: [{ x: 5, y: 5, w: 1, h: 1 }] }, chunks: {} });
 
+const TORCH = { ...at, id: "x", bright: 20, dim: 20, on: true, walls: true, label: "Torch" } as Light;
+
 /** Map panes with a deed that asks at their foot, drawn whole. `field` is the text a person can type as the pane opens. */
 const PANES = {
   label: { field: "Label text", draw: (onClose: () => void) => createElement(LabelPane, { ...map, onClose, label: { ...at, id: "x", text: "Crypt", size: 1 } as never as Label }) },
   pin: { field: "Pin label", draw: (onClose: () => void) => createElement(PinPane, { ...map, onClose, pin: { ...at, id: "x", label: "Altar", color: "#0f766e", dmOnly: true, pageId: null } as never as Pin }) },
-  light: { field: "Name", draw: (onClose: () => void) => createElement(LightPane, { ...map, onClose, light: { ...at, id: "x", bright: 20, dim: 20, on: true, walls: true, label: "Torch" } as Light }) },
+  light: { field: "Name", draw: (onClose: () => void) => createElement(LightPane, { ...map, onClose, light: TORCH }) },
   trap: { field: null, draw: (onClose: () => void) => createElement(TrapPane, { ...map, onClose, hidden: false, trap: { rev: 0, state: "armed", found: false, ...pit } as Trap }) },
   stairs: { field: null, draw: (onClose: () => void) => createElement(LinkPane, { ...map, onClose, link: { rev: 0, sceneId: "s1", to: "s2", id: "x", pair: "y", kind: "stairs", rect: { x: 5, y: 5, w: 1, h: 1 } } as FloorLink }) },
 };
@@ -47,8 +49,9 @@ describe("Back on a map pane", () => {
     const on = place();
     const root = createRoot(on.root as never);
     let closed = 0;
-    const store = createStore(() => ({ view, floorView: view, connection: "open", you: { role: "dm" }, local: { selectedIds: [], multi: false } }));
-    const actions = { dispatch() {} };
+    const store = createStore(() => ({ view, floorView: { ...view, lights: { x: TORCH } }, connection: "open", you: { role: "dm" }, local: { selectedIds: [], multi: false } }));
+    const sent: unknown[] = [];
+    const actions = { dispatch: (op: unknown) => sent.push(op) };
     root.render(createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(RoomProvider, { store: store as never, actions: actions as never, ui: { holdReload() {} } as never, assets: {} as never, children: draw(() => (closed += 1)) }) }));
     await settled();
     leave = () => {
@@ -58,6 +61,7 @@ describe("Back on a map pane", () => {
     };
     return {
       closed: () => closed,
+      sent,
       field: (name: string) => (on.root.querySelectorAll("input") as PageInput[]).find((i) => i.getAttribute("aria-label") === name)!,
       remove: () => on.root.querySelectorAll("button").findLast((b) => b.textContent.includes("Delete") || b.textContent.includes("Remove"))!,
       back: async () => {
@@ -81,7 +85,9 @@ describe("Back on a map pane", () => {
       assert.ok(asks(), "the first tap asks");
       await pane.back();
       assert.deepEqual([asks(), pane.closed()], [false, 0]);
-      if (field !== null) assert.equal(pane.field(field).value, typed);
+      // A light's name is saved as its field is left, and this room answers nothing.
+      if (name === "light") assert.deepEqual((pane.sent as { put: Partial<Light>[] }[]).map((op) => op.put[0]!.label), ["Torchx"]);
+      else if (field !== null) assert.equal(pane.field(field).value, typed);
       await pane.back();
       assert.equal(pane.closed(), 1);
     });
