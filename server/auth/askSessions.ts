@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyRequest } from "fastify";
 import type pg from "pg";
 import { SESSION_DAYS, type SessionStore } from "./sessions.ts";
-import { isToken, randomToken, sha256 } from "./tokens.ts";
+import { isToken, randomToken, sha256 } from "#core/server/tokens.ts";
 import { afterCommit, type Queryable } from "./tx.ts";
 
 /**

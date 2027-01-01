@@ -34,7 +34,7 @@ import { markDmMembers } from "../auth/grants.ts";
 import { HttpError } from "../auth/http.ts";
 import { newRoomId } from "../auth/roomId.ts";
 import { newMember, type NewRoom } from "../auth/roomRecords.ts";
-import { randomToken, sha256 } from "../auth/tokens.ts";
+import { randomToken, sha256 } from "#core/server/tokens.ts";
 import { withTx } from "../auth/tx.ts";
 import { warnArchiveSkipped, type Logger } from "./actor.ts";
 import { EXPORT_FORMAT, EXPORT_FORMAT_VERSION, assetFileName, withoutSound } from "./exportRoom.ts";

@@ -20,7 +20,7 @@ import {
 } from "../auth/http.ts";
 import { dmLink, inviteLink } from "../auth/roomId.ts";
 import { newMember, replaceDmKey } from "../auth/roomRecords.ts";
-import { randomToken, sha256, tokenMatches } from "../auth/tokens.ts";
+import { randomToken, sha256, tokenMatches } from "#core/server/tokens.ts";
 import { withTx } from "../auth/tx.ts";
 import { RoomFullError } from "../rooms/gateway.ts";
 

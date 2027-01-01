@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
-import { randomToken, sha256 } from "../auth/tokens.ts";
+import { randomToken, sha256 } from "#core/server/tokens.ts";
 import type { LogNames } from "#shared/logText.ts";
 import type { LogEntry } from "#shared/model.ts";
 import type { Op } from "#shared/protocol.ts";

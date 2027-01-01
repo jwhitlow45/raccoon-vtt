@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { startTestApp, type TestApp, type TestClient } from "../auth/testing.ts";
 import { ipKey } from "../auth/ipKey.ts";
 import { SlowLimits } from "../auth/ratelimit.ts";
-import { sha256 } from "../auth/tokens.ts";
+import { sha256 } from "#core/server/tokens.ts";
 import { DirectGateway } from "../rooms/gateway.ts";
 
 describe("DM access", () => {

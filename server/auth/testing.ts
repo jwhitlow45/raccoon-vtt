@@ -8,7 +8,7 @@ import { LIMITS } from "#shared/limits.ts";
 import type { Member } from "#shared/model.ts";
 import { DirectGateway, RoomFullError, rosterOf, type RoomGateway, type RosterEntry, type SocketFilter } from "../rooms/gateway.ts";
 import { ipKey } from "./ipKey.ts";
-import { sha256 } from "./tokens.ts";
+import { sha256 } from "#core/server/tokens.ts";
 import type { PasswordHasher } from "./passwords.ts";
 import type { AccessOptions } from "./plugin.ts";
 

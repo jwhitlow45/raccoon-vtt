@@ -1,4 +1,4 @@
-import { randomToken } from "./tokens.ts";
+import { randomToken } from "#core/server/tokens.ts";
 
 /**
  * Join tickets: proof that this session typed the player password a moment

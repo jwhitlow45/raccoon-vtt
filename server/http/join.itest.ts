@@ -5,7 +5,7 @@ import { after, afterEach, before, describe, test } from "node:test";
 import { MockAgent } from "undici";
 import type { RoomState } from "#shared/model.ts";
 import { ipKey } from "../auth/ipKey.ts";
-import { randomToken, sha256 } from "../auth/tokens.ts";
+import { randomToken, sha256 } from "#core/server/tokens.ts";
 import { BusyError, PasswordHasher } from "../auth/passwords.ts";
 import { hookClients, loseNextCommit, startTestApp, type TestApp, type TestClient } from "../auth/testing.ts";
 import { setTurnstileDispatcherForTests } from "../auth/turnstile.ts";

@@ -1,5 +1,5 @@
 import type { ApiErrorCode } from "#shared/apiErrors.ts";
-import { randomToken } from "./tokens.ts";
+import { randomToken } from "#core/server/tokens.ts";
 
 /**
  * Join requests (docs/design/design-v1-join-requests.md 5.1): a newcomer

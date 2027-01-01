@@ -4,7 +4,7 @@ import type pg from "pg";
 import type { Config } from "../config.ts";
 import type { AskSessions } from "./askSessions.ts";
 import type { SessionContext } from "./types.ts";
-import { isToken, randomToken, sha256 } from "./tokens.ts";
+import { isToken, randomToken, sha256 } from "#core/server/tokens.ts";
 import { inTx, type Queryable } from "./tx.ts";
 
 /**

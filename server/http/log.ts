@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Viewer } from "#shared/model.ts";
 import { mainFloorId } from "#shared/rules/floors.ts";
 import { accessErrors, type AuthKit, enforce, HttpError, requireGrant, roomParam } from "../auth/http.ts";
-import { sha256 } from "../auth/tokens.ts";
+import { sha256 } from "#core/server/tokens.ts";
 import type { GrantContext } from "../auth/types.ts";
 import { admissionHolds, canonicalId, captureView, compareIds, LogHistory, viewNames, type ExportRange, type HistoryAdmission, type LogHistoryOptions } from "../rooms/logHistory.ts";
 import { LogScanBudget, ScanBusyError, ScanCancelledError, type ScanBudgetOptions, type ScanPool } from "../rooms/logScanBudget.ts";

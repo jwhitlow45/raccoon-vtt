@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { MockAgent } from "undici";
 import type { RoomState } from "#shared/model.ts";
 import { ipKey } from "../auth/ipKey.ts";
-import { sha256 } from "../auth/tokens.ts";
+import { sha256 } from "#core/server/tokens.ts";
 import { startTestApp, type TestApp } from "../auth/testing.ts";
 import { setTurnstileDispatcherForTests } from "../auth/turnstile.ts";
 

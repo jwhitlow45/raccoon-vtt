@@ -7,7 +7,7 @@ import type { JoinMode } from "#shared/protocol.ts";
 import { ipKey } from "../auth/ipKey.ts";
 import { newMember } from "../auth/roomRecords.ts";
 import { hookClients, loseNextCommit, randomIp, startTestApp, type TestApp, type TestClient } from "../auth/testing.ts";
-import { randomToken, sha256 } from "../auth/tokens.ts";
+import { randomToken, sha256 } from "#core/server/tokens.ts";
 import { setTurnstileDispatcherForTests } from "../auth/turnstile.ts";
 
 const PASSWORD = "owlbear-druid-wand";

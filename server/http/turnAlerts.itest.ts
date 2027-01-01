@@ -8,7 +8,7 @@ import pg from "pg";
 import { buildApp, type AppDeps } from "../app.ts";
 import { ipKey } from "../auth/ipKey.ts";
 import { randomIp, testConfig, TestClient } from "../auth/testing.ts";
-import { sha256 } from "../auth/tokens.ts";
+import { sha256 } from "#core/server/tokens.ts";
 import type { Config } from "../config.ts";
 import { applySchema } from "../db.ts";
 import { formatDisplayCode } from "../auth/displaySessions.ts";

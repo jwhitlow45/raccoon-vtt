@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { FastifyRequest } from "fastify";
 import { assertCookieSettings, cookieSettings, displayCookieSettings, SESSION_MAX_AGE_S, SessionStore } from "./sessions.ts";
-import { isToken, randomToken, sha256, tokenMatches } from "./tokens.ts";
+import { randomToken, sha256 } from "#core/server/tokens.ts";
 
 describe("session cookie settings", () => {
   test("production uses __Host-rvtt with Secure", () => {
@@ -43,26 +43,6 @@ describe("session cookie settings", () => {
     assert.throws(() => assertCookieSettings(local, { name: "__Host-rvtt", secure: true }), /local mode with a Secure session cookie/);
     assert.throws(() => assertCookieSettings(local, { name: "rvtt", secure: true }), /local mode with a Secure session cookie/);
     assert.deepEqual(displayCookieSettings({ production: true, local: false }), { name: "__Host-rvtt-display", secure: true }, "hosted is unchanged");
-  });
-});
-
-describe("tokens", () => {
-  test("are 32 random bytes in base64url", () => {
-    const token = randomToken();
-    assert.equal(Buffer.from(token, "base64url").length, 32);
-    assert.ok(isToken(token));
-    assert.notEqual(randomToken(), token);
-  });
-
-  test("match only their own hash", () => {
-    const token = randomToken();
-    assert.equal(tokenMatches(token, sha256(token)), true);
-    assert.equal(tokenMatches(randomToken(), sha256(token)), false);
-    assert.equal(tokenMatches(token, Buffer.alloc(3)), false);
-  });
-
-  test("isToken refuses other shapes", () => {
-    for (const bad of [undefined, "", "abc", `${randomToken()}x`, "a".repeat(42) + "!"]) assert.equal(isToken(bad), false);
   });
 });
 

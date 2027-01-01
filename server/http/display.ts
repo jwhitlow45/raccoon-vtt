@@ -15,7 +15,7 @@ import { checkDisplayGrant, putGrant } from "../auth/grants.ts";
 import { accessErrors, type AuthKit, enforce, HttpError, parseBody, requireGrant, roomParam } from "../auth/http.ts";
 import { parseRoomId } from "../auth/roomId.ts";
 import { DISPLAY_SESSION_DAYS } from "../auth/sessions.ts";
-import { sha256 } from "../auth/tokens.ts";
+import { sha256 } from "#core/server/tokens.ts";
 import { withTx } from "../auth/tx.ts";
 import { ViewBusyError } from "../rooms/actor.ts";
 import { TooBusyError } from "../rooms/errors.ts";

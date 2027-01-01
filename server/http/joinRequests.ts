@@ -10,7 +10,7 @@ import { ADMISSION_DEADLINE_MS, isEnding, type JoinRequest, type Refusal } from 
 import { ASK_CHALLENGE_PER_ROOM_HOUR, type AskCounts } from "../auth/ratelimit.ts";
 import { continuable, newMember } from "../auth/roomRecords.ts";
 import { RoomFullError } from "../rooms/gateway.ts";
-import { isToken } from "../auth/tokens.ts";
+import { isToken } from "#core/server/tokens.ts";
 import { turnstileEnabled, verifyTurnstile } from "../auth/turnstile.ts";
 import { withTx } from "../auth/tx.ts";
 

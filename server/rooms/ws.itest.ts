@@ -14,7 +14,7 @@ import type { ProjectedState } from "#shared/project.ts";
 import { character, companionBlock, customMonster, token } from "#shared/testutil.ts";
 import { MAX_KEPT_REFUSALS, serverMessageSchema, type Op, type ServerMessage } from "#shared/protocol.ts";
 import { TEST_DATABASE_URL } from "../auth/testing.ts";
-import { sha256 } from "../auth/tokens.ts";
+import { sha256 } from "#core/server/tokens.ts";
 import { ViewBusyError, type RoomActor } from "./actor.ts";
 import { failCommits, numberOf, Socket, startEngine, type Engine } from "./testing.ts";
 import { MAX_PENDING_BATCHES } from "./actor.ts";

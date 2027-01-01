@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import pg from "pg";
-import { sha256 } from "../auth/tokens.ts";
+import { sha256 } from "#core/server/tokens.ts";
 import { CLOSE } from "../rooms/connection.ts";
 import { startEngine, TEST_DATABASE_URL, type Engine, type Socket, type TestClient } from "../rooms/testing.ts";
 

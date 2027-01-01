@@ -4,7 +4,7 @@ import { LIMITS } from "#shared/limits.ts";
 import type { Config } from "../config.ts";
 import type { Verdict } from "./ratelimit.ts";
 import type { CookieSettings } from "./sessions.ts";
-import { isToken, randomToken, sha256 } from "./tokens.ts";
+import { isToken, randomToken, sha256 } from "#core/server/tokens.ts";
 
 /**
  * The admin page's sessions (docs/design/design-v1-dm-tools.md 3.18).

@@ -13,7 +13,7 @@ import WebSocket from "ws";
 import { buildApp } from "./app.ts";
 import { ipKey } from "./auth/ipKey.ts";
 import { testConfig } from "./auth/testing.ts";
-import { sha256 } from "./auth/tokens.ts";
+import { sha256 } from "#core/server/tokens.ts";
 import { applySchema } from "./db.ts";
 import { SNAPSHOT_WRITE_MS } from "./rooms/persistence.ts";
 import { randomIp, Socket, TestClient } from "./rooms/testing.ts";

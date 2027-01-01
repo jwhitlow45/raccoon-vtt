@@ -5,7 +5,7 @@ import type { Member } from "#shared/model.ts";
 import { RoomNotFoundError, type RoomGateway, type RosterEntry } from "../rooms/gateway.ts";
 import { formerDms } from "./grants.ts";
 import { newRoomId } from "./roomId.ts";
-import { randomToken, sha256 } from "./tokens.ts";
+import { randomToken, sha256 } from "#core/server/tokens.ts";
 import { withTx, type Queryable } from "./tx.ts";
 
 /**
