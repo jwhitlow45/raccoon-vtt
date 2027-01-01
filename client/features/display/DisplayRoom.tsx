@@ -603,6 +603,7 @@ function HandoutView(props: { handout: Handout; onClose(): void }) {
   const [loaded, setLoaded] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const key = showingKey(props.handout);
+  const live = usePreview() === null;
   return (
     <div
       role="dialog"
@@ -626,7 +627,7 @@ function HandoutView(props: { handout: Handout; onClose(): void }) {
           <p style={{ margin: 0, color: theme.color.textMuted, fontSize: TV_TEXT.message }}>The picture could not be loaded.</p>
         ) : (
           <>
-            {loaded !== key ? <Loading text="Loading the handout…" style={{ position: "absolute", fontSize: TV_TEXT.body }} /> : null}
+            {loaded !== key ? <Loading text="Loading the handout…" live={live} style={{ position: "absolute", fontSize: TV_TEXT.body }} /> : null}
             <img
               key={key}
               src={assets.url(props.handout.assetId, "full")}
@@ -813,12 +814,13 @@ function HandoutPagesView(props: { handout: Handout; paging: Paging; onTap(): vo
  */
 function DisplayPage(props: { src: string; alt: string; current: boolean }) {
   const [state, setState] = useState<"loading" | "loaded" | "failed">("loading");
+  const live = usePreview() === null;
   if (state === "failed") {
     return props.current ? <p style={{ margin: 0, color: theme.color.textMuted, fontSize: TV_TEXT.message }}>The picture could not be loaded.</p> : null;
   }
   return (
     <>
-      {props.current && state === "loading" ? <Loading text="Loading the handout…" style={{ position: "absolute", fontSize: TV_TEXT.body }} /> : null}
+      {props.current && state === "loading" ? <Loading text="Loading the handout…" live={live} style={{ position: "absolute", fontSize: TV_TEXT.body }} /> : null}
       <img
         src={props.src}
         alt={props.alt}

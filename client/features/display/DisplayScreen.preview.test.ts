@@ -243,6 +243,22 @@ describe("what the preview does not run", () => {
     }
   });
 
+  test("a handout that loads says so on the page, and aloud on a real TV alone, whether it has one page or several", async (t) => {
+    for (const pages of [1, 3]) {
+      for (const preview of [undefined, false] as const) {
+        t.mock.timers.enable({ apis: ["setTimeout"] });
+        const at = await tv({ handout: handoutOf("h4", "Letter", pages), ...(preview === false ? { preview } : {}) });
+        t.mock.timers.tick(1_000);
+        t.mock.timers.reset();
+        await settled();
+        const text = "Loading the handout…";
+        assert.ok(at.root.textContent.includes(text), at.root.textContent);
+        assert.equal(at.root.querySelectorAll('[role="status"]').some((el) => words(el).includes(text)), preview === false, `${pages} pages`);
+        await at.end();
+      }
+    }
+  });
+
   test("the page fills the box it is given, and a TV's the window", async () => {
     const style = (at: Tv) => at.root.querySelector("main")!.parentElement!.style;
     const at = await tv();
