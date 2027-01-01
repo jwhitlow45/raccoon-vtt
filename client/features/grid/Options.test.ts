@@ -83,6 +83,27 @@ describe("Line up grid's line", () => {
       if (switched) assert.match(html, /The grid is hex rows now/);
     }
   });
+
+  test("nothing that comes or goes with the first nudge stands before Nudge, whose popover would slide from under the pointer", () => {
+    const view = room();
+    const map = { assetId: "a1", widthPx: 760, heightPx: 600, cellPx: 47, originPx: { x: 0, y: 0 } };
+    view.scenes.s1 = { ...view.scenes.s1!, map };
+    const store = createStore(() => ({ view, floorView: view, sceneId: "s1", you: { memberId: "dm1", role: "dm" } }));
+    const slotsAt = (at: typeof box, shape: FoundNote) => {
+      const scope = new RoomScope();
+      const grid = scope.get(gridSlot);
+      grid.setState({ box: at, found: shape, sceneId: "s1" });
+      // A render on no page reads the first state there was.
+      grid.getInitialState = grid.getState;
+      const tree = rendered(GridOptions, {}, (child: ReactElement) => createElement(RoomProvider, { store: store as never, actions: {} as never, ui: {} as never, children: createElement(RoomScopeProvider, { scope, children: child }) })) as unknown as { props: { children: { props: { slots: ({ id: string } | undefined | false)[] } }[] } };
+      return tree.props.children[0]!.props.slots.flatMap((s) => (s ? [s.id] : []));
+    };
+    const note: FoundNote = { sceneId: "s1", outcome: "applied", cellPx: 47, box, fallback: { ...map, cellPx: 70, bounds: { w: 29, h: 21 }, shape: "squares" } } as never;
+    const [before, after] = [slotsAt(box, note), slotsAt({ ...box, x: 1 }, note)];
+    assert.ok(before.includes("useDefault") && !after.includes("useDefault"), "the set-up: the nudge ends the note");
+    assert.deepEqual(before.slice(0, before.indexOf("nudge") + 1), ["apply", "nudge"]);
+    assert.deepEqual(after.slice(0, 2), ["apply", "nudge"]);
+  });
 });
 
 /*

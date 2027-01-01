@@ -245,24 +245,7 @@ export default function GridOptions() {
             </PrimaryPress>
           ),
         },
-        fallback && {
-          id: "useDefault",
-          priority: 2,
-          control: (
-            <OptAct lineIcon="undo" title="Put back the grid the scene started with" onClick={() => restoreDefault(fallback)}>
-              Use default
-            </OptAct>
-          ),
-        },
-        {
-          id: "find",
-          priority: 3,
-          control: (
-            <OptAct lineIcon="search" faces={["Find the grid", "Finding…"]} title="Look for a grid drawn on the map and line up with it" onClick={() => findGrid(sceneId)}>
-              {searching ? "Finding…" : "Find the grid"}
-            </OptAct>
-          ),
-        },
+        // Right after Apply, whose width never changes: the first nudge ends the search's note and Use default goes with it, and the arrows would slide off the pointer with the chip they hang from.
         {
           id: "nudge",
           priority: 2,
@@ -280,6 +263,24 @@ export default function GridOptions() {
                 <Act alone="boxed" icon="zoomIn" onClick={() => nudge(0, 0, STEP)}>{`Make the ${cellWord(grid, true)} larger`}</Act>
               </div>
             </ValueChip>
+          ),
+        },
+        fallback && {
+          id: "useDefault",
+          priority: 2,
+          control: (
+            <OptAct lineIcon="undo" title="Put back the grid the scene started with" onClick={() => restoreDefault(fallback)}>
+              Use default
+            </OptAct>
+          ),
+        },
+        {
+          id: "find",
+          priority: 3,
+          control: (
+            <OptAct lineIcon="search" faces={["Find the grid", "Finding…"]} title="Look for a grid drawn on the map and line up with it" onClick={() => findGrid(sceneId)}>
+              {searching ? "Finding…" : "Find the grid"}
+            </OptAct>
           ),
         },
         {
