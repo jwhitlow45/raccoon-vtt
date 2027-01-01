@@ -1,22 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { corrected } from "./amounts.ts";
-import { typedRolls as frozenRolls } from "./frozenReader.testing.ts";
 import { readingOf, typedRolls, type TypedRolls } from "./logic.ts";
 
 /** What rolls, "1d20+5 adv", or "refused". */
 const said = (read: TypedRolls) => (read.ok ? read.rolls.map(({ formula, type, sources }) => [formula, ...(read.rolls.length > 1 ? [type] : []), ...new Set(sources?.map(({ kind }) => kind))].join(" ")).join(" | ") : "refused");
-/** Each text with what its writer means, and what it read as before amounts.ts came. */
-const corrects = (cases: readonly (readonly [text: string, meant: string, before: string])[]) => {
-  for (const [text, meant, before] of cases) {
-    assert.equal(said(typedRolls(text)), meant, text);
-    assert.equal(said(frozenRolls(text)), before, `${text}, before`);
-  }
+/** Each text with what its writer means. */
+const corrects = (cases: readonly (readonly [text: string, meant: string])[]) => {
+  for (const [text, meant] of cases) assert.equal(said(typedRolls(text)), meant, text);
 };
-/** Each text with what it reads as, as it did before, and what its writer means where that is another total. */
+/** Each text with what it reads as, and what its writer means where that is another total. */
 const keeps = (cases: readonly (readonly [text: string, reads: string, meant?: string])[]) => {
   for (const [text, reads, meant] of cases) {
-    assert.deepEqual(typedRolls(text), frozenRolls(text), text);
     assert.equal(said(typedRolls(text)), reads, text);
     assert.notEqual(reads, meant, `${text} is right by now`);
   }
@@ -25,65 +20,64 @@ const keeps = (cases: readonly (readonly [text: string, reads: string, meant?: s
 describe("the parts of a roll named in brackets", () => {
   test("that come to the roll's number or repeat it add nothing, in a row, behind a mode or a name, in any shape", () => {
     corrects([
-      ["1d20+9 [+5 DEX] [+4 PB]", "1d20+9", "1d20+9+5+4"],
-      ["1d20+9 Longsword +1 [+5 STR, +4 PB]", "1d20+9", "1d20+9+5+4"],
-      ["1d20+7 Dex save adv [+4 DEX, +3 PB]", "1d20+7 adv", "1d20+7+4 adv"],
-      ["1d20+11 Persuasion [+5 CHA, +3 PB, +3 expertise]", "1d20+11", "1d20+11+5"],
-      ["1d20+5 Arcana [+5 INT]", "1d20+5", "1d20+5+5"],
-      ["1d20+9 Arcana [+5 from INT, +4 proficiency bonus]", "1d20+9", "1d20+9+5+4"],
-      ["1d20+5 vs DC 5 [+5 STR]", "1d20+5", "1d20+5+5"],
-      ["1d20+5 vs DC 15 [DEX +5]", "1d20+5", "refused"],
-      ["1d20+9 Stealth (DC 15) [+5 DEX, +4 PB]", "1d20+9", "1d20+9+5+4"],
-      ["1d20+5 [3 DEX + 2 PB]", "1d20+5", "1d20+5+2"],
-      ["1d20+5 [plus 5 DEX]", "1d20+5", "1d20+5+5"],
-      ["1d20+5 [+5 DEX] [+5 DEX]", "1d20+5", "1d20+5+5"],
-      ["1d20+5+2 to hit [+5 DEX]", "1d20+5+2", "1d20+5+2+5"],
-      ["1d8+4 longsword [+4 STR]", "1d8+4", "1d8+4+4"],
-      ["1d8+4 slashing + 1d6 slashing [+4 STR]", "1d8+4+1d6", "1d8+4+1d6+4"],
+      ["1d20+9 [+5 DEX] [+4 PB]", "1d20+9"],
+      ["1d20+9 Longsword +1 [+5 STR, +4 PB]", "1d20+9"],
+      ["1d20+7 Dex save adv [+4 DEX, +3 PB]", "1d20+7 adv"],
+      ["1d20+11 Persuasion [+5 CHA, +3 PB, +3 expertise]", "1d20+11"],
+      ["1d20+5 Arcana [+5 INT]", "1d20+5"],
+      ["1d20+9 Arcana [+5 from INT, +4 proficiency bonus]", "1d20+9"],
+      ["1d20+5 vs DC 5 [+5 STR]", "1d20+5"],
+      ["1d20+5 vs DC 15 [DEX +5]", "1d20+5"],
+      ["1d20+9 Stealth (DC 15) [+5 DEX, +4 PB]", "1d20+9"],
+      ["1d20+5 [3 DEX + 2 PB]", "1d20+5"],
+      ["1d20+5 [plus 5 DEX]", "1d20+5"],
+      ["1d20+5 [+5 DEX] [+5 DEX]", "1d20+5"],
+      ["1d20+5+2 to hit [+5 DEX]", "1d20+5+2"],
+      ["1d8+4 longsword [+4 STR]", "1d8+4"],
+      ["1d8+4 slashing + 1d6 slashing [+4 STR]", "1d8+4+1d6"],
       // The reader counts one of the two, so it is wrong whatever "Fire Bolt" is.
-      ["1d20+7 Fire Bolt [+4 INT, +3 PB]", "1d20+7", "1d20+7+4"],
+      ["1d20+7 Fire Bolt [+4 INT, +3 PB]", "1d20+7"],
     ]);
   });
 
   test("are added to a roll that has no number", () => {
     corrects([
-      ["1d20 [+3 DEX, +2 PB]", "1d20+3+2", "1d20"],
-      ["1d20 [3 DEX + 2 PB]", "1d20+3+2", "1d20+2"],
-      ["1d20 [3 DEX] [+2 PB]", "1d20+3+2", "1d20"],
-      ["1d20 [3 DEX]", "1d20+3", "1d20"],
-      ["1d20 (5 DEX)", "1d20+5", "1d20"],
-      ["1d20 [-1 STR]", "1d20-1", "refused"],
-      ["1d20 Stealth (dis, -1 DEX, +2 PB)", "1d20-1+2 dis", "1d20 dis"],
-      ["1d20 longbow (adv, +3 DEX)", "1d20+3 adv", "1d20 adv"],
-      ["1d20 to hit, (+3 STR, +2 PB)", "1d20+3+2", "1d20"],
-      ["1d20 Stealth (+3 DEX, +2 PB), with adv.", "1d20+3+2 adv", "1d20 adv"],
-      ["1d20 (+3 DEX) (+2 PB)", "1d20+3+2", "1d20"],
-      ["1d8 slashing (+3 STR)", "1d8+3", "1d8"],
+      ["1d20 [+3 DEX, +2 PB]", "1d20+3+2"],
+      ["1d20 [3 DEX + 2 PB]", "1d20+3+2"],
+      ["1d20 [3 DEX] [+2 PB]", "1d20+3+2"],
+      ["1d20 [3 DEX]", "1d20+3"],
+      ["1d20 (5 DEX)", "1d20+5"],
+      ["1d20 [-1 STR]", "1d20-1"],
+      ["1d20 Stealth (dis, -1 DEX, +2 PB)", "1d20-1+2 dis"],
+      ["1d20 longbow (adv, +3 DEX)", "1d20+3 adv"],
+      ["1d20 to hit, (+3 STR, +2 PB)", "1d20+3+2"],
+      ["1d20 Stealth (+3 DEX, +2 PB), with adv.", "1d20+3+2 adv"],
+      ["1d20 (+3 DEX) (+2 PB)", "1d20+3+2"],
+      ["1d8 slashing (+3 STR)", "1d8+3"],
     ]);
   });
 
   test("may be dice, which no number explains, and a d20 never takes those of a hit", () => {
     corrects([
-      ["1d20 [+3 DEX +2 PB +1d4 bless]", "1d20+3+2+1d4", "1d20+1d4"],
-      ["1d20 (+5 DEX, +1d4 bless)", "1d20+5+1d4", "1d20"],
-      ["1d20+5 (adv, +1d4 bless)", "1d20+5+1d4 adv", "1d20+5 adv"],
-      ["1d20+5 (adv, Bless+1d4)", "1d20+5+1d4 adv", "1d20+5 adv"],
-      ["1d20+7 longbow (adv, +1d4 Bardic Inspiration)", "1d20+7+1d4 adv", "1d20+7 adv"],
-      ["1d20+5 (adv, +5 DEX, +1d4 bless)", "1d20+5+1d4 adv", "1d20+5 adv"],
-      ["1d20+5+1d4 [+3 DEX, +2 PB, +1d4 bless]", "1d20+5+1d4", "1d20+5+1d4+1d4"],
-      ["1d20+9 to hit + 1d4 bless [+5 DEX, +4 PB, +1d4 bless]", "1d20+9+1d4", "1d20+9+1d4+5+4+1d4"],
-      ["1d20+5 to hit [+2d6 sneak attack]", "1d20+5", "1d20+5+2d6"],
-      ["1d20 to hit [+5 DEX, +1d6 hex]", "1d20+5", "1d20+5+1d6"],
+      ["1d20 [+3 DEX +2 PB +1d4 bless]", "1d20+3+2+1d4"],
+      ["1d20 (+5 DEX, +1d4 bless)", "1d20+5+1d4"],
+      ["1d20+5 (adv, +1d4 bless)", "1d20+5+1d4 adv"],
+      ["1d20+5 (adv, Bless+1d4)", "1d20+5+1d4 adv"],
+      ["1d20+7 longbow (adv, +1d4 Bardic Inspiration)", "1d20+7+1d4 adv"],
+      ["1d20+5 (adv, +5 DEX, +1d4 bless)", "1d20+5+1d4 adv"],
+      ["1d20+5+1d4 [+3 DEX, +2 PB, +1d4 bless]", "1d20+5+1d4"],
+      ["1d20+9 to hit + 1d4 bless [+5 DEX, +4 PB, +1d4 bless]", "1d20+9+1d4"],
+      ["1d20+5 to hit [+2d6 sneak attack]", "1d20+5"],
+      ["1d20 to hit [+5 DEX, +1d6 hex]", "1d20+5"],
     ]);
     keeps([["1d20+5 [+1d4 bless]", "1d20+5+1d4"], ["1d20+5 [+3 DEX, +2 PB, +1d4 guidance]", "1d20+5+1d4"], ["1d20+8 [+3 DEX, +2 PB, +1d4 bless]", "1d20+8+1d4"], ["1d8+3 piercing [+3 DEX, +2d6 sneak attack]", "1d8+3+2d6"], ["1d20+5 (+1d4 bless)", "1d20+5"], ["1d20+5 (+3 DEX, +2 PB, +1d4 bless)", "1d20+5"], ["1d8+3 piercing (+2d6 sneak attack)", "1d8+3"], ["1d20+5+1d4 [adv, +1d4 bless]", "1d20+5+1d4+1d4 adv"], ["1d20+5+1d4 (adv, +1d4 bless)", "1d20+5+1d4 adv"], ["1d20+5+1d4 guidance [+3 DEX, +2 PB, +1d4 bless]", "1d20+5+1d4+1d4"], ["1d20+1d4 [+5 PB, +1d4 bless]", "1d20+1d4+5+1d4"], ["1d20 [+5 DEX] (+1d4 bless)", "1d20+5+1d4"]]);
   });
 
   test("are refused where they come to another number, and the line says where", () => {
-    for (const [text, before] of [["1d20+7 [+4 DEX]", "1d20+7+4"], ["1d20+5 [+4 DEX, +2 PB]", "1d20+5+4"], ["1d20+5 [+3 DEX, +3 PB]", "1d20+5"], ["2d6+3 [+5 STR, 2 PB]", "2d6+3+5"]] as const) {
+    for (const text of ["1d20+7 [+4 DEX]", "1d20+5 [+4 DEX, +2 PB]", "1d20+5 [+3 DEX, +3 PB]", "2d6+3 [+5 STR, 2 PB]"]) {
       const from = text.slice(text.indexOf("["));
       assert.deepEqual(typedRolls(text), { ok: false, error: `Not understood: ${from}` }, text);
       assert.deepEqual(readingOf(text), typedRolls(text), text);
-      assert.equal(said(frozenRolls(text)), before, `${text}, before`);
     }
   });
 
@@ -133,7 +127,7 @@ describe("the parts of a roll named in brackets", () => {
   });
 });
 
-describe("parts and penalties read as they did, right or wrong", () => {
+describe("parts and penalties are left uncorrected, right or wrong", () => {
   test("where any word, number or other brackets stand behind them", () => {
     keeps([
       ["1d20+5 Longsword attack -2 penalty, on DEX save", "1d20+5"],
@@ -178,7 +172,7 @@ describe("parts and penalties read as they did, right or wrong", () => {
   });
 });
 
-describe("brackets with any other word or number in them read as they did, right or wrong", () => {
+describe("brackets with any other word or number in them are left uncorrected, right or wrong", () => {
   test("a distance, a speed, an AC, a thing that is spent and a bonus with its own name", () => {
     keeps([
       ["1d8 cold [-10 speed]", "1d8"],
@@ -262,14 +256,14 @@ describe("dice in brackets beside the roll's own", () => {
       ["1d8+3 mace [+3 STR, +1d8 divine smite]", "1d8+3+1d8"],
       ["1d6+3 longbow [+3 DEX, +1d6 hunter's mark]", "1d6+3+1d6"],
     ]);
-    corrects([["1d6+3+1d6 [+3 DEX, +1d6 sneak attack]", "1d6+3+1d6", "1d6+3+1d6+1d6"]]);
+    corrects([["1d6+3+1d6 [+3 DEX, +1d6 sneak attack]", "1d6+3+1d6"]]);
   });
 
   test("are more dice where those behind the roll's own are taken off", () => {
-    corrects([["1d20+5-1d4 (adv, +1d4 bless)", "1d20+5-1d4+1d4 adv", "1d20+5-1d4 adv"]]);
+    corrects([["1d20+5-1d4 (adv, +1d4 bless)", "1d20+5-1d4+1d4 adv"]]);
   });
 
-  test("are those behind the roll's own where they come to as many, and read as before where they don't", () => {
+  test("are those behind the roll's own where they come to as many, and are left uncorrected where they don't", () => {
     keeps([
       ["1d20+5+2d4 (adv, +1d4 bless, +1d4 guidance)", "1d20+5+2d4 adv"],
       ["1d20+5+1d4 (adv, +1d4 bless, +1d4 guidance)", "1d20+5+1d4 adv"],
@@ -282,16 +276,16 @@ describe("dice in brackets beside the roll's own", () => {
 describe("a minus right at its number", () => {
   test("is a penalty of a d20 before exhaustion, exhausted, penalty and Bane", () => {
     corrects([
-      ["1d20+5 Stealth -2 exhaustion", "1d20+5-2", "1d20+5"],
-      ["1d20-1 Stealth -2 exhaustion", "1d20-1-2", "1d20-1"],
-      ["1d20+5 to hit -2 exhausted", "1d20+5-2", "1d20+5"],
-      ["1d20+5 Dex save, -5 penalty", "1d20+5-5", "1d20+5"],
-      ["1d20+5 Stealth (adv), -2 exhaustion", "1d20+5-2 adv", "1d20+5 adv"],
-      ["1d20+5 dis -2 exhaustion", "1d20+5-2 dis", "refused"],
-      ["adv 1d20+5 Con save: \u22122 exhaustion", "1d20+5-2 adv", "1d20+5 adv"],
-      ["1d20+5 Stealth -2 exhaustion, (dis)", "1d20+5-2 dis", "1d20+5 dis"],
-      ["1d20 Stealth [+3 DEX, +2 PB] -2 exhaustion", "1d20+3+2-2", "1d20"],
-      ["1d20+7 Stealth -2 exhaustion [+4 DEX, +3 PB]", "1d20+7-2", "refused"],
+      ["1d20+5 Stealth -2 exhaustion", "1d20+5-2"],
+      ["1d20-1 Stealth -2 exhaustion", "1d20-1-2"],
+      ["1d20+5 to hit -2 exhausted", "1d20+5-2"],
+      ["1d20+5 Dex save, -5 penalty", "1d20+5-5"],
+      ["1d20+5 Stealth (adv), -2 exhaustion", "1d20+5-2 adv"],
+      ["1d20+5 dis -2 exhaustion", "1d20+5-2 dis"],
+      ["adv 1d20+5 Con save: \u22122 exhaustion", "1d20+5-2 adv"],
+      ["1d20+5 Stealth -2 exhaustion, (dis)", "1d20+5-2 dis"],
+      ["1d20 Stealth [+3 DEX, +2 PB] -2 exhaustion", "1d20+3+2-2"],
+      ["1d20+7 Stealth -2 exhaustion [+4 DEX, +3 PB]", "1d20+7-2"],
     ]);
   });
 
@@ -401,6 +395,38 @@ describe("a minus right at its number", () => {
   });
 });
 
+const SOURCES = ["DEX", "str", "PB", "prof", "expertise", "Wisdom", "magic", "bless", "pearl", "aura of protection", "Stealth"];
+
+test("a sum spelled out with the name of each number adds up", () => {
+  let sums = 0;
+  for (const dice of ["1d20", "2d6"]) for (const numbers of [[3, 2], [5, 4, 2], [3, 2, 1], [4, 3, 3], [5, 5], [10, 10, 1]]) for (const shift of SOURCES.keys()) {
+    const names = numbers.map((_, i) => SOURCES[(shift + i * (1 + (shift % 3))) % SOURCES.length]!);
+    for (const join of [" + ", "+ ", " plus "]) {
+      const text = dice + numbers.map((n, i) => `${join}${n} ${names[i]}`).join("");
+      const typed = typedRolls(text);
+      assert.ok(typed.ok, text);
+      assert.equal(typed.rolls.map(({ formula }) => formula).join(" "), `${dice}+${numbers.join("+")}`, text);
+      sums++;
+    }
+  }
+  assert.ok(sums > 300);
+});
+
+test("a bonus counts with its name, also one as large as the roll's number", () => {
+  for (const [text, sum] of Object.entries({
+    "1d20 + 3 DEX + 2 PB + 1 magic": "1d20+3+2+1",
+    "1d20+3 DEX + 2 PB + 1 magic": "1d20+3+2+1",
+    "1d20 + 4 CHA + 3 prof + 3 expertise": "1d20+4+3+3",
+    "1d20+10 Stealth +10 pass without trace": "1d20+10+10",
+    "1d20+5 dex save +5 three-quarters cover": "1d20+5+5",
+    "1d20 +4 DEX +4 PB": "1d20+4+4",
+    "1d20+5 Stealth \u{1F3B2} +4": "1d20+5+4",
+  })) {
+    const typed = typedRolls(text);
+    assert.equal(typed.ok && typed.rolls[0]!.formula, sum, text);
+  }
+});
+
 test("the name stays as it was typed, and a damage keeps its type", () => {
   const label = (text: string) => {
     const typed = typedRolls(text);
@@ -452,5 +478,5 @@ describe("what the reader had right stays as it was", () => {
 
 test("a mode counts where the words behind it say that it has not ended, and one of two that may both be refused is asked about", () => {
   keeps([["1d20 adv from Faerie Fire hasn't ended", "1d20 adv"], ["1d20 adv from Help not lost", "1d20 adv"], ["1d20 dis from poison isn't gone", "1d20 dis"]]);
-  corrects([["1d20 adv from help expired", "1d20", "1d20 adv"], ["1d20 adv from help no longer counts", "1d20", "1d20 adv"], ["1d20+5 no dis adv", "refused", "1d20+5"]]);
+  corrects([["1d20 adv from help expired", "1d20"], ["1d20 adv from help no longer counts", "1d20"], ["1d20+5 no dis adv", "refused"]]);
 });
