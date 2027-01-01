@@ -403,7 +403,9 @@ export const STATES: State[] = [
       await options(p).locator('[data-rvtt-slot="done"]').first().waitFor({ state: "attached" });
     },
     async leave(p) {
-      await pressSlot(p, "delete").catch(() => undefined);
+      if (p === dm) await pressSlot(p, "delete").catch(() => undefined);
+      // A player's Delete asks first, in the row or behind ⋯, and what counts here is that the next area finds the ground free.
+      else for (const templateId of Object.keys(dmSocket.state?.templates ?? {})) await ops.send({ t: "template.delete", templateId });
       await key(p, "v");
     },
   },

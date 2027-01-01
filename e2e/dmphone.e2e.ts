@@ -9,7 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { applyHp, barControl, ConsoleWatch, forgetChecks, hpApply, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, reopenRoom, Shots, showCells, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { mapCanvasBox, restingCamera, applyHp, barControl, ConsoleWatch, forgetChecks, hpApply, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, reopenRoom, Shots, showCells, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { boardLabel, numberScope, ownLabel, previewNumbers } from "../shared/numbering.ts";
 
@@ -1877,6 +1877,79 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       assert.equal(sent(), before + 2);
     } finally {
       await ops.send({ t: "token.delete", tokenId: id }).catch(() => {});
+    }
+  });
+
+  test("mt-4. on a map fitted to squares of 11 px a tap on a trap's badge opens the trap, at 130% too, and places no second one", async () => {
+    const [sceneId, trapId] = [uuidv7(), uuidv7()];
+    const was = dmSocket.state!.meta.playerSceneId;
+    await ops.send({ t: "scene.create", scene: { id: sceneId, name: "The long stair", bounds: { w: 32, h: 44 }, fogEnabled: false } });
+    const rig = { on: ["enter"], who: "party", floor: false, resets: "never", stops: true, foundOnSpring: true, hits: "trigger", actions: [], find: [], notice: false };
+    await ops.send({ t: "trap.create", trap: { id: trapId, sceneId, name: "Loose Stone", zone: { cells: [{ x: 15, y: 20, w: 1, h: 1 }] }, rig } });
+    await ops.send({ t: "room.setPlayerScene", sceneId });
+    try {
+      for (const scale of [1, 1.3]) {
+        await setUp({ width: 390, height: 844, scale });
+        await dm.getByRole("button", { name: "Fit the map to the screen", exact: true }).tap();
+        await pickTool(dm, "Trap");
+        const cam = await restingCamera(dm);
+        assert.ok(cam.scale < 13, `the set-up: the squares are ${cam.scale} px`);
+        const map = await mapCanvasBox(dm);
+        // The badge's middle, 12 px in from its zone's corner (client/features/traps/rules.ts trapBadgeAt): past a square of this size.
+        const at = { x: map.x + cam.x + 15 * cam.scale + 12, y: map.y + cam.y + 20 * cam.scale + 12 };
+        await shots.take(dm, `mt-4-badge-${scale}`);
+        await dm.touchscreen.tap(at.x, at.y);
+        await dm.getByRole("dialog", { name: "Edit trap" }).getByText("Loose Stone", { exact: true }).first().waitFor();
+        await shots.take(dm, `mt-4-trap-${scale}`);
+        assert.deepEqual(Object.keys(dmSocket.state!.traps), [trapId], `${scale}: one trap still`);
+        await dm.keyboard.press("Escape");
+      }
+    } finally {
+      await ops.send({ t: "room.setPlayerScene", sceneId: was });
+      await ops.send({ t: "scene.delete", sceneId }).catch(() => {});
+    }
+  });
+
+  test("mt-5. a tap on the map before the builder's label has words puts the focus in its field, and what is typed next is the label", async () => {
+    await ops.send({ t: "room.setPlayerScene", sceneId: run.sceneId });
+    for (const view of [{ width: 390, height: 844, scale: 1 }, { width: 320, height: 568, scale: 1.3 }]) {
+      const at = `${view.width} at ${view.scale * 100}%`;
+      await setUp(view);
+      await pickTool(dm, "Map builder");
+      await pickOption(dm, "Map builder", "Builder mode", "Label");
+      const before = new Set(Object.keys(dmSocket.state?.labels ?? {}));
+      const box = await mapCanvasBox(dm, { visible: true });
+      const spot = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      await dm.touchscreen.tap(spot.x, spot.y);
+      await dm.getByText("Type the label's text first.").first().waitFor();
+      // The focus comes after the tap's own click (client/features/builder/stamps/afterClick.ts).
+      await waitFor(`the focus in the label's field, ${at}`, async () => ((await focused(dm)).name === "Label text" ? true : null), 3_000);
+      await dm.keyboard.type("door");
+      assert.equal(await dm.getByRole("toolbar", { name: "Map builder options" }).getByRole("textbox", { name: "Label text" }).first().inputValue(), "door");
+      await shots.take(dm, `mt-5-label-${view.width}`);
+      await dm.touchscreen.tap(spot.x, spot.y);
+      const id = await waitFor("the label", () => Object.keys(dmSocket.state?.labels ?? {}).find((k) => !before.has(k)) ?? null);
+      assert.equal(dmSocket.state!.labels[id]!.text, "door");
+      await ops.send({ t: "build.label", sceneId: run.sceneId, labelId: id, label: null }).catch(() => {});
+    }
+  });
+
+  test("mt-6. with Fog's ⋯ open, the other DM's fog off shuts it, and Turn fog on stands in the row", async () => {
+    for (const view of [{ width: 390, height: 844, scale: 1 }, { width: 320, height: 568, scale: 1.3 }]) {
+      await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { fogEnabled: true } });
+      await setUp(view);
+      await pickTool(dm, "Fog");
+      const bar = dm.getByRole("toolbar", { name: "Fog options" });
+      await bar.getByRole("button", { name: "More options" }).tap();
+      const more = dm.getByRole("dialog", { name: "More Fog options" });
+      await more.waitFor();
+      await ops.send({ t: "scene.update", sceneId: run.sceneId, patch: { fogEnabled: false } });
+      await more.waitFor({ state: "detached" });
+      const on = bar.locator("[data-options-row]").getByRole("button", { name: "Turn fog on" });
+      await on.waitFor();
+      assert.equal(await bar.getByRole("button", { name: "More options" }).count(), 0);
+      await shots.take(dm, `mt-6-fog-off-${view.width}`);
+      assert.ok(await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: unknown; body: unknown } }).document.activeElement !== (globalThis as unknown as { document: { body: unknown } }).document.body), "no focus on the page");
     }
   });
 });

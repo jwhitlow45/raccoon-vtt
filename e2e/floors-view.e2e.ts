@@ -520,6 +520,25 @@ describe("Which floor each device shows on a scene of several floors", { concurr
     assert.deepEqual(frames, [], "a switch of floors sends nothing");
   });
 
+  test("mt-8. with the whole party on Upper and every floor black, the DM is told on Upper and not on Ground, and no longer once the players see a spot of any", async () => {
+    const floors = Object.values(dmSocket.state!.scenes).filter((s) => s.floor !== undefined).map((s) => s.id);
+    for (const sceneId of floors) await ops.send({ t: "scene.update", sceneId, patch: { fogEnabled: true } });
+    const told = dm.locator("[data-rvtt-black-map]");
+    // The notice waits 3 s. Ground is looked at for longer than that before it says nothing.
+    for (let i = 0; i < 8; i++) await keyOn(dm, "[");
+    await showsFloor(dm, "Ground floor");
+    await dm.waitForTimeout(4_000);
+    assert.equal(await told.count(), 0, "nobody of the party is on Ground");
+    await keyOn(dm, "]");
+    await showsFloor(dm, "Upper floor");
+    await told.waitFor({ timeout: 8_000 });
+    assert.match(await told.innerText(), /^Players can't see any of Tower/);
+    await shots.take(dm, "mt-8-black-upper");
+    await ops.send({ t: "scene.update", sceneId: run.ground, patch: { fogEnabled: false } });
+    await told.waitFor({ state: "detached" });
+    for (const sceneId of floors) await ops.send({ t: "scene.update", sceneId, patch: { fogEnabled: false } });
+  });
+
   test("flrv-9. no page logged an error", () => {
     for (const c of Object.values(consoles)) assert.deepEqual(c.errors, [], `${c.label}'s console`);
   });

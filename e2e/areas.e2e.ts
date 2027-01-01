@@ -8,9 +8,10 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import type { AreaTemplate, Token } from "../shared/model.ts";
 import { footprintRect } from "../shared/rules/footprint.ts";
 import { cubeCenter } from "../client/features/areas/placement.ts";
-import { ConsoleWatch, dragCells, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressFit, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragCells, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressFit, reopenRoom, Shots, sideTabName, SocketWatch, startServer, Touches, waitFor, type Server } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
-import { pressSettled } from "./helpers/pressAgain.ts";
+import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 import { SQUARES } from "../shared/rules/grid.ts";
 
 /**
@@ -180,8 +181,19 @@ async function place(page: Page): Promise<AreaTemplate> {
 /** Places the area, reads it, and deletes it again, so a later tap on the map never picks it instead. */
 async function placeOnce(page: Page): Promise<AreaTemplate> {
   const t = await place(page);
-  await pressSlot(page, "delete");
+  await deleteArea(page);
   return t;
+}
+
+/** Deletes the picked area: the DM's goes at the first press, and a player's asks, since their Undo holds no area. */
+async function deleteArea(page: Page): Promise<void> {
+  if (page === dm) return pressSlot(page, "delete");
+  const inline = options(page).locator('[data-options-row] > [data-rvtt-slot="delete"]').first();
+  const inRow = (await inline.count()) > 0 && (await inline.isVisible());
+  if (!inRow) await options(page).getByRole("button", { name: "More options" }).click();
+  const more = page.getByRole("dialog", { name: "More Area options" });
+  await removeTwice(inRow ? inline : more, "Delete");
+  await more.waitFor({ state: "detached" });
 }
 
 /** Back to idle with nothing picked: Done on a picked area, Cancel on a draft. */
@@ -419,7 +431,7 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     const aura = await place(pat);
     assert.equal(aura.attachedTo, run.thorn);
     assert.equal(aura.casterId, run.thorn);
-    await pressSlot(pat, "delete");
+    await deleteArea(pat);
     await idle(pat);
     // An emanation's tap only starts it around Thorn, and the idle line says so.
     await waitFor("the emanation's idle line", async () => /^Casting from Thorn\. Tap the map to start it around Thorn\./.test(await line(pat)));
@@ -495,7 +507,7 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     const hands = await place(pat);
     assert.equal(hands.casterId, run.pip);
     assert.ok(onEdgeOf(run.pip, hands.origin), "from Pip's edge");
-    await pressSlot(pat, "delete");
+    await deleteArea(pat);
     await pat.reload();
     await pat.getByRole("status", { name: "Connected" }).first().waitFor();
     await pressFit(pat);
@@ -557,7 +569,7 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     const knife = await place(pat);
     assert.equal(knife.attachedTo, goblin, "still around the ghoul");
     assert.equal(knife.casterId, undefined);
-    await pressSlot(pat, "delete");
+    await deleteArea(pat);
     await idle(pat);
 
     // With Thorn gone: disabled, a Tab stop described by its reason, and the line says why.
@@ -700,6 +712,55 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     await shots.take(pat, "areas-390-capped-name");
     await ops.send({ t: "character.update", characterId: run.thornChar, patch: { name: "Thorn" } });
     await ops.send({ t: "token.update", tokenId: run.thorn, patch: { name: "Thorn" } });
+  });
+
+  test("mt-3. a player's own area asks before it goes, in the row or behind ⋯, and the DM's goes at once and comes back with Undo", async () => {
+    const held = () => Object.keys(patSocket.state?.templates ?? {});
+    for (const view of [{ width: 390, height: 844, scale: 1 }, { width: 320, height: 568, scale: 1.3 }]) {
+      const at = `${view.width}-${view.scale * 100}`;
+      await setUp(pat, patCdp, view);
+      await pickTool(pat, "Area");
+      await tapCellOf(pat, { x: 8, y: 8 });
+      const { id } = await place(pat);
+      const inline = options(pat).locator('[data-options-row] > [data-rvtt-slot="delete"]').first();
+      const inRow = (await inline.count()) > 0 && (await inline.isVisible());
+      const more = pat.getByRole("dialog", { name: "More Area options" });
+      await options(pat).getByRole("button", { name: "More options" }).click();
+      await more.getByRole("group", { name: "Reminders" }).scrollIntoViewIfNeeded();
+      assert.deepEqual(alignmentLines(await measureAlignment(more), `⋯ at ${at}`), []);
+      await shots.take(pat, `mt-3-more-${at}`);
+      if (inRow) await pat.keyboard.press("Escape");
+      const bin = (inRow ? inline : more).getByRole("button", { name: /^Delete\??$/ });
+      await bin.scrollIntoViewIfNeeded();
+      const box = await bin.boundingBox();
+      // A double tap asks, and answers nothing. The protocol's own times keep its taps close on a slow machine.
+      const fingers = new Touches(patCdp);
+      const spot = [{ x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 }];
+      for (let n = 0; n < 2; n++) {
+        await fingers.start(spot, 60);
+        await fingers.end([], 30);
+      }
+      await pat.waitForTimeout(600);
+      assert.ok(held().includes(id), `${at}: the area stands while Delete asks`);
+      assert.equal(await bin.getAttribute("aria-label") ?? (await bin.innerText()), "Delete?");
+      assert.deepEqual(await bin.boundingBox(), box, `${at}: the question stands where Delete did`);
+      await shots.take(pat, `mt-3-asks-${at}`);
+      await bin.tap();
+      await waitFor("the area gone", () => !held().includes(id));
+      await pickTool(pat, "Select");
+    }
+    await setUp(dm, await dmContext.newCDPSession(dm), { width: 1280, height: 800, scale: 1 });
+    await pickTool(dm, "Area");
+    await tapCellOf(dm, { x: 8, y: 2 });
+    const mine = await place(dm);
+    await options(dm).getByRole("button", { name: "More options" }).click();
+    await shots.take(dm, "mt-3-more-dm");
+    await dm.keyboard.press("Escape");
+    await pressSlot(dm, "delete");
+    await waitFor("the DM's area gone", () => !dmSocket.state?.templates[mine.id]);
+    await dm.keyboard.press("ControlOrMeta+z");
+    await waitFor("the DM's area back", () => !!dmSocket.state?.templates[mine.id]);
+    await ops.send({ t: "template.delete", templateId: mine.id });
   });
 
   test("14. nothing went wrong in the browsers", () => {
