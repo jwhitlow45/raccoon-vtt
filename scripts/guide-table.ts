@@ -32,8 +32,8 @@ await guideRoom("table", {}, async (room) => {
 
   // Picture 1: Thorn dropped past the right edge, which the app brings back so all of Thorn is on the map.
   await waitFor("Thorn on Ben's map", () => (seat.socket.state?.tokens[thorn] ? true : null));
-  const from = await pagePoint(ben, YARD, { x: 7, y: 4 });
-  const past = await pagePoint(ben, YARD, { x: YARD.w + 0.9, y: 4 });
+  const from = await pagePoint(ben, { x: 7, y: 4 });
+  const past = await pagePoint(ben, { x: YARD.w + 0.9, y: 4 });
   await ben.mouse.move(from.x, from.y);
   await ben.mouse.down();
   await ben.mouse.move(from.x + (past.x - from.x) * 0.2, from.y, { steps: 4 });

@@ -1,15 +1,14 @@
 // @ts-nocheck
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
-  await c.harness.tapCell(dm, b, { x: 5, y: 10 });
+  await c.harness.tapCell(dm, { x: 5, y: 10 });
   await dm.waitForTimeout(600);
   const { multiSelect } = await import(`./lib.ts?t=${Date.now()}`);
   await multiSelect(c, dm);
   await dm.waitForTimeout(300);
-  await c.harness.tapCell(dm, b, { x: 4, y: 11 });
-  await c.harness.tapCell(dm, b, { x: 6, y: 11 });
-  await c.harness.tapCell(dm, b, { x: 3, y: 10 });
+  await c.harness.tapCell(dm, { x: 4, y: 11 });
+  await c.harness.tapCell(dm, { x: 6, y: 11 });
+  await c.harness.tapCell(dm, { x: 3, y: 10 });
   await dm.waitForTimeout(600);
   await c.shot(dm, "look-group");
   const bar = await dm.locator("body").innerText();

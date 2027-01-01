@@ -243,8 +243,7 @@ async function characterPage(page: Page, id: string, name: string): Promise<Loca
 /** The DM's token panel for a token, from its cell, with the stat block open. */
 async function tokenPanel(page: Page, name: string, at: { x: number; y: number }, escapeFirst = true): Promise<Locator> {
   if (escapeFirst) await page.keyboard.press("Escape");
-  const sceneId = dmSocket.state!.meta.playerSceneId!;
-  await tapCell(page, dmSocket.state!.scenes[sceneId]!.bounds, at);
+  await tapCell(page, at);
   const bar = page.getByRole("dialog", { name: `${name} actions` });
   await bar.waitFor();
   await (await barControl(bar, "Details")).click();

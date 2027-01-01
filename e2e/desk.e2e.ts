@@ -94,7 +94,7 @@ const qe = {
 
 /** Clicks a token on the map and waits for its bar. */
 async function clickToken(t: { x: number; y: number }, name: string): Promise<Locator> {
-  const p = await pagePoint(dm, run.bounds, { x: t.x + 0.5, y: t.y + 0.5 });
+  const p = await pagePoint(dm, { x: t.x + 0.5, y: t.y + 0.5 });
   await dm.mouse.click(p.x, p.y);
   const bar = dm.getByRole("dialog", { name: `${name} actions` });
   await bar.waitFor();
@@ -244,7 +244,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
   });
 
   test("2. Left and Right on a focused panel tab switch tabs and reach More without choosing, Home and End go to the ends, and a selected token stays put", async () => {
-    const p = await pagePoint(dm, run.bounds, { x: run.goblin.x + 0.5, y: run.goblin.y + 0.5 });
+    const p = await pagePoint(dm, { x: run.goblin.x + 0.5, y: run.goblin.y + 0.5 });
     await dm.mouse.click(p.x, p.y);
     await dm.getByRole("dialog", { name: "Goblin actions" }).waitFor();
     const list = dm.getByRole("tablist", { name: "Panels" });
@@ -336,7 +336,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     assert.deepEqual(await focused(dm), { tag: "h2", role: null, name: "Lore" }, "a page opened from its row still takes focus to its title");
     const at = goblin();
     assert.ok(at);
-    const p = await pagePoint(dm, run.bounds, { x: at.x + 0.5, y: at.y + 0.5 });
+    const p = await pagePoint(dm, { x: at.x + 0.5, y: at.y + 0.5 });
     await dm.mouse.click(p.x, p.y);
     await dm.getByRole("dialog", { name: "Goblin actions" }).waitFor();
 
@@ -496,7 +496,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await shots.take(dm, "desk-export-closed-focus");
 
     // The token bar's Details opens the token's panel with focus on its chosen tab, "Token, tab, selected" (P3R-2).
-    const p = await pagePoint(dm, run.bounds, { x: goblin()!.x + 0.5, y: goblin()!.y + 0.5 });
+    const p = await pagePoint(dm, { x: goblin()!.x + 0.5, y: goblin()!.y + 0.5 });
     await dm.mouse.click(p.x, p.y);
     const bar = dm.getByRole("dialog", { name: "Goblin actions" });
     await (await barControl(bar, "Details")).click();
@@ -514,7 +514,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
     await dm.mouse.click(box.x + box.width - 6, box.y + box.height - 6);
     assert.equal((await focused(dm)).tag, "body", "a click on the panel's blank space took focus");
     const camBefore = await readCamera(dm);
-    const mid = await pagePoint(dm, run.bounds, { x: 2, y: 2 });
+    const mid = await pagePoint(dm, { x: 2, y: 2 });
     await dm.keyboard.down("Space");
     await dm.mouse.move(mid.x, mid.y);
     await dm.mouse.down();
@@ -748,7 +748,7 @@ describe("raccoon-vtt: keys and focus for a DM at a computer", { timeout: 300_00
 
     // A group's bar: C opens its grid on the first cell too.
     await clickToken(qe.warriors[1]!, "Goblin Warrior 2");
-    const second = await pagePoint(dm, run.bounds, { x: qe.warriors[2]!.x + 0.5, y: qe.warriors[2]!.y + 0.5 });
+    const second = await pagePoint(dm, { x: qe.warriors[2]!.x + 0.5, y: qe.warriors[2]!.y + 0.5 });
     await dm.keyboard.down("Shift");
     await dm.mouse.click(second.x, second.y);
     await dm.keyboard.up("Shift");

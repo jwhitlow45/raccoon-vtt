@@ -328,7 +328,7 @@ export function computerSweepTest(SWEEP: readonly { width: number; height: numbe
       const fit = page.getByRole("button", { name: "Fit the map to the screen" });
       if ((await fit.count()) > 0 && (await wholeInReach(fit))) await fit.click();
       await page.waitForTimeout(250);
-      const p = await pagePoint(page, run.bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+      const p = await pagePoint(page, { x: cell.x + 0.5, y: cell.y + 0.5 });
       const tag = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName ?? null, [p.x, p.y] as const);
       if (tag !== "CANVAS") {
         skipped.push(`${label}: ${name} is under ${tag}`);

@@ -1,15 +1,14 @@
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   await dm.keyboard.press("Escape");
   await c.harness.pickTool(dm, "Select");
   // The skeletons keep their default icon, a skeleton on black.
   // Take Surprised off the party.
-  await c.harness.tapCell(dm, b, { x: 5, y: 9 });
+  await c.harness.tapCell(dm, { x: 5, y: 9 });
   await dm.waitForTimeout(400);
   const { multiSelect } = await import(`./lib.ts?t=${Date.now()}`);
   await multiSelect(c, dm);
-  for (const p of [{ x: 3, y: 10 }, { x: 6, y: 10 }, { x: 4, y: 11 }]) await c.harness.tapCell(dm, b, p);
+  for (const p of [{ x: 3, y: 10 }, { x: 6, y: 10 }, { x: 4, y: 11 }]) await c.harness.tapCell(dm, p);
   await dm.waitForTimeout(400);
   await dm.getByRole("button", { name: "Conditions", exact: true }).first().click();
   await dm.waitForTimeout(300);

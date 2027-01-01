@@ -1,6 +1,5 @@
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   await dm.keyboard.press("Escape");
   await c.harness.pickTool(dm, "Select");
   await c.harness.openSideTab(dm, "Scenes");
@@ -19,7 +18,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(300);
   await panel.getByRole("button", { name: /^Place on the map/ }).click();
   await dm.waitForTimeout(400);
-  await c.harness.tapCell(dm, b, { x: 20, y: 11 });
+  await c.harness.tapCell(dm, { x: 20, y: 11 });
   await dm.waitForTimeout(1000);
   await dm.keyboard.press("Escape");
   const { pcToken } = await import(`./lib.ts?t=${Date.now()}`);

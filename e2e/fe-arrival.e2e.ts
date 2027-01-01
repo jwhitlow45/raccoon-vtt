@@ -407,7 +407,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     assert.equal(await phone.locator("dialog[data-rvtt-sheet]").filter({ visible: true }).count(), 0, "a sheet covers the map");
     await phone.getByText(/^Tap the map to place (Thistle and Bree|Bree and Thistle)\.$/).first().waitFor();
     await shots.take(phone, "fe-arrival-placing");
-    await tapCell(phone, BOUNDS, { x: 8, y: 7 });
+    await tapCell(phone, { x: 8, y: 7 });
     const placed = await waitFor("both on the map", () => {
       const both = standing(phoneSocket, copy);
       return both.length === 2 ? both : null;
@@ -435,7 +435,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     await noNotice(phone, "once the placing starts");
     // The square right of the tapped one is the first the second character tries, and the wall stands between them.
     const tap = { x: wallX - 1, y: 7 };
-    await tapCell(phone, BOUNDS, tap);
+    await tapCell(phone, tap);
     const placed = await waitFor("both on the map", () => {
       const both = standing(phoneSocket, copy);
       return both.length === 2 ? both : null;
@@ -473,7 +473,7 @@ describe("fe-arrival: from a new scene to the party on it", { timeout: 900_000 }
     await place.click();
     await party.waitFor({ state: "detached" });
     await phone.getByText("Tap the map to place Thistle.").first().waitFor();
-    await tapCell(phone, BOUNDS, { x: 8, y: 7 });
+    await tapCell(phone, { x: 8, y: 7 });
     await waitFor("Thistle on the map", () => (standing(phoneSocket, copy).length === 1 ? true : null));
     await openSheet("Party");
     await party.getByRole("button", { name: "Place Bree here", exact: true }).waitFor();

@@ -3,7 +3,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { describe, test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
-import { actor, bar, BOUNDS, browser, checks, columnOver, coveredIn, dm, dmCdp, dmSocket, EDGE_TOKENS, firstEmpty, frame, frameSteps, freeTop, hitAt, homeTokens, middle, oneMoveUp, openClear, openOn, openPanel, ops, panTo, panTwo, pat, patCdp, patContext, patOps, patSocket, PHONE, PHONES, type Placed, rectOf, restFile, run, server, setUp, shots, startCams, startProbe, steady, stopCams, stopProbe, tokenRect, view, WAYS_ROW } from "./barrestRoom.ts";
+import { actor, bar, browser, checks, columnOver, coveredIn, dm, dmCdp, dmSocket, EDGE_TOKENS, firstEmpty, frame, frameSteps, freeTop, hitAt, homeTokens, middle, oneMoveUp, openClear, openOn, openPanel, ops, panTo, panTwo, pat, patCdp, patContext, patOps, patSocket, PHONE, PHONES, type Placed, rectOf, restFile, run, server, setUp, shots, startCams, startProbe, steady, stopCams, stopProbe, tokenRect, view, WAYS_ROW } from "./barrestRoom.ts";
 import { barControl, expandBar, multiSelect, pickTool, readCamera, sleep, Touches, touchSwipe, waitFor, wholeInReach } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
@@ -1304,7 +1304,7 @@ restFile(null, () => {
       const { pagePoint } = await harness();
       const now = socketOf(page).state!.tokens[t.id]!;
       const cells = { tiny: 1, small: 1, medium: 1, large: 2, huge: 3, gargantuan: 4 }[now.size as string] ?? 1;
-      const p = await pagePoint(page, BOUNDS, { x: now.x + cells / 2, y: now.y + cells / 2 });
+      const p = await pagePoint(page, { x: now.x + cells / 2, y: now.y + cells / 2 });
       await page.touchscreen.tap(p.x, p.y);
       const frame = page.getByRole("dialog", { name: bar });
       await frame.waitFor();
@@ -1480,8 +1480,8 @@ restFile(null, () => {
         const inRow = view.width === 440;
         await openBar(pat, run.thorn);
         const before = patSocket.state!.tokens[run.thorn.id]!;
-        const from = await pagePoint(pat, BOUNDS, { x: before.x + 0.5, y: before.y + 0.5 });
-        const to = await pagePoint(pat, BOUNDS, { x: before.x + 1.5, y: before.y + 0.5 });
+        const from = await pagePoint(pat, { x: before.x + 0.5, y: before.y + 0.5 });
+        const to = await pagePoint(pat, { x: before.x + 1.5, y: before.y + 0.5 });
         await touchSwipe(patCdp, from, to, { steps: 10, everyMs: 20 });
         await waitFor(`${label}: Thorn one cell east`, () => patSocket.state?.tokens[run.thorn.id]?.x === before.x + 1);
         const bar = barOf(pat, "Thorn");
@@ -1558,7 +1558,7 @@ restFile(null, () => {
         await page.addStyleTag({ content: "[data-rest-row] button { letter-spacing: 1.5px !important; }" });
         const { pagePoint: point } = await harness();
         const t = patSocket.state!.tokens[run.thorn.id]!;
-        const p = await point(page, BOUNDS, { x: t.x + 0.5, y: t.y + 0.5 });
+        const p = await point(page, { x: t.x + 0.5, y: t.y + 0.5 });
         await page.touchscreen.tap(p.x, p.y);
         const bar = barOf(page, "Thorn");
         await bar.waitFor();
@@ -1634,7 +1634,7 @@ restFile(null, () => {
       const conditions = thorn.getByRole("button", { name: "Conditions", exact: true });
       const still = await rectOf(conditions);
       const before = patSocket.state!.tokens[run.thorn.id]!;
-      await touchSwipe(patCdp, await pagePoint(pat, BOUNDS, { x: before.x + 0.5, y: before.y + 0.5 }), await pagePoint(pat, BOUNDS, { x: before.x + 1.5, y: before.y + 0.5 }), { steps: 10, everyMs: 20 });
+      await touchSwipe(patCdp, await pagePoint(pat, { x: before.x + 0.5, y: before.y + 0.5 }), await pagePoint(pat, { x: before.x + 1.5, y: before.y + 0.5 }), { steps: 10, everyMs: 20 });
       const undo = thorn.getByRole("button", { name: "Undo move", exact: true });
       await undo.waitFor();
       assert.deepEqual(await rectOf(conditions), still, "Conditions stays where it was as Undo move comes");
@@ -1841,7 +1841,7 @@ restFile(null, () => {
       // A group's left-out creatures: Pat's Thorn and two goblins, 7 typed, at 390 x 844 and in the note at 320 x 568 at 130%.
       for (const view of [PHONES[0], PHONES[3]]) {
         await setUp(pat, view);
-        await (await harness()).showCells(pat, BOUNDS, [run.thorn, run.goblin1, run.goblin2].map((t) => patSocket.state!.tokens[t.id]!));
+        await (await harness()).showCells(pat, [run.thorn, run.goblin1, run.goblin2].map((t) => patSocket.state!.tokens[t.id]!));
         await press(await openBar(pat, run.thorn), "Multi-select");
         await tapToken(pat, run.goblin1, "2 selected tokens");
         const group = await tapToken(pat, run.goblin2, "3 selected tokens");
@@ -1956,7 +1956,7 @@ restFile(null, () => {
             const { pagePoint, touchSwipe } = await harness();
             const cardTop = (await pat.getByRole("dialog", { name: "The DM asks for a roll" }).boundingBox())!.y;
             const t = patSocket.state!.tokens[run.thorn.id]!;
-            const at = await pagePoint(pat, BOUNDS, { x: t.x + 0.5, y: t.y + 0.5 });
+            const at = await pagePoint(pat, { x: t.x + 0.5, y: t.y + 0.5 });
             if (at.y > cardTop - 60) await touchSwipe(patCdp, { x: 24, y: cardTop - 8 }, { x: 24, y: cardTop - 8 - (at.y - cardTop + 120) }, { steps: 12, everyMs: 20 });
           }
           const bar = await openBar(w.page, run.thorn);
@@ -1992,7 +1992,7 @@ restFile(null, () => {
         const { pagePoint, touchSwipe } = await harness();
         const card = (await dm.locator('[data-alert="concentration"]').first().boundingBox())!;
         const t = dmSocket.state!.tokens[run.thorn.id]!;
-        const at = await pagePoint(dm, BOUNDS, { x: t.x + 0.5, y: t.y + 0.5 });
+        const at = await pagePoint(dm, { x: t.x + 0.5, y: t.y + 0.5 });
         const below = card.y + card.height + 16;
         if (at.y < below) await touchSwipe(dmCdp, { x: 12, y: below }, { x: 12, y: below + (below - at.y) }, { steps: 12, everyMs: 20 });
       }
@@ -2397,8 +2397,8 @@ restFile(null, () => {
       await setUp(pat, PHONES[0]);
       await openBar(pat, run.thorn);
       const before = patSocket.state!.tokens[run.thorn.id]!;
-      const from = await pagePoint(pat, BOUNDS, { x: before.x + 0.5, y: before.y + 0.5 });
-      const to = await pagePoint(pat, BOUNDS, { x: before.x + 1.5, y: before.y + 0.5 });
+      const from = await pagePoint(pat, { x: before.x + 0.5, y: before.y + 0.5 });
+      const to = await pagePoint(pat, { x: before.x + 1.5, y: before.y + 0.5 });
       await touchSwipe(patCdp, from, to, { steps: 10, everyMs: 20 });
       await waitFor("Thorn one cell east", () => patSocket.state?.tokens[run.thorn.id]?.x === before.x + 1);
       const thorn = barOf(pat, "Thorn");

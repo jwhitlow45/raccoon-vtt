@@ -1425,8 +1425,8 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
 
     // Down on the goblin and part of the way to a new cell, held there.
     let dropSeen = 0;
-    const from = await pagePoint(dm, { w: 16, h: 12 }, { x: 6.5, y: 5.5 });
-    const to = await pagePoint(dm, { w: 16, h: 12 }, { x: 7.5, y: 6.5 });
+    const from = await pagePoint(dm, { x: 6.5, y: 5.5 });
+    const to = await pagePoint(dm, { x: 7.5, y: 6.5 });
     await dm.mouse.move(from.x, from.y);
     await dm.mouse.down();
     await dm.mouse.move(from.x + (to.x - from.x) * 0.2, from.y + (to.y - from.y) * 0.2, { steps: 3 });
@@ -3559,8 +3559,8 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
 
       // Top-down, by touch: up past the top edge.
       await topDown();
-      const bree = await pagePoint(pat, squares.bounds, { x: dropped!.x + 0.5, y: dropped!.y + 0.5 });
-      const above = await pagePoint(pat, squares.bounds, { x: dropped!.x + 0.5, y: -2.5 });
+      const bree = await pagePoint(pat, { x: dropped!.x + 0.5, y: dropped!.y + 0.5 });
+      const above = await pagePoint(pat, { x: dropped!.x + 0.5, y: -2.5 });
       assert.ok(onScreen(above), "a point above the map shows on the phone's screen");
       await touchDrag(pat, cdp, bree, above, squares.bree);
       const up = await settled(squares.bree, () => standsAt(squares.bree)?.y === 0);
@@ -3574,9 +3574,9 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       await ops.send(tokenOp(dara, { sceneId: squares.id, kind: "npc", name: "Dara", x: 5, y: 5, ownerIds: [patId], disposition: "ally" }));
       await waitFor("Fenn and Dara on Pat's page", () => (patSocket.state?.tokens[fenn] && patSocket.state.tokens[dara] ? true : null));
       await pat.waitForTimeout(300);
-      const fennAt = await pagePoint(pat, squares.bounds, { x: 3.5, y: 5.5 });
-      const daraAt = await pagePoint(pat, squares.bounds, { x: 5.5, y: 5.5 });
-      const groupTo = await pagePoint(pat, squares.bounds, { x: 3.5, y: -2.5 });
+      const fennAt = await pagePoint(pat, { x: 3.5, y: 5.5 });
+      const daraAt = await pagePoint(pat, { x: 5.5, y: 5.5 });
+      const groupTo = await pagePoint(pat, { x: 3.5, y: -2.5 });
       await pat.mouse.click(fennAt.x, fennAt.y);
       await pat.keyboard.down("Shift");
       await pat.mouse.click(daraAt.x, daraAt.y);
@@ -3600,7 +3600,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       // Hex columns, Top-down, by mouse: far above the top row, where row -10 was.
       await goTo(hexes.id);
       await topDown();
-      const grum = await pagePoint(pat, hexes.bounds, hexCenter(hexGrid, { col: 6, row: 4 }));
+      const grum = await pagePoint(pat, hexCenter(hexGrid, { col: 6, row: 4 }));
       const top = { x: grum.x, y: 6 };
       await pat.mouse.move(grum.x, grum.y);
       await pat.mouse.down();

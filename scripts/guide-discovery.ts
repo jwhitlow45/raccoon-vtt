@@ -62,7 +62,7 @@ await guideRoom("discovery", { name: "The drowned king" }, async (room) => {
   // Ben's phone in the halls, closer in than the whole scene, as the e2e file takes it.
   const held = () => seat.socket.state;
   await waitFor("the hall and its corridor on Ben's map", () => (knownAt(chunkOf(held(), halls, 8, 4), 8, 4) && chunkOf(held(), halls, 2, 4)?.cells["2,4"] === "stone" ? true : null));
-  const middle = await pagePoint(ben, HALLS.bounds, { x: 6, y: 5 });
+  const middle = await pagePoint(ben, { x: 6, y: 5 });
   await ben.mouse.move(middle.x, middle.y);
   await ben.mouse.wheel(0, -400);
   await picture(ben, "discovery-player");
@@ -102,7 +102,7 @@ await guideRoom("discovery", { name: "The drowned king" }, async (room) => {
   await pressKey(dm, "0");
   await pickTool(dm, "Map builder");
   await pickOption(dm, "Map builder", "Builder mode", "Rectangle room");
-  await dragCells(dm, MAT, { x: 11, y: 2 }, { x: 16, y: 8 });
+  await dragCells(dm, { x: 11, y: 2 }, { x: 16, y: 8 });
   await dm.getByRole("toolbar", { name: "Map builder options" }).getByText(/^The party can see where you are building/).waitFor();
   await dm.mouse.move(5, 790);
   await picture(dm, "builder-in-sight");

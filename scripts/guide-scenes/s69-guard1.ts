@@ -3,7 +3,6 @@
 // s69-guard3 puts everything back. This step moves them and gives Bree Concentrating from her Token panel.
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   const ops = c.state.ops;
   const { roomState } = await import(`./lib.ts?t=${Date.now()}`);
   const st = await roomState(c, c.state.forest);
@@ -17,7 +16,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(600);
   await dm.keyboard.press("Escape");
   await c.harness.pickTool(dm, "Select");
-  await c.harness.tapCell(dm, b, { x: 12, y: 7 });
+  await c.harness.tapCell(dm, { x: 12, y: 7 });
   await dm.waitForTimeout(500);
   await (await import(`./lib.ts?t=${Date.now()}`)).fromCard(c, dm, "Details");
   await dm.waitForTimeout(800);

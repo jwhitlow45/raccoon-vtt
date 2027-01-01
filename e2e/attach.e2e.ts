@@ -114,9 +114,9 @@ function bar(page: Page, name: string): Locator {
 /** Selects a token by a tap or a click on it: on its cell's center, or for a Tiny one at its own middle. */
 async function select(page: Page, name: string, cell: { x: number; y: number }, tiny = false): Promise<Locator> {
   if (tiny) {
-    const p = await pagePoint(page, BOUNDS, { x: cell.x + 0.25, y: cell.y + 0.25 });
+    const p = await pagePoint(page, { x: cell.x + 0.25, y: cell.y + 0.25 });
     await page.mouse.click(p.x, p.y);
-  } else await tapCell(page, BOUNDS, cell);
+  } else await tapCell(page, cell);
   const b = bar(page, name);
   await b.waitFor();
   return b;
@@ -368,8 +368,8 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
   test("at-2. Pat drags Thorn and the warhorse goes, Thorn riding: the horse's path holds the walk, Thorn's the carried leg", async () => {
     const horse = token(patSocket, run.horse)!;
     const rider = token(patSocket, run.thorn)!;
-    const from = await pagePoint(pat, BOUNDS, { x: rider.x + 0.5, y: rider.y + 0.5 });
-    const to = await pagePoint(pat, BOUNDS, { x: rider.x + 4.5, y: rider.y + 0.5 });
+    const from = await pagePoint(pat, { x: rider.x + 0.5, y: rider.y + 0.5 });
+    const to = await pagePoint(pat, { x: rider.x + 4.5, y: rider.y + 0.5 });
     await touchSwipe(patCdp, from, to, { steps: 14, everyMs: 20 });
     const moved = await waitFor("the warhorse 4 squares east", () => (token(patSocket, run.horse)?.x === horse.x + 4 ? token(patSocket, run.horse) : null));
     assert.equal(token(patSocket, run.thorn)?.x, rider.x + 4, "Thorn rode along");
@@ -452,7 +452,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("the imp on the fanatic", () => token(dmSocket, run.imp)?.attached?.to === run.fanatic || null);
     await shots.take(dm, "attach-dm-imp");
     await dm.keyboard.press("Escape");
-    await dragCells(dm, BOUNDS, { x: 12, y: 3 }, { x: 12, y: 6 });
+    await dragCells(dm, { x: 12, y: 3 }, { x: 12, y: 6 });
     const fanatic = await waitFor("the fanatic moved", () => (token(dmSocket, run.fanatic)?.y === 6 ? token(dmSocket, run.fanatic) : null));
     const imp = token(dmSocket, run.imp)!;
     assert.ok(imp.y >= fanatic.y && imp.y < fanatic.y + 1, "the imp rode along");
@@ -475,7 +475,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("the goblin dragged by Bree", () => token(samSocket, run.goblin)?.attached?.kind === "drag" || null);
     await shots.take(sam, "attach-drag-goblin");
     await sam.keyboard.press("Escape");
-    await dragCells(sam, BOUNDS, { x: 9, y: 8 }, { x: 6, y: 8 });
+    await dragCells(sam, { x: 9, y: 8 }, { x: 6, y: 8 });
     await waitFor("Bree 3 squares west", () => token(samSocket, run.bree)?.x === 6 || null);
     const goblin = await waitFor("the goblin along", () => (token(samSocket, run.goblin)?.x === 7 ? token(samSocket, run.goblin) : null));
     assert.equal(goblin.attached?.to, run.bree, "the goblin stays dragged within reach");
@@ -497,7 +497,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await ops.send({ t: "token.attach", tokenId: owl, to: mule, kind: "perch", x: 2, y: 9, elevation: 0 });
     await waitFor("the mule's load", () => [lamp, chest, owl].every((id) => token(dmSocket, id)?.attached?.to === mule) || null);
     // A press a little off the mule's center, on the lamp, which draws over the mule.
-    await dragWorld(dm, BOUNDS, { x: 2.55, y: 9.45 }, { x: 2.55, y: 10.45 });
+    await dragWorld(dm, { x: 2.55, y: 9.45 }, { x: 2.55, y: 10.45 });
     await waitFor("the mule moved", () => token(dmSocket, mule)?.y === 10 || null);
     for (const [id, x, y] of [[lamp, 2.5, 10], [chest, 2.5, 10.5], [owl, 2, 10]] as const) {
       const t = await waitFor("its load along", () => (token(dmSocket, id)?.y === y ? token(dmSocket, id) : null));
@@ -505,7 +505,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     }
     await shots.take(dm, "attach-fu20a-mule-middle");
     // Near the mule's edge the lamp is on top, and a drag of it alone off the mule lets it go.
-    await dragWorld(dm, BOUNDS, { x: 2.9, y: 10.1 }, { x: 4.9, y: 10.1 });
+    await dragWorld(dm, { x: 2.9, y: 10.1 }, { x: 4.9, y: 10.1 });
     const dropped = await waitFor("the lamp put down", () => (token(dmSocket, lamp)?.attached === undefined ? token(dmSocket, lamp) : null));
     assert.ok(dropped.x >= 4, `the lamp at ${dropped.x}, ${dropped.y}`);
     assert.deepEqual([token(dmSocket, mule)?.x, token(dmSocket, mule)?.y], [2, 10], "the mule stays");
@@ -521,7 +521,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await ops.send({ t: "build.edge", sceneId: run.sceneId, edges });
     await ops.send({ t: "token.update", tokenId: run.bree, patch: { x: 9, y: 10, elevation: 0 } });
     await waitFor("Bree and the goblin by the closet", () => (token(samSocket, run.bree)?.y === 10 && token(samSocket, run.goblin)?.x === 10 && token(samSocket, run.goblin)?.y === 10) || null);
-    await dragCells(sam, BOUNDS, { x: 9, y: 10 }, { x: 12, y: 8 });
+    await dragCells(sam, { x: 9, y: 10 }, { x: 12, y: 8 });
     const note = sam.getByRole("status").filter({ hasText: /through there|Stopped at a wall/ });
     await note.first().waitFor();
     await shots.take(sam, "attach-lp15-follower-note");
@@ -701,7 +701,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     ] as const) {
       const { context, page } = await dmPhone(viewport, scale);
       try {
-        await showCells(page, BOUNDS, [{ x: 13, y: 0 }]);
+        await showCells(page, [{ x: 13, y: 0 }]);
         // The ogre's top-right square, clear of the chest in its bottom-left corner.
         const b = await select(page, "Ogre", { x: 13, y: 0 });
         // An upright phone's strip shows the holder's line once expanded (docs/design/design-v1-bar-compact.md 5).
@@ -773,7 +773,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
       // A token just placed may take a moment to take clicks, as the map draws its hit areas: click again until its bar shows.
       const crateBar = bar(dm, "Crate");
       for (let tries = 0; tries < 5 && !(await crateBar.isVisible()); tries++) {
-        const p = await pagePoint(dm, BOUNDS, { x: 7.25, y: 10.75 });
+        const p = await pagePoint(dm, { x: 7.25, y: 10.75 });
         await dm.mouse.click(p.x, p.y);
         await crateBar.waitFor({ timeout: 2_000 }).catch(() => undefined);
       }
@@ -819,7 +819,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     /** A token's panel on Pat's phone, from a tap on it and Details in its bar, its Position open. */
     async function patPanel(name: string, at: { x: number; y: number }): Promise<Locator> {
       await closeSheet(pat);
-      await tapCell(pat, field.bounds, at);
+      await tapCell(pat, at);
       const b = bar(pat, name);
       await b.waitFor();
       await (await barControl(b, "Details")).click();
@@ -1023,8 +1023,8 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
       await pat.locator(".konvajs-content").first().waitFor();
       // On squares the finger lands up and left in the square, as a finger does.
       const goal = shape === "squares" ? { x: 10.2, y: 6.2 } : hexCenter(G, { col: 10, row: 6 });
-      const from = await pagePoint(pat, field, { x: seat.x + 0.5, y: seat.y + 0.5 });
-      const to = await pagePoint(pat, field, goal);
+      const from = await pagePoint(pat, { x: seat.x + 0.5, y: seat.y + 0.5 });
+      const to = await pagePoint(pat, goal);
       await touchSwipe(patCdp, from, to, { steps: 16, everyMs: 20 });
       const inside = await waitFor(`the warhorse squeezed in the corridor on ${shape}`, () => {
         const t = token(patSocket, keep.horse);
@@ -1067,8 +1067,8 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("Brom and the goblin in Pat's copy", () => (token(patSocket, keep.brom)?.attached && token(patSocket, keep.gob)?.attached ? true : null));
     await waitFor("the corridor's walls in Pat's copy", () => (wallLength(patSocket.state as RoomState | null, keep.scene) >= wallLength({ buildChunks: { all: { sceneId: keep.scene, walls } } }, keep.scene) - 1e-6 ? true : null));
     await pat.locator(".konvajs-content").first().waitFor();
-    const from = await pagePoint(pat, field, { x: at.x + 0.5, y: at.y + 0.5 });
-    const to = await pagePoint(pat, field, { x: 10.2, y: 6.2 });
+    const from = await pagePoint(pat, { x: at.x + 0.5, y: at.y + 0.5 });
+    const to = await pagePoint(pat, { x: 10.2, y: 6.2 });
     await touchSwipe(patCdp, from, to, { steps: 16, everyMs: 20 });
     const horse = await waitFor("the warhorse squeezed in the corridor", () => {
       const t = token(patSocket, keep.horse);
@@ -1119,8 +1119,8 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("the goblin in tow in Pat's copy", () => (token(patSocket, keep.gob)?.attached ? true : null));
     await waitFor("the corridor's walls in Pat's copy", () => (wallLength(patSocket.state as RoomState | null, keep.scene) >= wallLength({ buildChunks: { all: { sceneId: keep.scene, walls } } }, keep.scene) - 1e-6 ? true : null));
     await pat.locator(".konvajs-content").first().waitFor();
-    const from = await pagePoint(pat, field, { x: horseAt.x + 1, y: horseAt.y + 1 });
-    const to = await pagePoint(pat, field, hexCenter(G, { col: 10, row: 6 }));
+    const from = await pagePoint(pat, { x: horseAt.x + 1, y: horseAt.y + 1 });
+    const to = await pagePoint(pat, hexCenter(G, { col: 10, row: 6 }));
     await touchSwipe(patCdp, from, to, { steps: 16, everyMs: 20 });
     const horse = await waitFor("the warhorse squeezed in the corridor", () => {
       const t = token(patSocket, keep.horse);
@@ -1169,8 +1169,8 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("both in tow in Pat's copy", () => (token(patSocket, keep.gob)?.attached && token(patSocket, keep.hob)?.attached ? true : null));
     await waitFor("the corridor's walls in Pat's copy", () => (wallLength(patSocket.state as RoomState | null, keep.scene) >= wallLength({ buildChunks: { all: { sceneId: keep.scene, walls } } }, keep.scene) - 1e-6 ? true : null));
     await pat.locator(".konvajs-content").first().waitFor();
-    const from = await pagePoint(pat, field, { x: horseAt.x + 1, y: horseAt.y + 1 });
-    const to = await pagePoint(pat, field, hexCenter(G, { col: 10, row: 6 }));
+    const from = await pagePoint(pat, { x: horseAt.x + 1, y: horseAt.y + 1 });
+    const to = await pagePoint(pat, hexCenter(G, { col: 10, row: 6 }));
     await touchSwipe(patCdp, from, to, { steps: 16, everyMs: 20 });
     const note = pat.getByRole("status").filter({ hasText: /can't follow through there/ });
     await note.first().waitFor();
@@ -1210,8 +1210,8 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("Brom and the goblin in Pat's copy", () => (token(patSocket, keep.brom)?.attached && token(patSocket, keep.gob)?.attached ? true : null));
     await waitFor("the corridor's walls in Pat's copy", () => (wallLength(patSocket.state as RoomState | null, keep.scene) >= wallLength({ buildChunks: { all: { sceneId: keep.scene, walls } } }, keep.scene) - 1e-6 ? true : null));
     await pat.locator(".konvajs-content").first().waitFor();
-    const from = await pagePoint(pat, field, { x: at.x + 0.5, y: at.y + 0.5 });
-    const to = await pagePoint(pat, field, { x: 10.2, y: 6.2 });
+    const from = await pagePoint(pat, { x: at.x + 0.5, y: at.y + 0.5 });
+    const to = await pagePoint(pat, { x: 10.2, y: 6.2 });
     await touchSwipe(patCdp, from, to, { steps: 16, everyMs: 20 });
     const horse = await waitFor("the warhorse stopped squeezed at the corridor's mouth", () => {
       const t = token(patSocket, keep.horse);
@@ -1254,8 +1254,8 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("Brom and the goblin in Pat's copy", () => (token(patSocket, keep.brom)?.attached && token(patSocket, keep.gob)?.attached ? true : null));
     await waitFor("the corridor's walls in Pat's copy", () => (wallLength(patSocket.state as RoomState | null, keep.scene) >= wallLength({ buildChunks: { all: { sceneId: keep.scene, walls } } }, keep.scene) - 1e-6 ? true : null));
     await pat.locator(".konvajs-content").first().waitFor();
-    const from = await pagePoint(pat, field, { x: at.x + 0.5, y: at.y + 0.5 });
-    const to = await pagePoint(pat, field, { x: 10.2, y: 6.2 });
+    const from = await pagePoint(pat, { x: at.x + 0.5, y: at.y + 0.5 });
+    const to = await pagePoint(pat, { x: 10.2, y: 6.2 });
     await touchSwipe(patCdp, from, to, { steps: 16, everyMs: 20 });
     const note = pat.getByRole("status").filter({ hasText: /through there|Stopped at a wall/ });
     await note.first().waitFor();
@@ -1322,7 +1322,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("the rise in the DM's copy", () => (Object.values(dmSocket.state?.buildChunks ?? {}).some((c) => c?.sceneId === keep.scene && c.heights) ? true : null));
     await dm.getByRole("button", { name: "Fit the map to the screen" }).click();
     // Brom's middle a square short of the rise, so the warhorse's box at his offset reaches a square onto it.
-    await dragWorld(dm, field, { x: seat.x + 0.5, y: seat.y + 0.5 }, { x: 9.5, y: 6.5 });
+    await dragWorld(dm, { x: seat.x + 0.5, y: seat.y + 0.5 }, { x: 9.5, y: 6.5 });
     const across = await waitFor("the warhorse moved", () => {
       const t = token(dmSocket, keep.horse);
       return t && t.x !== at.x ? t : null;
@@ -1337,7 +1337,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("Brom riding in Pat's copy", () => (token(patSocket, keep.brom)?.attached && token(patSocket, keep.horse)?.x === at.x ? true : null));
     await waitFor("the rise in Pat's copy", () => (Object.values((patSocket.state as RoomState | null)?.buildChunks ?? {}).some((c) => c?.sceneId === keep.scene && c.heights) ? true : null));
     await pat.locator(".konvajs-content").first().waitFor();
-    await touchSwipe(patCdp, await pagePoint(pat, field, { x: seat.x + 0.5, y: seat.y + 0.5 }), await pagePoint(pat, field, { x: 9.5, y: 6.5 }), { steps: 16, everyMs: 20 });
+    await touchSwipe(patCdp, await pagePoint(pat, { x: seat.x + 0.5, y: seat.y + 0.5 }), await pagePoint(pat, { x: 9.5, y: 6.5 }), { steps: 16, everyMs: 20 });
     const note = pat.getByRole("status").filter({ hasText: /Ledge in the way/ });
     await note.first().waitFor();
     assert.equal((await note.first().innerText()).split("\n")[0], "Ledge in the way. No stairs you have seen lead there.");
@@ -1374,8 +1374,8 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await dm.getByRole("button", { name: "Fit the map to the screen" }).click();
     await pickTool(dm, "Ruler");
     await pickOption(dm, "Ruler", "Measure", "Walking");
-    const from = await pagePoint(dm, field, { x: 7, y: 4 });
-    const to = await pagePoint(dm, field, { x: 15.5, y: 4.5 });
+    const from = await pagePoint(dm, { x: 7, y: 4 });
+    const to = await pagePoint(dm, { x: 15.5, y: 4.5 });
     await dm.mouse.move(from.x, from.y);
     await dm.mouse.down();
     for (let i = 1; i <= 16; i++) await dm.mouse.move(from.x + ((to.x - from.x) * i) / 16, from.y + ((to.y - from.y) * i) / 16);
@@ -1427,7 +1427,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("room B's last square in Pat's copy", () => (Object.values((patSocket.state as RoomState | null)?.buildChunks ?? {}).some((c) => c?.sceneId === keep.scene && c.cells["17,13"] === "stone") ? true : null));
     await pat.locator(".konvajs-content").first().waitFor();
     // Pressed on Bree's middle, lifted a tenth of a square down and right of the middle of 14, 10, as a finger lands.
-    await touchSwipe(patCdp, await pagePoint(pat, field, { x: 13.5, y: 9.5 }), await pagePoint(pat, field, { x: 14.6, y: 10.6 }), { steps: 16, everyMs: 20 });
+    await touchSwipe(patCdp, await pagePoint(pat, { x: 13.5, y: 9.5 }), await pagePoint(pat, { x: 14.6, y: 10.6 }), { steps: 16, everyMs: 20 });
     const out = await waitFor("the warhorse out of the mouth", () => {
       const t = token(patSocket, keep.horse);
       return t && t.y !== 8.5 ? t : null;
@@ -1442,7 +1442,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     assert.equal(await pat.getByRole("status").filter({ hasText: /through there|Stopped at a wall/ }).count(), 0, "no note");
     await shots.take(pat, "lp39fix-rider-out-of-the-mouth-by-touch");
     // On the grid now, a drag of Bree onto 15, 12 lands her there, as the mouse's second drag did.
-    await touchSwipe(patCdp, await pagePoint(pat, field, { x: 13.5, y: 10.5 }), await pagePoint(pat, field, { x: 15.6, y: 12.6 }), { steps: 16, everyMs: 20 });
+    await touchSwipe(patCdp, await pagePoint(pat, { x: 13.5, y: 10.5 }), await pagePoint(pat, { x: 15.6, y: 12.6 }), { steps: 16, everyMs: 20 });
     await waitFor("Bree on 15, 12", () => (token(patSocket, keep.bree)?.x === 15 && token(patSocket, keep.bree)?.y === 12 ? true : null));
     assert.deepEqual([token(patSocket, keep.horse)?.x, token(patSocket, keep.horse)?.y, token(patSocket, keep.gob)?.attached?.to], [15, 12, keep.bree], "the warhorse under her, the goblin in tow");
     await ops.send({ t: "room.setPlayerScene", sceneId: run.sceneId });
@@ -1478,9 +1478,9 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("Bree and the goblin in Pat's copy", () => (token(patSocket, keep.bree)?.attached && token(patSocket, keep.gob)?.attached && token(patSocket, keep.horse)?.squeeze ? true : null));
     await waitFor("room B's last square in Pat's copy", () => (Object.values((patSocket.state as RoomState | null)?.buildChunks ?? {}).some((c) => c?.sceneId === keep.scene && c.cells["17,13"] === "stone") ? true : null));
     await pat.locator(".konvajs-content").first().waitFor();
-    await showCells(pat, field, [{ x: 3, y: 3 }, { x: 15, y: 12 }]);
+    await showCells(pat, [{ x: 3, y: 3 }, { x: 15, y: 12 }]);
     // Pressed on Bree's middle, lifted a little up and left of the middle of 5, 5, as a finger lands.
-    await touchSwipe(patCdp, await pagePoint(pat, field, { x: 9.5, y: 4.5 }), await pagePoint(pat, field, { x: 5.4, y: 5.4 }), { steps: 16, everyMs: 20 });
+    await touchSwipe(patCdp, await pagePoint(pat, { x: 9.5, y: 4.5 }), await pagePoint(pat, { x: 5.4, y: 5.4 }), { steps: 16, everyMs: 20 });
     const out = await waitFor("the warhorse out of the corridor", () => {
       const t = token(patSocket, keep.horse);
       return t && t.x !== 8.5 ? t : null;
@@ -1494,7 +1494,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await ops.send({ t: "token.create", token: { id: keep.orc, sceneId: keep.scene, kind: "monster", name: "Orc", size: "medium", x: 13, y: 7, disposition: "hostile", visibility: "all", actor: { inline: actor() } } });
     await ops.send({ t: "token.create", token: { id: keep.wren, sceneId: keep.scene, kind: "pc", name: "Wren", size: "medium", x: 3, y: 3, disposition: "ally", visibility: "all", ownerIds: [run.patId], actor: { inline: actor() } } });
     await waitFor("the orc and Wren in Pat's copy", () => (token(patSocket, keep.orc) && token(patSocket, keep.wren) ? true : null));
-    await touchSwipe(patCdp, await pagePoint(pat, field, { x: 3.5, y: 3.5 }), await pagePoint(pat, field, { x: 15.5, y: 12.5 }), { steps: 16, everyMs: 20 });
+    await touchSwipe(patCdp, await pagePoint(pat, { x: 3.5, y: 3.5 }), await pagePoint(pat, { x: 15.5, y: 12.5 }), { steps: 16, everyMs: 20 });
     const note = pat.getByRole("status").filter({ hasText: /is in the way/ });
     await note.waitFor();
     assert.match(await note.innerText(), /^Orc( \d+)? is in the way\.$/, "the note names the orc, not a wall");
@@ -1531,8 +1531,8 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("Bree on the squeezed warhorse in Pat's copy", () => (token(patSocket, keep.bree)?.attached && token(patSocket, keep.horse)?.squeeze ? true : null));
     await waitFor("room B's last square in Pat's copy", () => (Object.values((patSocket.state as RoomState | null)?.buildChunks ?? {}).some((c) => c?.sceneId === keep.scene && c.cells["17,13"] === "stone") ? true : null));
     await pat.locator(".konvajs-content").first().waitFor();
-    await showCells(pat, field, [{ x: 3, y: 4 }, { x: 15, y: 11 }]);
-    await touchSwipe(patCdp, await pagePoint(pat, field, { x: 13.5, y: 9.5 }), await pagePoint(pat, field, { x: 15.4, y: 11.4 }), { steps: 16, everyMs: 20 });
+    await showCells(pat, [{ x: 3, y: 4 }, { x: 15, y: 11 }]);
+    await touchSwipe(patCdp, await pagePoint(pat, { x: 13.5, y: 9.5 }), await pagePoint(pat, { x: 15.4, y: 11.4 }), { steps: 16, everyMs: 20 });
     const out = await waitFor("the warhorse out of the mouth", () => {
       const t = token(patSocket, keep.horse);
       return t && t.x !== 12.5 ? t : null;
@@ -1546,7 +1546,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await ops.send({ t: "token.create", token: { id: keep.gob, sceneId: keep.scene, kind: "monster", name: "Goblin", size: "medium", x: 5, y: 4, disposition: "hostile", visibility: "all", actor: { inline: actor() } } });
     await ops.send({ t: "token.create", token: { id: keep.orc, sceneId: keep.scene, kind: "monster", name: "Orc", size: "medium", x: 13, y: 7, disposition: "hostile", visibility: "all", actor: { inline: actor() } } });
     await waitFor("Wren, the goblin and the orc in Pat's copy", () => (token(patSocket, keep.wren) && token(patSocket, keep.gob) && token(patSocket, keep.orc) ? true : null));
-    await touchSwipe(patCdp, await pagePoint(pat, field, { x: 3.5, y: 4.5 }), await pagePoint(pat, field, { x: 12.5, y: 11.5 }), { steps: 16, everyMs: 20 });
+    await touchSwipe(patCdp, await pagePoint(pat, { x: 3.5, y: 4.5 }), await pagePoint(pat, { x: 12.5, y: 11.5 }), { steps: 16, everyMs: 20 });
     const named = pat.getByRole("status").filter({ hasText: /is in the way/ });
     await named.waitFor();
     assert.match(await named.innerText(), /^Orc( \d+)? is in the way\.$/, "the orc that closes the corridor, not the goblin the walk goes round");
@@ -1555,7 +1555,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await ops.send({ t: "token.move", tokenId: keep.wren, x: 8, y: 4 });
     await ops.send({ t: "token.move", tokenId: keep.gob, x: 9, y: 4 });
     await waitFor("Wren on 8, 4 and the goblin on 9, 4 in Pat's copy", () => (token(patSocket, keep.wren)?.x === 8 && token(patSocket, keep.gob)?.x === 9 ? true : null));
-    await touchSwipe(patCdp, await pagePoint(pat, field, { x: 8.5, y: 4.5 }), await pagePoint(pat, field, { x: 12.5, y: 4.5 }), { steps: 16, everyMs: 20 });
+    await touchSwipe(patCdp, await pagePoint(pat, { x: 8.5, y: 4.5 }), await pagePoint(pat, { x: 12.5, y: 4.5 }), { steps: 16, everyMs: 20 });
     const held = pat.getByRole("status").filter({ hasText: /^Goblin( \d+)? is in the way\.$/ });
     await held.waitFor();
     assert.deepEqual([token(patSocket, keep.wren)?.x, token(patSocket, keep.wren)?.y], [8, 4], "held before the goblin, where the walk went on through it to 12, 4");
@@ -1588,8 +1588,8 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await waitFor("Wren, the goblin and the orc in Pat's copy", () => (token(patSocket, keep.wren) && token(patSocket, keep.gob) && token(patSocket, keep.orc) ? true : null));
     await waitFor("room B's last square in Pat's copy", () => (Object.values((patSocket.state as RoomState | null)?.buildChunks ?? {}).some((c) => c?.sceneId === keep.scene && c.cells["17,13"] === "stone") ? true : null));
     await pat.locator(".konvajs-content").first().waitFor();
-    await showCells(pat, field, [{ x: 3, y: 4 }, { x: 16, y: 11 }]);
-    await touchSwipe(patCdp, await pagePoint(pat, field, { x: 3.5, y: 4.5 }), await pagePoint(pat, field, { x: 12.5, y: 4.5 }), { steps: 16, everyMs: 20 });
+    await showCells(pat, [{ x: 3, y: 4 }, { x: 16, y: 11 }]);
+    await touchSwipe(patCdp, await pagePoint(pat, { x: 3.5, y: 4.5 }), await pagePoint(pat, { x: 12.5, y: 4.5 }), { steps: 16, everyMs: 20 });
     const named = pat.getByRole("status").filter({ hasText: /^Orc( \d+)? is in the way\.$/ });
     await named.waitFor();
     await waitFor("Wren before the orc", () => (token(patSocket, keep.wren)?.x === 9 && token(patSocket, keep.wren)?.y === 4 ? true : null));
@@ -1601,7 +1601,7 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
     await ops.send({ t: "token.create", token: { id: keep.bree, sceneId: keep.scene, kind: "pc", name: "Bree", size: "medium", x: 13, y: 9, disposition: "ally", visibility: "all", ownerIds: [run.patId], actor: { inline: actor() } } });
     await ops.send({ t: "token.attach", tokenId: keep.bree, to: keep.horse, kind: "ride", steer: true, x: 13, y: 9, elevation: 0 });
     await waitFor("Bree on the squeezed warhorse in Pat's copy", () => (token(patSocket, keep.bree)?.attached && token(patSocket, keep.horse)?.squeeze ? true : null));
-    await touchSwipe(patCdp, await pagePoint(pat, field, { x: 13.5, y: 9.5 }), await pagePoint(pat, field, { x: 16.4, y: 11.4 }), { steps: 16, everyMs: 20 });
+    await touchSwipe(patCdp, await pagePoint(pat, { x: 13.5, y: 9.5 }), await pagePoint(pat, { x: 16.4, y: 11.4 }), { steps: 16, everyMs: 20 });
     const ledge = pat.getByRole("status").filter({ hasText: "Ledge in the way. No stairs you have seen lead there." });
     await ledge.waitFor();
     const held = await waitFor("the warhorse out of the mouth", () => {
@@ -1652,9 +1652,9 @@ describe("raccoon-vtt attached tokens", { timeout: 600_000 }, () => {
       }, id);
     /** Drags Thorn from his seat toward 9, 5, running `midway` with the button down halfway there, and lets go. Returns every frame the DM's page sent from the press on. */
     const dragThorn = async (midway: () => Promise<void>) => {
-      const from = await pagePoint(dm, field, { x: seat.x + 0.5, y: seat.y + 0.5 });
-      const mid = await pagePoint(dm, field, { x: 8.5, y: 8.5 });
-      const to = await pagePoint(dm, field, { x: 9.5, y: 5.5 });
+      const from = await pagePoint(dm, { x: seat.x + 0.5, y: seat.y + 0.5 });
+      const mid = await pagePoint(dm, { x: 8.5, y: 8.5 });
+      const to = await pagePoint(dm, { x: 9.5, y: 5.5 });
       await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur?(): void } | null } }).document.activeElement?.blur?.());
       const start = dmSocket.sent.length;
       await dm.mouse.move(from.x, from.y);

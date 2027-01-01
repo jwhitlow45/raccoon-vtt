@@ -403,8 +403,7 @@ describe("raccoon-vtt paste run", { timeout: 300_000 }, () => {
       token: { id: run.goblin.id, sceneId: run.pastedSceneId, size: "medium", visibility: "all", x: run.goblin.at.x, y: run.goblin.at.y, disposition: "hostile", kind: "monster", name: "Goblin", actor: { inline: actor() } },
     });
     await waitFor("the goblin", () => dmSocket.state?.tokens[run.goblin.id]);
-    const bounds = dmSocket.state!.scenes[run.pastedSceneId]!.bounds;
-    const at = await pagePoint(dm, bounds, { x: run.goblin.at.x + 0.5, y: run.goblin.at.y + 0.5 });
+    const at = await pagePoint(dm, { x: run.goblin.at.x + 0.5, y: run.goblin.at.y + 0.5 });
     await dm.mouse.click(at.x, at.y);
     await dm.getByRole("dialog", { name: "Goblin actions" }).waitFor();
     await blur(dm);

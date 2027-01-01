@@ -33,7 +33,7 @@ const ogre = { id: uuidv7() };
 type Cell = { x: number; y: number };
 
 const bounds = () => run.bounds;
-const spot = (page: Page, cell: Cell, size = 1) => pagePoint(page, bounds(), { x: cell.x + size / 2, y: cell.y + size / 2 });
+const spot = (page: Page, cell: Cell, size = 1) => pagePoint(page, { x: cell.x + size / 2, y: cell.y + size / 2 });
 const near = (a: number, b: number, by: number, what: string) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a.toFixed(1)}, not ${b.toFixed(1)}`);
 
 let srd: readonly SrdMonster[] = [];
@@ -306,7 +306,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     assert.notDeepEqual(after, before, "it moved");
     assert.equal(after.scale, before.scale);
     const t = dmSocket.state!.tokens[ogre.id]!;
-    const right = await pagePoint(dm, bounds(), { x: t.x + 4, y: t.y });
+    const right = await pagePoint(dm, { x: t.x + 4, y: t.y });
     const nowCard = await rectOf(card);
     assert.ok(right.x <= nowCard.left + 0.5, `clear of the card: ${JSON.stringify({ right, nowCard })}`);
     await barFrame(dm).getByRole("button", { name: "Close", exact: true }).click();
@@ -326,7 +326,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await dm.waitForTimeout(500);
     const after = (await readCamera(dm))!;
     const window = await rectOf(bar);
-    const right = await pagePoint(dm, bounds(), { x: cell.x + 2, y: cell.y });
+    const right = await pagePoint(dm, { x: cell.x + 2, y: cell.y });
     near(right.x, window.left - 8 * LAPTOP_200.scale, 2, "a cell of room beside the band that resizes it, and no more");
     assert.equal(after.y, before.y, "down, it showed already");
     assert.equal(after.scale, before.scale);
@@ -388,7 +388,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     const card = dm.locator('[data-alert="turn"]').first();
     await card.waitFor();
     await fit(dm);
-    const right = await pagePoint(dm, bounds(), { x: bounds().w, y: 0 });
+    const right = await pagePoint(dm, { x: bounds().w, y: 0 });
     assert.ok(right.x <= (await rectOf(card)).left, "the whole map beside the card");
     await holds(dm, "the card's end is no reason to fit again", () => ops.send({ t: "encounter.end" }));
 
@@ -396,18 +396,18 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await openPanel(player, "Chat");
     await fit(player);
     let mid = await middleOverSheet(player);
-    let low = await pagePoint(player, bounds(), { x: bounds().w / 2, y: bounds().h });
+    let low = await pagePoint(player, { x: bounds().w / 2, y: bounds().h });
     assert.ok(low.y <= mid.foot + 0.5, `above the sheet: ${JSON.stringify({ low, mid })}`);
     await player.setViewportSize({ width: 844, height: 390 });
     await player.waitForTimeout(900);
     const o = await over(player);
     assert.ok(o.sheet, "the sheet stands at the right now");
-    const side = await pagePoint(player, bounds(), { x: bounds().w, y: 0 });
+    const side = await pagePoint(player, { x: bounds().w, y: 0 });
     assert.ok(side.x <= o.sheet.left + 0.5, `beside the sheet: ${JSON.stringify({ side, sheet: o.sheet })}`);
     await player.setViewportSize({ width: PHONE.width, height: PHONE.height });
     await player.waitForTimeout(900);
     mid = await middleOverSheet(player);
-    low = await pagePoint(player, bounds(), { x: bounds().w / 2, y: bounds().h });
+    low = await pagePoint(player, { x: bounds().w / 2, y: bounds().h });
     assert.ok(low.y <= mid.foot + 0.5, "upright again, above the sheet");
     await closeSheet(player, "Chat");
   });
@@ -461,11 +461,11 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await pickTool(dm, "Ping");
     await pressOption(dm, "Ping", "Look here");
     const target = { x: 22, y: 5 };
-    const p = await pagePoint(dm, bounds(), target);
+    const p = await pagePoint(dm, target);
     await dm.mouse.click(p.x, p.y);
     await player.waitForTimeout(700);
     const mid = await middleOverSheet(player);
-    const at = await pagePoint(player, bounds(), target);
+    const at = await pagePoint(player, target);
     near(at.x, mid.x, 3, "across");
     near(at.y, mid.y, 3, "down, over the Log");
     await shots.take(player, "framing-look-here-390-log");
@@ -494,7 +494,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     const ground = { x: (mid.x - box.x - cam.x) / cam.scale, y: (mid.y - box.y - cam.y) / cam.scale };
     await dm.getByRole("button", { name: "Bring everyone here" }).click();
     await player.waitForTimeout(600);
-    const at = await pagePoint(player, bounds(), ground);
+    const at = await pagePoint(player, ground);
     const o = await over(player);
     near(at.x, (o.map.left + o.map.right) / 2, 3, "across, the player's own middle");
     near(at.y, (o.top + o.foot) / 2, 3, "down");
@@ -685,7 +685,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     // One window after another: each counts from the fit, and one that needs no shift stands on it.
     await tap(edge);
     const second = await tap(low);
-    const right = await pagePoint(dm, bounds(), { x: low.x + 2, y: low.y });
+    const right = await pagePoint(dm, { x: low.x + 2, y: low.y });
     near(right.x, (await rectOf(bar)).left - 8, 2, "a cell of room beside the second, and no more");
     assert.ok(second.x > lent.x, `not one shift on top of the other: ${JSON.stringify({ lent, second })}`);
     assert.deepEqual(await tap({ x: goblins[1]!.x, y: goblins[1]!.y }), fitted, "a token that shows needs none");
@@ -755,7 +755,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await setUp(dm, DESK);
     await fit(dm);
     await tap(edge);
-    const from = await pagePoint(dm, bounds(), { x: 12, y: 16 });
+    const from = await pagePoint(dm, { x: 12, y: 16 });
     await dm.mouse.move(from.x, from.y);
     await dm.mouse.down();
     await dm.mouse.move(from.x + 40, from.y - 30, { steps: 4 });
@@ -769,7 +769,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await setUp(dm, DESK);
     await fit(dm);
     const loan = await tap(edge);
-    const start = await pagePoint(dm, bounds(), { x: 12, y: 16 });
+    const start = await pagePoint(dm, { x: 12, y: 16 });
     await dm.mouse.move(start.x, start.y);
     await dm.mouse.down();
     await dm.mouse.move(start.x + 40, start.y - 30, { steps: 4 });
@@ -820,7 +820,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
       await looksElsewhere();
       await moves("the side panel, on a map the DM moved", () => dm.getByRole("button", { name: "Panels", exact: true }).first().click());
       // The DM's own next move is what everyone follows.
-      const own = await pagePoint(dm, bounds(), { x: 12, y: 8 });
+      const own = await pagePoint(dm, { x: 12, y: 8 });
       await dm.mouse.move(own.x, own.y);
       await dm.mouse.wheel(0, -80);
       await player.waitForTimeout(700);
@@ -837,7 +837,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await pickTool(dm, "Ping");
     await pressOption(dm, "Ping", "Look here");
     const look = async (target: Cell) => {
-      const p = await pagePoint(dm, bounds(), target);
+      const p = await pagePoint(dm, target);
       await dm.mouse.click(p.x, p.y);
       await player.waitForTimeout(500);
     };
@@ -885,7 +885,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await setUp(dm, { width: 844, height: 390, scale: 1 });
     await fit(dm);
     const fitted = (await readCamera(dm))!;
-    const p = await pagePoint(dm, bounds(), { x: 12, y: 16 });
+    const p = await pagePoint(dm, { x: 12, y: 16 });
     await dm.mouse.move(p.x, p.y);
     await dm.mouse.down();
     await fight([goblins[0]!.id, goblins[1]!.id]);
@@ -1012,7 +1012,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
       await setUp(dm, DESK);
       await fight([goblins[0]!.id, goblins[1]!.id, goblins[2]!.id]);
       await dm.waitForTimeout(500);
-      const hand = await pagePoint(dm, bounds(), { x: 6, y: 8 });
+      const hand = await pagePoint(dm, { x: 6, y: 8 });
       await zoomTo(dm, 60, hand);
       // Both far off the screen.
       const off = await putAt(goblins[1]!.id, { x: bounds().w - 2, y: bounds().h - 2 });

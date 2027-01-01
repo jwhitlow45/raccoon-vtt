@@ -386,8 +386,8 @@ function thornToken() {
 /** Pat drags Thorn east, across the squares the traps take unless he stops short, as a finger would. */
 async function walkThorn(toX = 10): Promise<void> {
   await closeSheets(player);
-  const from = await pagePoint(player, BOUNDS, { x: THORN_AT.x + 0.5, y: THORN_AT.y + 0.5 });
-  const to = await pagePoint(player, BOUNDS, { x: toX + 0.5, y: THORN_AT.y + 0.5 });
+  const from = await pagePoint(player, { x: THORN_AT.x + 0.5, y: THORN_AT.y + 0.5 });
+  const to = await pagePoint(player, { x: toX + 0.5, y: THORN_AT.y + 0.5 });
   await touchSwipe(playerCdp, from, to, { steps: 16, everyMs: 20 });
 }
 
@@ -417,8 +417,8 @@ async function toastWords(page: Page, words: string | RegExp): Promise<string> {
  */
 async function holdThorn(fromY: number, toY: number, held: () => Promise<void>): Promise<void> {
   await closeSheets(player);
-  const from = await pagePoint(player, BOUNDS, { x: THORN_AT.x + 0.5, y: fromY + 0.5 });
-  const to = await pagePoint(player, BOUNDS, { x: THORN_AT.x + 0.5, y: toY + 0.5 });
+  const from = await pagePoint(player, { x: THORN_AT.x + 0.5, y: fromY + 0.5 });
+  const to = await pagePoint(player, { x: THORN_AT.x + 0.5, y: toY + 0.5 });
   const touches = new Touches(playerCdp);
   await touches.start([from]);
   for (let i = 1; i <= 12; i++) await touches.move([{ x: from.x + ((to.x - from.x) * i) / 12, y: from.y + ((to.y - from.y) * i) / 12 }], 16);
@@ -1124,7 +1124,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
       await waitFor("the dart wall on the DM's device", () => dmSocket.state?.traps?.[dart] ?? null);
       await closeSheets(dm);
       await pickTool(dm, "Trap");
-      await tapCell(dm, BOUNDS, { x: 4, y: 10 });
+      await tapCell(dm, { x: 4, y: 10 });
       const pane = dm.getByRole("dialog", { name: "Edit trap" });
       await pane.waitFor();
       const targets = foldLine(pane, "Targets");
@@ -1133,7 +1133,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
       await pane.getByRole("button", { name: "Place the area", exact: true }).click();
       const bar = dm.getByRole("toolbar", { name: "Area options" });
       await bar.waitFor();
-      await tapCell(dm, BOUNDS, { x: 9, y: 10 });
+      await tapCell(dm, { x: 9, y: 10 });
       await bar.getByRole("button", { name: "Save to trap", exact: true }).click();
       await waitFor("the trap hits an area", () => {
         const hits = dmSocket.state?.traps?.[dart]?.rig?.hits;
@@ -1146,7 +1146,7 @@ describe("raccoon-vtt parts hidden on this device", { timeout: 600_000 }, () => 
       await pane.waitFor({ state: "detached" });
 
       // Traps hides too while the area is aimed, as from another window: the borrow ends at Select, so no Save is left to send to the hidden part (D-261127-659).
-      await tapCell(dm, BOUNDS, { x: 4, y: 10 });
+      await tapCell(dm, { x: 4, y: 10 });
       await pane.waitFor();
       if ((await targets.getAttribute("aria-expanded")) !== "true") await targets.click();
       await pane.getByRole("button", { name: "Place the area", exact: true }).click();

@@ -20,7 +20,7 @@ import type { Page } from "playwright-core";
 import { versionChar } from "../client/features/dungeon/seed.ts";
 import { openSceneGroup, pagePoint, pickOption, pickTool, pressFit, waitFor } from "../e2e/harness.ts";
 import { actor, enter, guideRoom, newId, openPanel, picture, reload, scrollToTop, settledStatus } from "./guideRoom.ts";
-import { TOWER, tower } from "./guideTower.ts";
+import { tower } from "./guideTower.ts";
 
 const SEED = `${versionChar()}K7Q-H2MX-A9F3-TWQ5`;
 /** Thorn's square, 20 ft west of the stairs. */
@@ -29,8 +29,8 @@ const STAIRS = { x: 6, y: 4 };
 
 /** A ruler drag between two cells' centers, in small steps, as a finger draws it. */
 async function measureDrag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
-  const a = await pagePoint(page, TOWER, { x: from.x + 0.5, y: from.y + 0.5 });
-  const b = await pagePoint(page, TOWER, { x: to.x + 0.5, y: to.y + 0.5 });
+  const a = await pagePoint(page, { x: from.x + 0.5, y: from.y + 0.5 });
+  const b = await pagePoint(page, { x: to.x + 0.5, y: to.y + 0.5 });
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
   await page.mouse.move(b.x, b.y, { steps: 12 });
@@ -85,7 +85,7 @@ await guideRoom("floors3", {}, async (room) => {
 
   await up.click();
   await ana.getByText("Viewing Upper floor.").first().waitFor();
-  const stop = await pagePoint(ana, TOWER, { x: STAIRS.x + 3.5, y: STAIRS.y + 0.5 });
+  const stop = await pagePoint(ana, { x: STAIRS.x + 3.5, y: STAIRS.y + 0.5 });
   await ana.mouse.click(stop.x, stop.y);
   await waitFor("the carried reading", async () => (/Walking 45 ft · 30 ft before this floor/.test((await row.locator("[data-options-line]").innerText().catch(() => "")).replace(/\s+/g, " ")) ? true : null));
   await picture(ana, "floors-ruler-carried");

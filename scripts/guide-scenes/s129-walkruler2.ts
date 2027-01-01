@@ -5,7 +5,6 @@ import { removeTwice } from "../../e2e/helpers/pressAgain.ts";
 // s138), before s130's pit opens in the chamber and its card stands over the ruler, and it ends s129's fight first.
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   await dm.keyboard.press("Escape");
   await dm.keyboard.press("Escape");
   await c.harness.pickTool(dm, "Select");
@@ -20,7 +19,7 @@ export default async (c: any) => {
   await c.harness.openSideTab(dm, "Initiative");
   await dm.keyboard.press("0");
   await dm.waitForTimeout(800);
-  const mid = await c.harness.pagePoint(dm, b, { x: 3, y: 10 });
+  const mid = await c.harness.pagePoint(dm, { x: 3, y: 10 });
   await dm.mouse.move(mid.x, mid.y);
   for (let i = 0; i < 2; i++) { await dm.mouse.wheel(0, -120); await dm.waitForTimeout(150); }
   await dm.waitForTimeout(800);
@@ -30,8 +29,8 @@ export default async (c: any) => {
   const walking = dm.getByRole("button", { name: /^Walking$|^Measure: Walking/ }).or(dm.getByRole("radio", { name: "Walking" })).first();
   await walking.click();
   await dm.waitForTimeout(300);
-  const a = await c.harness.pagePoint(dm, b, { x: 2.5, y: 8.5 });
-  const z = await c.harness.pagePoint(dm, b, { x: 15.5, y: 5.5 });
+  const a = await c.harness.pagePoint(dm, { x: 2.5, y: 8.5 });
+  const z = await c.harness.pagePoint(dm, { x: 15.5, y: 5.5 });
   await dm.mouse.move(a.x, a.y);
   await dm.mouse.down();
   await dm.mouse.move(a.x + 5, a.y, { steps: 3 });

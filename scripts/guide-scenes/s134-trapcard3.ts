@@ -8,10 +8,9 @@ export default async (c: any) => {
   await dm.getByText("Crypt", { exact: true }).first().click();
   await dm.waitForTimeout(2000);
   await c.harness.openSideTab(dm, "Initiative");
-  const b = { w: 30, h: 20 };
   await dm.keyboard.press("0");
   await dm.waitForTimeout(600);
-  const mid = await c.harness.pagePoint(dm, b, { x: 12, y: 6 });
+  const mid = await c.harness.pagePoint(dm, { x: 12, y: 6 });
   await dm.mouse.move(mid.x, mid.y);
   for (let i = 0; i < 12 && (await c.harness.readCamera(dm)).scale < 44; i++) {
     await dm.mouse.wheel(0, -60);

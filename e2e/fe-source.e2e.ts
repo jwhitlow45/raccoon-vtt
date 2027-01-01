@@ -64,7 +64,6 @@ const run = {
   password: "",
   rileyId: "",
   sceneId: "",
-  bounds: { w: 30, h: 20 },
   morgan: { characterId: uuidv7(), id: uuidv7(), x: 8, y: 6 },
   sk1: { id: uuidv7(), name: "Skeleton 1", x: 10, y: 6 },
   sk2: { id: uuidv7(), name: "Skeleton 2", x: 9, y: 7 },
@@ -174,7 +173,6 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
     run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     rileyConsole.allow = [/status of 403 .*\/api\/rooms\/[0-9A-Z]{8}\/me\)$/];
     await riley.goto(`${server.origin}/r/${run.roomId}`);
@@ -217,7 +215,7 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
   test("src-2. the DM's chip applies Skeleton 2's secret damage to Morgan, and Riley's Log names the skeleton, never Morgan's own roll (FE-01)", async () => {
     // Riley rolls in the same second, as the tester did: a roll of his that names no creature.
     await roll(rileyOps, "all", [{ formula: "1d8+3", label: "Longsword damage, Slashing" }]);
-    await tapCell(dm, run.bounds, run.sk2);
+    await tapCell(dm, run.sk2);
     const bar = dm.getByRole("dialog", { name: `${run.sk2.name} actions` });
     await bar.waitFor();
     await bar.getByRole("button", { name: "Roll", exact: true }).click();
@@ -290,8 +288,8 @@ describe("raccoon-vtt where an HP change came from", { timeout: 360_000 }, () =>
 
   test("src-6. Riley taps Use on the DM's open heal for Thistle, and his Log says it came from a roll for Thistle; edited first, it says who applied it", async () => {
     const cure = await roll(ops, "all", [{ formula: "1d8+3", label: "Cure Wounds healing", creature: { tokenId: run.thistle.id } }]);
-    await showCells(riley, run.bounds, [run.morgan]);
-    await tapCell(riley, run.bounds, run.morgan);
+    await showCells(riley, [run.morgan]);
+    await tapCell(riley, run.morgan);
     const bar = riley.getByRole("dialog", { name: "Morgan actions" });
     await bar.waitFor();
     await expandBar(bar);

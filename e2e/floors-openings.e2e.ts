@@ -278,7 +278,7 @@ function boardTexts(page: Page): Promise<string[]> {
 
 /** The strongest color drawn at a square's center across the map's canvases, as r, g, b, or null where nothing is drawn. */
 async function colorAt(page: Page, cell: { x: number; y: number }): Promise<[number, number, number] | null> {
-  const p = await pagePoint(page, BOUNDS, { x: cell.x + 0.5, y: cell.y + 0.5 });
+  const p = await pagePoint(page, { x: cell.x + 0.5, y: cell.y + 0.5 });
   return page.evaluate(([x, y]) => {
     const doc = (globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<{ getBoundingClientRect(): { left: number; top: number; width: number; height: number }; width: number; height: number; getContext(k: string): { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } | null }> } }).document;
     let top: [number, number, number] | null = null;
@@ -387,7 +387,7 @@ describe("openings between floors, falls, Fly up and Fly down, a trapdoor and hi
     await optionsBar(dm).getByRole("button", { name: "Kind: Opening" }).waitFor();
     assert.equal((await dm.locator('[data-options-line="shown"]').first().innerText()).replace(/\s+/g, " ").trim(), "Drag over squares to place an opening.");
     await pickOption(dm, TOOL, "To", "Down to Ground floor");
-    await dragCells(dm, BOUNDS, { x: HOLE.x, y: HOLE.y }, { x: HOLE.x + HOLE.w - 1, y: HOLE.y + HOLE.h - 1 });
+    await dragCells(dm, { x: HOLE.x, y: HOLE.y }, { x: HOLE.x + HOLE.w - 1, y: HOLE.y + HOLE.h - 1 });
     const placed = await waitFor("an opening's two ends", () => {
       const ends = Object.values(state()?.floorLinks ?? {}).filter((l): l is FloorLink => l !== undefined && l.kind === "opening");
       return ends.length === 2 ? ends : null;
@@ -417,7 +417,7 @@ describe("openings between floors, falls, Fly up and Fly down, a trapdoor and hi
           const kind = optionsBar(dm);
           await kind.waitFor();
           lines.push(...alignmentLines(await measureAlignment(kind), `${at(size, scale)} the builder's row with Kind: Opening`));
-          await tapCell(dm, BOUNDS, { x: HOLE.x, y: HOLE.y });
+          await tapCell(dm, { x: HOLE.x, y: HOLE.y });
           await linkPane(dm).getByRole("heading", { name: "Opening down to Ground floor" }).waitFor();
           lines.push(...alignmentLines(await measureAlignment(linkPane(dm)), `${at(size, scale)} the opening's pane`));
           await shots.take(dm, `fl4o-1-pane-${at(size, scale)}`);
@@ -456,8 +456,8 @@ describe("openings between floors, falls, Fly up and Fly down, a trapdoor and hi
 
   test("fl4o-3. Bree's drag over the hole reads Falls to Ground floor, the drop lands her below, her desk follows and says so, and the DM gets the toast with Show", async () => {
     await showFloor(bree, "Upper floor");
-    const from = await pagePoint(bree, BOUNDS, { x: BREE_AT.x + 0.5, y: BREE_AT.y + 0.5 });
-    const to = await pagePoint(bree, BOUNDS, { x: HOLE.x + 0.5, y: HOLE.y + 0.5 });
+    const from = await pagePoint(bree, { x: BREE_AT.x + 0.5, y: BREE_AT.y + 0.5 });
+    const to = await pagePoint(bree, { x: HOLE.x + 0.5, y: HOLE.y + 0.5 });
     await bree.mouse.move(from.x, from.y);
     await bree.mouse.down();
     await bree.mouse.move(from.x + (to.x - from.x) * 0.1, from.y + (to.y - from.y) * 0.1, { steps: 3 });
@@ -678,7 +678,7 @@ describe("openings between floors, falls, Fly up and Fly down, a trapdoor and hi
   test("fl4o-6. the bat over the hole leads its bar with Fly down, named and tipped for Ground floor, in line, { flies it down 5 ft over the ground and } back up", async () => {
     await showFloor(dm, "Upper floor");
     await deselect(dm);
-    await tapCell(dm, BOUNDS, { x: HOLE.x + 1, y: HOLE.y + 1 });
+    await tapCell(dm, { x: HOLE.x + 1, y: HOLE.y + 1 });
     const bar = barOf(dm, "Bat");
     await bar.waitFor();
     const down = climbButton(bar, "down");
@@ -693,7 +693,7 @@ describe("openings between floors, falls, Fly up and Fly down, a trapdoor and hi
           await sizeTo(dm, size, scale);
           await showFloor(dm, "Upper floor");
           await deselect(dm);
-          await tapCell(dm, BOUNDS, { x: HOLE.x + 1, y: HOLE.y + 1 });
+          await tapCell(dm, { x: HOLE.x + 1, y: HOLE.y + 1 });
           const shown = barOf(dm, "Bat");
           await shown.waitFor();
           await sleep(300);
@@ -709,7 +709,7 @@ describe("openings between floors, falls, Fly up and Fly down, a trapdoor and hi
     assert.deepEqual(lines, [], "Fly down out of line");
     await showFloor(dm, "Upper floor");
     await deselect(dm);
-    await tapCell(dm, BOUNDS, { x: HOLE.x + 1, y: HOLE.y + 1 });
+    await tapCell(dm, { x: HOLE.x + 1, y: HOLE.y + 1 });
     await barOf(dm, "Bat").waitFor();
     await keyOn(dm, "{");
     await waitFor("the bat below, 5 ft up", () => (tokenOf(run.bat)?.sceneId === run.ground && tokenOf(run.bat)?.elevation === 5 ? true : null));
@@ -731,7 +731,7 @@ describe("openings between floors, falls, Fly up and Fly down, a trapdoor and hi
     const trapPane = dm.getByRole("dialog", { name: "Edit trap" });
     const openPane = async () => {
       await pickTool(dm, "Trap");
-      await tapCell(dm, BOUNDS, { x: TRAPDOOR.x, y: TRAPDOOR.y });
+      await tapCell(dm, { x: TRAPDOOR.x, y: TRAPDOOR.y });
       await trapPane.waitFor();
       const fold = foldLine(trapPane, "Aftermath");
       if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
@@ -782,7 +782,7 @@ describe("openings between floors, falls, Fly up and Fly down, a trapdoor and hi
     await showFloor(dm, "Ground floor");
     await pickTool(dm, TOOL);
     await pickOption(dm, TOOL, "Builder mode", "Between floors");
-    await tapCell(dm, BOUNDS, STAIRS);
+    await tapCell(dm, STAIRS);
     const pane = linkPane(dm);
     await pane.getByRole("heading", { name: "Stairs up to Upper floor" }).waitFor();
     await pane.getByText("Players see nothing of these stairs until you turn this off.", { exact: true }).waitFor();
@@ -928,8 +928,8 @@ describe("openings between floors, falls, Fly up and Fly down, a trapdoor and hi
       });
     /** A cell rectangle's box in page px. */
     const pageBox = async (r: { x: number; y: number; w: number; h: number }) => {
-      const a = await pagePoint(dm, NAVE, { x: r.x, y: r.y });
-      const b = await pagePoint(dm, NAVE, { x: r.x + r.w, y: r.y + r.h });
+      const a = await pagePoint(dm, { x: r.x, y: r.y });
+      const b = await pagePoint(dm, { x: r.x + r.w, y: r.y + r.h });
       return { l: a.x, t: a.y, r: b.x, b: b.y };
     };
     // A pill's edge may touch a frame's line: past a pixel it covers it.

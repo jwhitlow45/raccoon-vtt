@@ -211,10 +211,9 @@ describe("raccoon-vtt: a sheet's rolls and rolls without numbers", { timeout: 30
   });
 
   test("sd-1. Dana's Roll spells and Roll attacks open the Dice panel at that group, by mouse and by key, and a group she folds stays folded for the panel's next opening", async () => {
-    const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const dicePanel = dm.getByRole("tabpanel", { name: sideTabName("Dice") });
     // Dana keeps Thorn's Actions folded on this computer.
-    await tapCell(dm, bounds, run.thorn);
+    await tapCell(dm, run.thorn);
     await openSideTab(dm, "Dice");
     const actions = foldLine(dicePanel.locator("[data-roll-options]"), "Actions");
     await actions.waitFor();
@@ -398,9 +397,8 @@ describe("raccoon-vtt: a sheet's rolls and rolls without numbers", { timeout: 30
   });
 
   test("sd-7. Dana's Ask on Morgan opens the request, and with Ask off his save asks her for the bonus", async () => {
-    const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     await dm.keyboard.press("Escape");
-    await tapCell(dm, bounds, run.morgan);
+    await tapCell(dm, run.morgan);
     await openSideTab(dm, "Dice");
     const options = dm.getByRole("tabpanel", { name: sideTabName("Dice") }).locator("[data-roll-options]");
     await options.getByRole("region", { name: "Rolls for Morgan" }).waitFor();

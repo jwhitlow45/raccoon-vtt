@@ -1471,10 +1471,9 @@ describe("raccoon-vtt companion stat blocks", { timeout: 900_000 }, () => {
       // Taken with the Decoy selected too, the Wisp last: the map lets go of the Wisp, the panel shows the Decoy, and focus goes to its name.
       await ops.send({ t: "token.create", token: { id: wisp2, sceneId: run.sceneId, kind: "npc", name: "Wisp", size: "small", x: 9, y: 9, visibility: "all", disposition: "ally", ownerIds: [run.anaId], companion: { of: run.bree.characterId, turn: "none" }, actor: { inline: actor() } } });
       await waitFor("the second Wisp in Ana's copy", () => anaSocket.state?.tokens[wisp2]);
-      const bounds = { w: 20, h: 14 };
-      await tapCell(ana, bounds, { x: 11, y: 9 });
+      await tapCell(ana, { x: 11, y: 9 });
       await (await barControl(bar(ana, "Decoy"), "Multi-select")).click();
-      await tapCell(ana, bounds, { x: 9, y: 9 });
+      await tapCell(ana, { x: 9, y: 9 });
       await ana.getByRole("dialog", { name: "2 selected tokens" }).waitFor();
       await panel.getByRole("heading", { name: "Wisp" }).first().waitFor();
       await remove(panel).getByRole("button", { name: "Dismiss…", exact: true }).press("Enter");

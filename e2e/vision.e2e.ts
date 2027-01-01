@@ -257,7 +257,7 @@ async function stopNoteAt(size: { width: number; height: number }, shot: string,
     await ops.send({ t: "token.move", tokenId: run.thornId, x: 7, y: 14, elevation: 10 });
     await thornAt({ x: 7, y: 14, elevation: 10 });
     await player.waitForTimeout(500);
-    await dragCells(player, BOUNDS, { x: 7, y: 14 }, { x: 10, y: 14 });
+    await dragCells(player, { x: 7, y: 14 }, { x: 10, y: 14 });
     await thornAt({ x: 8, y: 13, elevation: 10 });
     const note = player.locator("[data-stop-note]");
     await stopNote("Ledge in the way. No stairs you have seen lead there.").getByRole("button", { name: "Teleport here" }).waitFor();
@@ -503,12 +503,12 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
   });
 
   test("3. a monster appears at the edge of the torch's light and vanishes past it", async () => {
-    await dragCells(dm, BOUNDS, { x: 14, y: 4 }, { x: 11, y: 4 });
+    await dragCells(dm, { x: 14, y: 4 }, { x: 11, y: 4 });
     await waitFor("the goblin in the player's state", () => tokenOf(playerSocket.state, run.goblinId));
     await viewSettles("the player's view with the goblin in the light");
     await shots.take(player, "vision-player-goblin-in-light");
 
-    await dragCells(dm, BOUNDS, { x: 11, y: 4 }, { x: 12, y: 4 });
+    await dragCells(dm, { x: 11, y: 4 }, { x: 12, y: 4 });
     await waitFor("the goblin to leave the player's state", () => (tokenOf(playerSocket.state, run.goblinId) ? null : true));
     await waitFor("the goblin at (12, 4) for the DM", () => {
       const g = tokenOf(dmSocket.state, run.goblinId);
@@ -522,7 +522,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
 
   test("4. the player's drag stops at a closed door, and the player opens it and walks through", async () => {
     run.thornMovedAt = playerSocket.received.length;
-    await dragCells(player, BOUNDS, START, { x: 3, y: 12 });
+    await dragCells(player, START, { x: 3, y: 12 });
     await thornAt({ x: 3, y: 9 });
     // The door is in sight, on the side of the square Thorn stops in, so the note names it though no light shows the
     // party the square past it (D-261027-04): the landing shows where the stop is, and the player sees the door.
@@ -531,7 +531,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     await closeNote(await pointerText(player, "A door is in the way. Tap it to open."));
 
     // The door's tap zone, just past Thorn's edge so the token does not take the tap.
-    const p = await pagePoint(player, BOUNDS, { x: 3.5, y: 10.25 });
+    const p = await pagePoint(player, { x: 3.5, y: 10.25 });
     await assertCanvasAt(player, p);
     await player.mouse.click(p.x, p.y);
     const pill = player.getByRole("group", { name: "Closed door" });
@@ -542,11 +542,11 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
       return door?.kind === "door" && door.state === "open";
     });
     // A tap on empty ground puts the pill away.
-    await tapCell(player, BOUNDS, { x: 8, y: 6 });
+    await tapCell(player, { x: 8, y: 6 });
     await pill.waitFor({ state: "detached" });
     await shots.take(player, "vision-player-door-open");
 
-    await dragCells(player, BOUNDS, { x: 3, y: 9 }, { x: 3, y: 12 });
+    await dragCells(player, { x: 3, y: 9 }, { x: 3, y: 12 });
     await thornAt({ x: 3, y: 12 });
     await viewSettles("the player's view past the door");
     assert.equal(await player.locator("[data-stop-note]").count(), 0, "a note after a walk that was not stopped");
@@ -556,15 +556,15 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     // The platform is 10 ft up, so the torch below has not shown the party its top, and the player's map holds none of it.
     // The walk goes, and the server stops it at the ledge, at its last free spot, in words that name nothing
     // (docs/design/design-v1-map-discovery.md decision 11).
-    await dragCells(player, BOUNDS, { x: 3, y: 12 }, { x: 7, y: 12 });
+    await dragCells(player, { x: 3, y: 12 }, { x: 7, y: 12 });
     await thornAt({ x: 5, y: 12, elevation: 0 });
     await stopNote(SOMETHING_BLOCKS).waitFor();
     await shots.take(player, "vision-player-stopped-at-ledge");
     await closeNote(SOMETHING_BLOCKS);
 
-    await dragCells(player, BOUNDS, { x: 5, y: 12 }, { x: 5, y: 14 });
+    await dragCells(player, { x: 5, y: 12 }, { x: 5, y: 14 });
     await thornAt({ x: 5, y: 14, elevation: 0 });
-    await dragCells(player, BOUNDS, { x: 5, y: 14 }, { x: 7, y: 14 });
+    await dragCells(player, { x: 5, y: 14 }, { x: 7, y: 14 });
     // Landing on the platform writes its ground: Thorn stands 10 ft up.
     await thornAt({ x: 7, y: 14, elevation: 10 });
     await viewSettles("the player's view from the platform");
@@ -574,34 +574,34 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
   test("6. with Select, a tap reads the platform's and the stair's height, leaves a pin its popover, and says nothing of the closet under the fog", async () => {
     await waitFor("the pin on explored ground in the player's state", () => playerSocket.state?.pins[run.pinId]);
     // From here on, the steps press the door and the platform, and the closet out in the fog, which Fit the map leaves off a player's screen.
-    await showCells(player, BOUNDS, [{ x: 3, y: 10 }, { x: 10, y: 14 }, PIN_CELL, CLOSET]);
-    await tapCell(player, BOUNDS, { x: 6, y: 13 });
+    await showCells(player, [{ x: 3, y: 10 }, { x: 10, y: 14 }, PIN_CELL, CLOSET]);
+    await tapCell(player, { x: 6, y: 13 });
     await heard(player, "Ground 10 ft up.");
     assert.equal(await heightPill(player).innerText(), "↑10 ft");
     await shots.take(player, "vision-player-readout-platform");
 
-    await tapCell(player, BOUNDS, { x: 5, y: 14 });
+    await tapCell(player, { x: 5, y: 14 });
     await heard(player, "Stairs, up to the east.");
     assert.equal(await heightPill(player).innerText(), "Stairs");
     await shots.take(player, "vision-player-readout-stair");
 
     // The pin is on raised ground, and its own tap wins.
-    await tapCell(player, BOUNDS, PIN_CELL);
+    await tapCell(player, PIN_CELL);
     await waitFor("the pin's popover", () => pinPopover(player, "Old shrine"));
     assert.equal(await heightPill(player).count(), 0, "a readout beside the pin's popover");
     assert.equal(await heightStatus(player).innerText(), "");
     await shots.take(player, "vision-player-pin-not-readout");
 
     // The closet is 10 ft down, and the party never saw it.
-    await tapCell(player, BOUNDS, { x: 6, y: 13 });
+    await tapCell(player, { x: 6, y: 13 });
     await heard(player, "Ground 10 ft up.");
-    await tapCell(player, BOUNDS, CLOSET);
+    await tapCell(player, CLOSET);
     await heard(player, "");
     await player.waitForTimeout(300);
     assert.equal(await heightStatus(player).innerText(), "", "the closet's ground was spoken");
     assert.equal(await heightPill(player).count(), 0, "the closet's ground showed");
 
-    await tapCell(dm, BOUNDS, CLOSET);
+    await tapCell(dm, CLOSET);
     await heard(dm, "Ground 10 ft down.");
     assert.equal(await heightPill(dm).innerText(), "↓10 ft");
     await shots.take(dm, "vision-dm-readout-closet");
@@ -614,7 +614,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
       ["the platform", { x: 6.5, y: 13.5 }],
     ] as const) {
       const dmFrom = dmSocket.received.length;
-      const p = await pagePoint(player, BOUNDS, world);
+      const p = await pagePoint(player, world);
       await assertCanvasAt(player, p);
       await holdFinger(player, playerContext, p, 900);
       await waitFor(`the ping held on ${what} at the DM`, () => framesFrom(dmFrom, dmSocket).some((f) => f.t === "eph" && f.e?.k === "ping" && f.from === run.patId));
@@ -624,7 +624,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
       assert.equal(await heightStatus(player).innerText(), "");
     }
     // A short touch on the platform is still a tap.
-    await holdFinger(player, playerContext, await pagePoint(player, BOUNDS, { x: 6.5, y: 13.5 }), 60);
+    await holdFinger(player, playerContext, await pagePoint(player, { x: 6.5, y: 13.5 }), 60);
     await heard(player, "Ground 10 ft up.");
     await shots.take(player, "vision-player-touch-tap-after-holds");
 
@@ -671,7 +671,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     const dmFrom = dmSocket.received.length;
     await player.getByRole("button", { name: "Ruler", exact: true }).click();
     const options = player.getByRole("toolbar", { name: "Ruler options" });
-    await dragCells(player, BOUNDS, { x: 5, y: 12 }, { x: 6, y: 12 });
+    await dragCells(player, { x: 5, y: 12 }, { x: 6, y: 12 });
     await options.getByText(/^10 ft · every diagonal 5 ft$/).waitFor();
     const climb = await waitFor("the climb's frame at the DM", () =>
       rulerFrames(dmSocket, dmFrom).find((e) => e.points?.length === 2 && e.points[1]!.x === 6.5 && e.points[1]!.y === 12.5),
@@ -688,7 +688,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     }
 
     // The closet's floor is under the player's fog, so their stop there stands at 0.
-    await tapCell(player, BOUNDS, CLOSET);
+    await tapCell(player, CLOSET);
     const dark = await waitFor("the closet stop's frame at the DM", () =>
       rulerFrames(dmSocket, dmFrom).find((e) => e.points?.length === 1 && e.points[0]!.x === CLOSET.x + 0.5 && e.points[0]!.y === CLOSET.y + 0.5),
     );
@@ -701,7 +701,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     const playerFrom = playerSocket.received.length;
     await dm.getByRole("button", { name: "Ruler", exact: true }).click();
     await dm.getByRole("toolbar", { name: "Ruler options" }).getByRole("switch", { name: "Shared" }).click();
-    await dragCells(dm, BOUNDS, { x: 12, y: 19 }, CLOSET);
+    await dragCells(dm, { x: 12, y: 19 }, CLOSET);
     const shared = await waitFor("the DM's shared ruler at the player", () =>
       rulerFrames(playerSocket, playerFrom).find((e) => e.points?.at(-1)?.x === CLOSET.x + 0.5 && e.points.at(-1)?.y === CLOSET.y + 0.5),
     );
@@ -713,9 +713,9 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
   test("9. Teleport here after a stopped walk replaces the walk, and only the DM hears of it", async () => {
     // A phone's usual flow: tap the token, then drag it. The stopped walk's note wins over its action bar (W4-O-1).
     const bar = player.getByRole("dialog", { name: "Thorn actions" });
-    await tapCell(player, BOUNDS, { x: 7, y: 14 });
+    await tapCell(player, { x: 7, y: 14 });
     await bar.waitFor();
-    await dragCells(player, BOUNDS, { x: 7, y: 14 }, { x: 10, y: 14 });
+    await dragCells(player, { x: 7, y: 14 }, { x: 10, y: 14 });
     await thornAt({ x: 8, y: 14, elevation: 10 });
     // The platform's east half has no way up and no way round the wall that the party has seen. The wall stands on the
     // side of the square Thorn stops in, which he sees, so the note names it (D-261027-04).
@@ -724,7 +724,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     assert.equal(await bar.count(), 0, "the action bar came back over the stopped walk's note");
     await shots.take(player, "vision-player-stopped-at-wall");
     // A tap on the token, still selected, opens its bar again and the note steps aside, then comes back with the bar closed.
-    await tapCell(player, BOUNDS, { x: 8, y: 14 });
+    await tapCell(player, { x: 8, y: 14 });
     await bar.waitFor();
     await stopNote(text).waitFor({ state: "detached" });
     await bar.getByRole("button", { name: "Close" }).click();
@@ -754,7 +754,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     assert.equal(tokenOf(playerSocket.state, run.goblinId), undefined, "the goblin on explored ground reached the player");
 
     // The DM moves the goblin across the explored room: still nothing reaches the player.
-    await dragCells(dm, BOUNDS, { x: 12, y: 4 }, { x: 6, y: 5 });
+    await dragCells(dm, { x: 12, y: 4 }, { x: 6, y: 5 });
     await waitFor("the goblin at (6, 5) for the DM", () => {
       const g = tokenOf(dmSocket.state, run.goblinId);
       return g?.x === 6 && g.y === 5;
@@ -819,8 +819,8 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
         await ops.send({ t: "token.move", tokenId: run.thornId, x: 7, y: 14, elevation: 10 });
         await thornAt({ x: 7, y: 14, elevation: 10 });
         await player.waitForTimeout(500);
-        if (select) await tapCell(player, BOUNDS, { x: 7, y: 14 });
-        await dragCells(player, BOUNDS, { x: 7, y: 14 }, { x: 10, y: 14 });
+        if (select) await tapCell(player, { x: 7, y: 14 });
+        await dragCells(player, { x: 7, y: 14 }, { x: 10, y: 14 });
         await thornAt({ x: 8, y: 13, elevation: 10 });
         await stopNote(ledge).getByRole("button", { name: "Teleport here" }).waitFor();
       };
@@ -874,7 +874,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     await viewSettles("the player's view back in the first room");
 
     // The wall runs along column 8 from the top down to row 4, so the way to (9, 3) goes round its end.
-    await dragCells(player, BOUNDS, { x: 7, y: 3 }, { x: 9, y: 3 });
+    await dragCells(player, { x: 7, y: 3 }, { x: 9, y: 3 });
     await thornAt({ x: 9, y: 3, elevation: 0 });
     const walked = await waitFor("the walk's stop in the player's state", () => tokenOf(playerSocket.state, run.thornId)?.path?.stops.at(-1));
     assert.ok(walked.via && walked.via.length >= 2, `the walk did not bend: ${JSON.stringify(walked)}`);
@@ -886,10 +886,10 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     // A new turn, so the marker counts only what follows.
     await ops.send({ t: "encounter.next" });
     await waitFor("Thorn's next turn", () => ((tokenOf(playerSocket.state, run.thornId)?.path?.stops.length ?? 0) <= 1 ? true : null));
-    await dragCells(player, BOUNDS, { x: 9, y: 3 }, { x: 9, y: 5 });
+    await dragCells(player, { x: 9, y: 3 }, { x: 9, y: 5 });
     await thornAt({ x: 9, y: 5, elevation: 0 });
-    const a = await pagePoint(player, BOUNDS, { x: 9.5, y: 5.5 });
-    const b = await pagePoint(player, BOUNDS, { x: 10.5, y: 5.5 });
+    const a = await pagePoint(player, { x: 9.5, y: 5.5 });
+    const b = await pagePoint(player, { x: 10.5, y: 5.5 });
     await assertCanvasAt(player, a);
     await player.mouse.move(a.x, a.y);
     await player.mouse.down();
@@ -945,7 +945,7 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
       };
       g.requestAnimationFrame(read);
     });
-    const at = (x: number, y: number) => pagePoint(dm, BOUNDS, { x: x + 0.5, y: y + 0.5 });
+    const at = (x: number, y: number) => pagePoint(dm, { x: x + 0.5, y: y + 0.5 });
     const start = await at(13, 3);
     await dm.mouse.move(start.x, start.y);
     // For the drag only, each frame's route work (features/movement/boardWork.ts) stops at a few units, so every walk the drag asks for

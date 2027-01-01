@@ -4,7 +4,6 @@
 export default async (c: any) => {
   const dm = c.state.dm;
   const ops = c.state.ops;
-  const b = { w: 30, h: 20 };
   const crypt = c.state.crypt;
   await dm.getByRole("group", { name: "Hidden Pit went off" }).first().getByRole("button", { name: "Dismiss" }).click().catch(() => {});
   await dm.waitForTimeout(600);
@@ -14,12 +13,12 @@ export default async (c: any) => {
   await dm.waitForTimeout(800);
   await dm.keyboard.press("0");
   await dm.waitForTimeout(600);
-  const mid = await c.harness.pagePoint(dm, b, { x: 12, y: 6 });
+  const mid = await c.harness.pagePoint(dm, { x: 12, y: 6 });
   await dm.mouse.move(mid.x, mid.y);
   for (let i = 0; i < 2; i++) { await dm.mouse.wheel(0, -120); await dm.waitForTimeout(150); }
   await dm.waitForTimeout(800);
-  const a = await c.harness.pagePoint(dm, b, { x: 12.5, y: 9.5 });
-  const z = await c.harness.pagePoint(dm, b, { x: 18.5, y: 11.5 });
+  const a = await c.harness.pagePoint(dm, { x: 12.5, y: 9.5 });
+  const z = await c.harness.pagePoint(dm, { x: 18.5, y: 11.5 });
   await dm.mouse.move(a.x, a.y);
   await dm.mouse.down();
   await dm.mouse.move(a.x + 5, a.y, { steps: 3 });

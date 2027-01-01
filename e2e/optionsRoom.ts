@@ -263,14 +263,14 @@ export async function key(page: Page, letter: string): Promise<void> {
 }
 
 export async function tapCellAt(page: Page, cell: { x: number; y: number }): Promise<void> {
-  const p = await pagePoint(page, { w: 0, h: 0 }, { x: cell.x + 0.5, y: cell.y + 0.5 });
+  const p = await pagePoint(page, { x: cell.x + 0.5, y: cell.y + 0.5 });
   await page.touchscreen.tap(p.x, p.y);
   await page.waitForTimeout(150);
 }
 
 export async function dragCellsTouch(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
-  const a = await pagePoint(page, { w: 0, h: 0 }, { x: from.x + 0.5, y: from.y + 0.5 });
-  const b = await pagePoint(page, { w: 0, h: 0 }, { x: to.x + 0.5, y: to.y + 0.5 });
+  const a = await pagePoint(page, { x: from.x + 0.5, y: from.y + 0.5 });
+  const b = await pagePoint(page, { x: to.x + 0.5, y: to.y + 0.5 });
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
   await page.mouse.move(b.x, b.y, { steps: 10 });
@@ -611,8 +611,8 @@ export const STATES: State[] = [
       // A tap off hides the group's bar, which on a short screen covers the row, and Actions shows: on a cell no token stands on or beside, where the map, not the bar, takes the tap.
       const tokens = Object.values(socket.state!.tokens);
       const bounds = socket.state!.scenes[run.sceneId]!.bounds;
-      const origin = await pagePoint(p, bounds, { x: 0, y: 0 });
-      const unit = await pagePoint(p, bounds, { x: 1, y: 1 });
+      const origin = await pagePoint(p, { x: 0, y: 0 });
+      const unit = await pagePoint(p, { x: 1, y: 1 });
       // Kept rulers take a tap too, so their boxes are no tap off either.
       const drawn = Object.values(socket.state!.drawings).map((d) => {
         const xs = d.points.filter((_, i) => i % 2 === 0);

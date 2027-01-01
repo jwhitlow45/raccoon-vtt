@@ -374,8 +374,6 @@ class RoomWatch {
 /** The room the browsers made, and the DM's session cookie, which the checks after play send without a browser. */
 type Game = { roomId: string; roomName: string; assets: string[]; dmCookie: string };
 
-/** The battle mat a new room starts on (shared/initial.ts). */
-const MAT = { w: 30, h: 20 };
 const PASSWORD = "copper lantern meadow";
 const DM_NAME = "Dana the DM";
 
@@ -415,9 +413,9 @@ async function playerTurn(engine: string, browser: Browser, dm: { page: Page; wa
     await dm.page.getByLabel("Name", { exact: true }).fill(`${p.name}'s hero`);
     await dm.page.getByLabel(p.name, { exact: true }).check();
     await dm.page.getByRole("button", { name: "Create and place" }).click();
-    await tapCell(dm.page, MAT, p.from);
+    await tapCell(dm.page, p.from);
     await waitFor(`${p.name}'s token in ${engine}`, () => watch.token(`${p.name}'s hero`), 30_000);
-    await dragCells(page, MAT, p.from, p.to);
+    await dragCells(page, p.from, p.to);
     await waitFor(`${p.name}'s move at the DM`, () => {
       const t = dm.watch.token(`${p.name}'s hero`);
       return t && t.x === p.to.x && t.y === p.to.y;

@@ -37,7 +37,7 @@ type On = { x: number; y: number; down?: number };
 /** Where the finger lands for it, with the whole map in sight again, since a card slides it up. */
 async function spotOf(on: On): Promise<Spot> {
   await pressFit(dm);
-  const p = await pagePoint(dm, HALL, on);
+  const p = await pagePoint(dm, on);
   return { x: p.x, y: p.y + (on.down ?? 0) };
 }
 

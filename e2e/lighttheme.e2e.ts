@@ -229,7 +229,7 @@ async function openRoom(page: Page, size: { width: number; height: number }, sto
 async function tokenWindow(page: Page, name: string, cell: { x: number; y: number }): Promise<Locator> {
   await page.getByRole("button", { name: "Fit the map to the screen", exact: true }).click();
   await sleep(300);
-  await tapCell(page, BOUNDS, cell);
+  await tapCell(page, cell);
   const bar = page.getByRole("dialog", { name: `${name} actions` });
   await bar.waitFor();
   return bar;
@@ -366,7 +366,7 @@ describe("the light theme", { concurrency: false }, () => {
     await sleep(300);
 
     // A ruler, held mid-drag so it draws, then let go.
-    const at = (x: number, y: number) => pagePoint(dm, BOUNDS, { x, y });
+    const at = (x: number, y: number) => pagePoint(dm, { x, y });
     const drag = async (from: { x: number; y: number }, to: { x: number; y: number }, hold?: () => Promise<void>) => {
       const a = await at(from.x, from.y);
       const b = await at(to.x, to.y);
@@ -401,7 +401,7 @@ describe("the light theme", { concurrency: false }, () => {
     await pickTool(dm, "Select");
     // A trap's Aim: its pane's Place the area draws the draft in the board's danger red.
     await pickTool(dm, "Trap");
-    await tapCell(dm, BOUNDS, { x: 17, y: 3 });
+    await tapCell(dm, { x: 17, y: 3 });
     const pane = dm.getByRole("dialog", { name: "Edit trap" });
     await pane.waitFor();
     const hits = foldLine(pane, "Targets");
@@ -878,8 +878,8 @@ describe("the light theme", { concurrency: false }, () => {
     await pickTool(dm, "Map builder");
     await pickOption(dm, "Map builder", "Builder mode", "Heights and stairs");
     await pickOption(dm, "Map builder", "Brush", "Area");
-    const a = await pagePoint(dm, BOUNDS, { x: 2, y: 9 });
-    const b = await pagePoint(dm, BOUNDS, { x: 8, y: 14 });
+    const a = await pagePoint(dm, { x: 2, y: 9 });
+    const b = await pagePoint(dm, { x: 8, y: 14 });
     const accent = accentFor(DM_COLOR, "dark").accent;
     const want = [Number.parseInt(accent.slice(1, 3), 16), Number.parseInt(accent.slice(3, 5), 16), Number.parseInt(accent.slice(5, 7), 16)];
     await dm.mouse.move(a.x, a.y);

@@ -127,7 +127,7 @@ async function openPanelsKeepingFocus(page: Page): Promise<void> {
 }
 
 async function tapThorn(page: Page): Promise<void> {
-  const p = await pagePoint(page, run.bounds, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 });
+  const p = await pagePoint(page, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 });
   await page.mouse.click(p.x, p.y);
   await page.getByRole("dialog", { name: "Thorn actions" }).waitFor();
 }
@@ -884,7 +884,7 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
 
   test("14. with a token selected, arrows in the bar's HP field move its caret and leave the token where it stands", async () => {
     await setUp(dm, dmCdp, { width: 1280, height: 800, scale: 1 });
-    const p = await pagePoint(dm, run.bounds, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 });
+    const p = await pagePoint(dm, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 });
     await dm.mouse.click(p.x, p.y);
     const bar = dm.getByRole("dialog", { name: "Thorn actions" });
     await bar.waitFor();
@@ -910,7 +910,7 @@ describe("raccoon-vtt: what floats over a phone's map folds under a sheet", { ti
   test("15. an upright tablet at 820 x 1180: the docked bar folds under a sheet, and Show brings it back to its stored spot with focus on its frame", async () => {
     // A resize, not a reload: this run has loaded the page many times, and the server's snapshot budget would make the next load wait.
     await dm.setViewportSize({ width: 820, height: 1180 });
-    const p = await pagePoint(dm, run.bounds, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 });
+    const p = await pagePoint(dm, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 });
     await dm.mouse.click(p.x, p.y);
     const bar = barFrame(dm);
     await bar.waitFor();

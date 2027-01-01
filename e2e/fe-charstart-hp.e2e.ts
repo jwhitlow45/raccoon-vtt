@@ -147,7 +147,7 @@ async function danasMorgan(cur: number, max: number): Promise<{ panel: Locator; 
 /** A token's panel from a tap on it and Details, its Max HP field open. */
 async function tokenPanel(page: Page, at: { x: number; y: number }, name: string): Promise<Locator> {
   await page.keyboard.press("Escape");
-  await tapCell(page, BOUNDS, at);
+  await tapCell(page, at);
   // An unmet goblin's bar carries its number.
   const bar = page.getByRole("dialog", { name: new RegExp(`^${name}\\b.* actions$`) });
   await bar.waitFor();
@@ -161,7 +161,7 @@ async function tokenPanel(page: Page, at: { x: number; y: number }, name: string
 /** A click on the map where no token stands and nothing lies over it. */
 async function clickMap(page: Page): Promise<void> {
   for (const [x, y] of [[8, 8], [8, 5], [6, 8], [1, 8], [1, 5], [6, 1]] as const) {
-    const at = await pagePoint(page, BOUNDS, { x: x + 0.5, y: y + 0.5 });
+    const at = await pagePoint(page, { x: x + 0.5, y: y + 0.5 });
     const clear = await assertCanvasAt(page, at).then(() => true, () => false);
     if (clear) return page.mouse.click(at.x, at.y);
   }

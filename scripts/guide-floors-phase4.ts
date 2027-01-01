@@ -20,7 +20,7 @@ import { uvttFile } from "../client/features/uvtt/synthetic.ts";
 import { dragCells, expandBar, newSceneFromVtt, openSceneGroup, pickOption, pickTool, pressFit, sleep, tapCell, waitFor } from "../e2e/harness.ts";
 import { foldLine } from "../e2e/helpers/groups.ts";
 import { actor, enter, guideRoom, newId, openPanel, picture, pressKey, reload, scrollToTop } from "./guideRoom.ts";
-import { onFloor, TOWER, tower } from "./guideTower.ts";
+import { onFloor, tower } from "./guideTower.ts";
 
 const TOOL = "Map builder";
 /** The hole on Upper floor, over the goblin's hall. */
@@ -55,7 +55,7 @@ await guideRoom("floors4", {}, async (room) => {
   await pickOption(dm, TOOL, "Builder mode", "Between floors");
   await pickOption(dm, TOOL, "Kind", "Opening");
   await pickOption(dm, TOOL, "To", "Down to Ground floor");
-  await dragCells(dm, TOWER, { x: HOLE.x, y: HOLE.y }, { x: HOLE.x + HOLE.w - 1, y: HOLE.y + HOLE.h - 1 });
+  await dragCells(dm, { x: HOLE.x, y: HOLE.y }, { x: HOLE.x + HOLE.w - 1, y: HOLE.y + HOLE.h - 1 });
   await dm.getByRole("heading", { name: "Opening down to Ground floor" }).waitFor();
   await picture(dm, "floors-opening-builder");
   await pressKey(dm, "Escape");
@@ -69,7 +69,7 @@ await guideRoom("floors4", {}, async (room) => {
   /** Selects Thorn in the air over the hole on Ana's phone, his bar open far enough to show the way `to` the other floor. */
   const flying = async (page: Page, to: "up" | "down") => {
     await sleep(500);
-    await tapCell(page, TOWER, OVER);
+    await tapCell(page, OVER);
     const bar = page.getByRole("dialog", { name: "Thorn actions", exact: true });
     await bar.waitFor();
     const climb = page.locator(`[data-climb="${to}"]:visible`);
@@ -112,7 +112,7 @@ await guideRoom("floors4", {}, async (room) => {
   await ops.send({ t: "trap.create", trap: { id: trap, sceneId: upper, name: "Hidden Pit", zone: { cells: [TRAPDOOR] }, rig } });
   await waitFor("the trap", () => (dmSocket.state?.traps[trap] ? true : null));
   await pickTool(dm, "Trap");
-  await tapCell(dm, TOWER, { x: TRAPDOOR.x, y: TRAPDOOR.y });
+  await tapCell(dm, { x: TRAPDOOR.x, y: TRAPDOOR.y });
   const trapPane = dm.getByRole("dialog", { name: "Edit trap" });
   await trapPane.waitFor();
   const fold = foldLine(trapPane, "Aftermath");
@@ -143,7 +143,7 @@ await guideRoom("floors4", {}, async (room) => {
   await pickTool(dm, TOOL);
   await pickOption(dm, TOOL, "Builder mode", "Between floors");
   await pickOption(dm, TOOL, "Kind", "Stairs");
-  await tapCell(dm, TOWER, STAIRS);
+  await tapCell(dm, STAIRS);
   await dm.getByRole("button", { name: "Line up with Upper floor" }).scrollIntoViewIfNeeded();
   await picture(dm, "floors-line-up");
   await pressKey(dm, "Escape");

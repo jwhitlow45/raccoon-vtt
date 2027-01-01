@@ -48,7 +48,6 @@ const run = {
   roomId: "",
   roomName: `E2E sticky foot ${new Date().toISOString().slice(0, 19)}`,
   sceneId: "",
-  bounds: { w: 30, h: 20 },
   goblins: [uuidv7(), uuidv7()],
 };
 
@@ -206,7 +205,6 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
     const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
 
@@ -289,7 +287,7 @@ describe("raccoon-vtt: sticky footers sit on their pane's foot", { timeout: 600_
   test("3. a group save's Apply in the Dice panel", async () => {
     for (const [i, id] of run.goblins.entries()) {
       const t = dmSocket.state!.tokens[id]!;
-      const p = await pagePoint(dm, run.bounds, { x: t.x + 0.5, y: t.y + 0.5 });
+      const p = await pagePoint(dm, { x: t.x + 0.5, y: t.y + 0.5 });
       if (i > 0) await dm.keyboard.down("Shift");
       await dm.mouse.click(p.x, p.y);
       if (i > 0) await dm.keyboard.up("Shift");

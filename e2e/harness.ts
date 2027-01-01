@@ -1136,7 +1136,7 @@ export function readCamera(page: Page): Promise<StageCamera | null> {
  * just appeared, and then loaded and wrapped, can still move it. The camera
  * is read until it has held still for 300 ms.
  */
-export async function pagePoint(page: Page, _bounds: { w: number; h: number }, world: { x: number; y: number }): Promise<{ x: number; y: number }> {
+export async function pagePoint(page: Page, world: { x: number; y: number }): Promise<{ x: number; y: number }> {
   const box = await mapCanvasBox(page);
   const cam = await restingCamera(page);
   return { x: box.x + cam.x + world.x * cam.scale, y: box.y + cam.y + world.y * cam.scale };
@@ -1174,7 +1174,7 @@ export async function pressFit(page: Page): Promise<void> {
  * throws once the zoom goes no further. A test calls it by name before it
  * works out any point, and never before it checks where the map stands.
  */
-export async function showCells(page: Page, _bounds: { w: number; h: number }, cells: readonly { x: number; y: number }[]): Promise<void> {
+export async function showCells(page: Page, cells: readonly { x: number; y: number }[]): Promise<void> {
   await pressFit(page);
   for (;;) {
     const { x, y, scale } = await restingCamera(page);
@@ -1203,16 +1203,16 @@ export async function assertCanvasAt(page: Page, p: { x: number; y: number }): P
 }
 
 /** Taps a cell's center. */
-export async function tapCell(page: Page, bounds: { w: number; h: number }, cell: { x: number; y: number }): Promise<void> {
-  const p = await pagePoint(page, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+export async function tapCell(page: Page, cell: { x: number; y: number }): Promise<void> {
+  const p = await pagePoint(page, { x: cell.x + 0.5, y: cell.y + 0.5 });
   await assertCanvasAt(page, p);
   await page.mouse.click(p.x, p.y);
 }
 
 /** Drags between two world points in small steps, the way a finger or a mouse would. */
-export async function dragWorld(page: Page, bounds: { w: number; h: number }, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
-  const a = await pagePoint(page, bounds, from);
-  const b = await pagePoint(page, bounds, to);
+export async function dragWorld(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  const a = await pagePoint(page, from);
+  const b = await pagePoint(page, to);
   await assertCanvasAt(page, a);
   await assertCanvasAt(page, b);
   await page.mouse.move(a.x, a.y);
@@ -1223,8 +1223,8 @@ export async function dragWorld(page: Page, bounds: { w: number; h: number }, fr
 }
 
 /** Drags from one cell's center to another's. */
-export async function dragCells(page: Page, bounds: { w: number; h: number }, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
-  await dragWorld(page, bounds, { x: from.x + 0.5, y: from.y + 0.5 }, { x: to.x + 0.5, y: to.y + 0.5 });
+export async function dragCells(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  await dragWorld(page, { x: from.x + 0.5, y: from.y + 0.5 }, { x: to.x + 0.5, y: to.y + 0.5 });
 }
 
 export type SnapshotSize = { extensions: string; json: number; wire: number };

@@ -420,7 +420,6 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
   });
 
   test("7. the docked bar and the alerts column share the right of the map: they never meet on its side, the column stays in the window, and every bar button takes a tap at 130% (LPD-DMPHONE-3, LPD-DMPHONE-4)", async () => {
-    const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const caster = uuidv7();
     await ops.send({ t: "token.create", token: { id: caster, sceneId: run.sceneId, kind: "monster", name: "Hag", x: 1, y: 17, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: { ...goblin(), hp: { cur: 40, max: 40, temp: 0 } } } } });
     await ops.send({ t: "actor.effect.add", target: { tokenId: caster }, effect: { id: uuidv7(), key: "concentrating", spell: "Hex" } });
@@ -438,7 +437,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       await hurtHag();
       await dm.locator('[data-alert="concentration"]').first().waitFor({ state: "attached" });
       // On the smallest screens the check's card covers the whole map, so the outliner picks the Hag, as a DM would there.
-      const p = await pagePoint(dm, bounds, { x: 1.5, y: 17.5 });
+      const p = await pagePoint(dm, { x: 1.5, y: 17.5 });
       if ((await hit(dm, p)) === "CANVAS") {
         await dm.touchscreen.tap(p.x, p.y);
       } else {
@@ -454,8 +453,8 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       if (view.width > view.height) for (const c of col.cards) assert.ok(!intersects(c, r), `${label}: a card meets the bar: ${JSON.stringify({ c, r })}`);
       if (view.width === 390) {
         // Upright with a check at the column's head, the strip keeps off the Hag, low on the screen: it opens at the map's foot and moves the map once to clear her (BB-6, docs/design/design-v1-bar-compact.md 3.6).
-        const a = await pagePoint(dm, bounds, { x: 1, y: 17 });
-        const b = await pagePoint(dm, bounds, { x: 2, y: 18 });
+        const a = await pagePoint(dm, { x: 1, y: 17 });
+        const b = await pagePoint(dm, { x: 2, y: 18 });
         const hag = { left: a.x, top: a.y, right: b.x, bottom: b.y };
         assert.ok(!intersects(hag, r), `${label}: the bar covers the Hag: ${JSON.stringify({ hag, r })}`);
       }
@@ -771,7 +770,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       await dm.getByRole("button", { name: /^Initiative, round/ }).first().waitFor();
       await pickTool(dm, "Trap");
       const pane = dm.getByRole("dialog", { name: "Edit trap" });
-      const p = await pagePoint(dm, bounds, { x: 3.5, y: middle + 0.5 });
+      const p = await pagePoint(dm, { x: 3.5, y: middle + 0.5 });
       assert.equal(await hit(dm, p), "CANVAS", "the trap is under something");
       await dm.touchscreen.tap(p.x, p.y);
       await pane.getByText(cage, { exact: true }).first().waitFor();
@@ -883,7 +882,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name: "Zombie", x: cell.x, y: cell.y, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: goblin() } } });
       await waitFor(`${label}: the zombie in the DM's view`, () => dmSocket.state?.tokens[id] ?? null);
       await setUp(view);
-      const p = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+      const p = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
       assert.equal(await hit(dm, p), "CANVAS", `${label}: the zombie is under something`);
       await dm.touchscreen.tap(p.x, p.y);
       const bar = dm.getByRole("dialog", { name: `${boardName(id)} actions` });
@@ -927,7 +926,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name: "Zombie", x: cell.x, y: cell.y, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: goblin() } } });
     await waitFor("the zombie in the DM's view", () => dmSocket.state?.tokens[id] ?? null);
     await setUp({ width: 320, height: 568, scale: 1.3 });
-    const p = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+    const p = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
     await dm.touchscreen.tap(p.x, p.y);
     const bar = dm.getByRole("dialog", { name: `${boardName(id)} actions` });
     await bar.waitFor();
@@ -968,7 +967,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     // Left of the middle, clear of the alerts column down the right.
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
-    await showCells(dm, bounds, [cell]);
+    await showCells(dm, [cell]);
     const trapId = uuidv7();
     const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
     await ops.send({ t: "trap.create", trap: { id: trapId, sceneId: run.sceneId, name: "Dart Plate", zone: { cells: [{ x: cell.x, y: cell.y, w: 1, h: 1 }] }, rig } });
@@ -976,7 +975,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await pickTool(dm, "Trap");
     const pane = dm.getByRole("dialog", { name: "Edit trap" });
     const openPane = async (label: string) => {
-      const p = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+      const p = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
       assert.equal(await hit(dm, p), "CANVAS", `${label}: the trap is under something`);
       await dm.touchscreen.tap(p.x, p.y);
       await pane.waitFor();
@@ -1032,7 +1031,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await setUp({ width: 667, height: 375, scale: 1.3 });
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
-    await showCells(dm, bounds, [cell]);
+    await showCells(dm, [cell]);
     const trapId = uuidv7();
     const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
     await ops.send({ t: "trap.create", trap: { id: trapId, sceneId: run.sceneId, name: "Loose Stone", zone: { cells: [{ x: cell.x, y: cell.y, w: 1, h: 1 }] }, rig } });
@@ -1040,7 +1039,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     try {
       await pickTool(dm, "Trap");
       const pane = dm.getByRole("dialog", { name: "Edit trap" });
-      const p = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+      const p = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
       assert.equal(await hit(dm, p), "CANVAS", "the trap is under something");
       await dm.touchscreen.tap(p.x, p.y);
       await pane.getByText("Loose Stone", { exact: true }).first().waitFor();
@@ -1072,7 +1071,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await setUp({ width: 390, height: 844, scale: 1 });
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
-    await showCells(dm, bounds, [cell]);
+    await showCells(dm, [cell]);
     const trapId = uuidv7();
     const walker = uuidv7();
     const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
@@ -1082,7 +1081,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     try {
       await pickTool(dm, "Trap");
       const pane = dm.getByRole("dialog", { name: "Edit trap" });
-      const p = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+      const p = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
       assert.equal(await hit(dm, p), "CANVAS", "the trap is under something");
       await dm.touchscreen.tap(p.x, p.y);
       await pane.getByText("Needle Plate", { exact: true }).first().waitFor();
@@ -1142,10 +1141,10 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
         await ops.send({ t: "token.create", token: { id: walker, sceneId: run.sceneId, kind: "monster", name: "Scout", x: cell.x, y: cell.y - 3, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: goblin() } } });
         await waitFor("the trap and the scout in the DM's view", () => (dmSocket.state?.traps[trapId] && dmSocket.state.tokens[walker] ? true : null));
         await setUp(view);
-        await showCells(dm, bounds, [cell]);
+        await showCells(dm, [cell]);
         await pickTool(dm, "Trap");
         const pane = dm.getByRole("dialog", { name: "Edit trap" });
-        const p = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+        const p = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
         await dm.touchscreen.tap(p.x, p.y);
         await pane.getByText("Tripwire", { exact: true }).first().waitFor();
         await dm.waitForTimeout(300);
@@ -1184,7 +1183,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await setUp({ width: 390, height: 844, scale: 1 });
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
-    await showCells(dm, bounds, [cell]);
+    await showCells(dm, [cell]);
     const trapId = uuidv7();
     const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
     await ops.send({ t: "trap.create", trap: { id: trapId, sceneId: run.sceneId, name: "Needle Plate", zone: { cells: [{ x: cell.x, y: cell.y, w: 1, h: 1 }] }, rig } });
@@ -1205,7 +1204,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       await region.locator("span").evaluate((el) => Object.assign(el, { fu22bSaid: true }));
       assert.equal(await toast.evaluate((el) => (el as unknown as { closest(s: string): unknown }).closest('[role="status"], [role="alert"], [aria-live]:not([aria-live="off"])') === null), true, "the toast is a live region of its own");
       const pane = dm.getByRole("dialog", { name: "Edit trap" });
-      const p = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+      const p = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
       await dm.touchscreen.tap(p.x, p.y);
       await pane.getByText("Needle Plate", { exact: true }).first().waitFor();
       const head = pane.locator("[data-sheet-grab]").first();
@@ -1244,11 +1243,11 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await waitFor("the trap and the scout in the DM's view", () => (dmSocket.state?.traps[trapId] && dmSocket.state.tokens[walker] ? true : null));
     try {
       await setUp({ width: 480, height: 320, scale: 1.3 });
-      await showCells(dm, bounds, [spot]);
+      await showCells(dm, [spot]);
       await pickTool(dm, "Map builder");
       await pickOption(dm, "Map builder", "Builder mode", "Label");
       const pane = dm.getByRole("dialog", { name: "Edit label" });
-      const p = await pagePoint(dm, bounds, { x: spot.x + 0.5, y: spot.y + 0.5 });
+      const p = await pagePoint(dm, { x: spot.x + 0.5, y: spot.y + 0.5 });
       await dm.touchscreen.tap(p.x, p.y);
       await pane.waitFor();
       await dm.waitForTimeout(300);
@@ -1294,7 +1293,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await setUp({ width: 390, height: 844, scale: 1 });
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
-    await showCells(dm, bounds, [cell]);
+    await showCells(dm, [cell]);
     const trapId = uuidv7();
     const walker = uuidv7();
     const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
@@ -1304,7 +1303,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     try {
       await pickTool(dm, "Trap");
       const pane = dm.getByRole("dialog", { name: "Edit trap" });
-      const p = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+      const p = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
       await dm.touchscreen.tap(p.x, p.y);
       await pane.getByText("Snare", { exact: true }).first().waitFor();
       await dm.waitForTimeout(300);
@@ -1341,7 +1340,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await setUp({ width: 390, height: 844, scale: 1 });
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
-    await showCells(dm, bounds, [cell]);
+    await showCells(dm, [cell]);
     const trapId = uuidv7();
     const walker = uuidv7();
     const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
@@ -1379,7 +1378,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       // Under the trap's pane, open as a sheet, the trap goes off again. Then the phone turns sideways, where the pane is a card.
       await pickTool(dm, "Trap");
       const pane = dm.getByRole("dialog", { name: "Edit trap" });
-      const p = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+      const p = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
       await dm.touchscreen.tap(p.x, p.y);
       await pane.getByText("Tripstone", { exact: true }).first().waitFor();
       await dm.waitForTimeout(300);
@@ -1427,7 +1426,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await setUp({ width: 390, height: 844, scale: 1 });
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const cell = { x: 3, y: Math.floor(bounds.h / 2) };
-    await showCells(dm, bounds, [cell]);
+    await showCells(dm, [cell]);
     const trapId = uuidv7();
     const walker = uuidv7();
     const rig = { on: ["enter"], who: "any", floor: true, resets: "never", stops: false, foundOnSpring: false, hits: "trigger", save: { ability: "dex", dc: 12, onPass: "half" }, damage: [{ formula: "1d4", type: "piercing" }], actions: [], find: [], notice: false };
@@ -1547,7 +1546,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     const bar = dm.getByRole("dialog", { name: `${boardName(brute)} actions` });
     try {
       await setUp({ width: 390, height: 844, scale: 1 });
-      const p = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+      const p = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
       assert.equal(await hit(dm, p), "CANVAS", "the brute is under something");
       await dm.touchscreen.tap(p.x, p.y);
       await bar.waitFor();
@@ -1603,7 +1602,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       await dm.waitForTimeout(900);
       const t = await rectOf(toast);
       // The map fits with the brute's label clear of where the strip opens (its top at 614 here), so two fingers first pan the brute's middle 30 px under that, as the DM would, and drag no token.
-      const fitted = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+      const fitted = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
       const dy = 644 - fitted.y;
       if (dy > 0) {
         const fingers = new Touches(dmCdp);
@@ -1619,16 +1618,16 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
         await fingers.end();
         await dm.waitForTimeout(600);
       }
-      const before = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
-      const below = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 1 });
+      const before = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
+      const below = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 1 });
       assert.ok(below.y + 34 > 614, `the brute's label is clear of the strip before the tap: its foot at ${below.y}`);
       assert.equal(await hit(dm, before), "CANVAS", "the brute is under something");
       await dm.touchscreen.tap(before.x, before.y);
       await bar.waitFor();
       await dm.waitForTimeout(700);
-      const top = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y });
-      const middle = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
-      const foot = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 1 });
+      const top = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y });
+      const middle = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
+      const foot = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 1 });
       const b = await rectOf(bar);
       assert.equal(await bar.getAttribute("data-bar-state"), "rest");
       // The map moved up, until the brute's label, its foot and the 34 px under it, clears the strip, or its top stops 8 px under the toast (barDock.ts clearShift).
@@ -1655,7 +1654,7 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name: "Brute", x: cell.x, y: cell.y, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: goblin() } } });
     await waitFor("the brute in the DM's view", () => dmSocket.state?.tokens[id] ?? null);
     await setUp({ width: 390, height: 844, scale: 1 });
-    const at = await pagePoint(dm, bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+    const at = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
     assert.equal(await hit(dm, at), "CANVAS", "the brute is under something");
     const bar = dm.getByRole("dialog", { name: `${boardName(id)} actions` });
     return {
@@ -1824,13 +1823,13 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
     await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, kind: "monster", name: "Husk", ...cell, size: "medium", visibility: "all", disposition: "hostile", actor: { inline: goblin() } } });
     try {
       await setUp({ width: 390, height: 844, scale: 1 });
-      await showCells(dm, dmSocket.state!.scenes[run.sceneId]!.bounds, [cell]);
+      await showCells(dm, [cell]);
       const lines = (dmSocket.state?.log ?? []).length;
       // At most 4 in two landings, so the 7 HP creature stands throughout.
       await ops.send({ t: "dice.roll", tag: uuidv7(), to: "dm", rolls: [{ formula: "1d2", label: "Shortsword damage, Piercing" }] });
       const rolled = await waitFor("the damage in the log", () => (dmSocket.state?.log ?? []).slice(lines).find((l) => l.data?.type === "dice") ?? null);
       const total = rolled.data?.type === "dice" ? rolled.data.rolls.reduce((n, r) => n + r.total, 0) : 0;
-      await tapCell(dm, dmSocket.state!.scenes[run.sceneId]!.bounds, cell);
+      await tapCell(dm, cell);
       const bar = dm.getByRole("dialog", { name: "Husk actions" });
       const use = new RegExp(`^Use ${total} \\(`);
       await (await barControl(bar, use)).tap();

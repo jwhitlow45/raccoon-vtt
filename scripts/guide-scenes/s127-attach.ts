@@ -3,7 +3,6 @@
 export default async (c: any) => {
   const dm = c.state.dm;
   const ops = c.state.ops;
-  const b = { w: 30, h: 20 };
   const tower = c.state.tower;
   await c.harness.pickTool(dm, "Select");
   await dm.getByRole("button", { name: "Deselect all" }).first().click().catch(() => {});
@@ -25,7 +24,7 @@ export default async (c: any) => {
   if (await hidden.isChecked().catch(() => false)) await hidden.uncheck();
   await panel.getByRole("button", { name: /^Place 2 on the map/ }).click();
   await dm.waitForTimeout(400);
-  await c.harness.tapCell(dm, b, { x: 4, y: 4 });
+  await c.harness.tapCell(dm, { x: 4, y: 4 });
   await dm.waitForTimeout(800);
   await dm.keyboard.press("Escape");
   const { roomState } = await import(`./lib.ts?t=${Date.now()}`);
@@ -41,7 +40,7 @@ export default async (c: any) => {
   await ops.send({ t: "token.move", tokenId: c.state.towerMara, x: 6, y: 15, elevation: 0 });
   await dm.waitForTimeout(800);
   // Thorn rides the first, by the bar.
-  await c.harness.tapCell(dm, b, { x: 5, y: 9 });
+  await c.harness.tapCell(dm, { x: 5, y: 9 });
   await dm.waitForTimeout(600);
   await (await c.harness.barControl(dm.getByRole("dialog", { name: / actions$/ }), "Attach")).click();
   await dm.waitForTimeout(600);
@@ -52,7 +51,7 @@ export default async (c: any) => {
   await dm.keyboard.press("Escape");
   await dm.waitForTimeout(400);
   // Mara by the second, her list open with Ride Warhorse 2 picked.
-  await c.harness.tapCell(dm, b, { x: 6, y: 15 });
+  await c.harness.tapCell(dm, { x: 6, y: 15 });
   await dm.waitForTimeout(600);
   await (await c.harness.barControl(dm.getByRole("dialog", { name: / actions$/ }), "Attach")).click();
   await dm.waitForTimeout(600);

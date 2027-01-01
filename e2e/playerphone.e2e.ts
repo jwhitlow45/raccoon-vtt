@@ -194,7 +194,7 @@ function barFrame(page: Page): Locator {
 
 /** The page point at a cell's center, after checking the map takes a tap there. */
 async function cellPoint(cell: { x: number; y: number }): Promise<{ x: number; y: number }> {
-  const p = await pagePoint(player, playerSocket.state!.scenes[run.sceneId]!.bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+  const p = await pagePoint(player, { x: cell.x + 0.5, y: cell.y + 0.5 });
   const at = await hit(p);
   assert.equal(at, "CANVAS", `the map does not take a tap at cell ${cell.x},${cell.y}, at ${Math.round(p.x)},${Math.round(p.y)}: ${at} does`);
   return p;
@@ -759,7 +759,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
 
     // The token bar's Details gives way to the token's sheet, which takes focus at its heading (LPD-DESK-7).
     const thorn = playerSocket.state!.tokens[run.thorn.id]!;
-    await tapCell(player, dmSocket.state!.scenes[run.sceneId]!.bounds, { x: thorn.x, y: thorn.y });
+    await tapCell(player, { x: thorn.x, y: thorn.y });
     await (await barControl(player.getByRole("dialog", { name: "Thorn actions" }), "Details")).tap();
     await waitFor("the Token sheet's heading focused", async () => {
       const f = await focused(player);
@@ -770,8 +770,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
 
   test("6. a DM's blackout keeps the player's selection and typed HP: the bar hides behind the pause and comes back after (LPD-PLAYER-7)", async () => {
     await setUp({ ...PORTRAIT, scale: 1 });
-    const bounds = playerSocket.state!.scenes[run.sceneId]!.bounds;
-    await tapCell(player, bounds, { x: 8, y: 6 });
+    await tapCell(player, { x: 8, y: 6 });
     const bar = player.getByRole("dialog", { name: "Thorn actions" });
     await bar.waitFor();
     // The other verbs are the expanded bar's (docs/design/design-v1-bar-compact.md 3.3).
@@ -794,7 +793,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
     await bar.getByRole("textbox", { name: "HP change" }).fill("3");
     await bar.getByRole("button", { name: "Close", exact: true }).tap();
     await bar.waitFor({ state: "detached" });
-    await tapCell(player, bounds, { x: 8, y: 6 });
+    await tapCell(player, { x: 8, y: 6 });
     await bar.waitFor();
     assert.equal(await bar.getByRole("textbox", { name: "HP change" }).inputValue(), "");
 
@@ -846,8 +845,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
 
   test("7. on its side the bar docks at the bottom right, left of an open sheet, and the roll card never meets it, on its side or upright after Show (LPD-PLAYER-2)", async () => {
     await setUp({ ...LANDSCAPE, scale: 1 });
-    const bounds = playerSocket.state!.scenes[run.sceneId]!.bounds;
-    await tapCell(player, bounds, { x: 8, y: 6 });
+    await tapCell(player, { x: 8, y: 6 });
     const bar = player.getByRole("dialog", { name: "Thorn actions" });
     await bar.waitFor();
     assert.equal(await barFrame(player).getAttribute("data-bar-mode"), "dock");
@@ -1490,7 +1488,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
         assert.ok(grown.whole > before.whole, `${label}: Expand shows no more of the bar: ${before.whole} buttons whole, then ${grown.whole}`);
         assert.ok(grown.height <= (view.height * 2) / 3 + 2, `${label}: the bar took more than two thirds of the screen: ${grown.height} px`);
         // Thorn stays on the map, clear of the bar, the top bars and the toolbar.
-        assert.equal(await hit(await pagePoint(player, playerSocket.state!.scenes[run.sceneId]!.bounds, { x: 8.5, y: 6.5 })), "CANVAS", `${label}: Thorn is out of view`);
+        assert.equal(await hit(await pagePoint(player, { x: 8.5, y: 6.5 })), "CANVAS", `${label}: Thorn is out of view`);
         await shots.take(player, `playerphone-bs1-expanded-${view.width}`);
 
         await bar.getByRole("button", { name: "Collapse", exact: true }).tap();
@@ -1526,7 +1524,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       const before = await barFacts(bar);
       const cam = await readCamera(player);
 
-      await touch(along(await cellPoint({ x: 8, y: 6 }), await pagePoint(player, playerSocket.state!.scenes[run.sceneId]!.bounds, { x: 8.5, y: 8.5 }), 12));
+      await touch(along(await cellPoint({ x: 8, y: 6 }), await pagePoint(player, { x: 8.5, y: 8.5 }), 12));
       await waitFor("Thorn two cells down", () => playerSocket.state?.tokens[run.thorn.id]?.y === 8 || null);
       await bar.waitFor();
       await player.waitForTimeout(700);
@@ -1537,7 +1535,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       assert.ok(Math.abs(dropped.top - before.top) <= 0.5 && Math.abs(dropped.height - before.height) <= 0.5, `the bar moved from ${before.top} + ${before.height} to ${dropped.top} + ${dropped.height}`);
       // Dropped under the bar's cover, Thorn is cleared of the expanded bar's top by one move of the map.
       assert.ok(cam && settled && settled.y !== cam.y, `the drop under the bar moved no map: ${JSON.stringify({ cam, settled })}`);
-      const foot = await pagePoint(player, playerSocket.state!.scenes[run.sceneId]!.bounds, { x: 8.5, y: 9 });
+      const foot = await pagePoint(player, { x: 8.5, y: 9 });
       assert.ok(foot.y + 30 <= dropped.top + 0.5, `Thorn's label meets the bar after the drop: ${foot.y} against ${dropped.top}`);
       await player.waitForTimeout(500);
       const later = await readCamera(player);
@@ -1595,7 +1593,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       await player.waitForTimeout(500);
       await expand(bar);
       // Multi-select's options row lifts the bar by its height and leaves the map where it stands (docs/design/design-v1-bar-compact.md 3.2), and a drag on the map selects in Multi-select, so the map is panned up first, as a player would, Echo clear of the lifted bar.
-      const echoAt = await pagePoint(player, playerSocket.state!.scenes[run.sceneId]!.bounds, { x: 9.5, y: 6.5 });
+      const echoAt = await pagePoint(player, { x: 9.5, y: 6.5 });
       const top = (await barFacts(bar)).top;
       if (echoAt.y > top - 120) await panBy(Math.min(echoAt.y, top - 8), top - 120 - echoAt.y);
       await (await barControl(bar, "Multi-select")).tap();
@@ -2093,7 +2091,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       // Thorn's bar first, while the card is still folded to its row and leaves his cell clear.
-      await tapCell(page, dmSocket.state!.scenes[run.sceneId]!.bounds, { x: 8, y: 6 });
+      await tapCell(page, { x: 8, y: 6 });
       const bar = page.getByRole("dialog", { name: "Thorn actions" });
       await bar.waitFor();
       const card = page.locator('[data-alert="turn"]');
@@ -2254,7 +2252,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
       const rolled = await waitFor("Pat's damage in his log", () => (playerSocket.state?.log ?? []).slice(lines).find((l) => l.data?.type === "dice" && l.data.by === run.patId) ?? null);
       const total = rolled.data?.type === "dice" ? rolled.data.rolls.reduce((n, r) => n + r.total, 0) : 0;
       const at = playerSocket.state!.tokens[run.goblin.id]!;
-      await tapCell(player, dmSocket.state!.scenes[run.sceneId]!.bounds, { x: at.x, y: at.y });
+      await tapCell(player, { x: at.x, y: at.y });
       const bar = player.getByRole("dialog", { name: "Goblin 1 actions" });
       const use = new RegExp(`^Use ${total} \\(`);
       await (await barControl(bar, use)).tap();

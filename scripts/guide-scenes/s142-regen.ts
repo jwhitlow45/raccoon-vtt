@@ -2,7 +2,6 @@
 // entry's Use chip, and on the troll's turn its Regeneration card, with the recorded Fire note, stands over its turn card.
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   const panel = dm.locator('[role="tabpanel"]').first();
   await dm.keyboard.press("Escape");
   await c.harness.openSideTab(dm, "Monsters");
@@ -14,7 +13,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(800);
   await panel.getByRole("button", { name: /^Place .*on the map/ }).click();
   await dm.waitForTimeout(400);
-  await c.harness.tapCell(dm, b, { x: 15, y: 15 });
+  await c.harness.tapCell(dm, { x: 15, y: 15 });
   await dm.waitForTimeout(1000);
   // The troll is selected after its placing: add it to the running fight.
   await c.harness.openSideTab(dm, "Initiative");

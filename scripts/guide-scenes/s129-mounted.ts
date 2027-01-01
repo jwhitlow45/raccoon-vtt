@@ -6,7 +6,6 @@
 export default async (c: any) => {
   const dm = c.state.dm;
   const ops = c.state.ops;
-  const b = { w: 30, h: 20 };
   const tower = c.state.tower;
   await dm.keyboard.press("Escape");
   await dm.keyboard.press("Escape");
@@ -28,7 +27,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(500);
   await dm.getByRole("button", { name: "Start", exact: true }).first().click();
   await dm.waitForTimeout(1000);
-  await c.harness.tapCell(dm, b, { x: 6, y: 15 });
+  await c.harness.tapCell(dm, { x: 6, y: 15 });
   await dm.waitForTimeout(600);
   await (await c.harness.barControl(dm.getByRole("dialog", { name: / actions$/ }), "Attach")).click();
   await dm.waitForTimeout(600);
@@ -41,8 +40,8 @@ export default async (c: any) => {
   st = await roomState(c, tower);
   const mara = st.tokens[c.state.towerMara];
   const horse = st.tokens[h2];
-  const a = await c.harness.pagePoint(dm, b, { x: mara.x + 0.5, y: mara.y + 0.5 });
-  const z = await c.harness.pagePoint(dm, b, { x: mara.x + 6.5, y: mara.y + 0.5 });
+  const a = await c.harness.pagePoint(dm, { x: mara.x + 0.5, y: mara.y + 0.5 });
+  const z = await c.harness.pagePoint(dm, { x: mara.x + 6.5, y: mara.y + 0.5 });
   await dm.mouse.move(a.x, a.y);
   await dm.mouse.down();
   await dm.mouse.move(a.x + 5, a.y, { steps: 3 });

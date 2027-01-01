@@ -146,8 +146,8 @@ async function deselect(page: Page): Promise<void> {
 
 /** Drags from one cell to another and returns what the label says of the space before letting go. */
 async function dragReading(page: Page, from: Cell, to: Cell): Promise<string | null> {
-  const a = await pagePoint(page, run.bounds, { x: from.x + 0.5, y: from.y + 0.5 });
-  const b = await pagePoint(page, run.bounds, { x: to.x + 0.5, y: to.y + 0.5 });
+  const a = await pagePoint(page, { x: from.x + 0.5, y: from.y + 0.5 });
+  const b = await pagePoint(page, { x: to.x + 0.5, y: to.y + 0.5 });
   await assertCanvasAt(page, a);
   await assertCanvasAt(page, b);
   await page.mouse.move(a.x, a.y);
@@ -258,7 +258,7 @@ describe("fe-movehelp: the notes after a move", { concurrency: false }, () => {
     await sleep(PAST_NOTE_MS);
     await deselect(pat);
     await listen(pat);
-    await dragCells(pat, run.bounds, { x: 5, y: 6 }, WOLF);
+    await dragCells(pat, { x: 5, y: 6 }, WOLF);
     await at(patSocket, run.thistle, WOLF);
     assert.deepEqual(await notes(pat), [`Thistle moved to J7. ${WOLF_NOTE}`], "the DM put Thistle back, so it is news again");
   });
@@ -266,7 +266,7 @@ describe("fe-movehelp: the notes after a move", { concurrency: false }, () => {
   test("fm-2. Pat's arrow keys through two allies to a clear square say nothing", async () => {
     await put(run.thistle, { x: 5, y: 8 });
     await deselect(pat);
-    await tapCell(pat, run.bounds, { x: 5, y: 8 });
+    await tapCell(pat, { x: 5, y: 8 });
     await pat.getByRole("dialog", { name: "Thistle actions" }).waitFor();
     await listen(pat);
     for (let i = 0; i < 3; i++) {
@@ -288,7 +288,7 @@ describe("fe-movehelp: the notes after a move", { concurrency: false }, () => {
 
   test("fm-4. Dana's arrow keys put the Boss on the fogged goblin: the move and the note in one message", async () => {
     const step = async () => {
-      await tapCell(dm, run.bounds, { x: 13, y: 8 });
+      await tapCell(dm, { x: 13, y: 8 });
       await dm.getByRole("dialog", { name: "Goblin Boss actions" }).waitFor();
       await listen(dm);
       for (let i = 0; i < 2; i++) {
@@ -326,7 +326,7 @@ describe("fe-movehelp: the notes after a move", { concurrency: false }, () => {
     const step = async (from: Cell, to: Cell) => {
       await deselect(pat);
       await listen(pat);
-      await dragCells(pat, run.bounds, from, to);
+      await dragCells(pat, from, to);
       await at(patSocket, run.thistle, to);
       return notes(pat);
     };

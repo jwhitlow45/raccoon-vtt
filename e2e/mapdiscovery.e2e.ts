@@ -232,7 +232,7 @@ async function settle(what: string): Promise<void> {
 }
 
 /** Brings the whole of a scene onto Ben's phone, past what Fit the map shows a player: the steps walk into the dark. */
-const allOnBens = (bounds: { w: number; h: number }) => showCells(ben, bounds, [{ x: 0, y: 0 }, { x: bounds.w - 1, y: bounds.h - 1 }]);
+const allOnBens = (bounds: { w: number; h: number }) => showCells(ben, [{ x: 0, y: 0 }, { x: bounds.w - 1, y: bounds.h - 1 }]);
 
 /** Moves the players to a scene and waits for Ben's and the display's copies to show it. */
 async function playersTo(sceneId: string): Promise<void> {
@@ -450,7 +450,7 @@ describe("raccoon-vtt map discovery run", { timeout: 900_000 }, () => {
     // And no wall stands across it, where his ground ends included.
     for (let x = HALLS.corridor.x; x <= last + 1; x++) assert.ok(!autoAt(at(x, 4), `${x},4,w`) && edgeIn(sockets.ben.state, run.halls, `${x},4,w`) === undefined, `a wall across the corridor at x = ${x}`);
     // Closer in for the guide's picture: the whole scene fits a phone's width with room to spare.
-    const middle = await pagePoint(ben, HALLS.bounds, { x: 6, y: 5 });
+    const middle = await pagePoint(ben, { x: 6, y: 5 });
     await ben.mouse.move(middle.x, middle.y);
     await ben.mouse.wheel(0, -400);
     await ben.waitForTimeout(400);
@@ -458,7 +458,7 @@ describe("raccoon-vtt map discovery run", { timeout: 900_000 }, () => {
     await ben.mouse.wheel(0, 400);
     await ben.waitForTimeout(400);
 
-    await dragCells(ben, HALLS.bounds, HALLS.breeAt, HALLS.breeFar);
+    await dragCells(ben, HALLS.breeAt, HALLS.breeFar);
     await standsAt(run.bree.halls, "Bree", HALLS.breeFar);
     assert.equal(await ben.locator("[data-stop-note]").count(), 0, "a note after a walk nothing stopped");
     // The torch shows more of the corridor, and still none of the treasury.
@@ -492,7 +492,7 @@ describe("raccoon-vtt map discovery run", { timeout: 900_000 }, () => {
 
   test("md-4. Bree comes back and sees the hall: the live build replaces what Ben's map remembered", async () => {
     run.backAt = { ben: sockets.ben.received.length, tv: sockets.tv.received.length };
-    await dragCells(ben, HALLS.bounds, HALLS.breeFar, { x: 3, y: 4 });
+    await dragCells(ben, HALLS.breeFar, { x: 3, y: 4 });
     await standsAt(run.bree.halls, "Bree", { x: 3, y: 4 });
     await waitFor("the hall as built on Ben's map", () => {
       const s = sockets.ben.state;
@@ -518,9 +518,9 @@ describe("raccoon-vtt map discovery run", { timeout: 900_000 }, () => {
       // A phone's usual flow: tap the token, then drag it. The closet is walled all round, so no way leads past its west wall:
       // the drag stops at its very first step, and its note wins over the token's action bar, the selection kept.
       await watchStanding(ben, run.bree.closet);
-      await tapCell(ben, CLOSET.bounds, at);
+      await tapCell(ben, at);
       await ben.getByRole("dialog", { name: "Bree actions" }).waitFor();
-      await dragCells(ben, CLOSET.bounds, at, { x: at.x - 1, y: at.y });
+      await dragCells(ben, at, { x: at.x - 1, y: at.y });
       await stopNote("Stopped at a wall.").waitFor();
       await shots.take(ben, "mapdiscovery-ben-first-step-wall");
       await closeNote("Stopped at a wall.");
@@ -549,7 +549,7 @@ describe("raccoon-vtt map discovery run", { timeout: 900_000 }, () => {
     await settle("the dark wall built");
     assert.equal(edgeIn(sockets.ben.state, run.halls, HALLS.darkWall), undefined, "the dark wall reached Ben");
     const from = sockets.ben.received.length;
-    await dragCells(ben, HALLS.bounds, { x: 3, y: 4 }, { x: 23, y: 4 });
+    await dragCells(ben, { x: 3, y: 4 }, { x: 23, y: 4 });
     await standsAt(run.bree.halls, "Bree", { x: 21, y: 4 });
     await stopNote(SOMETHING_BLOCKS).waitFor();
     const blocked = sockets.ben.received.slice(from).some((text) => {
@@ -566,7 +566,7 @@ describe("raccoon-vtt map discovery run", { timeout: 900_000 }, () => {
     await shots.take(dm, "mapdiscovery-dm-teleport-unknown");
 
     // Mole carries no light, so Ben holds nothing round him, and the treasury's west wall stops him as it would anyone.
-    await dragCells(ben, HALLS.bounds, HALLS.moleAt, { x: 16, y: 9 });
+    await dragCells(ben, HALLS.moleAt, { x: 16, y: 9 });
     await standsAt(run.moleId, "Mole", { x: 13, y: 9 });
     await stopNote(SOMETHING_BLOCKS).waitFor();
     await closeNote(SOMETHING_BLOCKS);
@@ -610,7 +610,7 @@ describe("raccoon-vtt map discovery run", { timeout: 900_000 }, () => {
     // A rectangle of 76 by 57 squares, 4,332 floors past the cap's 4,096, goes as three bands of at most 2,000 squares
     // and asks before the first (builder's item 10). It starts below the top rows, where the log's toasts cover the map.
     await pickOption(dm, "Map builder", "Builder mode", "Erase area");
-    await dragCells(dm, CAVERN.bounds, { x: 2, y: 6 }, { x: 77, y: 62 });
+    await dragCells(dm, { x: 2, y: 6 }, { x: 77, y: 62 });
     await ask.waitFor();
     await ask.getByRole("button", { name: "Cancel" }).click();
     await ask.waitFor({ state: "detached" });
@@ -650,7 +650,7 @@ describe("raccoon-vtt map discovery run", { timeout: 900_000 }, () => {
     const resting = await place();
     consoles.dm.expectSocketFailures = true;
     await dmContext.setOffline(true);
-    await dragCells(dm, CAVERN.bounds, { x: 2, y: 6 }, { x: 77, y: 62 });
+    await dragCells(dm, { x: 2, y: 6 }, { x: 77, y: 62 });
     const checking = line.locator("[data-options-wait]").filter({ hasText: "Checking players' remembered map…" });
     await checking.waitFor();
     const waiting = await place();
@@ -665,7 +665,7 @@ describe("raccoon-vtt map discovery run", { timeout: 900_000 }, () => {
     assert.equal(floored(), whole, "a band went before the answer");
     // While it waits, the builder takes no other edit (D-261027-07): an Erase tap on a corner the rectangle leaves does nothing.
     await pickOption(dm, "Map builder", "Builder mode", "Erase");
-    await tapCell(dm, CAVERN.bounds, { x: 0, y: 63 });
+    await tapCell(dm, { x: 0, y: 63 });
     await checking.waitFor();
     await dmContext.setOffline(false);
     await ask.waitFor({ timeout: 30_000 });
@@ -710,20 +710,20 @@ describe("raccoon-vtt map discovery run", { timeout: 900_000 }, () => {
 
   test("md-9. astra's case: Bree's walk from (5, 6) to (5, 5) ends inside a piece's band and lands there, and the door reached inside the band opens", async () => {
     await standsAt(run.bree.reveal, "Bree", REVEAL.breeAt);
-    await dragCells(ben, REVEAL.bounds, REVEAL.breeAt, { x: 5, y: 5 });
+    await dragCells(ben, REVEAL.breeAt, { x: 5, y: 5 });
     await standsAt(run.bree.reveal, "Bree", { x: 5, y: 5 });
     assert.equal(await ben.locator("[data-stop-note]").count(), 0, "a note after a walk the wall allows");
     await shots.take(ben, "mapdiscovery-ben-astra-walk");
 
     // The door's tap zone, just past Bree's east side so her token does not take the tap.
-    const p = await pagePoint(ben, REVEAL.bounds, { x: 6.25, y: 5.5 });
+    const p = await pagePoint(ben, { x: 6.25, y: 5.5 });
     await assertCanvasAt(ben, p);
     await ben.mouse.click(p.x, p.y);
     const pill = ben.getByRole("group", { name: "Closed door" });
     await pill.getByRole("button", { name: "Open" }).click();
     await waitFor("the door open on Ben's map", () => (edgeIn(sockets.ben.state, run.reveal, REVEAL.door) as { state?: string } | undefined)?.state === "open" || null);
     await shots.take(ben, "mapdiscovery-ben-astra-door-open");
-    await tapCell(ben, REVEAL.bounds, { x: 2, y: 9 });
+    await tapCell(ben, { x: 2, y: 9 });
   });
 
   test("md-8. the party on an empty mat, the DM builds a room in its sight: the builder says the party sees it, and the room's wall shows as built", async () => {
@@ -732,7 +732,7 @@ describe("raccoon-vtt map discovery run", { timeout: 900_000 }, () => {
     await waitFor("the party's sight on the mat in the DM's copy", () => (Object.keys((sockets.dm.state as { sight?: Record<string, unknown> } | null)?.sight ?? {}).some((k) => k.startsWith(`${run.mat}:`)) ? true : null));
     await pickTool(dm, "Map builder");
     await pickOption(dm, "Map builder", "Builder mode", "Rectangle room");
-    await dragCells(dm, MAT.bounds, MAT.room.from, MAT.room.to);
+    await dragCells(dm, MAT.room.from, MAT.room.to);
     const options = dm.getByRole("toolbar", { name: "Map builder options" });
     await options.getByText(await pointerText(dm, BUILD_IN_SIGHT)).waitFor();
     await shots.take(dm, "mapdiscovery-dm-builder-in-sight");

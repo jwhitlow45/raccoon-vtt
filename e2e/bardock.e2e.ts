@@ -56,7 +56,7 @@ function cards(page: Page): Promise<Rect[]> {
 
 /** The page point at a cell's center, after checking the map takes a tap there. */
 async function cellPoint(page: Page, cell: { x: number; y: number }): Promise<{ x: number; y: number }> {
-  const p = await pagePoint(page, run.bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+  const p = await pagePoint(page, { x: cell.x + 0.5, y: cell.y + 0.5 });
   const tag = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName ?? null, [p.x, p.y] as const);
   assert.equal(tag, "CANVAS", `the map does not take a tap at cell ${cell.x},${cell.y}`);
   return p;
@@ -157,8 +157,8 @@ async function tokenRects(page: Page, ids: readonly string[]): Promise<Rect[]> {
   for (const id of ids) {
     const t = dmSocket.state?.tokens[id];
     if (!t || t.sceneId !== run.sceneId) continue;
-    const a = await pagePoint(page, run.bounds, { x: t.x, y: t.y });
-    const b = await pagePoint(page, run.bounds, { x: t.x + 1, y: t.y + 1 });
+    const a = await pagePoint(page, { x: t.x, y: t.y });
+    const b = await pagePoint(page, { x: t.x + 1, y: t.y + 1 });
     rects.push({ left: a.x, top: a.y, right: b.x, bottom: b.y });
   }
   return rects;
@@ -483,8 +483,8 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await player.getByRole("button", { name: "Find my token" }).click();
     await player.waitForTimeout(300);
     const patBar = await barRect(player);
-    const p = await pagePoint(player, run.bounds, { x: run.thorn.x, y: run.thorn.y });
-    const q = await pagePoint(player, run.bounds, { x: run.thorn.x + 1, y: run.thorn.y + 1 });
+    const p = await pagePoint(player, { x: run.thorn.x, y: run.thorn.y });
+    const q = await pagePoint(player, { x: run.thorn.x + 1, y: run.thorn.y + 1 });
     assert.ok(!intersects({ left: p.x, top: p.y, right: q.x, bottom: q.y }, patBar), `Find my token landed Thorn under the bar: ${JSON.stringify({ p, q, patBar })}`);
     await shots.take(player, "bardock-find-900");
   });
@@ -734,8 +734,8 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
 
   test("12. after Fit, turning the screen fits the map again against where the bar ends up, the turn band moving included (BD-ASTRA-03, BD-ASTRA-07)", async () => {
     const sceneRect = async (): Promise<Rect> => {
-      const a = await pagePoint(dm, run.bounds, { x: 0, y: 0 });
-      const b = await pagePoint(dm, run.bounds, { x: run.bounds.w, y: run.bounds.h });
+      const a = await pagePoint(dm, { x: 0, y: 0 });
+      const b = await pagePoint(dm, { x: run.bounds.w, y: run.bounds.h });
       return { left: a.x, top: a.y, right: b.x, bottom: b.y };
     };
     // A tablet turned upright: the bar spans now and covers nothing for the map, so the map takes the whole width again.
@@ -763,7 +763,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await setUp(dm, { width: 430, height: 932, scale: 1 });
     await damageGoblins();
     await dm.locator('[data-alert="concentration"]').first().waitFor();
-    const thorn = await pagePoint(dm, run.bounds, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 });
+    const thorn = await pagePoint(dm, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 });
     const free = await dm.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName ?? null, [thorn.x, thorn.y] as const);
     if (free === "CANVAS") {
       await dm.mouse.click(thorn.x, thorn.y);
@@ -894,7 +894,7 @@ describe("raccoon-vtt: the docked token action bar", { timeout: 900_000 }, () =>
     await ops.send({ t: "encounter.next" });
     await waitFor("Thorn's turn for Pat", () => (playerSocket.state?.encounter?.activeEntryId ? true : null));
     const to = { x: run.thorn.x + 1, y: run.thorn.y };
-    await dragCells(player, run.bounds, run.thorn, to);
+    await dragCells(player, run.thorn, to);
     await waitFor("Thorn moved", () => (playerSocket.state?.tokens[run.thorn.id]?.x === to.x ? true : null));
     await clickCell(player, to);
     await patThorn.waitFor();

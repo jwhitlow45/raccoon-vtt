@@ -61,7 +61,6 @@ const run = {
   roomId: "",
   roomName: `E2E combat ${new Date().toISOString().slice(0, 19)}`,
   sceneId: "",
-  bounds: { w: 30, h: 20 },
   otherSceneId: uuidv7(),
   anaId: "",
   cyId: "",
@@ -398,7 +397,7 @@ function breeHp(): number {
 
 /** The warrior picked on the routed DM computer's map, so the Dice panel lists its rolls. Its window opens too. */
 async function selectWarrior(page: Page): Promise<void> {
-  await tapCell(page, run.bounds, { x: 6, y: 5 });
+  await tapCell(page, { x: 6, y: 5 });
   await page.getByRole("dialog", { name: "Goblin Warrior actions" }).waitFor();
 }
 
@@ -480,8 +479,8 @@ function reachRings(page: Page): Promise<string[]> {
 
 /** Presses on a cell's center and moves to another's, held down there, so the drag's label and rings show. */
 async function holdDragCells(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
-  const a = await pagePoint(page, run.bounds, { x: from.x + 0.5, y: from.y + 0.5 });
-  const b = await pagePoint(page, run.bounds, { x: to.x + 0.5, y: to.y + 0.5 });
+  const a = await pagePoint(page, { x: from.x + 0.5, y: from.y + 0.5 });
+  const b = await pagePoint(page, { x: to.x + 0.5, y: to.y + 0.5 });
   await assertCanvasAt(page, a);
   await assertCanvasAt(page, b);
   await page.mouse.move(a.x, a.y);
@@ -549,7 +548,6 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     const join = async (context: BrowserContext, name: string, color: string) => {
       return joinRoom(context, { origin: server.origin, roomId: run.roomId, password, name, color });
@@ -1876,7 +1874,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     await hide();
     await pick();
     await (await barControl(bar(dm, "Goblin 3"), "Multi-select")).click();
-    await tapCell(dm, run.bounds, { x: 15, y: 2 });
+    await tapCell(dm, { x: 15, y: 2 });
     const group = dm.getByRole("dialog", { name: "2 selected tokens" });
     await group.getByRole("button", { name: "Show to players", exact: true }).click();
     await shown(pair, "a group's bar");
@@ -2977,7 +2975,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     const tracker = page.getByRole("tabpanel", { name: sideTabName("Initiative") });
     const selected = tracker.getByRole("button", { name: "Selected: Goblin Warrior", exact: true });
     const selectWarrior = async () => {
-      await tapCell(page, run.bounds, { x: 6, y: 5 });
+      await tapCell(page, { x: 6, y: 5 });
       await selected.waitFor();
     };
     await openSideTab(page, "Initiative");
@@ -3039,7 +3037,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
     try {
       const tracker = page.getByRole("tabpanel", { name: sideTabName("Initiative") });
       const selected = tracker.getByRole("button", { name: "Selected: Goblin Warrior", exact: true });
-      await tapCell(page, run.bounds, { x: 6, y: 5 });
+      await tapCell(page, { x: 6, y: 5 });
       await selected.waitFor();
       const nobody = tracker.getByRole("button", { name: "Nobody yet", exact: true });
       wire.hold = /"t":"encounter\.(start|add)"/;
@@ -3576,7 +3574,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
       assert.doesNotMatch(await result.innerText(), /damage, Secret/, "the last hit's damage under the new attack");
       await shots.take(dm, "thp-1-attack-again");
 
-      await tapCell(dm, run.bounds, { x: 22, y: 14 });
+      await tapCell(dm, { x: 22, y: 14 });
       const bar = dm.getByRole("dialog", { name: "Ettin (2) actions" });
       await bar.waitFor();
       await applyHp(bar, "Heal", 5);
@@ -4180,7 +4178,7 @@ describe("raccoon-vtt: one roll lands once, on any device", { timeout: 600_000 }
   test("orl-3. an HP entry waits, empty, while the other computer's chip lands: the number is back with words that say so, and Apply again sends it once more", async () => {
     const before = hpOf(orl.ash);
     const amount = await damage();
-    await tapCell(a.page, { w: 30, h: 20 }, { x: 8, y: 5 });
+    await tapCell(a.page, { x: 8, y: 5 });
     const win = a.page.getByRole("dialog", { name: "Ash actions" });
     await win.waitFor();
     await (await barControl(win, new RegExp(`^Use ${amount} \\(`))).click();
@@ -4223,7 +4221,7 @@ describe("raccoon-vtt: one roll lands once, on any device", { timeout: 600_000 }
   test("orl-5. the warrior's damage in the open, applied by the DM's chip and by Pat's entry for Bree: once, and Pat's entry has its number back with the words that say so, and lands it on Apply again", async () => {
     const before = hpOf(orl.bree);
     const amount = await damage("open");
-    await tapCell(pat.page, { w: 30, h: 20 }, { x: 7, y: 5 });
+    await tapCell(pat.page, { x: 7, y: 5 });
     const win = pat.page.getByRole("dialog", { name: "Bree actions" });
     await win.waitFor();
     await (await barControl(win, new RegExp(`^Use ${amount} \\(`))).click();
@@ -4269,7 +4267,7 @@ describe("raccoon-vtt: one roll lands once, on any device", { timeout: 600_000 }
     const press = JSON.parse(a.wire.held[0]!) as { ops?: unknown };
     assert.ok(JSON.stringify(press).includes('"closes":["'), "the outcome does not close the request itself");
     // The same roll from the newest amount that an HP entry offers on the other computer.
-    await tapCell(b.page, { w: 30, h: 20 }, { x: 9, y: 5 });
+    await tapCell(b.page, { x: 9, y: 5 });
     const win = b.page.getByRole("dialog", { name: "Birch actions" });
     await win.waitFor();
     await (await barControl(win, new RegExp(`^Use ${amount} \\(`))).click();
@@ -4304,7 +4302,7 @@ describe("raccoon-vtt: one roll lands once, on any device", { timeout: 600_000 }
       await phone.page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
       await openPage(phone.page, url);
       await phone.page.getByRole("status", { name: "Connected" }).first().waitFor();
-      await tapCell(phone.page, { w: 30, h: 20 }, { x: 8, y: 5 });
+      await tapCell(phone.page, { x: 8, y: 5 });
       const win = phone.page.getByRole("dialog", { name: "Ash actions" });
       await win.waitFor();
       await (await barControl(win, new RegExp(`^Use ${amount} \\(`))).click();

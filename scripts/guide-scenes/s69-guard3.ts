@@ -4,7 +4,6 @@ import { removeTwice } from "../../e2e/helpers/pressAgain.ts";
 // shows. Then the fight ends, the aura and Bree's Concentrating go, and Bree and the goblin are put back as they were.
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   const ops = c.state.ops;
   const g = c.state.guard;
   const { roomState } = await import(`./lib.ts?t=${Date.now()}`);
@@ -20,7 +19,7 @@ export default async (c: any) => {
   await dm.getByRole("button", { name: "Start", exact: true }).first().click();
   await dm.waitForTimeout(800);
   await c.harness.openSideTab(dm, "Areas");
-  await c.harness.dragWorld(dm, b, { x: 6.5, y: 6.5 }, { x: 10.5, y: 7.5 });
+  await c.harness.dragWorld(dm, { x: 6.5, y: 6.5 }, { x: 10.5, y: 7.5 });
   await dm.waitForTimeout(1500);
   const body = await dm.locator("body").innerText();
   await dm.mouse.move(5, 790);

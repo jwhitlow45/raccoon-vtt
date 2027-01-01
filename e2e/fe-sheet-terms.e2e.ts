@@ -110,7 +110,7 @@ async function morgansPp(): Promise<Locator> {
 async function windowOf(page: Page, name: string, at: { x: number; y: number }): Promise<Locator> {
   const bar = page.getByRole("dialog", { name: `${name} actions` });
   if (await bar.isVisible()) return bar;
-  const p = await pagePoint(page, BOUNDS, { x: at.x + 0.5, y: at.y + 0.5 });
+  const p = await pagePoint(page, { x: at.x + 0.5, y: at.y + 0.5 });
   if (page === pat) await page.touchscreen.tap(p.x, p.y);
   else await page.mouse.click(p.x, p.y);
   await bar.waitFor();

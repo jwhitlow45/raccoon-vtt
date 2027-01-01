@@ -682,14 +682,13 @@ describe("dungeon generator", { concurrency: false }, () => {
     await dm.keyboard.press("Escape");
     await pickTool(dm, "Select");
     // A closed door the map shows clear of the bars and panes over it, so the tap lands on the canvas.
-    const scene = state(dmSocket)!.scenes[run.sceneId]!;
     let door: { key: string; at: { x: number; y: number } } | null = null;
     for (const chunk of sceneChunks(state(dmSocket), run.sceneId)) {
       for (const [key, f] of Object.entries(chunk.edges)) {
         if (door || f.kind !== "door" || f.state !== "closed") continue;
         const [x, y, side] = key.split(",") as [string, string, string];
         const mid = side === "n" ? { x: Number(x) + 0.5, y: Number(y) } : { x: Number(x), y: Number(y) + 0.5 };
-        const at = await pagePoint(dm, scene.bounds, mid);
+        const at = await pagePoint(dm, mid);
         if (await canvasOnTop(dm, at)) door = { key, at };
       }
     }

@@ -449,7 +449,7 @@ async function openPanel(page: Page, title: string, phone: boolean): Promise<Loc
 async function hitCell(page: Page, cell: { x: number; y: number }, phone: boolean): Promise<void> {
   const fit = page.getByRole("button", { name: "Fit the map to the screen" });
   if (await visible(fit)) await press(fit.first(), phone);
-  const p = await pagePoint(page, run.bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+  const p = await pagePoint(page, { x: cell.x + 0.5, y: cell.y + 0.5 });
   if (phone) await page.touchscreen.tap(p.x, p.y);
   else await page.mouse.click(p.x, p.y);
 }

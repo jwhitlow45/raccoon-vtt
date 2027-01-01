@@ -190,7 +190,7 @@ function dmDice(): Locator {
 /** The DM's Dice panel for one token, selected alone by a click on its cell. */
 async function dmDiceFor(cell: { x: number; y: number }, name: string): Promise<Locator> {
   await dm.keyboard.press("Escape");
-  await tapCell(dm, BOUNDS, cell);
+  await tapCell(dm, cell);
   await openSideTab(dm, "Dice");
   const panel = dmDice();
   try {
@@ -1197,7 +1197,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       const bar = dm.getByRole("dialog", { name: "Thorn actions" });
       await twice(dm, dmSent, "the DM's Death Save", async () => {
         await dm.keyboard.press("Escape");
-        await tapCell(dm, BOUNDS, run.thorn);
+        await tapCell(dm, run.thorn);
         await bar.waitFor();
         return barControl(bar, "Roll a Death Save");
       }, freshDying);
@@ -1621,7 +1621,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
     try {
       const death: Family = { what: "HP's Death Save Roll", button: () => dm.locator("x"), menu: /^Roll options for Death Save$/, items: D20_FIXED, hint: HINT.fixed, help: ["Roll secretly: this roll's visibility is set by the creature."], pick: "Roll with Advantage", sends: { t: "actor.deathRoll", mode: "adv", to: null } };
       await dm.keyboard.press("Escape");
-      await tapCell(dm, BOUNDS, run.thorn);
+      await tapCell(dm, run.thorn);
       const bar = dm.getByRole("dialog", { name: "Thorn actions" });
       await bar.waitFor();
       await pickFrom(dm, dmSent, await barControl(bar, "Roll a Death Save"), death, "right");
@@ -1632,7 +1632,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       if (actor()?.life !== "dying") await freshDying();
 
       await closeMenus(pat);
-      await tapCell(pat, BOUNDS, run.thorn);
+      await tapCell(pat, run.thorn);
       const patBar = pat.getByRole("dialog", { name: "Thorn actions" });
       await patBar.waitFor();
       await pickFrom(pat, patSent, await barControl(patBar, "Roll a Death Save"), { ...death, sends: { ...death.sends, mode: "dis" }, pick: "Roll with Disadvantage" }, "hold");
@@ -1648,7 +1648,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       for (let tries = 0; tries < 3 && !plain; tries++) {
         await freshDying();
         await dm.keyboard.press("Escape");
-        await tapCell(dm, BOUNDS, run.thorn);
+        await tapCell(dm, run.thorn);
         await bar.waitFor();
         const plainRoll = await barControl(bar, "Roll a Death Save");
         await middle(plainRoll);
@@ -1757,9 +1757,9 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
   test("dpf1-24. several selected on the DM's computer: the shared attack and its hits' damage, a save for both, the group save page's damage, and a fresh page's Roll each open a menu, a batch saying it rolls the server's dice only", async () => {
     const selectGoblins = async () => {
       await dm.keyboard.press("Escape");
-      await tapCell(dm, BOUNDS, run.goblin);
+      await tapCell(dm, run.goblin);
       await dm.keyboard.down("Shift");
-      await tapCell(dm, BOUNDS, run.goblin2);
+      await tapCell(dm, run.goblin2);
       await dm.keyboard.up("Shift");
       await dm.getByRole("dialog", { name: "2 selected tokens" }).waitFor();
     };
@@ -1854,7 +1854,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       await waitFor("the fight", () => (dmSocket.state?.encounter?.entries.length === 2 ? true : null));
       await setDying(true);
       await dm.keyboard.press("Escape");
-      await tapCell(dm, BOUNDS, run.thorn);
+      await tapCell(dm, run.thorn);
       const bar = dm.getByRole("dialog", { name: "Thorn actions" });
       await bar.waitFor();
       const death = await barControl(bar, "Roll a Death Save");
@@ -2032,7 +2032,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
                 await page.waitForTimeout(600);
               }
               await page.keyboard.press("Escape");
-              await tapCell(page, BOUNDS, run.thorn);
+              await tapCell(page, run.thorn);
               const bar = page.getByRole("dialog", { name: "Thorn actions" });
               await bar.waitFor();
               const deathRoll = await barControl(bar, "Roll a Death Save");
@@ -2336,7 +2336,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await dm.locator(".konvajs-content").first().waitFor();
       await pickTool(dm, "Select");
-      await tapCell(dm, BOUNDS, run.thorn);
+      await tapCell(dm, run.thorn);
       await dm.getByRole("dialog", { name: "Thorn actions" }).waitFor();
       for (const { toastFirst, pointer } of [{ toastFirst: true, pointer: false }, { toastFirst: false, pointer: false }, { toastFirst: true, pointer: true }]) {
         const text = `FU41 Escape ${pointer ? "pointer" : toastFirst ? "toast first" : "menu first"}.`;
@@ -2496,7 +2496,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
 
           await setDying(true);
           await load();
-          await tapCell(page, BOUNDS, run.thorn);
+          await tapCell(page, run.thorn);
           const bar = page.getByRole("dialog", { name: "Thorn actions" });
           await bar.waitFor();
           const death = await barControl(bar, "Roll a Death Save");

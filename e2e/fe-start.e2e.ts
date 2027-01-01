@@ -285,8 +285,8 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
         await dm.tap((await fold.isVisible()) ? fold : card.getByRole("button", { name: /^Dismiss / }));
         const hidden = await waitFor("a goblin still hidden", () => goblins(dana).find((t) => t.visibility === "dm"));
         if (layout.touch) {
-          await showCells(dm.page, { w: 40, h: 40 }, [hidden]);
-          const p = await pagePoint(dm.page, { w: 40, h: 40 }, { x: hidden.x + 0.5, y: hidden.y + 0.5 });
+          await showCells(dm.page, [hidden]);
+          const p = await pagePoint(dm.page, { x: hidden.x + 0.5, y: hidden.y + 0.5 });
           await dm.page.touchscreen.tap(p.x, p.y);
         } else {
           await dm.page.keyboard.press("Control+k");
@@ -315,8 +315,7 @@ describe("raccoon-vtt: the DM quick start and the player guide, followed", { tim
         const before = { x: at().x, y: at().y };
         await player.press("Find my token");
         if (layout.touch) {
-          const cells = { w: 40, h: 40 };
-          const [from, to] = [await pagePoint(player.page, cells, { x: before.x + 0.5, y: before.y + 0.5 }), await pagePoint(player.page, cells, { x: before.x + 0.5, y: before.y + 1.5 })];
+          const [from, to] = [await pagePoint(player.page, { x: before.x + 0.5, y: before.y + 0.5 }), await pagePoint(player.page, { x: before.x + 0.5, y: before.y + 1.5 })];
           for (const p of [from, to]) await assertCanvasAt(player.page, p);
           await drag(layout, player.page, from, to);
         } else await player.page.keyboard.press("ArrowDown");

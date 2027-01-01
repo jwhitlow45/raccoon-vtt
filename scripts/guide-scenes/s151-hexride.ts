@@ -7,7 +7,6 @@ export default async (c: any) => {
   const { occupiedHexes } = await import(`${W}/shared/rules/footprint.ts`);
   const { roomState } = await import(`./lib.ts?t=${Date.now()}`);
   const G = { shape: "hex", orient: "rows" };
-  const bounds = { w: 30, h: 20 };
   const ids = c.state.hexKeepIds;
   await dm.keyboard.press("Escape");
   await c.harness.pickTool(dm, "Select");
@@ -18,7 +17,7 @@ export default async (c: any) => {
   await dm.getByRole("button", { name: "Fit the map to the screen" }).click();
   await dm.waitForTimeout(800);
   // Closer in on the hall's east side and the corridor, so the drag's label reads at the guide's width.
-  const mid = await c.harness.pagePoint(dm, bounds, hexCenter(G, { col: 13, row: 10 }));
+  const mid = await c.harness.pagePoint(dm, hexCenter(G, { col: 13, row: 10 }));
   await dm.mouse.move(mid.x, mid.y);
   for (let i = 0; i < 3; i++) {
     await dm.mouse.wheel(0, -60);
@@ -27,8 +26,8 @@ export default async (c: any) => {
   await dm.waitForTimeout(800);
   let st = await roomState(c, c.state.hexKeep);
   const horse = st.tokens[ids.horse];
-  const from = await c.harness.pagePoint(dm, bounds, { x: horse.x + 1, y: horse.y + 1 });
-  const to = await c.harness.pagePoint(dm, bounds, hexCenter(G, { col: 16, row: 10 }));
+  const from = await c.harness.pagePoint(dm, { x: horse.x + 1, y: horse.y + 1 });
+  const to = await c.harness.pagePoint(dm, hexCenter(G, { col: 16, row: 10 }));
   await dm.mouse.move(from.x, from.y);
   await dm.mouse.down();
   for (let i = 1; i <= 16; i++) {

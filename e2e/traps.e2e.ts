@@ -365,7 +365,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     await pickTool(dm, "Trap");
     await pickOption(dm, "Trap", "Start from", "Hidden Pit");
     await dm.getByRole("toolbar", { name: "Trap options" }).getByRole("button", { name: "Party level: Levels 1–4" }).waitFor();
-    await dragCells(dm, BOUNDS, { x: 6, y: 4 }, { x: 7, y: 5 });
+    await dragCells(dm, { x: 6, y: 4 }, { x: 7, y: 5 });
     const made = await waitFor("the Hidden Pit on the DM's copy", () => Object.values(state(dmSocket)?.traps ?? {}).find((t) => t.name === "Hidden Pit") ?? null);
     run.trapId = made.id;
     assert.deepEqual(made.zone, { cells: [{ x: 6, y: 4, w: 2, h: 2 }] });
@@ -393,8 +393,8 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
   });
 
   test("tr-2. Pat drags Thorn across the pit: Thorn stops on its first square and falls as it opens, Pat reads the DM's line in the log and as a toast, the DM gets a toast, and Pat still never hears of the trap", async () => {
-    const from = await pagePoint(pat, BOUNDS, { x: 2.5, y: 4.5 });
-    const to = await pagePoint(pat, BOUNDS, { x: 10.5, y: 4.5 });
+    const from = await pagePoint(pat, { x: 2.5, y: 4.5 });
+    const to = await pagePoint(pat, { x: 10.5, y: 4.5 });
     await touchSwipe(patCdp, from, to, { steps: 16, everyMs: 20 });
     const stopped = await waitFor("Thorn stopped in the pit", () => {
       const t = token(patSocket, run.thorn);
@@ -421,7 +421,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
   });
 
   test("tr-3. Undo move is refused: Thorn's bar no longer offers it, and the server refuses Pat's undo of the stopped move", async () => {
-    await tapCell(pat, BOUNDS, { x: 6, y: 4 });
+    await tapCell(pat, { x: 6, y: 4 });
     const bar = pat.getByRole("dialog", { name: "Thorn actions" });
     await bar.waitFor();
     assert.equal(await bar.getByRole("button", { name: "Undo move", exact: true }).count(), 0, "the bar still offers Undo move");
@@ -533,7 +533,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
 
   test("tr-5. the DM marks the pit found in its pane, and Pat's map shows it by name, never its rig", async () => {
     await pickTool(dm, "Trap");
-    await tapCell(dm, BOUNDS, { x: 7, y: 5 });
+    await tapCell(dm, { x: 7, y: 5 });
     await pane(dm).waitFor();
     await pane(dm).getByRole("switch", { name: "Found" }).click();
     await waitFor("found on the DM's copy", () => trap(dmSocket)?.found === true || null);
@@ -564,7 +564,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     await waitFor("the DM's snapshot again", () => trap(dmSocket));
     await dm.locator(".konvajs-content").first().waitFor();
     await pickTool(dm, "Trap");
-    await tapCell(dm, BOUNDS, { x: 6, y: 4 });
+    await tapCell(dm, { x: 6, y: 4 });
     await pane(dm).waitFor();
     await pane(dm).getByText("Hidden Pit", { exact: true }).first().waitFor();
     assert.ok(await wholeInReach(pane(dm).getByRole("button", { name: "Close", exact: true })), "the pane's Close is out of reach");
@@ -599,7 +599,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
 
   test("fd-13c. on a phone at 375 x 667 at 130% what the pane asks for on the map stands whole on its lines, the trap's name in it", async () => {
     await pickTool(dm, "Trap");
-    await tapCell(dm, BOUNDS, { x: 6, y: 4 });
+    await tapCell(dm, { x: 6, y: 4 });
     await pane(dm).waitFor();
     await unfold(dm, "Trigger");
     await pane(dm).getByRole("button", { name: "Add squares", exact: true }).click();
@@ -706,7 +706,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     const toggle = card.getByRole("button", { name: "Hidden Pit went off", exact: true });
     await opensFolded(toggle);
     await rowStandsForOpenCard(dm);
-    await tapCell(dm, BOUNDS, { x: 6, y: 5 });
+    await tapCell(dm, { x: 6, y: 5 });
     await pane(dm).waitFor();
     const row = dm.locator("[data-rvtt-pane-dock]").getByRole("button", { name: /went off.*Close the pane to answer\.$/ });
     await row.waitFor();
@@ -762,7 +762,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     const cards = dm.getByRole("group", { name: "Hidden Pit went off" });
     await cards.first().waitFor();
     await pickTool(dm, "Trap");
-    await tapCell(dm, BOUNDS, { x: 6, y: 5 });
+    await tapCell(dm, { x: 6, y: 5 });
     await pane(dm).waitFor();
     await pane(dm).getByText("Hidden Pit", { exact: true }).first().waitFor();
     assert.equal(await cards.first().isVisible(), false, "a card draws over the pane");
@@ -787,7 +787,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     await ops.send({ t: "trap.create", trap: { id: pitId, sceneId: run.sceneId, name: "Low Pit", zone: { cells: [{ x: 4, y: 9, w: 2, h: 2 }] }, rig } });
     await waitFor("the goblin on the DM's map", () => token(dmSocket, goblin));
     // The DM's own copy holds the trap, so the move the drop predicts already stops in the pit, on the row the goblin started on.
-    await dragCells(dm, BOUNDS, { x: 1, y: 9 }, { x: 8, y: 10 });
+    await dragCells(dm, { x: 1, y: 9 }, { x: 8, y: 10 });
     const stopped = await waitFor("the goblin stopped in the pit", () => (token(dmSocket, goblin)?.elevation === -10 ? token(dmSocket, goblin) : null));
     // On the row it started from, so only one of its coordinates changed, the case the picture missed (review LP15-OP-4).
     assert.equal(stopped.y, 9, "the pit stops the goblin on the row it started from");
@@ -824,8 +824,8 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
         await waitFor("the DM's snapshot again", () => state(dmSocket)?.traps?.[cornerId] ?? null);
         await dm.locator(".konvajs-content").first().waitFor();
         await pickTool(dm, "Trap");
-        await showCells(dm, BOUNDS, [{ x: 13, y: 1 }]);
-        await tapCell(dm, BOUNDS, { x: 13, y: 1 });
+        await showCells(dm, [{ x: 13, y: 1 }]);
+        await tapCell(dm, { x: 13, y: 1 });
         await pane(dm).getByText("Corner Darts", { exact: true }).first().waitFor();
         // A roll request open on the DM's desk as well, which the summary's words leave out and its +1 counts (LP16-PT-3).
         const requestId = uuidv7();
@@ -907,7 +907,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
       await waitFor("the DM's snapshot again", () => state(dmSocket)?.traps?.[cornerId] ?? null);
       await dm.locator(".konvajs-content").first().waitFor();
       await pickTool(dm, "Trap");
-      await tapCell(dm, BOUNDS, { x: 13, y: 1 });
+      await tapCell(dm, { x: 13, y: 1 });
       const loading = dm.getByRole("status").filter({ hasText: "Loading the trap editor…" });
       await loading.waitFor();
       await ops.send({ t: "trap.spring", trapId: cornerId, tokenIds: [run.thorn] });
@@ -961,7 +961,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     await waitFor("the DM's snapshot again", () => trap(dmSocket));
     await dm.locator(".konvajs-content").first().waitFor();
     await pickTool(dm, "Trap");
-    await tapCell(dm, BOUNDS, { x: 6, y: 5 });
+    await tapCell(dm, { x: 6, y: 5 });
     await pane(dm).getByText("Hidden Pit", { exact: true }).first().waitFor();
     await unfold(dm, "Targets");
     for (const name of ["The creature that set it off", "Everyone on the trap", "Everyone in these squares", "Everyone in an area"]) {
@@ -991,7 +991,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
       await waitFor("the DM's snapshot again", () => trap(dmSocket));
       await dm.locator(".konvajs-content").first().waitFor();
       await pickTool(dm, "Trap");
-      await tapCell(dm, BOUNDS, { x: 6, y: 4 });
+      await tapCell(dm, { x: 6, y: 4 });
       await pane(dm).getByText("Hidden Pit", { exact: true }).first().waitFor();
       await unfold(dm, "Trigger");
       await unfold(dm, "Aftermath");
@@ -1007,7 +1007,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     }
 
     await pickTool(dm, "Trap");
-    await tapCell(dm, BOUNDS, { x: 6, y: 4 });
+    await tapCell(dm, { x: 6, y: 4 });
     await pane(dm).getByText("Hidden Pit", { exact: true }).first().waitFor();
     await unfold(dm, "Aftermath");
     const again = pane(dm).getByRole("switch", { name: "Arms again at the start of the next turn" });
@@ -1063,7 +1063,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
 
   test("lp2-1b-2. the last way a trap goes off keeps its tick and focus on a click, Space and Enter, says why, and lets go once another is ticked, and a cleared name goes back to the saved one and says why (docs/design/design-v1-look-pass-2.md 2.7, D13)", async () => {
     await pickTool(dm, "Trap");
-    await tapCell(dm, BOUNDS, { x: 6, y: 4 });
+    await tapCell(dm, { x: 6, y: 4 });
     await pane(dm).getByText("Hidden Pit", { exact: true }).first().waitFor();
     assert.deepEqual(trap(dmSocket)?.rig?.on, ["enter"]);
     await unfold(dm, "Trigger");
@@ -1134,7 +1134,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
 
   test("lp2-1b-3. Save and damage reads as the group save it fills: a DC row, On a pass with Half and None, and dice that do not read say why under their row (docs/design/design-v1-look-pass-2.md D12)", async () => {
     await pickTool(dm, "Trap");
-    await tapCell(dm, BOUNDS, { x: 6, y: 4 });
+    await tapCell(dm, { x: 6, y: 4 });
     await pane(dm).getByText("Hidden Pit", { exact: true }).first().waitFor();
     await unfold(dm, "Save and damage");
     await pane(dm).getByText("DC", { exact: true }).waitFor();
@@ -1176,7 +1176,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
 
   test("fu22b-tr. dice that do not read, left by a press on Add damage below them, say nothing on the blur, so the press lands: before typing rests they go back to the last good dice in silence, and after, their error stays put (LP17-TR-2)", async () => {
     await pickTool(dm, "Trap");
-    await tapCell(dm, BOUNDS, { x: 6, y: 4 });
+    await tapCell(dm, { x: 6, y: 4 });
     await pane(dm).getByText("Hidden Pit", { exact: true }).first().waitFor();
     await unfold(dm, "Save and damage");
     const dice = pane(dm).getByRole("textbox", { name: "Damage dice" });
@@ -1278,8 +1278,8 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
       await waitFor("the DM's snapshot again", () => state(dmSocket)?.traps?.[needleId] ?? null);
       await dm.locator(".konvajs-content").first().waitFor();
       await pickTool(dm, "Trap");
-      await showCells(dm, BOUNDS, [{ x: 10, y: 8 }]);
-      await tapCell(dm, BOUNDS, { x: 10, y: 8 });
+      await showCells(dm, [{ x: 10, y: 8 }]);
+      await tapCell(dm, { x: 10, y: 8 });
       await pane(dm).getByText("Poisoned Needle Gauntlet", { exact: true }).first().waitFor();
       for (const group of ["Aftermath", "Save and damage", "Message", "Map effects", "Finding and disarming"]) await unfold(dm, group);
       await dm.waitForTimeout(200);
@@ -1297,7 +1297,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
       await pane(dm).waitFor({ state: "detached" });
 
       // The pit's one way to go off keeps its tick, with the help that says why under it.
-      await tapCell(dm, BOUNDS, { x: 6, y: 4 });
+      await tapCell(dm, { x: 6, y: 4 });
       await pane(dm).getByText("Hidden Pit", { exact: true }).first().waitFor();
       await unfold(dm, "Trigger");
       await pane(dm).getByText("A trap on squares goes off at least one way.").waitFor();
@@ -1326,8 +1326,8 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     await waitFor("the DM's snapshot again", () => state(dmSocket)?.traps?.[bareId] ?? null);
     await dm.locator(".konvajs-content").first().waitFor();
     await pickTool(dm, "Trap");
-    await showCells(dm, BOUNDS, [{ x: 10, y: 8 }]);
-    await tapCell(dm, BOUNDS, { x: 10, y: 8 });
+    await showCells(dm, [{ x: 10, y: 8 }]);
+    await tapCell(dm, { x: 10, y: 8 });
     const editor = pane(dm);
     await editor.getByText("Bare Trap", { exact: true }).first().waitFor();
     for (let open = editor.locator('button[data-kind="openLine"][aria-expanded="true"]'); (await open.count()) > 0; ) await open.first().click();
@@ -1380,7 +1380,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
       await waitFor("the DM's snapshot again", () => trap(dmSocket));
       await dm.locator(".konvajs-content").first().waitFor();
       await pickTool(dm, "Select");
-      await tapCell(dm, BOUNDS, { x: 2, y: 9 });
+      await tapCell(dm, { x: 2, y: 9 });
       const window = dm.getByRole("dialog", { name: "Thorn actions" });
       await window.waitFor();
       await dm.waitForTimeout(200);
@@ -1402,7 +1402,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
       });
       assert.ok(Math.abs(words.offset) <= 1, `${label}: the hint "${words.text}" stands ${words.offset} px off its line's middle`);
 
-      await tapCell(dm, BOUNDS, { x: 6, y: 4 });
+      await tapCell(dm, { x: 6, y: 4 });
       await pane(dm).getByText("Hidden Pit", { exact: true }).first().waitFor();
       const paneClose = await closeUnderTop(pane(dm));
       assert.ok(Math.abs(windowClose - paneClose) <= 1, `${label}: the window's Close stands ${windowClose} px under its top, the pane's ${paneClose}`);
@@ -1420,7 +1420,7 @@ describe("raccoon-vtt traps", { timeout: 600_000 }, () => {
     await ops.send({ t: "trap.update", trapId: run.trapId, patch: { rig: { on: ["enter", "leave"] } } });
     await waitFor("two ways it goes off", () => (trap(dmSocket)?.rig?.on?.length === 2 ? true : null));
     await pickTool(dm, "Trap");
-    await tapCell(dm, BOUNDS, { x: 6, y: 4 });
+    await tapCell(dm, { x: 6, y: 4 });
     await pane(dm).getByText("Hidden Pit", { exact: true }).first().waitFor();
     await unfold(dm, "Trigger");
     const onto = pane(dm).getByRole("checkbox", { name: "A creature steps onto it" });

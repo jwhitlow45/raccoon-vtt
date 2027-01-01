@@ -73,7 +73,6 @@ const run = {
   roomId: "",
   roomName: `E2E class resources ${new Date().toISOString().slice(0, 19)}`,
   sceneId: "",
-  bounds: { w: 30, h: 20 },
   patId: "",
   quinId: "",
   thorn: uuidv7(),
@@ -153,7 +152,7 @@ async function closeSheets(page: Page): Promise<void> {
 /** Thorn's token panel, from the map: a tap on his token, then Details in its bar. */
 async function thornsPanel(page: Page): Promise<Locator> {
   await closeSheets(page);
-  await tapCell(page, run.bounds, { x: 5, y: 5 });
+  await tapCell(page, { x: 5, y: 5 });
   // On a phone held upright the bar rests as a strip, and Details is behind Expand.
   await (await barControl(page.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
   const panel = tokenPanel(page);
@@ -293,7 +292,6 @@ describe("raccoon-vtt: class resources", { timeout: 900_000 }, () => {
     const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     const join = async (context: BrowserContext, name: string, color: string) => {
       return joinRoom(context, { origin: server.origin, roomId: run.roomId, password, name, color });

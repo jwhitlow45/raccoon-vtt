@@ -330,8 +330,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
   });
 
   test("df-1. at 1440 x 900 and 1024 x 768 a monster's Saves and checks and Actions start open, and its Skills folded", async () => {
-    const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
-    await tapCell(dm, bounds, run.goblin);
+    await tapCell(dm, run.goblin);
     await openSideTab(dm, "Dice");
     const options = dm.getByRole("tabpanel", { name: sideTabName("Dice") }).locator("[data-roll-options]");
     await options.getByRole("region", { name: "Rolls for Goblin" }).waitFor();
@@ -340,7 +339,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
 
     const laptop = await another(dmContext, LAPTOP, false);
     try {
-      await tapCell(laptop.page, bounds, run.goblin);
+      await tapCell(laptop.page, run.goblin);
       await openSideTab(laptop.page, "Dice");
       const there = laptop.page.getByRole("tabpanel", { name: sideTabName("Dice") }).locator("[data-roll-options]");
       await there.getByRole("region", { name: "Rolls for Goblin" }).waitFor();
@@ -447,7 +446,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     await dice.locator("[data-dice-last] [data-dice-open]").waitFor();
     await toFoot(dice.locator("[data-roll-options]"));
     await closeDiceSheet(pat);
-    await tapCell(pat, patSocket.state!.scenes[run.sceneId]!.bounds, run.thorn);
+    await tapCell(pat, run.thorn);
     const bar = pat.getByRole("dialog", { name: "Thorn actions" });
     await bar.waitFor();
     await (await barControl(bar, "Roll")).tap();
@@ -466,7 +465,7 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     await panel.locator("[data-dice-last] [data-dice-open]").waitFor();
     await toFoot(options);
     const bar = dm.getByRole("dialog", { name: "Goblin actions" });
-    if (!(await bar.isVisible())) await tapCell(dm, dmSocket.state!.scenes[run.sceneId]!.bounds, run.goblin);
+    if (!(await bar.isVisible())) await tapCell(dm, run.goblin);
     await bar.getByRole("button", { name: "Roll", exact: true }).click();
     const seen = await landed(dm, panel);
     assert.ok(seen.scroll > 0, `the panel scrolled to the modes, not its top: ${JSON.stringify(seen)}`);
@@ -476,14 +475,14 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
   test("df-6c. on a phone, Thorn's bar's Roll lands the sheet on the roll modes though it reopens at the foot it was left at", async () => {
     const dice = diceSheet(pat);
     const bar = pat.getByRole("dialog", { name: "Thorn actions" });
-    if (!(await bar.isVisible())) await tapCell(pat, patSocket.state!.scenes[run.sceneId]!.bounds, run.thorn);
+    if (!(await bar.isVisible())) await tapCell(pat, run.thorn);
     await (await barControl(bar, "Roll")).tap();
     await landed(pat, dice);
     // Left at its foot, which the sheet keeps for Thorn when it shows again.
     await toFoot(dice.locator("[data-roll-options]"));
     await pat.waitForTimeout(300);
     await closeDiceSheet(pat);
-    if (!(await bar.isVisible())) await tapCell(pat, patSocket.state!.scenes[run.sceneId]!.bounds, run.thorn);
+    if (!(await bar.isVisible())) await tapCell(pat, run.thorn);
     await (await barControl(bar, "Roll")).tap();
     await dice.waitFor();
     await landed(pat, dice);
@@ -492,7 +491,6 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
   });
 
   test("df-6d. Recent rolls joins the options' last group, and keeps its gap under a lone card, however the panel comes back from the group save page", async () => {
-    const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
     const panel = dm.getByRole("tabpanel", { name: sideTabName("Dice") });
     const rolls = panel.locator('section[aria-label="Group rolls"]');
     const notice = panel.locator("[data-open-group-save]");
@@ -518,9 +516,9 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
 
     // Two selected, the goblin and Sildar, and a group save set up from their card.
     const bar = dm.getByRole("dialog", { name: "Goblin actions" });
-    if (!(await bar.isVisible())) await tapCell(dm, bounds, run.goblin);
+    if (!(await bar.isVisible())) await tapCell(dm, run.goblin);
     await (await barControl(bar, "Multi-select")).click();
-    await tapCell(dm, bounds, run.sildar);
+    await tapCell(dm, run.sildar);
     await openSideTab(dm, "Dice");
     await rolls.getByRole("heading", { name: "2 selected" }).waitFor();
     await rolls.getByRole("button", { name: "Set up a group save…", exact: true }).click();
@@ -556,12 +554,11 @@ describe("raccoon-vtt dice folds", { timeout: 300_000 }, () => {
     const phone = await routedPat();
     try {
       const { page, route } = phone;
-      const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
       // Thorn, then the goblin he targets.
-      await tapCell(page, bounds, run.thorn);
+      await tapCell(page, run.thorn);
       // An upright phone's resting strip keeps Multi-select behind Expand (docs/design/design-v1-bar-compact.md 3.3).
       await (await barControl(page.getByRole("dialog", { name: "Thorn actions" }), "Multi-select")).tap();
-      await tapCell(page, bounds, run.goblin);
+      await tapCell(page, run.goblin);
       await page.getByRole("dialog", { name: "2 selected tokens" }).waitFor();
       const dice = await openDiceSheet(page);
       const options = dice.locator("[data-roll-options]");

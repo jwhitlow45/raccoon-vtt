@@ -41,7 +41,7 @@ await guideRoom("models", {}, async ({ dm, dmSocket, ops, sceneId }) => {
   for (const k of KNIGHTS) {
     await dm.keyboard.press("Escape");
     const span = k.size === "large" ? 2 : 1;
-    const at = await pagePoint(dm, BOUNDS, { x: k.x + span / 2, y: k.y + span / 2 });
+    const at = await pagePoint(dm, { x: k.x + span / 2, y: k.y + span / 2 });
     await dm.mouse.click(at.x, at.y);
     const bar = dm.getByRole("dialog", { name: `${k.name} actions` });
     await bar.waitFor();

@@ -95,7 +95,6 @@ const run = {
   roomId: "",
   roomName: `E2E combat uses ${new Date().toISOString().slice(0, 19)}`,
   sceneId: "",
-  bounds: { w: 30, h: 20 },
   patId: "",
   thorn: uuidv7(),
   thornToken: uuidv7(),
@@ -200,7 +199,7 @@ async function rowUses(page: Page, name: string): Promise<Locator> {
 /** A creature's bar's Uses drawer, the dragon's unless named, opened from a tap on its token. */
 async function barUses(page: Page, name = DRAGON, at = DRAGON_AT): Promise<Locator> {
   await closeSheets(page);
-  await tapCell(page, run.bounds, at);
+  await tapCell(page, at);
   const bar = page.getByRole("dialog", { name: `${name} actions` });
   await bar.waitFor();
   // An upright phone's strip draws Uses only where it fits, else Expand shows it (docs/design/design-v1-bar-compact.md 6).
@@ -251,11 +250,11 @@ async function deselect(page: Page): Promise<void> {
 async function groupOf(page: Page, which: readonly number[]): Promise<Locator> {
   await deselect(page);
   await dismissToasts(page);
-  await tapCell(page, run.bounds, lairCell(which[0]!));
+  await tapCell(page, lairCell(which[0]!));
   const bar = page.getByRole("dialog", { name: `${lairName(which[0]!)} actions` });
   await bar.waitFor();
   await (await barControl(bar, "Multi-select")).click();
-  for (const i of which.slice(1)) await tapCell(page, run.bounds, lairCell(i));
+  for (const i of which.slice(1)) await tapCell(page, lairCell(i));
   const group = page.getByRole("dialog", { name: `${which.length} selected tokens` });
   await group.waitFor();
   return group;
@@ -298,7 +297,7 @@ async function dismissTurnCard(page: Page): Promise<void> {
 async function creaturePanel(page: Page, name: string, at: { x: number; y: number }): Promise<Locator> {
   await closeSheets(page);
   await deselect(page);
-  await tapCell(page, run.bounds, at);
+  await tapCell(page, at);
   const bar = page.getByRole("dialog", { name: `${name} actions` });
   await bar.waitFor();
   await (await barControl(bar, "Details")).click();
@@ -388,7 +387,6 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     run.dmLink = made.link;
     await waitFor("the desk's snapshot", () => deskSocket.state);
     run.sceneId = deskSocket.state!.meta.playerSceneId!;
-    run.bounds = deskSocket.state!.scenes[run.sceneId]!.bounds;
 
     run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
 
@@ -492,7 +490,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     await setUp(phone, phoneCdp, { width: 540, height: 956, scale: 1 });
     try {
       await closeSheets(phone);
-      await tapCell(phone, run.bounds, DRAGON_AT);
+      await tapCell(phone, DRAGON_AT);
       const bar = phone.getByRole("dialog", { name: `${DRAGON} actions` });
       await bar.waitFor();
       assert.equal(await bar.getAttribute("data-bar-state"), "rest", "the bar did not open resting");
@@ -588,7 +586,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
         const at = `${view.width} x ${view.height} at ${Math.round(view.scale * 100)}%`;
         await setUp(page, cdp, view);
         await closeSheets(page);
-        await tapCell(page, run.bounds, DRAGON_AT);
+        await tapCell(page, DRAGON_AT);
         const bar = page.getByRole("dialog", { name: `${DRAGON} actions` });
         await bar.waitFor();
         // An upright phone's strip offers Uses where it fits, since an icon more there would push a control off it.
@@ -869,7 +867,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
         else await ops.send({ t: "room.update", settings: { turnTimerSec: 4 } });
         // The bar opens before the turn, since a notice lasts only 6 s.
         await closeSheets(phone);
-        await tapCell(phone, run.bounds, DRAGON_AT);
+        await tapCell(phone, DRAGON_AT);
         await bar.waitFor();
         await turnTo(turnOf);
         const line = alerts(phone, lead).first();
@@ -944,7 +942,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     await waitFor("the group bar's start", () => (lairRows().join() === "true,true," ? true : null));
     // The tracker adds the third, selected.
     await deselect(desk);
-    await tapCell(desk, run.bounds, lairCell(2));
+    await tapCell(desk, lairCell(2));
     await desk.getByRole("dialog", { name: `${lairName(2)} actions` }).waitFor();
     await (await trackerSection(desk, "Add creatures")).getByRole("button", { name: `Selected: ${lairName(2)}`, exact: true }).click();
     await waitFor("the tracker's add", () => (lairRows().join() === "true,true,true" ? true : null));
@@ -954,7 +952,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     await ops.send({ t: "encounter.end" });
     await waitFor("no fight", () => (deskSocket.state?.encounter ? null : true));
     await deselect(desk);
-    await tapCell(desk, run.bounds, lairCell(2));
+    await tapCell(desk, lairCell(2));
     await desk.getByRole("dialog", { name: `${lairName(2)} actions` }).waitFor();
     await (await trackerSection(desk, "New fight")).getByRole("button", { name: `Selected: ${lairName(2)}`, exact: true }).click();
     await waitFor("the tracker's start", () => (lairRows().join() === ",,true" ? true : null));
@@ -972,7 +970,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     for (let i = 0; i < cloud.max; i++) await ops.send({ t: "actor.use", target: { tokenId: run.dretch }, use: { kind: "ability", key: cloud.key, name: cloud.name, limit: "day", max: cloud.max } });
     await waitFor("its uses spent", () => (actorOf(deskSocket.state, run.dretch)?.uses?.[cloud.key]?.used === cloud.max ? true : null));
     await deselect(desk);
-    await tapCell(desk, run.bounds, { x: 24, y: 14 });
+    await tapCell(desk, { x: 24, y: 14 });
     const bar = desk.getByRole("dialog", { name: "Dretch actions" });
     await bar.waitFor();
     await bar.getByRole("button", { name: "Roll", exact: true }).click();
@@ -1026,11 +1024,11 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
       await shots.take(page, "cu-b-srd-failed-tracker");
 
       // The third dragon and Thorn, both out of the fight, on the map's left, clear of a bar docked at its right.
-      await tapCell(page, run.bounds, lairCell(2));
+      await tapCell(page, lairCell(2));
       const bar = page.getByRole("dialog", { name: `${lairName(2)} actions` });
       await bar.waitFor();
       await (await barControl(bar, "Multi-select")).click();
-      await tapCell(page, run.bounds, THORN_AT);
+      await tapCell(page, THORN_AT);
       const group = page.getByRole("dialog", { name: "2 selected tokens" });
       await group.waitFor();
       await group.getByText("The stat blocks did not load. Reload to try again.", { exact: true }).waitFor();
@@ -1128,7 +1126,7 @@ describe("raccoon-vtt: combat uses", { timeout: 900_000 }, () => {
     const goblinBar = desk.getByRole("dialog", { name: "Goblin actions" });
     const openDrawer = async () => {
       await deselect(desk);
-      await tapCell(desk, run.bounds, GOBLIN_AT);
+      await tapCell(desk, GOBLIN_AT);
       await goblinBar.waitFor();
       const uses = await barControl(goblinBar, "Uses");
       await waitFor("the goblin's Uses ready", async () => ((await uses.isEnabled()) ? true : null));

@@ -5,7 +5,6 @@ export default async (c: any) => {
   const dm = c.state.dm;
   const { hexCenter } = await import(`${W}/shared/rules/hex.ts`);
   const G = { shape: "hex", orient: "rows" };
-  const bounds = { w: 30, h: 20 };
   const out: Record<string, string> = {};
   const { placedOnHex } = await import(`${W}/shared/rules/footprint.ts`);
   // Bree steps up the hall, into the frame and clear of the options row.
@@ -39,7 +38,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(600);
   await dm.getByRole("button", { name: "Fit the map to the screen" }).click();
   await dm.waitForTimeout(800);
-  const mid = await c.harness.pagePoint(dm, bounds, hexCenter(G, { col: 5, row: 5 }));
+  const mid = await c.harness.pagePoint(dm, hexCenter(G, { col: 5, row: 5 }));
   await dm.mouse.move(mid.x, mid.y);
   for (let i = 0; i < 7; i++) {
     await dm.mouse.wheel(0, -60);
@@ -47,7 +46,7 @@ export default async (c: any) => {
   }
   await dm.waitForTimeout(800);
   // Pan with the middle button, which paints nothing, so the terrace and its stair stand in the middle of the map.
-  const now = await c.harness.pagePoint(dm, bounds, hexCenter(G, { col: 5, row: 5 }));
+  const now = await c.harness.pagePoint(dm, hexCenter(G, { col: 5, row: 5 }));
   await dm.mouse.move(now.x, now.y);
   await dm.mouse.down({ button: "middle" });
   for (let i = 1; i <= 10; i++) await dm.mouse.move(now.x + ((560 - now.x) * i) / 10, now.y + ((330 - now.y) * i) / 10);

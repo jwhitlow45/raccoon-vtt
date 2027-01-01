@@ -60,7 +60,6 @@ const run = {
   dmLink: "",
   password: "",
   mapSceneId: "",
-  bounds: { w: MAP.cols, h: MAP.rows },
   thornId: "",
   warriorId: "",
   bossId: "",
@@ -234,7 +233,7 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     await dm.getByLabel("Name", { exact: true }).fill("Thorn");
     await dm.getByLabel("Pat").check();
     await dm.getByRole("button", { name: "Create and place" }).click();
-    await tapCell(dm, run.bounds, { x: 2, y: 3 });
+    await tapCell(dm, { x: 2, y: 3 });
     const thorn = await waitFor("Thorn's token", () => tokensNamed(dmSocket.state, "Thorn")[0]);
     run.thornId = thorn.id;
     assert.deepEqual({ x: thorn.x, y: thorn.y }, { x: 2, y: 3 });
@@ -255,7 +254,7 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     assert.equal(playerSocket.state?.tokens[run.warriorId], undefined);
     assert.equal(playerSocket.everSaw(run.warriorId), false, "a monster under fog reached the player");
 
-    await dragCells(player, run.bounds, { x: 2, y: 3 }, { x: 3, y: 5 });
+    await dragCells(player, { x: 2, y: 3 }, { x: 3, y: 5 });
     await waitFor("the move in the player's state", () => {
       const t = playerSocket.state?.tokens[run.thornId];
       return t && t.x === 3 && t.y === 5;
@@ -275,7 +274,7 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     assert.equal(scene(dmSocket.state, run.mapSceneId)?.fogEnabled, true);
     await dm.getByRole("button", { name: "Fog", exact: true }).click();
     // A rectangle over cells (1, 2) to (8, 9): Thorn and the Goblin Warrior, not the Boss.
-    await dragWorld(dm, run.bounds, { x: 1, y: 2 }, { x: 9, y: 10 });
+    await dragWorld(dm, { x: 1, y: 2 }, { x: 9, y: 10 });
     await dm.getByRole("button", { name: /^Reveal to players \(1\)$/ }).click();
     await waitFor("the Goblin Warrior in the player's state", () => playerSocket.state?.tokens[run.warriorId]);
     const tiles = Object.keys(playerSocket.state?.fogTiles ?? {});
@@ -295,8 +294,8 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     // Thorn is the player's only creature here, so areas start from him (docs/design/design-v1-area-from-character.md 3.3).
     await bar.getByRole("switch", { name: "From Thorn", checked: true }).first().waitFor();
     await pickOption(player, "Area", "Shape", "Cone");
-    await showCells(player, run.bounds, [{ x: 3, y: 5 }, { x: 6, y: 5 }]);
-    await dragCells(player, run.bounds, { x: 3, y: 5 }, { x: 6, y: 5 });
+    await showCells(player, [{ x: 3, y: 5 }, { x: 6, y: 5 }]);
+    await dragCells(player, { x: 3, y: 5 }, { x: 6, y: 5 });
     await bar.getByText(/In area \(1\): Goblin Warrior( \d+)?$/).waitFor();
     await shots.take(player, "player-cone");
     await player.getByRole("button", { name: "Select", exact: true }).click();
@@ -367,12 +366,12 @@ describe("raccoon-vtt smoke run", { timeout: 300_000 }, () => {
     await player.getByRole("status", { name: /^(Offline|Reconnecting)$/ }).first().waitFor();
 
     // A DM change the player misses, and a move the player makes offline.
-    await dragCells(dm, run.bounds, { x: 5, y: 5 }, { x: 6, y: 7 });
+    await dragCells(dm, { x: 5, y: 5 }, { x: 6, y: 7 });
     await waitFor("the DM's move", () => {
       const t = dmSocket.state?.tokens[run.warriorId];
       return t && t.x === 6 && t.y === 7;
     });
-    await dragCells(player, run.bounds, { x: 3, y: 5 }, { x: 2, y: 6 });
+    await dragCells(player, { x: 3, y: 5 }, { x: 2, y: 6 });
     await shots.take(player, "player-offline");
 
     await playerContext.setOffline(false);
@@ -585,5 +584,5 @@ async function placeMonster(name: string, cell: { x: number; y: number }): Promi
   await dm.getByLabel("Search monsters").fill(name);
   await dm.getByRole("button", { name: new RegExp(`^${name} `) }).click();
   await dm.getByRole("button", { name: "Place on the map" }).click();
-  await tapCell(dm, run.bounds, cell);
+  await tapCell(dm, cell);
 }

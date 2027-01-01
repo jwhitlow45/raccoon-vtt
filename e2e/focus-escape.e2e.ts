@@ -108,7 +108,7 @@ async function reload(page: Page): Promise<void> {
 
 /** Thorn's token window, from a tap on his token. */
 async function thornsBar(page: Page): Promise<Locator> {
-  await tapCell(page, run.bounds, { x: 5, y: 5 });
+  await tapCell(page, { x: 5, y: 5 });
   const bar = page.getByRole("dialog", { name: "Thorn actions" });
   await bar.waitFor();
   return bar;
@@ -303,7 +303,7 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
     await ops.send({ t: "trap.create", trap: { id: trapId, sceneId: run.sceneId, name: "Dart Plate", zone: { cells: [{ x: cell.x, y: cell.y, w: 1, h: 1 }] }, rig } });
     await waitFor("the trap in the DM's view", () => dmSocket.state?.traps[trapId] ?? null);
     await pickTool(dm, "Trap");
-    await tapCell(dm, run.bounds, cell);
+    await tapCell(dm, cell);
     const pane = dm.getByRole("dialog", { name: "Edit trap" });
     await pane.waitFor();
     const name = pane.getByRole("textbox", { name: "Name", exact: true });
@@ -321,7 +321,7 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
   test("fe2e-9. fe-33 sheet field: on a phone, Escape in a sheet's text field drops the edit and leaves the field, and the next Escape closes the sheet", async () => {
     await dm.setViewportSize({ width: 390, height: 844 });
     await reload(dm);
-    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await tapCell(dm, { x: 5, y: 5 });
     await (await barControl(dm.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
     const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Token"]');
     await sheet.getByRole("heading", { name: "Thorn" }).first().waitFor();
@@ -339,7 +339,7 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
   });
 
   test("fe2e-10. fe-33 switch: a switch is no text field, so Escape on one in a phone's sheet closes the sheet", async () => {
-    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await tapCell(dm, { x: 5, y: 5 });
     await (await barControl(dm.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
     const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Token"]');
     await sheet.getByRole("heading", { name: "Thorn" }).first().waitFor();
@@ -353,7 +353,7 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
   });
 
   test("fe2e-11. fe-33 full sheet: Escape in a note in a sheet over the whole screen closes the sheet and the note is not saved", async () => {
-    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await tapCell(dm, { x: 5, y: 5 });
     await (await barControl(dm.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
     const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Token"]');
     await sheet.getByRole("heading", { name: "Thorn" }).first().waitFor();
@@ -371,7 +371,7 @@ describe("raccoon-vtt: Escape leaves fields and things", { timeout: 600_000 }, (
   });
 
   test("fe2e-12. fe-33 inline step full: a resource's open amount in a sheet over the whole screen closes on Escape, and the sheet stays", async () => {
-    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await tapCell(dm, { x: 5, y: 5 });
     await (await barControl(dm.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
     const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Token"]');
     await sheet.getByRole("heading", { name: "Thorn" }).first().waitFor();

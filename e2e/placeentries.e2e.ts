@@ -66,7 +66,6 @@ const run = {
   password: "",
   roomName: `E2E place entries ${new Date().toISOString().slice(0, 19)}`,
   sceneId: "",
-  bounds: { w: 30, h: 20 },
   thorn: uuidv7(),
   wren: uuidv7(),
   goblin: uuidv7(),
@@ -271,7 +270,6 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
@@ -365,7 +363,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     await selectInUse(dm);
     await focusIs(dm, "Place in the middle of the view", "focus stays on the button beside the map");
     // The tap that Place on the map waited for used to place the encounter a second time.
-    await tapCell(dm, run.bounds, { x: 1, y: 1 });
+    await tapCell(dm, { x: 1, y: 1 });
     await dm.waitForTimeout(500);
     assert.equal(tokensNamed(/^Cave Goblin/).length, 2, "a later tap places nothing");
   });
@@ -489,7 +487,7 @@ describe("raccoon-vtt: the ways into placing by keys", { timeout: 900_000 }, () 
     await ops.send({ t: "token.create", token: { id, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "monster", name: "Ogre", x: 5, y: 5, disposition: "hostile", actor: { inline: actor(30) } } });
     await waitFor("the ogre", () => dmSocket.state?.tokens[id]);
     await pickTool(dm, "Select");
-    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await tapCell(dm, { x: 5, y: 5 });
     await pickTool(dm, "Pin");
     await noMarker(dm, "a click on Pin brings no marker");
     await dm.keyboard.press("h");

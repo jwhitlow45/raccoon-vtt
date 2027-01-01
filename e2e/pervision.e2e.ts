@@ -321,14 +321,14 @@ async function pickSight(choice: "Whole party" | "Per player"): Promise<void> {
 
 /** Taps a door's south edge, just past the cell above it, as a finger reaching for the door would. */
 async function tapDoor(page: Page): Promise<void> {
-  const p = await pagePoint(page, BOUNDS, { x: 3.5, y: 10.25 });
+  const p = await pagePoint(page, { x: 3.5, y: 10.25 });
   await assertCanvasAt(page, p);
   await page.mouse.click(p.x, p.y);
 }
 
 /** A tap on empty ground, which puts a door's pill away. */
 async function tapAway(page: Page, cell: { x: number; y: number }): Promise<void> {
-  await tapCell(page, BOUNDS, cell);
+  await tapCell(page, cell);
   await page.getByRole("group", { name: /door$/ }).waitFor({ state: "detached" });
 }
 
@@ -743,7 +743,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
 
   test("pv-2b. the DM drags the goblin within Thorn's light: Ana's page gets the drag, and pv-8 finds none of it on Ben's or the display's", async () => {
     const from = sockets.ana.received.length;
-    await dragCells(dm, BOUNDS, GOBLIN_AT, GOBLIN_LATER);
+    await dragCells(dm, GOBLIN_AT, GOBLIN_LATER);
     await waitFor("the goblin moved in Ana's copy", () => {
       const g = sockets.ana.state?.tokens[run.goblinId];
       return g?.x === GOBLIN_LATER.x && g.y === GOBLIN_LATER.y ? true : null;
@@ -756,7 +756,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
 
   test("pv-3. Thorn opens a door on ground Ben never explored: open on Ana's map, not in Ben's copy at all, and open for Ben once Bree sees it", async () => {
     // Each map opened on the ground its player sees, and the cell that takes the taps away lies beyond that.
-    for (const page of [ana, ben]) await showCells(page, BOUNDS, [DOOR_NORTH, DOOR_SOUTH, { x: 13, y: 3 }]);
+    for (const page of [ana, ben]) await showCells(page, [DOOR_NORTH, DOOR_SOUTH, { x: 13, y: 3 }]);
     await tapDoor(ana);
     const closed = ana.getByRole("group", { name: "Closed door" });
     await closed.getByRole("button", { name: "Open" }).click();
@@ -867,14 +867,14 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
 
   test("va-1. View as from a token: Thorn's bar opens Ana's view and his Owners group's eyes Ana's and Ben's, his panel's header holds no View as, the goblin's bar offers none, and each Exit gives focus back", async () => {
     await dm.keyboard.press("Escape");
-    await tapCell(dm, BOUNDS, cellOf(run.goblinId));
+    await tapCell(dm, cellOf(run.goblinId));
     const goblin = dm.getByRole("dialog", { name: "Goblin actions" });
     await goblin.waitFor();
     assert.equal(await goblin.getByRole("button", { name: /^View as/ }).count(), 0, "the goblin, which no player owns, offers View as");
     await dm.keyboard.press("Escape");
     await goblin.waitFor({ state: "detached" });
 
-    await tapCell(dm, BOUNDS, cellOf(run.thornId));
+    await tapCell(dm, cellOf(run.thornId));
     const bar = dm.getByRole("dialog", { name: "Thorn actions" });
     await bar.waitFor();
     await (await pagesOf(bar, "Thorn")).getByText("View as Ana", { exact: true }).click();
@@ -899,7 +899,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     const wrong: string[] = [];
     const panelHeader = async (cell: { x: number; y: number }, name: string): Promise<HeaderLayout> => {
       await dm.keyboard.press("Escape");
-      await tapCell(dm, BOUNDS, cell);
+      await tapCell(dm, cell);
       await dm.getByRole("dialog", { name: `${name} actions` }).waitFor();
       await openSideTab(dm, "Token");
       const header = dm.getByRole("tabpanel", { name: sideTabName("Token") }).locator("[data-creature-header]").filter({ has: dm.getByRole("heading", { name }) });
@@ -982,7 +982,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
             await shots.take(page, `dp-4a-page-${size.name}-${Math.round(scale * 100)}`);
             await leavePage(page, size.width >= 900);
             await pressFit(page);
-            await tapCell(page, BOUNDS, cellOf(run.thornId));
+            await tapCell(page, cellOf(run.thornId));
             const bar = page.getByRole("dialog", { name: "Thorn actions" });
             await bar.waitFor();
             const readMore = await pagesOf(bar, "Thorn");
@@ -1091,7 +1091,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
     await dm.setViewportSize({ width: 1440, height: 900 });
     try {
       await dm.keyboard.press("Escape");
-      await tapCell(dm, BOUNDS, MULE_AT);
+      await tapCell(dm, MULE_AT);
       const bar = dm.getByRole("dialog", { name: "Pack mule actions" });
       await bar.waitFor();
       const fromBar = bar.getByRole("button", { name: "More for Pack mule", exact: true });
@@ -1137,7 +1137,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
           await page.locator(".konvajs-content").first().waitFor();
 
           await pressFit(page);
-          await tapCell(page, BOUNDS, MULE_AT);
+          await tapCell(page, MULE_AT);
           const bar = page.getByRole("dialog", { name: "Pack mule actions" });
           await bar.waitFor();
           const pages = await pagesOf(bar, "Pack mule");
@@ -1159,7 +1159,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
           await page.keyboard.press("Escape");
           await bar.waitFor({ state: "detached" });
 
-          await tapCell(page, BOUNDS, WAGON_AT);
+          await tapCell(page, WAGON_AT);
           const wagon = page.getByRole("dialog", { name: "Wagon actions" });
           await wagon.waitFor();
           const readMore = await pagesOf(wagon, "Wagon");
@@ -1187,7 +1187,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await waitFor("FU38-B Attach fixtures in the DM's copy", () => sockets.dm.state?.tokens[id] && sockets.dm.state.tokens[lantern] ? true : null);
       await dm.setViewportSize({ width: 1440, height: 900 });
       await dm.keyboard.press("Escape");
-      await tapCell(dm, BOUNDS, MULE_AT);
+      await tapCell(dm, MULE_AT);
       const bar = dm.getByRole("dialog", { name: "FU38 porter actions", exact: true });
       await bar.waitFor();
       await watchNoticeCover(dm, "Attach FU38 porter");
@@ -1219,7 +1219,7 @@ describe("raccoon-vtt per-player vision run", { timeout: 600_000 }, () => {
       await waitFor("FU38-B View as fixtures in the DM's copy", () => sockets.dm.state?.tokens[id] && sockets.dm.state.tokens[holder] ? true : null);
       await dm.setViewportSize({ width: 1440, height: 900 });
       await dm.keyboard.press("Escape");
-      await tapCell(dm, BOUNDS, { x: MULE_AT.x - 0.25, y: MULE_AT.y - 0.25 });
+      await tapCell(dm, { x: MULE_AT.x - 0.25, y: MULE_AT.y - 0.25 });
       const bar = dm.getByRole("dialog", { name: "FU38 lantern actions", exact: true });
       await bar.waitFor();
       await barControl(bar, "Attach");

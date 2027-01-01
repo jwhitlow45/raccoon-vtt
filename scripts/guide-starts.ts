@@ -24,7 +24,6 @@ import { Reader } from "../e2e/helpers/startWalk.ts";
 import { blur, guideStage, newId, PHONE, picture, type Stage } from "./guideRoom.ts";
 
 const SHOWN = { width: 390, height: 380 };
-const CAVERN = { w: 40, h: 40 };
 /** What a reader takes before the next press. Buttons that have just come up under a finger take none sooner. */
 const READ_MS = 700;
 
@@ -46,17 +45,17 @@ const shown = (page: Page, name: string, top: number) => picture(page, name, { f
 /** Moves the map with a finger, closer in, until a square's middle stands at `to` on the screen, and answers where it came to stand. */
 async function frame(page: Page, square: { x: number; y: number }, to: { x: number; y: number }, closer = 700): Promise<{ x: number; y: number }> {
   const middle = { x: square.x + 0.5, y: square.y + 0.5 };
-  const spot = await pagePoint(page, CAVERN, middle);
+  const spot = await pagePoint(page, middle);
   await page.mouse.move(spot.x, spot.y);
   await page.mouse.wheel(0, -closer);
   await restingCamera(page);
-  const at = await pagePoint(page, CAVERN, middle);
+  const at = await pagePoint(page, middle);
   const from = { x: 20, y: 500 };
   const cdp = await page.context().newCDPSession(page);
   await touchSwipe(cdp, from, { x: from.x + to.x - at.x, y: from.y + to.y - at.y }, { steps: 20 });
   await cdp.detach();
   await restingCamera(page);
-  return pagePoint(page, CAVERN, middle);
+  return pagePoint(page, middle);
 }
 
 await guideStage("starts", {}, async (stage) => {

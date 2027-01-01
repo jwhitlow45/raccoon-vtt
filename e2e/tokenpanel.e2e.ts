@@ -1160,7 +1160,7 @@ panelFile(null, () => {
         return p && p.x === want.x && p.y === want.y && p.size === want.size ? true : null;
       });
     const tapAt = async (page: Page, at: { x: number; y: number }, size = 1) => {
-      const p = await pagePoint(page, SIZES, { x: at.x + size / 2, y: at.y + size / 2 });
+      const p = await pagePoint(page, { x: at.x + size / 2, y: at.y + size / 2 });
       await page.mouse.click(p.x, p.y);
     };
     const boardTexts = (page: Page) =>
@@ -1293,8 +1293,8 @@ panelFile(null, () => {
     await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: sizes.thorn, value: 20 }, { id: uuidv7(), tokenId: sizes.owl, value: 10 }] });
     await ops.send({ t: "encounter.next" });
     await waitFor("Thorn's turn for Pat", () => (playerSocket.state?.encounter?.activeEntryId ? true : null));
-    const from = await pagePoint(player, SIZES, { x: 4.5, y: 4.5 });
-    const to = await pagePoint(player, SIZES, { x: 7.5, y: 4.5 });
+    const from = await pagePoint(player, { x: 4.5, y: 4.5 });
+    const to = await pagePoint(player, { x: 7.5, y: 4.5 });
     await player.mouse.move(from.x, from.y);
     await player.mouse.down();
     await player.mouse.move(to.x, to.y, { steps: 12 });
@@ -1320,8 +1320,8 @@ panelFile(null, () => {
       const e = playerSocket.state?.encounter;
       return e && e.entries.find((x) => x.id === e.activeEntryId)?.tokenId === sizes.owl ? true : null;
     });
-    const owlFrom = await pagePoint(player, SIZES, { x: 15.25, y: 7.25 });
-    const owlTo = await pagePoint(player, SIZES, { x: 15.75, y: 7.25 });
+    const owlFrom = await pagePoint(player, { x: 15.25, y: 7.25 });
+    const owlTo = await pagePoint(player, { x: 15.75, y: 7.25 });
     await player.mouse.move(owlFrom.x, owlFrom.y);
     await player.mouse.down();
     await player.mouse.move(owlFrom.x + 12, owlFrom.y, { steps: 3 });
@@ -1384,11 +1384,10 @@ panelFile(null, () => {
     const found = starterWork("token");
     await setUp(dm, dmCdp, DESK, null);
     const sceneId = dmSocket.you?.sceneId ?? run.sceneId;
-    const bounds = dmSocket.state!.scenes[sceneId]!.bounds;
     const id = uuidv7();
     await ops.send({ t: "token.create", token: { id, sceneId, size: "medium", visibility: "all", x: 1, y: 1, disposition: "hostile", kind: "monster", name: "Starter wolf", actor: { inline: actor() } } });
     await waitFor("the token in the DM's view", () => dmSocket.state?.tokens[id]);
-    const at = await pagePoint(dm, bounds, { x: 1.5, y: 1.5 });
+    const at = await pagePoint(dm, { x: 1.5, y: 1.5 });
     await dm.mouse.click(at.x, at.y);
     await (await barControl(bar(dm, "Starter wolf"), "Details")).click();
     const panel = tokenPanel(dm);

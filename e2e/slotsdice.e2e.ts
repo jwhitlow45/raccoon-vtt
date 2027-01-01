@@ -66,7 +66,6 @@ const run = {
   roomId: "",
   roomName: `E2E slots and dice ${new Date().toISOString().slice(0, 19)}`,
   sceneId: "",
-  bounds: { w: 30, h: 20 },
   kimId: "",
   patId: "",
   bree: uuidv7(),
@@ -234,7 +233,6 @@ describe("raccoon-vtt: spell slots and Hit Point Dice", { timeout: 900_000 }, ()
     const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     const join = async (context: BrowserContext, name: string, color: string) => {
       return joinRoom(context, { origin: server.origin, roomId: run.roomId, password, name, color });
@@ -346,7 +344,7 @@ describe("raccoon-vtt: spell slots and Hit Point Dice", { timeout: 900_000 }, ()
     await open.getByRole("button", { name: "Dismiss Bree's turn" }).tap();
 
     await closeSheets(kim);
-    await tapCell(kim, run.bounds, BREE_AT);
+    await tapCell(kim, BREE_AT);
     const bar = kim.getByRole("dialog", { name: "Bree actions" });
     await bar.waitFor();
     const usesButton = await barControl(bar, "Uses");
@@ -441,9 +439,9 @@ describe("raccoon-vtt: spell slots and Hit Point Dice", { timeout: 900_000 }, ()
     await ops.send({ t: "character.update", characterId: run.bree, patch: { stats: BREE_STATS } });
     await waitFor("Bree's block on Kim's copy", () => (bree(kimSocket)?.stats?.rolls.length === 1 ? true : null));
     await pickTool(kim, "Select");
-    await tapCell(kim, run.bounds, BREE_AT);
+    await tapCell(kim, BREE_AT);
     await multiSelect(kim.getByRole("dialog", { name: "Bree actions" }));
-    await tapCell(kim, run.bounds, GOBLIN_AT);
+    await tapCell(kim, GOBLIN_AT);
     await kim.getByRole("dialog", { name: "2 selected tokens" }).waitFor();
     const dice = kim.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
     if (!(await dice.isVisible())) {
@@ -470,8 +468,8 @@ describe("raccoon-vtt: spell slots and Hit Point Dice", { timeout: 900_000 }, ()
     for (const words of ['"classes"', '"spent"', '"useRev"']) assert.equal(patSocket.everSaw(words), false, `Pat's copy holds ${words}`);
     assert.ok(patSocket.state?.characters[run.bree], "Pat's copy holds Bree");
     await closeSheets(pat);
-    await showCells(pat, run.bounds, [BREE_AT]);
-    await tapCell(pat, run.bounds, BREE_AT);
+    await showCells(pat, [BREE_AT]);
+    await tapCell(pat, BREE_AT);
     const bar = pat.getByRole("dialog", { name: "Bree actions" });
     await bar.waitFor();
     await (await barControl(bar, "Details")).click();

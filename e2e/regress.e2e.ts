@@ -204,7 +204,7 @@ describe("raccoon-vtt older features on a wave 4 build", { timeout: 180_000 }, (
     // Thorn walks east with the torch: the squares around the start stay explored, now beyond its light.
     await ops.send({ t: "token.move", tokenId: run.thornId, x: 10, y: 4 });
     await waitFor("Thorn at (10, 4) for the player", () => playerSocket.state?.tokens[run.thornId]?.x === 10 || null);
-    await dragCells(player, { w: 18, h: 10 }, { x: 5, y: 4 }, { x: 0, y: 4 });
+    await dragCells(player, { x: 5, y: 4 }, { x: 0, y: 4 });
     await waitFor("the goblin to leave the player's state", () => (playerSocket.state?.tokens[run.litId] ? null : true));
     await player.getByRole("status").filter({ hasText: "Lit goblin is out of the party's sight now." }).waitFor();
     await shots.take(player, "regress-out-of-sight-note");
@@ -218,15 +218,15 @@ describe("raccoon-vtt older features on a wave 4 build", { timeout: 180_000 }, (
     });
     await waitFor("the lantern goblin in the player's state", () => playerSocket.state?.tokens[lanternId]);
     // The far corner is past Thorn's torch, but the lantern goes with the goblin and lights it there.
-    await showCells(player, { w: 18, h: 10 }, [{ x: 11, y: 4 }, { x: 17, y: 9 }]);
-    await dragCells(player, { w: 18, h: 10 }, { x: 11, y: 4 }, { x: 17, y: 9 });
+    await showCells(player, [{ x: 11, y: 4 }, { x: 17, y: 9 }]);
+    await dragCells(player, { x: 11, y: 4 }, { x: 17, y: 9 });
     await waitFor("the lantern goblin at (17, 9) for the player", () => (playerSocket.state?.tokens[lanternId]?.x === 17 ? true : null));
     await player.waitForTimeout(800);
     assert.ok(playerSocket.state?.tokens[lanternId], "the server stopped sending the lantern goblin");
     assert.equal(await player.getByRole("status").filter({ hasText: "Lantern goblin is out of the party's sight now." }).count(), 0, "a note for a creature still in sight");
 
     // The bar offers the move back, by the words it shows (LPD-REGRESS-4).
-    await tapCell(player, { w: 18, h: 10 }, { x: 17, y: 9 });
+    await tapCell(player, { x: 17, y: 9 });
     const bar = player.getByRole("dialog", { name: "Lantern goblin actions" });
     await bar.getByRole("button", { name: "Undo move", exact: true }).waitFor();
     await bar.getByRole("button", { name: /^Close/ }).first().tap();
@@ -307,7 +307,7 @@ describe("raccoon-vtt older features on a wave 4 build", { timeout: 180_000 }, (
     await player.getByRole("button", { name: /^Close (Menu|Members)$/ }).click();
     await player.getByRole("button", { name: "Ping", exact: true }).click();
     assert.equal(await circleFilled(player, purple), false, "something purple was on the map before the ping");
-    await tapCell(player, { w: 18, h: 10 }, { x: 10, y: 7 });
+    await tapCell(player, { x: 10, y: 7 });
     await waitFor("the player's ping in purple", async () => (await circleFilled(player, purple)) || null, 2_500);
     await waitFor("the player's ping in purple on the DM's map", async () => (await circleFilled(dm, purple)) || null, 2_500);
     await player.getByRole("button", { name: "Select", exact: true }).click();

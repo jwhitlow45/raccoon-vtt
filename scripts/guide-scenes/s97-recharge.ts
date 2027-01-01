@@ -2,7 +2,6 @@ export default async (c: any) => {
   // The turn card stays open from here to s99, for the picture of the recharge alert beside it.
   c.state.keepTurnCard = true;
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   const out: string[] = [];
   out.push((await dm.locator("body").innerText()).match(/Fire Breath: [^\n]*/)?.[0] ?? "no toast");
   await dm.getByRole("button", { name: "Undo", exact: true }).first().click();
@@ -14,7 +13,7 @@ export default async (c: any) => {
   await dm.keyboard.press("Escape");
   await dm.getByRole("button", { name: "Done", exact: true }).click().catch(() => {});
   await dm.keyboard.press("Escape");
-  await c.harness.tapCell(dm, b, { x: 16, y: 7 });
+  await c.harness.tapCell(dm, { x: 16, y: 7 });
   await dm.waitForTimeout(500);
   await dm.getByRole("button", { name: "Roll", exact: true }).first().click();
   await dm.waitForTimeout(1000);

@@ -1,6 +1,5 @@
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   await c.harness.openSideTab(dm, "Scenes");
   await dm.getByText("Crypt", { exact: true }).first().click();
   await dm.waitForTimeout(2000);
@@ -12,7 +11,7 @@ export default async (c: any) => {
   await panel.getByRole("button", { name: "Place a token" }).click();
   await dm.waitForTimeout(600);
   const strip = (await dm.locator("body").innerText()).slice(0, 200);
-  await c.harness.tapCell(dm, b, { x: 5, y: 9 });
+  await c.harness.tapCell(dm, { x: 5, y: 9 });
   await dm.waitForTimeout(800);
   const { pcToken } = await import(`./lib.ts?t=${Date.now()}`);
   const ids: Record<string, string> = {};

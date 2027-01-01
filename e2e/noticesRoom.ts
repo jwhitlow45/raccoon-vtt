@@ -354,9 +354,9 @@ export function noticesAt(file: string, sizes: readonly Size[]): void {
           await told.waitFor({ state: "detached" });
         }
         // Multi-select has options too, with Select out, so the notice comes and has to share the map with them.
-        await showCells(dm, BOUNDS, [run.goblin]);
+        await showCells(dm, [run.goblin]);
         await pickTool(dm, "Select");
-        const cell = await pagePoint(dm, BOUNDS, { x: run.goblin.x + 0.5, y: run.goblin.y + 0.5 });
+        const cell = await pagePoint(dm, { x: run.goblin.x + 0.5, y: run.goblin.y + 0.5 });
         await dm.touchscreen.tap(cell.x, cell.y);
         const bar = dm.getByRole("dialog", { name: / actions$/ }).first();
         await multiSelect(bar);

@@ -10,7 +10,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(400);
   const form = await panel.innerText();
   // The boss from the earlier steps is still selected, with its action bar open over the map.
-  await c.harness.tapCell(dm, { w: 30, h: 20 }, { x: 0, y: 0 });
+  await c.harness.tapCell(dm, { x: 0, y: 0 });
   await dm.mouse.move(5, 790);
   await c.shot(dm, "look-owl-form");
   await panel.getByRole("button", { name: "Add and place" }).click();

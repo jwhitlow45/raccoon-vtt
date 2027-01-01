@@ -9,7 +9,6 @@ import {
   createRoom,
   dm,
   dmCdp,
-  dmSocket,
   dmStep,
   expectReach,
   met,
@@ -144,7 +143,7 @@ describe("raccoon-vtt short-screen reach", { timeout: 1_800_000 }, () => {
       const fit = dm.getByRole("button", { name: "Fit the map to the screen" });
       if (await wholeInReach(fit)) await fit.tap();
       await dm.waitForTimeout(300);
-      const p = await pagePoint(dm, dmSocket.state!.scenes[run.sceneId]!.bounds, { x: 12.5, y: 9.5 });
+      const p = await pagePoint(dm, { x: 12.5, y: 9.5 });
       if (!(await canvasAt(dm, p))) {
         await miss(`${label}: the goblin is out of reach to select`);
         continue;

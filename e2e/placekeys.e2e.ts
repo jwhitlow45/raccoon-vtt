@@ -123,7 +123,7 @@ function ghostMiddles(page: Page): Promise<Point[]> {
 
 /** Where each ghost's middle lies on the map in Top-down, once the camera holds still. */
 async function ghostsAt(page: Page): Promise<Point[]> {
-  await pagePoint(page, BOUNDS, { x: 0, y: 0 });
+  await pagePoint(page, { x: 0, y: 0 });
   const box = await mapCanvasBox(page);
   const cam = (await readCamera(page))!;
   return (await ghostMiddles(page)).map((p) => ({ x: (p.x - box.x - cam.x) / cam.scale, y: (p.y - box.y - cam.y) / cam.scale }));
@@ -201,7 +201,7 @@ const STATUE = /^Statue( \d+)? actions$/;
 
 /** Selects the statue at a cell with a tap, which opens its token window. */
 async function tapStatue(x: number, y: number): Promise<void> {
-  await tapCell(dm, BOUNDS, { x, y });
+  await tapCell(dm, { x, y });
   await dm.getByRole("dialog", { name: STATUE }).waitFor();
 }
 
@@ -411,7 +411,7 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
     await (await goblinCard(3)).click();
     await row(dm).getByText("Click the map to place 3 × Goblin Warrior.", { exact: true }).waitFor();
     assert.equal(await marker(dm).count(), 0, "a click brings no marker");
-    const p = await pagePoint(dm, BOUNDS, { x: cell.x + 0.5, y: cell.y + 0.5 });
+    const p = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
     const clicked = dmSocket.sent.length;
     await placing(3, () => dm.mouse.click(p.x, p.y));
     assert.deepEqual(byKeys, creates(clicked), "the same inputs from a click there");
@@ -499,7 +499,7 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
   test("pk-7b. a drag of the map takes focus from the marker, and the next arrow gives it back, so Enter places", async () => {
     await keyOnMap(dm, "t");
     await markerFocused(dm);
-    const from = await pagePoint(dm, BOUNDS, { x: 4.5, y: 4.5 });
+    const from = await pagePoint(dm, { x: 4.5, y: 4.5 });
     await dm.mouse.move(from.x, from.y);
     await dm.mouse.down({ button: "right" });
     await dm.mouse.move(from.x + 40, from.y + 30, { steps: 5 });
@@ -622,7 +622,7 @@ describe("raccoon-vtt: placing on the map by keys", { timeout: 600_000 }, () => 
       await pickTool(page, "Add token");
       await row(page).waitFor();
       assert.equal(await marker(page).count(), 0);
-      await pagePoint(page, BOUNDS, { x: 0, y: 0 });
+      await pagePoint(page, { x: 0, y: 0 });
       const canvas = await mapCanvasBox(page);
       const cam = (await readCamera(page))!;
       const clear = await clearMap(page);

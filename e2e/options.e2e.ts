@@ -674,7 +674,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     const line = await options(dm).locator("[data-options-line]").boundingBox();
     assert.ok(line);
     const bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
-    const foot = await pagePoint(dm, bounds, { x: 0, y: bounds.h });
+    const foot = await pagePoint(dm, { x: 0, y: bounds.h });
     assert.ok(foot.y <= line.y + 1, `the scene's foot (${Math.round(foot.y)}) stands above the line (${Math.round(line.y)})`);
 
     // A very short sheet opening closes an open popover.
@@ -710,7 +710,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
     const redo = options(dm).locator('[data-options-row] [data-rvtt-slot="redo"] button');
     // Redo takes the focus only while there is something to bring back.
     const before = Object.keys(dmSocket.state?.drawings ?? {}).length;
-    const from = await pagePoint(dm, dmSocket.state!.scenes[run.sceneId]!.bounds, { x: 4, y: 4 });
+    const from = await pagePoint(dm, { x: 4, y: 4 });
     await dm.mouse.move(from.x, from.y);
     await dm.mouse.down();
     await dm.mouse.move(from.x + 60, from.y + 20, { steps: 6 });
@@ -881,9 +881,9 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
       const barFoot = bar.y + bar.height;
       // From the whole scene, past what Fit the map shows a player, closer in over Thorn, so the map runs on under the top bar.
       const bounds = playerSocket.state!.scenes[run.sceneId]!.bounds;
-      await showCells(player, bounds, [{ x: 0, y: 0 }, { x: bounds.w - 1, y: bounds.h - 1 }]);
+      await showCells(player, [{ x: 0, y: 0 }, { x: bounds.w - 1, y: bounds.h - 1 }]);
       await key(player, "v");
-      const thorn = await pagePoint(player, { w: 0, h: 0 }, { x: 8.5, y: 8.5 });
+      const thorn = await pagePoint(player, { x: 8.5, y: 8.5 });
       await player.mouse.move(thorn.x, thorn.y);
       for (let i = 0; i < 3; i++) {
         await player.mouse.wheel(0, -200);
@@ -903,7 +903,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
       assert.ok(!hint.cut && hint.height > 26, `the hint stands whole on its lines: ${JSON.stringify(hint)}`);
       assert.equal(await line.getByRole("button").count(), 0, "a whole line is no button");
       // A ruler measured up under the top bar: its total, 18 px down and right of its end, would stand under the bar.
-      const start = await pagePoint(player, { w: 0, h: 0 }, { x: 11.5, y: 8.5 });
+      const start = await pagePoint(player, { x: 11.5, y: 8.5 });
       const beforeRuler = (await boardBoxes(player)).pills;
       await player.mouse.move(start.x, start.y);
       await player.mouse.down();
@@ -918,7 +918,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
       await key(player, "v");
 
       // Thorn dragged up under the top bar: the drag's label, 4 px down and right of the token, would stand under it too.
-      const from = await pagePoint(player, { w: 0, h: 0 }, { x: 8.5, y: 8.5 });
+      const from = await pagePoint(player, { x: 8.5, y: 8.5 });
       const beforeDrag = (await boardBoxes(player)).pills;
       await player.mouse.move(from.x, from.y);
       await player.mouse.down();
@@ -1004,7 +1004,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
       await view(player, playerCdp, DESK);
       // Fit the map shows a player what they see, here Thorn in the dark, and the text goes on a cell beyond that.
       const bounds = playerSocket.state!.scenes[run.sceneId]!.bounds;
-      await showCells(player, bounds, [{ x: 0, y: 0 }, { x: bounds.w - 1, y: bounds.h - 1 }]);
+      await showCells(player, [{ x: 0, y: 0 }, { x: bounds.w - 1, y: bounds.h - 1 }]);
       await typing.enter(player);
       await view(player, playerCdp, { width: 844, height: 390, insets: { side: 47, bottom: 21 } });
       assert.deepEqual(await slotsOf(row), ["text", "undo", "textCancel", "add"]);
@@ -1038,7 +1038,7 @@ describe("raccoon-vtt tool options in one row", { timeout: 3_600_000 }, () => {
           await view(page, cdp, DESK);
           // Fit the map shows a player what they see, here Thorn in the dark, and the text goes on a cell beyond that.
           const bounds = playerSocket.state!.scenes[run.sceneId]!.bounds;
-          if (page === player) await showCells(player, bounds, [{ x: 0, y: 0 }, { x: bounds.w - 1, y: bounds.h - 1 }]);
+          if (page === player) await showCells(player, [{ x: 0, y: 0 }, { x: bounds.w - 1, y: bounds.h - 1 }]);
           await state.enter(page);
           await view(page, cdp, phone);
           const slots = await row.locator("> [data-rvtt-slot]").evaluateAll((els) => els.map((e) => e.getAttribute("data-rvtt-slot")!));

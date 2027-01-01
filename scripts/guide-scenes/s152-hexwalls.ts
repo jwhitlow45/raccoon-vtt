@@ -4,7 +4,6 @@ export default async (c: any) => {
   const dm = c.state.dm;
   const { hexCorners, cornerAt } = await import(`${W}/shared/rules/hex.ts`);
   const G = { shape: "hex", orient: "rows" };
-  const bounds = { w: 30, h: 20 };
   await dm.keyboard.press("Escape");
   // The side panel away, so the whole keep shows at the size the guide needs.
   const hide = dm.getByRole("button", { name: "Hide panels" });
@@ -14,7 +13,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(800);
   // Closer in, on the corridor's mouth and the chamber, so the wall lines and the line's points read at the guide's width.
   const { hexCenter } = await import(`${W}/shared/rules/hex.ts`);
-  const mid = await c.harness.pagePoint(dm, bounds, hexCenter(G, { col: 15, row: 10 }));
+  const mid = await c.harness.pagePoint(dm, hexCenter(G, { col: 15, row: 10 }));
   await dm.mouse.move(mid.x, mid.y);
   for (let i = 0; i < 1; i++) {
     await dm.mouse.wheel(0, -50);
@@ -54,12 +53,12 @@ export default async (c: any) => {
   // Down the hex sides: A's east side, the side A shares with B, B's west side, then on round C.
   const pts = [a[1], a[2], a[3], b[4], cc[5]];
   for (const k of pts) {
-    const p = await c.harness.pagePoint(dm, bounds, cornerAt(G, k));
+    const p = await c.harness.pagePoint(dm, cornerAt(G, k));
     await dm.mouse.click(p.x, p.y);
     await dm.waitForTimeout(400);
   }
   // The pointer rests on the next corner the line would take, so its rubber band is one short side.
-  const next = await c.harness.pagePoint(dm, bounds, cornerAt(G, cc[4]));
+  const next = await c.harness.pagePoint(dm, cornerAt(G, cc[4]));
   await dm.mouse.move(next.x, next.y);
   await dm.waitForTimeout(500);
   await c.shot(dm, "gp4-hex-walls");

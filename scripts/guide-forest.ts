@@ -19,7 +19,6 @@ import { foldLine } from "../e2e/helpers/groups.ts";
 import { actor, guideRoom, newId, openPanel, picture, pressKey, reload, scrollToTop } from "./guideRoom.ts";
 import buildForest from "./guide-scenes/s04-forestdraft.ts";
 
-const BOUNDS = { w: 30, h: 20 };
 /** What the party has uncovered: the road from the west, the clearing north of it and the thicket south of it. */
 const REVEALED = [
   { x: 0, y: 7, w: 14, h: 7 },
@@ -60,7 +59,7 @@ await guideRoom("forest", {}, async ({ dm, dmSocket, join, ops }) => {
   await pressKey(dm, "0");
 
   await openPanel(dm, "Initiative");
-  await tapCell(dm, BOUNDS, LAST_GOBLIN);
+  await tapCell(dm, LAST_GOBLIN);
   await dm.getByRole("dialog", { name: /^Goblin Warrior.* actions$/ }).waitFor();
   await dm.mouse.move(5, 790);
   await picture(dm, "initiative-start");

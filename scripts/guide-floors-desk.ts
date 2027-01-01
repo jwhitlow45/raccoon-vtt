@@ -11,7 +11,7 @@
  */
 import { barControl, dragCells, openSceneGroup, pressFit, tapCell, waitFor } from "../e2e/harness.ts";
 import { actor, enter, guideRoom, newId, openPanel, picture, pressKey, reload, scrollToTop } from "./guideRoom.ts";
-import { onFloor, TOWER, tower } from "./guideTower.ts";
+import { onFloor, tower } from "./guideTower.ts";
 
 /** Thorn's square before the stairs, and the stairs three squares (15 ft) east of it. */
 const THORN_AT = { x: 2, y: 7 };
@@ -79,7 +79,7 @@ await guideRoom("floors-desk", {}, async (room) => {
 
   // Move to floor on Thorn, with the Attic row warning that the players have not reached it.
   await onFloor(dm, "Upper floor");
-  await tapCell(dm, TOWER, THORN_AT);
+  await tapCell(dm, THORN_AT);
   const bar = dm.getByRole("dialog", { name: "Thorn actions", exact: true });
   await bar.waitFor();
   await (await barControl(bar, /^(Move to floor…|Floor…)$/)).click();
@@ -97,11 +97,11 @@ await guideRoom("floors-desk", {}, async (room) => {
   await ops.send({ t: "floorLink.put", link: { id: newId(), pairId: newId(), sceneId: ground, to: upper, rect: { ...STAIRS, w: 1, h: 1 }, kind: "stairs" } });
   await waitFor("both ends of the stairs", () => (Object.keys(dmSocket.state?.floorLinks ?? {}).length === 2 ? true : null));
   await onFloor(dm, "Ground floor");
-  await dragCells(dm, TOWER, THORN_AT, STAIRS);
+  await dragCells(dm, THORN_AT, STAIRS);
   await waitFor("Thorn on the stairs", () => (dmSocket.state?.tokens[thorn]?.x === STAIRS.x ? true : null));
   await reload(phone);
   await pressFit(phone);
-  await tapCell(phone, TOWER, STAIRS);
+  await tapCell(phone, STAIRS);
   await phone.locator('[data-climb="up"]:visible').first().waitFor();
   await picture(phone, "floors-climb-strip");
   await phone.locator('[data-climb="up"]:visible').first().click();

@@ -321,9 +321,8 @@ describe("raccoon-vtt a page of another build than the server's", { timeout: 300
     }
 
     // Dana has the Goblin in hand as the update comes back.
-    const bounds = { w: 30, h: 20 };
-    await showCells(dana.page, bounds, [{ x: 8, y: 5 }, { x: 8, y: 8 }]);
-    const [from, to] = [await pagePoint(dana.page, bounds, { x: 8.5, y: 5.5 }), await pagePoint(dana.page, bounds, { x: 8.5, y: 8.5 })];
+    await showCells(dana.page, [{ x: 8, y: 5 }, { x: 8, y: 8 }]);
+    const [from, to] = [await pagePoint(dana.page, { x: 8.5, y: 5.5 }), await pagePoint(dana.page, { x: 8.5, y: 8.5 })];
     await assertCanvasAt(dana.page, from);
     await dana.page.mouse.move(from.x, from.y);
     await dana.page.mouse.down();
@@ -350,9 +349,8 @@ describe("raccoon-vtt a page of another build than the server's", { timeout: 300
   test("pu-5. a drop still waiting for its route lands though the next drag is refused, and the page then reloads for the next update", async () => {
     const seats = [dana, pat, tv];
     const loads = seats.map((s) => s.loads);
-    const bounds = { w: 30, h: 20 };
-    await showCells(dana.page, bounds, [{ x: 8, y: 8 }, { x: 8, y: 5 }, { x: 6, y: 5 }]);
-    const [from, to, thorn] = [await pagePoint(dana.page, bounds, { x: 8.5, y: 8.5 }), await pagePoint(dana.page, bounds, { x: 8.5, y: 5.5 }), await pagePoint(dana.page, bounds, { x: 6.5, y: 5.5 })];
+    await showCells(dana.page, [{ x: 8, y: 8 }, { x: 8, y: 5 }, { x: 6, y: 5 }]);
+    const [from, to, thorn] = [await pagePoint(dana.page, { x: 8.5, y: 8.5 }), await pagePoint(dana.page, { x: 8.5, y: 5.5 }), await pagePoint(dana.page, { x: 6.5, y: 5.5 })];
     const moves = () => dana.socket.sent.filter((f) => f.includes('"t":"token.move')).length;
     const before = moves();
     // A walk's search stops at one step a frame (features/movement/boardWork.ts), and no frame comes until this step lets them.

@@ -105,15 +105,15 @@ await guideRoom("dungeon3", {}, async ({ dm, dmSocket, ops }) => {
   const bar = dm.getByRole("toolbar", { name: "Map builder options" });
   const line = dm.locator('[data-options-line="shown"]').first();
 
-  const a = await pagePoint(dm, KEEP, AREA.from);
-  const b = await pagePoint(dm, KEEP, AREA.to);
+  const a = await pagePoint(dm, AREA.from);
+  const b = await pagePoint(dm, AREA.to);
   await dm.mouse.move(a.x, a.y);
   await dm.mouse.down();
   await dm.mouse.move(a.x + (b.x - a.x) * 0.1, a.y + (b.y - a.y) * 0.1, { steps: 3 });
   await dm.mouse.move(b.x, b.y, { steps: 12 });
   await dm.mouse.up();
   await waitFor("the line asking for the wall", async () => (/(Tap|Click) the wall the wing joins\./.test(await line.innerText()) ? true : null));
-  const join = await pagePoint(dm, KEEP, JOIN);
+  const join = await pagePoint(dm, JOIN);
   await dm.mouse.click(join.x, join.y);
   await waitFor("the area and join set", async () => (/joined at the ringed wall/.test(await line.innerText()) ? true : null));
   await bar.getByRole("button", { name: "Generate a wing", exact: true }).click();

@@ -79,7 +79,6 @@ const run = {
   roomName: `E2E characters ${new Date().toISOString().slice(0, 19)}`,
   sceneId: "",
   roadId: uuidv7(),
-  bounds: { w: 30, h: 20 },
   patId: "",
   quinId: "",
   bree: uuidv7(),
@@ -311,7 +310,6 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
     const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     const join = async (context: BrowserContext, name: string, color: string) => {
       return joinRoom(context, { origin: server.origin, roomId: run.roomId, password, name, color });
@@ -399,7 +397,7 @@ describe("raccoon-vtt: deleting characters", { timeout: 600_000 }, () => {
 
   test("4. offline for longer than a frame-by-frame hand-off waits, the delete stays busy; once answered it takes every token, the companion and the row, the DM's panel lets go, the DM's log says so, and focus moves on", async () => {
     // The DM has Bree's token open in its panel.
-    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await tapCell(dm, { x: 5, y: 5 });
     await (await barControl(dm.getByRole("dialog", { name: "Bree actions" }), "Details")).click();
     const panel = dm.getByRole("tabpanel", { name: "Token" });
     await panel.getByRole("heading", { name: "Bree" }).waitFor();

@@ -124,9 +124,9 @@ async function showScene(page: Page, name: string, id: string): Promise<void> {
 }
 
 /** Drags between two world points, the button held through small steps. */
-async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, bounds: { w: number; h: number }): Promise<void> {
-  const a = await pagePoint(page, bounds, from);
-  const b = await pagePoint(page, bounds, to);
+async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  const a = await pagePoint(page, from);
+  const b = await pagePoint(page, to);
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
   await page.mouse.move(a.x + (b.x - a.x) * 0.1, a.y + (b.y - a.y) * 0.1, { steps: 3 });
@@ -134,15 +134,15 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   await page.mouse.up();
 }
 
-async function tapWorld(page: Page, at: { x: number; y: number }, bounds: { w: number; h: number }): Promise<void> {
-  const p = await pagePoint(page, bounds, at);
+async function tapWorld(page: Page, at: { x: number; y: number }): Promise<void> {
+  const p = await pagePoint(page, at);
   await page.mouse.click(p.x, p.y);
 }
 
 /** How many of a grid of points over a world box differ from the rock behind the build, read from the map's canvases. */
-async function drawnIn(page: Page, box: { x0: number; y0: number; x1: number; y1: number }, bounds: { w: number; h: number }): Promise<number> {
-  const a = await pagePoint(page, bounds, { x: box.x0, y: box.y0 });
-  const b = await pagePoint(page, bounds, { x: box.x1, y: box.y1 });
+async function drawnIn(page: Page, box: { x0: number; y0: number; x1: number; y1: number }): Promise<number> {
+  const a = await pagePoint(page, { x: box.x0, y: box.y0 });
+  const b = await pagePoint(page, { x: box.x1, y: box.y1 });
   return page.evaluate(
     ([x0, y0, x1, y1]) => {
       const doc = (globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<{ getBoundingClientRect(): { left: number; top: number; width: number; height: number }; width: number; height: number; getContext(k: string): { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } | null }> } }).document;
@@ -342,12 +342,12 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     await shots.take(dm, "dgw-1-mode");
 
     // A wall between two floor cells is no join, and nothing is kept.
-    await drag(dm, { x: 22.5, y: 4.5 }, { x: 47.5, y: 29.5 }, KEEP);
+    await drag(dm, { x: 22.5, y: 4.5 }, { x: 47.5, y: 29.5 });
     await lineIs(WING_TAP);
-    await tapWorld(dm, { x: 8, y: 8.5 }, KEEP);
+    await tapWorld(dm, { x: 8, y: 8.5 });
     await lineIs("Click a wall or door between floor and empty ground.");
     // The room's east wall, an automatic wall between floor and rock.
-    await tapWorld(dm, { x: 13, y: 8.5 }, KEEP);
+    await tapWorld(dm, { x: 13, y: 8.5 });
     await lineIs("Area 26 by 26 squares, joined at the ringed wall.");
     assert.equal(await generate.isDisabled(), false);
     await shots.take(dm, "dgw-1-area-and-join");
@@ -367,11 +367,11 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
 
   test("DGW-2. Generate a wing docks the pane away from the area, draws the ghost in the area, numbers its rooms, and Escape closes both", async () => {
     const bar = dm.getByRole("toolbar", { name: `${TOOL} options` });
-    await drag(dm, { x: 22.5, y: 4.5 }, { x: 47.5, y: 29.5 }, KEEP);
-    await tapWorld(dm, { x: 13, y: 8.5 }, KEEP);
+    await drag(dm, { x: 22.5, y: 4.5 }, { x: 47.5, y: 29.5 });
+    await tapWorld(dm, { x: 13, y: 8.5 });
     await lineIs("Area 26 by 26 squares, joined at the ringed wall.");
     const area = { x0: 22, y0: 4, x1: 48, y1: 30 };
-    const before = await drawnIn(dm, area, KEEP);
+    const before = await drawnIn(dm, area);
     await bar.getByRole("button", { name: "Generate a wing" }).click();
     await pane().waitFor();
     await pane().getByRole("heading", { name: "Add a wing" }).waitFor();
@@ -388,7 +388,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     assert.ok(box.x >= canvas.x && box.x <= canvas.x + 80, `docked at the left: ${JSON.stringify(box)} in ${JSON.stringify(canvas)}`);
     assert.ok(box.height > WIDE.height * 0.6, `the map's height: ${box.height}`);
     const after = await waitFor("the ghost in the area", async () => {
-      const n = await drawnIn(dm, area, KEEP);
+      const n = await drawnIn(dm, area);
       return n > before + 20 ? n : null;
     });
     assert.ok(after > before);
@@ -406,7 +406,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
 
     await dm.keyboard.press("Escape");
     await pane().waitFor({ state: "detached" });
-    await waitFor("the ghost gone", async () => ((await drawnIn(dm, area, KEEP)) <= before + 5 ? true : null));
+    await waitFor("the ghost gone", async () => ((await drawnIn(dm, area)) <= before + 5 ? true : null));
     // The area and join stay for another try.
     await lineIs("Area 26 by 26 squares, joined at the ringed wall.");
   });
@@ -427,12 +427,12 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
       await pressFit(pat);
       const area = { x0: 22, y0: 4, x1: 48, y1: 30 };
       // The Keep has no fog, so a creature or a ghost would draw on Pat's map at once.
-      const before = await drawnIn(pat, area, KEEP);
+      const before = await drawnIn(pat, area);
       const frames = patSocket.received.length;
 
       const bar = dm.getByRole("toolbar", { name: `${TOOL} options` });
-      await drag(dm, { x: 22.5, y: 4.5 }, { x: 47.5, y: 29.5 }, KEEP);
-      await tapWorld(dm, { x: 13, y: 8.5 }, KEEP);
+      await drag(dm, { x: 22.5, y: 4.5 }, { x: 47.5, y: 29.5 });
+      await tapWorld(dm, { x: 13, y: 8.5 });
       await lineIs("Area 26 by 26 squares, joined at the ringed wall.");
       await bar.getByRole("button", { name: "Generate a wing" }).click();
       await pane().waitFor();
@@ -446,7 +446,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
       const since = patSocket.received.slice(frames).join("\n");
       assert.doesNotMatch(since, /"kind":"monster"/, "no monster token reached Pat");
       assert.deepEqual(Object.values(patSocket.state?.tokens ?? {}).filter((t) => t?.sceneId === run.keepId), [], "Pat holds no token on the Keep");
-      assert.ok((await drawnIn(pat, area, KEEP)) <= before + 5, "Pat's map draws no ghost");
+      assert.ok((await drawnIn(pat, area)) <= before + 5, "Pat's map draws no ghost");
       await shots.take(pat, "dstock-w-pat-map");
       await dm.keyboard.press("Escape");
       await pane().waitFor({ state: "detached" });
@@ -458,8 +458,8 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
 
   test("LP37FIX-1. a tap on a ghost room opens its panel named as the ghost numbers it, and Done gives focus back to Edit rooms", async () => {
     const bar = dm.getByRole("toolbar", { name: `${TOOL} options` });
-    await drag(dm, { x: 22.5, y: 4.5 }, { x: 47.5, y: 29.5 }, KEEP);
-    await tapWorld(dm, { x: 13, y: 8.5 }, KEEP);
+    await drag(dm, { x: 22.5, y: 4.5 }, { x: 47.5, y: 29.5 });
+    await tapWorld(dm, { x: 13, y: 8.5 });
     await lineIs("Area 26 by 26 squares, joined at the ringed wall.");
     const area = { x0: 22, y0: 4, x1: 48, y1: 30 };
     await bar.getByRole("button", { name: "Generate a wing" }).click();
@@ -471,7 +471,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     let opened = false;
     for (let j = 1; j < 8 && !opened; j++) {
       for (let i = 1; i < 8 && !opened; i++) {
-        await tapWorld(dm, { x: area.x0 + ((area.x1 - area.x0) * i) / 8, y: area.y0 + ((area.y1 - area.y0) * j) / 8 }, KEEP);
+        await tapWorld(dm, { x: area.x0 + ((area.x1 - area.x0) * i) / 8, y: area.y0 + ((area.y1 - area.y0) * j) / 8 });
         opened = await panel.waitFor({ timeout: 400 }).then(
           () => true,
           () => false,
@@ -493,8 +493,8 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     // Live play 37 picked the tile by a script's click, which leaves the picker open, so its first press only closed the picker.
     await pickOption(dm, TOOL, "Builder mode", "Brush");
     // The drag's ends are read first, since reading them waits for a still camera, and the pick moves no camera.
-    const a = await pagePoint(dm, KEEP, { x: 22.5, y: 4.5 });
-    const b = await pagePoint(dm, KEEP, { x: 47.5, y: 29.5 });
+    const a = await pagePoint(dm, { x: 22.5, y: 4.5 });
+    const b = await pagePoint(dm, { x: 47.5, y: 29.5 });
     const bar = dm.getByRole("toolbar", { name: `${TOOL} options` });
     await bar.getByRole("button", { name: /^Builder mode:/ }).first().click();
     await dm.getByRole("dialog", { name: "Builder mode" }).getByRole("radio", { name: /^Add a wing/ }).click();
@@ -530,8 +530,8 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
           await lineIs("Drag the wing's area over empty ground, up to 100 by 100.", page);
           const row = page.getByRole("toolbar", { name: `${TOOL} options` });
           lines.push(...alignmentLines(await measureAlignment(row), `the Wing row at ${size.width} x ${size.height} at ${scale}`));
-          await drag(page, { x: 22.5, y: 4.5 }, { x: 47.5, y: 29.5 }, KEEP);
-          await tapWorld(page, { x: 13, y: 8.5 }, KEEP);
+          await drag(page, { x: 22.5, y: 4.5 }, { x: 47.5, y: 29.5 });
+          await tapWorld(page, { x: 13, y: 8.5 });
           await lineIs("Area 26 by 26 squares, joined at the ringed wall.", page);
           await pressInRow(page, "Generate a wing");
           await pane(page).waitFor();
@@ -574,12 +574,12 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     await showScene(dm, "Burrow", run.burrowId);
     await lineIs("Drag the wing's area over empty ground, up to 100 hexes across and 100 rows down.");
     // From inside the walled room out to open ground: it covers the room's walls.
-    await drag(dm, hexCenter(ROWS, { col: 11, row: 11 }), hexCenter(ROWS, { col: 25, row: 25 }), BURROW);
+    await drag(dm, hexCenter(ROWS, { col: 11, row: 11 }), hexCenter(ROWS, { col: 25, row: 25 }));
     await lineIs(WING_HEX_COVERS);
-    await drag(dm, hexCenter(ROWS, { col: 20, row: 18 }), hexCenter(ROWS, { col: 34, row: 34 }), BURROW);
+    await drag(dm, hexCenter(ROWS, { col: 20, row: 18 }), hexCenter(ROWS, { col: 34, row: 34 }));
     await lineIs(WING_TAP);
     const [a, b] = sideEnds(ROWS, { col: 13, row: 11 }, 0);
-    await tapWorld(dm, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, BURROW);
+    await tapWorld(dm, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
     await lineIs("Area 15 hexes across and 17 rows down, joined at the ringed wall.");
     await shots.take(dm, "dgw-4-hex-join");
   });
@@ -596,7 +596,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     await pickOption(dm, TOOL, "Builder mode", "Walls and doors");
     const corners = hexCorners(ROWS, { col: 6, row: 6 }).map((c) => cornerAt(ROWS, c));
     // At this zoom the last corner is a fingertip from the first, so the tap on it closes the room.
-    for (const c of corners) await tapWorld(dm, c, MAT);
+    for (const c of corners) await tapWorld(dm, c);
     await waitFor("the room's walls", () => (Object.values(state().buildChunks).filter((c) => c?.sceneId === cellarId).flatMap((c) => c!.walls ?? []).length === corners.length - 1 ? true : null));
     await pickOption(dm, TOOL, "Builder mode", "Add a wing");
     await lineIs("Drag the wing's area over empty ground, up to 100 hexes across and 100 rows down.");
@@ -613,10 +613,10 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     await showScene(dm, "Burrow", run.burrowId);
     await lineIs("Drag the wing's area over empty ground, up to 100 hexes across and 100 rows down.");
     // Below the room, and its bottom row's south-east side: on Wide its join is that side and the two beside it, the doorway facing south-west.
-    await drag(dm, hexCenter(ROWS, { col: 2, row: 18 }), hexCenter(ROWS, { col: 30, row: 36 }), BURROW);
+    await drag(dm, hexCenter(ROWS, { col: 2, row: 18 }), hexCenter(ROWS, { col: 30, row: 36 }));
     await lineIs(WING_TAP);
     const [a, b] = sideEnds(ROWS, { col: 11, row: 13 }, 1);
-    await tapWorld(dm, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, BURROW);
+    await tapWorld(dm, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
     await lineIs("Area 29 hexes across and 19 rows down, joined at the ringed wall.");
     const bar = dm.getByRole("toolbar", { name: `${TOOL} options` });
     const asks = await watchWingAsks(dm);
@@ -660,8 +660,8 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     await showScene(dm, "Keep", run.keepId);
     await pickOption(dm, TOOL, "Builder mode", "Add a wing");
     const bar = dm.getByRole("toolbar", { name: `${TOOL} options` });
-    await drag(dm, { x: 22.5, y: 4.5 }, { x: 47.5, y: 29.5 }, KEEP);
-    await tapWorld(dm, { x: 13, y: 8.5 }, KEEP);
+    await drag(dm, { x: 22.5, y: 4.5 }, { x: 47.5, y: 29.5 });
+    await tapWorld(dm, { x: 13, y: 8.5 });
     await lineIs("Area 26 by 26 squares, joined at the ringed wall.");
     const cells = () => Object.values(state().buildChunks).filter((c) => c?.sceneId === run.keepId).reduce((n, c) => n + Object.keys(c!.cells).length, 0);
     const before = cells();
@@ -694,8 +694,8 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     await lineIs(WING_NO_WALL);
     assert.equal(await wing.count(), 0, "no Generate a wing where none can start");
     assert.equal(await dungeon.isEnabled(), true);
-    await drag(dm, { x: 3.5, y: 3.5 }, { x: 22.5, y: 16.5 }, MAT);
-    await tapWorld(dm, { x: 10.5, y: 10.5 }, MAT);
+    await drag(dm, { x: 3.5, y: 3.5 }, { x: 22.5, y: 16.5 });
+    await tapWorld(dm, { x: 10.5, y: 10.5 });
     await lineIs(WING_NO_WALL);
     const lines: string[] = [];
     for (const [size, name] of [
@@ -724,7 +724,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
     // On a scene with a room, a tap on open ground says that no wall is there.
     await showScene(dm, "Keep", run.keepId);
     await lineIs("Drag the wing's area over empty ground, up to 100 by 100.");
-    await tapWorld(dm, { x: 55.5, y: 35.5 }, KEEP);
+    await tapWorld(dm, { x: 55.5, y: 35.5 });
     await lineIs("No wall there. Click a wall or door between floor and empty ground.");
     await shots.take(dm, "dgw-9-no-wall-there");
   });

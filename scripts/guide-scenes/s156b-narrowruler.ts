@@ -3,7 +3,6 @@
 export default async (c: any) => {
   const dm = c.state.dm;
   const { roomState } = await import(`./lib.ts?t=${Date.now()}`);
-  const b = { w: 28, h: 14 };
   const ids = c.state.narrowIds;
   await dm.keyboard.press("Escape");
   await c.harness.pickTool(dm, "Ruler");
@@ -17,8 +16,8 @@ export default async (c: any) => {
   await dm.waitForTimeout(400);
   const st = await roomState(c, c.state.narrow);
   const h = st.tokens[ids.horse];
-  const from = await c.harness.pagePoint(dm, b, { x: h.x + 1, y: h.y + 1 });
-  const to = await c.harness.pagePoint(dm, b, { x: 15.5, y: 4.5 });
+  const from = await c.harness.pagePoint(dm, { x: h.x + 1, y: h.y + 1 });
+  const to = await c.harness.pagePoint(dm, { x: 15.5, y: 4.5 });
   await dm.mouse.move(from.x, from.y);
   await dm.mouse.down();
   await dm.mouse.move(to.x, to.y, { steps: 20 });

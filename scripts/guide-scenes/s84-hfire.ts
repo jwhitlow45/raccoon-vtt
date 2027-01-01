@@ -1,6 +1,5 @@
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   await dm.getByRole("button", { name: "Clear", exact: true }).click().catch(() => {});
   await c.harness.pickTool(dm, "Area");
   await dm.waitForTimeout(400);
@@ -17,7 +16,7 @@ export default async (c: any) => {
     await dm.keyboard.press("Enter");
   }
   await dm.waitForTimeout(400);
-  await c.harness.tapCell(dm, b, { x: 11, y: 8 });
+  await c.harness.tapCell(dm, { x: 11, y: 8 });
   await dm.waitForTimeout(800);
   const reading = (await dm.locator("body").innerText()).slice(0, 300);
   await c.harness.openSideTab(dm, "Token");

@@ -731,7 +731,6 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
 
   test("16. the DM's Aboleth at 390 x 844, at 100% and 130%: no roll option's words run past its button, the group save's among them, and none leaves the panel", async () => {
     const sceneId = dmSocket.state!.meta.playerSceneId!;
-    const bounds = dmSocket.state!.scenes[sceneId]!.bounds;
     await ops!.send({ t: "token.create", token: { id: uuidv7(), sceneId, kind: "monster", name: "Aboleth", size: "large", x: 2, y: 2, visibility: "all", disposition: "hostile", actor: { inline: { ...THORN_ACTOR, srdId: "aboleth" } } } });
     for (const scale of [1, 1.3]) {
       const label = `390 x 844 at ${Math.round(scale * 100)}%`;
@@ -741,7 +740,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await dm.locator(".konvajs-content").first().waitFor();
       await pressFit(dm);
-      await tapCell(dm, bounds, { x: 2.5, y: 2.5 });
+      await tapCell(dm, { x: 2.5, y: 2.5 });
       const bar = dm.getByRole("dialog", { name: "Aboleth actions" });
       await (await barControl(bar, "Roll")).click();
       const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
@@ -1390,7 +1389,6 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
   test("wxfix-r2-3. what patchy fog and Frightened remind Thorn's rolls of shows before he rolls, once under each group it bears on and under Initiative on his card, in line on a phone at 100% and 130% and at 1440 x 900", async () => {
     await player.setViewportSize({ width: 390, height: 844 });
     const sceneId = dmSocket.state!.meta.playerSceneId!;
-    const bounds = dmSocket.state!.scenes[sceneId]!.bounds;
     const FOG = "Patchy fog: Lightly Obscured. Disadvantage on Perception checks that rely on sight.";
     const CHECKS = "Frightened: Disadvantage on ability checks while the source of fear is within line of sight.";
     const INITIATIVE = "Frightened: Disadvantage on Initiative, a Dexterity check, while the source of fear is within line of sight.";
@@ -1466,7 +1464,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await page.locator(".konvajs-content").first().waitFor();
-      await tapCell(page, bounds, at);
+      await tapCell(page, at);
       await openSideTab(page, "Dice");
       const there = page.getByRole("tabpanel", { name: sideTabName("Dice") }).getByRole("region", { name: "Rolls for Thorn" });
       await shown(there, "1440 x 900");
@@ -1606,7 +1604,6 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
 
   test("fu42b-hidden. a group save rolled in the side panel and hidden before its answer: a toast says it, and shown again the page holds the results and says nothing more (HIDDEN-WATCHERS)", async () => {
     const sceneId = dmSocket.state!.meta.playerSceneId!;
-    const bounds = dmSocket.state!.scenes[sceneId]!.bounds;
     const goblins = [{ id: uuidv7(), x: 6, y: 2 }, { id: uuidv7(), x: 8, y: 2 }];
     for (const [i, g] of goblins.entries()) {
       await ops!.send({ t: "token.create", token: { id: g.id, sceneId, kind: "monster", name: `Hidden goblin ${i + 1}`, size: "medium", x: g.x, y: g.y, visibility: "all", disposition: "hostile", actor: { inline: { ...THORN_ACTOR, srdId: "goblin-warrior" } } } });
@@ -1621,9 +1618,9 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await page.goto(`${server.origin}/r/${run.roomId}`);
       await page.getByRole("status", { name: "Connected" }).first().waitFor();
       await page.locator(".konvajs-content").first().waitFor();
-      await tapCell(page, bounds, goblins[0]!);
+      await tapCell(page, goblins[0]!);
       await page.keyboard.down("Shift");
-      await tapCell(page, bounds, goblins[1]!);
+      await tapCell(page, goblins[1]!);
       await page.keyboard.up("Shift");
       await page.getByRole("dialog", { name: "2 selected tokens" }).waitFor();
       await openSideTab(page, "Dice");
@@ -1687,7 +1684,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     await page.waitForTimeout(300);
     assert.equal(await last.locator("[data-apply-to]").count(), 0, "chips under a roll for no creature with nothing selected");
 
-    await tapCell(page, bounds, { x: 8, y: qe.row });
+    await tapCell(page, { x: 8, y: qe.row });
     await page.getByRole("dialog", { name: "Thorn actions" }).waitFor();
     const one = await rollWithEnter(page, dmSocket, "2d6");
     await last.getByText(String(one.rolls[0]!.total), { exact: true }).waitFor();
@@ -1725,7 +1722,6 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
 
   test("qe-2b. a typed roll carries the damage type its words name, so its chip halves it on Thorn, who resists it; a double tap whose answer comes between its halves reads as one press; and a chip turned away while another waits keeps its words once that one lands", async () => {
     const { page, wire } = qeDesk();
-    const bounds = dmSocket.state!.scenes[dmSocket.state!.meta.playerSceneId!]!.bounds;
     const last = page.locator("[data-dice-last]");
     const line = (words: string) => last.locator("[data-apply-to] p").filter({ hasText: words });
     const full = THORN_ACTOR.hp.max;
@@ -1770,7 +1766,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
       await shots.take(page, "qe-2b-typed-type-and-double-tap");
 
       await page.keyboard.down("Shift");
-      await tapCell(page, bounds, { x: 6, y: qe.row });
+      await tapCell(page, { x: 6, y: qe.row });
       await page.keyboard.up("Shift");
       const total = await typed("2d6 slashing damage");
       assert.deepEqual(await chipNames(last), ["Thorn", "Goblin A"]);
@@ -1802,9 +1798,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
 
   test("qe-2c. a typed roll that names a damage type and not the word damage has its chip under Apply to and in an HP entry, and a d20's has neither", async () => {
     const { page } = qeDesk();
-    const bounds = dmSocket.state!.scenes[dmSocket.state!.meta.playerSceneId!]!.bounds;
     const last = page.locator("[data-dice-last]");
-    await tapCell(page, bounds, { x: 6, y: qe.row });
+    await tapCell(page, { x: 6, y: qe.row });
     const win = page.getByRole("dialog", { name: "Goblin A actions" });
     await win.waitFor();
     const use = win.getByRole("button", { name: /^Use \d+ \((fire|cold)\)$/ });
@@ -1841,8 +1836,7 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
     const last = page.locator("[data-dice-last]");
     const note = page.locator("[data-dice-note]");
     const full = THORN_ACTOR.hp.max;
-    const bounds = dmSocket.state!.scenes[dmSocket.state!.meta.playerSceneId!]!.bounds;
-    await tapCell(page, bounds, { x: 8, y: qe.row });
+    await tapCell(page, { x: 8, y: qe.row });
     await page.getByRole("dialog", { name: "Thorn actions" }).waitFor();
     await ops!.send({ t: "character.update", characterId: run.thornId, patch: { stats: { ...THORN_STATS, defenses: { fire: "immune" } } } });
     await ops!.send({ t: "actor.hp", target: { tokenId: qe.thorn }, change: { kind: "set", cur: full } });
@@ -2065,7 +2059,6 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
   test("crit-1. in a fight a critical attack's Critical waits for its damage, through the turn's later Attack, Again and shared attack and through Next, and each of them a round later takes it back", async () => {
     const { page } = qeDesk();
     const sceneId = dmSocket.state!.meta.playerSceneId!;
-    const bounds = dmSocket.state!.scenes[sceneId]!.bounds;
     const last = page.locator("[data-dice-last]");
     const rolls = page.getByRole("region", { name: "Rolls for Thorn" });
     const attack = rolls.getByRole("button", { name: /^Attack, Longsword$/ });
@@ -2113,12 +2106,12 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
         Again: () => newLine("Again", last.getByRole("button", { name: "Again", exact: true })),
         "the shared attack": async () => {
           await page.keyboard.down("Shift");
-          await tapCell(page, bounds, { x: 7, y: qe.row });
+          await tapCell(page, { x: 7, y: qe.row });
           await page.keyboard.up("Shift");
           const shared = page.locator('section[aria-label="Group rolls"]').getByRole("group", { name: "Longsword for 2", exact: true });
           const line = await newLine("the shared attack", shared.getByRole("button", { name: /^Longsword for 2(, |$)/ }));
           assert.equal(line.rolls.length, 2, "Thorn's and Cass's");
-          await tapCell(page, bounds, { x: 8, y: qe.row });
+          await tapCell(page, { x: 8, y: qe.row });
           await attack.waitFor();
           return line;
         },
@@ -2326,9 +2319,8 @@ describe("raccoon-vtt dice", { timeout: 600_000 }, () => {
 
   test("qe-3b. Goblin A's HP entry applies Pat's roll, and then the toast's chip for Goblin A sends nothing, says so and keeps the toast, whose chip for Goblin B still applies and closes it", async () => {
     const { page, wire } = qeDesk();
-    const bounds = dmSocket.state!.scenes[dmSocket.state!.meta.playerSceneId!]!.bounds;
     await openSideTab(page, "Initiative");
-    await tapCell(page, bounds, { x: 6, y: qe.row });
+    await tapCell(page, { x: 6, y: qe.row });
     const win = page.getByRole("dialog", { name: "Goblin A actions" });
     await win.waitFor();
     const [a, b] = [hpOf(qe.goblinA), hpOf(qe.goblinB)];

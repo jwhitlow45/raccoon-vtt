@@ -2,7 +2,6 @@
 export default async (c: any) => {
   const dm = c.state.dm;
   const ops = c.state.ops;
-  const b = { w: 30, h: 20 };
   await dm.keyboard.press("Escape");
   await dm.keyboard.press("Escape");
   await ops.send({ t: "token.move", tokenId: c.state.harpies[0], x: 25, y: 4 });
@@ -10,11 +9,11 @@ export default async (c: any) => {
   await c.harness.openSideTab(dm, "Initiative");
   await dm.keyboard.press("0");
   await dm.waitForTimeout(600);
-  const mid = await c.harness.pagePoint(dm, b, { x: 1, y: 12 });
+  const mid = await c.harness.pagePoint(dm, { x: 1, y: 12 });
   await dm.mouse.move(mid.x, mid.y);
   for (let i = 0; i < 2; i++) { await dm.mouse.wheel(0, -120); await dm.waitForTimeout(150); }
   await dm.waitForTimeout(800);
-  await c.harness.tapCell(dm, b, { x: 6, y: 15 });
+  await c.harness.tapCell(dm, { x: 6, y: 15 });
   await dm.waitForTimeout(600);
   // Review round 1: the dragon's Fire Breath left a "Use 69" chip in every HP entry. A roll this device applied leaves
   // its chips, so it is applied to Mara and undone, which leaves her at 26/33 and the entry clear.
@@ -28,7 +27,7 @@ export default async (c: any) => {
     await dm.waitForTimeout(1200);
     await dm.keyboard.press("Escape");
     await dm.waitForTimeout(6000);
-    await c.harness.tapCell(dm, b, { x: 6, y: 15 });
+    await c.harness.tapCell(dm, { x: 6, y: 15 });
     await dm.waitForTimeout(600);
   }
   await (await c.harness.barControl(dm.getByRole("dialog", { name: / actions$/ }), "Attach")).click();

@@ -1,6 +1,5 @@
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   await c.harness.openSideTab(dm, "Scenes");
   await dm.getByText("Watchtower", { exact: true }).first().click();
   await dm.waitForTimeout(2000);
@@ -11,7 +10,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(400);
   await panel.getByRole("button", { name: "Place a token" }).first().click();
   await dm.waitForTimeout(500);
-  await c.harness.tapCell(dm, b, { x: 19, y: 8 });
+  await c.harness.tapCell(dm, { x: 19, y: 8 });
   await dm.waitForTimeout(800);
   await dm.keyboard.press("Escape");
   await (await import(`./lib.ts?t=${Date.now()}`)).charactersList(c, dm);
@@ -19,7 +18,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(400);
   await panel.getByRole("button", { name: "Place a token" }).first().click();
   await dm.waitForTimeout(500);
-  await c.harness.tapCell(dm, b, { x: 9, y: 10 });
+  await c.harness.tapCell(dm, { x: 9, y: 10 });
   await dm.waitForTimeout(800);
   await dm.keyboard.press("Escape");
   // Three harpies.
@@ -33,7 +32,7 @@ export default async (c: any) => {
   await panel.getByRole("button", { name: "How many plus 1" }).click();
   await panel.getByRole("button", { name: /^Place 2 on the map/ }).click();
   await dm.waitForTimeout(400);
-  await c.harness.tapCell(dm, b, { x: 8, y: 6 });
+  await c.harness.tapCell(dm, { x: 8, y: 6 });
   await dm.waitForTimeout(800);
   await dm.keyboard.press("Escape");
   const { roomState } = await import(`./lib.ts?t=${Date.now()}`);

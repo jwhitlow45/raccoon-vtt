@@ -165,7 +165,7 @@ function sideMiddle(h: Hex, i: number): { x: number; y: number } {
  * a quarter's opacity, about 97 where it covers a pixel.
  */
 async function brightAt(page: Page, world: { x: number; y: number }): Promise<number> {
-  const p = await pagePoint(page, BOUNDS, world);
+  const p = await pagePoint(page, world);
   await assertCanvasAt(page, p);
   const png = await page.screenshot({ clip: { x: Math.round(p.x) - 2, y: Math.round(p.y) - 2, width: 5, height: 5 } });
   const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true });
@@ -176,7 +176,7 @@ async function brightAt(page: Page, world: { x: number; y: number }): Promise<nu
 
 /** Whether the accent's yellow lies within a pixel of a point on the map. */
 async function accentNear(page: Page, world: { x: number; y: number }): Promise<boolean> {
-  const p = await pagePoint(page, BOUNDS, world);
+  const p = await pagePoint(page, world);
   const png = await page.screenshot({ clip: { x: Math.round(p.x) - 1, y: Math.round(p.y) - 1, width: 3, height: 3 } });
   const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true });
   for (let i = 0; i < data.length; i += info.channels) if (data[i]! > 150 && data[i + 1]! > 130 && data[i + 2]! < 90) return true;
@@ -298,7 +298,7 @@ async function isoGroundPoint(page: Page, world: { x: number; y: number }): Prom
 /** The Area tool's reading after a tap inside a placed area, in Top-down or on the isometric board's ground: its "In area" list. */
 async function areaReading(page: Page, world: { x: number; y: number }, title: string, view: "follow" | "isometric" = "follow"): Promise<string> {
   await pickTool(page, "Area");
-  const p = view === "isometric" ? await waitFor("the isometric board", () => isoGroundPoint(page, world)) : await pagePoint(page, BOUNDS, world);
+  const p = view === "isometric" ? await waitFor("the isometric board", () => isoGroundPoint(page, world)) : await pagePoint(page, world);
   await assertCanvasAt(page, p);
   if (page === dm) await page.mouse.click(p.x, p.y);
   else await page.touchscreen.tap(p.x, p.y);
@@ -312,8 +312,8 @@ async function areaReading(page: Page, world: { x: number; y: number }, title: s
 
 /** Presses on a world point and moves to another in steps, leaving the button down. */
 async function holdDrag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
-  const a = await pagePoint(page, BOUNDS, from);
-  const b = await pagePoint(page, BOUNDS, to);
+  const a = await pagePoint(page, from);
+  const b = await pagePoint(page, to);
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
   for (let i = 1; i <= 12; i++) await page.mouse.move(a.x + ((b.x - a.x) * i) / 12, a.y + ((b.y - a.y) * i) / 12);
@@ -346,7 +346,7 @@ async function measureChoice(page: Page): Promise<{ group: Locator; popover: Loc
 async function draftArea(page: Page): Promise<void> {
   const fit = page.getByRole("button", { name: "Fit the map to the screen" });
   if ((await fit.count()) > 0 && (await fit.first().isVisible())) await fit.first().click();
-  const p = await pagePoint(page, BOUNDS, hexCenter(G, { col: 15, row: 13 }));
+  const p = await pagePoint(page, hexCenter(G, { col: 15, row: 13 }));
   await assertCanvasAt(page, p);
   await page.mouse.click(p.x, p.y);
   await page.getByRole("toolbar", { name: "Area options" }).getByRole("button", { name: "More options" }).waitFor();
@@ -548,7 +548,7 @@ async function hexSizeControls(page: Page, tokenId: string, at: string, shot: st
   await ops.send({ t: "token.update", tokenId, patch: { size: "large", x: 4, y: 3 } });
   await waitFor("FU39-B's Large token", () => socket.state?.tokens[tokenId]?.size === "large" || null);
   await page.getByRole("button", { name: "Fit the map to the screen" }).click();
-  const point = await pagePoint(page, dmSocket.state!.scenes[run.camp]!.bounds, { x: 5, y: 4 });
+  const point = await pagePoint(page, { x: 5, y: 4 });
   await assertCanvasAt(page, point);
   await page.mouse.click(point.x, point.y);
   const bar = page.getByRole("dialog", { name: /^FU39 Size token/ }).first();
@@ -674,7 +674,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await blur(dm);
     for (let i = 0; i < 4; i++) await dm.keyboard.press("+");
     const hex = { col: 10, row: 6 };
-    const on = await pagePoint(dm, BOUNDS, hexCenter(G, hex));
+    const on = await pagePoint(dm, hexCenter(G, hex));
     await dm.mouse.click(on.x, on.y);
     await dm.getByRole("dialog", { name: /^Goblin/ }).first().waitFor();
     let sides = 0;
@@ -720,7 +720,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
       await shots.take(dm, "hex-dm-drag-leaves-brin");
     } finally {
       // Back onto its own hex before the drop, so the goblin's turn keeps the walk HX-3 stored and no notice comes of it.
-      const home = await pagePoint(dm, BOUNDS, hexCenter(G, start));
+      const home = await pagePoint(dm, hexCenter(G, start));
       await dm.mouse.move(home.x, home.y, { steps: 8 });
       await dm.mouse.up();
     }
@@ -731,7 +731,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
 
   test("HX-4. arrow keys move the goblin one hex, up one column in Top-down and by the screen in Isometric", async () => {
     const start = tokenRefHex(G, goblin());
-    const on = await pagePoint(dm, BOUNDS, hexCenter(G, start));
+    const on = await pagePoint(dm, hexCenter(G, start));
     await dm.mouse.click(on.x, on.y);
     // The click opens the goblin's window, whose first control takes the focus and with it the arrow keys, so the focus leaves it once it has opened.
     const window = dm.getByRole("dialog", { name: /^Goblin/ });
@@ -1286,7 +1286,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
   /** HX-6's helpers: the builder's bar, a tap on the board, and the hall's free walls in the DM's state. */
   const buildBar = (page: Page) => page.getByRole("toolbar", { name: "Map builder options" });
   async function tapAt(page: Page, world: { x: number; y: number }): Promise<void> {
-    const p = await pagePoint(page, BOUNDS, world);
+    const p = await pagePoint(page, world);
     await assertCanvasAt(page, p);
     await page.mouse.click(p.x, p.y);
   }
@@ -1609,7 +1609,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await ops.send(creature(run.kip, "Kip", "medium", { col: 6, row: 16 }, { disposition: "ally" }));
     await waitFor("Kip in the DM's state", () => dmSocket.state?.tokens[run.kip] ?? null);
     await dm.getByRole("button", { name: "Fit the map to the screen" }).click();
-    const at = await pagePoint(dm, BOUNDS, hexCenter(G, { col: 6, row: 16 }));
+    const at = await pagePoint(dm, hexCenter(G, { col: 6, row: 16 }));
     await assertCanvasAt(dm, at);
     await dm.mouse.click(at.x, at.y);
     const bar = dm.getByRole("dialog", { name: "Kip actions" });
@@ -1641,7 +1641,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await options.locator("[data-options-line]").filter({ hasText: "Drag across the hexes of a new trap" }).waitFor();
     const from = hexCenter(G, { col: 10, row: 16 });
     const to = hexCenter(G, { col: 11, row: 17 });
-    await dragWorld(dm, BOUNDS, from, to);
+    await dragWorld(dm, from, to);
     const made = await waitFor("the trap on the DM's copy", () => Object.values(dmSocket.state?.traps ?? {}).find((t) => t.sceneId === run.sceneId) ?? null);
     run.trapId = made.id;
     assert.deepEqual(made.zone, { cells: [{ x: 10, y: 16, w: 2, h: 2 }] });
@@ -1714,7 +1714,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
           const fit = page.getByRole("button", { name: "Fit the map to the screen" });
           if ((await fit.count()) > 0 && (await fit.first().isVisible())) await fit.first().click();
           const tap = async (hex: Hex) => {
-            const p = await pagePoint(page, BOUNDS, hexCenter(G, hex));
+            const p = await pagePoint(page, hexCenter(G, hex));
             await assertCanvasAt(page, p);
             if (size.touch) await page.touchscreen.tap(p.x, p.y);
             else await page.mouse.click(p.x, p.y);
@@ -1923,7 +1923,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await pickTool(dm, "Fog");
     await pickOption(dm, "Fog", "Shape", "Builder room");
     const closes = dmSocket.closes;
-    const p = await pagePoint(dm, big, { x: 100, y: 100 });
+    const p = await pagePoint(dm, { x: 100, y: 100 });
     await assertCanvasAt(dm, p);
     await dm.mouse.click(p.x, p.y);
     const all = sceneHexes(G, big).length;
@@ -1949,7 +1949,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await pickTool(dm, "Fog");
     await pickOption(dm, "Fog", "Shape", "Builder room");
     const closes = dmSocket.closes;
-    const p = await pagePoint(dm, big, { x: 100, y: 100 });
+    const p = await pagePoint(dm, { x: 100, y: 100 });
     await assertCanvasAt(dm, p);
     // Each tap sends about 447 KB, past the 512 KiB the server takes at once and 256 KiB a second after (server/rooms/budgets.ts
     // FrameBudget). The outbox sends no faster than that (client/state/socket.ts SendBudget), so the server drops no frame and no
@@ -1987,7 +1987,7 @@ describe("raccoon-vtt hex grids: the board", { timeout: 600_000 }, () => {
     await dm.getByRole("button", { name: "Fit the map to the screen" }).click();
     await pickTool(dm, "Fog");
     await pickOption(dm, "Fog", "Shape", "Builder room");
-    const p = await pagePoint(dm, field, { x: 50.5, y: 30.5 });
+    const p = await pagePoint(dm, { x: 50.5, y: 30.5 });
     await assertCanvasAt(dm, p);
     await dm.mouse.click(p.x, p.y);
     await waitFor("the granary drafted", () => (draftCells(run.granary).length === 6000 ? true : null));

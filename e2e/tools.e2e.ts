@@ -319,10 +319,9 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
     // Back to the whole map with the keyboard's Fit map, then one drag of each monster.
     await dm.keyboard.press("Escape");
     await dm.keyboard.press("0");
-    const scene = dmSocket.state!.scenes[run.sceneId]!;
     const before = tvSocket.received.length;
-    await dragCells(dm, scene.bounds, { x: 12, y: 6 }, { x: 14, y: 6 });
-    await dragCells(dm, scene.bounds, { x: 20, y: 10 }, { x: 22, y: 10 });
+    await dragCells(dm, { x: 12, y: 6 }, { x: 14, y: 6 });
+    await dragCells(dm, { x: 20, y: 10 }, { x: 22, y: 10 });
     await waitFor("both monsters moved", () => (dmSocket.state?.tokens[run.goblinId]?.x === 14 && dmSocket.state?.tokens[run.shadowId]?.x === 22) || null);
     await waitFor("the goblin's move on the display", () => tvSocket.state?.tokens[run.goblinId]?.x === 14 || null);
     const drags = framesOf(tvSocket, before).filter((f) => f.t === "eph" && f.e?.tokenId !== undefined);
@@ -393,8 +392,7 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
   test("6. a pin opens its page for the player, and deleting the page keeps the pin from players", async () => {
     await dm.getByRole("button", { name: "Pin to the map" }).click();
     await dm.getByText("Click the map to place the pin for Old map Tap.").waitFor();
-    const scene = dmSocket.state!.scenes[run.sceneId]!;
-    await tapCell(dm, scene.bounds, { x: 8, y: 3 });
+    await tapCell(dm, { x: 8, y: 3 });
     const pin = await waitFor("the pin in the DM's state", () => Object.values(dmSocket.state?.pins ?? {})[0]);
     run.pinId = pin.id;
     assert.equal(pin.pageId, run.pageId);
@@ -408,8 +406,8 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
     await dm.getByRole("button", { name: "Select", exact: true, pressed: true }).waitFor();
 
     await waitFor("the pin for the player and the display", () => (playerSocket.state?.pins[run.pinId] && tvSocket.state?.pins[run.pinId]) || null);
-    await showCells(player, scene.bounds, [{ x: 8, y: 3 }]);
-    const tip = await pagePoint(player, scene.bounds, { x: pin.x, y: pin.y });
+    await showCells(player, [{ x: 8, y: 3 }]);
+    const tip = await pagePoint(player, { x: pin.x, y: pin.y });
     // The marker stands 28 px tall above its tip, and a tap finds its middle.
     await player.mouse.click(tip.x, tip.y - 14);
     await player.getByRole("heading", { name: "Old map" }).waitFor();
@@ -475,9 +473,8 @@ describe("raccoon-vtt DM tools run", { timeout: 300_000 }, () => {
   });
 
   test("9. the goblin gets a game-icons.net icon, which the player and the display draw", async () => {
-    const scene = dmSocket.state!.scenes[run.sceneId]!;
     const goblin = dmSocket.state!.tokens[run.goblinId]!;
-    await tapCell(dm, scene.bounds, { x: goblin.x, y: goblin.y });
+    await tapCell(dm, { x: goblin.x, y: goblin.y });
     await dm.getByRole("tab", { name: "Token" }).click();
     // The picture's buttons sit in the panel's Image group, which starts folded (docs/design/design-v1-token-panel-groups.md 2).
     const imageGroup = foldLine(dm.getByRole("tabpanel", { name: "Token" }), "Image");

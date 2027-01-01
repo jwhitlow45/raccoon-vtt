@@ -13,7 +13,7 @@ export default async (c: any) => {
   if (await dismiss.count()) await dismiss.first().click();
   await c.harness.pickTool(dm, "Select");
   await c.harness.openSideTab(dm, "Initiative");
-  await c.harness.tapCell(dm, st.scenes[c.state.crypt].bounds, { x: thorn.x, y: thorn.y });
+  await c.harness.tapCell(dm, { x: thorn.x, y: thorn.y });
   await dm.getByRole("dialog", { name: "Thorn actions" }).waitFor();
   await dm.waitForTimeout(600);
   await dm.getByRole("button", { name: /^More for Thorn/ }).last().click();

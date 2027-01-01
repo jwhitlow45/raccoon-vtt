@@ -327,13 +327,13 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await at(dm, TALL, 1);
     await pressFit(dm);
     const spots: Spot[] = [];
-    for (const i of [0, 1]) spots.push(await pagePoint(dm, { w: 0, h: 0 }, { x: 12.5 + 2 * i, y: 3.5 }));
+    for (const i of [0, 1]) spots.push(await pagePoint(dm, { x: 12.5 + 2 * i, y: 3.5 }));
     await touch(dm, spots[0]!, Date.now() / 1000);
     const bar = dm.locator('[role="dialog"][data-bar-mode]').filter({ visible: true });
     await bar.waitFor();
     await multiSelect(bar);
     await dm.waitForTimeout(SETTLED_MS);
-    await touch(dm, await pagePoint(dm, { w: 0, h: 0 }, { x: 14.5, y: 3.5 }), Date.now() / 1000);
+    await touch(dm, await pagePoint(dm, { x: 14.5, y: 3.5 }), Date.now() / 1000);
     await bar.getByText("2 selected").first().waitFor();
     await tap(await barControl(bar, "Save"));
     const sheet = dm.locator('dialog[data-rvtt-sheet][aria-label="Dice"]');
@@ -360,7 +360,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await hers.send({ t: "dice.roll", tag: uuidv7(), to: "all", rolls: [{ formula: "1d4+4", label: "Longsword damage, Slashing", creature: { tokenId: run.thornToken } }] });
     hers.close();
     await at(ana, TALL, 1);
-    await tapCell(ana, { w: 0, h: 0 }, { x: 12, y: 3 });
+    await tapCell(ana, { x: 12, y: 3 });
     const bar = ana.locator('[role="dialog"][data-bar-mode]').filter({ visible: true });
     await bar.waitFor();
     // The rolled amount's Use goes with the hit, and the wider Multi-select takes its place.
@@ -384,7 +384,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
       await touch(dm, spot, first);
       await waitFor("the map there", async () => (/ @ the map$/.test(await standsAt(dm, spot)) ? true : null));
       // The map moves by itself as the sheet that covered it goes.
-      await pagePoint(dm, { w: 0, h: 0 }, { x: 0, y: 0 });
+      await pagePoint(dm, { x: 0, y: 0 });
       const before = (await readCamera(dm))!;
       const points = (by: number) => [{ x: spot.x - by, y: spot.y, id: 1 }, ...(fingers === 2 ? [{ x: spot.x - 150 + by, y: spot.y, id: 2 }] : [])];
       const start = first + HELD_S + TAPS_APART_S;
@@ -446,7 +446,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     const sheet = await openSheet(dm, "Dice");
     const cross = sheet.getByRole("button", { name: "Close Dice" });
     const spot = await middleOf(cross);
-    const [zero, one] = [await pagePoint(dm, { w: 0, h: 0 }, { x: 0, y: 0 }), await pagePoint(dm, { w: 0, h: 0 }, { x: 1, y: 1 })];
+    const [zero, one] = [await pagePoint(dm, { x: 0, y: 0 }), await pagePoint(dm, { x: 1, y: 1 })];
     const [x, y] = [(spot.x - zero.x) / (one.x - zero.x), (spot.y - zero.y) / (one.y - zero.y)];
     // Tall and wide enough to lie there still once the map has moved as the sheet goes.
     const drawing = uuidv7();
@@ -497,7 +497,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
       await touch(dm, spot, Date.now() / 1000);
       assert.ok(Date.now() - closed < PRESS_AGAIN_MS, "the tap came while the place takes none, else this step shows nothing");
       await dm.waitForTimeout(SETTLED_MS);
-      await pagePoint(dm, { w: 0, h: 0 }, { x: 0, y: 0 });
+      await pagePoint(dm, { x: 0, y: 0 });
       const before = (await readCamera(dm))!;
       await dragAt(spot, Date.now() / 1000, { x: -80, y: 0 });
       await dm.waitForTimeout(300);
@@ -524,7 +524,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
       await dm.keyboard.press("Escape");
       await waitFor("nothing picked", async () => ((await card("Low").count()) === 0 ? true : null));
       await dm.waitForTimeout(SETTLED_MS);
-      return pagePoint(dm, bounds, { x: 5.5, y: 16.5 });
+      return pagePoint(dm, { x: 5.5, y: 16.5 });
     };
     /** Where the map stands once it has slid up from `before` for Low's card. */
     const slidFrom = async (before: { y: number }) => {
@@ -575,7 +575,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     }
     await ops.send({ t: "room.setPlayerScene", sceneId });
     await at(dm, TALL, 1);
-    const spotOf = (x: number, y: number) => pagePoint(dm, bounds, { x: x + 0.5, y: y + 0.5 });
+    const spotOf = (x: number, y: number) => pagePoint(dm, { x: x + 0.5, y: y + 0.5 });
     const selected = (count: number) => dm.getByRole("dialog", { name: `${count} selected tokens` }).filter({ visible: true });
     await dm.waitForTimeout(SETTLED_MS);
     await touch(dm, await spotOf(2, 3), Date.now() / 1000);
@@ -602,7 +602,7 @@ doubleTapFile("double tap: nothing that came up under the first tap is pressed b
     await ops.send({ t: "room.setPlayerScene", sceneId });
     await at(dm, TALL, 1);
     await dm.waitForTimeout(SETTLED_MS);
-    const [from, to] = [await pagePoint(dm, bounds, { x: 3.5, y: 4.5 }), await pagePoint(dm, bounds, { x: 6.5, y: 4.5 })];
+    const [from, to] = [await pagePoint(dm, { x: 3.5, y: 4.5 }), await pagePoint(dm, { x: 6.5, y: 4.5 })];
     const card = dm.getByRole("dialog", { name: "Elm actions" }).filter({ visible: true });
     const first = Date.now() / 1000;
     await touch(dm, from, first);

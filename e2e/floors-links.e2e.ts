@@ -196,7 +196,7 @@ async function barAfterReload(page: Page, name: string, cell: { x: number; y: nu
     () => false,
   );
   if (!back) {
-    await tapCell(page, BOUNDS, cell);
+    await tapCell(page, cell);
     await bar.waitFor();
   }
   return bar;
@@ -296,7 +296,7 @@ describe("Go up and Go down, and the stairs on the board", { concurrency: false 
     await ops.send({ t: "encounter.next" });
     await anaOps.send({ t: "token.move", tokenId: run.tThorn, ...STAIRS });
     await waitFor("Thorn on the stairs", () => (thornAt(dmSocket)?.x === STAIRS.x ? true : null));
-    await tapCell(dm, BOUNDS, STAIRS);
+    await tapCell(dm, STAIRS);
     const bar = barOf(dm, "Thorn");
     await bar.waitFor();
     const up = climbButton(bar, "up");
@@ -324,7 +324,7 @@ describe("Go up and Go down, and the stairs on the board", { concurrency: false 
   });
 
   test("flrl-3. Ana's strip offers Go up as its icon: one press climbs, her phone follows Thorn to Upper floor, the marker reads Moved 35 ft, and focus lands on Go down", async () => {
-    await tapCell(ana, BOUNDS, STAIRS);
+    await tapCell(ana, STAIRS);
     const bar = barOf(ana, "Thorn");
     await bar.waitFor();
     const up = climbButton(bar, "up");
@@ -379,7 +379,7 @@ describe("Go up and Go down, and the stairs on the board", { concurrency: false 
 
   test("flrl-6. the DM's keys: { on stairs up says so, } climbs and { climbs back, two selected do nothing, and Bree's } off the stairs says she is on none", async () => {
     await deselect(dm);
-    await tapCell(dm, BOUNDS, STAIRS);
+    await tapCell(dm, STAIRS);
     await barOf(dm, "Thorn").waitFor();
     await keyOn(dm, "{");
     await toast(dm, "Thorn isn't at stairs, a ladder or an opening going down.").waitFor();
@@ -392,7 +392,7 @@ describe("Go up and Go down, and the stairs on the board", { concurrency: false 
     // Thorn and Bree both selected: neither key is anyone's.
     await barOf(dm, "Thorn").waitFor();
     await dm.keyboard.down("Shift");
-    await tapCell(dm, BOUNDS, { x: 3, y: 8 });
+    await tapCell(dm, { x: 3, y: 8 });
     await dm.keyboard.up("Shift");
     await dm.getByRole("dialog", { name: "2 selected tokens", exact: true }).waitFor();
     const before = climbsSent(dmSocket);
@@ -401,7 +401,7 @@ describe("Go up and Go down, and the stairs on the board", { concurrency: false 
     assert.equal(climbsSent(dmSocket), before, "no climb with two selected");
     await deselect(dm);
     // Bree's own } off the stairs.
-    await tapCell(bree, BOUNDS, { x: 3, y: 8 });
+    await tapCell(bree, { x: 3, y: 8 });
     await barOf(bree, "Bree").waitFor();
     await keyOn(bree, "}");
     await toast(bree, "Bree isn't at stairs, a ladder or an opening.").waitFor();
@@ -411,7 +411,7 @@ describe("Go up and Go down, and the stairs on the board", { concurrency: false 
   test("flrl-7. locked stairs: Go up stays dim with It's locked. under the row, named by it, in line, and a press says it again", async () => {
     await ops.send({ t: "floorLink.update", linkId: run.stairsDown, patch: { locked: true } });
     await deselect(dm);
-    await tapCell(dm, BOUNDS, STAIRS);
+    await tapCell(dm, STAIRS);
     const bar = barOf(dm, "Thorn");
     await bar.waitFor();
     const up = climbButton(bar, "up");
@@ -444,7 +444,7 @@ describe("Go up and Go down, and the stairs on the board", { concurrency: false 
   test("flrl-8. Ana's Undo takes the climb back down the stairs and her Redo up again, twice, the marker as it was each time", async () => {
     await onGroundStairs();
     await deselect(ana);
-    await tapCell(ana, BOUNDS, STAIRS);
+    await tapCell(ana, STAIRS);
     const bar = barOf(ana, "Thorn");
     await climbButton(bar, "up").click();
     await waitFor("Thorn upstairs", () => (thornAt(anaSocket)?.sceneId === run.upper ? true : null));
@@ -519,9 +519,9 @@ describe("Go up and Go down, and the stairs on the board", { concurrency: false 
     await showsFloor(dm, "Ground floor");
     await waitFor("Thorn on the stairs in the DM's copy", () => (thornAt(dmSocket)?.sceneId === run.ground && thornAt(dmSocket)?.x === STAIRS.x ? true : null));
     const drawn = await thornDrawn(dm);
-    const from = await pagePoint(dm, BOUNDS, { x: STAIRS.x + 0.5, y: STAIRS.y + 0.5 });
-    const mid = await pagePoint(dm, BOUNDS, { x: STAIRS.x - 2.5, y: STAIRS.y + 0.5 });
-    const far = await pagePoint(dm, BOUNDS, { x: START.x + 0.5, y: START.y + 0.5 });
+    const from = await pagePoint(dm, { x: STAIRS.x + 0.5, y: STAIRS.y + 0.5 });
+    const mid = await pagePoint(dm, { x: STAIRS.x - 2.5, y: STAIRS.y + 0.5 });
+    const far = await pagePoint(dm, { x: START.x + 0.5, y: START.y + 0.5 });
     await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur?(): void } | null } }).document.activeElement?.blur?.());
     const start = dmSocket.sent.length;
     const heard = breeSocket.received.length;
@@ -572,9 +572,9 @@ describe("Go up and Go down, and the stairs on the board", { concurrency: false 
     await keyOn(dm, "]");
     await showsFloor(dm, "Upper floor");
     await waitFor("Thorn drawn on Upper floor", () => thornDrawn(dm));
-    const from = await pagePoint(dm, BOUNDS, { x: STAIRS.x + 0.5, y: STAIRS.y + 0.5 });
-    const mid = await pagePoint(dm, BOUNDS, { x: STAIRS.x - 2.5, y: STAIRS.y + 0.5 });
-    const far = await pagePoint(dm, BOUNDS, { x: START.x + 0.5, y: START.y + 0.5 });
+    const from = await pagePoint(dm, { x: STAIRS.x + 0.5, y: STAIRS.y + 0.5 });
+    const mid = await pagePoint(dm, { x: STAIRS.x - 2.5, y: STAIRS.y + 0.5 });
+    const far = await pagePoint(dm, { x: START.x + 0.5, y: START.y + 0.5 });
     await dm.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur?(): void } | null } }).document.activeElement?.blur?.());
     const start = dmSocket.sent.length;
     await dm.mouse.move(from.x, from.y);

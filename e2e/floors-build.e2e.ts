@@ -115,7 +115,7 @@ function creature(id: string, sceneId: string, name: string, over: Record<string
 
 /** The token's bar, a dialog named for it. */
 async function selectToken(name: string, cell: { x: number; y: number }): Promise<Locator> {
-  await tapCell(dm, BOUNDS, cell);
+  await tapCell(dm, cell);
   const bar = dm.getByRole("dialog", { name: `${name} actions` });
   await bar.waitFor();
   return bar;

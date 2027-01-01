@@ -66,7 +66,6 @@ const run = {
   roomName: `E2E maps ${new Date().toISOString().slice(0, 19)}`,
   password: "",
   sceneId: "",
-  bounds: { w: 0, h: 0 },
   dayAssetId: "",
   fireAssetId: "",
   firePhaseId: "",
@@ -258,7 +257,6 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await dialog.waitFor({ state: "detached", timeout: 60_000 });
     const scene = await waitFor("the imported scene", () => Object.values(dmSocket.state?.scenes ?? {}).find((s) => s && !sceneIds.has(s.id)), 30_000);
     run.sceneId = scene.id;
-    run.bounds = scene.bounds;
     assert.equal(scene.name, UVTT.name);
     assert.deepEqual(scene.bounds, { w: 11, h: 9 }, "the scene covers the partial square before the image");
     assert.equal(scene.autoWalls, "off", "an import brings its own walls");
@@ -367,7 +365,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await picker.getByLabel("Search stamps").fill("barrel");
     await picker.getByRole("button", { name: "Barrel", exact: true }).click();
     await picker.waitFor({ state: "detached" });
-    await tapCell(dm, run.bounds, { x: 2, y: 2 });
+    await tapCell(dm, { x: 2, y: 2 });
     const stamp = await waitFor("the stamp in the DM's state", () => stampsOf(dmSocket.state, run.sceneId)[0]);
     run.stampId = stamp.id;
     assert.deepEqual({ x: stamp.x, y: stamp.y, art: stamp.art, visibility: stamp.visibility }, { x: 2.5, y: 2.5, art: { key: "barrel" }, visibility: "all" });
@@ -377,7 +375,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     assert.equal(playerSocket.everSaw(run.stampId), false, "a stamp under fog reached the player");
 
     await dm.getByRole("button", { name: "Fog", exact: true }).click();
-    await dragWorld(dm, run.bounds, { x: 1, y: 1 }, { x: 5, y: 5 });
+    await dragWorld(dm, { x: 1, y: 1 }, { x: 5, y: 5 });
     await dm.getByRole("button", { name: /^Reveal to players \(1\)$/ }).click();
     await waitFor("the stamp in the player's state", () => playerSocket.state?.stamps[run.stampId]);
     // The revealed cells bring the walls and the door beside them, as the DM has them, and nothing past them.
@@ -396,7 +394,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     // DM only takes it from the player, and its duplicate is DM only from the start.
     await dm.getByRole("button", { name: "Map builder" }).click();
     await pickOption(dm, "Map builder", "Builder mode", "Stamp");
-    await tapCell(dm, run.bounds, { x: 2, y: 2 });
+    await tapCell(dm, { x: 2, y: 2 });
     await pressOption(dm, "Map builder", "DM only");
     await waitFor("the stamp to leave the player's state", () => (playerSocket.state?.stamps[run.stampId] ? null : true));
     await pressOption(dm, "Map builder", "Duplicate");
@@ -715,7 +713,6 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
   test("sa-a-4. a starter prop from the stamp picker's Starter tab is placed by its key, with nothing copied, and the outliner names it", async () => {
     const found = starterWork("stamp");
     const sceneId = dmSocket.you!.sceneId!;
-    const bounds = dmSocket.state!.scenes[sceneId]!.bounds;
     await pressFit(dm);
     const assetsBefore = ((await (await dmContext.request.get(`${server.origin}/api/rooms/${run.roomId}/assets`)).json()) as { assets: unknown[] }).assets.length;
     await dm.getByRole("button", { name: "Map builder" }).click();
@@ -727,7 +724,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
     await shots.take(dm, "sa-a-4-starter-stamps");
     await picker.getByRole("button", { name: "Use", exact: true }).click();
     await picker.waitFor({ state: "detached" });
-    await tapCell(dm, bounds, { x: 2, y: 2 });
+    await tapCell(dm, { x: 2, y: 2 });
     const key = found.work.stamp!.key;
     const stamp = await waitFor("the starter stamp in the DM's state", () => stampsOf(dmSocket.state, sceneId).find((s) => "key" in s.art && s.art.key === key));
     assert.deepEqual({ w: stamp.w, h: stamp.h }, { w: found.work.stamp!.w, h: found.work.stamp!.h });

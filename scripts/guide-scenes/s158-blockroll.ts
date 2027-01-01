@@ -4,7 +4,6 @@
 export default async (c: any) => {
   const dm = c.state.dm;
   const { roomState, shot2x, moveBarLeft } = await import(`./lib.ts?t=${Date.now()}`);
-  const b = { w: 30, h: 20 };
   await dm.keyboard.press("Escape");
   await dm.keyboard.press("Escape");
   if (!(await dm.getByRole("tablist", { name: "Panels" }).count())) {
@@ -22,7 +21,7 @@ export default async (c: any) => {
   const gobs = Object.values(st.tokens).filter((t: any) => t.sceneId === c.state.forest && /^Goblin Warrior/.test(t.name) && t.actor?.inline?.life !== "dead") as any[];
   gobs.sort((a, z) => a.name.localeCompare(z.name));
   const g = gobs[0];
-  await c.harness.tapCell(dm, b, { x: g.x, y: g.y });
+  await c.harness.tapCell(dm, { x: g.x, y: g.y });
   await dm.waitForTimeout(800);
   await (await import(`./lib.ts?t=${Date.now()}`)).fromCard(c, dm, "Stat block");
   await dm.waitForTimeout(1200);

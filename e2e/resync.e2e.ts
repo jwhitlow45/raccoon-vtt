@@ -290,7 +290,7 @@ async function breeBlock(page: Page): Promise<Locator> {
   const panel = wide ? page.getByRole("tabpanel", { name: "Token" }) : page.getByRole("region", { name: "Token", exact: true });
   const edit = panel.getByRole("button", { name: "Edit", exact: true });
   if ((await edit.count()) > 0 && (await edit.isVisible())) return panel;
-  await tapCell(page, BOUNDS, { x: 5, y: 5 });
+  await tapCell(page, { x: 5, y: 5 });
   await bar(page).waitFor();
   // A wide window's panel stands beside the card, so there the card's button opens the group in it.
   if (wide) await openSideTab(page, "Token");
@@ -559,7 +559,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
 
     await waitFor("level 6 on the DM's device", () => (breeIn(dmSocket)?.level === 6 ? true : null));
     assert.equal(breeIn(dmSocket)!.stats!.spellAbility, "cha");
-    await tapCell(dm, BOUNDS, { x: 5, y: 5 });
+    await tapCell(dm, { x: 5, y: 5 });
     await bar(dm).waitFor();
     await openSideTab(dm, "Token");
     const dmPanel = dm.getByRole("tabpanel", { name: "Token" });

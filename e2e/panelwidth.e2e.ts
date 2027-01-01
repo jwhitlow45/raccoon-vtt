@@ -201,7 +201,6 @@ const run = {
   patId: "",
   thorn: { id: uuidv7(), characterId: uuidv7() },
   label: uuidv7(),
-  bounds: { w: 30, h: 20 },
 };
 
 type Pt = { x: number; y: number };
@@ -937,7 +936,6 @@ describe("raccoon-vtt: a side panel that resizes, and a sheet with a mouse", { t
       run.password = made.password;
       await waitFor("the DM's snapshot", () => dmSocket.state);
       run.sceneId = dmSocket.state!.meta.playerSceneId!;
-      run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
       run.patId = await joinRoom(playerContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
 
@@ -1230,7 +1228,7 @@ async function openPanelBy(page: Page, name: string, tap: boolean): Promise<Loca
 async function openLabel(page: Page): Promise<Locator> {
   await pickTool(page, "Map builder");
   await pickOption(page, "Map builder", "Builder mode", "Label");
-  const at = await pagePoint(page, run.bounds, { x: 3.5, y: 6.5 });
+  const at = await pagePoint(page, { x: 3.5, y: 6.5 });
   await page.mouse.click(at.x, at.y);
   const pane = page.getByRole("dialog", { name: "Edit label" });
   await pane.waitFor();

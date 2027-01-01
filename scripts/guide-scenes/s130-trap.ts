@@ -5,7 +5,6 @@ import { removeTwice } from "../../e2e/helpers/pressAgain.ts";
 export default async (c: any) => {
   const dm = c.state.dm;
   const ops = c.state.ops;
-  const b = { w: 30, h: 20 };
   const crypt = c.state.crypt;
   await c.harness.openSideTab(dm, "Initiative");
   if (await dm.getByRole("button", { name: "End the fight", exact: true }).count()) {
@@ -20,7 +19,7 @@ export default async (c: any) => {
   await ops.send({ t: "token.move", tokenId: c.state.cryptPcs.bree, x: 19, y: 12 });
   await dm.keyboard.press("0");
   await dm.waitForTimeout(600);
-  const mid = await c.harness.pagePoint(dm, b, { x: 8, y: 10 });
+  const mid = await c.harness.pagePoint(dm, { x: 8, y: 10 });
   await dm.mouse.move(mid.x, mid.y);
   for (let i = 0; i < 2; i++) { await dm.mouse.wheel(0, -120); await dm.waitForTimeout(150); }
   await dm.waitForTimeout(800);
@@ -36,7 +35,7 @@ export default async (c: any) => {
     await dm.waitForTimeout(300);
   }
   await dm.waitForTimeout(300);
-  await c.harness.tapCell(dm, b, { x: 15, y: 9 });
+  await c.harness.tapCell(dm, { x: 15, y: 9 });
   await dm.waitForTimeout(1200);
   await dm.mouse.move(5, 790);
   await c.shot(dm, "tr-pane");

@@ -316,7 +316,7 @@ export async function selectThorn(): Promise<boolean> {
   const find = player.getByRole("button", { name: "Find my token" });
   if ((await find.count()) > 0 && (await find.isVisible())) await find.tap();
   await player.waitForTimeout(300);
-  const p = await pagePoint(player, playerSocket.state!.scenes[run.sceneId]!.bounds, { x: 8.5, y: 6.5 });
+  const p = await pagePoint(player, { x: 8.5, y: 6.5 });
   if (!(await canvasAt(player, p))) return false;
   await player.touchscreen.tap(p.x, p.y);
   await player.getByRole("dialog", { name: "Thorn actions" }).waitFor({ timeout: 3000 }).catch(() => undefined);
@@ -414,7 +414,7 @@ export async function selectHag(): Promise<boolean> {
   const fit = dm.getByRole("button", { name: "Fit the map to the screen" });
   if ((await fit.count()) > 0 && (await wholeInReach(fit))) await fit.tap();
   await dm.waitForTimeout(300);
-  const p = await pagePoint(dm, dmSocket.state!.scenes[run.sceneId]!.bounds, { x: 3.5, y: 14.5 });
+  const p = await pagePoint(dm, { x: 3.5, y: 14.5 });
   if (!(await canvasAt(dm, p))) return false;
   await dm.touchscreen.tap(p.x, p.y);
   await dm.getByRole("dialog", { name: "Hag actions" }).waitFor({ timeout: 3000 }).catch(() => undefined);

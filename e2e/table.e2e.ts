@@ -165,7 +165,7 @@ describe("raccoon-vtt table basics", { timeout: 120_000 }, () => {
     const world = (px: number, py: number) => ({ x: (px - guess.originPx.x) / guess.cellPx, y: (py - guess.originPx.y) / guess.cellPx });
     // A box over the art's squares (2, 2) to (5, 5), clear of the box the tool starts with in the middle.
     const corner = (n: number) => world(CRYPT.origin.x + n * CRYPT.cellPx, CRYPT.origin.y + n * CRYPT.cellPx);
-    await dragWorld(dm, guessed.bounds, corner(2), corner(5));
+    await dragWorld(dm, corner(2), corner(5));
     await dm.getByRole("button", { name: "Apply", exact: true }).tap();
     const map = await waitFor("the lined-up grid", () => {
       const m = dmSocket.state?.scenes[created.id]?.map;
@@ -244,15 +244,14 @@ describe("raccoon-vtt table basics", { timeout: 120_000 }, () => {
     await dm.keyboard.press("Escape");
     await pickTool(dm, "Add token");
     await pickOption(dm, "Add token", "Blank token kind", "Blank object");
-    const scene = dmSocket.state!.scenes[run.mapSceneId]!;
     // Step 2 gave the scene a new size with a sheet open. The map stays where the bars leave it, not in the strip over that sheet, which the DM's notice covers once the sheet has closed.
     const notice = (await dm.getByRole("button", { name: "Move players here", exact: true }).boundingBox())!;
-    const top = (await pagePoint(dm, scene.bounds, { x: 0, y: 0 })).y;
+    const top = (await pagePoint(dm, { x: 0, y: 0 })).y;
     assert.ok(top > notice.y + notice.height, `the map's top at ${top} lies under the notice, whose button ends at ${notice.y + notice.height}`);
-    await tapCell(dm, scene.bounds, { x: 3, y: 3 });
+    await tapCell(dm, { x: 3, y: 3 });
     const token = await waitFor("the object", () => Object.values(dmSocket.state?.tokens ?? {}).find((t) => t?.kind === "object"));
     await dm.getByRole("button", { name: "Select", exact: true }).tap();
-    await tapCell(dm, scene.bounds, { x: token.x, y: token.y });
+    await tapCell(dm, { x: token.x, y: token.y });
     const bar = dm.getByRole("dialog", { name: / actions$/ });
     await bar.waitFor();
     const room = dm.url();

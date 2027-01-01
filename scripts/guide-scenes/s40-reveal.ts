@@ -1,6 +1,5 @@
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   await dm.getByRole("button", { name: /^Dismiss .*turn$/ }).first().click({ timeout: 1500 }).catch(() => {});
   // The first warrior came out on its own turn, so the three still hidden and the boss are the ones to show.
   const { multiSelect, roomState, rowsIntoView } = await import(`./lib.ts?t=${Date.now()}`);
@@ -8,10 +7,10 @@ export default async (c: any) => {
   const hidden = (Object.values(st.tokens) as any[]).filter((t) => t.sceneId === c.state.forest && /^Goblin/.test(t.name) && t.visibility === "dm");
   // The last one tapped has its name on a plate, so the one in the west, far from the card, comes last.
   const [first, ...rest] = hidden.sort((p, q) => q.x - p.x);
-  await c.harness.tapCell(dm, b, { x: first.x, y: first.y });
+  await c.harness.tapCell(dm, { x: first.x, y: first.y });
   await dm.waitForTimeout(500);
   await multiSelect(c, dm);
-  for (const t of rest) await c.harness.tapCell(dm, b, { x: t.x, y: t.y });
+  for (const t of rest) await c.harness.tapCell(dm, { x: t.x, y: t.y });
   await dm.waitForTimeout(500);
   // The tracker shows the selected goblins' rows, tagged Hidden, wherever their initiative put them.
   const moved = await rowsIntoView(dm, "^Goblin Warrior( \\(\\d\\))?$", 36);

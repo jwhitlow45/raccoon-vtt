@@ -4,14 +4,13 @@
 export default async (c: any) => {
   const dm = c.state.dm;
   const { roomState, shot2x, moveBarLeft } = await import(`./lib.ts?t=${Date.now()}`);
-  const b = { w: 30, h: 20 };
   await dm.keyboard.press("Escape");
   await dm.keyboard.press("Escape");
   const st = await roomState(c, c.state.forest);
   const gobs = (Object.values(st.tokens).filter((t: any) => t.sceneId === c.state.forest && /^Goblin Warrior/.test(t.name)) as any[]).sort((a, z) => a.number - z.number);
   const [g1, g2] = gobs;
-  const p1 = await c.harness.pagePoint(dm, b, { x: g1.x + 0.5, y: g1.y + 0.5 });
-  const p2 = await c.harness.pagePoint(dm, b, { x: g2.x + 0.5, y: g2.y + 0.5 });
+  const p1 = await c.harness.pagePoint(dm, { x: g1.x + 0.5, y: g1.y + 0.5 });
+  const p2 = await c.harness.pagePoint(dm, { x: g2.x + 0.5, y: g2.y + 0.5 });
   await dm.mouse.click(p1.x, p1.y);
   await dm.waitForTimeout(500);
   await dm.keyboard.down("Shift");

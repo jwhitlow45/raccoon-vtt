@@ -53,7 +53,6 @@ const run = {
   roomId: "",
   roomName: `E2E split panel ${new Date().toISOString().slice(0, 19)}`,
   sceneId: "",
-  bounds: { w: 30, h: 20 },
   patId: "",
   password: "",
   thornChar: uuidv7(),
@@ -245,7 +244,7 @@ function stored(page: Page): Promise<Record<string, { share?: number; top?: stri
 }
 
 async function tapGoblin(page: Page): Promise<void> {
-  const p = await pagePoint(page, run.bounds, { x: GOBLIN_AT.x + 0.5, y: GOBLIN_AT.y + 0.5 });
+  const p = await pagePoint(page, { x: GOBLIN_AT.x + 0.5, y: GOBLIN_AT.y + 0.5 });
   await page.mouse.click(p.x, p.y);
   await tokenBar(page, "Goblin 1").waitFor();
 }
@@ -285,7 +284,6 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
 
@@ -548,7 +546,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
 
     // Token comes back at its place only about the token it was left on, and at its top about another (the coordinator's decision on the review's Q1).
     const details = async (name: string, cell: { x: number; y: number }) => {
-      const p = await pagePoint(dm, run.bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+      const p = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
       await dm.mouse.click(p.x, p.y);
       await (await barControl(tokenBar(dm, name), "Details")).click();
       await topPane(dm, "Token").getByRole("heading", { name }).first().waitFor();
@@ -674,7 +672,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await focusOn(dm.getByLabel("Search the scene"), "/ puts focus in the Outliner's search");
     await dm.keyboard.press("Escape");
 
-    await tapCell(dm, run.bounds, { x: 22, y: 14 });
+    await tapCell(dm, { x: 22, y: 14 });
     await bottomPane(dm, "Journal").waitFor();
     await bottomPane(dm, "Journal").getByRole("heading", { name: "Old well" }).waitFor();
     await dm.getByRole("button", { name: "Back to Journal" }).click();
@@ -1171,7 +1169,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await ops.send({ t: "token.create", token: { id: run.pip, sceneId: run.sceneId, kind: "npc", name: "Pip", size: "small", ...PIP_AT, visibility: "all", disposition: "ally", companion: { of: run.thornChar, turn: "none" }, actor: { inline: actor(4) } } });
     await waitFor("Pip in the DM's view", () => dmSocket.state?.tokens[run.pip] ?? null);
     await splitWith(dm, "Token", "Characters");
-    const p = await pagePoint(dm, run.bounds, { x: PIP_AT.x + 0.5, y: PIP_AT.y + 0.5 });
+    const p = await pagePoint(dm, { x: PIP_AT.x + 0.5, y: PIP_AT.y + 0.5 });
     await dm.mouse.click(p.x, p.y);
     await tokenBar(dm, "Pip").waitFor();
     const link = topPane(dm, "Token").getByRole("button", { name: "Companion of Thorn", exact: true });

@@ -149,7 +149,7 @@ async function openByKeys(page: Page, name: string): Promise<void> {
 }
 
 async function goblinWindow(page: Page): Promise<Locator> {
-  await tapCell(page, run.bounds, run.goblin);
+  await tapCell(page, run.goblin);
   const win = page.getByRole("dialog", { name: /Goblin/ }).first();
   await win.waitFor();
   return win;
@@ -332,7 +332,7 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
   test("fe-33 stale press. a press on Fit map that did not focus, a tap on the map and a token selected: Escape twice lands on the map, not Fit map", async () => {
     await openRoom(dm, DESK);
     await pressWithoutFocus(dm.getByRole("button", { name: /^Fit the map/ }));
-    await tapCell(dm, run.bounds, { x: 1, y: 1 });
+    await tapCell(dm, { x: 1, y: 1 });
     const win = await goblinWindow(dm);
     await dm.keyboard.press("Escape");
     await dm.keyboard.press("Escape");
@@ -362,7 +362,7 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
       const open = async () => {
         await dm.locator("[data-row-button]").filter({ hasText: "Goblin" }).first().click();
         await win.waitFor();
-        await tapCell(dm, run.bounds, run.goblin);
+        await tapCell(dm, run.goblin);
         await dm.waitForTimeout(300);
         assert.equal(await win.count(), 1, "a click on the goblin closed its window");
         assert.equal((await focused(dm)).tag, "body");
@@ -424,7 +424,7 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
   test("fe-33 next token. a tap that selects another token leaves focus on the page, not in its window", async () => {
     await openRoom(dm, DESK);
     const win = await goblinWindow(dm);
-    await tapCell(dm, run.bounds, { x: run.goblin.x + 2, y: run.goblin.y });
+    await tapCell(dm, { x: run.goblin.x + 2, y: run.goblin.y });
     await dm.getByRole("dialog", { name: /Orc/ }).first().waitFor();
     await win.waitFor({ state: "detached" });
     await dm.waitForTimeout(200);
@@ -435,7 +435,7 @@ describe("raccoon-vtt: where focus goes as layers open and close", { timeout: 60
     await openRoom(dm, DESK);
     await pickTool(dm, "Map builder");
     await pickOption(dm, "Map builder", "Builder mode", "Label");
-    await tapCell(dm, run.bounds, { x: run.goblin.x - 3, y: run.goblin.y });
+    await tapCell(dm, { x: run.goblin.x - 3, y: run.goblin.y });
     const pane = dm.getByRole("dialog", { name: "Edit label" });
     await pane.getByLabel("Label text").focus();
     await dm.keyboard.press("Escape");

@@ -338,8 +338,8 @@ async function moves(page: Page, box: { x: number; y: number; width: number; hei
 
 /** The scene's rectangle on the page, in CSS px. */
 async function sceneBox(page: Page): Promise<{ x: number; y: number; width: number; height: number }> {
-  const a = await pagePoint(page, BOUNDS, { x: 0, y: 0 });
-  const b = await pagePoint(page, BOUNDS, { x: BOUNDS.w, y: BOUNDS.h });
+  const a = await pagePoint(page, { x: 0, y: 0 });
+  const b = await pagePoint(page, { x: BOUNDS.w, y: BOUNDS.h });
   return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
 }
 
@@ -1443,7 +1443,7 @@ describe("animated maps", { concurrency: false }, () => {
       const out: { r: number; g: number; b: number }[] = [];
       for (const spot of AMR_SPOTS) {
         const { fx, fy } = await amr.spotAt(map.video, spot.x, spot.y);
-        const p = await pagePoint(page, BOUNDS, { x: (fx * map.widthPx) / map.cellPx, y: (fy * map.heightPx) / map.cellPx });
+        const p = await pagePoint(page, { x: (fx * map.widthPx) / map.cellPx, y: (fy * map.heightPx) / map.cellPx });
         out.push(await amr.colorAt(page, p));
       }
       return out;

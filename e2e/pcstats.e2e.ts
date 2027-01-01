@@ -119,7 +119,7 @@ function editor(page: Page): Locator {
 
 /** Bree selected and the Token tab open, with the stat block section in view. */
 async function showBree(page: Page): Promise<Locator> {
-  await tapCell(page, BOUNDS, { x: 5, y: 5 });
+  await tapCell(page, { x: 5, y: 5 });
   await bar(page).waitFor();
   await openSideTab(page, "Token");
   return tokenPanel(page);
@@ -307,7 +307,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await reopenRoom(ana);
     await ana.getByRole("status", { name: "Connected" }).first().waitFor();
     await ana.locator(".konvajs-content").first().waitFor();
-    await tapCell(ana, BOUNDS, { x: 5, y: 5 });
+    await tapCell(ana, { x: 5, y: 5 });
     // The bar has no Stat block button until there is a block, so the sheet comes from Panels. The fold stands as this device last left it.
     await ana.getByRole("button", { name: "Panels" }).click();
     await ana.getByRole("button", { name: "Token", exact: true }).click();
@@ -367,7 +367,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await reopenRoom(ana);
     await ana.getByRole("status", { name: "Connected" }).first().waitFor();
     await ana.locator(".konvajs-content").first().waitFor();
-    await tapCell(ana, BOUNDS, { x: 5, y: 5 });
+    await tapCell(ana, { x: 5, y: 5 });
     // Stat block opens the Token sheet with the block open, which a phone starts folded. Bree's strip has no room for it, so it is behind Expand.
     await (await barControl(bar(ana), "Stat block")).click();
     const sheetPanel = ana.getByRole("region", { name: "Token", exact: true });
@@ -404,7 +404,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await waitFor("Cy's view of Bree", () => cySocket.state?.characters[run.bree.characterId] ?? null);
     assert.equal("stats" in cySocket.state!.characters[run.bree.characterId]!, false, "Cy's device never receives the block");
     assert.equal(cySocket.everSaw("expert"), false);
-    await tapCell(cy, BOUNDS, { x: 5, y: 5 });
+    await tapCell(cy, { x: 5, y: 5 });
     await bar(cy).waitFor();
     assert.equal(await bar(cy).locator("[data-saves]").count(), 0, "no saves line for Cy");
     assert.equal(await bar(cy).getByRole("button", { name: "Stat block" }).count(), 0);
@@ -417,7 +417,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await ana.locator(".konvajs-content").first().waitFor();
     const labelX = async (scope: Locator, name: string) => (await foldLine(scope, name).locator("[data-words]").first().boundingBox())!.x;
     // The token panel's labels first, for the page to match.
-    await tapCell(ana, BOUNDS, { x: 5, y: 5 });
+    await tapCell(ana, { x: 5, y: 5 });
     await ana.getByRole("button", { name: "Panels" }).click();
     await ana.getByRole("button", { name: "Token", exact: true }).click();
     const token = ana.getByRole("region", { name: "Token", exact: true });
@@ -573,7 +573,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
     await reopenRoom(ana);
     await ana.getByRole("status", { name: "Connected" }).first().waitFor();
     await ana.locator(".konvajs-content").first().waitFor();
-    await tapCell(ana, BOUNDS, { x: 5, y: 5 });
+    await tapCell(ana, { x: 5, y: 5 });
     await (await barControl(bar(ana), "Stat block")).click();
     const sheetPanel = ana.getByRole("region", { name: "Token", exact: true });
     await sheetPanel.locator("[data-pc-stats]").waitFor();
@@ -1092,7 +1092,7 @@ describe("raccoon-vtt pc stat blocks", { timeout: 600_000 }, () => {
       await reopenRoom(dm);
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await dm.locator(".konvajs-content").first().waitFor();
-      await tapCell(dm, BOUNDS, { x: 9, y: 5 });
+      await tapCell(dm, { x: 9, y: 5 });
       await dm.getByRole("dialog", { name: "Cal actions" }).waitFor();
       await openSideTab(dm, "Token");
       const panel = tokenPanel(dm);

@@ -483,8 +483,7 @@ describe("raccoon-vtt roll requests on phones", { timeout: 300_000 }, () => {
     await card(player).waitFor();
     await card(player).getByRole("button", { name: "Later, fold it into a chip" }).tap();
     await card(player).waitFor({ state: "detached" });
-    const scene = playerSocket.state!.scenes[run.sceneId]!;
-    await tapCell(player, scene.bounds, { x: 5, y: 5 });
+    await tapCell(player, { x: 5, y: 5 });
     await player.getByRole("dialog", { name: "Thorn actions" }).waitFor();
     await openLog(player);
     await player.keyboard.press("Escape");

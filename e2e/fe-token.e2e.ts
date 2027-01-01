@@ -127,7 +127,7 @@ const BOSS: Who = { ...run.boss, name: "Goblin Boss" };
 async function openCard(who: Who): Promise<Locator> {
   const card = cardOf(who.name);
   if (await card.isVisible()) return card;
-  const p = await pagePoint(dm, BOUNDS, { x: who.at.x + 0.5, y: who.at.y + 0.5 });
+  const p = await pagePoint(dm, { x: who.at.x + 0.5, y: who.at.y + 0.5 });
   await dm.mouse.click(p.x, p.y);
   await card.waitFor();
   return card;
@@ -266,7 +266,7 @@ async function joinAs(name: string, color: string): Promise<{ context: BrowserCo
 async function tapCard(page: Page, who: Who): Promise<Locator> {
   // A phone opens on a part of the map.
   await pressFit(page);
-  const p = await pagePoint(page, BOUNDS, { x: who.at.x + 0.5, y: who.at.y + 0.5 });
+  const p = await pagePoint(page, { x: who.at.x + 0.5, y: who.at.y + 0.5 });
   await page.touchscreen.tap(p.x, p.y);
   const card = page.getByRole("dialog", { name: `${who.name} actions` });
   await card.waitFor();
@@ -334,7 +334,7 @@ async function askThree(page: Page, goblins: readonly Who[]): Promise<Locator> {
   await (await barControl(await tapCard(page, goblins[0]!), "Multi-select")).tap();
   await page.waitForTimeout(PAST);
   for (const goblin of goblins.slice(1)) {
-    const p = await pagePoint(page, BOUNDS, { x: goblin.at.x + 0.5, y: goblin.at.y + 0.5 });
+    const p = await pagePoint(page, { x: goblin.at.x + 0.5, y: goblin.at.y + 0.5 });
     await page.touchscreen.tap(p.x, p.y);
     await page.waitForTimeout(PAST);
   }
@@ -622,7 +622,7 @@ describe("fe-token: a creature's card, panel and page", { timeout: 900_000 }, ()
       // The two as a group, whose card has the same two lines.
       await reopenAt(size);
       await multiSelect(await openCard(BOSS));
-      const thorn = await pagePoint(dm, BOUNDS, { x: THORN.at.x + 0.5, y: THORN.at.y + 0.5 });
+      const thorn = await pagePoint(dm, { x: THORN.at.x + 0.5, y: THORN.at.y + 0.5 });
       await dm.mouse.click(thorn.x, thorn.y);
       const group = dm.locator('[role="dialog"][data-bar-mode]');
       await group.getByText("2 selected").first().waitFor();

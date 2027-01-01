@@ -50,7 +50,6 @@ const run = {
   roomId: "",
   roomName: `E2E panel tabs ${new Date().toISOString().slice(0, 19)}`,
   sceneId: "",
-  bounds: { w: 30, h: 20 },
   patId: "",
   password: "",
   goblin: uuidv7(),
@@ -330,7 +329,6 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#30a46c" });
 
@@ -431,7 +429,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
   });
 
   test("3. More's keys and its menu's, with a goblin selected and the Select tool", async () => {
-    const p = await pagePoint(dm, run.bounds, { x: 8.5, y: 6.5 });
+    const p = await pagePoint(dm, { x: 8.5, y: 6.5 });
     await dm.mouse.click(p.x, p.y);
     await dm.getByRole("dialog", { name: "Goblin actions" }).waitFor();
     const goblinAt = () => {
@@ -561,14 +559,14 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
     await unmoved("Add token's Monsters");
     await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Select", exact: true }).click();
 
-    await tapCell(dm, run.bounds, { x: 14, y: 9 });
+    await tapCell(dm, { x: 14, y: 9 });
     await tablist(dm).getByRole("tab", { name: sideTabName("Journal"), selected: true }).waitFor();
     await dm.getByRole("heading", { name: "Old well" }).waitFor();
     await unmoved("a pin's page");
     await shots.take(dm, "paneltabs-dm-pin-page-in-more");
     await dm.getByRole("button", { name: "Back to Journal" }).click();
 
-    const p = await pagePoint(dm, run.bounds, { x: 8.5, y: 6.5 });
+    const p = await pagePoint(dm, { x: 8.5, y: 6.5 });
     await dm.mouse.click(p.x, p.y);
     await (await barControl(dm.getByRole("dialog", { name: "Goblin actions" }), "Details")).click();
     await tablist(dm).getByRole("tab", { name: "Token", exact: true, selected: true }).waitFor();
@@ -781,7 +779,7 @@ describe("raccoon-vtt: the side panel's tabs in one row with a grouped More menu
       };
       await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Ping", exact: true }).tap();
       const pink = "#e93d82";
-      const spot = await pagePoint(page, run.bounds, { x: 4.5, y: 12.5 });
+      const spot = await pagePoint(page, { x: 4.5, y: 12.5 });
 
       await more(page).tap();
       await menu(page).waitFor();

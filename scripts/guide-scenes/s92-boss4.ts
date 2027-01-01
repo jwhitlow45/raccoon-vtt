@@ -2,11 +2,10 @@
 // roll and the HP entry's chip are the dragon's, not a goblin's scimitar or the earlier Fireball.
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   const { panelScroll } = await import(`./lib.ts?t=${Date.now()}`);
   await c.state.ops.send({ t: "token.move", tokenId: c.state.dragon, x: 15, y: 6 });
   await dm.waitForTimeout(500);
-  await c.harness.tapCell(dm, b, { x: 16, y: 7 });
+  await c.harness.tapCell(dm, { x: 16, y: 7 });
   await dm.waitForTimeout(600);
   await dm.getByRole("button", { name: "Roll", exact: true }).first().click();
   await dm.waitForTimeout(1200);

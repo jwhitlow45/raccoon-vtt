@@ -143,8 +143,8 @@ async function boardSays(page: Page, start: string): Promise<boolean> {
 
 /** A ruler drag between two cells' centers, in small steps, as a finger or a mouse draws it. */
 async function measureDrag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
-  const a = await pagePoint(page, BOUNDS, { x: from.x + 0.5, y: from.y + 0.5 });
-  const b = await pagePoint(page, BOUNDS, { x: to.x + 0.5, y: to.y + 0.5 });
+  const a = await pagePoint(page, { x: from.x + 0.5, y: from.y + 0.5 });
+  const b = await pagePoint(page, { x: to.x + 0.5, y: to.y + 0.5 });
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
   for (let i = 1; i <= 12; i++) await page.mouse.move(a.x + ((b.x - a.x) * i) / 12, a.y + ((b.y - a.y) * i) / 12);
@@ -152,7 +152,7 @@ async function measureDrag(page: Page, from: { x: number; y: number }, to: { x: 
 }
 
 async function tapAt(page: Page, cell: { x: number; y: number }): Promise<void> {
-  const p = await pagePoint(page, BOUNDS, { x: cell.x + 0.5, y: cell.y + 0.5 });
+  const p = await pagePoint(page, { x: cell.x + 0.5, y: cell.y + 0.5 });
   await page.mouse.click(p.x, p.y);
 }
 
@@ -295,7 +295,7 @@ describe("the walking ruler over stairs", { concurrency: false }, () => {
     await ops.send({ t: "build.edge", sceneId: run.upper, edges: Array.from({ length: 7 }, (_, y) => ({ key: `12,${y},w`, feature: { kind: "wall" as const } })) });
     await sleep(500);
     // The stairs keep the view, so the stops upstairs come onto her phone here.
-    await showCells(ana, BOUNDS, [START, { x: 14, y: STAIRS.y }]);
+    await showCells(ana, [START, { x: 14, y: STAIRS.y }]);
     await pickTool(ana, "Ruler");
     await measureDrag(ana, START, STAIRS);
     await stairsButton(ana, "Measure on up the stairs to Upper floor").click();

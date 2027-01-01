@@ -85,7 +85,6 @@ const run = {
   roomId: "",
   roomName: `E2E keyboard ${new Date().toISOString().slice(0, 19)}`,
   sceneId: "",
-  bounds: { w: 30, h: 20 },
   patId: "",
   thorn: uuidv7(),
   thornToken: uuidv7(),
@@ -221,7 +220,7 @@ function tokenSheet(page: Page): Locator {
 
 /** Thorn's Token sheet, from the map: a tap on his token, then Details in its bar. */
 async function thornsSheet(page: Page): Promise<Locator> {
-  await tapCell(page, run.bounds, { x: 5, y: 5 });
+  await tapCell(page, { x: 5, y: 5 });
   await (await barControl(page.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
   const sheet = tokenSheet(page);
   await sheet.getByRole("heading", { name: "Thorn" }).first().waitFor();
@@ -331,7 +330,7 @@ async function measure(page: Page, root: Locator, screen: string, keyboardHeight
 
 /** Thorn's action bar, from a tap on his token: a strip at the map's foot on a phone held upright. */
 async function thornsBar(page: Page): Promise<Locator> {
-  await tapCell(page, run.bounds, { x: 5, y: 5 });
+  await tapCell(page, { x: 5, y: 5 });
   const bar = page.getByRole("dialog", { name: "Thorn actions" });
   await bar.waitFor();
   return bar;
@@ -671,7 +670,7 @@ async function optionsPopover(view: View): Promise<void> {
   await setUp(pat, view);
   await pressFit(pat);
   await pickTool(pat, "Area");
-  await tapCell(pat, run.bounds, { x: 12, y: 9 });
+  await tapCell(pat, { x: 12, y: 9 });
   const row = areaOptions(pat);
   await row.locator('[data-options-row] > [data-rvtt-slot="place"]').waitFor();
   assert.equal(await row.locator("[data-options-row]").getByRole("combobox", { name: "Spell" }).count(), 0, `${where}: the aimed area's row has no room for Spell`);
@@ -933,7 +932,6 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     const password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     run.patId = await joinRoom(patContext, { origin: server.origin, roomId: run.roomId, password, name: "Pat", color: "#30a46c" });
 
@@ -1331,7 +1329,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
 
   test("kb-27. at a desk, a mouse press on a button under a higher Max HP just typed, held a while, presses it, and the question comes after", async () => {
     await dm.keyboard.press("Escape");
-    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await tapCell(dm, { x: 5, y: 5 });
     await (await barControl(dm.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
     const panel = dm.getByRole("tabpanel", { name: "Token", exact: true });
     const conditions = panel.locator("section").filter({ has: dm.getByRole("heading", { name: "Conditions", exact: true }) }).last();
@@ -1373,7 +1371,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
 
   test("kb-28. at a desk, a right click in Max HP whose release the page never hears, as under the browser's own menu, holds nothing back: a higher number and Enter ask at once, and so does leaving the field", async () => {
     await dm.keyboard.press("Escape");
-    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await tapCell(dm, { x: 5, y: 5 });
     await (await barControl(dm.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
     const panel = dm.getByRole("tabpanel", { name: "Token", exact: true });
     await openHpFields(panel);
@@ -1401,7 +1399,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
 
   test("kb-29. at a desk, Escape right after a press let go beside its button takes back the higher Max HP just typed, before its question shows", async () => {
     await dm.keyboard.press("Escape");
-    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await tapCell(dm, { x: 5, y: 5 });
     await (await barControl(dm.getByRole("dialog", { name: "Thorn actions" }), "Details")).click();
     const panel = dm.getByRole("tabpanel", { name: "Token", exact: true });
     await openHpFields(panel);
@@ -1789,7 +1787,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
     await strip.waitFor({ state: "detached" });
 
     // The goblin is the DM's: Pat may change neither its conditions nor its HP, so the keys find nothing to open.
-    await tapCell(pat, run.bounds, { x: 9, y: 5 });
+    await tapCell(pat, { x: 9, y: 5 });
     await pat.waitForTimeout(500);
     await pat.keyboard.press("c");
     await pat.keyboard.press("4");

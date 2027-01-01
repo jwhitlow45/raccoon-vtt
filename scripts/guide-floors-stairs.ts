@@ -7,7 +7,7 @@
  */
 import { pickOption, pickTool, tapCell, waitFor } from "../e2e/harness.ts";
 import { actor, guideRoom, newId, picture, reload } from "./guideRoom.ts";
-import { TOWER, tower } from "./guideTower.ts";
+import { tower } from "./guideTower.ts";
 
 const TOOL = "Map builder";
 
@@ -24,7 +24,7 @@ await guideRoom("stairs", {}, async (room) => {
   await pickOption(dm, TOOL, "Builder mode", "Between floors");
   await pickOption(dm, TOOL, "Kind", "Stairs");
   await pickOption(dm, TOOL, "To", "Up to Upper floor");
-  await tapCell(dm, TOWER, { x: 7, y: 4 });
+  await tapCell(dm, { x: 7, y: 4 });
   await dm.getByRole("heading", { name: "Stairs up to Upper floor" }).waitFor();
   await picture(dm, "floors-stairs-builder");
 });

@@ -1,6 +1,5 @@
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   await c.harness.openSideTab(dm, "Monsters");
   const panel = dm.locator('[role="tabpanel"]').first();
   const back = panel.getByRole("button", { name: "Back to Monsters" });
@@ -16,7 +15,7 @@ export default async (c: any) => {
   if (await hid.isChecked()) await hid.uncheck();
   await panel.getByRole("button", { name: /^Place 3 on the map/ }).click();
   await dm.waitForTimeout(500);
-  await c.harness.tapCell(dm, b, { x: 20, y: 11 });
+  await c.harness.tapCell(dm, { x: 20, y: 11 });
   await dm.waitForTimeout(1000);
   await dm.keyboard.press("Escape");
   const { roomState } = await import(`./lib.ts?t=${Date.now()}`);

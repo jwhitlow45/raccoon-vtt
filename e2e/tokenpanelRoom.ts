@@ -30,7 +30,7 @@ export const assetDir = path.join(work, "assets");
 export const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
 
 export const FOLDS_KEY = "rvtt.tokenPanelFolds";
-export const BOUNDS = { w: 16, h: 10 };
+const BOUNDS = { w: 16, h: 10 };
 export const ICON = { icon: "lorc/wolf-head", color: "#336699" };
 export const SHEET = "https://www.dndbeyond.com/characters/1";
 /** A room monster's Immunities as long as a DM may type, to clamp in the bar. */
@@ -199,7 +199,7 @@ export function storedFolds(page: Page): Promise<string | null> {
 
 /** Taps a token by the middle of its footprint, after checking the map takes the tap there. */
 export async function tapToken(page: Page, at: { x: number; y: number }, size = 1): Promise<void> {
-  const p = await pagePoint(page, BOUNDS, { x: at.x + size / 2, y: at.y + size / 2 });
+  const p = await pagePoint(page, { x: at.x + size / 2, y: at.y + size / 2 });
   const tag = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName ?? null, [p.x, p.y] as const);
   assert.equal(tag, "CANVAS", `the map does not take a tap at ${at.x},${at.y}`);
   await page.mouse.click(p.x, p.y);
@@ -686,8 +686,8 @@ export async function settle(scope: Locator): Promise<void> {
 
 /** A token's footprint on the page. */
 export async function footprintRect(page: Page, at: { x: number; y: number }, size = 1): Promise<Rect> {
-  const a = await pagePoint(page, BOUNDS, at);
-  const b = await pagePoint(page, BOUNDS, { x: at.x + size, y: at.y + size });
+  const a = await pagePoint(page, at);
+  const b = await pagePoint(page, { x: at.x + size, y: at.y + size });
   return { left: a.x, top: a.y, right: b.x, bottom: b.y, width: b.x - a.x, height: b.y - a.y };
 }
 

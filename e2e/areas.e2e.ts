@@ -127,7 +127,7 @@ async function fromIs(page: Page, name: string | null, state: "on" | "off" | "ch
 
 /** Taps a world point's page position, as a finger on a phone and a click at the DM's computer. */
 async function tapAt(page: Page, world: { x: number; y: number }): Promise<void> {
-  const p = await pagePoint(page, BOUNDS, world);
+  const p = await pagePoint(page, world);
   if (page === dm) await page.mouse.click(p.x, p.y);
   else await page.touchscreen.tap(p.x, p.y);
   await page.waitForTimeout(200);
@@ -294,7 +294,7 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     assert.match(await line(pat), /^Casting from Thorn\. Tap the map or a creature to aim it\./);
     await shots.take(pat, "areas-from-thorn-idle");
     // From open map south of Thorn, dragged further south: the cone turns about Thorn and points down.
-    await dragCells(pat, BOUNDS, { x: 3, y: 9 }, { x: 3, y: 11 });
+    await dragCells(pat, { x: 3, y: 9 }, { x: 3, y: 11 });
     const t = await placeOnce(pat);
     assert.equal(t.casterId, run.thorn);
     assert.equal(t.yaw, 90);
@@ -371,7 +371,7 @@ describe("raccoon-vtt an area from your character", { timeout: 900_000 }, () => 
     await spell(pat, "entangle");
     await tapCellOf(pat, { x: 12, y: 9 });
     await tapCellOf(pat, AT.goblins[2]!);
-    await dragCells(pat, BOUNDS, AT.goblins[2]!, { x: 12, y: 2 });
+    await dragCells(pat, AT.goblins[2]!, { x: 12, y: 2 });
     const moved = await placeOnce(pat);
     assert.equal(moved.casterId, run.thorn);
     assert.deepEqual(cubeCenter(moved, 5), { x: 13, y: 3 }, "the square follows the drag from Goblin 3");

@@ -4,7 +4,6 @@
 export default async (c: any) => {
   const dm = c.state.dm;
   const { roomState } = await import(`./lib.ts?t=${Date.now()}`);
-  const b = { w: 28, h: 14 };
   const ids = c.state.narrowIds;
   const scene = c.state.narrow;
   await dm.keyboard.press("Escape");
@@ -15,7 +14,7 @@ export default async (c: any) => {
   await dm.getByRole("button", { name: "Fit the map to the screen" }).click();
   await dm.waitForTimeout(800);
   // Closer in on the hall's east side and the two corridors, so the riders read at the guide's width.
-  const mid = await c.harness.pagePoint(dm, b, { x: 12, y: 6.5 });
+  const mid = await c.harness.pagePoint(dm, { x: 12, y: 6.5 });
   await dm.mouse.move(mid.x, mid.y);
   for (let i = 0; i < 1; i++) {
     await dm.mouse.wheel(0, -60);
@@ -23,8 +22,8 @@ export default async (c: any) => {
   }
   await dm.waitForTimeout(800);
   const drag = async (fromW: { x: number; y: number }, toW: { x: number; y: number }, name: string) => {
-    const from = await c.harness.pagePoint(dm, b, fromW);
-    const to = await c.harness.pagePoint(dm, b, toW);
+    const from = await c.harness.pagePoint(dm, fromW);
+    const to = await c.harness.pagePoint(dm, toW);
     await dm.mouse.move(from.x, from.y);
     await dm.mouse.down();
     for (let i = 1; i <= 20; i++) {

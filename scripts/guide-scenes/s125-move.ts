@@ -3,7 +3,6 @@
 export default async (c: any) => {
   const dm = c.state.dm;
   const ops = c.state.ops;
-  const b = { w: 30, h: 20 };
   const crypt = c.state.crypt;
   await c.harness.openSideTab(dm, "Scenes");
   await dm.getByText("Crypt", { exact: true }).first().click();
@@ -24,12 +23,12 @@ export default async (c: any) => {
   await dm.keyboard.press("Escape");
   await dm.keyboard.press("0");
   await dm.waitForTimeout(800);
-  const mid = await c.harness.pagePoint(dm, b, { x: 3, y: 10 });
+  const mid = await c.harness.pagePoint(dm, { x: 3, y: 10 });
   await dm.mouse.move(mid.x, mid.y);
   for (let i = 0; i < 2; i++) { await dm.mouse.wheel(0, -120); await dm.waitForTimeout(150); }
   await dm.waitForTimeout(800);
-  const a = await c.harness.pagePoint(dm, b, { x: 5.5, y: 11.5 });
-  const z = await c.harness.pagePoint(dm, b, { x: 12.5, y: 9.5 });
+  const a = await c.harness.pagePoint(dm, { x: 5.5, y: 11.5 });
+  const z = await c.harness.pagePoint(dm, { x: 12.5, y: 9.5 });
   await dm.mouse.move(a.x, a.y);
   await dm.mouse.down();
   await dm.mouse.move(a.x + 5, a.y, { steps: 3 });

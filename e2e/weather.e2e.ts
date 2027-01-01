@@ -639,7 +639,7 @@ describe("weather over the map", { concurrency: false }, () => {
         await sleep(800);
         // From the whole map, close enough that a trap's small name shows, both pills on screen.
         await pressFit(page);
-        const middle = await pagePoint(page, BOUNDS, { x: 20, y: 23 });
+        const middle = await pagePoint(page, { x: 20, y: 23 });
         await page.mouse.move(middle.x, middle.y);
         for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -120);
         await sleep(400);

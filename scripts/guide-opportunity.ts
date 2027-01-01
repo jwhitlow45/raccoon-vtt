@@ -24,8 +24,8 @@ function boardTexts(page: Page): Promise<string[]> {
 
 /** Presses on a cell's center and moves to another's in small steps, as a mouse would, still held down there. */
 async function holdDrag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
-  const a = await pagePoint(page, BOUNDS, { x: from.x + 0.5, y: from.y + 0.5 });
-  const b = await pagePoint(page, BOUNDS, { x: to.x + 0.5, y: to.y + 0.5 });
+  const a = await pagePoint(page, { x: from.x + 0.5, y: from.y + 0.5 });
+  const b = await pagePoint(page, { x: to.x + 0.5, y: to.y + 0.5 });
   await assertCanvasAt(page, a);
   await assertCanvasAt(page, b);
   await page.mouse.move(a.x, a.y);

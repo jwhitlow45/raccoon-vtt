@@ -75,7 +75,6 @@ const run = {
   password: "",
   patId: "",
   sceneId: "",
-  bounds: { w: 30, h: 20 },
   bree: { characterId: uuidv7(), id: uuidv7(), x: 4, y: 3 },
   goblins: [6, 8, 10].map((x, i) => ({ id: uuidv7(), name: `Goblin ${i + 1}`, x, y: 3 })),
   /** A red dragon wyrmling, whose Fire Breath is a save action with its own Group save. */
@@ -181,11 +180,11 @@ async function selectGoblins(which: readonly number[]): Promise<void> {
   // A toast from the steps before, such as Fire Breath's applied damage, may stand over the goblins' cells.
   await dismissToasts(dm);
   const first = run.goblins[which[0]!]!;
-  await tapCell(dm, run.bounds, first);
+  await tapCell(dm, first);
   const bar = dm.getByRole("dialog", { name: `${first.name} actions` });
   await bar.waitFor();
   await multiSelect(bar);
-  for (const i of which.slice(1)) await tapCell(dm, run.bounds, run.goblins[i]!);
+  for (const i of which.slice(1)) await tapCell(dm, run.goblins[i]!);
 }
 
 /** Taps away the toasts the steps before left over the map, such as Fire Breath's applied damage. */
@@ -206,7 +205,7 @@ async function pickOnMap(which: readonly number[]): Promise<void> {
     await diceSheet(dm).waitFor({ state: "hidden" });
   }
   await dismissToasts(dm);
-  for (const i of which) await tapCell(dm, run.bounds, run.goblins[i]!);
+  for (const i of which) await tapCell(dm, run.goblins[i]!);
 }
 
 /** How many tokens the DM's page has selected: the group window's "N selected", else 1 for one token's window, else 0. */
@@ -272,7 +271,6 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     // A new device is answered 403 by GET /me before it joins, which Chrome logs.
     playerConsole.allow = [/status of 403 .*\/api\/rooms\/[0-9A-Z]{8}\/me\)$/];
@@ -305,7 +303,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
 
   test("2. a goblin's Roll opens its options, shot at 375 x 667 at 130%, and a tap on a save scrolled to the sheet's foot shows its result in the header line, in view", async () => {
     const goblin = run.goblins[0]!;
-    await tapCell(dm, run.bounds, goblin);
+    await tapCell(dm, goblin);
     const bar = dm.getByRole("dialog", { name: `${goblin.name} actions` });
     await bar.waitFor();
     await (await barControl(bar, "Roll")).tap();
@@ -342,7 +340,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await ops.send({ t: "room.update", settings: { critRule: "maxPlusRoll" } });
     await waitFor("the rule in the DM's view", () => dmSocket.state?.meta.settings.critRule === "maxPlusRoll" || null);
     const goblin = run.goblins[0]!;
-    await tapCell(dm, run.bounds, goblin);
+    await tapCell(dm, goblin);
     const bar = dm.getByRole("dialog", { name: `${goblin.name} actions` });
     await bar.waitFor();
     await (await barControl(bar, "Roll")).tap();
@@ -390,11 +388,11 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
 
   test("3. with three goblins and Bree selected, Dex save for 4 against DC 13 rolls the goblins on the server and asks Bree's player", async () => {
     const first = run.goblins[0]!;
-    await tapCell(dm, run.bounds, first);
+    await tapCell(dm, first);
     const bar = dm.getByRole("dialog", { name: `${first.name} actions` });
     await bar.waitFor();
     await multiSelect(bar);
-    for (const t of [...run.goblins.slice(1), run.bree]) await tapCell(dm, run.bounds, t);
+    for (const t of [...run.goblins.slice(1), run.bree]) await tapCell(dm, t);
     const group = dm.locator('[role="dialog"][data-bar-mode]');
     await (await barControl(group, "Roll")).tap();
     const sheet = diceSheet(dm);
@@ -625,7 +623,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     const done = dm.getByRole("button", { name: "Done", exact: true });
     if (await done.isVisible()) await done.tap();
     await dismissToasts(dm);
-    await tapCell(dm, run.bounds, run.dragon);
+    await tapCell(dm, run.dragon);
     const bar = dm.getByRole("dialog", { name: `${run.dragon.name} actions` });
     await bar.waitFor();
     await (await barControl(bar, "Roll")).tap();
@@ -642,11 +640,11 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
 
     // The goblins selected now are the page's rows: it follows the selection until the roll, and never holds the wyrmling.
     const first = run.goblins[0]!;
-    await tapCell(dm, run.bounds, first);
+    await tapCell(dm, first);
     const goblinBar = dm.getByRole("dialog", { name: `${first.name} actions` });
     await goblinBar.waitFor();
     await multiSelect(goblinBar);
-    for (const g of run.goblins.slice(1)) await tapCell(dm, run.bounds, g);
+    for (const g of run.goblins.slice(1)) await tapCell(dm, g);
     // The group's Roll opens the Dice panel's first page, where the open group save's row opens it again.
     await (await barControl(dm.locator('[role="dialog"][data-bar-mode]'), "Roll")).tap();
     await sheet.waitFor();
@@ -733,7 +731,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     await ops.send({ t: "token.create", token: { id: run.wolf.id, sceneId: run.sceneId, size: "medium", visibility: "all", kind: "monster", name: run.wolf.name, x: run.wolf.x, y: run.wolf.y, disposition: "ally", ownerIds: [run.patId], actor: { inline: actor(11, { srdId: "wolf" }) } } });
     await waitFor("the wolf on Pat's map", () => playerSocket.state?.tokens[run.wolf.id]);
     await pressFit(player);
-    await tapCell(player, run.bounds, run.wolf);
+    await tapCell(player, run.wolf);
     const bar = player.getByRole("dialog", { name: `${run.wolf.name} actions` });
     await bar.waitFor();
     await (await barControl(bar, "Roll")).tap();
@@ -951,7 +949,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
     const done = dm.getByRole("button", { name: "Done", exact: true });
     if (await done.isVisible()) await done.tap();
     await dismissToasts(dm);
-    await tapCell(dm, run.bounds, run.dragon);
+    await tapCell(dm, run.dragon);
     const bar = dm.getByRole("dialog", { name: `${run.dragon.name} actions` });
     await bar.waitFor();
     await (await barControl(bar, "Roll")).tap();
@@ -1375,7 +1373,7 @@ describe("raccoon-vtt group save", { timeout: 300_000 }, () => {
       const done = dm.getByRole("button", { name: "Done", exact: true });
       if (await done.isVisible()) await done.tap();
       await dismissToasts(dm);
-      await tapCell(dm, run.bounds, token);
+      await tapCell(dm, token);
       await dm.getByRole("dialog", { name: `${token.name} actions` }).waitFor();
       assert.equal(await dmSelection(), 1);
     };

@@ -25,7 +25,6 @@ export default async (c: any) => {
   await dm.getByRole("button", { name: "Not now", exact: true }).click();
   c.state.cave = sceneByName(await roomState(c), "Hollow cave lair")?.id;
 
-  const b = { w: 17, h: 27 };
   await c.harness.openSideTab(dm, "Monsters");
   const panel = dm.locator('[role="tabpanel"]').first();
   const back = panel.getByRole("button", { name: "Back to Monsters" });
@@ -37,7 +36,7 @@ export default async (c: any) => {
   await panel.getByRole("button", { name: /^Place on the map/ }).click();
   await dm.waitForTimeout(400);
   // The west passage, left of where the offer opens.
-  await c.harness.tapCell(dm, b, { x: 3, y: 18 });
+  await c.harness.tapCell(dm, { x: 3, y: 18 });
   await dm.waitForTimeout(800);
   await dm.keyboard.press("Escape");
   await dm.waitForTimeout(300);
@@ -45,7 +44,7 @@ export default async (c: any) => {
   await c.harness.openSideTab(dm, "Token");
   await dm.waitForTimeout(400);
   // The Large owlbear covers x 2 to 3, y 18 to 19: a tap inside it selects it and opens its window.
-  await c.harness.tapCell(dm, b, { x: 3, y: 19 });
+  await c.harness.tapCell(dm, { x: 3, y: 19 });
   await dm.getByRole("button", { name: "Close", exact: true }).waitFor();
   await dm.waitForTimeout(400);
   // Closing the window keeps the selection, so the offer leads with the token's picture.

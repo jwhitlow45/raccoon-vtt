@@ -263,7 +263,7 @@ async function openWindow(page: Page, who: { x: number; y: number }, name: strin
     await fit.click();
     await page.waitForTimeout(300);
   }
-  const p = await pagePoint(page, BOUNDS, { x: who.x + 0.5, y: who.y + 0.5 });
+  const p = await pagePoint(page, { x: who.x + 0.5, y: who.y + 0.5 });
   await page.mouse.click(p.x, p.y);
   const bar = windowOf(page, name);
   await bar.waitFor();

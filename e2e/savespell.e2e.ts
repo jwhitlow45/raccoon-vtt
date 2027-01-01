@@ -144,7 +144,7 @@ async function closeSheet(page: Page, name: string): Promise<void> {
  * stay, since HF-41's check in ss-6 counts notes standing at once.
  */
 async function clearNotesOver(page: Page, cell: { x: number; y: number }): Promise<void> {
-  const p = await pagePoint(page, BOUNDS, { x: cell.x + 0.5, y: cell.y + 0.5 });
+  const p = await pagePoint(page, { x: cell.x + 0.5, y: cell.y + 0.5 });
   for (let i = 0; i < 8; i++) {
     const notes = page.locator("button[data-toast], div[data-toast] > button").filter({ visible: true });
     const boxes = await notes.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })));
@@ -191,7 +191,7 @@ async function hasSlot(page: Page, id: string): Promise<boolean> {
 }
 
 async function tapWorld(page: Page, world: { x: number; y: number }): Promise<void> {
-  const p = await pagePoint(page, BOUNDS, world);
+  const p = await pagePoint(page, world);
   await page.touchscreen.tap(p.x, p.y);
   await page.waitForTimeout(200);
 }
@@ -201,7 +201,7 @@ async function placeFireball(at: { x: number; y: number }): Promise<AreaTemplate
   // Pat plays two creatures, so Thorn selected first is the one the area casts from.
   await pickTool(pat, "Select");
   await clearNotesOver(pat, run.thorn);
-  await tapCell(pat, BOUNDS, run.thorn);
+  await tapCell(pat, run.thorn);
   await pat.getByRole("dialog", { name: "Thorn actions" }).waitFor();
   await pickTool(pat, "Area");
   const inRow = areaOptions(pat).locator("[data-options-row]").getByRole("combobox", { name: "Spell" });
@@ -433,9 +433,9 @@ describe("raccoon-vtt a player's save spell", { timeout: 600_000 }, () => {
     await ops.send({ t: "token.update", tokenId: run.goblins[1]!.id, patch: { visibility: "all" } });
     await waitFor("Goblin 2 on Pat's map", () => patSocket.state?.tokens[run.goblins[1]!.id]);
     await pickTool(pat, "Select");
-    await tapCell(pat, BOUNDS, run.thorn);
+    await tapCell(pat, run.thorn);
     await multiSelect(pat.getByRole("dialog", { name: "Thorn actions" }));
-    for (const g of run.goblins) await tapCell(pat, BOUNDS, g);
+    for (const g of run.goblins) await tapCell(pat, g);
     await pat.getByRole("dialog", { name: "3 selected tokens" }).waitFor();
     const dice = await openDice(pat);
     await dice.getByRole("button", { name: "Ask the DM for saves against Hold Person" }).tap();
@@ -477,7 +477,7 @@ describe("raccoon-vtt a player's save spell", { timeout: 600_000 }, () => {
     assert.ok(await pat.locator("[data-toast]:visible").count() >= 2, "HF-41: the asked area must exercise multiple toasts");
     assert.deepEqual(await toastOverlapLines(pat, "HF-41 asked area"), [], "visible toasts must never overlap");
     await shots.take(pat, "savespell-asked-area");
-    await dragCells(pat, BOUNDS, { x: 5, y: 9 }, { x: 7, y: 9 });
+    await dragCells(pat, { x: 5, y: 9 }, { x: 7, y: 9 });
     await pat.waitForTimeout(400);
     const now = dmSocket.state!.templates[area.id]!;
     assert.deepEqual(now.origin, area.origin, "the asked area moved");
@@ -493,9 +493,9 @@ describe("raccoon-vtt a player's save spell", { timeout: 600_000 }, () => {
     await pickTool(pat, "Select");
     // ss-5's and ss-6's notes can still stand over Thorn's cell, by how long those steps took, as in ss-7b.
     await dismissToasts(pat);
-    await tapCell(pat, BOUNDS, run.thorn);
+    await tapCell(pat, run.thorn);
     await multiSelect(pat.getByRole("dialog", { name: "Thorn actions" }));
-    for (const g of run.goblins) await tapCell(pat, BOUNDS, g);
+    for (const g of run.goblins) await tapCell(pat, g);
     await pat.getByRole("dialog", { name: "3 selected tokens" }).waitFor();
     const dice = await openDice(pat);
     await dice.getByRole("button", { name: "Ask the DM for saves against Hold Person" }).tap();
@@ -532,9 +532,9 @@ describe("raccoon-vtt a player's save spell", { timeout: 600_000 }, () => {
     await pickTool(pat, "Select");
     // ss-7's ask and the DM's Dismiss leave two notes over Pat's map, the first with about a second of its 5 s left, and Thorn's cell lies under the second.
     await dismissToasts(pat);
-    await tapCell(pat, BOUNDS, run.thorn);
+    await tapCell(pat, run.thorn);
     await multiSelect(pat.getByRole("dialog", { name: "Thorn actions" }));
-    for (const g of run.goblins) await tapCell(pat, BOUNDS, g);
+    for (const g of run.goblins) await tapCell(pat, g);
     await pat.getByRole("dialog", { name: "3 selected tokens" }).waitFor();
     const dice = await openDice(pat);
     const spells = foldLine(dice, "Spells");
@@ -606,11 +606,11 @@ describe("raccoon-vtt a player's save spell", { timeout: 600_000 }, () => {
   test("ss-7c. with Select picked, Place its area on Fireball's block opens the Area tool with Fireball, and the area placed is Thorn's Fireball, though Pat's last area started from Bree", async () => {
     await pickTool(pat, "Select");
     await dismissToasts(pat);
-    await tapCell(pat, BOUNDS, run.bree);
+    await tapCell(pat, run.bree);
     await pat.getByRole("dialog", { name: "Bree actions" }).waitFor();
     await pickTool(pat, "Area");
     await pickTool(pat, "Select");
-    await tapCell(pat, BOUNDS, run.thorn);
+    await tapCell(pat, run.thorn);
     await pat.getByRole("dialog", { name: "Thorn actions" }).waitFor();
     const dice = await openDice(pat);
     await dice.getByRole("button", { name: "Ask the DM for saves against Fireball" }).tap();

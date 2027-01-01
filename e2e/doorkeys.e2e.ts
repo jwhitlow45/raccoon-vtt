@@ -49,7 +49,6 @@ const run = {
   password: "",
   roomName: `E2E door keys ${new Date().toISOString().slice(0, 19)}`,
   sceneId: "",
-  bounds: { w: 30, h: 20 },
   thorn: uuidv7(),
 };
 
@@ -92,7 +91,7 @@ const doorRow = () => dm.getByRole("tabpanel", { name: "Outliner" }).locator(ROW
 
 /** A click 12 px to the right of the door's line, at any zoom: Thorn's token reaches the line, and takes a click there. */
 async function clickDoor(page = dm): Promise<void> {
-  const line = await pagePoint(page, run.bounds, { x: 6, y: 5.5 });
+  const line = await pagePoint(page, { x: 6, y: 5.5 });
   const p = { x: line.x + 12, y: line.y };
   await page.mouse.click(p.x, p.y);
 }
@@ -163,7 +162,6 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
     run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     run.sceneId = dmSocket.state!.meta.playerSceneId!;
-    run.bounds = dmSocket.state!.scenes[run.sceneId]!.bounds;
 
     const cookie = await cookieOf(dmContext, server.origin);
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
@@ -194,7 +192,7 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
   });
 
   test("fe3d-3. a door's outliner row opens its pop-up with focus, Enter opens the door as the selected token, and Escape gives focus back", async () => {
-    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await tapCell(dm, { x: 5, y: 5 });
     await dm.getByRole("dialog", { name: "Thorn actions" }).waitFor();
     await openFromRow();
     await closedPill().waitFor();
@@ -247,7 +245,7 @@ describe("raccoon-vtt: doors by keys, and Escape while placing", { timeout: 600_
   });
 
   test("fe3d-3d. Enter on the row of a door whose pop-up is open moves focus into it, and Thorn still opens the door", async () => {
-    await tapCell(dm, run.bounds, { x: 5, y: 5 });
+    await tapCell(dm, { x: 5, y: 5 });
     await dm.getByRole("dialog", { name: "Thorn actions" }).waitFor();
     await openSideTab(dm, "Outliner");
     await doorRow().click();

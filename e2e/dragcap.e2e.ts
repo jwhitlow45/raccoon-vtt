@@ -105,14 +105,14 @@ function namedByDrags(frames: Frame[]): Set<string> {
 async function boxSelect(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
   await page.keyboard.down("Shift");
   try {
-    await dragWorld(page, BOUNDS, from, to);
+    await dragWorld(page, from, to);
   } finally {
     await page.keyboard.up("Shift");
   }
 }
 
 async function shiftClick(page: Page, cell: { x: number; y: number }): Promise<void> {
-  const p = await pagePoint(page, BOUNDS, { x: cell.x + 0.5, y: cell.y + 0.5 });
+  const p = await pagePoint(page, { x: cell.x + 0.5, y: cell.y + 0.5 });
   await page.keyboard.down("Shift");
   try {
     await page.mouse.click(p.x, p.y);
@@ -247,15 +247,15 @@ describe("raccoon-vtt drag cap", { timeout: 900_000 }, () => {
     await selected(dm, 101);
     // Pressed, refused at once, then let go.
     let mark = dmSocket.sent.length;
-    await dragWorld(dm, BOUNDS, { x: 5.5, y: 5.5 }, { x: 5.5, y: 18.5 });
+    await dragWorld(dm, { x: 5.5, y: 5.5 }, { x: 5.5, y: 18.5 });
     await note(dm).first().waitFor({ timeout: 5_000 });
     await sentNothing(dmSocket, mark, ids, before);
     await selected(dm, 101);
     await shots.take(dm, "cad-1-refused");
     // Held after the note, Escape, more moves, then let go, then the scene changes and comes back.
     mark = dmSocket.sent.length;
-    const from = await pagePoint(dm, BOUNDS, { x: 6.5, y: 6.5 });
-    const to = await pagePoint(dm, BOUNDS, { x: 6.5, y: 20.5 });
+    const from = await pagePoint(dm, { x: 6.5, y: 6.5 });
+    const to = await pagePoint(dm, { x: 6.5, y: 20.5 });
     await dm.mouse.move(from.x, from.y);
     await dm.mouse.down();
     await dm.mouse.move(from.x, from.y + (to.y - from.y) * 0.3, { steps: 6 });
@@ -282,7 +282,7 @@ describe("raccoon-vtt drag cap", { timeout: 900_000 }, () => {
     mark = dmSocket.sent.length;
     const samMark = samSocket.received.length;
     const starts = new Map(run.a.map((t) => [t.id, { x: t.x, y: t.y }]));
-    await dragWorld(dm, BOUNDS, { x: 5.5, y: 5.5 }, { x: 5.5, y: 18.5 });
+    await dragWorld(dm, { x: 5.5, y: 5.5 }, { x: 5.5, y: 18.5 });
     await dragShown(dmSocket, mark, samMark, run.a.map((t) => t.id), starts, { x: 0, y: 13 });
     assert.equal(await note(dm).count(), 0, "the note shows for a drag of 100");
     await shots.take(sam, "cad-1-sam-saw-100");
@@ -301,8 +301,8 @@ describe("raccoon-vtt drag cap", { timeout: 900_000 }, () => {
     await selected(tablet, 101);
     const touches = new Touches(await touchContext.newCDPSession(tablet));
     const finger = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
-      const a = await pagePoint(tablet, BOUNDS, from);
-      const b = await pagePoint(tablet, BOUNDS, to);
+      const a = await pagePoint(tablet, from);
+      const b = await pagePoint(tablet, to);
       await touches.start([{ x: a.x, y: a.y }]);
       for (let i = 1; i <= 12; i++) await touches.move([{ x: a.x + ((b.x - a.x) * i) / 12, y: a.y + ((b.y - a.y) * i) / 12 }]);
       await touches.end();
@@ -328,7 +328,7 @@ describe("raccoon-vtt drag cap", { timeout: 900_000 }, () => {
     await boxSelect(dm, { x: 15.2, y: 1.2 }, { x: 30.6, y: 12.8 });
     await selected(dm, 101);
     let mark = dmSocket.sent.length;
-    await dragWorld(dm, BOUNDS, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 }, { x: run.thorn.x + 0.5, y: run.thorn.y + 12.5 });
+    await dragWorld(dm, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 }, { x: run.thorn.x + 0.5, y: run.thorn.y + 12.5 });
     await note(dm).first().waitFor({ timeout: 5_000 });
     await sentNothing(dmSocket, mark, ids, before);
     // One goblin out: 98, the horse and Thorn.
@@ -339,7 +339,7 @@ describe("raccoon-vtt drag cap", { timeout: 900_000 }, () => {
     const samMark = samSocket.received.length;
     const moving = ids.filter((id) => id !== out.id);
     const starts = new Map(moving.map((id) => [id, { x: tokenOf(dmSocket, id)!.x, y: tokenOf(dmSocket, id)!.y }]));
-    await dragWorld(dm, BOUNDS, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 }, { x: run.thorn.x + 0.5, y: run.thorn.y + 12.5 });
+    await dragWorld(dm, { x: run.thorn.x + 0.5, y: run.thorn.y + 0.5 }, { x: run.thorn.x + 0.5, y: run.thorn.y + 12.5 });
     await dragShown(dmSocket, mark, samMark, moving, starts, { x: 0, y: 12 });
     assert.equal(tokenOf(dmSocket, run.thorn.id)?.attached?.to, run.horse.id, "Thorn still rides the horse");
     await deselect(dm);

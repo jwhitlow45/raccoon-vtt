@@ -294,7 +294,7 @@ describe("fe-announce: the room's spoken updates", { concurrency: false }, () =>
     const describedBy = (await target.getAttribute("aria-describedby")) ?? "";
   const described = ((await dm.locator(`[id="${describedBy}"]`).textContent()) ?? "").trim();
     assert.match(described, /^Cave\. 24 by 16 squares, columns A to X from left to right and rows 1 to 16 from top to bottom\. The Outliner \(\/\) lists what is on it\.$/);
-    await tapCell(dm, run.bounds, { x: 3, y: 4 });
+    await tapCell(dm, { x: 3, y: 4 });
     await dm.getByRole("dialog", { name: "Goblin actions" }).waitFor();
     await listen(dm);
     for (let i = 0; i < 3; i++) {

@@ -34,7 +34,7 @@ export const assetDir = path.join(work, "assets");
 export const shots = new Shots(SHOT_DIR === "0" ? null : SHOT_DIR);
 
 /** The map, in cells. */
-export const BOUNDS = { w: 30, h: 20 };
+const BOUNDS = { w: 30, h: 20 };
 /** An upright phone, the size the 2 s probes run at. */
 export const PHONE = { width: 390, height: 844 };
 /** The four phones the design measures, by their window and interface size. */

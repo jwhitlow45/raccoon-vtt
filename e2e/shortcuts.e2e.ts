@@ -680,7 +680,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     waitFor(`${tool}'s ${option} to be checked`, async () => ((await optionsOf(page, tool).getByRole("radio", { name: option, exact: true }).first().isChecked()) ? true : null));
   const cycle = { sceneId: "", bounds: { w: 0, h: 0 }, ops: null as OpSocket | null };
   const clickCell = async (page: Page, cell: { x: number; y: number }) => {
-    const p = await pagePoint(page, cycle.bounds, { x: cell.x + 0.5, y: cell.y + 0.5 });
+    const p = await pagePoint(page, { x: cell.x + 0.5, y: cell.y + 0.5 });
     await page.mouse.click(p.x, p.y);
     await page.waitForTimeout(150);
   };
@@ -834,8 +834,8 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await chipShows(dm, "Draw", "Drawing tool", "Pen");
     const strokes = () => Object.values(dmSocket.state?.drawings ?? {}).filter((d) => d?.kind === "free").length;
     const had = strokes();
-    const a = await pagePoint(dm, cycle.bounds, { x: 14.5, y: 4.5 });
-    const b = await pagePoint(dm, cycle.bounds, { x: 18.5, y: 7.5 });
+    const a = await pagePoint(dm, { x: 14.5, y: 4.5 });
+    const b = await pagePoint(dm, { x: 18.5, y: 7.5 });
     await markSaid(dm);
     await dm.mouse.move(a.x, a.y);
     await dm.mouse.down();

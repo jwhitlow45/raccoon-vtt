@@ -120,8 +120,8 @@ async function line(): Promise<string> {
 
 /** Holds the button down over `to` after pressing at `from`, calls `during`, and lifts. */
 async function holdDrag(from: { x: number; y: number }, to: { x: number; y: number }, during: () => Promise<void>): Promise<void> {
-  const a = await pagePoint(dm, BOUNDS, { x: from.x + 0.5, y: from.y + 0.5 });
-  const b = await pagePoint(dm, BOUNDS, { x: to.x + 0.5, y: to.y + 0.5 });
+  const a = await pagePoint(dm, { x: from.x + 0.5, y: from.y + 0.5 });
+  const b = await pagePoint(dm, { x: to.x + 0.5, y: to.y + 0.5 });
   await dm.mouse.move(a.x, a.y);
   await dm.mouse.down();
   await dm.mouse.move(a.x + (b.x - a.x) * 0.1, a.y + (b.y - a.y) * 0.1, { steps: 3 });
@@ -137,7 +137,7 @@ async function holdDrag(from: { x: number; y: number }, to: { x: number; y: numb
  * The draft's color at a square's center, read from the map's canvases: "red" where the danger color shows, "clear" where the accent does, "none" where neither is drawn.
  */
 async function drawnAt(cell: { x: number; y: number }): Promise<"red" | "clear" | "none"> {
-  const p = await pagePoint(dm, BOUNDS, { x: cell.x + 0.5, y: cell.y + 0.5 });
+  const p = await pagePoint(dm, { x: cell.x + 0.5, y: cell.y + 0.5 });
   return dm.evaluate(([x, y]) => {
     const doc = (globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<{ getBoundingClientRect(): { left: number; top: number; width: number; height: number }; width: number; height: number; getContext(k: string): { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } | null }> } }).document;
     let seen: "red" | "clear" | "none" = "none";
@@ -238,7 +238,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
   });
 
   test("FLRK-2. a drag places a pair on both floors and opens its pane, whose Kind, Locked, Go to and Remove change both ends, and a tap on an end opens its pane while a tap elsewhere places one square", async () => {
-    await dragCells(dm, BOUNDS, { x: 6, y: 6 }, { x: 7, y: 6 });
+    await dragCells(dm, { x: 6, y: 6 }, { x: 7, y: 6 });
     await waitFor("a pair of ends", () => (ends().length === 2 ? true : null));
     const [a, b] = ends() as [FloorLink, FloorLink];
     const ground = endOn(run.towerId, 6, 6)!;
@@ -276,7 +276,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     // Escape closes the pane, and a tap on the end opens it again.
     await dm.keyboard.press("Escape");
     await pane().waitFor({ state: "detached" });
-    await tapCell(dm, BOUNDS, { x: 7, y: 6 });
+    await tapCell(dm, { x: 7, y: 6 });
     await pane().getByRole("heading", { name: "Ladder down to Ground floor" }).waitFor();
 
     // Remove takes a second tap, removes both ends, and Setup history's Undo brings them back.
@@ -291,7 +291,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
 
     // A tap on empty squares places one square, on this floor and the one it leads to, and opens its pane.
     await showFloorNamed("Ground floor");
-    await tapCell(dm, BOUNDS, { x: 12, y: 9 });
+    await tapCell(dm, { x: 12, y: 9 });
     await waitFor("a second pair", () => (ends().length === 4 ? true : null));
     assert.deepEqual(endOn(run.towerId, 12, 9)?.rect, { x: 12, y: 9, w: 1, h: 1 });
     assert.deepEqual(endOn(run.upperId, 12, 9)?.rect, { x: 12, y: 9, w: 1, h: 1 });
@@ -310,7 +310,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     for (const l of ends().filter((e) => e.rect.x === 2 && e.rect.y === 9)) await ops.send({ t: "floorLink.delete", linkId: l.id }).catch(() => {});
     await waitFor("that pair removed", () => (endOn(run.towerId, 2, 9) ? null : true));
     // 5 by 1 is held to 4 from the square the drag began on.
-    await dragCells(dm, BOUNDS, { x: 2, y: 9 }, { x: 6, y: 9 });
+    await dragCells(dm, { x: 2, y: 9 }, { x: 6, y: 9 });
     await waitFor("a pair of 4 by 1", () => (endOn(run.towerId, 2, 9) ? true : null));
     assert.deepEqual(endOn(run.towerId, 2, 9)?.rect, { x: 2, y: 9, w: 4, h: 1 });
     await dm.keyboard.press("Escape");
@@ -353,7 +353,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
 
     // The draft is red while refused, then the squares are free again once the wall goes.
     await ops.send({ t: "build.edge", sceneId: run.towerId, edges: [{ key: "15,3,w", feature: null }] });
-    await dragCells(dm, BOUNDS, { x: 14, y: 3 }, { x: 15, y: 3 });
+    await dragCells(dm, { x: 14, y: 3 }, { x: 15, y: 3 });
     await waitFor("a pair where the wall was", () => (endOn(run.towerId, 14, 3) ? true : null));
     await dm.keyboard.press("Escape");
 
@@ -408,15 +408,15 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
 
   /** The screen distance of one square at the camera's zoom, from two world points one apart. */
   async function squareSize(): Promise<number> {
-    const a = await pagePoint(dm, BOUNDS, { x: 0, y: 0 });
-    const b = await pagePoint(dm, BOUNDS, { x: 1, y: 0 });
+    const a = await pagePoint(dm, { x: 0, y: 0 });
+    const b = await pagePoint(dm, { x: 1, y: 0 });
     return b.x - a.x;
   }
 
   /** Drags the corner handle of the open pane's end, which sits a half of 44 px out from the end's bottom right corner, by whole squares. */
   async function dragHandle(rect: { x: number; y: number; w: number; h: number }, by: { dx: number; dy: number }): Promise<void> {
     const size = await squareSize();
-    const corner = await pagePoint(dm, BOUNDS, { x: rect.x + rect.w, y: rect.y + rect.h });
+    const corner = await pagePoint(dm, { x: rect.x + rect.w, y: rect.y + rect.h });
     const from = { x: corner.x + 22, y: corner.y + 22 };
     // The notes of what was just done and undone stand over the map's top, where they can take the press.
     await dismissToasts(dm);
@@ -437,7 +437,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     await waitFor("the pair", () => (ends().length === 2 ? true : null));
 
     // A press on the end and a drag over 9 squares and 1 down moves this floor's end, and the far end stays.
-    await dragCells(dm, BOUNDS, { x: 3, y: 3 }, { x: 12, y: 4 });
+    await dragCells(dm, { x: 3, y: 3 }, { x: 12, y: 4 });
     await waitFor("Ground floor's end moved", () => (state().floorLinks?.[stairs]?.rect.x === 12 ? true : null));
     assert.deepEqual(state().floorLinks?.[stairs]?.rect, { x: 12, y: 4, w: 2, h: 1 });
     assert.deepEqual(state().floorLinks?.[upperEnd]?.rect, { x: 3, y: 3, w: 2, h: 1 }, "the far end stays");
@@ -452,7 +452,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     await pane().getByText("On Upper floor at other squares.", { exact: true }).waitFor({ state: "detached" });
 
     // Move it again, past its own pane, which stands open beside it now, then Line up with Upper floor moves it back onto Upper floor's squares.
-    await dragCells(dm, BOUNDS, { x: 3, y: 3 }, { x: 15, y: 4 });
+    await dragCells(dm, { x: 3, y: 3 }, { x: 15, y: 4 });
     await waitFor("moved again", () => (state().floorLinks?.[stairs]?.rect.x === 15 ? true : null));
     await pane().getByRole("button", { name: "Line up with Upper floor" }).click();
     await waitFor("lined up", () => (state().floorLinks?.[stairs]?.rect.x === 3 ? true : null));
@@ -470,7 +470,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     await ops.send({ t: "build.edge", sceneId: run.towerId, edges: [{ key: "11,8,w", feature: null }] });
 
     // The pane is open on this end, so its handle resizes both ends: the far square goes 2 over and 1 down.
-    await tapCell(dm, BOUNDS, { x: 3, y: 3 });
+    await tapCell(dm, { x: 3, y: 3 });
     await pane().waitFor();
     await dragHandle({ x: 3, y: 3, w: 2, h: 1 }, { dx: 1, dy: 1 });
     await waitFor("both ends resized", () => (state().floorLinks?.[stairs]?.rect.w === 3 && state().floorLinks?.[upperEnd]?.rect.w === 3 ? true : null));
@@ -492,14 +492,14 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
   test("FLRK-6. an opening's drag moves both of its ends, its handle resizes both, and its pane has no Line up", async () => {
     await pickOption(dm, TOOL, "Kind", "Opening");
     await pickOption(dm, TOOL, "To", "Up to Upper floor");
-    await dragCells(dm, BOUNDS, { x: 12, y: 6 }, { x: 13, y: 7 });
+    await dragCells(dm, { x: 12, y: 6 }, { x: 13, y: 7 });
     await waitFor("an opening's two ends", () => (ends().length === 2 ? true : null));
     const [lower, upper] = [endOn(run.towerId, 12, 6)!, endOn(run.upperId, 12, 6)!];
     assert.equal(lower.kind, "opening");
     await pane().waitFor();
     await dm.keyboard.press("Escape");
 
-    await dragCells(dm, BOUNDS, { x: 12, y: 6 }, { x: 15, y: 6 });
+    await dragCells(dm, { x: 12, y: 6 }, { x: 15, y: 6 });
     await waitFor("both ends moved", () => (state().floorLinks?.[lower.id]?.rect.x === 15 && state().floorLinks?.[upper.id]?.rect.x === 15 ? true : null));
     assert.deepEqual(state().floorLinks?.[upper.id]?.rect, { x: 15, y: 6, w: 2, h: 2 }, "one rect on both floors");
     assert.equal(await pane().getByRole("button", { name: /^Line up with/ }).count(), 0, "an opening's ends never lie apart");
@@ -560,7 +560,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
           await pickTool(dm, TOOL);
           await modeOffered();
           await pickOption(dm, TOOL, "Builder mode", "Between floors");
-          await tapCell(dm, BOUNDS, { x: 7, y: 5 });
+          await tapCell(dm, { x: 7, y: 5 });
           await pane().getByRole("button", { name: "Line up with Upper floor" }).waitFor();
           lines.push(...alignmentLines(await measureAlignment(pane()), `${label} the stairs' pane with Line up`));
           await shots.take(dm, `flrk-7-${label}`);
@@ -581,7 +581,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     await pickTool(dm, TOOL);
     await modeOffered();
     await pickOption(dm, TOOL, "Builder mode", "Between floors");
-    await tapCell(dm, BOUNDS, { x: 7, y: 5 });
+    await tapCell(dm, { x: 7, y: 5 });
     await pane().getByText(LINK_WORDS.wall("Ground floor"), { exact: true }).filter({ visible: true }).waitFor();
     assert.equal(await pane().getByRole("button", { name: "Line up with Upper floor" }).isDisabled(), true);
     await ops.send({ t: "build.edge", sceneId: run.towerId, edges: [{ key: "4,3,w", feature: null }] });

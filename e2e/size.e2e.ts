@@ -318,14 +318,14 @@ async function closeDialog(dialog: Locator): Promise<void> {
 
 /** Clicks a token on the map. */
 async function clickToken(token: { x: number; y: number }): Promise<void> {
-  const p = await pagePoint(page, run.bounds, { x: token.x + 0.5, y: token.y + 0.5 });
+  const p = await pagePoint(page, { x: token.x + 0.5, y: token.y + 0.5 });
   await page.mouse.click(p.x, p.y);
 }
 
 /** A drag with Shift held over empty map selects the tokens in its box. */
 async function boxSelect(from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
   await page.keyboard.down("Shift");
-  await dragWorld(page, run.bounds, from, to);
+  await dragWorld(page, from, to);
   await page.keyboard.up("Shift");
 }
 
@@ -623,7 +623,7 @@ describe("raccoon-vtt dialogs at the larger interface sizes", { timeout: 600_000
         await checkDialog(stamps, `${label}, Stamps, Starter`, { name: "Use", in: "body" });
         await shoot("stamps-starter");
         await closeDialog(stamps);
-        await tapCell(page, run.bounds, run.stamp);
+        await tapCell(page, run.stamp);
         const bar = page.getByRole("toolbar", { name: "Map builder options" });
         for (const [button, title] of [[/^Tint:/, "Tint"], ["More options", "More Map builder options"]] as const) {
           const anchor = bar.getByRole("button", { name: button, exact: true });

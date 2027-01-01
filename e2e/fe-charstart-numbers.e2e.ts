@@ -311,7 +311,7 @@ describe("fe-charstart-numbers: entering a number box selects its number", { con
   });
 
   test("cn-5. a light's feet: a tap and its label select, letters stay out, Up steps by 5, and the fields keep their look at 390 px", async () => {
-    const p = await pagePoint(pat, patSocket.state!.scenes[run.sceneId]!.bounds, { x: run.morganToken.x + 0.5, y: run.morganToken.y + 0.5 });
+    const p = await pagePoint(pat, { x: run.morganToken.x + 0.5, y: run.morganToken.y + 0.5 });
     await pat.touchscreen.tap(p.x, p.y);
     const bar = pat.getByRole("dialog", { name: "Morgan actions" });
     await bar.waitFor();

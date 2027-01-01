@@ -203,7 +203,7 @@ async function pressSlot(page: Page, id: string): Promise<void> {
 async function aim(page: Page, layout: Layout = PAST_EDGE): Promise<void> {
   await pickTool(page, "Area");
   await spell(page, "fireball");
-  const p = await pagePoint(page, BOUNDS, layout.origin);
+  const p = await pagePoint(page, layout.origin);
   await page.mouse.click(p.x, p.y);
   await waitFor("the Place control", async () => (await options(page).locator('[data-rvtt-slot="place"]').count()) > 0 || null);
   for (let ft = 20; ft < layout.size; ft += 5) await options(page).getByRole("button", { name: "More size" }).click();
@@ -643,7 +643,7 @@ describe("raccoon-vtt an area aimed over a player's fog", { timeout: 600_000 }, 
     const box: Layout = { ...ACROSS_STRIP, name: "aura", origin: { x: 3.5, y: 6 }, size: 40 };
     for (const [view, turn] of [["topDown", 0], ["isometric", 0]] as const) {
       await viewAs(pat, view, turn);
-      const at = view === "topDown" ? await pagePoint(pat, BOUNDS, { x: 3.5, y: 5.5 }) : await standeeAt(pat, run.bree);
+      const at = view === "topDown" ? await pagePoint(pat, { x: 3.5, y: 5.5 }) : await standeeAt(pat, run.bree);
       await pat.mouse.move(at.x, at.y);
       await pat.mouse.down();
       await pat.mouse.move(at.x, at.y + 10, { steps: 3 });

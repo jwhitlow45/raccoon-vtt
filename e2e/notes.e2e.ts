@@ -50,7 +50,6 @@ const run = {
   roomName: `E2E notes ${new Date().toISOString().slice(0, 19)}`,
   password: "",
   dmKey: "",
-  bounds: { w: 30, h: 20 },
   pinId: "",
   patId: "",
 };
@@ -71,7 +70,7 @@ async function dmOffline(offline: boolean): Promise<void> {
 
 /** Opens the pin's pane with the Pin tool. Its marker is a 28 px pin over its point, so its middle is 14 px above it. */
 async function openPinPane(): Promise<Locator> {
-  const tip = await pagePoint(dm, run.bounds, { x: 8.5, y: 6.5 });
+  const tip = await pagePoint(dm, { x: 8.5, y: 6.5 });
   await dm.mouse.click(tip.x, tip.y - 14);
   const pane = dm.getByRole("dialog", { name: "Edit pin" });
   await pane.waitFor();
@@ -187,7 +186,7 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
   test("2. Escape on the pin pane while Done is pending says the pin is still saving, as × does (W5-ASTRA-07)", async () => {
     await dm.getByRole("button", { name: "Pin", exact: true }).click();
     await dm.getByRole("button", { name: "Pin", exact: true, pressed: true }).waitFor();
-    await tapCell(dm, run.bounds, { x: 8, y: 6 });
+    await tapCell(dm, { x: 8, y: 6 });
     const pane = dm.getByRole("dialog", { name: "Edit pin" });
     await pane.waitFor();
     run.pinId = await waitFor("the new pin in the DM's state", () => Object.keys(dmSocket.state?.pins ?? {})[0]);
@@ -212,7 +211,7 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     // The same notice still showing from step 2 would be kept, not said again, and since then "Saved. To undo it, open Setup history in the Menu." was said last. Let it pass first.
     await dm.locator("[data-toast]").filter({ hasText: PENDING_NOTICE }).waitFor({ state: "detached", timeout: 15_000 });
     // The pin's marker is a 28 px pin over its point, so its middle is 14 px above it.
-    const tip = await pagePoint(dm, run.bounds, { x: 8.5, y: 6.5 });
+    const tip = await pagePoint(dm, { x: 8.5, y: 6.5 });
     await dm.mouse.click(tip.x, tip.y - 14);
     const pane = dm.getByRole("dialog", { name: "Edit pin" });
     await pane.waitFor();
@@ -241,7 +240,7 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     await otherDevice.send({ t: "pin.put", pin: { id: pin.id, sceneId: pin.sceneId, x: pin.x, y: pin.y, color: pin.color, label: "Older well", pageId, visibility: "all" } });
     await waitFor("the linked pin for the player", () => playerSocket.state?.pins[run.pinId]?.pageId === pageId || null);
 
-    const tip = await pagePoint(dm, run.bounds, { x: 8.5, y: 6.5 });
+    const tip = await pagePoint(dm, { x: 8.5, y: 6.5 });
     await dm.mouse.click(tip.x, tip.y - 14);
     const pane = dm.getByRole("dialog", { name: "Edit pin" });
     await pane.waitFor();

@@ -1,13 +1,12 @@
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   const next = async () => {
     await dm.getByRole("button", { name: "Next turn", exact: true }).first().click();
     await dm.waitForTimeout(800);
   };
   await next(); // Wolf 2
   // Wolf 2 bites Mara: 7 damage through her HP entry, and she is knocked prone.
-  await c.harness.tapCell(dm, b, { x: 6, y: 11 });
+  await c.harness.tapCell(dm, { x: 6, y: 11 });
   await dm.waitForTimeout(600);
   await c.harness.applyHp(dm, "Damage", 7);
   await dm.waitForTimeout(600);
@@ -19,12 +18,12 @@ export default async (c: any) => {
   await dm.keyboard.press("Escape");
   await next(); // Mara
   await next(); // Goblin Boss
-  await c.harness.tapCell(dm, b, { x: 11, y: 6 });
+  await c.harness.tapCell(dm, { x: 11, y: 6 });
   await dm.waitForTimeout(800);
   await dm.mouse.move(5, 790);
   await c.shot(dm, "final-action-bar");
   const bar = await dm.locator("body").innerText();
-  await c.harness.tapCell(dm, b, { x: 12, y: 4 });
+  await c.harness.tapCell(dm, { x: 12, y: 4 });
   await dm.waitForTimeout(800);
   return bar.slice(0, 900);
 };

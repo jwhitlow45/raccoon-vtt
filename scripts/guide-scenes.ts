@@ -138,13 +138,13 @@ const browser = new Proxy(launched, {
 // The turn card opens over the map as a turn starts, where a step is about to tap a token, so a tap clears it first.
 const stepHarness = {
   ...harness,
-  async tapCell(page: Parameters<typeof harness.tapCell>[0], bounds: Parameters<typeof harness.tapCell>[1], cell: Parameters<typeof harness.tapCell>[2]) {
+  async tapCell(page: Parameters<typeof harness.tapCell>[0], cell: Parameters<typeof harness.tapCell>[1]) {
     const card = page.getByRole("button", { name: /^Dismiss .*'s turn$/ });
     if (ctx.state.keepTurnCard !== true && (await card.count()) > 0) {
       await card.first().click({ timeout: 2000 }).catch(() => {});
       await page.waitForTimeout(300);
     }
-    return harness.tapCell(page, bounds, cell);
+    return harness.tapCell(page, cell);
   },
 };
 const ctx = {

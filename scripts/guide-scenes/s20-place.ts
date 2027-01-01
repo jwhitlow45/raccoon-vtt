@@ -10,7 +10,7 @@ export default async (c: any) => {
   await dm.waitForTimeout(800);
   await c.shot(dm, "look-place-strip");
   const strip = await dm.locator("body").innerText();
-  await c.harness.tapCell(dm, { w: 30, h: 20 }, { x: 11, y: 5 });
+  await c.harness.tapCell(dm, { x: 11, y: 5 });
   await dm.waitForTimeout(1500);
   await c.shot(dm, "look-placed");
   return strip.slice(0, 300);

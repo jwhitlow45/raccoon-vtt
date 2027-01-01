@@ -2,12 +2,11 @@
 // stops him where he stands wholly over it, opens and drops him 30 ft. The DM's toast and card come in.
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   await dm.keyboard.press("Escape");
   await c.harness.pickTool(dm, "Select");
   await dm.waitForTimeout(300);
-  const a = await c.harness.pagePoint(dm, b, { x: 12.5, y: 9.5 });
-  const z = await c.harness.pagePoint(dm, b, { x: 18.5, y: 11.5 });
+  const a = await c.harness.pagePoint(dm, { x: 12.5, y: 9.5 });
+  const z = await c.harness.pagePoint(dm, { x: 18.5, y: 11.5 });
   await dm.mouse.move(a.x, a.y);
   await dm.mouse.down();
   await dm.mouse.move(a.x + 5, a.y, { steps: 3 });

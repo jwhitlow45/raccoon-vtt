@@ -177,7 +177,7 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     await openSideTab(dm, "Initiative");
     await tracker().getByText(/^Selected token needs one picked on the map\. Visible to players leaves out hidden creatures and any the players cannot see now\.$/).waitFor();
     await tracker().getByRole("button", { name: "Visible to players (3)", exact: true }).waitFor();
-    await tapCell(dm, BOUNDS, { x: 8, y: 9 });
+    await tapCell(dm, { x: 8, y: 9 });
     const selected = tracker().getByRole("button", { name: "Selected: Thalia", exact: true });
     await selected.waitFor();
     await shots.take(dm, "fe-turns-1-new-fight");
@@ -354,7 +354,7 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     await dm.keyboard.press("Escape");
     await endButton().waitFor();
 
-    await tapCell(dm, BOUNDS, { x: 8, y: 9 });
+    await tapCell(dm, { x: 8, y: 9 });
     await openSideTab(dm, "Token");
     const panel = dm.getByRole("tabpanel", { name: sideTabName("Token") });
     await openGroup(panel, "Position");
@@ -404,7 +404,7 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
       await waitFor("Morgan's 21", () => (dmSocket.state?.encounter?.entries.find((e) => e.id === run.rows.morgan)?.value === 21 ? true : null));
       const x = () => dmSocket.state!.tokens[run.tokens.morgan]!.x;
       const from = x();
-      await tapCell(desk, BOUNDS, { x: from, y: 2 });
+      await tapCell(desk, { x: from, y: 2 });
       await desk.keyboard.press("ArrowRight");
       await waitFor("Morgan a square to the right", () => (x() === from + 1 ? true : null));
 
@@ -435,7 +435,7 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
     const label = () => dm.evaluate<string | null>("document.activeElement?.getAttribute('aria-label') ?? null");
     await openSideTab(dm, "Initiative");
     // Selected, so a digit outside a field starts Thalia's HP change, and a way to start a fight is one Enter away.
-    await tapCell(dm, BOUNDS, { x: 8, y: 9 });
+    await tapCell(dm, { x: 8, y: 9 });
     const start = tracker().getByRole("button", { name: "Selected: Thalia", exact: true });
     await start.waitFor();
     const press = async (button: Locator, by: "keys" | "mouse") => {

@@ -101,7 +101,7 @@ function bar(page: Page, name: string, placed = false): Locator {
 
 /** Selects a token by a tap on its box's middle and waits for its bar. */
 async function select(page: Page, name: string, cell: { x: number; y: number }, placed = false): Promise<Locator> {
-  await tapCell(page, BOUNDS, cell);
+  await tapCell(page, cell);
   const b = bar(page, name, placed);
   await b.waitFor();
   return b;
@@ -149,8 +149,8 @@ async function outlineOf(page: Page, id: string): Promise<Rect | null> {
 /** Whether an outline is the box of the cell `cell` (side `side` cells) to within 2 px. */
 async function assertOutlineOn(page: Page, rect: Rect | null, cell: { x: number; y: number }, side: number, what: string): Promise<void> {
   assert.ok(rect, `${what}: no outline`);
-  const a = await pagePoint(page, BOUNDS, cell);
-  const b = await pagePoint(page, BOUNDS, { x: cell.x + side, y: cell.y + side });
+  const a = await pagePoint(page, cell);
+  const b = await pagePoint(page, { x: cell.x + side, y: cell.y + side });
   for (const [got, want, label] of [
     [rect.x, a.x, "left"],
     [rect.y, a.y, "top"],
@@ -164,8 +164,8 @@ async function assertOutlineOn(page: Page, rect: Rect | null, cell: { x: number;
 /** A drag with Alt held from a box's middle, to another box's middle moved by `by`, with the pointer parked there until `hold` returns. */
 async function altDrag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, by = OFF, hold?: () => Promise<void>): Promise<void> {
   await closeBars(page);
-  const a = await pagePoint(page, BOUNDS, { x: from.x + 0.5, y: from.y + 0.5 });
-  const b = await pagePoint(page, BOUNDS, { x: to.x + 0.5 + by.x, y: to.y + 0.5 + by.y });
+  const a = await pagePoint(page, { x: from.x + 0.5, y: from.y + 0.5 });
+  const b = await pagePoint(page, { x: to.x + 0.5 + by.x, y: to.y + 0.5 + by.y });
   await page.keyboard.down("Alt");
   try {
     await page.mouse.move(a.x, a.y);
@@ -330,8 +330,8 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
      * the token as drawn, box 13. Each goes back and drops on its own box,
      * which keeps the placement.
      */
-    const a = await pagePoint(dm, BOUNDS, { x: 11.5, y: 5.5 });
-    const b = await pagePoint(dm, BOUNDS, { x: 12.8, y: 5.5 });
+    const a = await pagePoint(dm, { x: 11.5, y: 5.5 });
+    const b = await pagePoint(dm, { x: 12.8, y: 5.5 });
     // Both drags run and take their pictures before a misplaced outline fails the step.
     const misplaced: unknown[] = [];
     for (const [alt, box, what] of [
@@ -365,8 +365,8 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
 
   test("so-4. a ruler that starts on the goblin outlines its box on the DM's page", async () => {
     await pickTool(dm, "Ruler");
-    const a = await pagePoint(dm, BOUNDS, { x: 11.75, y: 5.25 });
-    const b = await pagePoint(dm, BOUNDS, { x: 14.5, y: 5.5 });
+    const a = await pagePoint(dm, { x: 11.75, y: 5.25 });
+    const b = await pagePoint(dm, { x: 14.5, y: 5.5 });
     await dm.mouse.move(a.x, a.y);
     await dm.mouse.down();
     await dm.mouse.move(b.x, b.y, { steps: 10 });
@@ -383,8 +383,8 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
   test("snapfix-1. a ruler Sam starts on the goblin is shared, and outlines its box on the DM's page too (SB-OPUS-04)", async () => {
     await waitFor("no outline on the DM's page first", async () => ((await outlineOf(dm, run.goblin)) === null ? true : null), 5_000);
     await pickTool(sam, "Ruler");
-    const a = await pagePoint(sam, BOUNDS, { x: 11.75, y: 5.25 });
-    const b = await pagePoint(sam, BOUNDS, { x: 14.5, y: 7.5 });
+    const a = await pagePoint(sam, { x: 11.75, y: 5.25 });
+    const b = await pagePoint(sam, { x: 14.5, y: 7.5 });
     await sam.mouse.move(a.x, a.y);
     await sam.mouse.down();
     await sam.mouse.move(b.x, b.y, { steps: 10 });
@@ -403,9 +403,9 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     const before = token(dmSocket, run.goblin)!;
     const rev = before.rev;
     // Drawn middle is (11.75, 5.25). Out a square and back to 0.05 off it: a drag that began, let go under 1/8 from where the token is drawn.
-    const a = await pagePoint(dm, BOUNDS, { x: 11.75, y: 5.25 });
-    const out = await pagePoint(dm, BOUNDS, { x: 12.75, y: 5.25 });
-    const slip = await pagePoint(dm, BOUNDS, { x: 11.8, y: 5.2 });
+    const a = await pagePoint(dm, { x: 11.75, y: 5.25 });
+    const out = await pagePoint(dm, { x: 12.75, y: 5.25 });
+    const slip = await pagePoint(dm, { x: 11.8, y: 5.2 });
     await dm.mouse.move(a.x, a.y);
     await dm.mouse.down();
     await dm.mouse.move(out.x, out.y, { steps: 6 });
@@ -416,7 +416,7 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     assert.equal(token(dmSocket, run.goblin)?.rev, rev, "and sends nothing");
     await closeBars(dm);
     // A quarter square back toward its box's middle is past 1/8.
-    const back = await pagePoint(dm, BOUNDS, { x: 11.5, y: 5.5 });
+    const back = await pagePoint(dm, { x: 11.5, y: 5.5 });
     await dm.mouse.move(a.x, a.y);
     await dm.mouse.down();
     await dm.mouse.move(out.x, out.y, { steps: 6 });
@@ -430,7 +430,7 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     await altDrag(dm, { x: 11, y: 5 }, { x: 9, y: 6 });
     await waitFor("placed at 9,6", () => (token(dmSocket, run.goblin)?.x === 9 && token(dmSocket, run.goblin)?.nudge ? true : null));
     await closeBars(dm);
-    await dragCells(dm, BOUNDS, { x: 9, y: 6 }, { x: 10, y: 3 });
+    await dragCells(dm, { x: 9, y: 6 }, { x: 10, y: 3 });
     const moved = await waitFor("the ordinary drag landed", () => (token(dmSocket, run.goblin)?.x === 10 ? token(dmSocket, run.goblin) : null));
     assert.equal(moved.nudge, undefined, "an ordinary drag to another box clears the placement");
     await altDrag(dm, { x: 10, y: 3 }, { x: 10, y: 3 });
@@ -508,8 +508,8 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     const toggle = await barControl(breeBar, "Place freely once");
     await toggle.tap();
     assert.equal(await toggle.getAttribute("aria-pressed"), "true");
-    const from = await pagePoint(pat, BOUNDS, { x: 3.5, y: 5.5 });
-    const to = await pagePoint(pat, BOUNDS, { x: 6.5 + OFF.x, y: 5.5 + OFF.y });
+    const from = await pagePoint(pat, { x: 3.5, y: 5.5 });
+    const to = await pagePoint(pat, { x: 6.5 + OFF.x, y: 5.5 + OFF.y });
     await touchSwipe(patCdp, from, to, { steps: 14, everyMs: 20 });
     const placed = await waitFor("Bree placed", () => (token(patSocket, run.bree)?.x === 6 ? token(patSocket, run.bree) : null));
     assert.deepEqual([placed.y, placed.nudge], [5, { x: 2, y: -2 }], "on the box under her release, drawn a quarter square off");
@@ -520,8 +520,8 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     const after = await barControl(again, "Place freely once");
     assert.equal(await after.getAttribute("aria-pressed"), "false", "the toggle turned itself off");
     // The next drag is ordinary: she lands on the grid.
-    const next = await pagePoint(pat, BOUNDS, { x: 6.75, y: 5.25 });
-    const far = await pagePoint(pat, BOUNDS, { x: 8.5, y: 6.5 });
+    const next = await pagePoint(pat, { x: 6.75, y: 5.25 });
+    const far = await pagePoint(pat, { x: 8.5, y: 6.5 });
     await touchSwipe(patCdp, next, far, { steps: 14, everyMs: 20 });
     const grid = await waitFor("Bree on the grid", () => (token(patSocket, run.bree)?.x === 8 ? token(patSocket, run.bree) : null));
     assert.equal(grid.nudge, undefined, "the second drag snapped");
@@ -537,8 +537,8 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     await toggle.tap();
     assert.equal(await toggle.getAttribute("aria-pressed"), "true");
     // Dragging the pony turns Bree's one-shot off, and the pony is not placed.
-    const from = await pagePoint(pat, BOUNDS, { x: 3.5, y: 8.5 });
-    const to = await pagePoint(pat, BOUNDS, { x: 4.5, y: 8.5 });
+    const from = await pagePoint(pat, { x: 3.5, y: 8.5 });
+    const to = await pagePoint(pat, { x: 4.5, y: 8.5 });
     await touchSwipe(patCdp, from, to, { steps: 10, everyMs: 20 });
     const pony = await waitFor("the pony moved", () => (token(patSocket, run.pony)?.x === 4 ? token(patSocket, run.pony) : null));
     assert.equal(pony.nudge, undefined, "another token's drag is ordinary");
@@ -551,8 +551,8 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     // A phone has no Alt, so the toggle places her.
     let breeBar = await select(pat, "Bree", { x: 8, y: 6 });
     await (await barControl(breeBar, "Place freely once")).tap();
-    const from = await pagePoint(pat, BOUNDS, { x: 8.5, y: 6.5 });
-    const to = await pagePoint(pat, BOUNDS, { x: 10.5 + OFF.x, y: 7.5 + OFF.y });
+    const from = await pagePoint(pat, { x: 8.5, y: 6.5 });
+    const to = await pagePoint(pat, { x: 10.5 + OFF.x, y: 7.5 + OFF.y });
     await touchSwipe(patCdp, from, to, { steps: 14, everyMs: 20 });
     await waitFor("Bree placed at 10,7", () => (token(patSocket, run.bree)?.x === 10 && token(patSocket, run.bree)?.nudge ? true : null));
     breeBar = bar(pat, "Bree", true);
@@ -564,9 +564,9 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     breeBar = await select(pat, "Bree", { x: 8, y: 6 });
     await (await barControl(breeBar, "Place freely once")).tap();
     // A finger's drag starts past a few pixels, and a phone's square is small: out a square and back to a quarter off the middle.
-    const stay = await pagePoint(pat, BOUNDS, { x: 8.5, y: 6.5 });
-    const out = await pagePoint(pat, BOUNDS, { x: 9.5, y: 6.5 });
-    const nudge = await pagePoint(pat, BOUNDS, { x: 8.5 + OFF.x, y: 6.5 + OFF.y });
+    const stay = await pagePoint(pat, { x: 8.5, y: 6.5 });
+    const out = await pagePoint(pat, { x: 9.5, y: 6.5 });
+    const nudge = await pagePoint(pat, { x: 8.5 + OFF.x, y: 6.5 + OFF.y });
     const finger = new Touches(patCdp);
     await finger.start([stay]);
     for (let i = 1; i <= 8; i++) await finger.move([{ x: stay.x + ((out.x - stay.x) * i) / 8, y: stay.y }], 20);
@@ -676,13 +676,13 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     await waitFor("the corridor's walls in the DM's copy", () => (Object.values((dmSocket.state as RoomState | null)?.buildChunks ?? {}).reduce((n, c) => n + (c?.sceneId === run.sceneId ? (c.walls?.length ?? 0) : 0), 0) === walls.length ? true : null));
     await waitFor("the ogre drawn placed", async () => ((await nodeOf(dm, ogre))?.at.x === 2.25 ? true : null));
     // Pressed on its drawn middle. The ordinary drag's node sits 0.25 right of the box it aims at, the free drag's on it.
-    const a = await pagePoint(dm, BOUNDS, { x: 3.25, y: 6 });
+    const a = await pagePoint(dm, { x: 3.25, y: 6 });
     const misplaced: unknown[] = [];
     for (const [alt, to, what] of [
       [false, { x: 10.65, y: 6.4 }, "ordinary"],
       [true, { x: 10.4, y: 6.4 }, "alt"],
     ] as const) {
-      const b = await pagePoint(dm, BOUNDS, to);
+      const b = await pagePoint(dm, to);
       if (alt) await dm.keyboard.down("Alt");
       try {
         await dm.mouse.move(a.x, a.y);
@@ -732,8 +732,8 @@ describe("raccoon-vtt snap off", { timeout: 600_000 }, () => {
     await waitFor("the corridor's wall in Pat's copy", () => (wallsIn(patSocket) > patWalls ? true : null));
     await waitFor("the bear drawn", () => nodeOf(pat, bear));
     // Grabbed by its middle and let go over the corridor: the drop aims its box half a square past the side, where it squeezes.
-    const from = await pagePoint(pat, BOUNDS, { x: 1, y: 1 });
-    const to = await pagePoint(pat, BOUNDS, { x: 0.6, y: 7.8 });
+    const from = await pagePoint(pat, { x: 1, y: 1 });
+    const to = await pagePoint(pat, { x: 0.6, y: 7.8 });
     await touchSwipe(patCdp, from, to, { steps: 16, everyMs: 20 });
     const landed = await waitFor("the bear squeezed in the corridor", () => (token(dmSocket, bear)?.squeeze === true ? token(dmSocket, bear) : null));
     assert.deepEqual([landed.x, landed.y], [-0.5, 6.5], "half a square past the west side, its squeezed square at 0, 7");

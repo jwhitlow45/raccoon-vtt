@@ -266,7 +266,7 @@ export async function openSetTime(): Promise<Locator> {
 /** Puts the goblin on the map under a spot of the screen, sixteen squares large, since the map may shift a little as what covers it goes. */
 export async function goblinUnder(spot: Spot): Promise<void> {
   await ops.send({ t: "token.update", tokenId: run.goblin, patch: { size: "gargantuan" } });
-  const [zero, one] = [await pagePoint(dm, { w: 0, h: 0 }, { x: 0, y: 0 }), await pagePoint(dm, { w: 0, h: 0 }, { x: 1, y: 1 })];
+  const [zero, one] = [await pagePoint(dm, { x: 0, y: 0 }), await pagePoint(dm, { x: 1, y: 1 })];
   const cell = (v: number, from: number, to: number) => Math.max(0, Math.round((v - from) / (to - from)) - 2);
   await ops.send({ t: "token.move", tokenId: run.goblin, x: cell(spot.x, zero.x, one.x), y: cell(spot.y, zero.y, one.y), elevation: 0 });
   await waitFor("the goblin there", () => (state().tokens[run.goblin]?.size === "gargantuan" && state().tokens[run.goblin]?.y === cell(spot.y, zero.y, one.y) ? true : null));

@@ -918,8 +918,8 @@ async function markColumn(page: Page): Promise<Locator | null> {
  * trapNamePill). A player sees the found needle trap's, the DM both.
  */
 async function trapPoints(page: Page, dmView: boolean): Promise<PillPoint[]> {
-  const needle = { words: "Poisoned Needle", at: await pagePoint(page, BOUNDS, { x: 15.5, y: 2 }) };
-  return dmView ? [needle, { words: "Hidden Pit", at: await pagePoint(page, BOUNDS, { x: 11, y: 6 }) }] : [needle];
+  const needle = { words: "Poisoned Needle", at: await pagePoint(page, { x: 15.5, y: 2 }) };
+  return dmView ? [needle, { words: "Hidden Pit", at: await pagePoint(page, { x: 11, y: 6 }) }] : [needle];
 }
 
 /** Whether a tap at a cell's middle would land on the map, not on a window or a sheet over it. */
@@ -929,7 +929,7 @@ async function canvasAt(page: Page, cell: { x: number; y: number }): Promise<boo
 
 /** Whether a tap at a world point (in cells) would land on the map. */
 async function canvasAtWorld(page: Page, world: { x: number; y: number }): Promise<boolean> {
-  const p = await pagePoint(page, BOUNDS, world);
+  const p = await pagePoint(page, world);
   return page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === "CANVAS", [p.x, p.y] as const);
 }
 
@@ -948,7 +948,7 @@ async function canvasAtWorld(page: Page, world: { x: number; y: number }): Promi
 async function clearAt(page: Page, world: { x: number; y: number }): Promise<boolean> {
   for (let tries = 0; tries < 3; tries++) {
     if (await canvasAtWorld(page, world)) return true;
-    const from = await pagePoint(page, BOUNDS, world);
+    const from = await pagePoint(page, world);
     const clear = await page.evaluate(() => {
       const g = globalThis as unknown as { innerWidth: number; innerHeight: number; document: { elementFromPoint(x: number, y: number): { tagName: string } | null } };
       const found: { x: number; y: number }[] = [];
@@ -976,7 +976,7 @@ async function clearAt(page: Page, world: { x: number; y: number }): Promise<boo
 /** Selects a token by a tap on its cell, clear of the chrome first (clearAt), and returns its window. */
 async function selectToken(page: Page, name: string, cell: { x: number; y: number }): Promise<Locator | null> {
   await clearAt(page, { x: cell.x + 0.5, y: cell.y + 0.5 });
-  await tapCell(page, BOUNDS, cell);
+  await tapCell(page, cell);
   const bar = page.getByRole("dialog", { name: `${name} actions` });
   return (await shows(bar)) ? bar : null;
 }
@@ -1197,7 +1197,7 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
     ["wire", { x: 16, y: 7 }],
   ] as const) {
     await clearAt(page, at);
-    const p = await pagePoint(page, BOUNDS, at);
+    const p = await pagePoint(page, at);
     await page.mouse.click(p.x, p.y);
     if (!(await shows(pane))) {
       await sweep.missing(page, `trap-pane-${which}`, "a tap on the trap opened no pane");
@@ -1227,7 +1227,7 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
   await settleTraps();
   await resetThorn();
   await clearAt(page, { x: 10.5, y: 6.5 });
-  const p = await pagePoint(page, BOUNDS, { x: 10.5, y: 6.5 });
+  const p = await pagePoint(page, { x: 10.5, y: 6.5 });
   await page.mouse.click(p.x, p.y);
   await pane.waitFor();
   await spring(run.traps.needle);
@@ -1301,7 +1301,7 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
         await sweep.measure(page, "alerts-column-open", open);
         // Asked for, the cards stand over the tool's options until a tap lands outside them, or over the screen until Close. Let them go, so the summary below starts from the row that tap leaves.
         if (await visible(page.getByRole("dialog", { name: "Alerts" }))) await page.keyboard.press("Escape");
-        else if (await canvasAt(page, { x: 4, y: 4 })) await tapCell(page, BOUNDS, { x: 4, y: 4 });
+        else if (await canvasAt(page, { x: 4, y: 4 })) await tapCell(page, { x: 4, y: 4 });
       }
     }
   }
@@ -1398,9 +1398,9 @@ async function dmScreens(sweep: Sweep, page: Page, size: Size, scale: number): P
     const multi = await barControl(goblin, "Multi-select");
     await multi.click();
     await clearAt(page, { x: 4.5, y: 4.5 });
-    await tapCell(page, BOUNDS, { x: 4, y: 4 });
+    await tapCell(page, { x: 4, y: 4 });
     // The prisoner too where the window leaves its cell clear, as on a short screen it may not.
-    if (await canvasAt(page, { x: 10, y: 3 })) await tapCell(page, BOUNDS, { x: 10, y: 3 });
+    if (await canvasAt(page, { x: 10, y: 3 })) await tapCell(page, { x: 10, y: 3 });
     const group = page.locator('[role="dialog"][data-bar-mode]');
     if (await shows(group.first())) {
       // FL-3: both group entry points show mixed typed damage at every measured size.
@@ -2618,7 +2618,7 @@ async function dmDiceScreens(sweep: Sweep, page: Page): Promise<void> {
     for (const cell of [{ x: 4, y: 4 }, { x: 9, y: 3 }, { x: 8, y: 8 }, { x: 15, y: 11 }, { x: 3, y: 7 }]) {
       if (added === 2) break;
       if (!(await canvasAt(page, cell))) continue;
-      await tapCell(page, BOUNDS, cell);
+      await tapCell(page, cell);
       added++;
     }
     const group = page.locator('[role="dialog"][data-bar-mode]').filter({ hasText: /\d+ selected/ }).first();
@@ -3609,8 +3609,8 @@ async function patScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
   await bar.waitFor();
   await pickOption(page, "Ruler", "Measure", "Walking");
   await sweep.measure(page, "ruler-options", bar);
-  const a = await pagePoint(page, BOUNDS, { x: 5.5, y: 5.5 });
-  const b = await pagePoint(page, BOUNDS, { x: 15.5, y: 9.5 });
+  const a = await pagePoint(page, { x: 5.5, y: 5.5 });
+  const b = await pagePoint(page, { x: 15.5, y: 9.5 });
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
   for (let i = 1; i <= 12; i++) await page.mouse.move(a.x + ((b.x - a.x) * i) / 12, a.y + ((b.y - a.y) * i) / 12);
@@ -3621,9 +3621,9 @@ async function patScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
   await sweep.measure(page, "ruler-done", bar);
   await pressOption(page, "Ruler", "Keep this ruler on the map");
   // Thorn's walks leave the Kobold's reach, so on a short phone his folded turn card can lie over the map's top: the second ruler starts on the first row below it that takes a press.
-  let c = await pagePoint(page, BOUNDS, { x: 2.5, y: 2.5 });
-  for (let y = 3.5; y <= 6.5 && !(await assertCanvasAt(page, c).then(() => true, () => false)); y++) c = await pagePoint(page, BOUNDS, { x: 2.5, y });
-  const d = await pagePoint(page, BOUNDS, { x: 8.5, y: 11.5 });
+  let c = await pagePoint(page, { x: 2.5, y: 2.5 });
+  for (let y = 3.5; y <= 6.5 && !(await assertCanvasAt(page, c).then(() => true, () => false)); y++) c = await pagePoint(page, { x: 2.5, y });
+  const d = await pagePoint(page, { x: 8.5, y: 11.5 });
   await page.mouse.move(c.x, c.y);
   await page.mouse.down();
   for (let i = 1; i <= 8; i++) await page.mouse.move(c.x + ((d.x - c.x) * i) / 8, c.y + ((d.y - c.y) * i) / 8);
@@ -3655,8 +3655,8 @@ async function patScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
   await pickTool(page, "Select");
   await ops.send({ t: "token.update", tokenId: run.ids.thorn, patch: { x: 11, y: 9, elevation: 0 } });
   await setWall(true);
-  const from = await pagePoint(page, BOUNDS, { x: 11.5, y: 9.5 });
-  const to = await pagePoint(page, BOUNDS, { x: 15.5, y: 9.5 });
+  const from = await pagePoint(page, { x: 11.5, y: 9.5 });
+  const to = await pagePoint(page, { x: 15.5, y: 9.5 });
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   for (let i = 1; i <= 12; i++) await page.mouse.move(from.x + ((to.x - from.x) * i) / 12, from.y + ((to.y - from.y) * i) / 12);
@@ -3676,7 +3676,7 @@ async function patScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
   const rise = [16, 17, 18].flatMap((x) => [8, 9, 10].map((y) => `${x},${y}`));
   await ops.send({ t: "build.height", sceneId: run.sceneId, cells: rise, height: 10 });
   await ops.send({ t: "token.update", tokenId: run.ids.thorn, patch: { x: 11, y: 9, elevation: 0 } });
-  const onto = await pagePoint(page, BOUNDS, { x: 17.5, y: 9.5 });
+  const onto = await pagePoint(page, { x: 17.5, y: 9.5 });
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   for (let i = 1; i <= 12; i++) await page.mouse.move(from.x + ((onto.x - from.x) * i) / 12, from.y + ((onto.y - from.y) * i) / 12);
@@ -3693,8 +3693,8 @@ async function patScreens(sweep: Sweep, page: Page, size: Size): Promise<void> {
   // Pat's strip after his own move, Undo move in Roll's place where it fits (docs/design/design-v1-bar-compact.md 3.3), on the upright phones the design measured. The row is the strip's content, measured wherever the strip draws one.
   if (PHONE_ROOTS.has(size.name)) {
     // A cell south, which no other token takes: dropped on the warhorse's cell, Thorn's release could land on the warhorse wherever the map's hit areas are drawn late, as on a slow runner, so nothing was selected, and the tap after it opened the warhorse.
-    const start = await pagePoint(page, BOUNDS, { x: 5.5, y: 5.5 });
-    const end = await pagePoint(page, BOUNDS, { x: 5.5, y: 6.5 });
+    const start = await pagePoint(page, { x: 5.5, y: 5.5 });
+    const end = await pagePoint(page, { x: 5.5, y: 6.5 });
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     for (let i = 1; i <= 8; i++) await page.mouse.move(start.x + ((end.x - start.x) * i) / 8, start.y + ((end.y - start.y) * i) / 8);
@@ -4194,7 +4194,7 @@ async function ic2PlainGroups(sweep: Sweep, page: Page): Promise<void> {
   const pane = page.getByRole("dialog", { name: "Edit trap" });
   // The Trap tool opens a trap's pane from a tap on it.
   await pickTool(page, "Trap");
-  const p = await pagePoint(page, BOUNDS, { x: 10.5, y: 6.5 });
+  const p = await pagePoint(page, { x: 10.5, y: 6.5 });
   await page.mouse.click(p.x, p.y);
   if (await shows(pane)) {
     await foldGroups(pane);
@@ -6125,7 +6125,7 @@ async function proficiencyGroup(sweep: Sweep, page: Page, shot: (page: Page, nam
   const bar = await selectToken(page, "FL7 Monster", FL7_MONSTER_AT);
   assert.ok(bar, "fl7: group selection starts at the monster");
   await multiSelect(bar);
-  await tapCell(page, BOUNDS, FL7_COMPANION_AT);
+  await tapCell(page, FL7_COMPANION_AT);
   const group = page.locator('[role="dialog"][data-bar-mode]').filter({ hasText: /2 selected/ }).first();
   await group.waitFor();
   await (await barControl(group, "Roll")).click();
@@ -6947,7 +6947,7 @@ async function pillCapScreen(sweep: Sweep, page: Page): Promise<void> {
   await ops.send({ t: "trap.update", trapId: run.traps.pit, patch: { name: CAP_NAME } });
   try {
     await waitFor("the long name on the DM's copy", () => (dmSocket.state?.traps?.[run.traps.pit]?.name === CAP_NAME ? true : null));
-    const pit = () => pagePoint(page, BOUNDS, { x: 11, y: 6 });
+    const pit = () => pagePoint(page, { x: 11, y: 6 });
     const drawn = async () => (await pillLines(page, "probe", { points: [{ words: CAP_NAME.slice(0, 16), at: await pit() }] })).matched.length > 0;
     for (let i = 0; i < 6 && !(await drawn()); i++) {
       // The pit's top edge can stand under the turn band, which would take the wheel, so the map moves it clear first.
@@ -8112,9 +8112,9 @@ async function wingScreens(sweep: Sweep, page: Page): Promise<void> {
     else await sweep.missing(page, "builder-wing-empty", "the row never said that the map has no walls");
     await look(keep);
     await page.getByRole("button", { name: "Fit the map to the screen" }).click();
-    await dragCells(page, WING_KEEP, { x: 18, y: 4 }, { x: 37, y: 25 });
+    await dragCells(page, { x: 18, y: 4 }, { x: 37, y: 25 });
     // The room's east wall itself, on the grid line: a cell's middle lies as near its floor edges as the wall.
-    const wall = await pagePoint(page, WING_KEEP, { x: 13, y: 8.5 });
+    const wall = await pagePoint(page, { x: 13, y: 8.5 });
     await page.mouse.click(wall.x, wall.y);
     // The line says the area and join took. Generate a wing stands in the row, or in ⋯ where a narrow row has no room for it.
     if (!(await shows(page.locator('[data-options-line="shown"]').filter({ hasText: "joined at the ringed wall" }).first()))) {
@@ -8906,7 +8906,7 @@ export function panelGroupTests(): void {
         for (const c of [{ x: 7, y: 4 }, { x: 12, y: 8 }, { x: 3, y: 11 }]) if (!cell && (await canvasAt(page, c))) cell = c;
         if (!cell) await sweep.missing(page, "pg-pin-pane", "no clear square took the Pin tool's tap");
         else {
-          await tapCell(page, BOUNDS, cell);
+          await tapCell(page, cell);
           const pane = page.getByRole("dialog", { name: "Edit pin" });
           await pane.getByRole("radiogroup", { name: "Pin color" }).waitFor();
           await groups(sweep, page, "pg-pin-pane", pane, pane, false);
@@ -9574,7 +9574,7 @@ function floorsRootTests(): void {
           }
 
           // Move to floor in Scout's bar.
-          await tapCell(page, BOUNDS, { x: 5, y: 5 });
+          await tapCell(page, { x: 5, y: 5 });
           const bar = page.getByRole("dialog", { name: "Scout actions" });
           await bar.waitFor();
           await expandBar(bar);
@@ -9690,7 +9690,7 @@ function floorLinkBuildTests(): void {
           }
 
           // An end's pane, and with Remove armed, which asks in its own box.
-          await tapCell(page, BOUNDS, { x: 6, y: 6 });
+          await tapCell(page, { x: 6, y: 6 });
           const pane = page.locator(`[${LINK_PANE_ATTR}]`);
           if (!(await shows(pane))) await sweep.missing(page, "flrk-pane", "a tap on an end opened no pane");
           else {
@@ -10179,7 +10179,7 @@ export function md4Tests(): void {
         // The columns come toward the scout, from the far side: a stroke behind the walls of the floor built before is out of his sight.
         // Panned clear of the bars first, as a short layout such as 720 x 450 puts the stroke under them.
         await clearAt(page, { x: 10.5 - i, y: 3.5 });
-        await dragCells(page, { w: 12, h: 8 }, { x: 10 - i, y: 2 }, { x: 10 - i, y: 4 });
+        await dragCells(page, { x: 10 - i, y: 2 }, { x: 10 - i, y: 4 });
         const bar = page.getByRole("toolbar", { name: "Map builder options" });
         if (await shows(bar.getByText(await pointerText(page, BUILD_IN_SIGHT)).first())) {
           await sweep.measure(page, "md4-builder-note", bar);
@@ -10339,7 +10339,7 @@ export function confirmMoreTests(): void {
         lines.push(...(await armedConfirmLines(page, sweep, "Map builder", "Clear build")));
         // A stamp's Delete stands in the row or behind ⋯ by the room it has, and asks the same way.
         await pickOption(page, "Map builder", "Builder mode", "Stamp");
-        await tapCell(page, { w: 12, h: 8 }, { x: 2, y: 2 });
+        await tapCell(page, { x: 2, y: 2 });
         lines.push(...(await armedConfirmLines(page, sweep, "Map builder", "Delete", "Delete this stamp")));
         await pickOption(page, "Map builder", "Builder mode", "Brush").catch(() => {});
         await pickTool(page, "Select");
@@ -13372,7 +13372,7 @@ function creatureNumberTests(): void {
           await closeSheets(page);
           await escapeAll(page);
           await page.getByRole("button", { name: "Fit the map to the screen", exact: true }).click();
-          await tapCell(page, BOUNDS, c.at);
+          await tapCell(page, c.at);
           const bar = page.getByRole("dialog", { name: new RegExp(`^${c.name}\\b.* actions$`) });
           if (!(await shows(bar))) {
             await sweep.missing(page, `numc1-header-${i}`, `a tap on ${c.reads} opened no bar`);

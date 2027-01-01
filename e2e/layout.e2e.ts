@@ -409,7 +409,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
 
   async function selectToken(page: Page, socket: SocketWatch, id: string, name: string): Promise<Locator> {
     const t = socket.state!.tokens[id]!;
-    const p = await pagePoint(page, socket.state!.scenes[run.sceneId]!.bounds, { x: t.x + 0.5, y: t.y + 0.5 });
+    const p = await pagePoint(page, { x: t.x + 0.5, y: t.y + 0.5 });
     await page.touchscreen.tap(p.x, p.y);
     const bar = page.getByRole("dialog", { name: `${name} actions` });
     await bar.waitFor();
@@ -460,7 +460,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
           // Multi-select's row stands there too.
           await pickTool(page, "Select");
           const [socket, picked] = role === "dm" ? [phoneSocket, run.goblin.id] : [playerSocket, run.thorn.id];
-          await showCells(page, socket.state!.scenes[run.sceneId]!.bounds, [socket.state!.tokens[picked]!]);
+          await showCells(page, [socket.state!.tokens[picked]!]);
           const bar = role === "dm" ? await selectToken(page, phoneSocket, run.goblin.id, "Goblin 1") : await selectToken(page, playerSocket, run.thorn.id, "Thorn");
           await (await barControl(bar, "Multi-select")).tap();
           await options(page, "Select").waitFor();
@@ -927,7 +927,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     const dialog = modal(phone);
     await dialog.getByRole("button", { name: "Close Initiative" }).tap();
     await dialog.waitFor({ state: "detached" });
-    await showCells(phone, phoneSocket.state!.scenes[run.sceneId]!.bounds, [phoneSocket.state!.tokens[run.goblin.id]!]);
+    await showCells(phone, [phoneSocket.state!.tokens[run.goblin.id]!]);
     // Here the compact token bar covers the toolbar (docs/design/design-v1-bar-dock.md 1.4): the turn strip opens Initiative and leaves the bar as it is.
     const bar = await selectToken(phone, phoneSocket, run.goblin.id, "Goblin 1");
     await ops.send({ t: "actor.hp", target: { tokenId: run.hag.id }, change: { kind: "damage", amount: 1 } });
@@ -1040,7 +1040,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
   test("7. 480 x 320 at 130%: Hide takes the modal away at once, so the map's keys work, and Panels shows it modal again with its draft", async () => {
     await pickTool(phone, "Select");
     const before = phoneSocket.state!.tokens[run.goblin.id]!;
-    await showCells(phone, phoneSocket.state!.scenes[run.sceneId]!.bounds, [phoneSocket.state!.tokens[run.goblin.id]!]);
+    await showCells(phone, [phoneSocket.state!.tokens[run.goblin.id]!]);
     const bar = await selectToken(phone, phoneSocket, run.goblin.id, "Goblin 1");
     // The turn strip opens Initiative with the token still selected, and All panels leads to the Log.
     void bar;
@@ -1241,7 +1241,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     await waitFor("the initiative saved by Enter", async () => (initiativeOf() === 12 ? true : null));
     await sheet(phone, "Initiative").getByRole("button", { name: "Close Initiative" }).tap();
 
-    await showCells(phone, phoneSocket.state!.scenes[run.sceneId]!.bounds, [phoneSocket.state!.tokens[run.goblin.id]!]);
+    await showCells(phone, [phoneSocket.state!.tokens[run.goblin.id]!]);
     const bar = await selectToken(phone, phoneSocket, run.goblin.id, "Goblin 1");
     await (await barControl(bar, "Details")).tap();
     await modal("Token", false);
@@ -1449,7 +1449,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
     try {
       await pickTool(desk, "Select");
       const t = deskSocket.state!.tokens[run.goblin.id]!;
-      const at = await pagePoint(desk, deskSocket.state!.scenes[run.sceneId]!.bounds, { x: t.x + 0.5, y: t.y + 0.5 });
+      const at = await pagePoint(desk, { x: t.x + 0.5, y: t.y + 0.5 });
       await desk.mouse.click(at.x, at.y);
       const bar = desk.getByRole("dialog", { name: / actions$/ });
       await bar.waitFor();
@@ -1490,7 +1490,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
   /** Clicks a token and waits for its window, which the next Escape closes. */
   async function openTokenWindow(page: Page, socket: SocketWatch, tokenId: string): Promise<Locator> {
     const t = socket.state!.tokens[tokenId]!;
-    const at = await pagePoint(page, socket.state!.scenes[run.sceneId]!.bounds, { x: t.x + 0.5, y: t.y + 0.5 });
+    const at = await pagePoint(page, { x: t.x + 0.5, y: t.y + 0.5 });
     await page.mouse.click(at.x, at.y);
     const bar = page.getByRole("dialog", { name: / actions$/ });
     await bar.waitFor();
@@ -1713,8 +1713,8 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
       await pickTool(phone, "Ruler");
       await phone.getByRole("button", { name: "Fit the map to the screen" }).tap();
       const bounds = phoneSocket.state!.scenes[run.sceneId]!.bounds;
-      const from = await pagePoint(phone, bounds, { x: 1.5, y: 1.5 });
-      const to = await pagePoint(phone, bounds, { x: bounds.w - 3.5, y: 1.5 });
+      const from = await pagePoint(phone, { x: 1.5, y: 1.5 });
+      const to = await pagePoint(phone, { x: bounds.w - 3.5, y: 1.5 });
       const hint = await toolLine(phone, "Ruler");
       assert.ok(hint.lines >= 2 && !hint.cut, `the Ruler's hint: ${JSON.stringify(hint)}`);
       const still = await readCamera(phone);
@@ -1907,7 +1907,7 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
   test("5. Details on the token bar shows a hidden side panel on the Token tab, and the choice stays stored", async () => {
     const side = sidePanel(desk);
     const goblin = deskSocket.state!.tokens[run.goblin.id]!;
-    const p = await pagePoint(desk, deskSocket.state!.scenes[run.sceneId]!.bounds, { x: goblin.x + 0.5, y: goblin.y + 0.5 });
+    const p = await pagePoint(desk, { x: goblin.x + 0.5, y: goblin.y + 0.5 });
     await desk.mouse.click(p.x, p.y);
     const bar = desk.getByRole("dialog", { name: "Goblin 1 actions" });
     await bar.waitFor();

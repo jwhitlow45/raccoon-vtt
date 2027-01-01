@@ -508,7 +508,7 @@ async function closeSheets(page: Page): Promise<void> {
 /** The DM's token panel for a token, its Stat block open, on the DM's page or another of the DM's. */
 async function dmPanel(name: string, at: { x: number; y: number }, page: Page = dm): Promise<Locator> {
   await page.keyboard.press("Escape");
-  await tapCell(page, BOUNDS, at);
+  await tapCell(page, at);
   const bar = page.getByRole("dialog", { name: `${name} actions` });
   await bar.waitFor();
   await (await barControl(bar, "Details")).click();
@@ -1642,7 +1642,7 @@ describe("raccoon-vtt rolling from a stat block", { timeout: 900_000 }, () => {
       await oneRoll(dmSent, from, "Lone's Strength check");
       await resultOf(lone).getByText(/Strength check/).first().waitFor();
       // Moth's token panel, whose "Companion of Mira" link opens Mira's page in place.
-      await tapCell(dm, BOUNDS, at.moth);
+      await tapCell(dm, at.moth);
       const mothBar = dm.getByRole("dialog", { name: "Moth actions" });
       await mothBar.waitFor();
       await (await barControl(mothBar, "Details")).click();

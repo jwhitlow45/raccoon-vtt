@@ -32,7 +32,7 @@ await guideRoom("snapoff", {}, async ({ dm, dmSocket, ops, sceneId }) => {
   await waitFor("both placed", () => (dmSocket.state?.tokens[goblin]?.nudge && dmSocket.state?.tokens[bree]?.nudge ? true : null));
 
   await reload(dm);
-  await tapCell(dm, BOUNDS, { x: 3, y: 4 });
+  await tapCell(dm, { x: 3, y: 4 });
   const bar = dm.getByRole("dialog", { name: "Goblin actions, placed between squares", exact: true });
   await openGroup(bar, "More");
   await bar.getByRole("button", { name: "Snap to grid", exact: true }).scrollIntoViewIfNeeded();

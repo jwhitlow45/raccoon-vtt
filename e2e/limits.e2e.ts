@@ -257,8 +257,8 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
     await ana_.open!.server.close();
     const before = drawingsOf(dmSocket.state, run.anaId);
     const from = ana_.sent.length;
-    await dragCells(ana, BOUNDS, { x: 2, y: 2 }, { x: 6, y: 3 });
-    await dragCells(ana, BOUNDS, { x: 2, y: 8 }, { x: 6, y: 9 });
+    await dragCells(ana, { x: 2, y: 2 }, { x: 6, y: 3 });
+    await dragCells(ana, { x: 2, y: 8 }, { x: 6, y: 9 });
     assert.deepEqual(opsSent(ana_, from), [], "nothing goes offline");
     ana_.skew = 0;
     ana_.offline = false;
@@ -283,7 +283,7 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
       dropped = true;
       return null;
     };
-    await dragCells(ana, BOUNDS, { x: 10, y: 2 }, { x: 14, y: 3 });
+    await dragCells(ana, { x: 10, y: 2 }, { x: 14, y: 3 });
     await waitFor("its answer held back", () => (dropped ? true : null));
     ana_.toPage = null;
     await reconnect(ana_);
@@ -321,7 +321,7 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
       refused = true;
       return null;
     };
-    await dragCells(ana, BOUNDS, { x: 10, y: 8 }, { x: 14, y: 9 });
+    await dragCells(ana, { x: 10, y: 8 }, { x: 14, y: 9 });
     await waitFor("the refusal held back", () => (refused ? true : null));
     ana_.toServer = null;
     ana_.toPage = null;
@@ -354,7 +354,7 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
         swapped = true;
         return { ...frame, changes: [], acks: [], rejects: frame.acks.map((n) => ({ n, code: "quota", message: SEAT_FULL.tokens })) };
       };
-      await dragCells(ana, BOUNDS, { x: 3, y: 11 }, { x: 5, y: 12 });
+      await dragCells(ana, { x: 3, y: 11 }, { x: 5, y: 12 });
       const toast = toasts(ana).filter({ hasText: words });
       await toast.waitFor();
       ana_.toPage = null;
@@ -440,7 +440,7 @@ describe("raccoon-vtt player limits on a device", { timeout: 600_000 }, () => {
             w.open!.page.send(JSON.stringify({ t: "ev", seq, changes: [], rejects: [{ n: frame.n, code: "quota", message }] }));
             return null;
           };
-          await dragCells(page, BOUNDS, { x: 3, y: 11 }, { x: 5, y: 12 });
+          await dragCells(page, { x: 3, y: 11 }, { x: 5, y: 12 });
           const toast = toasts(page).filter({ hasText: shown(message) });
           await toast.waitFor();
           w.toServer = null;

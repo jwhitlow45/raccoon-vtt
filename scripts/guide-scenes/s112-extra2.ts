@@ -1,11 +1,10 @@
 // A new pin in the crypt's hidden room, its pane open. The Scenes panel stands beside it, since the Menu names the room's ID.
 export default async (c: any) => {
   const dm = c.state.dm;
-  const b = { w: 30, h: 20 };
   await c.harness.openSideTab(dm, "Scenes");
   await c.harness.pickTool(dm, "Pin");
   await dm.waitForTimeout(400);
-  await c.harness.tapCell(dm, b, { x: 26, y: 9 });
+  await c.harness.tapCell(dm, { x: 26, y: 9 });
   const pane = dm.getByRole("dialog", { name: "Edit pin" });
   await pane.waitFor();
   await pane.getByLabel("Pin label").fill("The Ash Rider's journal");

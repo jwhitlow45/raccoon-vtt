@@ -157,7 +157,7 @@ const tokenPanel = (page: Page) => page.getByRole("tabpanel", { name: "Token", e
 const modelSheet = (page: Page) => page.getByRole("dialog", { name: "3D model", exact: true });
 
 async function tapAt(page: Page, at: { x: number; y: number }): Promise<void> {
-  const p = await pagePoint(page, BOUNDS, { x: at.x + 0.5, y: at.y + 0.5 });
+  const p = await pagePoint(page, { x: at.x + 0.5, y: at.y + 0.5 });
   await page.mouse.click(p.x, p.y);
 }
 

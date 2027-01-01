@@ -397,7 +397,7 @@ describe("fe-party: a character in the party before a player plays it", { timeou
     assert.equal(await descriptionOf(dm.getByRole("button", { name: "Place in the middle", exact: true })), "Players haven't reached Roof. Placing Thorn here opens it to them.");
     await shots.take(dm, "fe-party-add-token");
     assert.equal(state().openFloors?.[run.roof], undefined, "the words alone open nothing");
-    await tapCell(dm, BOUNDS, { x: 6, y: 6 });
+    await tapCell(dm, { x: 6, y: 6 });
     await opened(run.roof);
 
     await showFloor("Spire", "]");

@@ -178,7 +178,7 @@ async function tokenPanel(at: { x: number; y: number }, name: string): Promise<L
     await open.first().waitFor({ state: "detached" });
   }
   await page.keyboard.press("Escape");
-  const p = await pagePoint(page, BOUNDS, { x: at.x + 0.5, y: at.y + 0.5 });
+  const p = await pagePoint(page, { x: at.x + 0.5, y: at.y + 0.5 });
   await page.mouse.click(p.x, p.y);
   const bar = page.getByRole("dialog", { name: `${name} actions` });
   await bar.waitFor();
@@ -345,7 +345,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     await bar.getByText(`Click the map to place ${SPY}, hidden.`).first().waitFor();
     assert.equal(await hidden.getAttribute("aria-checked"), "true");
     assert.equal(await bar.getByText("Players will see this name.").count(), 0);
-    await tapCell(dm, BOUNDS, BESIDE);
+    await tapCell(dm, BESIDE);
     const unseen = await waitFor("the hidden token", () => Object.values(state().tokens).find((t) => t !== undefined && "ref" in t.actor && t.actor.ref === run.spy));
     assert.equal(unseen.visibility, "dm");
     assert.ok(!said(seats.pat).includes(SPY), "Pat's copy holds nothing of it");
@@ -356,7 +356,7 @@ describe("dm-characters: a character the DM keeps out of the party", { timeout: 
     await hidden.click();
     await bar.getByText("Players will see this name.").first().waitFor();
     assert.equal(await hidden.getAttribute("aria-checked"), "false");
-    await tapCell(dm, BOUNDS, THERE);
+    await tapCell(dm, THERE);
     const token = await waitFor("the token", () => Object.values(state().tokens).find((t) => t !== undefined && "ref" in t.actor && t.actor.ref === run.spy));
     run.spyToken = token.id;
     const settings = await group(await tokenPanel(THERE, SPY), "Token settings");
