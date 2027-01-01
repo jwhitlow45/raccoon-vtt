@@ -297,7 +297,9 @@ export const saveCheckpointSchema = z.strictObject({
 // fields and guards as one sent now.
 const outcomeShape = clientOpSchema.options.find((schema) => "shape" in schema && schema.shape.t.value === "actor.outcome")! as z.ZodObject;
 const outcomePlan = outcomeShape.safeExtend({ page: saveOutcomePageSchema.optional(), recharge: saveRechargeSpendSchema.optional() }) as unknown as z.ZodType<NonNullable<Page["plan"]>>;
-// A draft from before the room was asked which requests are open marked those it had closed itself.
+// A draft from before the room was asked which requests are open marked those it had closed itself. Drafts live in session storage, so
+// this can go with the release after v0.6.8, and with it the reading of an applied page that lacks `hurt` or `did` (landings.ts withTook,
+// lifecycle.ts appliedWords).
 const requestState = z.enum(["sending", "open", "refused", "closed"]).transform((state) => (state === "closed" ? "open" : state));
 const page = z.strictObject({
   ...commonFields,
