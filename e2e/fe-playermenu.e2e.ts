@@ -471,8 +471,8 @@ describe("raccoon-vtt: a player's name menu finds their token and the X-card", {
     try {
       await dm.setViewportSize({ width: 1280, height: 720 });
       await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1.3"));
-      // The goblin's turn, with no card, then dying Thorn's, whose death save card stands in the alerts.
-      for (const turn of ["Goblin", "Thorn"]) {
+      // The goblin's turn, with no card, then dying Thorn's, whose death save card stands in the alerts. Both again with the window dragged to the left, where the alerts hang on the toast's side.
+      for (const [side, turn] of [["right", "Goblin"], ["right", "Thorn"], ["left", "Goblin"], ["left", "Thorn"]] as const) {
         await ops.send({ t: "encounter.next" });
         await openRoom(dm);
         if (turn === "Thorn") await dm.locator('[data-alert="deathSave"]').first().waitFor();
@@ -480,25 +480,38 @@ describe("raccoon-vtt: a player's name menu finds their token and the X-card", {
         await dm.mouse.click(at.x, at.y);
         await barWindow(dm, "Goblin").waitFor();
         await sleep(400);
+        if (side === "left") {
+          const grip = await boxOf(barWindow(dm, "Goblin").locator("[data-pane-grip]"), "the window's grip");
+          const from = { x: (grip.l + grip.r) / 2, y: (grip.t + grip.b) / 2 };
+          await dm.mouse.move(from.x, from.y);
+          await dm.mouse.down();
+          await dm.mouse.move(from.x - 40, from.y, { steps: 4 });
+          await dm.mouse.move(12, from.y, { steps: 8 });
+          await dm.mouse.up();
+          await sleep(300);
+          const box = await boxOf(barWindow(dm, "Goblin"), "the window");
+          assert.ok(box.l < 30, `setup: the window stands at ${box.l}`);
+        }
         await topBar(dm).locator('[data-chip="dm"]').first().click();
         await dm.locator('[data-chip-item="bringEveryone"]').click();
         const toast = dm.locator("[data-toast]").filter({ hasText: "Players' maps moved" }).first();
         await toast.waitFor();
         await sleep(300);
-        await shots.take(dm, `fe-playermenu-8-${turn.toLowerCase()}`);
+        await shots.take(dm, `fe-playermenu-8-${side}-${turn.toLowerCase()}`);
         const clear = async (form: string) => {
           const t = await boxOf(toast, "the toast");
           for (const other of [barWindow(dm, "Goblin"), topBar(dm), ...(await dm.locator("[data-alert]").filter({ visible: true }).all())]) {
             const o = await boxOf(other, "what it may cover");
-            assert.ok(t.r <= o.l || o.r <= t.l || t.b <= o.t || o.b <= t.t, `on the ${turn}'s turn the toast ${form} lies over ${JSON.stringify(o)}: ${JSON.stringify(t)}`);
+            assert.ok(t.r <= o.l || o.r <= t.l || t.b <= o.t || o.b <= t.t, `with the window on the ${side} on the ${turn}'s turn the toast ${form} lies over ${JSON.stringify(o)}: ${JSON.stringify(t)}`);
           }
         };
         await clear("as a row");
-        for (const name of ["Undo", /^Next/, /^Chat/]) assert.ok(await wholeInReach(topBar(dm).getByRole("button", { name }).first()), `${String(name)} takes no press on the ${turn}'s turn`);
+        for (const name of ["Undo", /^Next/, /^Chat/]) assert.ok(await wholeInReach(topBar(dm).getByRole("button", { name }).first()), `${String(name)} takes no press on the ${turn}'s turn with the window on the ${side}`);
         await toast.click();
         await sleep(300);
         if ((await toast.count()) > 0) await clear("shown whole");
       }
+      await barWindow(dm, "Goblin").getByRole("button", { name: "Reset window position and size" }).click();
       // The same card as Pat has it, with what Skip and Dismiss do.
       for (const size of [DESK, PHONE, SMALL]) {
         for (const scale of [1, 1.3]) {

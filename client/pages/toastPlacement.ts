@@ -277,8 +277,8 @@ function bottomSheetTop(a: { mode: "none" | "bottom" | "side" | "full"; height: 
 /** Where the one row over the top bar's row starts below the safe top (ToastParts.tsx toastRow). */
 export const TOAST_ROW_TOP = theme.space(1);
 
-/** Where the newest toast's one row stands: over the top bar's row, its right end `right` px in from the map's right, or `beside` a token window, under the top bar. */
-export type ToastRowPlace = { right: number; beside?: { left: number; width: number } };
+/** Where the newest toast's one row stands: over the top bar's row, its right end `right` px in from the map's right, or `beside` a token window, under the top bar, or from `top` where the alerts stand on that side. */
+export type ToastRowPlace = { right: number; beside?: { left: number; width: number; top?: number } };
 
 /** The least width beside a token window that the one row reads in, its button included. A map wide enough for the window to dock leaves 268 px (canvas/barDock.ts DOCK_MIN_WIDTH). */
 const ROW_BESIDE_MIN = 240;
@@ -338,8 +338,10 @@ export function noticesBesideSheet(a: { width: number; sheet: number; safeLeft: 
  * map's right, so it keeps left of a sideways sheet that took the visible
  * area's height over the bars (`tall`, Sheet.tsx) and of a docked token bar
  * standing over the top bar's row. With a token window open on a map that
- * has room beside it, the row stands there instead (`beside`): over the top
- * bar it would cover Undo and Next for as long as it shows (LP3-D15). Null where nothing shows it: a bottom
+ * has room on a side of it, the row stands there instead (`beside`): over the top
+ * bar it would cover Undo and Next for as long as it shows (LP3-D15). On the
+ * right, where a window that was dragged to the left leaves the room, it
+ * goes under the alerts of the column there. Null where nothing shows it: a bottom
  * sheet the keyboard lifted over the row, what is open reaching over it,
  * or the very short sheet with the keyboard up, whose own place for the row (modalSlot.tsx) would push the
  * field being typed in out of view. Then every toast waits undrawn, its
@@ -366,7 +368,14 @@ export function phoneToastRoom(a: {
   openBar: number | null;
   /** That bar's left where it is a window, which the map goes on beside, or null for one across the map. */
   openLeft?: number | null;
+  /** That window's right edge, or null with none. */
+  openRight?: number | null;
+  /** The foot of what the alerts column draws on the map's right, or null with nothing there. */
+  columnFoot?: number | null;
+  /** The foot of the map, over the tool's controls. */
+  mapFoot?: number;
   safeLeft?: number;
+  safeRight?: number;
   /** The top of a roll request at a narrow screen's foot (barDock.ts `footTop`), or null. */
   rollCard: number | null;
 }): { floor: number | null; row: ToastRowPlace | null } {
@@ -377,15 +386,28 @@ export function phoneToastRoom(a: {
   const rowFoot = a.safeTop + TOAST_ROW_TOP + TOAST_MIN;
   const sheetTop = bottomSheetTop(a);
   if (a.mode === "bottom" && (a.tall || (sheetTop !== null && sheetTop < rowFoot))) return { floor, row: null };
-  const besideFrom = (a.safeLeft ?? 0) + theme.space(3);
-  const besideWindow = (a.openLeft ?? 0) - EDGE - besideFrom;
-  if (a.mode === "none" && a.keyboard === null && a.rollCard === null && besideWindow >= ROW_BESIDE_MIN) return { floor, row: { right: 0, beside: { left: besideFrom, width: besideWindow } } };
+  const beside = a.mode === "none" && a.keyboard === null && a.rollCard === null ? rowBeside(a) : null;
+  if (beside) return { floor, row: { right: 0, beside } };
   // A docked bar leaves the row the room beside it.
   const over = lowerFloor(a.rollCard, a.bar === null ? a.openBar : null);
   if (over !== null && over < rowFoot) return { floor, row: null };
   const besideSheet = a.mode === "side" && a.tall ? a.sideWidth : 0;
   const besideBar = a.bar !== null && a.bar.top < rowFoot ? a.mapWidth - a.bar.left : 0;
   return { floor, row: { right: Math.max(besideSheet, besideBar) } };
+}
+
+/** The one row's place beside an open token window: on its left where the map has the room there, else on its right, and there under the alerts while that leaves it one toast's height. Null where neither side has the room. */
+function rowBeside(a: Pick<Parameters<typeof phoneToastRoom>[0], "openLeft" | "openRight" | "columnFoot" | "mapFoot" | "safeLeft" | "safeRight" | "mapWidth">): { left: number; width: number; top?: number } | null {
+  const from = (a.safeLeft ?? 0) + theme.space(3);
+  const before = (a.openLeft ?? 0) - EDGE - from;
+  if (before >= ROW_BESIDE_MIN) return { left: from, width: before };
+  if (a.openRight === undefined || a.openRight === null) return null;
+  const left = a.openRight + EDGE;
+  const after = a.mapWidth - (a.safeRight ?? 0) - theme.space(3) - left;
+  if (after < ROW_BESIDE_MIN) return null;
+  if (a.columnFoot === undefined || a.columnFoot === null) return { left, width: after };
+  const top = a.columnFoot + EDGE;
+  return (a.mapFoot ?? 0) - top >= TOAST_MIN ? { left, width: after, top } : null;
 }
 
 /**

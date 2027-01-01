@@ -755,6 +755,20 @@ describe("phoneToastRoom: every sheet shape and none keep the toasts in view whi
     for (const patch of [{ mode: "side" as const }, { keyboard: 166 }, { rollCard: 200 }]) assert.equal(room({ ...desk, ...patch }).row?.beside, undefined, JSON.stringify(patch));
   });
 
+  test("with the window dragged to the left the row stands on its right, under the alerts there (TOAST-LEFT)", () => {
+    const desk = { height: 553, mapWidth: 624, bar: null, openBar: 61, openLeft: 8, openRight: 336, mapFoot: 480 };
+    assert.deepEqual(room(desk), { floor: 53, row: { right: 0, beside: { left: 344, width: 268 } } });
+    assert.deepEqual(room({ ...desk, safeRight: 10 }).row, { right: 0, beside: { left: 344, width: 258 } }, "clear of a notch");
+    assert.deepEqual(room({ ...desk, openRight: 364 }).row, { right: 0, beside: { left: 372, width: 240 } });
+    // A pixel less is too little, and the row stands over the top bar, where only the window itself can be in its way.
+    assert.deepEqual(room({ ...desk, openRight: 365, openBar: 61 }).row, { right: 0 });
+    assert.deepEqual(room({ ...desk, columnFoot: 190 }).row, { right: 0, beside: { left: 344, width: 268, top: 198 } }, "under the turn card");
+    assert.deepEqual(room({ ...desk, columnFoot: 480 - TOAST_MIN - EDGE }).row?.beside?.top, 480 - TOAST_MIN);
+    assert.deepEqual(room({ ...desk, columnFoot: 480 - TOAST_MIN - EDGE + 1 }).row, { right: 0 }, "cards down to the map's foot leave it no room");
+    // In the middle of a wider map the left side comes first, which no alert stands on.
+    assert.deepEqual(room({ ...desk, mapWidth: 900, openLeft: 270, openRight: 598, columnFoot: 190 }).row, { right: 0, beside: { left: 12, width: 250 } });
+  });
+
   // 320 x 568 at 130% is 246 x 437 in the chrome's own px, 390 x 844 at 200% is 195 x 422, 568 x 320 at 100% is itself.
   test("an open token bar and a roll request end the toasts' room 8 px above them, and one that reaches the row's place leaves the toasts waiting (LP94-NOTICE-1, TOAST-KEEPS-PLACE)", () => {
     const upright = { mode: "none" as const, height: 844, mapWidth: 390 };

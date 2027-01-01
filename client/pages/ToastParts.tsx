@@ -396,12 +396,12 @@ export function toastForm(id: number, rowToast: Toast | undefined, wholeToast: T
  * the layer less its sides and `right`, what stands over the top bar's row at
  * the right (toastPlacement.ts phoneToastRoom). Whole, it stands from the safe
  * top down. Beside a token window it starts at the toasts' own top instead
- * (`top`), under the bars, whole or not. Its stack stays mounted while empty, until its focused host moves out.
+ * (`top`), under the bars, or under the alerts on that side, whole or not. Its stack stays mounted while empty, until its focused host moves out.
  */
 export function toastRow(a: { layer: HTMLElement | null; rowBox: RefObject<HTMLDivElement | null>; rowStack: RefObject<HTMLDivElement | null>; safeTop: number; top: number | null; place: ToastRowPlace | null; whole: boolean }): ReactNode {
   if (!a.layer) return null;
   const beside = a.place?.beside;
-  const box: CSSProperties = beside ? { top: a.top ?? 0, left: beside.left, width: beside.width } : { top: a.safeTop + (a.whole ? 0 : TOAST_ROW_TOP), left: 0, right: a.place?.right ?? 0, padding: `0 ${theme.space(3)}px` };
+  const box: CSSProperties = beside ? { top: Math.max(a.top ?? 0, beside.top ?? 0), left: beside.left, width: beside.width } : { top: a.safeTop + (a.whole ? 0 : TOAST_ROW_TOP), left: 0, right: a.place?.right ?? 0, padding: `0 ${theme.space(3)}px` };
   return createPortal(
     <div ref={a.rowBox} data-toast-over-bars="" style={{ position: "absolute", ...box, display: "flex", justifyContent: "center" }}>
       <div ref={a.rowStack} style={{ display: "contents" }} />

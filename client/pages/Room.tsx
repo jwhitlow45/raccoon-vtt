@@ -14,6 +14,7 @@ import {
   noticePlace,
   paneToastTop,
   restFloor,
+  SUMMARY_ROW,
   toastFootSlot,
   toastsOverBars,
   toastLayerPlace,
@@ -1159,6 +1160,7 @@ function RoomPage() {
   // Beside the lane the toasts never cross the bar.
   const openBarTop = useStore(barDock, (s) => (besideLane || !s.bar || s.bar.rests ? null : s.bar.box.top));
   const openBarLeft = useStore(barDock, (s) => (besideLane || !s.bar || s.bar.rests || s.bar.mode === "span" ? null : s.bar.box.left));
+  const openBarRight = useStore(barDock, (s) => (besideLane || !s.bar || s.bar.rests || s.bar.mode === "span" ? null : s.bar.box.left + s.bar.box.width));
   const rollCardTop = useStore(barDock, (s) => s.footTop);
   // The toasts alone take a phone's open sheet, the on-screen keyboard, an open token bar and a roll request as their floor too, and the one row its place (toastPlacement.ts phoneToastRoom). The token bar's options and the alerts keep the strip's.
   const toastRoom = phoneToastRoom({
@@ -1176,7 +1178,11 @@ function RoomPage() {
     openBar: openBarTop,
     rollCard: rollCardTop,
     openLeft: openBarLeft,
+    openRight: openBarRight,
+    columnFoot: folded || columnNow === null ? null : columnSummary ? (columnNow.row ?? columnNow.top) + SUMMARY_ROW : columnNow.cover !== undefined ? columnNow.top + columnNow.cover : null,
+    mapFoot: chrome ? height - chrome.bottom : 0,
     safeLeft: safe.left,
+    safeRight: sideShown ? 0 : safe.right,
   });
   const openFloor = toastRoom.floor;
   // A bottom sheet stands on the toolbar and the safe area under it, or on the keyboard, and covers its own height above them, a sideways one its width, a full one all of it. These are the chrome's px.
