@@ -297,8 +297,9 @@ export const SupervisorToServer = z.object({ type: z.literal("shutdown") });
 export type SupervisorToServer = z.infer<typeof SupervisorToServer>;
 
 /**
- * App server to supervisor, at most every `SERVER_STATUS_INTERVAL_MS` and
- * only when a count changed, so both are 0 until the first one.
+ * App server to supervisor, at most every 5 seconds (`STATUS_MS` in
+ * server/main.ts) and only when a count changed, so both are 0 until the
+ * first one.
  * `remoteDevices` counts addresses other than this computer's own, so the
  * DM's tabs at `localhost` or at the LAN address never count (D-261113-095).
  */
@@ -308,7 +309,6 @@ export const ServerToSupervisor = z.object({
   remoteDevices: z.number().int().nonnegative(),
 });
 export type ServerToSupervisor = z.infer<typeof ServerToSupervisor>;
-export const SERVER_STATUS_INTERVAL_MS = 5000;
 
 /**
  * The supervisor's arguments. `--headless` runs it without the shell and

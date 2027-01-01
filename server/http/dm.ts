@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { z } from "zod";
+import { LIMITS } from "#shared/limits.ts";
 import { deviceLabel } from "../auth/device.ts";
 import { checkGrant, putGrant, revokeGrants } from "../auth/grants.ts";
 import {
@@ -21,7 +22,7 @@ import { dmLink, inviteLink } from "../auth/roomId.ts";
 import { newMember, replaceDmKey } from "../auth/roomRecords.ts";
 import { randomToken, sha256, tokenMatches } from "../auth/tokens.ts";
 import { withTx } from "../auth/tx.ts";
-import { MAX_MEMBERS, RoomFullError } from "../rooms/gateway.ts";
+import { RoomFullError } from "../rooms/gateway.ts";
 
 /**
  * DM access (design section 10.2): claiming DM with the key, device invites,
@@ -115,7 +116,7 @@ async function becomeDm(
     // between this read and the add is met at the add below.
     const [players, dms] = await Promise.all([kit.gateway.playerRoster(roomId), kit.gateway.dmRoster(roomId)]);
     if (!players || !dms) throw new HttpError(404, "room_not_found");
-    if (players.length + dms.length >= MAX_MEMBERS) throw new HttpError(409, "room_full");
+    if (players.length + dms.length >= LIMITS.membersPerRoom) throw new HttpError(409, "room_full");
     created = newMember(who.name, who.color ?? DM_COLOR, "dm");
     memberId = created.id;
   } else {

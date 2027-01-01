@@ -1,6 +1,7 @@
 import type pg from "pg";
 import type { Member, MemberId, RoomState } from "#shared/model.ts";
 import { withTx, type Queryable } from "../auth/tx.ts";
+import { LIMITS } from "#shared/limits.ts";
 import { SNAPSHOT_VERSION } from "#shared/migrate.ts";
 import { applyOp } from "#shared/reducer.ts";
 
@@ -25,9 +26,6 @@ export type SocketFilter = { sessionIds: readonly string[] } | { all: true };
 export const CLOSE_GRANT_REVOKED = 4001;
 export const CLOSE_ROOM_DELETED = 4009;
 
-/** Members per room (design section 10.5). */
-export const MAX_MEMBERS = 50;
-
 /** The snapshot format this server writes, owned by the migrations in shared/migrate.ts. */
 export const SNAPSHOT_SCHEMA_VERSION = SNAPSHOT_VERSION;
 
@@ -40,7 +38,7 @@ export class RoomNotFoundError extends Error {
 
 export class RoomFullError extends Error {
   constructor() {
-    super(`a room holds at most ${MAX_MEMBERS} members`);
+    super(`a room holds at most ${LIMITS.membersPerRoom} members`);
     this.name = "RoomFullError";
   }
 }
@@ -124,7 +122,7 @@ export class DirectGateway implements RoomGateway {
   addMember(roomId: string, member: Member): Promise<void> {
     return this.#update(roomId, (state) => {
       if (state.members[member.id]) return false;
-      if (Object.keys(state.members).length >= MAX_MEMBERS) throw new RoomFullError();
+      if (Object.keys(state.members).length >= LIMITS.membersPerRoom) throw new RoomFullError();
       state.members[member.id] = member;
       return true;
     });

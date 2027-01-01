@@ -26,7 +26,7 @@ import { shutDown } from "./shutdown.ts";
  * channel closing, when the supervisor itself is gone, both run the same
  * graceful shutdown, and the process's exit is its stopped report.
  */
-/** How often the desktop app's server reports its sockets: the contract's SERVER_STATUS_INTERVAL_MS, which only a type import may reach from here. */
+/** How often the desktop app's server reports its sockets (desktop/contract.ts ServerToSupervisor). */
 const STATUS_MS = 5_000;
 
 const config = loadConfig();

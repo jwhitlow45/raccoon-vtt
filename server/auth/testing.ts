@@ -4,8 +4,9 @@ import pg from "pg";
 import { buildApp } from "../app.ts";
 import { loadConfig, type Config } from "../config.ts";
 import { applySchema } from "../db.ts";
+import { LIMITS } from "#shared/limits.ts";
 import type { Member } from "#shared/model.ts";
-import { DirectGateway, MAX_MEMBERS, RoomFullError, rosterOf, type RoomGateway, type RosterEntry, type SocketFilter } from "../rooms/gateway.ts";
+import { DirectGateway, RoomFullError, rosterOf, type RoomGateway, type RosterEntry, type SocketFilter } from "../rooms/gateway.ts";
 import { ipKey } from "./ipKey.ts";
 import { sha256 } from "./tokens.ts";
 import type { PasswordHasher } from "./passwords.ts";
@@ -429,7 +430,7 @@ export class FakeRoomGateway implements RoomGateway {
     this.calls.push(`add ${member.id}`);
     await this.hold("add", roomId, member.id);
     const room = this.room(roomId);
-    if (!room.has(member.id) && room.size >= MAX_MEMBERS) throw new RoomFullError();
+    if (!room.has(member.id) && room.size >= LIMITS.membersPerRoom) throw new RoomFullError();
     room.set(member.id, member);
   }
   async setMemberKind(roomId: string, memberId: string, kind: Member["kind"]): Promise<void> {

@@ -18,6 +18,7 @@ import type { LogEntry } from "#shared/model.ts";
  * it (server/rooms/logHistory.ts).
  */
 
+/** A gap this long between two lines starts a new session. */
 export const SESSION_GAP_MS = 4 * 3_600_000;
 
 /**

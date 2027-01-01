@@ -35,7 +35,6 @@ export const LIMITS = {
   drawingPointValues: 2_000,
   drawingPointValuesPerScene: 100_000,
   labelsPerScene: 500,
-  buildCellsPerOp: 2_000,
   fogDraftOpsPerScene: 500,
   handoutsPerRoom: 200,
   /**
@@ -118,10 +117,6 @@ export const LIMITS = {
   ddbSyncBytes: 6 * 1024,
   stateBytes: 8 * 1024 * 1024,
   projectedSceneBytes: 3 * 1024 * 1024,
-  areaFeetMin: 5,
-  areaFeetMax: 1_000,
-  customTokenCellsMin: 0.5,
-  customTokenCellsMax: 20,
   loadedRooms: 50,
   loadedRoomsPerCreatorIp: 10,
   /**
@@ -302,20 +297,6 @@ export const LIMITS = {
   outcomeEffectsEach: 3,
   outcomeOpBytes: 56 * 1024,
   /**
-   * Table displays (section 3.1): connected per room, live codes per room,
-   * how long a code lives, and the wrong codes one address may try in its
-   * own bucket before the growing delays. A display session ends 30 days
-   * after its last socket closed.
-   */
-  displaysPerRoom: 4,
-  liveDisplayCodesPerRoom: 3,
-  displayCodeMinutes: 10,
-  displayCodeFailuresPer10Min: 20,
-  displaySessionDays: 30,
-  /** The X-card (section 3.11), in memory only: taps in one room merge within this window, and one session sends at most so many an hour. */
-  xcardMergeMs: 10_000,
-  xcardPerSessionPerHour: 6,
-  /**
    * Openverse (section 3.13). Server-wide budgets under Openverse's own,
    * anonymous and registered, then per member and room, per room, and a
    * loose per-address flood cap, since the table shares one address.
@@ -331,22 +312,12 @@ export const LIMITS = {
   openverseIpPerDay: 150,
   /** The longest attribution an Openverse credit keeps. */
   creditAttributionChars: 400,
-  /**
-   * The session log export (section 3.10): every listing and export request
-   * per member and room, one export at a time per room, and a per-address
-   * flood cap. A gap this long between two lines starts a new session.
-   */
+  /** The session log export (section 3.10): every listing and export request, per member and room. */
   logExportsPerHour: 10,
-  logExportsPerIpPerHour: 60,
-  logSessionGapHours: 4,
   /** The admin login (section 3.18): failures per address, and across the site, before it closes. */
   adminLoginFailuresPer15Min: 5,
   adminLoginSiteFailuresPerHour: 50,
   adminSessionHours: 12,
-  /** Backups (section 3.17): good dumps kept, and the free space every run leaves on the backups volume. */
-  backupDailyKept: 7,
-  backupWeeklyKept: 4,
-  backupFreeFloorBytes: 2 * 1024 * 1024 * 1024,
   /**
    * Image cleanup (section 3.19): how long a replaced thumbnail and a file no
    * row names wait, how long a deleted file waits in the trash, and the
