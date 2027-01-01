@@ -5,8 +5,9 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
-import { ConsoleWatch, mapCanvasBox, openPage, openSideTab, OpSocket, readCamera, restingCamera, Shots, sleep, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { ConsoleWatch, mapCanvasBox, openPage, OpSocket, readCamera, restingCamera, Shots, sleep, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { panelIn } from "./helpers/panelSweep.ts";
 
 /**
  * A player finds their token and the X-card (fresh-eyes FE-50), on the real
@@ -160,19 +161,6 @@ async function openRoom(page: Page): Promise<void> {
   await page.locator(".konvajs-content").first().waitFor();
 }
 
-/** The Menu, in a phone's sheet or in the side panel. */
-async function openMenu(page: Page): Promise<Locator> {
-  if ((page.viewportSize()?.width ?? 0) >= 900) {
-    await openSideTab(page, "Menu");
-    return page.getByRole("tabpanel").filter({ has: page.getByRole("navigation", { name: "Room menu" }) }).first();
-  }
-  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
-  await page.getByRole("region", { name: "Panels" }).getByRole("button", { name: /^Menu/ }).click();
-  const sheet = page.locator("dialog[data-rvtt-sheet][open]").filter({ has: page.getByRole("navigation", { name: "Room menu" }) }).first();
-  await sheet.waitFor();
-  return sheet;
-}
-
 async function boxOf(target: Locator, what: string): Promise<{ l: number; t: number; r: number; b: number }> {
   const b = await target.boundingBox();
   assert.ok(b, `${what} is not drawn`);
@@ -314,7 +302,7 @@ describe("raccoon-vtt: a player's name menu finds their token and the X-card", {
       await found(phone, "Thorn", THORN);
       await topBar(phone).getByRole("button", { name: "Find my token" }).click();
       await found(phone, "Mule", MULE);
-      const sheet = await openMenu(phone);
+      const sheet = await panelIn(phone, "Menu");
       await openSearch(phone);
       await searchBox(phone).fill("find my token");
       await searchRow(phone, "item:findMine").click();
@@ -390,7 +378,7 @@ describe("raccoon-vtt: a player's name menu finds their token and the X-card", {
         await page.keyboard.press("Escape");
         await sheet.waitFor({ state: "detached" });
 
-        const panel = await openMenu(page);
+        const panel = await panelIn(page, "Menu");
         const closed = panel.getByRole("button", { name: /^X-card/ });
         await closed.getByText(XCARD_DETAIL, { exact: true }).waitFor();
         await closed.scrollIntoViewIfNeeded();
