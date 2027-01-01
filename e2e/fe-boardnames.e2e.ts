@@ -630,7 +630,10 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
       };
       /** The spot in the middle of what a page shows. */
       const middleOf = async (page: Page) => {
-        const [{ left, top, right, bottom }, cam, box] = [await clearOf(page), await restingCamera(page), await mapCanvasBox(page, { visible: true })];
+        const [{ left, top: bar, right, bottom }, cam, box] = [await clearOf(page), await restingCamera(page), await mapCanvasBox(page, { visible: true })];
+        // A display's map is framed under the round and whose turn it is.
+        const turn = page === tv ? (await tv.getByRole("status").filter({ hasText: /^Round \d/ }).boundingBox())! : null;
+        const top = turn ? turn.y + turn.height : bar;
         return { x: ((left + right) / 2 - box.x - cam.x) / cam.scale, y: ((top + bottom) / 2 - box.y - cam.y) / cam.scale };
       };
       /** A zoom of the DM's, over a spot well beside the middle. */

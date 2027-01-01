@@ -10,7 +10,7 @@ import { addSound, soundProbe, SOUND_TEST_FLAG } from "./soundRoom.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { mapCanvasBox, ConsoleWatch, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, openSideTab, OpSocket, Shots, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 
 /**
  * The table display (docs/design/design-v1-dm-tools.md 3.1) where the live play
@@ -54,6 +54,7 @@ const run = {
   sceneId: "",
   password: "",
   handoutImage: "",
+  fight: { scenes: ["", ""] as readonly [string, string] },
   otherRoomId: "",
   otherRoomName: `E2E display other ${new Date().toISOString().slice(0, 19)}`,
 };
@@ -104,6 +105,143 @@ async function assertDmsOwn(view: View): Promise<void> {
   assert.ok(own);
   const at = { x: (own.width / 2 - own.x) / own.scale, y: (own.height / 2 - own.y) / own.scale, w: own.width / own.scale, h: own.height / own.scale };
   for (const side of ["x", "y", "w", "h"] as const) assert.ok(Math.abs(view[side] - at[side]) < 0.05, `the display got ${JSON.stringify(view)} of a map at ${JSON.stringify(at)}`);
+}
+
+type Part = { left: number; top: number; right: number; bottom: number };
+
+const turnBanner = () => tv.getByRole("status").filter({ hasText: /^Round \d/ });
+const datePill = () => tv.getByRole("status", { name: /^Time: / });
+
+/** The room in the turn's pill over the box of its first line and under its last one's, and how far each line, or the one both share, stands from its middle. */
+const turnRoom = () =>
+  turnBanner().evaluate((el) => {
+    type Rect = { left: number; top: number; right: number; bottom: number };
+    type El = { getBoundingClientRect(): Rect; querySelector(q: string): El | null; children: ArrayLike<El>; lastElementChild: El };
+    const document = (globalThis as unknown as { document: { createRange(): { selectNodeContents(n: unknown): void; getBoundingClientRect(): Rect } } }).document;
+    const letters = (e: El) => {
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      return range.getBoundingClientRect();
+    };
+    const pill = el as unknown as El;
+    const box = pill.getBoundingClientRect();
+    const name = pill.lastElementChild;
+    const [round, who] = [letters(pill.children[0]!), letters(name.querySelector("span[aria-hidden]") ?? name)];
+    const off = (left: number, right: number) => (left + right) / 2 - (box.left + box.right) / 2;
+    const two = who.top >= round.bottom - 1;
+    // A name cut beside the round may end up to a letter before its room does.
+    const sides = two ? [off(round.left, round.right), off(who.left, who.right)] : name.querySelector("span[aria-hidden]") ? [] : [off(round.left, who.right)];
+    return { over: pill.children[0]!.getBoundingClientRect().top - box.top, under: box.bottom - name.getBoundingClientRect().bottom, sides };
+  });
+
+/** The words of what has the focus on the TV, or "" with nothing focused. */
+const focusedWords = () =>
+  tv.evaluate(() => {
+    const { activeElement: at, body } = (globalThis as unknown as { document: { body: unknown; activeElement: { textContent: string | null; getAttribute(name: string): string | null } | null } }).document;
+    return at === null || at === body ? "" : (at.getAttribute("aria-label") ?? at.textContent ?? "");
+  });
+
+/** The display's camera once two looks at it agree, of the map that shows: a new scene or Text size brings a new one. */
+async function restingCamera(): Promise<{ x: number; y: number; scale: number } | null> {
+  let last = "";
+  return waitFor("the display's map at rest", async () => {
+    await sleep(150);
+    const now = await tv.evaluate(() => {
+      type Stage = { x(): number; y(): number; scaleX(): number; width(): number; visible(): boolean; container(): { isConnected: boolean } };
+      const { stages } = (globalThis as unknown as { Konva: { stages: Stage[] } }).Konva;
+      const stage = stages.filter((s) => s.width() > 0 && s.visible() && s.container().isConnected).at(-1);
+      return stage ? { x: stage.x(), y: stage.y(), scale: stage.scaleX() } : null;
+    });
+    const same = JSON.stringify(now) === last;
+    last = JSON.stringify(now);
+    return same ? now : null;
+  });
+}
+
+/** That the whole scene, which has no fog, shows under the turn and the date, with the fit's own room between. */
+async function assertFramedUnder(what: string): Promise<void> {
+  const cam = (await restingCamera())!;
+  let foot = 0;
+  for (const pill of [turnBanner(), datePill()]) {
+    const box = (await pill.count()) > 0 ? await pill.boundingBox() : null;
+    if (box) foot = Math.max(foot, box.y + box.height);
+  }
+  assert.ok(foot > 0 && cam.y >= foot + 23, `the map starts at ${cam.y} and its cover ends at ${foot}, ${what}`);
+}
+
+/** A name that must reach no player and no display. */
+const LURKER = "Zhentarim Lurker";
+
+/** Two goblins of one name, a hero and a creature the players can't see, in a fight not yet started, on a scene of their own. */
+async function startFight(): Promise<void> {
+  const scenes = [uuidv7(), uuidv7()] as const;
+  run.fight.scenes = scenes;
+  await ops.send({ t: "scene.create", scene: { id: scenes[0], name: "The bridge", bounds: { w: 24, h: 14 }, background: "#3a3a30" } });
+  await ops.send({ t: "scene.create", scene: { id: scenes[1], name: "The far bank", bounds: { w: 30, h: 12 }, background: "#30403a" } });
+  await ops.send({ t: "room.setPlayerScene", sceneId: scenes[0] });
+  await waitFor("the display on the bridge", () => (tvSocket.state?.meta.playerSceneId === scenes[0] ? true : null));
+  const actor = { hp: { cur: 11, max: 11, temp: 0 }, life: "alive", ac: 15, speeds: { walk: 30 }, initBonus: 2, passivePerception: 10, senses: "", effects: [], deathSaves: { ok: 0, fail: 0 }, notes: "", dmNotes: "" };
+  const [first, second, hero, lurker] = [uuidv7(), uuidv7(), uuidv7(), uuidv7()];
+  const token = (id: string, extra: Record<string, unknown>) => ops.send({ t: "token.create", token: { id, sceneId: scenes[0], size: "medium", visibility: "all", actor: { inline: actor }, ...extra } });
+  await token(hero, { kind: "pc", name: "Thorn Ironbark", disposition: "ally", x: 4, y: 7 });
+  await token(first, { kind: "monster", name: "Goblin Warrior", disposition: "hostile", x: 16, y: 5 });
+  await token(second, { kind: "monster", name: "Goblin Warrior", disposition: "hostile", x: 18, y: 8 });
+  await token(lurker, { kind: "monster", name: LURKER, disposition: "hostile", visibility: "dm", x: 20, y: 3 });
+  await ops.send({ t: "encounter.start", entries: [[first, 20], [lurker, 15], [hero, 12], [second, 5]].map(([tokenId, value]) => ({ id: uuidv7(), tokenId, value })) });
+  await waitFor("the fight on the display", () => (tvSocket.state?.encounter ? true : null));
+}
+
+async function endFight(): Promise<void> {
+  await ops.send({ t: "encounter.end" });
+  await turnBanner().waitFor({ state: "detached" });
+  await ops.send({ t: "room.setPlayerScene", sceneId: run.sceneId });
+  for (const sceneId of run.fight.scenes) await ops.send({ t: "scene.delete", sceneId });
+}
+
+/** A handout's parts on screen once two looks at them agree: each line of its title by its letters, the line under it, the room its picture is fitted to, and its bar. */
+async function settledParts(dialog: Locator) {
+  let last = "";
+  return waitFor("the handout at rest", async () => {
+    await sleep(100);
+    const now = await dialog.evaluate((el) => {
+      type Rect = { left: number; top: number; right: number; bottom: number };
+      type El = { getBoundingClientRect(): Rect; querySelector(q: string): El | null; querySelectorAll(q: string): ArrayLike<El>; textContent: string | null; getAttribute(n: string): string | null; firstChild: unknown };
+      const d = el as unknown as El;
+      const box = (e: El): Rect => {
+        const { left, top, right, bottom } = e.getBoundingClientRect();
+        return { left, top, right, bottom };
+      };
+      const letters = (e: El): Rect => {
+        const range = (globalThis as unknown as { document: { createRange(): { selectNodeContents(n: unknown): void; getBoundingClientRect(): Rect } } }).document.createRange();
+        range.selectNodeContents(e);
+        const { left, top, right, bottom } = range.getBoundingClientRect();
+        return { left, top, right, bottom };
+      };
+      const title = d.querySelector("h2");
+      const titleLines = title ? Array.from(title.querySelectorAll("span")).map(letters) : [];
+      return {
+        rows: titleLines.length,
+        titleLines,
+        title: title ? box(title) : null,
+        under: box(d.querySelector("p")!),
+        picture: box(d.querySelector("img:not([aria-hidden])")!),
+        bar: box(d.querySelector('[role="toolbar"]')!),
+        buttons: Array.from(d.querySelectorAll('[role="toolbar"] button')).map((b) => ({ ...box(b), words: b.getAttribute("aria-label") ?? b.textContent ?? "" })),
+      };
+    });
+    const same = JSON.stringify(now) === last;
+    last = JSON.stringify(now);
+    return same ? now : null;
+  });
+}
+
+/** Presses a handout's Close, which takes no press for half a second from the first look at it. */
+async function closeHandout(page: Page, title: string): Promise<void> {
+  const dialog = page.getByRole("dialog", { name: title });
+  await dialog.waitFor();
+  await pressSettled();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await dialog.waitFor({ state: "detached" });
 }
 
 /** A picture in one color, wider than tall as most handouts are. */
@@ -178,7 +316,7 @@ function sharedFile(page: Page): Promise<{ name: string; type: string; bytes: st
   return page.evaluate(() => (globalThis as unknown as { __shared?: { name: string; type: string; bytes: string } | null }).__shared ?? null);
 }
 
-describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
+describe("raccoon-vtt table display run", { timeout: 300_000 }, () => {
   before(async () => {
     // vol-d plays room sound on the display, which the server allows only with its switch on.
     process.env.ROOM_SOUND = "1";
@@ -241,6 +379,7 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     await openGroup(dm, "Table display");
     await dm.getByRole("button", { name: "Add a TV" }).click();
     const code = (await dm.locator('[aria-label^="Display code "]').textContent()) ?? "";
+    await dm.getByText("0 is zero and 1 is one. A code has no letters O, I or L.").waitFor();
     await dm.getByRole("button", { name: "Done" }).click();
     await tv.goto(`${server.origin}/display`);
     await tv.getByLabel("Code from the DM's screen").fill(code);
@@ -278,6 +417,224 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
 
     await ops.send({ t: "handout.close", handoutId });
     await tv.getByRole("dialog", { name: "Map of the crypt" }).waitFor({ state: "detached" });
+  });
+
+  test("tv-1. a new TV starts at 150% with the round and whose turn it is over the map, which is framed under them, and keeps only what is picked", async () => {
+    const menu = tv.getByRole("menu", { name: "Table display" });
+    const openMenu = async () => {
+      await tv.keyboard.press("Enter");
+      await menu.waitFor();
+    };
+    const kept = () => tv.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("rvtt.display")).sort());
+    assert.deepEqual(await kept(), ["rvtt.display.room"], "a first look stores no choice");
+    for (const height of [1080, 980]) {
+      await tv.setViewportSize({ width: 1920, height });
+      await openMenu();
+      await menu.getByRole("group", { name: "Text size" }).getByRole("menuitemradio", { name: "150%", checked: true }).waitFor();
+      assert.ok(await menu.getByRole("menuitemcheckbox", { name: "Show whose turn it is", checked: true }).isVisible());
+      assert.ok(await menu.getByRole("menuitemcheckbox", { name: "Show the date and time", checked: false }).isVisible());
+      await tv.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+    }
+    await tv.setViewportSize(TV);
+
+    await startFight();
+    const free = (await restingCamera())!;
+    assert.equal(await turnBanner().count(), 0, "not before the first turn");
+    await ops.send({ t: "encounter.next" });
+    await turnBanner().waitFor();
+    assert.equal(await turnBanner().textContent(), "Round 1, Goblin Warrior 1's turn");
+    await assertFramedUnder("the turn");
+    assert.ok((await restingCamera())!.y > free.y, "the map moved down for it");
+    await shots.take(tv, "tv-1-banner");
+
+    // The date under it, each at every size the menu has, and the map under both.
+    await ops.send({ t: "clock.start", id: uuidv7(), at: 6 * 3_600, shown: true, calendar: { kind: "days" } });
+    await openMenu();
+    await menu.getByRole("menuitemcheckbox", { name: "Show the date and time" }).click();
+    const lines: string[] = [];
+    for (const percent of ["85%", "100%", "115%", "130%", "150%", "200%"]) {
+      await menu.getByRole("group", { name: "Text size" }).getByRole("menuitemradio", { name: percent, exact: true }).click();
+      await tv.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+      for (const size of [TV, { width: 1280, height: 720 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
+        await tv.setViewportSize(size);
+        await restingCamera();
+        const at = `${size.width} x ${size.height} at ${percent}`;
+        const px = Math.round(22 * Number.parseInt(percent)) / 100;
+        for (const pill of [turnBanner(), datePill()]) {
+          const box = (await pill.boundingBox())!;
+          assert.ok(box.x >= 0 && box.x + box.width <= size.width && box.width <= size.width * 0.8 + 1, `a pill runs off, ${at}: ${JSON.stringify(box)}`);
+          assert.equal(await pill.evaluate((el) => Number.parseFloat((globalThis as unknown as { getComputedStyle(el: unknown): { fontSize: string } }).getComputedStyle(el).fontSize)), px, at);
+        }
+        lines.push(...alignmentLines(await measureAlignment(datePill()), `the date, ${at}`));
+        // The sweep's rule takes the round for the turn's one line, and it has two on an upright phone.
+        const room = await turnRoom();
+        if (Math.abs(room.over - room.under) > 1 || room.sides.some((by) => Math.abs(by) > 1)) lines.push(`the turn, ${at}: ${JSON.stringify(room)}`);
+        const [turn, date] = [(await turnBanner().boundingBox())!, (await datePill().boundingBox())!];
+        assert.ok(turn.y + turn.height < date.y, `the date is not under the turn, ${at}`);
+        // A phone at 200% has no room under them for a few squares, so its map takes the whole height.
+        if (size.width > 400 || percent !== "200%") await assertFramedUnder(at);
+        await shots.take(tv, `tv-1-pills-${size.width}-${percent.slice(0, -1)}`);
+      }
+      await tv.setViewportSize(TV);
+      await openMenu();
+    }
+    await menu.getByRole("group", { name: "Text size" }).getByRole("menuitemradio", { name: "150%", exact: true }).click();
+    await menu.getByRole("menuitemcheckbox", { name: "Show the date and time" }).click();
+
+    await menu.getByRole("menuitemcheckbox", { name: "Show whose turn it is" }).click();
+    await turnBanner().waitFor({ state: "detached" });
+    await waitFor("the map back where it was with neither on", async () => (await restingCamera())!.y === free.y || null);
+    await tv.reload();
+    await tv.locator(".konvajs-content").first().waitFor();
+    await restingCamera();
+    assert.equal(await turnBanner().count(), 0, "the pick holds on the next visit");
+    await openMenu();
+    await menu.getByRole("menuitemcheckbox", { name: "Show whose turn it is" }).click();
+    await turnBanner().waitFor();
+    await tv.keyboard.press("Escape");
+    assert.deepEqual(lines, [], lines.join("\n"));
+  });
+
+  test("tv-2. the banner keeps the number of a name it cuts, names no creature the players can't see, and goes with a pause and with the fight", async () => {
+    try {
+      // The size picked on the TV stays 150%, which an upright phone has little room for.
+      for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+        await tv.setViewportSize(size);
+        const drawn = () => turnBanner().locator("span[aria-hidden]").textContent();
+        await waitFor(`a cut name at ${size.width} px`, async () => ((await turnBanner().locator("span[aria-hidden]").count()) === 1 ? true : null));
+        assert.match((await drawn())!, /^\S.*… 1('s turn)?$/, `${size.width} px`);
+        assert.equal(await turnBanner().textContent().then((t) => t!.endsWith("Goblin Warrior 1's turn")), true, "a screen reader hears all of it");
+        await shots.take(tv, `tv-2-cut-${size.width}`);
+      }
+    } finally {
+      await tv.setViewportSize(TV);
+    }
+
+    await ops.send({ t: "room.update", settings: { revealHiddenOnTurn: false } });
+    await ops.send({ t: "encounter.next" });
+    await waitFor("the hidden creature's turn", async () => ((await turnBanner().textContent()) === "Round 1, Another creature's turn" ? true : null));
+    assert.ok(!(await tv.content()).includes(LURKER), "the page names the hidden creature");
+    assert.ok(!tvSocket.received.some((f) => f.includes(LURKER)), "the display was sent the hidden creature");
+    await shots.take(tv, "tv-2-hidden");
+
+    await ops.send({ t: "view.blackout", blackout: true });
+    await tv.getByText("The DM has paused the game.").waitFor();
+    assert.equal(await turnBanner().count(), 0);
+    await ops.send({ t: "view.blackout", blackout: false });
+    await turnBanner().waitFor();
+  });
+
+  test("tv-3. a handout closes only with its Close, and the map behind it stays where it is", async () => {
+    const at = await restingCamera();
+    const one = uuidv7();
+    await ops.send({ t: "handout.show", handout: { id: one, assetId: run.handoutImage, title: "Sketch of the Rusty Flagon", to: "all" } });
+    const dialog = tv.getByRole("dialog", { name: "Sketch of the Rusty Flagon" });
+    const close = dialog.getByRole("button", { name: "Close", exact: true });
+    await close.waitFor();
+    await dialog.getByText("Handout shown by the DM", { exact: true }).waitFor();
+    assert.equal(await turnBanner().isVisible(), false, "the turn stands over the handout");
+    await tv.waitForTimeout(600);
+    await shots.take(tv, "tv-3-picture");
+
+    // A mouse, a finger's tap and a remote's keys, everywhere but on Close.
+    for (const [x, y] of [[960, 540], [20, 20], [1900, 1060], [960, 60]] as const) await tv.mouse.click(x, y);
+    assert.equal(await focusedWords(), "", "it takes no focus by itself");
+    for (const key of ["Enter", "ArrowRight", "Escape", " "]) {
+      await tv.keyboard.press(key);
+      await waitFor(`focus on Close after ${key}`, async () => ((await focusedWords()) === "Close" ? true : null));
+      await tv.keyboard.press("Escape");
+      await waitFor("the focus out of the bar", async () => ((await focusedWords()) === "" ? true : null));
+    }
+    // Held down, neither OK nor Space goes on to press what the first press came to.
+    for (const key of ["Enter", "Space"]) {
+      await tv.keyboard.down(key);
+      for (let i = 0; i < 4; i++) await tv.keyboard.down(key);
+      await tv.keyboard.up(key);
+      assert.equal(await focusedWords(), "Close");
+      await tv.keyboard.press("Escape");
+    }
+    assert.equal(await dialog.count(), 1);
+    assert.deepEqual(await restingCamera(), at, "the map moved behind the handout");
+    await tv.keyboard.press("Enter");
+    await shots.take(tv, "tv-3-close-focused");
+    await tv.keyboard.press("Enter");
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(await turnBanner().isVisible(), true);
+    assert.deepEqual(await restingCamera(), at, "the map moved as the handout closed");
+    await ops.send({ t: "handout.close", handoutId: one });
+
+    // The players go to another scene while it shows, in either camera mode: the map is framed by the time it closes.
+    const menu = tv.getByRole("menu", { name: "Table display" });
+    for (const [i, mode] of (["Follow the DM", "Fit the map"] as const).entries()) {
+      await tv.keyboard.press("Enter");
+      await menu.getByRole("menuitemradio", { name: mode }).click();
+      await tv.keyboard.press("Escape");
+      const [id, title] = [uuidv7(), `Letter ${i + 1}`];
+      await ops.send({ t: "handout.show", handout: { id, assetId: run.handoutImage, title, to: "all" } });
+      const letter = tv.getByRole("dialog", { name: title });
+      await letter.waitFor();
+      const scene = run.fight.scenes[1 - i]!;
+      await ops.send({ t: "room.setPlayerScene", sceneId: scene });
+      await waitFor("the display on the other scene", () => (tvSocket.state?.meta.playerSceneId === scene ? true : null));
+      const behind = await restingCamera();
+      await pressSettled();
+      await letter.getByRole("button", { name: "Close", exact: true }).click();
+      await letter.waitFor({ state: "detached" });
+      assert.deepEqual(await restingCamera(), behind, `${mode}: the map jumped as the handout closed`);
+      await assertFramedUnder(mode);
+      await ops.send({ t: "handout.close", handoutId: id });
+    }
+  });
+
+  test("tv-3b. a handout fits every screen whole at 200%: its title gives way, then its picture, and never Close", async () => {
+    const title = "The last will and testament of Baron Osric Vandermeer, signed in his own hand";
+    const pages = [];
+    for (const [width, height] of [[600, 900], [900, 600]] as const) {
+      const res = await dmContext.request.put(`${server.origin}/api/rooms/${run.roomId}/assets?kind=handout`, { headers: { Origin: server.origin, "content-type": "image/png" }, data: await picture(width, height) });
+      const answer = (await res.json()) as { id: string; width: number; height: number };
+      pages.push({ assetId: answer.id, width: answer.width, height: answer.height });
+    }
+    const menu = tv.getByRole("menu", { name: "Table display" });
+    const pick = async (percent: string) => {
+      await tv.keyboard.press("Enter");
+      await menu.getByRole("menuitemradio", { name: percent, exact: true }).click();
+      await tv.keyboard.press("Escape");
+    };
+    await pick("200%");
+    const lines: string[] = [];
+    try {
+      for (const kind of ["picture", "pages"] as const) {
+        const id = uuidv7();
+        await ops.send({ t: "handout.show", handout: kind === "pages" ? { id, pages, title, to: "all" } : { id, assetId: pages[0]!.assetId, title, to: "all" } });
+        const dialog = tv.getByRole("dialog", { name: title });
+        await dialog.waitFor();
+        for (const [width, height, titleRows] of [[1920, 1080, 2], [1280, 720, 2], [390, 844, 4], [844, 390, 2], [320, 568, 4], [844, 330, 1], [667, 331, 1], [568, 320, 1], [844, 180, 0]] as const) {
+          await tv.setViewportSize({ width, height });
+          const at = `${kind} at ${width} x ${height}`;
+          const parts = await settledParts(dialog);
+          const { rows, title: drawn, picture: shown, bar, buttons, under } = parts;
+          assert.equal(rows, titleRows, `title lines, ${at}: ${JSON.stringify(parts)}`);
+          const inside = (b: Part) => b.left >= -0.5 && b.top >= -0.5 && b.right <= width + 0.5 && b.bottom <= height + 0.5;
+          for (const b of [under, bar, shown, ...buttons]) assert.ok(inside(b), `off the screen, ${at}: ${JSON.stringify(b)}`);
+          assert.ok(new Set(buttons.map((b) => Math.round(b.top))).size === 1, `the bar takes two lines, ${at}`);
+          assert.equal(buttons.at(-1)!.words, "Close", at);
+          for (const [a, b] of [[drawn, under], [under, shown], [shown, bar]] as const) if (a) assert.ok(a.bottom <= b.top + 0.5, `two rows overlap, ${at}: ${JSON.stringify([a, b])}`);
+          assert.ok(shown.bottom - shown.top >= (titleRows === 0 ? 40 : height * 0.4), `the picture has ${shown.bottom - shown.top} px, ${at}`);
+          for (const line of parts.titleLines) assert.ok(Math.abs((line.left + line.right) / 2 - width / 2) <= 1, `a title line is off the middle, ${at}: ${JSON.stringify(line)}`);
+          lines.push(...alignmentLines(await measureAlignment(dialog), at));
+          await shots.take(tv, `tv-3b-${kind}-${width}x${height}`);
+        }
+        await ops.send({ t: "handout.close", handoutId: id });
+        await dialog.waitFor({ state: "detached" });
+      }
+    } finally {
+      await tv.setViewportSize(TV);
+      await pick("150%");
+    }
+    assert.deepEqual(lines, [], lines.join("\n"));
+    await endFight();
   });
 
   test("3. a display following the DM shows the DM's view again after it reloads, with the DM's camera at rest", async () => {
@@ -482,10 +839,15 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     await shots.take(player, "display-handout-shared");
     await popup.getByRole("button", { name: "Close" }).tap();
     await dm.getByRole("dialog", { name: "X-card" }).getByRole("button", { name: "Dismiss" }).click();
-    await ops.send({ t: "handout.close", handoutId });
-    await tv.mouse.click(TV.width / 2, TV.height / 2);
+    // A tap closes the card on the TV, over the handout's Close as anywhere else, and the handout stays.
+    const letter = tv.getByRole("dialog", { name: "Strange letter" });
+    const under = (await letter.getByRole("button", { name: "Close", exact: true }).boundingBox())!;
+    await tv.mouse.click(under.x + under.width / 2, under.y + under.height / 2);
     await tv.getByRole("dialog", { name: "X-card" }).waitFor({ state: "detached" });
-    await tv.getByRole("dialog", { name: "Strange letter" }).waitFor({ state: "detached" });
+    await tv.waitForTimeout(300);
+    assert.equal(await letter.count(), 1, "the tap on the X-card closed the handout under it");
+    await ops.send({ t: "handout.close", handoutId });
+    await letter.waitFor({ state: "detached" });
   });
 
   test("6. the connection banner shows over a handout while the server is away", async () => {
@@ -520,7 +882,7 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     dmConsole.expectSocketFailures = false;
   });
 
-  test("7. a handout of pages steps a page at a time on the TV, its bar over the page (docs/design/design-v1-pdf-handouts.md 7)", async () => {
+  test("7. a handout of pages steps a page at a time on the TV, its bar always under the page (docs/design/design-v1-pdf-handouts.md 7)", async () => {
     // The last test stopped the server, which closed the op socket with it.
     const cookie = (await dmContext.cookies(server.origin)).map((c) => `${c.name}=${c.value}`).join("; ");
     ops = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
@@ -540,14 +902,9 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     await ops.send({ t: "handout.show", handout: { id: handoutId, pages, title: "Ship's log", to: "all" } });
 
     const dialog = tv.getByRole("dialog", { name: "Ship's log" });
-    const bar = dialog.getByRole("toolbar", { name: "Handout pages" });
+    const bar = dialog.getByRole("toolbar", { name: "Handout" });
     const button = (name: string) => bar.getByRole("button", { name, exact: true });
-    // The bar's buttons are icons named by aria-label (docs/design/design-v1-icons.md 4), so the name is read as a screen reader reads it.
-    const focused = () =>
-      tv.evaluate(() => {
-        const el = (globalThis as unknown as { document: { activeElement: { textContent: string | null; getAttribute(name: string): string | null } | null } }).document.activeElement;
-        return el?.getAttribute("aria-label") ?? el?.textContent ?? null;
-      });
+    const focused = focusedWords;
     const loaded = (img: Locator) =>
       img.evaluate((el) => {
         const picture = el as unknown as { complete: boolean; naturalWidth: number };
@@ -555,7 +912,7 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
       });
     /** Waits for page `n` to show: its line under the title, and its own image, named for its place, loaded and in sight. */
     const showsPage = async (n: number): Promise<Locator> => {
-      await dialog.getByText(`Page ${n} of 3`, { exact: true }).waitFor();
+      await dialog.getByText(`Handout shown by the DM · Page ${n} of 3`, { exact: true }).waitFor();
       const img = dialog.getByRole("img", { name: `Ship's log, page ${n} of 3`, exact: true });
       await waitFor(`page ${n} on the TV`, () =>
         img.evaluate((el) => {
@@ -577,19 +934,15 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
       const scale = Math.min(box.width / width, box.height / height);
       return { x: box.x + (box.width - width * scale) / 2, y: box.y + (box.height - height * scale) / 2, width: width * scale, height: height * scale };
     };
-    /** The bar lies over the page's foot, centered on it, below the page line and on the screen. A page narrower than the bar has it overhang both sides. */
-    const assertBarOverPage = async (img: Locator, n: number, screen: { width: number; height: number }) => {
+    /** The bar stands under the page and on the screen, and the page line over it. */
+    const assertBarUnderPage = async (img: Locator, n: number, screen: { width: number; height: number }) => {
       const page = await drawnPage(img, n);
       const box = await bar.boundingBox();
-      const line = await dialog.getByText(`Page ${n} of 3`, { exact: true }).boundingBox();
+      const line = await dialog.getByText(`Handout shown by the DM · Page ${n} of 3`, { exact: true }).boundingBox();
       assert.ok(box && line);
-      const where = `bar ${JSON.stringify(box)}, page ${JSON.stringify(page)}`;
-      assert.ok(box.y >= page.y - 1 && box.y + box.height <= page.y + page.height + 1, `the bar is not over the page: ${where}`);
-      assert.ok(page.y + page.height - (box.y + box.height) < 40, `the bar is not at the page's foot: ${where}`);
-      assert.ok(Math.abs(box.x + box.width / 2 - (page.x + page.width / 2)) <= 2, `the bar is not centered on the page: ${where}`);
-      if (box.width <= page.width) assert.ok(box.x >= page.x - 1 && box.x + box.width <= page.x + page.width + 1, `the bar runs off the page: ${where}`);
-      assert.ok(box.x >= 0 && box.x + box.width <= screen.width, `the bar runs off the screen: ${where}`);
-      assert.ok(box.y >= line.y + line.height, `the bar covers the page line: ${where}, line ${JSON.stringify(line)}`);
+      const where = `bar ${JSON.stringify(box)}, page ${JSON.stringify(page)}, line ${JSON.stringify(line)}`;
+      assert.ok(box.y >= page.y + page.height - 1 && line.y + line.height <= page.y + 1, `the page, its line and the bar overlap: ${where}`);
+      assert.ok(box.x >= 0 && box.x + box.width <= screen.width && box.y + box.height <= screen.height, `the bar runs off the screen: ${where}`);
     };
 
     await showsPage(1);
@@ -598,15 +951,10 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     await waitFor("page 2 loaded ahead", () => loaded(dialog.locator(`img[aria-hidden="true"][src*="${pages[1]!.assetId}"]`)));
     await shots.take(tv, "display-pages-first");
 
-    // A tap shows the bar, a tap beside it hides it, and it hides by itself 5 s after its last use.
+    assert.deepEqual(await bar.getByRole("button").allInnerTexts(), ["Previous page", "Next page", "Close"]);
+    assert.equal(await button("Previous page").isDisabled(), true);
     await tv.mouse.click(TV.width / 2, TV.height / 3);
-    await bar.waitFor();
-    await tv.mouse.click(TV.width / 2, TV.height / 3);
-    await bar.waitFor({ state: "detached" });
-    await tv.mouse.click(TV.width / 2, TV.height / 3);
-    await bar.waitFor();
-    await bar.waitFor({ state: "detached", timeout: 8_000 });
-    assert.equal(await dialog.count(), 1, "a tap or the bar's timer closed the handout");
+    await tv.mouse.click(20, TV.height / 2);
 
     await tv.keyboard.press("ArrowRight");
     const second = await showsPage(2);
@@ -621,16 +969,12 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     await tv.keyboard.press("ArrowRight");
     await card.waitFor({ state: "detached" });
     await showsPage(2);
-    assert.equal(await bar.count(), 0, "the key that closed the X-card showed the bar");
+    assert.equal(await focused(), "", "the key that closed the X-card went on to the bar");
     await dm.getByRole("dialog", { name: "X-card" }).getByRole("button", { name: "Dismiss" }).click();
-
-    // Any other key shows the bar, with focus on Next page, over the page and without resizing it.
-    const before = await second.boundingBox();
+    // Any other key puts the focus on Next page.
     await tv.keyboard.press("Enter");
-    await bar.waitFor();
     await waitFor("focus on Next page", async () => (await focused()) === "Next page");
-    assert.deepEqual(await second.boundingBox(), before, "the bar resized the page");
-    await assertBarOverPage(second, 2, TV);
+    await assertBarUnderPage(second, 2, TV);
     await shots.take(tv, "display-pages-bar");
 
     // A remote's arrows move between the bar's buttons, and OK presses the one with focus.
@@ -646,59 +990,35 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     await waitFor("focus handed to Previous page", async () => (await focused()) === "Previous page");
     await shots.take(tv, "display-pages-last");
 
-    // PageUp still steps with the bar open, and the bar stays.
+    // PageUp still steps with the focus in the bar, and the mouse works its buttons.
     await tv.keyboard.press("PageUp");
     await showsPage(2);
-    assert.equal(await bar.count(), 1, "PageUp hid the bar");
     await button("Next page").click();
     await showsPage(3);
     await tv.keyboard.press("Escape");
-    await bar.waitFor({ state: "detached" });
+    await waitFor("the focus out of the bar", async () => (await focused()) === "");
 
-    // The bar keeps one row over the page on a phone used as a display, now that its buttons are icons
-    // (docs/design/design-v1-icons.md 4), turned sideways, and on a TV at 130% as Chrome lays a 1920 x 1080 screen
-    // out at that zoom. Nothing overlaps.
+    // The bar keeps one row on a phone used as a display, upright and sideways, and on a TV at 130% as Chrome lays a
+    // 1920 x 1080 screen out at that zoom. Where the words of all three have no room, Close alone keeps its own.
     try {
-      for (const [size, rows] of [
-        [{ width: 390, height: 844 }, 1],
-        [{ width: 844, height: 390 }, 1],
-        [{ width: 1477, height: 831 }, 1],
-      ] as const) {
+      for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1477, height: 831 }]) {
         await tv.setViewportSize(size);
-        await tv.keyboard.press("Enter");
-        await bar.waitFor();
-        await waitFor("focus on Close on the last page", async () => (await focused()) === "Close");
-        // The bar lays itself out again after a resize, so its buttons are read until two reads agree (PB-P-14).
-        const names = ["Previous page", "Next page", "Close"] as const;
-        let last = "";
-        const boxes = await waitFor(`the bar settled at ${size.width} px`, async () => {
-          const read = await Promise.all(names.map((name) => button(name).boundingBox()));
-          const same = JSON.stringify(read) === last;
-          last = JSON.stringify(read);
-          return same ? read : null;
-        });
-        const tops = new Set<number>();
-        names.forEach((name, i) => {
-          const b = boxes[i];
-          assert.ok(b && b.x >= 0 && b.x + b.width <= size.width && b.height >= 56, `${name} at ${size.width} px: ${JSON.stringify(b)}`);
-          tops.add(Math.round(b.y));
-        });
-        assert.equal(tops.size, rows, `the bar's buttons are on ${tops.size} rows at ${size.width} px`);
-        await assertBarOverPage(await showsPage(3), 3, size);
+        const { buttons } = await settledParts(dialog);
+        assert.deepEqual(buttons.map((b) => b.words), ["Previous page", "Next page", "Close"]);
+        assert.deepEqual(await bar.getByRole("button").allInnerTexts(), size.width === 390 ? ["", "", "Close"] : ["Previous page", "Next page", "Close"], `${size.width} px`);
+        for (const b of buttons) assert.ok(b.left >= 0 && b.right <= size.width && b.bottom - b.top >= 56, `${b.words} at ${size.width} px: ${JSON.stringify(b)}`);
+        assert.equal(new Set(buttons.map((b) => Math.round(b.top))).size, 1, `the bar's buttons are on one row at ${size.width} px`);
+        await assertBarUnderPage(await showsPage(3), 3, size);
         await shots.take(tv, `display-pages-bar-${size.width}`);
-        // Escape hides the bar first.
-        await tv.keyboard.press("Escape");
-        await bar.waitFor({ state: "detached" });
       }
     } finally {
       await tv.setViewportSize(TV);
     }
 
-    // The page keys stop at the last page.
+    // With no page to go to, a page key goes to the bar.
     await tv.keyboard.press("ArrowRight");
-    await tv.waitForTimeout(300);
+    await waitFor("focus on Close", async () => (await focused()) === "Close");
     await showsPage(3);
-    assert.equal(await bar.count(), 0, "a page key at the end showed the bar");
 
     // A pause takes the handout away, and lifting it brings the same showing back at its page. Shown anew, it starts at page 1.
     await ops.send({ t: "view.blackout", blackout: true });
@@ -711,9 +1031,7 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     const anewId = uuidv7();
     await ops.send({ t: "handout.show", handout: { id: anewId, pages, title: "Ship's log", to: "all" } });
     await showsPage(1);
-    // Escape with the bar hidden closes the handout.
-    await tv.keyboard.press("Escape");
-    await dialog.waitFor({ state: "detached" });
+    await closeHandout(tv, "Ship's log");
     await ops.send({ t: "handout.close", handoutId: anewId });
 
     // A page that fails to load says so in its place, as one image does. Routing turns the cache off, so it is asked for again.
@@ -723,24 +1041,22 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     const tornId = uuidv7();
     await ops.send({ t: "handout.show", handout: { id: tornId, pages: [pages[0], pages[2]], title: "Torn map", to: "all" } });
     const torn = tv.getByRole("dialog", { name: "Torn map" });
-    await torn.getByText("Page 1 of 2", { exact: true }).waitFor();
+    await torn.getByText("Handout shown by the DM · Page 1 of 2", { exact: true }).waitFor();
     await tv.keyboard.press("PageDown");
-    await torn.getByText("Page 2 of 2", { exact: true }).waitFor();
+    await torn.getByText("Handout shown by the DM · Page 2 of 2", { exact: true }).waitFor();
     await torn.getByText("The picture could not be loaded.").waitFor();
     await shots.take(tv, "display-pages-failed");
     await tv.unroute(broken);
     tvConsole.allow = [];
-    await tv.keyboard.press("Escape");
-    await torn.waitFor({ state: "detached" });
+    await closeHandout(tv, "Torn map");
     await ops.send({ t: "handout.close", handoutId: tornId });
 
-    // One page is as it was: the last test's letter, still showing under these, has no page line and closes on a tap.
+    // The last test's letter, still showing under these, is one page and says so by having no page line.
     const letter = tv.getByRole("dialog", { name: "Old letter" });
     await letter.waitFor();
-    assert.equal(await letter.getByText(/^Page \d+ of/).count(), 0, "one page has a page line");
+    assert.equal(await letter.getByText(/Page \d+ of/).count(), 0, "one page has a page line");
     await shots.take(tv, "display-pages-one-page");
-    await tv.mouse.click(TV.width / 2, TV.height / 2);
-    await letter.waitFor({ state: "detached" });
+    await closeHandout(tv, "Old letter");
   });
 
   test("vol-d. the display's Volume sets the level while sound plays, Off keeps it, and the menu's labels line up", async () => {
@@ -910,8 +1226,8 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     assert.equal(ring, "solid 4px", "a ring that shows from the couch");
 
     // By the whole name each time, which would find nothing if a switch changed its words.
-    for (const name of ["Show whose turn it is", "Show the date and time"]) {
-      for (const on of [true, false]) {
+    for (const [name, now] of [["Show whose turn it is", true], ["Show the date and time", false]] as const) {
+      for (const on of [!now, now]) {
         await menu.getByRole("menuitemcheckbox", { name, exact: true }).click();
         await menu.getByRole("menuitemcheckbox", { name, exact: true, checked: on }).waitFor();
       }
@@ -1036,7 +1352,7 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
     const res = await dmContext.request.post(`${server.origin}/api/rooms/${run.roomId}/display/code`, { headers: { Origin: server.origin } });
     assert.equal(res.status(), 201, await res.text());
     const { code } = (await res.json()) as { code: string };
-    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, hasTouch: true });
     try {
       const page = await context.newPage();
       await page.goto(`${server.origin}/display`);
@@ -1044,11 +1360,16 @@ describe("raccoon-vtt table display run", { timeout: 180_000 }, () => {
       await page.getByRole("button", { name: "Connect" }).click();
       await page.locator(".konvajs-content").first().waitFor();
       // The letter that stays shown to everyone, which this new display has not closed yet.
+      // By a finger, as on a tablet used as a display: a tap on the picture leaves it, one on Close takes it away, and the next opens the menu.
       const letter = page.getByRole("dialog", { name: "Old letter" });
       await letter.waitFor();
-      await page.mouse.click(640, 360);
+      await pressSettled();
+      await page.touchscreen.tap(640, 300);
+      await page.waitForTimeout(300);
+      assert.equal(await letter.count(), 1, "a tap on the picture closed it");
+      await letter.getByRole("button", { name: "Close", exact: true }).tap();
       await letter.waitFor({ state: "detached" });
-      await page.mouse.click(640, 360);
+      await page.touchscreen.tap(640, 360);
       const menu = page.getByRole("menu", { name: "Table display" });
       // A double tap opens the question and answers nothing.
       await menu.getByRole("menuitem", { name: "Leave…", exact: true }).dblclick();

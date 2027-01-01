@@ -42,6 +42,8 @@ import { foldPart, openGroup } from "./helpers/groups.ts";
  * - V11: a player's X-card over the TV's page answers to its own keys.
  * - V12: with Follow me on, no preview opened, moved or closed moves a player's map.
  * - V13: a save asked of a character a player plays is sent to neither.
+ * - V14: the TV's turn and a handout have a TV's size and stand under the
+ *   strip, and only the handout's Close closes it, in the preview alone.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 93. The other environment
  * variables are the smoke run's (smoke.e2e.ts).
@@ -233,6 +235,15 @@ async function leave(preview: Locator): Promise<void> {
   await exit(preview).click();
   await preview.waitFor({ state: "detached" });
 }
+
+/** Uploads a handout's page in one color. */
+const png = async (label: string) => {
+  const image = await sharp({ create: { width: 300, height: 420, channels: 3, background: label } }).png().toBuffer();
+  const res = await dmContext.request.put(`${server.origin}/api/rooms/${run.roomId}/assets?kind=handout`, { headers: { Origin: server.origin, "content-type": "image/png" }, data: image });
+  assert.ok(res.ok(), `the upload answered ${res.status()}`);
+  const { id: assetId, width, height } = (await res.json()) as { id: string; width: number; height: number };
+  return { assetId, width, height };
+};
 
 /** Each name on a board with its drawn size in page px: the DM's own, or the preview's over it. */
 function boardNames(which: "dm" | "preview"): Promise<Record<string, number>> {
@@ -488,13 +499,6 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
   });
 
   test("fe-preview-5. V5: Escape and Exit by keys leave from every state, and focus goes back to what opened it", async () => {
-    const png = async (label: string) => {
-      const image = await sharp({ create: { width: 300, height: 420, channels: 3, background: label } }).png().toBuffer();
-      const res = await dmContext.request.put(`${server.origin}/api/rooms/${run.roomId}/assets?kind=handout`, { headers: { Origin: server.origin, "content-type": "image/png" }, data: image });
-      assert.ok(res.ok(), `the upload answered ${res.status()}`);
-      const { id: assetId, width, height } = (await res.json()) as { id: string; width: number; height: number };
-      return { assetId, width, height };
-    };
     const pages = [await png("#6b4f2a"), await png("#2a4f6b")] as const;
     for (const kind of ["party", "tv"] as const) {
       const preview = await open(kind);
@@ -805,7 +809,7 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
     await reopenAt(WIDE);
     const preview = await open("tv");
     await tvPage(preview).click({ position: { x: 100, y: 300 } });
-    await tvMenu(preview).getByRole("menuitemcheckbox", { name: /^Show whose turn/ }).click();
+    await tvMenu(preview).getByRole("menuitemcheckbox", { name: /^Show whose turn/, checked: true }).waitFor();
     await tvMenu(preview).getByRole("menuitemcheckbox", { name: /^Show the date/ }).click();
     await dm.keyboard.press("Escape");
     await tvMenu(preview).waitFor({ state: "detached" });
@@ -979,6 +983,66 @@ describe("fe-preview: the room as the party and as the TV, before anyone has joi
       await leave(preview);
     }
     await ops.send({ t: "roll.close", rollIds: [ask] });
+  });
+
+  test("tv-7. V14: the TV's page in the preview has a TV's size, frames its map right under the turn, and keeps a handout through a tap, whose Close stands whole under the strip and closes it there alone", async () => {
+    await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.thornToken, value: 20 }] });
+    await ops.send({ t: "encounter.next" });
+    await reopenAt({ width: 1920, height: 1080 }, 2);
+    let preview = await open("tv");
+    const turn = tvPage(preview).getByRole("status").filter({ hasText: /^Round 1, Thorn's turn$/ });
+    await turn.waitFor();
+    await sleep(400);
+    const size = await turn.evaluate((el) => (globalThis as unknown as { getComputedStyle(el: unknown): { fontSize: string } }).getComputedStyle(el).fontSize);
+    assert.equal(size, "33px", "150% of 22 px, a TV's own, beside a room at 200%");
+    assert.equal(await turn.getAttribute("aria-live"), "off");
+    const [page, pill] = [await boxOf(tvPage(preview), "the page"), await boxOf(turn, "the turn")];
+    assert.ok(Math.abs(pill.y - page.y - 12) <= 1, `the turn stands ${pill.y - page.y} px under the strip`);
+    const top = await dm.evaluate(() => {
+      type Stage = { width(): number; y(): number; container(): { closest(s: string): unknown; getBoundingClientRect(): { top: number } } };
+      const { stages } = (globalThis as unknown as { Konva: { stages: Stage[] } }).Konva;
+      const stage = stages.find((s) => s.width() > 0 && s.container().closest("[data-preview-tv]") !== null)!;
+      return stage.container().getBoundingClientRect().top + stage.y();
+    });
+    await shots.take(dm, "tv-7-turn");
+    assert.ok(top >= pill.y + pill.height + 23, `the map starts at ${top}, the turn ends at ${pill.y + pill.height}`);
+    await leave(preview);
+
+    const title = "The last will and testament of Baron Osric Vandermeer, signed in his own hand";
+    const pages = [await png("#6b4f2a"), await png("#2a4f6b")] as const;
+    await reopenAt(SIDEWAYS, 2);
+    const lines: string[] = [];
+    for (const kind of ["picture", "pages"] as const) {
+      const id = uuidv7();
+      await ops.send({ t: "handout.show", handout: kind === "pages" ? { id, pages: [...pages], title, to: "all" } : { id, assetId: pages[0].assetId, title, to: "all" } });
+      preview = await open("tv");
+      const handout = tvPage(preview).getByRole("dialog", { name: title });
+      const close = handout.getByRole("button", { name: "Close", exact: true });
+      await close.waitFor();
+      for (const opened of [false, true]) {
+        if (opened) await banner(preview).getByRole("button", { name: "More", exact: true }).click();
+        await sleep(400);
+        const at = `${kind}, the strip ${opened ? "opened" : "folded"}`;
+        const [over, whole, button] = [await boxOf(strip(preview), "the strip"), await boxOf(tvPage(preview), "the page"), await boxOf(close, "Close")];
+        assert.ok(button.y >= over.y + over.height && button.y + button.height <= whole.y + whole.height && button.x >= 0 && button.x + button.width <= whole.width, `Close is cut, ${at}: ${JSON.stringify([over, whole, button])}`);
+        const picture = await boxOf(handout.locator("img:not([aria-hidden])"), "the picture");
+        assert.ok(picture.y + picture.height <= button.y + 0.5 && picture.height > 0, `the picture meets the bar, ${at}`);
+        lines.push(...alignmentLines(await measureAlignment(handout), at));
+        await shots.take(dm, `tv-7-${kind}-${opened ? "opened" : "folded"}`);
+      }
+      const box = await boxOf(handout, "the handout");
+      await dm.mouse.click(box.x + box.width / 2, box.y + box.height / 3);
+      await dm.keyboard.press("ArrowRight");
+      assert.equal(await handout.count(), 1, "a tap or a key closed it");
+      await close.click();
+      await handout.waitFor({ state: "detached" });
+      assert.equal(await tv.getByRole("dialog", { name: title }).count(), 1, "the real TV keeps it");
+      await leave(preview);
+      await ops.send({ t: "handout.close", handoutId: id });
+    }
+    await ops.send({ t: "encounter.end" });
+    await reopenAt(WIDE);
+    assert.deepEqual(lines, []);
   });
 
   test("fe-preview-14. no console errors", () => {
