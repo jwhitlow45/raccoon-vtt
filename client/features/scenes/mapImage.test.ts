@@ -122,6 +122,12 @@ async function picked(own: Partial<Scene>, hidden = false, video?: RunOutcome[])
       Object.assign(box, { scrollHeight: 2_000, clientHeight: 400, getBoundingClientRect: () => ({ top: 100, bottom: 500, left: 0, right: 400, width: 400 }) });
       Object.assign(row, { getBoundingClientRect: () => ({ top: 100 + top, bottom: 300 + top, left: 0, right: 400, width: 400 }) });
     },
+    /** What the DM does there: in the row, elsewhere in the settings that hold it, or on the map beside them. */
+    does: (type: string, where: "the row" | "the settings" | "the map") => {
+      const row = w.scope.get(mapUploadsSlot).get("map:s1")!.upload.host.current!.parentElement as unknown as PageElement;
+      const on = where === "the row" ? row : where === "the settings" ? at.root.querySelector("[data-scrolls]")! : at.root;
+      on.dispatchEvent(new PageEvent(type));
+    },
     line: () => at.root.querySelectorAll('[role="alert"]').map((e: PageElement) => e.textContent),
     /** The upload is done, and the search for a grid runs on. */
     uploaded: async (size?: number) => (land(size), await settled()),
@@ -236,16 +242,54 @@ describe("a new map image", () => {
   });
 });
 
-test("with the settings scrolled past its row a new map image is said over the page, and Line up grid waits for the DM", async () => {
-  for (const [top, inSight] of [[40, true], [-150, true], [-220, false], [420, false]] as const) {
+describe("a new map image whose row is out of sight in Scene settings as it lands", () => {
+  const OUT = [-220, 420];
+
+  test("still opens Line up grid for a DM who waited there, whatever moved the row", async () => {
+    for (const top of [40, ...OUT]) {
+      for (const elsewhere of [null, "the row", "the map"] as const) {
+        const r = await picked({});
+        r.scrolled(top);
+        if (elsewhere) r.does("pointerdown", elsewhere);
+        if (elsewhere === "the map") for (const type of ["wheel", "touchmove", "keydown"]) r.does(type, elsewhere);
+        await r.uploaded();
+        await r.found(SQUARES(0.3));
+        assert.deepEqual([r.map().assetId, r.said, r.closed.length], ["b", [], 1], `the row at ${top} px, a press on ${elsewhere}`);
+        leave();
+      }
+    }
+  });
+
+  test("leaves the tool alone and says so over the page once the DM has gone on in the settings by hand", async () => {
+    for (const [type, where] of [["pointerdown", "the settings"], ["keydown", "the settings"], ["wheel", "the row"], ["touchmove", "the row"]] as const) {
+      for (const top of [40, -150, ...OUT]) {
+        const r = await picked({});
+        r.does(type, where);
+        r.scrolled(top);
+        r.does(type, where);
+        await r.uploaded();
+        await r.found(SQUARES(0.3));
+        const left = OUT.includes(top);
+        assert.equal(r.map().assetId, "b");
+        assert.deepEqual([r.said, r.closed.length], left ? [["Crypt has its map image. Its grid is not lined up yet."], 0] : [[], 1], `${type} on ${where}, the row at ${top} px`);
+        leave();
+      }
+    }
+  });
+
+  test("counts from the pick on, so one more image picked there is waited for anew", async () => {
     const r = await picked({});
-    r.scrolled(top);
+    r.scrolled(420);
+    r.does("pointerdown", "the settings");
     await r.uploaded();
     await r.found(SQUARES(0.3));
-    assert.equal(r.map().assetId, "b");
-    assert.deepEqual([r.said, r.closed.length], inSight ? [[], 1] : [["Crypt has its map image. Its grid is not lined up yet."], 0], `the row at ${top} px`);
-    leave();
-  }
+    assert.equal(r.closed.length, 0);
+    assert.equal(r.said.length, 1);
+    api.uploadAsset = (() => Promise.reject(new Error("no server"))) as never;
+    await r.pick(PNG());
+    assert.ok(r.line().some((words: string) => words !== ""), "the next one failed, which its row says");
+    assert.equal(r.said.length, 1, "and the page does not, for a DM who waits there");
+  });
 });
 
 test("a new scene takes the name as it was typed while its map went up", async () => {

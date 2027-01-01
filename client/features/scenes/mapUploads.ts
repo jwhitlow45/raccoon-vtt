@@ -4,7 +4,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import type { RoomState } from "#shared/model.ts";
 import { panelIsOpen } from "../../lib/folds.ts";
 import { inSight } from "../../lib/inSight.ts";
-import { visibleInScrollBox } from "../../lib/reveal.ts";
+import { scrollBox, visibleInScrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
 import { followReloadHold } from "../../state/reloadHold.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
@@ -49,6 +49,8 @@ export type MapUpload = {
   readonly stands: Stands;
   /** What to say once nothing has a place for it any more, as its scene is deleted, or null where that is no news. */
   gone: string | null;
+  /** Whether the person has gone on to something else in its panel since the file was picked (`followOn`). */
+  movedOn: boolean;
   /** With its form gone: resolves once the form is back, or is known to stay away. */
   away: { over: Promise<void>; end(): void } | null;
   /** Ends what follows the upload for as long as the Room lasts (`watch`). */
@@ -103,9 +105,33 @@ export const mapUploadsSlot = scopeSlot(
     }),
 );
 
-/** Whether the person sees the row, which stays drawn in a hidden sheet, in a folded group, under New scene's page and with the panel scrolled to something else. */
-function seen({ place, host: { current: host } }: MapUpload): boolean {
-  return place !== null && !place.away && host !== null && inSight(host) && visibleInScrollBox(host.parentElement ?? host);
+/**
+ * Whether the person is still at the row, which stays drawn in a hidden
+ * sheet, in a folded group and under New scene's page. One that is scrolled
+ * out of the panel counts as left only once they have gone on there
+ * themselves (`followOn`): the page can move it too, as on a phone once the
+ * file is picked, and then the next step is what they wait for.
+ */
+function seen({ place, movedOn, host: { current: host } }: MapUpload): boolean {
+  return place !== null && !place.away && host !== null && inSight(host) && !(movedOn && !visibleInScrollBox(rowOf(host)));
+}
+
+const rowOf = (host: HTMLElement): HTMLElement => host.parentElement ?? host;
+
+/** What a person does in a panel to get to something else in it. */
+const GOES_ON = ["pointerdown", "wheel", "touchmove", "keydown"] as const;
+
+/** Notes whether the person goes on in the row's own panel from the pick on. What they do on the map leaves the panel as it is. Hands back its end. */
+function followOn(upload: MapUpload): () => void {
+  upload.movedOn = false;
+  const heard = (e: Event) => {
+    const row = upload.host.current && rowOf(upload.host.current);
+    const on = e.target as HTMLElement | null;
+    if (!row || !on || (e.type === "pointerdown" && row.contains(on))) return;
+    if ((scrollBox(row) as HTMLElement | null)?.contains(on)) upload.movedOn = true;
+  };
+  for (const type of GOES_ON) window.addEventListener(type, heard, { capture: true, passive: true });
+  return () => GOES_ON.forEach((type) => window.removeEventListener(type, heard, { capture: true }));
 }
 
 /** A file that is in the room now. `image` is what a grid is looked for on: the file itself, or a video's still. */
@@ -160,6 +186,7 @@ export function useMapUpload(key: string, roomId: string, place: Place, { stops 
       place: null,
       stands,
       gone: null,
+      movedOn: false,
       away: null,
       letGo: null,
     };
@@ -242,6 +269,7 @@ export function useMapUpload(key: string, roomId: string, place: Place, { stops 
         };
         store.setState({ now: { ...REST, busy: true }, pending: null });
         upload.letGo ??= watch(upload, roomId, room, ui);
+        const followed = followOn(upload);
         const video = isVideo(file, pasted);
         try {
           let brought: Brought;
@@ -277,6 +305,8 @@ export function useMapUpload(key: string, roomId: string, place: Place, { stops 
           }
           upload.abort = null;
           fail(video ? animatedUploadText(err) : uploadErrorText(err));
+        } finally {
+          followed();
         }
       },
     };
