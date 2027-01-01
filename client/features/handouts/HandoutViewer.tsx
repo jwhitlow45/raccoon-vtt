@@ -16,6 +16,7 @@ import { Act, TurnOnInBar } from "../../components/kinds/index.ts";
 import { Loading } from "../../components/Loading.tsx";
 import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { KEY_REPEATS } from "../../lib/heldKey.ts";
+import { ownMoves } from "../../lib/ownMoves.ts";
 import { theme } from "../../lib/theme.ts";
 import { useScoped } from "../../state/scope.ts";
 import { useSurfaceKeyHint, withKey } from "../../state/shortcuts.ts";
@@ -495,7 +496,11 @@ export function HandoutViewer(props: {
       act({ t: "wheel", at: local(e), factor: Math.exp(-Math.max(-200, Math.min(200, e.deltaY)) * 0.002) });
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    const disown = ownMoves(el);
+    return () => {
+      disown();
+      el.removeEventListener("wheel", onWheel);
+    };
   }, [act, stopFling]);
 
   // The keys work wherever focus is in the dialog: on the dialog itself as it opens, on Download, Expand, a page button or a zoom button.

@@ -70,6 +70,7 @@ import { revealedMask, type FogMask } from "../lib/fogTiles.ts";
 import { CameraGesture, distance, LongPress, mousePans, TAP_SLOP_PX, type Grip } from "../lib/gestures.ts";
 import { groupFollowers, tokensByCenter, tokensInBox } from "../lib/group.ts";
 import { GROUND, isEcho } from "../lib/doubleTap.ts";
+import { ownMoves } from "../lib/ownMoves.ts";
 import { displayName, drawsAboveFog, dragAim, footprint, type ViewToken } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
 import { BoardViewContext, boardPxOf, boardViewsOf, jumpCamera, useBoardPills, useWriteRestView } from "./boardView.ts";
@@ -2044,7 +2045,9 @@ export function MapStage(props: {
     el.addEventListener("wheel", onWheel, { passive: false });
     el.addEventListener("contextmenu", onContextMenu);
     el.addEventListener("mousedown", onMouseDown);
+    const disown = ownMoves(el);
     return () => {
+      disown();
       el.removeEventListener("pointerdown", onDownMarked);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUpMarked);

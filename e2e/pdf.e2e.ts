@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page, type Request, type Route } from "playwright-core";
 import sharp from "sharp";
-import { namedId, ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, sideTabName, SocketWatch, startServer, touchSwipe, untilTapsClick, waitFor, type Server } from "./harness.ts";
+import { namedId, ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, sideTabName, SocketWatch, startServer, touchSwipe, waitFor, type Server } from "./harness.ts";
 import type { Handout } from "#shared/model.ts";
 import { A5, BANDS, LETTER, LETTER_WIDE, bandProblem, fontBoxDistance, pdfOf, shapeProblem, type PdfPage } from "./pdfFixture.ts";
 import { previewAs } from "./helpers/groups.ts";
@@ -961,8 +961,11 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     await swipe(phoneCdp, { x: s.x + s.width / 2, y: s.y + s.height - 120 }, { x: s.x + s.width / 2, y: s.y + 120 });
     await indicatorIs(popup, "3 of 3", "a fling to the end");
     await shots.take(phone, "pdf-popup-flung");
-    // The steps after take taps, which Chrome's own fling from these swipes would swallow.
-    await untilTapsClick(phone, popup.getByRole("heading", { name: "Strange letter", exact: true }));
+    // The first tap after a swipe is a click too: on Linux Chrome took it to stop a fling of its own, until the viewer kept the finger's moves (client/lib/ownMoves.ts).
+    await swipe(phoneCdp, { x: s.x + s.width / 2, y: s.y + s.height - 120 }, { x: s.x + s.width / 2, y: s.y + 120 });
+    await popup.getByRole("button", { name: "Zoom in" }).tap();
+    await popup.getByRole("button", { name: "Reset zoom" }).tap();
+    await popup.getByRole("button", { name: "Reset zoom" }).waitFor({ state: "hidden" });
     assert.ok(p1);
   });
 

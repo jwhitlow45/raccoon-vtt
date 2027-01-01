@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ownMoves } from "./ownMoves.ts";
+
+test("a finger's moves are prevented, which a passive listener could not do, its press and lift are not, and nothing is once it is taken off", () => {
+  const passive: unknown[] = [];
+  class Surface extends EventTarget {
+    override addEventListener(type: string, listener: EventListenerOrEventListenerObject | null, options?: AddEventListenerOptions | boolean): void {
+      passive.push(typeof options === "object" ? options.passive : undefined);
+      super.addEventListener(type, listener, options);
+    }
+  }
+  const map = new Surface();
+  const prevented = (type: string, cancelable = true) => {
+    const e = new Event(type, { cancelable });
+    map.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  const stop = ownMoves(map);
+  assert.deepEqual(passive, [false]);
+  assert.equal(prevented("touchmove"), true);
+  assert.equal(prevented("touchmove", false), false);
+  for (const type of ["touchstart", "touchend", "pointermove"]) assert.equal(prevented(type), false, type);
+  stop();
+  assert.equal(prevented("touchmove"), false);
+});

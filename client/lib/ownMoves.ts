@@ -1,0 +1,21 @@
+/**
+ * Keeps a finger's every move on `el` the page's own, for an element that
+ * reads them itself and has `touch-action: none`, as the map does. Gives
+ * what takes it off again.
+ *
+ * The style alone keeps the browser from scrolling. Chrome still makes a
+ * fling of a finger that lifts while it moves, and the next tap within about
+ * half a second only stops that fling: its press reaches the page and its
+ * click never does, on whatever button it lands. So Reveal did nothing right
+ * after a quick drag over the fog. A browser makes no fling of a move the
+ * page has prevented.
+ */
+export function ownMoves(el: EventTarget): () => void {
+  const own = (e: Event) => {
+    if (e.cancelable) e.preventDefault();
+  };
+  // Not passive, or the browser takes no notice of the prevented move.
+  const options = { passive: false };
+  el.addEventListener("touchmove", own, options);
+  return () => el.removeEventListener("touchmove", own);
+}
