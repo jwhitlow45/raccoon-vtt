@@ -704,7 +704,7 @@ describe("the room clock's Time panel", () => {
       const overflow = await header.evaluate((el) => el.scrollWidth - el.clientWidth);
       const chip = await dm.getByRole("button", { name: /^Time: / }).count();
       const rest = await header.evaluate((el) => {
-        const copy = el.cloneNode(true) as typeof el;
+        const copy = el.cloneNode(true) as HTMLElement;
         for (const b of copy.querySelectorAll("button")) if ((b.getAttribute("aria-label") ?? "").startsWith("Time: ")) b.remove();
         return copy.innerText.replace(/\s+/g, " ").trim();
       });

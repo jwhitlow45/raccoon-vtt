@@ -1,0 +1,13 @@
+// The browser tests and the tools. They run on Node, and the functions they
+// send to a page read the DOM, so the DOM is declared here and not in the
+// server's config.
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["dom", "dom.iterable", "es2024"],
+    "types": ["node"]
+  },
+  "include": ["scripts/**/*.ts", "e2e/**/*.ts"]
+}

@@ -19,7 +19,7 @@ function next(): number {
 
 const real = globalThis.crypto.getRandomValues.bind(globalThis.crypto);
 globalThis.crypto.getRandomValues = ((array: ArrayBufferView) => {
-  if (!(array instanceof Uint32Array)) return real(array as Uint8Array);
+  if (!(array instanceof Uint32Array)) return real(array as Uint8Array<ArrayBuffer>);
   for (let i = 0; i < array.length; i++) array[i] = next();
   return array;
 }) as typeof globalThis.crypto.getRandomValues;

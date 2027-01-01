@@ -59,7 +59,7 @@ import { SNAPSHOT_VERSION } from "../shared/migrate.ts";
 import { DEFAULT_SETTINGS, FOG_SUBCELLS, type BuildChunk, type EdgeFeature, type FloorLink, type FreeWall, type Light, type Member, type MemoryChunk, type RoomState, type TerrainId, type Token } from "../shared/model.ts";
 import { FAR, LIMITS } from "../shared/limits.ts";
 import { MAX_ASK_OPS, type Op, type ServerMessage } from "../shared/protocol.ts";
-import { monitorEventLoopDelay } from "node:perf_hooks";
+import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import WebSocket from "ws";
 import { uuidv7 } from "../shared/ids.ts";

@@ -140,7 +140,7 @@ CREDITS.md              every third-party asset, its source and license
 Dockerfile  docker-compose.yml  docker-compose.server.yml  .env.example  .dockerignore
 ```
 
-Two tsconfigs, so DOM types never leak into the server and Node types never leak into the client. `tsconfig.server.json` covers `server/`, `shared/` and `scripts/` with `module: nodenext` and `types: ["node"]`. `tsconfig.client.json` covers `client/` and `shared/` with `module: esnext`, `moduleResolution: bundler`, `jsx: react-jsx`, `lib: ["dom", "es2024"]` and `types: ["vite/client"]`. Both set `strict`, `noEmit`, `allowImportingTsExtensions`, `verbatimModuleSyntax` and `erasableSyntaxOnly`. `pnpm typecheck` runs both.
+Separate tsconfigs, so DOM types never leak into the server and Node types never leak into the client. `tsconfig.server.json` covers `server/`, `shared/` and `core/` with `module: nodenext` and `types: ["node"]`. `tsconfig.e2e.json` covers `e2e/` and `scripts/` the same way with `lib: ["dom", "dom.iterable", "es2024"]`, since their page functions read the DOM. `tsconfig.client.json` covers `client/` and `shared/` with `module: esnext`, `moduleResolution: bundler`, `jsx: react-jsx`, `lib: ["dom", "es2024"]` and `types: ["vite/client"]`. Both set `strict`, `noEmit`, `allowImportingTsExtensions`, `verbatimModuleSyntax` and `erasableSyntaxOnly`. `pnpm typecheck` runs them all.
 
 Tests sit next to the code as `*.test.ts`.
 

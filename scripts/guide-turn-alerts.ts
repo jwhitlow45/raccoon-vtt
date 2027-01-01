@@ -9,7 +9,6 @@
  * push manager is stubbed with real P-256 keys, as e2e/turnalerts.e2e.ts does.
  * Run as scripts/guideRoom.ts says.
  */
-import type { webcrypto } from "node:crypto";
 import { FakePush, waitFor } from "../e2e/harness.ts";
 import { actor, enter, guideRoom, newId, openSheet, picture, PORT, scrollToTop } from "./guideRoom.ts";
 
@@ -37,7 +36,7 @@ function stubPush(): void {
   });
   pm.prototype.getSubscription = async () => (made ? wrap(made) : null);
   pm.prototype.subscribe = async (options: { applicationServerKey: ArrayBuffer | Uint8Array }) => {
-    const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as webcrypto.CryptoKeyPair;
+    const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
     made = {
       endpoint: `https://fcm.googleapis.com/fcm/send/guide-${crypto.randomUUID()}`,
       key: b64(options.applicationServerKey),

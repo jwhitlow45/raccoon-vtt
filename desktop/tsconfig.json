@@ -3,12 +3,14 @@
 // (tsconfig.electron.json), so the root typecheck needs no desktop packages
 // (D-261113-087). typeRoots keeps @types/node the root's, which matches the
 // bundled Node 24, whatever version Electron brings into desktop/node_modules.
+// The DOM is declared for the browser tests' helpers, which the desktop e2e
+// files and the packaging smoke check import.
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "module": "nodenext",
     "moduleResolution": "nodenext",
-    "lib": ["es2024"],
+    "lib": ["dom", "dom.iterable", "es2024"],
     "types": ["node"],
     "typeRoots": ["../node_modules/@types"]
   },

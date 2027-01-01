@@ -126,7 +126,7 @@ export type Downloader = (url: string, dest: string) => Promise<void>;
 export const httpsDownload: Downloader = async (url, dest) => {
   const res = await fetch(url, { redirect: "follow" });
   if (!res.ok || !res.body) throw new Error(`Download failed: ${url} answered ${res.status}`);
-  await pipeline(Readable.fromWeb(res.body), createWriteStream(dest));
+  await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream<Uint8Array>), createWriteStream(dest));
 };
 
 /**

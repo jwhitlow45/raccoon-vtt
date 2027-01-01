@@ -1939,7 +1939,7 @@ function measureInPage(roots: DomElement[], opts: PageOptions): Finding[] {
 
 /** The five checks under each matched root. Only an explicitly optional root may be absent. */
 export async function measureAlignment(root: Locator, opts: { optional?: boolean } = {}): Promise<Finding[]> {
-  return root.evaluateAll(measureInPage, { limit: LIMIT_PX, indent: INDENT_PX, stickyHeader: STICKY_HEADER, debug: process.env.E2E_ALIGN_DEBUG === "1", optional: opts.optional });
+  return root.evaluateAll(measureInPage as unknown as (on: Element[], opts: PageOptions) => Finding[], { limit: LIMIT_PX, indent: INDENT_PX, stickyHeader: STICKY_HEADER, debug: process.env.E2E_ALIGN_DEBUG === "1", optional: opts.optional });
 }
 
 /** One readable line per finding over the limit, for `screen`. */
@@ -2307,7 +2307,7 @@ function headerInPage(frames: DomElement[], rowPx: number): HeaderPlace[] {
 
 /** Each frame's header place, for frames (dialogs) whose title sits in a row with its Close. */
 export async function headerPlaces(frames: Locator): Promise<HeaderPlace[]> {
-  return frames.evaluateAll(headerInPage, PANE_ROW_PX);
+  return frames.evaluateAll(headerInPage as unknown as (on: Element[], rowPx: number) => HeaderPlace[], PANE_ROW_PX);
 }
 
 /** A line for each header whose Close or title stands off a map pane's place by more than the limit. */
@@ -2429,7 +2429,7 @@ function leadsInPage(group: DomElement, words: string[]): { word: string; inset:
 /** A line for each of `words` in the group that does not start its row (something stands before it on its line, or it starts off the group's left edge), or is not in the group at all. */
 export async function leadLines(group: Locator, words: readonly string[], screen: string): Promise<string[]> {
   if ((await group.count()) === 0) return [`${screen}: no group of linked tokens to read`];
-  const leads = await group.evaluate(leadsInPage, [...words]);
+  const leads = await group.evaluate(leadsInPage as unknown as (on: Element, words: string[]) => ReturnType<typeof leadsInPage>, [...words]);
   const absent = words.filter((w) => !leads.some((l) => l.word === w)).map((w) => `${screen}: "${w}" is not in the group`);
   return [
     ...absent,

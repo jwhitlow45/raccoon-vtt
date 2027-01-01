@@ -122,9 +122,10 @@ by CodeQL, so a change that breaks one fails CI:
   turns each of these into a type error.
 - **Explicit imports.** A relative import names its file with its
   extension, or uses the `#shared/`, `#core/` and `#server/` paths from
-  `package.json`. The server's typecheck refuses one without, for every
-  file outside `client/`, and the client follows the same rule. A type-only
-  import is written `import type` (`verbatimModuleSyntax`).
+  `package.json`. The typechecks of the server and of the tools refuse one
+  without, for every file outside `client/`, and the client follows the
+  same rule. A type-only import is written `import type`
+  (`verbatimModuleSyntax`).
 - **Parameterized SQL.** Queries take their values as parameters (`$1`,
   `$2`), never as text pasted into the SQL. CodeQL's injection queries look
   for the second kind.

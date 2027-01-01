@@ -136,7 +136,7 @@ function stubPush(): void {
         if (now.key !== key) throw new DOMException("A subscription with another key exists", "InvalidStateError");
         return wrap(now);
       }
-      const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as webcrypto.CryptoKeyPair;
+      const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
       const rec: Rec = {
         endpoint: `https://fcm.googleapis.com/fcm/send/e2e-${crypto.randomUUID()}`,
         key,

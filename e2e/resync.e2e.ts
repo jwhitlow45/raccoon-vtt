@@ -865,7 +865,7 @@ describe("raccoon-vtt re-sync from d&d beyond", { timeout: 600_000 }, () => {
       const sideways = await review.evaluate((dialog) => {
         const doc = dialog.ownerDocument;
         const page = doc.documentElement.scrollWidth - doc.documentElement.clientWidth;
-        const scrollers = [...dialog.querySelectorAll("*")].filter((el) => el.scrollWidth - el.clientWidth > 1 && ["auto", "scroll"].includes(doc.defaultView.getComputedStyle(el).overflowX)).map((el) => `${el.tagName} ${el.scrollWidth} > ${el.clientWidth}`);
+        const scrollers = [...dialog.querySelectorAll("*")].filter((el) => el.scrollWidth - el.clientWidth > 1 && ["auto", "scroll"].includes(doc.defaultView!.getComputedStyle(el).overflowX)).map((el) => `${el.tagName} ${el.scrollWidth} > ${el.clientWidth}`);
         const past = [...dialog.querySelectorAll("*")].filter((el) => el.getBoundingClientRect().right > doc.documentElement.clientWidth + 1).map((el) => `${el.tagName} ${(el.textContent ?? "").slice(0, 40)}`);
         return { page, scrollers, past: past.slice(0, 5) };
       });

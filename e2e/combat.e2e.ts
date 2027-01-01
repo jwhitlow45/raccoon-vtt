@@ -2157,7 +2157,7 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
           const lr = tag("LR");
           if (!la || !lr) return null;
           // A space between them, at its widest.
-          const gap = 0.5 * parseFloat(doc.defaultView.getComputedStyle(line).fontSize);
+          const gap = 0.5 * parseFloat(doc.defaultView!.getComputedStyle(line).fontSize);
           return { fits: la.width + gap + lr.width <= line.getBoundingClientRect().width + 0.5, together: Math.abs(la.top - lr.top) < 1 };
         });
         assert.ok(pair, `${at}: the boss's row line shows LA and LR`);

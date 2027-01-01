@@ -323,7 +323,7 @@ function spacingInPage(roots: DomElement[], opts: PageOptions): SpacingFinding[]
 
 /** Every pair in the roots' scrollers. Only an explicitly optional root may be absent. */
 export async function measureSpacing(root: Locator, opts: { optional?: boolean } = {}): Promise<SpacingFinding[]> {
-  return root.evaluateAll(spacingInPage, { limit: LIMIT_PX, unit: theme.space(1), optional: opts.optional });
+  return root.evaluateAll(spacingInPage as unknown as (on: Element[], opts: PageOptions) => SpacingFinding[], { limit: LIMIT_PX, unit: theme.space(1), optional: opts.optional });
 }
 
 /** Whether a measured pair is off its rule's gap. */

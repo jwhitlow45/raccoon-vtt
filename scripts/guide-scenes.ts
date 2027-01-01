@@ -125,7 +125,7 @@ const browser = new Proxy(launched, {
               for (let i = 0; i < array.length; i++) array[i] = next();
               return array;
             }
-            return real(array as Uint8Array);
+            return real(array as Uint8Array<ArrayBuffer>);
           }) as typeof crypto.getRandomValues;
         });
         return context;
