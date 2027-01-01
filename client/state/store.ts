@@ -6,7 +6,7 @@ import { scopeSlot } from "./scope.ts";
 import { idKeyFromText, isUuidv7, sealedId, uuidv7, type IdKey } from "#shared/ids.ts";
 import { parseKey, readEntity } from "#shared/keys.ts";
 import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
-import { ID_RETRY_FAILED, overNotice } from "#shared/limits.ts";
+import { ID_RETRY_FAILED, overNotice, REVEAL_CHANGED } from "#shared/limits.ts";
 import { ALREADY_APPLIED, ROLL_TOO_OLD } from "#shared/landings.ts";
 import { NO_TYPED_TOTALS } from "#shared/permissions.ts";
 import { PRESS_CHANGED } from "#shared/presses.ts";
@@ -697,7 +697,7 @@ function tapRefusalWords(message: string): string {
 }
 
 /** The refusals of a press that came too late, which saves nothing and whose sentence says itself what did not happen (docs/design/design-v1-one-roll-once.md 6). */
-const SAVES_NOTHING: ReadonlySet<string> = new Set([...Object.values(PRESS_CHANGED), ALREADY_APPLIED, ROLL_TOO_OLD, "nothing to publish"]);
+const SAVES_NOTHING: ReadonlySet<string> = new Set([...Object.values(PRESS_CHANGED), REVEAL_CHANGED, ALREADY_APPLIED, ROLL_TOO_OLD, "nothing to publish"]);
 
 /**
  * The toast for a refused op. A quota refusal says itself what is full,

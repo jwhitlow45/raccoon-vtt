@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { RoomState, Viewer } from "#shared/model.ts";
 import { ALREADY_APPLIED, ROLL_TOO_OLD } from "#shared/landings.ts";
-import { BLOCK_SAVES_TOO_FAST, checkLimits, LIMITS } from "#shared/limits.ts";
+import { BLOCK_SAVES_TOO_FAST, checkLimits, LIMITS, REVEAL_CHANGED } from "#shared/limits.ts";
 import { LEDGE_IN_THE_WAY_BACK, WALL_IN_THE_WAY_BACK } from "#shared/permissions.ts";
 import { PRESS_CHANGED, pressValue, type PressRoom } from "#shared/presses.ts";
 import { projectState } from "#shared/project.ts";
@@ -1288,7 +1288,7 @@ describe("refusal toasts", () => {
     assert.ok(!whole.ok);
     assert.equal(refusalText(whole.code, whole.message), `Not saved. The room is full: it can hold at most ${LIMITS.scenesPerRoom} scenes.`);
 
-    for (const words of [...Object.values(PRESS_CHANGED), ALREADY_APPLIED, ROLL_TOO_OLD]) assert.equal(refusalText("invalid", words), words, "a press that came too late saves nothing");
+    for (const words of [...Object.values(PRESS_CHANGED), REVEAL_CHANGED, ALREADY_APPLIED, ROLL_TOO_OLD]) assert.equal(refusalText("invalid", words), words, "a press that came too late saves nothing");
     assert.equal(refusalText("quota", ""), "Not saved.");
     assert.equal(refusalText("invalid", "the token is gone."), "Not saved. The token is gone.");
   });
