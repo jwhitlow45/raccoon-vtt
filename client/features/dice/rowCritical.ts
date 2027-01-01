@@ -54,8 +54,13 @@ function movedOn(attack: SentAttack, later: SentAttack): boolean {
   return later.at - attack.at > OVER_MS;
 }
 
-/** An attack as the panel sends it: `rows` are the Attack buttons' rows it is of, and `from` is the tag of the roll it repeats. */
-export type AttackSent = { tag: string; rolls: readonly Pick<PanelRoll, "creature" | "label" | "formula">[]; rows?: readonly string[]; from?: string };
+/** A roll as the panel sends it: `rows` are the Attack buttons' rows it is of, and `from` is the tag of the roll it repeats. */
+export type AttackSent = { tag: string; rolls: readonly Pick<PanelRoll, "creature" | "label" | "formula" | "type" | "critical" | "modeEligible">[]; rows?: readonly string[]; from?: string };
+
+/** Whether a roll says that it is damage, whose d20 and cut label can read as the attack's (attacksWith). */
+function isDamage(roll: AttackSent["rolls"][number]): boolean {
+  return roll.modeEligible === false || roll.type !== undefined || roll.critical === true;
+}
 
 /**
  * Notes an attack as it is sent, before its answer, so a Damage tapped while
@@ -66,7 +71,7 @@ export type AttackSent = { tag: string; rolls: readonly Pick<PanelRoll, "creatur
 export function noteAttack(store: StoreApi<OptionState>, state: Pick<RoomState, "tokens" | "encounter">, sent: AttackSent, answer: (tag: string) => ReceiptState | null): void {
   store.setState((s) => {
     const repeated = s.attacks.filter((a) => a.tag === sent.from).map((a) => a.key);
-    const named = () => sent.rolls.flatMap((r) => (r.creature && r.label !== undefined && acceptsRollMode(r.formula) ? [namedAttackKey(creatureKey(state, r.creature), r.label)] : []));
+    const named = () => sent.rolls.flatMap((r) => (r.creature && r.label !== undefined && !isDamage(r) && acceptsRollMode(r.formula) ? [namedAttackKey(creatureKey(state, r.creature), r.label)] : []));
     const keys = sent.rows ?? (repeated.length > 0 ? repeated : named());
     if (keys.length === 0) return s;
     // Only an attack that landed takes one back for good. One still out may yet be refused.

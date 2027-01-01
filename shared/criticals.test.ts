@@ -154,6 +154,14 @@ describe("what the log alone could not tell (the cases of the last review)", () 
     assert.deepEqual(waiting(t, P1), []);
   });
 
+  test("nor is such a damage where it was rolled plain, for a 20 let go: it waits for none and none can name it (A123-05)", () => {
+    const t = new DiceTable();
+    const attack = t.attack(P1);
+    const plain = t.dice(P1, damage(attack, { rolls: [{ formula: "1d20", label: "Longsword" }] }), 20);
+    assert.deepEqual([waiting(t, P1), waiting(t, DM)], [[], []]);
+    assert.equal(t.hears(P1, damage(plain)), ATTACK_TOO_OLD);
+  });
+
   test("an older damage rolled again leaves a newer 20 waiting, on every page", () => {
     const t = new DiceTable();
     t.dice(P1, damage(t.attack(P1)), 6);

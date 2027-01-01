@@ -15,12 +15,13 @@ import type { LogEntry } from "./model.ts";
  * its damage is still to be rolled apart, or null. An attack made for
  * several creatures at once rolls its own damage, a critical hit's too. A
  * save, an initiative roll and one against a DC are no attacks, and neither
- * is damage, whose d20 can show a 20 as well. A check or a Death Save looks
- * like an attack here, and the page names neither, since it knows its rows.
+ * is damage, whose d20 can show a 20 as well: its type, its critical rule or
+ * the attack it spent says so. A check or a Death Save looks like an attack
+ * here, and the page names neither, since it knows its rows.
  */
 export function criticalAttack(line: LogEntry | null | undefined): string | null {
   const data = line?.data;
-  if (data?.type !== "dice" || data.rolls.length !== 1 || (data.part ?? 0) !== 0 || data.dc !== undefined) return null;
+  if (data?.type !== "dice" || data.rolls.length !== 1 || (data.part ?? 0) !== 0 || data.dc !== undefined || data.spent !== undefined) return null;
   const roll = data.rolls[0]!;
   if (roll.save !== undefined || roll.initiative || roll.type !== undefined || roll.crit !== undefined) return null;
   return rollsCritical(roll) ? (data.batch ?? null) : null;

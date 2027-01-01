@@ -2,7 +2,7 @@ import "../../components/testing/register.ts";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, mock, test } from "node:test";
 import { createStore } from "zustand/vanilla";
-import { ATTACK_TOO_OLD, CRITICAL_SPENT, criticalSpent } from "#shared/criticals.ts";
+import { ATTACK_TOO_OLD, CRITICAL_SPENT, criticalAttack, criticalSpent } from "#shared/criticals.ts";
 import type { DiceRoll, LogEntry, LogEvent } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { P1, character, entry, room, token } from "#shared/testutil.ts";
@@ -91,9 +91,9 @@ function table() {
   const attack = (row = ROW, name = "Longsword", critOn?: 18 | 19) =>
     draw().option.d20({ creature: THORN, test: { kind: "attack" }, bonus: 5, preset: NONE, label: name, row: `${row}|attack`, played: false, ask: false, ...(critOn ? { critOn } : {}) });
   /** A Damage tap, as the row makes it (RollOptions.tsx NamedRow), still out. */
-  function swing(part: Partial<Roll["rolls"][number]> = {}) {
-    const { crit, spends, rolled, option } = draw();
-    rolled(option.rolls([{ formula: "1d8+3", label: crit ? "Longsword critical damage, Slashing" : "Longsword damage, Slashing", creature: THORN, type: "slashing", ...(crit ? { critical: true as const } : {}), ...part }], `${ROW}|damage`, undefined, spends)!);
+  function swing(part: { [K in keyof Roll["rolls"][number]]?: Roll["rolls"][number][K] | undefined } = {}, weapon = LONGSWORD) {
+    const { crit, spends, rolled, option } = draw(ROW, weapon);
+    rolled(option.rolls([{ formula: "1d8+3", label: crit ? "Longsword critical damage, Slashing" : "Longsword damage, Slashing", creature: THORN, type: "slashing", ...(crit ? { critical: true as const } : {}), modeEligible: false, ...(part as object) }], `${ROW}|damage`, undefined, spends)!);
     const { op, answer } = sent.pop()!;
     const refuse = (message: string) => answer("refused", { code: "invalid", message, text: `Not saved. ${message}` });
     return {
@@ -101,14 +101,14 @@ function table() {
       crit,
       answer,
       refuse,
-      /** The room's answer: the damage lands, or its words say why not. */
-      settle(): string | null {
+      /** The room's answer: the damage lands with this face, or its words say why not. */
+      settle(face = 4): string | null {
         const batchOf = (line: LogEntry | undefined) => (line?.data?.type === "dice" ? line.data.batch : undefined);
         const spent = op.spends === undefined ? undefined : batchOf(log.find((line) => line.id === op.spends));
         const why = op.spends === undefined ? null : spent === undefined ? ATTACK_TOO_OLD : criticalSpent([...log], spent) ? CRITICAL_SPENT : null;
         if (why) refuse(why);
         else {
-          write({ type: "dice", tag: op.tag!, by: "p1", to: "all", ...(spent ? { spent } : {}), rolls: op.rolls.map(({ critical, creature, ...r }) => ({ ...r, faces: [4], total: 7, ...(critical ? { crit: "rollTwice" } : {}), ...(creature as object) })) });
+          write({ type: "dice", tag: op.tag!, by: "p1", to: "all", ...(spent ? { spent } : {}), rolls: op.rolls.map(({ critical, creature, ...r }) => ({ ...r, faces: [face], total: face + 3, ...(critical ? { crit: "rollTwice" } : {}), ...(creature as object) })) });
           answer("taken");
         }
         return why;
@@ -615,6 +615,38 @@ describe("whose damage spent which 20 is in the log, so every page of this perso
       t.begins("e-thorn", 3);
       line({ ...more, rolls: [{ ...roll, faces: [3], ...more.rolls }] });
       assert.equal(t.draw(ROW, weapon).spends, `${t.log.length - 2}:0`);
+    }
+  });
+
+  test("nor is one sent from this page, which lights no Critical on any page and takes no 20 back (A123-05)", () => {
+    const name = "Longsword of the Seventh Lantern, bound to the drowned court of Vael";
+    const weapon = { creature: "c:thorn", name };
+    const d20 = { formula: "1d20+5", label: cutLabel(`${name} damage`) };
+    assert.equal(d20.label, cutLabel(name), "the case under test");
+    const lit = (t: Table) => [0, 1, opened++].map((page) => (t.on(page), t.draw(ROW, weapon).crit));
+    const start = (twenties: number) => {
+      const t = table();
+      t.begins("e-thorn");
+      for (let i = 0; i < twenties; i++) {
+        t.attack(ROW, name);
+        t.land([20]);
+      }
+      assert.deepEqual(lit(t), ON);
+      t.on(0);
+      return t;
+    };
+    const plain = start(1);
+    plain.draw(ROW, weapon).press(false);
+    const swing = plain.swing({ ...d20, type: undefined }, weapon);
+    assert.deepEqual([swing.crit, swing.op.spends, swing.settle(20)], [false, "2:0", null]);
+    assert.deepEqual(lit(plain), OFF, "the 20 it shows is damage");
+    assert.equal(criticalAttack(plain.log.at(-1)), null, "and the room takes it for no attack");
+    const two = start(2);
+    two.begins("e-thorn", 2);
+    for (const waits of [ON, OFF]) {
+      two.on(0);
+      assert.equal(two.swing({ ...d20, type: "force" }, weapon).settle(3), null);
+      assert.deepEqual(lit(two), waits, "each 20 waits for its own damage, in a later turn too");
     }
   });
 

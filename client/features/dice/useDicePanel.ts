@@ -261,7 +261,7 @@ export function createDicePanel(deps: {
       const envelope = { to, ...(opts.dc !== undefined ? { dc: opts.dc } : {}), ...(opts.ac !== undefined ? { ac: opts.ac } : {}) };
       const sent = send(sender, inputs, { ...envelope, ...(opts.spends !== undefined ? { spends: opts.spends } : {}) }, () => taken?.restore(), opts.tag);
       if (!sent.ok) return failed(sent.error);
-      deps.registerAttack?.({ tag: sent.tag, rolls: inputs, ...(opts.rows ? { rows: opts.rows } : {}) });
+      deps.registerAttack?.({ tag: sent.tag, rolls, ...(opts.rows ? { rows: opts.rows } : {}) });
       if (panel) store.setState({ last: { tag: sent.tag, rolls: inputs, ...envelope, ...(opts.attack ? { attack: true as const } : {}), ...(opts.spends !== undefined ? { spent: true as const } : {}) } });
       thrown(sent.tag, opts.origin);
       opts.parts?.(sent.parts);
