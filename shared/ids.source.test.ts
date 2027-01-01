@@ -24,7 +24,7 @@ const LISTED: Record<string, Uses> = {
   "client/features/combat/CombatUses.tsx": { uuidv7: 2 },
   "client/features/slots/HitDiceRows.tsx": { uuidv7: 2 },
   "client/features/combat/DeathSaveCard.tsx": { uuidv7: 2 },
-  "client/features/dice/useDicePanel.ts": { uuidv7: 2 },
+  "client/features/dice/useDicePanel.ts": { uuidv7: 3 },
   "client/features/dice/useRollOption.ts": { uuidv7: 4 },
   "client/features/encounter/RechargeCard.tsx": { uuidv7: 2 },
   // A comment on roll tags' order, which stays time order (O6).
