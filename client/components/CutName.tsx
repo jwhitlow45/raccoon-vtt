@@ -93,7 +93,10 @@ export function CutName({ label, after = "", fontPx, weight, inline = false, cen
     if (!el) return;
     const read = () => {
       // Both as drawn, so neither the interface size nor a canvas's own widths decide whether the whole label fits.
-      const over = lines === 2 ? words.current!.getClientRects().length > 2 : words.current!.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.5;
+      const width = el.getBoundingClientRect().width + 0.5;
+      const drawn = words.current!;
+      // On two lines a word longer than its line runs past it and makes no third.
+      const over = lines === 2 ? drawn.getClientRects().length > 2 || [...drawn.getClientRects()].some((line) => line.width > width) : drawn.getBoundingClientRect().width > width;
       setRoom(over ? el.clientWidth : null);
     };
     read();

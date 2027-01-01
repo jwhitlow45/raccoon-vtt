@@ -127,6 +127,29 @@ describe("a creature's name on two lines", () => {
   });
 });
 
+test("a title whose word is longer than its line is cut with its dots and its number, though it makes no third line", async () => {
+  const { place, settled } = await import("./testing/dom.ts");
+  const { createRoot } = await import("react-dom/client");
+  const label: Label = { name: "Bartholomewsworthingtonshire", number: 12 };
+  // The window gives the title 100 px, and its one long word runs 300 px on the first of two lines. A letter is 10 px wide.
+  const lines = (word: number) => [{ width: word }, { width: 20 }];
+  let word = 300;
+  Object.assign(globalThis, { ResizeObserver: class { observe() {} unobserve() {} } });
+  Object.assign(HTMLElement.prototype, { getContext: () => ({ measureText: (text: string) => ({ width: text.length * 10 }) }), getClientRects: () => lines(word), getBoundingClientRect: () => ({ width: 100 }), clientWidth: 100 });
+  for (const [width, shown] of [[300, /…\s?12$/], [90, null]] as const) {
+    word = width;
+    const at = place();
+    const root = createRoot(at.root as never);
+    root.render(createElement(CutName, { label, fontPx: 16, weight: 700, lines: 2 }));
+    await settled();
+    const cut = at.root.querySelector("[aria-hidden]");
+    if (shown === null) assert.equal(cut, null, "one that fits stays whole");
+    else assert.match(cut?.textContent ?? "", shown);
+    root.unmount();
+    at.remove();
+  }
+});
+
 describe("who reads what of a disguise", () => {
   const orc = { ...token("orc", { name: "Orcish Champion", number: 2 }), nameHidden: true as const, publicName: "Goblin Warrior" };
 
