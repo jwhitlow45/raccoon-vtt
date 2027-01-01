@@ -17,7 +17,8 @@ import { WorkBudget } from "#shared/rules/walk.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { measureWalk } from "../measure/walkRuler.ts";
 import { cutRoute, moveOpsOf, planGroup, planOne, pressedAim, routeTarget, stopText, walkersStop, type DropPlan } from "./drop.ts";
-import { RouteWork, type Frames } from "./routeWork.ts";
+import { Hand } from "./handTesting.ts";
+import { RouteWork } from "./routeWork.ts";
 import { dragStops, type DragDeps } from "./stageHooks.ts";
 import { holdSlot } from "./store.ts";
 import { seenRoom } from "./testing.ts";
@@ -566,22 +567,6 @@ describe("a rider's drag where the mount's box lies across a ledge (RIDER-DRAG-L
     }
   });
 });
-
-/** Frames by hand, as dragStops.test.ts drives them. */
-class Hand implements Frames {
-  queue: (() => void)[] = [];
-  now(): number {
-    return 0;
-  }
-  request(run: () => void): number {
-    this.queue.push(run);
-    return this.queue.length;
-  }
-  cancel(): void {}
-  frame(): void {
-    for (const run of this.queue.splice(0)) run();
-  }
-}
 
 function board(view: RoomState, role: DragDeps["role"] = "player") {
   const frames = new Hand();

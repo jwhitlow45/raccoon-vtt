@@ -5,7 +5,7 @@ import { chunkKey, holderTileKey } from "#shared/keys.ts";
 import type { EdgeFeature, RoomState } from "#shared/model.ts";
 import { mapSchemas, type RulerPrior } from "#shared/protocol.ts";
 import { projectState } from "#shared/project.ts";
-import { DM, P1, P2, reveal, room as baseRoom, scene, template, token } from "#shared/testutil.ts";
+import { DM, P1, P2, reveal, rng, room as baseRoom, scene, template, token } from "#shared/testutil.ts";
 import { wall } from "#shared/discoveryTestutil.ts";
 import { rasterizeFogOps } from "#shared/rules/fog.ts";
 import { line, world } from "../movement/testing.ts";
@@ -14,16 +14,6 @@ import { WorkBudget } from "#shared/rules/walk.ts";
 import { heldKey, legReading, measureWalk, nextHeld, saveWalk, savedWalk, walkShown, walkText, type HeldWalk, type WalkMeasure } from "./walkRuler.ts";
 
 /** The ruler's walking mode (docs/design/design-v1-movement.md 3.3). */
-
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** A wall along x = 6 from the top down to y = 10, so a walk from the left side to the right goes round its end. */
 function room(): RoomState {
@@ -300,7 +290,7 @@ describe("the walking ruler", () => {
 
   test("random rulers searched by turns, their stops moved and the room changed between, all finish with the walk each reads alone", () => {
     for (let seed = 1; seed <= 40; seed++) {
-      const rand = mulberry32(seed);
+      const rand = rng(seed);
       const edgesOf = () => {
         const edges: Record<string, EdgeFeature> = {};
         for (let y = 0; y < 30; y++) for (let x = 1; x < 30; x++) if (rand() < 0.12) edges[`${x},${y},${rand() < 0.5 ? "w" : "n"}`] = WALL;

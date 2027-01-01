@@ -1,6 +1,7 @@
 import "./testing/register.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { rng } from "#shared/testutil.ts";
 import { accentFor, contrast, mix } from "../lib/accent.ts";
 import { MEMBER_COLORS, PALETTES, SCHEMES, theme } from "../lib/theme.ts";
 import { NOTICE_TONES, TAG_TONES, type TagTone } from "./tones.ts";
@@ -30,17 +31,6 @@ function radios(markup: string): string[] {
 function tinted(ground: string, tint: string): string {
   const [r, g, b, a] = tint.match(/[\d.]+/g)!.map(Number);
   return mix(ground, `#${[r!, g!, b!].map((v) => v.toString(16).padStart(2, "0")).join("")}`, a!);
-}
-
-/** A seeded generator, as accent.test.ts uses, so a failing case comes back the same every run. */
-function mulberry32(seed: number): () => number {
-  let t = seed;
-  return () => {
-    t = (t + 0x6d2b79f5) | 0;
-    let x = Math.imul(t ^ (t >>> 15), 1 | t);
-    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
-    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 describe("choices are native radios", () => {
@@ -191,7 +181,7 @@ describe("Checkbox", () => {
 
 describe("a switch's track", () => {
   test("the knob reads on the accent for every member color and any color at all", () => {
-    const random = mulberry32(20261014);
+    const random = rng(20261014);
     const colors = [...MEMBER_COLORS, ...Array.from({ length: 4000 }, () => `#${Math.floor(random() * 0x1000000).toString(16).padStart(6, "0")}`)];
     for (const color of colors) {
       const { accent, onAccent } = accentFor(color);

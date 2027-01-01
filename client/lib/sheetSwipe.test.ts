@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import fc from "fast-check";
 import { holds } from "#shared/propertyTestutil.ts";
+import { rng } from "#shared/testutil.ts";
 import { subpageKey } from "../features/panels.ts";
 import { TAP_SLOP_PX } from "./gestures.ts";
 import {
@@ -974,22 +975,10 @@ function near(actual: number, expected: number, what = ""): void {
   assert.ok(Math.abs(actual - expected) < 1e-9, `${what}: ${actual}, not ${expected}`);
 }
 
-/** A small seeded generator, so a failure names a sequence that can be run again. */
-function random(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 describe("12a. randomized strokes for the lift's speed", () => {
   test("a steady stroke never reads faster than the finger, at any sampling, and a px of tremor never makes a flick", () => {
     for (let run = 1; run <= 3000; run++) {
-      const rnd = random(run * 7919);
+      const rnd = rng(run * 7919);
       const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
       const v = (rnd() * 2 - 1) * pick([0.3, 0.9, 2]);
       const trail = [{ at: 0, dy: 0 }];
@@ -1019,7 +1008,7 @@ describe("12. randomized touches, from both stands", () => {
     const reached = { closes: 0, fills: 0, stepsDown: 0, claims: 0, taps: 0, heldPresses: 0, freePresses: 0, heldPastSlide: 0, backswings: 0, holds: 0 };
     let pointer = 100;
     for (let run = 1; run <= RUNS; run++) {
-      const rnd = random(run);
+      const rnd = rng(run);
       const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
       const page = new FakePage({ reduced: rnd() < 0.15 });
       page.keepsOpen = rnd() < 0.15;

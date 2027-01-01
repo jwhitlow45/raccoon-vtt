@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { rng } from "#shared/testutil.ts";
 import fc from "fast-check";
 import { accentFor, baseAccentVars, behindAccentText, boardAccentVars, contrast, memberInk, MIN_TEXT_CONTRAST, mix } from "./accent.ts";
 import { MEMBER_COLORS, PALETTES, SCHEMES, theme, type Scheme } from "./theme.ts";
@@ -42,17 +43,6 @@ function chromaHue(hex: string): { c: number; h: number } {
 function hueGap(a: number, b: number): number {
   const d = Math.abs(a - b) % 360;
   return Math.min(d, 360 - d);
-}
-
-/** A seeded generator, so a failing fuzz case comes back the same every run. */
-function mulberry32(seed: number): () => number {
-  let t = seed;
-  return () => {
-    t = (t + 0x6d2b79f5) | 0;
-    let x = Math.imul(t ^ (t >>> 15), 1 | t);
-    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
-    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 /** The dark palette, which every check reads unless it names a scheme. */
@@ -143,7 +133,7 @@ describe("the member accent", () => {
   });
 
   test("any color at all keeps every rule (fuzz)", () => {
-    const random = mulberry32(20261014);
+    const random = rng(20261014);
     for (let i = 0; i < 4000; i++) {
       const color = `#${Math.floor(random() * 0x1000000).toString(16).padStart(6, "0")}`;
       assertRules(color);

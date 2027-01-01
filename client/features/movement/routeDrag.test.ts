@@ -4,6 +4,7 @@ import type { EdgeFeature, TerrainId } from "#shared/model.ts";
 import type { Point } from "#shared/rules/geom.ts";
 import { findRoute, WorkBudget, type WalkInput } from "#shared/rules/walk.ts";
 import { tok, world } from "#shared/rules/world.testutil.ts";
+import { rng } from "#shared/testutil.ts";
 import { rebased } from "./drop.ts";
 import { RouteDrag, type Settled } from "./routeDrag.ts";
 import { RouteWork, type Frames } from "./routeWork.ts";
@@ -24,17 +25,6 @@ import { RouteWork, type Frames } from "./routeWork.ts";
  *   as a fresh search finds it in the world as it is when it lands,
  * - no search state outlives its drag.
  */
-
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /**
  * Frames run by hand. A cancelled frame stays in `late`, so a run can fire
@@ -93,7 +83,7 @@ function randomScene(rand: () => number, W: number, H: number): Scene {
 
 /** One drag on a scene that may change under it. */
 function run(seed: number): void {
-  const rand = mulberry32(seed);
+  const rand = rng(seed);
   const W = 10 + Math.floor(rand() * 8);
   const H = 10 + Math.floor(rand() * 8);
   let scene = randomScene(rand, W, H);

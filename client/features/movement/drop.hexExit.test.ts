@@ -14,7 +14,8 @@ import { WorkBudget } from "#shared/rules/walk.ts";
 import { actor, env, P1 } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { moveOpsOf, stopText, type DropPlan } from "./drop.ts";
-import { RouteWork, type Frames } from "./routeWork.ts";
+import { Hand } from "./handTesting.ts";
+import { RouteWork } from "./routeWork.ts";
 import { dragStops, type DragDeps } from "./stageHooks.ts";
 
 /*
@@ -31,21 +32,6 @@ import { dragStops, type DragDeps } from "./stageHooks.ts";
  */
 
 const CORNER_WORDS = "Stopped at a wall. Drop at the corner first, then go on.";
-
-class Hand implements Frames {
-  queue: (() => void)[] = [];
-  now(): number {
-    return 0;
-  }
-  request(run: () => void): number {
-    this.queue.push(run);
-    return this.queue.length;
-  }
-  cancel(): void {}
-  frame(): void {
-    for (const run of this.queue.splice(0)) run();
-  }
-}
 
 /** A drag of the warhorse, pressed on it or on Bree, its node let go at `box`, as the board plans it on Pat's copy. */
 function planOn(copy: RoomState, box: { x: number; y: number }, pressed: "horse" | "bree"): DropPlan {

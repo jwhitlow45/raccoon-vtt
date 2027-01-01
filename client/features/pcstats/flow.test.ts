@@ -5,7 +5,7 @@ import type { PcStatsPatch } from "#shared/protocol.ts";
 import type { PcFill } from "#shared/rules/pcFill.ts";
 import { afterSync, defaultTicks, planSync, sameRecord, syncPatch, syncResult, type SyncCharacter, type SyncPlan } from "#shared/rules/pcSync.ts";
 import { EMPTY_PC_STATS } from "#shared/rules/pcStats.ts";
-import { actor, character } from "#shared/testutil.ts";
+import { actor, character, rng } from "#shared/testutil.ts";
 import { newRoll, openDraft, savePatch } from "./draft.ts";
 import { alsoPatch } from "./fill.ts";
 import { changedMeanwhile, editorHelpCharacter, editorSyncPlan, editorSyncUse, onlyGoneDropped, openFlow, resourcesSave, resourcesUnsaved, saveExpect, sheetRecord, sheetSave, stepFlow, type FlowEvent, type FlowState, type Review } from "./flow.ts";
@@ -306,18 +306,6 @@ describe("the editor's flow", () => {
     assert.deepEqual(state.draft.stats.saves, []);
   });
 });
-
-/** A seeded generator, so a failing sequence can be run again. */
-function rng(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 describe("the fill flow under random taps and answers (docs/design/design-v1-pc-stats.md 12)", () => {
   /*

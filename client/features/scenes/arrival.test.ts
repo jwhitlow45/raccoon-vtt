@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { LIMITS } from "#shared/limits.ts";
 import type { RoomState, Token } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import { actor, character, member, room, scene, token } from "#shared/testutil.ts";
+import { actor, character, member, rng, room, scene, token } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { roomPasteSlot } from "../images/roomPaste.ts";
 import { setModuleShown } from "../modules/store.ts";
@@ -611,17 +611,6 @@ describe("New scene opened at a kind", () => {
 });
 
 // ---------------------------------------------------------------- any order of events
-
-/** A repeatable stream of numbers in 0 to 1 (mulberry32). */
-function rng(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function frozen(record: ArrivalRecord): ArrivalRecord {
   for (const part of [record.out, record.made, record.moved, ...record.out]) if (part) Object.freeze(part);

@@ -1,4 +1,5 @@
 import type { Pixels } from "./detect.ts";
+import { rng } from "#shared/testutil.ts";
 
 /**
  * Map images drawn by code for the grid finder's tests
@@ -76,18 +77,6 @@ export type SynthMap = {
   /** A random offset per 8 by 8 block, like JPEG's blocking at a low quality, gray levels. */
   blocks?: number;
 };
-
-/** A small, fast, seeded generator (mulberry32). */
-export function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function hash(x: number, y: number, seed: number): number {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 2147483647);

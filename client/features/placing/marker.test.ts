@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import { gridOfShape, isHex, type Grid } from "#shared/rules/grid.ts";
 import { placedOnHex } from "#shared/rules/footprint.ts";
 import { hexAt, hexCenter, hexInScene, type HexGrid } from "#shared/rules/hex.ts";
+import { rng } from "#shared/testutil.ts";
 import { cellNameAt, positionWords } from "../../lib/cellWords.ts";
 import { isometric, TOP_DOWN, toView, type View } from "../../lib/view.ts";
 import { markerDescription, markerName, markerRecounted, markerShown, markerStart, markerStep, markerWithin, markerWords, type Marker } from "./marker.ts";
@@ -178,20 +179,9 @@ describe("a scene changed under it", () => {
   });
 });
 
-/** A small seeded generator, so a failing run can be run again. */
-function random(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), a | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 test("500 random runs of presses: the marker never leaves the scene or a cell's middle, counts what it moved, and an arrow's opposite brings it back", () => {
   for (let seed = 1; seed <= 500; seed++) {
-    const r = random(seed);
+    const r = rng(seed);
     const int = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
     const grid = [SQUARES, ROWS, COLUMNS][int(0, 2)]!;
     const bounds = { w: int(2, 60), h: int(2, 60) };

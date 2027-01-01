@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { WorkBudget } from "#shared/rules/walk.ts";
+import { rng } from "#shared/testutil.ts";
 import { RouteWork, type Frames, type RouteJob } from "./routeWork.ts";
 
 /** Frames by hand on a clock that moves a frame's length each turn. */
@@ -193,13 +194,7 @@ describe("the board's route work (routeWork.ts)", () => {
 
   test("random work, finished, dropped between frames and by other work: none waiting sees another run twice before its own turn (review MV-O-25)", () => {
     for (let seed = 1; seed <= 200; seed++) {
-      let a = seed;
-      const rand = () => {
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
+      const rand = rng(seed);
       const clock = new Clock();
       const work = new RouteWork(clock, () => new WorkBudget({ limit: 10 }));
       const live = new Set<RouteJob>();

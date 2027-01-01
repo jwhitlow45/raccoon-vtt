@@ -6,6 +6,7 @@ import type { GridShape } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { gridOfShape, isHex, SQUARES } from "#shared/rules/grid.ts";
 import { hexAt, hexCenter, HEX_S } from "#shared/rules/hex.ts";
+import { rng } from "#shared/testutil.ts";
 import { jpegOrientation, sniffImage } from "../uvtt/image.ts";
 import { detectGrid, type AxisFit, type GridDetection } from "./detect.ts";
 import { calibrationFromHexFind, canonicalToWorld, FOUND_SNAP, FOUND_SNAP_PX, worldToCanonical, type Calibration, type Point } from "./calibrate.ts";
@@ -13,7 +14,6 @@ import { pickShape, type HexDetection } from "./detectHex.ts";
 import { cameWithGrid, decodeSize, headerSize, HIGH_CONFIDENCE, importSearch, importSearchFrom, findFound, foundGrid, importFound, keptGridHolds, nameGivesSize, offeredOnly, pickedGrid, replacementFound, searchGrid, searchOnImport, within, type SearchAnswer, type SearchDone, type SearchRequest, type SearchWorker, type Timers } from "./findGrid.ts";
 import { foundLine, landSearch, showOutcome } from "./outcome.ts";
 import type { GridToolState } from "./store.ts";
-import { rng } from "./synthetic.ts";
 
 const AXIS = { found: 20, expected: 20, from: 0, to: 0, snr: 50, between: 0, parity: 1, rms: 0.1, continuity: 1, restart: 0, coverage: 1, drift: 0 } as const;
 

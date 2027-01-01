@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { HexOrient } from "#shared/rules/hex.ts";
+import { rng } from "#shared/testutil.ts";
 import { boxSides, HEX_BOX_DEPTH } from "./calibrate.ts";
 import { detectGrid, MIN_CONFIDENCE, type GridDetection, type Pixels } from "./detect.ts";
 import { detectHex, pickShape, UNCHECKED_MAX, type HexDetection } from "./detectHex.ts";
 import { HIGH_CONFIDENCE } from "./findGrid.ts";
-import { drawMap, rng, toRgba, type SynthHexGrid, type SynthMap } from "./synthetic.ts";
+import { drawMap, toRgba, type SynthHexGrid, type SynthMap } from "./synthetic.ts";
 
 // Every map here is drawn by code (synthetic.ts). The wider evaluation,
 // with JPEG copies and openly licensed real maps, is in

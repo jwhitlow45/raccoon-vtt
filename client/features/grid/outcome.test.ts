@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { Scene, SceneMap } from "#shared/model.ts";
 import type { ClientOp, Op } from "#shared/protocol.ts";
-import { apply, DM, env, room as roomState } from "#shared/testutil.ts";
+import { apply, DM, env, rng, room as roomState } from "#shared/testutil.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { mapScene } from "../scenes/create.ts";
 import { importScene, placeMap } from "../uvtt/batch.ts";
@@ -14,7 +14,7 @@ import { cameWithGrid, HIGH_CONFIDENCE, IMPORT_WAIT_MS, importFound, importSearc
 import { applyGrid, boxAround, fallbackOps, FIND_TIMEOUT_MS, findOnScene, foundLine, gridOps, landSearch, middleOf, putBack, showOutcome } from "./outcome.ts";
 import { detectHex, type HexDetection, type HexFound } from "./detectHex.ts";
 import { boxCalibration, endFinding, noteFor, shapeChanged, type GridToolState } from "./store.ts";
-import { drawMap, rng } from "./synthetic.ts";
+import { drawMap } from "./synthetic.ts";
 
 type GridScene = Pick<Scene, "id" | "bounds" | "gridFromFile" | "gridShape"> & { map: SceneMap };
 

@@ -14,7 +14,8 @@ import { actor, apply, DM, env, P1, room, scene, token } from "#shared/testutil.
 import { RoomScope } from "../../state/scope.ts";
 import { measureWalk } from "../measure/walkRuler.ts";
 import { moveOpsOf, stopText, type DropPlan } from "./drop.ts";
-import { RouteWork, type Frames } from "./routeWork.ts";
+import { Hand } from "./handTesting.ts";
+import { RouteWork } from "./routeWork.ts";
 import { dragStops, type DragDeps } from "./stageHooks.ts";
 
 /*
@@ -29,22 +30,6 @@ import { dragStops, type DragDeps } from "./stageHooks.ts";
  * hex she is dropped on, or nearest it, where the goblin she drags still
  * stands clear of the rock, else top then left as before.
  */
-
-/** Frames by hand, as dragStops.test.ts drives them. */
-class Hand implements Frames {
-  queue: (() => void)[] = [];
-  now(): number {
-    return 0;
-  }
-  request(run: () => void): number {
-    this.queue.push(run);
-    return this.queue.length;
-  }
-  cancel(): void {}
-  frame(): void {
-    for (const run of this.queue.splice(0)) run();
-  }
-}
 
 /** A drag of the warhorse pressed on Bree, its node let go at `box`, as the board plans it on Pat's copy, or the DM's. */
 function planOn(copy: RoomState, box: { x: number; y: number }, role: DragDeps["role"] = "player"): DropPlan {

@@ -9,7 +9,8 @@ import { WorkBudget } from "#shared/rules/walk.ts";
 import { actor, apply, env, P1, room, scene, token } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { moveOpsOf, stopText, type DropPlan } from "./drop.ts";
-import { RouteWork, type Frames } from "./routeWork.ts";
+import { Hand } from "./handTesting.ts";
+import { RouteWork } from "./routeWork.ts";
 import { dragStops, type DragDeps } from "./stageHooks.ts";
 
 /*
@@ -24,22 +25,6 @@ import { dragStops, type DragDeps } from "./stageHooks.ts";
  * a whole pixel left of it, took the one it can. The aim now reads the
  * square Bree is dropped on.
  */
-
-/** Frames by hand, as dragStops.test.ts drives them. */
-class Hand implements Frames {
-  queue: (() => void)[] = [];
-  now(): number {
-    return 0;
-  }
-  request(run: () => void): number {
-    this.queue.push(run);
-    return this.queue.length;
-  }
-  cancel(): void {}
-  frame(): void {
-    for (const run of this.queue.splice(0)) run();
-  }
-}
 
 /**
  * Live play 39's keep, painted as the DM painted it, its walls raised by the

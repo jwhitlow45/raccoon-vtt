@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { compareLogIds } from "#shared/keys.ts";
 import { describeEvent, mergeLog, type LogNames } from "#shared/logText.ts";
 import type { LogEntry } from "#shared/model.ts";
-import { character, member, room, token } from "#shared/testutil.ts";
+import { character, member, rng, room, token } from "#shared/testutil.ts";
 import { ApiError } from "../lib/api.ts";
 import { HISTORY_ROWS, historyKey, HistoryWindow, type HistoryPage, type HistoryState, type PageAsk } from "./historyWindow.ts";
 
@@ -36,18 +36,6 @@ function serve(archive: readonly LogEntry[], ask: PageAsk, limit: number): Histo
 }
 
 type Call = { ask: PageAsk; signal: AbortSignal; key: string; resolve(page: HistoryPage): void; reject(err: unknown): void; page: HistoryPage };
-
-/** A seeded PRNG (mulberry32), so a failing seed replays. */
-function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 

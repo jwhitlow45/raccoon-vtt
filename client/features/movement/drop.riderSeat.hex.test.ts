@@ -16,7 +16,8 @@ import { RoomScope } from "../../state/scope.ts";
 import { measureWalk } from "../measure/walkRuler.ts";
 import { dropView, moveOpsOf, type DropPlan } from "./drop.ts";
 import { riderSeat } from "./riderSeat.ts";
-import { RouteWork, type Frames } from "./routeWork.ts";
+import { Hand } from "./handTesting.ts";
+import { RouteWork } from "./routeWork.ts";
 import { dragStops, type DragDeps } from "./stageHooks.ts";
 
 /*
@@ -28,21 +29,6 @@ import { dragStops, type DragDeps } from "./stageHooks.ts";
  * there, and the walking ruler, which plans and applies the same drop, reads
  * her there too.
  */
-
-class Hand implements Frames {
-  queue: (() => void)[] = [];
-  now(): number {
-    return 0;
-  }
-  request(run: () => void): number {
-    this.queue.push(run);
-    return this.queue.length;
-  }
-  cancel(): void {}
-  frame(): void {
-    for (const run of this.queue.splice(0)) run();
-  }
-}
 
 /** A drag of the warhorse pressed on Bree, her middle let go over `target`, as the board plans it on Pat's copy. */
 function dropBree(g: HexGrid, copy: RoomState, target: Hex): DropPlan {

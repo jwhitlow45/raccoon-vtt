@@ -4,6 +4,7 @@ import { defaultIncludeOrigin, hexStackPrisms, type AreaContext, type AreaTempla
 import { SQUARES, type Grid } from "#shared/rules/grid.ts";
 import { hexAt, hexKey } from "#shared/rules/hex.ts";
 import { deriveWalls, indexBuild, pointInPolygon, type WallSet } from "#shared/rules/walls.ts";
+import { rng } from "#shared/testutil.ts";
 import type { Turn } from "../../lib/view.ts";
 import { bandAt, volumeInternals, type Volume, type VolumeJob, type VolumeLine, type VolumePlane, type VolumePoly } from "./volume.ts";
 
@@ -13,15 +14,8 @@ import { bandAt, volumeInternals, type Volume, type VolumeJob, type VolumeLine, 
  * back as the heights it holds over a map point.
  */
 
-export function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** The seeded generator, under the name the volume and relief tests call it by. */
+export { rng as mulberry32 };
 
 export const TURNS: readonly Turn[] = [0, 1, 2, 3];
 export const SHAPES: readonly AreaShape[] = ["sphere", "cylinder", "cone", "cube", "line", "emanation"];

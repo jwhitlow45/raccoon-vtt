@@ -9,21 +9,9 @@ import type { OnAnswer } from "../../state/types.ts";
 import { announcerSlot } from "../announce/service.ts";
 import { Device } from "../announce/testutil.ts";
 import { MoveNotes, moveNotesSlot } from "./moveHelp.ts";
-import { RouteWork, type Frames } from "./routeWork.ts";
+import { Hand } from "./handTesting.ts";
+import { RouteWork } from "./routeWork.ts";
 import { dragStops, type DragDeps, type DragStops } from "./stageHooks.ts";
-
-/** Frames by hand, as dragTesting.ts drives them. */
-class Hand implements Frames {
-  queue: (() => void)[] = [];
-  now(): number {
-    return 0;
-  }
-  request(run: () => void): number {
-    this.queue.push(run);
-    return this.queue.length;
-  }
-  cancel(): void {}
-}
 
 /**
  * One device at a table, for the notes after a move: the room as the server

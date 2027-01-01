@@ -10,7 +10,8 @@ import { dropGrid, dropView, groupOffsetOnScene, keptOnScene, routeTarget, type 
 import { worldFor } from "./press.ts";
 import { groupReading } from "./preview.ts";
 import { RouteDrag, type RouteAnswer, type Settled } from "./routeDrag.ts";
-import { RouteWork, type Frames } from "./routeWork.ts";
+import { Hand } from "./handTesting.ts";
+import { RouteWork } from "./routeWork.ts";
 import { dragStops, type DragDeps, type DragStops } from "./stageHooks.ts";
 import { holdSlot, routeSlot, type DragRoute, type Hold } from "./store.ts";
 
@@ -34,22 +35,6 @@ export type Drag = {
   plan: DropPlan;
   op: ClientOp | null;
 };
-
-/** Frames by hand: each runs what waited for it. */
-class Hand implements Frames {
-  queue: (() => void)[] = [];
-  now(): number {
-    return 0;
-  }
-  request(run: () => void): number {
-    this.queue.push(run);
-    return this.queue.length;
-  }
-  cancel(): void {}
-  frame(): void {
-    for (const run of this.queue.splice(0)) run();
-  }
-}
 
 /** Frames enough for any search here to settle: each frame's budget is far past what one drag's search spends. */
 const FRAMES = 200;

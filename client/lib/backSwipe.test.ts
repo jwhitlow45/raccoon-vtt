@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { rng } from "#shared/testutil.ts";
 import { TAP_SLOP_PX } from "./gestures.ts";
 import { REPEAT_DELAY_MS } from "./holdRepeat.ts";
 import { backDistance, backEnd, BackSession, BackSwipe, EDGE_ZONE_PX, inEdgeZone, ownsSideways, capturePagePicture, copyPageNode, PagePictures, PICTURE_BUDGET, pictureCopy, SIDEWAYS_ATTR, stillFollowed, withinBudget, type BackHost, type CountedNode, type BackMove, type BackStart, type SidewaysNode, type SidewaysStyle } from "./backSwipe.ts";
@@ -530,25 +531,13 @@ describe("4. what takes a sideways drag itself", () => {
 
 // ------------------------------------------------------------ 5. randomized
 
-/** A small seeded generator, so a failure names a sequence that can be run again. */
-function random(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 describe("5. randomized touches", () => {
   test("the invariants hold after every event of many random sequences", () => {
     const RUNS = 2000;
     // What the sequences reached, so a generator that stopped reaching an end fails rather than passing on nothing.
     const reached = { lostEnds: 0, backs: 0, flickBacks: 0, rests: 0, taps: 0, claims: 0, kept: 0, cutShort: 0, stoppedSlides: 0, taken: 0, cancels: 0, holds: 0, vertical: 0, owned: 0, scrolls: 0 };
     for (let run = 1; run <= RUNS; run++) {
-      const rnd = random(run);
+      const rnd = rng(run);
       const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
       const reduced = rnd() < 0.15;
       const page = new FakePage({ reduced });
@@ -691,7 +680,7 @@ describe("5. randomized touches", () => {
     }
     // Whole strokes, slow and flicked, for the end rule's own cases: a flick goes back short of the slow distance, half of 375 px, and a slow stroke short of it rests.
     for (let run = 1; run <= 300; run++) {
-      const rnd = random(run * 31);
+      const rnd = rng(run * 31);
       const page = new FakePage();
       const session = new BackSession(page.host);
       const flick = rnd() < 0.5;

@@ -5,7 +5,7 @@ import { projectState } from "#shared/project.ts";
 import type { Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { RESHAPE_NOT_A_MOVE } from "#shared/reducer/tokens.ts";
-import { apply, DM, P1, P2, room, scene, token } from "#shared/testutil.ts";
+import { apply, DM, P1, P2, rng, room, scene, token } from "#shared/testutil.ts";
 import { resizeGroup } from "../tokens/resize.ts";
 import { worldFor } from "../movement/press.ts";
 import { dragLabel, dragReading, ellipseExit, extraWords, halvedSpeeds, leftText, movedFeet, movementText, pathNow, remoteWalk, speedsLeft, trailSegments, turnTrail, type DragWalk, type MovingToken, type PieceWalk, type TurnView } from "./movement.ts";
@@ -386,14 +386,7 @@ describe("a resize on the turn (docs/design/design-v1-token-window.md 8.7)", () 
     // How often a change of footprint in place came up, so the run is known to try the case it guards.
     let reshapedInPlace = 0;
     for (let seed = 1; seed <= 150; seed++) {
-      let n = seed;
-      // mulberry32: a seeded sequence, so a failure names the seed that makes it again.
-      const random = () => {
-        n = (n + 0x6d2b79f5) | 0;
-        let t = Math.imul(n ^ (n >>> 15), 1 | n);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
+      const random = rng(seed);
       const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
       const half = () => 2 + Math.floor(random() * 32) / 2;
       let state = played([{ t: "room.update", settings: { diagonal: pick(DIAGONALS) } }], { size: pick(SIZES), x: 6, y: 4 });

@@ -8,7 +8,8 @@ import { WorkBudget } from "#shared/rules/walk.ts";
 import { actor, apply, P1, room, scene, token } from "#shared/testutil.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { moveOpsOf, stopText, type DropPlan } from "./drop.ts";
-import { RouteWork, type Frames } from "./routeWork.ts";
+import { Hand } from "./handTesting.ts";
+import { RouteWork } from "./routeWork.ts";
 import { dragStops, type DragDeps } from "./stageHooks.ts";
 
 /*
@@ -23,22 +24,6 @@ import { dragStops, type DragDeps } from "./stageHooks.ts";
  * file the server refused with "A wall is in the way.", and the warhorse
  * stayed put. With fog on and every square revealed the copy is the same.
  */
-
-/** Frames by hand, as dragStops.test.ts drives them. */
-class Hand implements Frames {
-  queue: (() => void)[] = [];
-  now(): number {
-    return 0;
-  }
-  request(run: () => void): number {
-    this.queue.push(run);
-    return this.queue.length;
-  }
-  cancel(): void {}
-  frame(): void {
-    for (const run of this.queue.splice(0)) run();
-  }
-}
 
 /**
  * fu44b-1's room: rock from x 6 to 14 but for a corridor along row 6, sent

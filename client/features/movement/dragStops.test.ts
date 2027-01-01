@@ -5,7 +5,7 @@ import type { RoomState, Token } from "#shared/model.ts";
 import { footprintRect } from "#shared/rules/footprint.ts";
 import { SQUARES } from "#shared/rules/grid.ts";
 import { WorkBudget } from "#shared/rules/walk.ts";
-import { token } from "#shared/testutil.ts";
+import { rng, token } from "#shared/testutil.ts";
 import { dragFootingCells } from "../../canvas/relief/stand.ts";
 import { rulesOutline } from "../../lib/scene.ts";
 import { drawnFootprintGround, type DrawnSource } from "../../lib/view.ts";
@@ -13,7 +13,8 @@ import { localDragSlot } from "../../state/localDrags.ts";
 import { RoomScope } from "../../state/scope.ts";
 import { dragSpots, withSpots } from "../areas/liveTokens.ts";
 import type { DropPlan } from "./drop.ts";
-import { RouteWork, type Frames, type RouteJob } from "./routeWork.ts";
+import { Hand } from "./handTesting.ts";
+import { RouteWork, type RouteJob } from "./routeWork.ts";
 import { dragStops, type DragDeps } from "./stageHooks.ts";
 import { reachSlot, reachTurn, routeSlot, shownLeavesSlot, turnLeavesSlot } from "./store.ts";
 import { line, onTurn, recordedCost, thorn, world } from "./testing.ts";
@@ -23,32 +24,6 @@ import { line, onTurn, recordedCost, thorn, world } from "./testing.ts";
  * a press or a drop still waiting for its frame's budget when the board
  * ends never sends or lands (review ASTRA-16).
  */
-
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Frames by hand. */
-class Hand implements Frames {
-  queue: (() => void)[] = [];
-  now(): number {
-    return 0;
-  }
-  request(run: () => void): number {
-    this.queue.push(run);
-    return this.queue.length;
-  }
-  cancel(): void {}
-  frame(): void {
-    for (const run of this.queue.splice(0)) run();
-  }
-}
 
 function board(view: RoomState, role: DragDeps["role"] = "player", you?: { memberId: string; role: "dm" | "player" }) {
   const frames = new Hand();
@@ -175,7 +150,7 @@ describe("the drag's stops", () => {
 
   test("random drags, drops, presses, refused and cancelled drags, spent frames and ends: each drop lands once or hears once that it is lost, each press sends at most once, and nothing goes after the end", () => {
     for (let seed = 1; seed <= 150; seed++) {
-      const rand = mulberry32(seed);
+      const rand = rng(seed);
       const hero = thorn({ x: 5, y: 5 });
       const view = world({ tokens: [hero], edges: { ...line("w", 8, 0, 6 + Math.floor(rand() * 20)), ...line("n", 9, 0, 4) } });
       const b = board(view);

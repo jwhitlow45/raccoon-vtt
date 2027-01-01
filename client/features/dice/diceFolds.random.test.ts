@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import type { NamedRoll } from "#shared/dice/bonus.ts";
 import type { RollRequest, RoomState } from "#shared/model.ts";
 import type { ActorTarget } from "#shared/protocol.ts";
-import { castAsk, character, room, token } from "#shared/testutil.ts";
+import { castAsk, character, rng, room, token } from "#shared/testutil.ts";
 import { openedBlock } from "./cast/cast.ts";
 import { createDiceFolds, DICE_FOLD_KEYS, DICE_FOLDS_KEY, foldKey, foldKind, type DiceFoldKey, type DiceFoldsStore } from "./diceFolds.ts";
 import { groupAsks, markSendSeen, openForAsks } from "./options.ts";
@@ -26,18 +26,6 @@ import type { CastBlock } from "./optionState.ts";
  * 5. Nothing is written while viewing as a player.
  * 6. A crossing of 900 px refolds nothing.
  */
-
-/** A small seeded generator, so a failing sequence can be run again by its seed. */
-function rng(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function storage() {
   const items = new Map<string, string>();

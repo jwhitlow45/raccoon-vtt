@@ -9,7 +9,7 @@ import { alongStraightLeg, plainLegCost, routeFeet, routePoints, routeStop, rout
 import { landedElevation, legStop } from "#shared/rules/movement.ts";
 import { findRoute, WalkWorld } from "#shared/rules/walk.ts";
 import { publicWorld } from "#shared/rules/walkWorld.ts";
-import { DM, P1, token } from "#shared/testutil.ts";
+import { DM, P1, rng, token } from "#shared/testutil.ts";
 import { cutForWalkers, dropMode, dropView, goesStraight, heldText, holdLabel, keyStep, moveOpsOf, planGroup, planLands, planOne, planPress, planWalk, routeTarget, stopText, walkerOf, walkersStop, type Found } from "./drop.ts";
 import { dragReading, remoteReading } from "../measure/movement.ts";
 import { footprintSize } from "#shared/rules/footprint.ts";
@@ -26,16 +26,6 @@ import type { Op } from "#shared/protocol.ts";
 import { dragLabel } from "../measure/movement.ts";
 import { placedOnHex } from "#shared/rules/footprint.ts";
 import { dragOf } from "./dragTesting.ts";
-
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** A room cut in two by a wall along x = 6, with a closed door at (6, 5) when asked. */
 function divided(door = false, blockMovement = true) {
@@ -181,7 +171,7 @@ describe("a group drag", () => {
   });
 
   test("the dragged token's label reads what its move records: the height it lands at, and no squeeze (review ASTRA-18)", () => {
-    const rand = mulberry32(18);
+    const rand = rng(18);
     let climbed = 0;
     for (let n = 0; n < 150; n++) {
       const heights: Record<string, number> = {};
@@ -390,7 +380,7 @@ describe("a lone drop walks its route (docs/design/design-v1-movement.md 3.1)", 
   });
 
   test("an arrow key's press costs what the route along it does, lattice step by lattice step, by creatures, pits, walls and unseen ground (reviews ASTRA-13 and ASTRA-15)", () => {
-    const rand = mulberry32(13);
+    const rand = rng(13);
     const terrains: (TerrainId | null)[] = [null, null, null, null, "rubble", "water", "difficult", "pit"];
     const rises = [0, 0, 0, 1, 3, 5, 10];
     const dirs = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => ({ x, y }))).filter((d) => d.x !== 0 || d.y !== 0);
@@ -529,7 +519,7 @@ describe("a lone drop walks its route (docs/design/design-v1-movement.md 3.1)", 
   });
 
   test("every drop the client sends is one the server takes, and the drag's picture reads what lands (review MV-O-24)", () => {
-    const rand = mulberry32(24);
+    const rand = rng(24);
     const terrains: (TerrainId | null)[] = [null, null, null, null, "rubble", "water", "difficult", "pit"];
     const rises = [0, 0, 0, 1, 3, 5, 10];
     let routed = 0;
@@ -610,7 +600,7 @@ describe("a lone drop walks its route (docs/design/design-v1-movement.md 3.1)", 
   });
 
   test("random straight walks of Large and Huge creatures over scattered raised squares and rough ground keep what they walk over: the server takes the straight walk's own route by its whole leg, and the label reads what it stores (review MV-PLAIN-1)", () => {
-    const rand = mulberry32(29);
+    const rand = rng(29);
     const int = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
     let routed = 0;
     let wholeLeg = 0;

@@ -12,7 +12,8 @@ import { frameSpots } from "../areas/liveTokens.ts";
 import { dragAim, footprint, frameAim, snapPosition } from "../../lib/scene.ts";
 import { applyEph } from "../../state/ephemeral.ts";
 import { EMPTY_EPHEMERAL } from "../../state/types.ts";
-import { RouteWork, type Frames } from "./routeWork.ts";
+import { Hand } from "./handTesting.ts";
+import { RouteWork } from "./routeWork.ts";
 import { dragStops, type DragDeps, type Release } from "./stageHooks.ts";
 import { routeSlot } from "./store.ts";
 import { line, thorn, world } from "./testing.ts";
@@ -23,21 +24,6 @@ import { line, thorn, world } from "./testing.ts";
  * stops read it back to rules coordinates, except a free drag's aim, which
  * reads the box under the drawn token (SNAP-OPUS3-01).
  */
-
-class Hand implements Frames {
-  queue: (() => void)[] = [];
-  now(): number {
-    return 0;
-  }
-  request(run: () => void): number {
-    this.queue.push(run);
-    return this.queue.length;
-  }
-  cancel(): void {}
-  frame(): void {
-    for (const run of this.queue.splice(0)) run();
-  }
-}
 
 type Node = { x(): number; y(): number; position(p: { x: number; y: number }): void; at: { x: number; y: number }; written: { x: number; y: number }[] };
 
