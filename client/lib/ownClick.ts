@@ -9,6 +9,10 @@
  * where that one is gone. Holding the row still instead would have to hold
  * every width in it too.
  *
+ * A row that grew shorter meanwhile leaves the click to what lies beside it,
+ * such as the map, and never hears of it. So the page is listened to until
+ * the press has clicked or another begins.
+ *
  * A press that slid off its control on purpose clicks nothing, as ever,
  * and a click made by a key or a screen reader has no press to hear.
  *
@@ -42,26 +46,71 @@ export type OwnClick = {
   click(e: Click): void;
 };
 
+/** The click as its control's own. A select never opens for a click that a script made, so it is asked to. */
+function giveBack(on: HTMLElement, e: MouseEvent): void {
+  on.dispatchEvent(new MouseEvent("click", e));
+  const select = on as Partial<HTMLSelectElement>;
+  if (select.nodeName !== "SELECT" || select.disabled) return;
+  // Safari on a phone opens it with the focus.
+  on.focus({ preventScroll: true });
+  try {
+    select.showPicker?.();
+  } catch {
+    // A browser that takes this for no press of the person's leaves it with the focus, where the next tap opens it.
+  }
+}
+
 export function ownClick(): OwnClick {
   let press: Press | null = null;
+  let listening: AbortController | null = null;
+  const forget = () => {
+    press = null;
+    listening?.abort();
+    listening = null;
+  };
+  /** Takes the press's click where it lands beside the row and the popover it began in. */
+  const listen = (on: HTMLElement, box: Box, row: Element) => {
+    const page = row.ownerDocument?.defaultView;
+    if (!page) return;
+    listening = new AbortController();
+    const how = { capture: true, signal: listening.signal };
+    const heard = [row, on.closest("[popover]")];
+    page.addEventListener("pointerdown", (e) => void (e.isPrimary && forget()), how);
+    page.addEventListener(
+      "click",
+      (e) => {
+        if (e.detail === 0 || heard.some((el) => el?.contains(e.target as Node))) return;
+        forget();
+        if (!on.isConnected || !within(box, e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        giveBack(on, e);
+      },
+      how,
+    );
+  };
   return {
     down(e, row) {
       if (!e.isPrimary || e.button !== 0) return;
+      forget();
       const on = controlAt(e.target);
-      if (on !== null) press = { on, box: on.getBoundingClientRect() };
-      else {
+      if (on !== null) {
+        const box = on.getBoundingClientRect();
+        press = { on, box };
+        listen(on, box, row);
+      } else {
         // React also tells the row of presses in its popovers, which may stand elsewhere on the page.
         const controls = [row, (e.target as Element).closest("[popover]")].flatMap((el) => [...(el?.querySelectorAll(CONTROLS) ?? [])]);
         press = { on, stood: new Map(controls.map((el) => [el, el.getBoundingClientRect()])) };
       }
     },
     cancel(e) {
-      if (e.isPrimary) press = null;
+      if (e.isPrimary) forget();
     },
     click(event) {
       const e = event.nativeEvent;
       const began = press;
-      press = null;
+      forget();
       if (began === null || e.detail === 0) return;
       const now = controlAt(e.target);
       if (began.on === null ? now === null || unmoved(began.stood.get(now), now.getBoundingClientRect()) : oneOf(now) === oneOf(began.on)) return;
@@ -70,7 +119,7 @@ export function ownClick(): OwnClick {
       if (began.on === null || !began.on.isConnected || !within(began.box, e)) return;
       // The browser gave focus to what it clicked, where the next Enter would press it.
       if (now !== null && now === now.ownerDocument.activeElement) began.on.focus({ preventScroll: true });
-      began.on.dispatchEvent(new MouseEvent("click", e));
+      giveBack(began.on, e);
     },
   };
 }

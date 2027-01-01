@@ -13,8 +13,8 @@ class Button {
     this.ownerDocument = doc;
     this.left = left;
   }
-  closest(): Button {
-    return this;
+  closest(of: string): Button | null {
+    return of === "[popover]" ? null : this;
   }
   getBoundingClientRect() {
     return { left: this.left, right: this.left + 60, top: 0, bottom: 44 };
@@ -144,5 +144,67 @@ describe("a click counts for the control its press began on", () => {
     down(cancel, { button: 2 });
     assert.equal(click(place, 30), true);
     assert.deepEqual([place.clicks, cancel.clicks], [[], []]);
+  });
+
+  /** A row on a page that hears every click, the row only those inside it. */
+  function onPage() {
+    const page = new EventTarget();
+    const doc: { activeElement: Button | null } = { activeElement: null };
+    const place = new Button(doc, 0);
+    const own = ownClick();
+    const rowEl = { ownerDocument: { defaultView: page }, contains: (at: unknown) => at === place, querySelectorAll: () => [place] };
+    const press = (type: string) => page.dispatchEvent(Object.assign(new Event(type), { isPrimary: true }));
+    const down = (target: unknown = place) => {
+      press("pointerdown");
+      own.down({ target, isPrimary: true, button: 0 } as never, rowEl as never);
+    };
+    /** Whether a click beside the row went on to what it landed on. */
+    const beside = (x: number, detail = 1, target: unknown = { beside: true }) => {
+      const e = Object.assign(new Event("click", { cancelable: true }), { clientX: x, clientY: 20, detail });
+      Object.defineProperty(e, "target", { value: target });
+      page.dispatchEvent(e);
+      return !e.defaultPrevented;
+    };
+    return { place, down, beside, press, cancel: own.cancel };
+  }
+
+  test("one that lands beside a row grown shorter goes back to its own control too, and to nothing else", () => {
+    const { place, down, beside } = onPage();
+    down();
+    assert.equal(beside(55), false, "what lies there, such as the map, gets none");
+    assert.deepEqual(place.clicks, [1]);
+    assert.equal(beside(55), true, "the next click there has no press of the row's");
+    down();
+    assert.equal(beside(65), true, "a press that slid off on purpose is the page's");
+    down();
+    place.isConnected = false;
+    assert.equal(beside(55), true);
+    assert.deepEqual(place.clicks, [1]);
+  });
+
+  test("a press that made no click is over with the next press anywhere, and with a cancel", () => {
+    const { place, down, beside, press, cancel } = onPage();
+    down();
+    press("pointerdown");
+    assert.equal(beside(30), true);
+    down();
+    cancel({ isPrimary: true });
+    assert.equal(beside(30), true);
+    down();
+    assert.equal(beside(30, 0), true, "a key's");
+    assert.equal(beside(30, 1, place), true, "one inside the row is the row's to hear");
+    assert.deepEqual(place.clicks, []);
+  });
+
+  test("a click given back to a select opens it, since none that a script makes does", () => {
+    for (const shows of ["opens", "refuses", "cannot"] as const) {
+      const { place, cancel, down, click, doc } = row();
+      const opened: string[] = [];
+      Object.assign(place, { nodeName: "SELECT", disabled: false, ...(shows === "cannot" ? {} : { showPicker: () => (opened.push("open"), shows === "refuses" && assert.fail("no press of the person's")) }) });
+      down(place);
+      assert.equal(click(cancel, 30), false);
+      assert.deepEqual([opened.length, doc.activeElement === (place as Button)], [shows === "cannot" ? 0 : 1, true], shows);
+      assert.deepEqual(cancel.clicks, []);
+    }
   });
 });
