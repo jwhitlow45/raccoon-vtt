@@ -1,5 +1,6 @@
 import { columnTop, EDGE, inToastLayer, nextToastPlaces, restFloor, SUMMARY_ROW, TOAST_MIN, toastTop, type BarFacts, type ColumnFacts, type ToastPlace, type ToastPlaces } from "../canvas/barDock.ts";
 import { theme } from "../lib/theme.ts";
+import type { Toast } from "../state/types.ts";
 
 /** Places portal hosts in display order without remounting their toast contents. */
 export function putToastHosts(stack: HTMLElement, hosts: readonly HTMLElement[]): void {
@@ -479,4 +480,15 @@ export function rowFootOf(a: { floor: number | null; request: boolean; stands: b
   if (a.request && a.room - (usual + EDGE) >= TOAST_MIN) return usual;
   if (a.column?.row !== undefined) return null;
   return a.column ? a.column.top + SUMMARY_ROW : usual;
+}
+
+/**
+ * What the sides of a token window were tried for, which a toast that showed
+ * whole on none of them is not tried again for. With no row over the top bar
+ * to stand as instead, it waits undrawn, so there the sides count too, and it
+ * tries them again once the window has moved.
+ */
+export function sidesTriedFor(a: { toast: Pick<Toast, "id" | "text" | "action" | "actions" | "said"> | undefined; screen: readonly number[]; overBar: number | null; besides: readonly BesidePlace[] }): string {
+  const { toast } = a;
+  return JSON.stringify([toast?.id, toast?.text, toast?.action?.label, toast?.actions?.map((send) => send.label), toast?.said, ...a.screen, a.overBar === null ? a.besides : null]);
 }

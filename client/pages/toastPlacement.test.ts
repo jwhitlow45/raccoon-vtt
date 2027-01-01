@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import * as React from "react";
-import { cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, dismissAllFits, placeRoomToasts, putToastHosts, rowFootOf, sheetToastFloor, sheetToastsToDismiss, showsWhole, toastStartTop } from "./toastPlacement.ts";
+import { cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, dismissAllFits, placeRoomToasts, putToastHosts, rowFootOf, sheetToastFloor, sheetToastsToDismiss, showsWhole, sidesTriedFor, toastStartTop } from "./toastPlacement.ts";
 import { columnFacts, columnTop, EDGE, nextToastPlaces, NO_TOAST_PLACES, raisedRow, SHADOW_ROOM, SUMMARY_ROW, TOAST_MIN, toastTop, type ColumnFacts, type ToastPlace } from "../canvas/barDock.ts";
 import { pageHeightOf } from "../components/sheetCap.ts";
 import { theme } from "../lib/theme.ts";
@@ -923,4 +923,13 @@ test("the alerts' summary row rises over the room's name on a phone held sideway
   assert.ok(spot.right <= 151.05 - EDGE * zoom && spot.left >= 47 * zoom && spot.right - spot.left >= theme.touch * zoom);
   // Where the window has no inset, the shadow keeps its own room from the edge.
   assert.equal(summaryRowRules({ usual: rules.row, chrome: { safe: { left: 0 }, top: 52.76, controls: 60 }, zoom, height: 246.15, ceiling: 0, lasting: null, mapToasts: null, toastRow: null, controls: [] }).minLeft, SHADOW_ROOM * zoom);
+});
+
+test("a toast that showed whole beside no window tries the sides again as the window moves only where no row over the bar shows it", () => {
+  const toast = { id: 7, text: "Needle Plate went off: Goblin 2." } as never;
+  const at = (overBar: number | null, left: number, over = toast) => sidesTriedFor({ toast: over, screen: [720, 450, 1], overBar, besides: [{ left, width: 200, foot: 400 }] });
+  assert.notEqual(at(null, 12), at(null, 40), "it waits undrawn, so a window that moved may have left it room");
+  assert.equal(at(null, 12), at(null, 12));
+  assert.equal(at(0, 12), at(0, 40), "it stands as the row, and would go to and fro with the alerts");
+  assert.notEqual(at(0, 12), at(0, 12, { id: 7, text: "Needle Plate went off: Goblin 2.", action: { label: "Save and damage" } } as never));
 });

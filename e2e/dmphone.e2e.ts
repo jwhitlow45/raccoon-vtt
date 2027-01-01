@@ -753,8 +753,13 @@ describe("raccoon-vtt: a DM runs the session from a phone", { timeout: 600_000 }
       const drawn = dm.locator('[data-toast]:visible, [data-alert]:visible, button:visible:text-matches("to answer")');
       const shown = await Promise.all(Array.from({ length: await drawn.count() }, async (_, i) => ({ words: (await drawn.nth(i).textContent()) ?? "", ...(await shownRect(drawn.nth(i))) })));
       assert.deepEqual(shown.filter((s) => intersects(s, asked)), [], `${tool}: these stand over its request at ${JSON.stringify(asked)}`);
-      const lowest = Math.max(...shown.map((s) => s.bottom));
-      assert.ok(lowest > asked.top - 44, `${tool}: the lowest toast ends at ${lowest}, with room to spare over the request at ${asked.top}, so this step shows nothing`);
+      const toasts = dm.locator("[data-toast]:visible");
+      assert.ok((await toasts.count()) >= 3, `${tool}: too few toasts, so this step shows nothing`);
+      // The lower half of the map stays free for the tap, but for what the newest needs to show whole.
+      const tops = await Promise.all((await toasts.all()).map(async (t) => await shownRect(t)));
+      const newest = await rectOf(toasts.last());
+      const [top, foot] = [Math.min(...tops.map((t) => t.top)), Math.max(...tops.map((t) => t.bottom))];
+      assert.ok(foot - top <= Math.max((asked.top - top) / 2, newest.bottom - newest.top) + 2, `${tool}: the toasts take ${top} to ${foot} over a request at ${asked.top}`);
     };
     try {
       await ops.send({ t: "encounter.start", entries: [{ id: uuidv7(), tokenId: run.hag, value: 12 }] });

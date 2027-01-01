@@ -66,15 +66,16 @@ export function useToastStack() {
     following.current = true;
     if (shown.max !== null) update(FITS);
   };
-  /** After the hosts are placed: what to drop from `list` (barDock.ts fitToasts), and otherwise the room it scrolls in and its fades, the newest kept in view. */
-  const fit = (list: readonly Toast[], height: (t: Toast) => number, foot: number | null, zoom: number): number[] => {
+  /** After the hosts are placed: what to drop from `list` (barDock.ts fitToasts), and otherwise the room it scrolls in and its fades, the newest kept in view. `share` is how much of the room it may take, and the newest gets what it needs to show whole. */
+  const fit = (list: readonly Toast[], height: (t: Toast) => number, foot: number | null, zoom: number, share = 1): number[] => {
     const el = box.current;
     if (!el || list.length === 0 || foot === null) {
       fits();
       return [];
     }
     zoomAt.current = zoom;
-    const room = foot * zoom - el.getBoundingClientRect().top;
+    const all = foot * zoom - el.getBoundingClientRect().top;
+    const room = Math.min(all, Math.max(all * share, height(list[list.length - 1]!)));
     const { drop, scrolls } = fitToasts(
       list.map((t) => ({ id: t.id, height: height(t), action: holdsPlace(t), logged: t.logged === true })),
       theme.space(2) * zoom,

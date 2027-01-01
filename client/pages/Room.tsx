@@ -41,7 +41,7 @@ import { QuietLoadNotice } from "./QuietLoadNotice.tsx";
 import { useTypedHold } from "./typedHold.ts";
 import { UpdateNotice } from "./UpdateNotice.tsx";
 import { DISMISS_ALL, dismissAllBox, dismissAllTakes, ToastNote, toastPortals, toastRow, toastStacks, useToastStack, type ToastPress } from "./ToastParts.tsx";
-import { besideTop, dockedBarEdge, measureMapToasts, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, rowFootOf, dismissAllFits, sheetToastsToDismiss, showsWhole, toastHostOf, toastLists, toastStartTop, type ToastRowPlace } from "./toastPlacement.ts";
+import { besideTop, dockedBarEdge, measureMapToasts, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, placeRoomToasts, settleToastHosts, lowerFloor, rowFootOf, dismissAllFits, sheetToastsToDismiss, showsWhole, sidesTriedFor, toastHostOf, toastLists, toastStartTop, type ToastRowPlace } from "./toastPlacement.ts";
 import { chipDialogSlot } from "./chipDialog.ts";
 import { BlackoutChip, ChipDialogs, DmChip, DmClockChip, useBlackoutShown, useYouName, YouChip, type GaveWay } from "./ChipMenus.tsx";
 import { Loading } from "../components/Loading.tsx";
@@ -2326,7 +2326,7 @@ function Toasts(props: {
    */
   const newest = showing[showing.length - 1];
   const besides = overBars && wholeToast === undefined ? (props.row?.besides ?? []) : [];
-  const holds = JSON.stringify([newest?.id, newest?.text, newest?.action?.label, newest?.actions?.map((send) => send.label), newest?.said, width, height, zoom]);
+  const holds = sidesTriedFor({ toast: newest, screen: [width, height, zoom], overBar, besides });
   const [tried, setTried] = useState({ holds: "", sides: 0 });
   const triedSides = tried.holds === holds ? tried.sides : 0;
   const beside = besides[triedSides];
@@ -2455,12 +2455,12 @@ function Toasts(props: {
     const nextRow = r ? { top: r.top, bottom: r.bottom } : null;
     const wasRow = dockStore.getState().toastRow;
     if (nextRow === null ? wasRow !== null : wasRow === null || Math.abs(wasRow.top - nextRow.top) > 0.5 || Math.abs(wasRow.bottom - nextRow.bottom) > 0.5) dockStore.setState({ toastRow: nextRow });
-    const height = (t: Toast) => hosts.current.get(t.id)?.firstElementChild?.getBoundingClientRect().height ?? 0;
+    const tall = (t: Toast) => hosts.current.get(t.id)?.firstElementChild?.getBoundingClientRect().height ?? 0;
     for (const [stack, list] of [
       [stacks.notices, overMap],
       [stacks.layer, low],
     ] as const) {
-      const drop = stack.fit(list, height, lowerFloor(props.foot, props.openFloor), zoom);
+      const drop = stack.fit(list, tall, lowerFloor(props.foot, props.openFloor), zoom, height < LOW_MAP ? 0.5 : 1);
       for (const id of drop) ui.dismissToast(id);
     }
     const notices = stacks.notices.box.current;
@@ -2518,6 +2518,9 @@ function Toasts(props: {
     </>
   );
 }
+
+/** The layout height, as of a phone on its side, under which the toasts leave the lower half of their room to the map: three of them lay over most of it, where the DM was to tap a place for a creature. */
+const LOW_MAP = 420;
 
 /** How long after the screen turns a toast at the top of the notices may still be placed again under the column's card. */
 const TURN_MS = 600;
