@@ -13,7 +13,7 @@ import { pillStands } from "../../canvas/markStand.ts";
 import { useIsoGround, useTreeShownView } from "../../canvas/relief/context.ts";
 import { boardTheme } from "../../lib/theme.ts";
 import type { LayerProps } from "../layers.ts";
-import { isoTrapBadges, isoTrapNameMarkers, linkFrames, trapNameMarkers, trapSquares } from "../traps/TrapLayer.tsx";
+import { isoTrapBadges, isoTrapNameMarkers, linkFrames, trapNameMarkers, trapSquares, useBodies } from "../traps/TrapLayer.tsx";
 import { trapNameShown } from "../traps/rules.ts";
 import { FLOOR_LINK_ATTR } from "./ids.ts";
 import { dropChip, linkMarksLine } from "./linkWords.ts";
@@ -91,10 +91,12 @@ export const LinkLayer = memo(function LinkLayer(props: LayerProps) {
   // Judged by where the screen's edge slides each pill at the camera's rest, read alike by both isometric stages, so a pan lays out nothing until it stops.
   const view = useRestView();
   const boardPx = useBoardPx();
+  // Read only where there are ends to keep off a turned name, so on other floors a creature's move costs nothing here.
+  const bodies = useBodies(grid, props.scene.id, iso === null && list.length > 0);
   // Top-down places a name in cells. Isometric stands it where isoTrapNames places it with no token text (F11-6), and takes the rest view, in view units, by what it draws.
   const trapNames = useMemo(
-    () => (iso ? isoTrapNameMarkers(grid, props.scene.id, traps, chunks, scale, dm, frames, iso, view) : trapNameMarkers(grid, props.scene.id, traps, chunks, scale, boardPx, dm, frames, view)),
-    [grid, props.scene.id, traps, chunks, scale, boardPx, dm, frames, iso, view],
+    () => (iso ? isoTrapNameMarkers(grid, props.scene.id, traps, chunks, scale, dm, frames, iso, view) : trapNameMarkers(grid, props.scene.id, traps, chunks, scale, boardPx, dm, frames, view, bodies)),
+    [grid, props.scene.id, traps, chunks, scale, boardPx, dm, frames, iso, view, bodies],
   );
   const squares = useMemo(() => trapSquares(grid, props.scene.id, traps), [grid, props.scene.id, traps]);
   const badges = useMemo(() => (iso ? isoTrapBadges(grid, props.scene.id, traps, chunks, scale, dm, iso) : []), [iso, grid, props.scene.id, traps, chunks, scale, dm]);

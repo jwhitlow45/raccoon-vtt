@@ -88,7 +88,7 @@ export const TrapLayer = memo(function TrapLayer(props: LayerProps) {
   // Isometric places the names together, so none covers another's (isoTrapNames). Top-down's TrapNameLayer places each alone.
   // Top-down's names keep off the other traps' badges. Isometric's keep off the badges as they stand (isoTrapNames).
   const badges = useMemo(() => (iso ? NO_BADGES : trapBadgeBoxes(grid, props.scene.id, traps, chunks, props.scale, dm)), [iso, grid, props.scene.id, traps, chunks, props.scale, dm]);
-  const bodies = useBodies(grid, props.scene.id);
+  const bodies = useBodies(grid, props.scene.id, true);
   const standing = useMemo(
     () => (iso && names ? isoTrapNames(grid, props.scene.id, traps, chunks, props.scale, dm, frames, iso, view, names, linkPills) : null),
     [iso, names, grid, props.scene.id, traps, chunks, props.scale, dm, frames, view, linkPills],
@@ -138,7 +138,7 @@ export const TrapNameLayer = memo(function TrapNameLayer(props: LayerProps) {
   const boardPx = useBoardPx();
   const badges = useMemo(() => trapBadgeBoxes(grid, props.scene.id, traps, chunks, props.scale, dm), [grid, props.scene.id, traps, chunks, props.scale, dm]);
   const list = useMemo(() => Object.values(traps).filter((t) => t.sceneId === props.scene.id), [traps, props.scene.id]);
-  const bodies = useBodies(grid, props.scene.id);
+  const bodies = useBodies(grid, props.scene.id, true);
   return (
     <Group listening={false}>
       {list.map((trap) => {
@@ -237,10 +237,10 @@ function bodiesOnce(g: Grid, sceneId: string, tokens: Readonly<Record<string, To
     }));
 }
 
-/** What a turned trap name keeps off on this page, for Top-down alone: Isometric turns none (Pill.tsx `flip`). */
-function useBodies(g: Grid, sceneId: string): () => readonly Box[] {
-  const tokens = useTreeShownView((s) => s.floorView?.tokens ?? NO_TOKENS);
-  return useMemo(() => bodiesOnce(g, sceneId, tokens), [g, sceneId, tokens]);
+/** What a turned trap name keeps off on this page (trapNamePill). Not `turns`, as in Isometric, which turns none (Pill.tsx `flip`), it reads no token and stays the same function, so a creature's move draws nothing anew for it. */
+export function useBodies(g: Grid, sceneId: string, turns: boolean): () => readonly Box[] {
+  const tokens = useTreeShownView((s) => (turns ? (s.floorView?.tokens ?? NO_TOKENS) : NO_TOKENS));
+  return useMemo(() => (turns ? bodiesOnce(g, sceneId, tokens) : NO_BODIES), [g, sceneId, tokens, turns]);
 }
 
 /** Each trap's badge of a scene as Top-down draws it, in cells, by trap id: what another trap's name keeps off. */
@@ -260,14 +260,16 @@ export function trapBadgeBoxes(g: Grid, sceneId: string, traps: Readonly<Record<
  * the published, nudged names: token text keeps off the link pills (IsoBoard
  * tokenLayoutPills), the nudge keeps trap names off token text, so reading the
  * nudged spot would let a link pill move token text that moves a trap name
- * that moves the link pill.
+ * that moves the link pill. `bodies` are the creatures a turned name keeps
+ * off (useBodies), asked of every caller, since without them the spot is one
+ * where the name may not draw.
  */
-export function trapNameMarkers(g: Grid, sceneId: string, traps: Readonly<Record<string, Trap>>, chunks: Readonly<Record<string, BuildChunk>>, scale: number, boardPx: number | null, dm: boolean, ends: readonly Outline[] = [], view: Box | null = null): PillSpec[] {
+export function trapNameMarkers(g: Grid, sceneId: string, traps: Readonly<Record<string, Trap>>, chunks: Readonly<Record<string, BuildChunk>>, scale: number, boardPx: number | null, dm: boolean, ends: readonly Outline[] | undefined, view: Box | null | undefined, bodies: () => readonly Box[]): PillSpec[] {
   const badges = trapBadgeBoxes(g, sceneId, traps, chunks, scale, dm);
   return Object.values(traps)
     .filter((t) => t.sceneId === sceneId)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .flatMap((t) => trapNamePill(g, t, chunks, scale, boardPx, dm, ends, view, badges) ?? []);
+    .flatMap((t) => trapNamePill(g, t, chunks, scale, boardPx, dm, ends, view, badges, bodies) ?? []);
 }
 
 /**

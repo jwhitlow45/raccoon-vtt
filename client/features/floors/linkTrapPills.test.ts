@@ -45,7 +45,7 @@ test("a trap's name keeps off the frames of the hole and the stairs beside it, w
   assert.ok(covers(trapNamePill(SQUARES, trap, {}, SCALE, null, true)!, frames), "over the middle of its top edge the name covers the stairs");
   const name = trapNamePill(SQUARES, trap, {}, SCALE, null, true, frames)!;
   assert.ok(!covers(name, frames), `the name at ${JSON.stringify(name)} covers a frame`);
-  assert.deepEqual(trapNameMarkers(SQUARES, "s1", { t: trap }, {}, SCALE, null, true, frames), [name], "the link layer keeps off the name where it is drawn");
+  assert.deepEqual(trapNameMarkers(SQUARES, "s1", { t: trap }, {}, SCALE, null, true, frames, null, () => []), [name], "the link layer keeps off the name where it is drawn");
 });
 
 test("a stairs' name over its top edge moves under its bottom edge where it would cover a trap's squares", () => {
@@ -84,7 +84,27 @@ test("a trap's name is judged where the screen's edge slides it, so it takes the
   assert.deepEqual(blind, alone, "judged where it stands, the first spot is kept");
   const seen = trapNamePill(SQUARES, trap, {}, scale, null, true, frames, view)!;
   assert.ok(off(seen, view), `the name at ${JSON.stringify(seen)} covers the frame once slid`);
-  assert.deepEqual(trapNameMarkers(SQUARES, "s1", { t: trap }, {}, scale, null, true, frames, view), [seen], "the link layer keeps off the name where it is drawn");
+  assert.deepEqual(trapNameMarkers(SQUARES, "s1", { t: trap }, {}, scale, null, true, frames, view, () => []), [seen], "the link layer keeps off the name where it is drawn");
+});
+
+test("the link layer keeps off a trap's name where it stands for the sake of a creature in the trap, turned by a bar, and a stairs' name does too", () => {
+  const scale = 50;
+  const trap = makeTrap("t", { name: "Hidden Pit", zone: { cells: [{ x: 10, y: 10, w: 1, h: 1 }] } });
+  // The top bar ends 10 px over the trap's top edge, and a creature stands in the trap, so the name hangs under the trap.
+  const view = { x0: 0, y0: 10 - 10 / scale, x1: 30, y1: 40 };
+  const bodies = () => [{ x0: 10, y0: 10, x1: 11, y1: 11 }];
+  const drawn = trapNamePill(SQUARES, trap, {}, scale, null, true, [], view, undefined, bodies)!;
+  const marks = trapNameMarkers(SQUARES, "s1", { t: trap }, {}, scale, null, true, [], view, bodies);
+  assert.deepEqual(marks, [drawn]);
+  const free = trapNamePill(SQUARES, trap, {}, scale, null, true, [], view)!;
+  assert.notDeepEqual(free, drawn, "the set-up: the creature moves the name");
+  const box = (p: PillSpec) => pillPlace({ ...p, scale, boardPx: null }, view).box;
+  const at = box(drawn);
+  const stairs = stairsEnd({ x: 10, y: 12, w: 2, h: 2 });
+  const placed = (pills: readonly PillSpec[]) => box(placeEnds([stairs], pills, scale, null, null, () => true, [], { view, clear: true }).get("s")!.pill!);
+  const meets = (b: ReturnType<typeof box>) => Math.min(b.x1, at.x1) > Math.max(b.x0, at.x0) && Math.min(b.y1, at.y1) > Math.max(b.y0, at.y0);
+  assert.ok(meets(placed([free])), "the set-up: kept off the spot without the creature, the stairs' name lands on the name as drawn");
+  assert.ok(!meets(placed(marks)));
 });
 
 test("in Isometric a hole's pills keep off the trap name as isoTrapNamePill stands it with no token text (F11-6)", () => {
