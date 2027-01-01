@@ -12,18 +12,25 @@
  */
 import type { Locator } from "playwright-core";
 import { uuidv7 } from "../shared/ids.ts";
+import { openSceneGroup } from "../e2e/harness.ts";
 import { actor, guideRoom, openPanel, picture, reload, scrollToTop } from "./guideRoom.ts";
 
 const HOUR = 3_600;
 /** Day 2, 6:20 PM, on a clock of days. */
 const START = 86_400 + 18 * HOUR + 20 * 60;
 
-await guideRoom("timed", {}, async ({ dm, ops, sceneId }) => {
+await guideRoom("timed", {}, async ({ dm, join, ops, sceneId }) => {
+  // A mill by the road, which Ana's two characters reach at dusk.
+  await ops.send({ t: "scene.update", sceneId, patch: { name: "Mill road", bounds: { w: 16, h: 12 }, fogEnabled: false } });
+  await ops.send({ t: "build.rect", sceneId, terrain: "grass", x: 0, y: 0, w: 16, h: 12 });
+  await ops.send({ t: "build.rect", sceneId, terrain: "dirt", x: 0, y: 7, w: 16, h: 2 });
+  await ops.send({ t: "build.rect", sceneId, terrain: "wood", x: 9, y: 1, w: 5, h: 4 });
+  const { id: ana } = await join("Ana", "#30a46c");
   const thorn = uuidv7();
   const bree = uuidv7();
-  for (const [id, name, hp, x, y] of [[thorn, "Thorn", 52, 10, 8], [bree, "Bree", 38, 11, 9]] as const) {
-    await ops.send({ t: "character.create", character: { id, name, size: "medium", ownerIds: [], actor: actor(hp, { ac: 15 }) } });
-    await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId, kind: "pc", name, size: "medium", x, y, visibility: "all", disposition: "ally", ownerIds: [], actor: { ref: id } } });
+  for (const [id, name, hp, x, y] of [[thorn, "Thorn", 52, 5, 7], [bree, "Bree", 38, 7, 8]] as const) {
+    await ops.send({ t: "character.create", character: { id, name, size: "medium", ownerIds: [ana], actor: actor(hp, { ac: 15 }) } });
+    await ops.send({ t: "token.create", token: { id: uuidv7(), sceneId, kind: "pc", name, size: "medium", x, y, visibility: "all", disposition: "ally", ownerIds: [ana], actor: { ref: id } } });
   }
   await ops.send({ t: "clock.start", id: uuidv7(), at: START, shown: true, calendar: { kind: "days" } });
   await ops.send({ t: "clock.update", daylight: { dawn: 5.5 * HOUR, dusk: 18 * HOUR } });
@@ -47,17 +54,18 @@ await guideRoom("timed", {}, async ({ dm, ops, sceneId }) => {
     await s.getByRole("combobox", { name: "Unit", exact: false }).or(s.getByRole("combobox").last()).last().selectOption({ label: "Minutes" });
   });
   await conditions.getByText(/^Lasts 90 minutes, to 7:50 PM/).waitFor();
+  // Under the Hit Points, which stay at the panel's top as it scrolls.
+  await scrollToTop(conditions.getByText("Conditions", { exact: true }).first(), 170);
   await dm.mouse.move(5, 790);
   await picture(dm, "effect-time-span");
 
   // The scene's Light on Time of day, which works with party vision, and Explore turns that on.
   const scenes = await openPanel(dm, "Scenes");
-  await scenes.getByRole("radio", { name: /^Explore/ }).first().click();
-  const fold = scenes.locator("button[aria-expanded]").filter({ hasText: /^Light and weather/ }).first();
-  if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
-  await scenes.getByRole("radio", { name: "Time of day", exact: true }).or(scenes.getByRole("button", { name: "Time of day", exact: true })).first().click();
+  await (await openSceneGroup(scenes, "Fog and vision")).getByRole("radio", { name: /^Explore/ }).check();
+  const light = await openSceneGroup(scenes, "Light and weather");
+  await light.getByRole("radio", { name: "Time of day", exact: true }).check();
   await scenes.getByText(/It is Dim now/).waitFor();
-  await scrollToTop(fold);
+  await scrollToTop(light);
   await dm.mouse.move(5, 790);
   await picture(dm, "light-time-of-day");
 

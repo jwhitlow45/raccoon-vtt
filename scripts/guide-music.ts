@@ -5,6 +5,7 @@
  * - sound-panel.webp: the Sound panel's Now playing while a playlist and
  *   two background sounds play.
  * - sound-library.webp: its Library view.
+ * - volume.webp: the speaker in the top bar pressed, its levels under it.
  * - music-maker.webp: the playlist maker's pop-up on a computer.
  * - music-up-next.webp: Up next on a phone with a track's More menu open.
  * - screen-phone.webp: the phone's Panels list.
@@ -85,6 +86,12 @@ await guideRoom("music", {}, async (room) => {
   const panel = await openPanel(dm, "Sound");
   await panel.locator("[data-music-track]").waitFor();
   await picture(dm, "sound-panel");
+
+  await dm.locator("header [data-volume-button]").click();
+  await dm.getByRole("switch", { name: "Ping sound" }).waitFor();
+  await dm.mouse.move(5, 790);
+  await picture(dm, "volume");
+  await dm.keyboard.press("Escape");
 
   // Library, the panel's second view: the search, the sort, three playlists with Tavern night playing, and the tracks.
   await panel.getByRole("tablist", { name: "Sound", exact: true }).getByRole("tab", { name: "Library", exact: true }).click();

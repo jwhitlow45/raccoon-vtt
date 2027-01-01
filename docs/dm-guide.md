@@ -2639,7 +2639,7 @@ The clock never runs on its own. It moves when you move it, when the party takes
 
 Nothing reaches the table before that last press. A clock you start hidden never shows a player anything, not even the line in Chat that says it started.
 
-![The Time panel on a computer, with a Months clock running: Thursday, Deepwinter 4, 1204 AF at 6:10 AM, Dawn, the four steps and Other amount, Set the date and time, the Players see the date and time switch, Calendar and Stop.](dm-guide/time-panel.webp)
+![The Time panel on a computer, with a Months clock running: Thursday, Deepwinter 4, 1204 AF at 6:10 AM, Dawn, the four steps and Other amount, Set the date and time, the Players see the date and time switch, Calendar…, and the times of Dawn and dusk with Change.](dm-guide/time-panel.webp)
 
 ### Moving the clock on
 
@@ -2654,7 +2654,7 @@ Each step applies at once on every device. A Short Rest never moves the clock on
 
 On a computer, a small chip in the top bar shows the date and time, such as "Deepwinter 4, 6:10 AM", from 900 px of screen width. Press it and the four steps open under it, **10 minutes**, **1 hour**, **8 hours** and **To dawn**, with **Open Time** below them. The popover stays open for a second step, and the side panel keeps its tab. It leaves the bar early, right after **Search** shrinks to its icon and, in a fight, the next faces drop, and it comes back once the window is wider or the date is shorter. While it is off the bar, and always on a phone, the **DM** menu's **Time** item opens the same steps, as a sheet on a phone (see [The DM menu](#the-dm-menu)).
 
-![The clock chip pressed in the top bar, between the speaker and Undo: its popover reads "Day 3, 8:00 PM, Night" over 10 minutes, 1 hour, 8 hours, To dawn and Open Time.](dm-guide/time-chip.webp)
+![The clock chip pressed in the top bar, between the speaker and Undo: its popover reads "Deepwinter 4, 6:10 AM, Dawn" over 10 minutes, 1 hour, 8 hours, To dawn and Open Time.](dm-guide/time-chip.webp)
 
 ### Setting the date and time
 

@@ -3,6 +3,7 @@
  * the calendar", docs/design/design-v1-calendar.md):
  *
  * - time-panel.webp: the Time panel on a Months clock running.
+ * - time-chip.webp: the clock chip in the top bar pressed, its steps under it.
  * - time-calendar.webp: the Calendar dialog open over it, scrolled down to
  *   the week, the words after the year and Today.
  *
@@ -41,6 +42,13 @@ await guideRoom("time", {}, async (room) => {
   const panel = await openPanel(dm, "Time");
   await panel.locator("[data-clock-date]").waitFor();
   await picture(dm, "time-panel");
+
+  const chip = dm.locator("header").getByRole("button", { name: /Deepwinter 4/ });
+  await chip.click();
+  await dm.getByRole("button", { name: /^Open Time/ }).waitFor();
+  await dm.mouse.move(5, 790);
+  await picture(dm, "time-chip");
+  await dm.keyboard.press("Escape");
 
   await panel.getByRole("button", { name: "Calendar…" }).click();
   const dialog = dm.getByRole("dialog", { name: "Calendar" });
