@@ -1,9 +1,9 @@
 # Every check on pushes to main or ci/ branches, and on pull requests to
 # main: typecheck, integration tests (twice, the second on the real clock),
-# unit tests in 5 shards, e2e files in 14 shards, and the desktop app's LAN file in
-# Chromium and WebKit. That is 24 jobs with the build and the CI passed job,
-# and e2e-macos when it has files. One run peaks at 22
-# Linux jobs of the account's 20, so two of its jobs wait for a runner, and a
+# unit tests in 5 shards, e2e files in 15 shards, and the desktop app's LAN file in
+# Chromium and WebKit. That is 25 jobs with the build and the CI passed job,
+# and e2e-macos when it has files. One run peaks at 23
+# Linux jobs of the account's 20, so three of its jobs wait for a runner, and a
 # run that overlaps it queues part of its shards: a single run's speed was
 # chosen over two runs at full speed at once.
 #
@@ -256,15 +256,16 @@ jobs:
   e2e:
     needs: build
     runs-on: ubuntu-24.04
-    # 14 shards (scripts/ci-scope.ts SHARDS) of about 30 minutes each,
+    # 15 shards (scripts/ci-scope.ts SHARDS) of about 34 minutes each,
     # balanced by scripts/e2e-shard.ts from e2e/durations.json, which holds
     # the seconds a file took in CI.
     # The shard's deadline keeps it inside this limit even when a file hangs.
     # A shard leaves out a file its deadline can't hold at one and a half
     # times the recorded seconds, so the limit is that for a whole shard,
     # plus the slowest setup seen, 6 minutes, and room for files to come.
-    # At 45 minutes every shard left files out. More shards would only
-    # wait for a runner, and a higher limit makes no green run slower.
+    # At 45 minutes every shard left files out. The suite takes 15 shards to
+    # fit under the limit. More would only wait for a runner, and a higher
+    # limit makes no green run slower.
     # A docs-only push gets one shard, which runs the guide's file alone.
     timeout-minutes: 65
     strategy:

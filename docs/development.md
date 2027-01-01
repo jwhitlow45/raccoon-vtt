@@ -249,7 +249,7 @@ These jobs run on Ubuntu:
   The step runs under `scripts/unit-watch.ts`, which fails a shard still running
   3 minutes before the job's limit and names each test file it was still running,
   with its processor time, which tells a file that waits from one that loops.
-- **e2e**, 14 shards at once: each shard installs, downloads the build,
+- **e2e**, 15 shards at once: each shard installs, downloads the build,
   gets a postgres service container of its own and runs its share of
   `e2e/*.e2e.ts`, one file at a time, in Google Chrome.
   One of them, `e2e/a11y.e2e.ts`, is the accessibility sweep: axe-core over
@@ -290,7 +290,7 @@ the system Chrome, and each file's log names the version it ran on. With
 `E2E_CHROME_PATH` unset, as on a laptop, the system Chrome runs. To move to
 a new build, change `CHROME_VERSION` and the two checksums, one for
 `chrome-linux64.zip` and one for `chrome-mac-arm64.zip`, at the top of
-`ci.yml`. The **Nightly Chrome** workflow runs the 14 shards each night on
+`ci.yml`. The **Nightly Chrome** workflow runs the 15 shards each night on
 the image's own Chrome stable, so a new release shows up there first. It is
 not a required check, and a red run only says the pin needs a look.
 
@@ -321,11 +321,11 @@ shard prints the time every file took. After a file grows or a new one
 lands, rewrite the list from a few green runs with
 `node scripts/e2e-durations.ts <run id> ...`, which reads those times
 through `gh`. The list holds CI seconds, the largest of the runs given, and
-the longest of the 14 shards plans about 30 minutes. A 15th shard would save
-about two minutes of that and wait for a runner, so the count stays. A run is 24 jobs and peaks at 22
-at once, of the account's 20 Linux jobs, so two jobs wait for a runner, and a
-second run that overlaps it queues part of its shards, and so do the jobs of
-other workflows while a run is at its peak.
+the longest of the 15 shards plans about 34 minutes. With 14 the suite no
+longer fit under the job's limit. A run is 25 jobs and peaks at 23 at once,
+of the account's 20 Linux jobs, so three jobs wait for a runner, and a second
+run that overlaps it queues part of its shards, and so do the jobs of other
+workflows while a run is at its peak.
 
 A file that takes much over 5 minutes in CI holds its shard up, so a long
 one is split into files that each build their own room from a module they

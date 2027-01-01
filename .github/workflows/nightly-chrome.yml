@@ -4,7 +4,7 @@
 # run here gates nothing: it is not a required check and no deploy waits on
 # it. A failure is the notice that the next bump needs a look.
 #
-# The shards are ci.yml's e2e job, 14 of them, without the Chrome download.
+# The shards are ci.yml's e2e job, 15 of them, without the Chrome download.
 # The harness launches the system Chrome when E2E_CHROME_PATH is unset, and
 # the log of each file names the version it ran on. The LAN file in WebKit
 # and the macOS job stay in ci.yml: WebKit does not depend on Chrome, and
@@ -58,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     services:
       # As in ci.yml's e2e job.
       postgres:

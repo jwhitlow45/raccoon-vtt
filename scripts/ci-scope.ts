@@ -25,7 +25,7 @@ import { appendFileSync } from "node:fs";
  */
 
 /** The e2e shards of a full run (.github/workflows/ci.yml, the e2e job). */
-export const SHARDS = 14;
+export const SHARDS = 15;
 
 /**
  * Whether a changed path is a doc: a Markdown file, a picture or a drawing's
