@@ -54,7 +54,9 @@ function anotherBuild(mark: string): { dist: string; script: string } {
   cpSync(DIST, dist, { recursive: true, filter: (from) => !from.endsWith(".map") && !linked.includes(path.relative(DIST, from)) });
   for (const folder of linked) symlinkSync(path.join(DIST, folder), path.join(dist, folder));
   const assets = path.join(dist, "assets");
-  const named = new Map(readdirSync(assets).filter((f) => HASHED.test(f)).map((f) => [f, f.replace(HASHED, `-${mark}$1`)]));
+  // A file whose hash starts with the mark would keep its name, and the browser the file it has by it, which imports the build before: two apps in one page.
+  const renamed = (f: string) => [mark, `_${mark[0]}`].map((m) => f.replace(HASHED, `-${m}$1`)).find((name) => name !== f)!;
+  const named = new Map(readdirSync(assets).filter((f) => HASHED.test(f)).map((f) => [f, renamed(f)]));
   assert.equal(new Set(named.values()).size, named.size, "two files would share a name");
   for (const file of [path.join(dist, "index.html"), ...[...named.keys()].filter((f) => /\.(js|css)$/.test(f)).map((f) => path.join(assets, f))]) {
     const text = readFileSync(file, "utf8");
