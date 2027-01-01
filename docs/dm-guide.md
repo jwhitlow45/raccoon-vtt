@@ -299,7 +299,7 @@ Feet per square and the rule for diagonals aren't scene settings: they apply to 
 
 A tower, a keep or a cellar under an inn is one place on several levels, and a scene can hold it as several floors. These floors are the levels of a building, not the floor the Map builder paints, such as Stone or Wood, which is the ground of one map. Each floor has its own map, build, fog, light, weather, tokens and traps, and all of them share one place in the Scenes list, one grid and one budget of 500 tokens and 200 areas. A scene holds up to 8 floors. Reach for floors when the party splits between levels, or when a fight crosses a staircase and everyone should stay in one tracker. A party that always moves together is simpler as separate scenes.
 
-![The Floors menu open on the DM's screen: Attic and Upper floor not reached yet, Ground floor with the players there, Upper floor checked as the floor on screen, and Floors… under the list. The party panel says On Ground floor for both characters.](dm-guide/floors-menu.webp)
+![The Floors menu open on the DM's screen: Attic and Upper floor not reached yet, Ground floor with the players there, Upper floor marked as the floor on screen, and Floor settings under the list. The party panel says On Ground floor for both characters.](dm-guide/floors-menu.webp)
 
 ### Building floors
 
@@ -307,7 +307,7 @@ A tower, a keep or a cellar under an inn is one place on several levels, and a s
 
 ![The Floors group open in the Scenes panel: Attic, Upper floor with its On screen tag, and Ground floor with the players, then the Map row with Blank, VTT file and Dungeon, Add a floor above and Add a floor below, and Light and weather under them.](dm-guide/floors-settings.webp)
 
-Tap a floor to open its page. It sets the floor's **Floor name**, its **Height above the floor below** (5 to 50 ft in steps of 5, and 10 by default, which the cost of a climb on stairs and ladders reads, and not on the lowest floor), **Show to players** or **Hide from players**, **Move up** and **Move down** in the stack, **Go to this floor** to put it on your own screen, and **Remove floor**, which asks for a second tap and takes everything on that floor with it. Every other group in the settings, Light and weather, Fog and vision, Map and grid and the rest, sets the floor on your screen, and a line under **This scene** says which: "The groups below set Upper floor."
+Tap a floor to open its page. It sets the floor's **Floor name**, its **Height above the floor below** (5 to 50 ft in steps of 5, and 10 by default, which the cost of a climb on stairs and ladders reads, and not on the lowest floor), **Show to players** or **Hide from players**, **Move up** and **Move down** in the stack, **Go to this floor** to put it on your own screen, and **Remove floor**, which asks for a second tap and takes everything on that floor with it. Every other group in the settings, Light and weather, Fog and vision, Map image and the rest, sets the floor on your screen, and a line under **This scene** says which: "The groups below set Upper floor."
 
 Some buttons stay off, with the reason under them. **Remove floor** is off on the floor the scene was made with ("Tower was made with this floor. Delete Tower from its menu to remove every floor."), on the floor the players start on and while a party member stands on the floor. **Hide from players** is off on the start floor too, and while a party member stands on a floor of the players' scene, since it only exists to close a floor you opened by mistake. A party member on a scene you are preparing in private opens nothing, so there Hide stays on. The scene's grid shape is fixed while it has more than one floor, so every floor stays square for square with the others.
 
@@ -337,7 +337,7 @@ Both sources add a floor the players have not reached, so it stays yours until a
 
 In a fight, the tracker keeps every creature the players may see, whatever floor it stands on, and a creature off the floor on screen carries its floor's name as a tag. A tap on its row shows that floor and selects the creature, as a tap on its token does. The party panel says "On Upper floor" for a party member who stands there, and when whoever is acting stands on another floor, a screen reader hears that floor in the turn chip's name. The map's **Find my token** goes through your tokens on every floor.
 
-![The Initiative order in a fight across two floors of the Tower, the DM's screen on Ground floor: Thorn acts, his row tagged Upper floor, while the Goblin and Bree, on this floor, carry no floor tag, and Auto Initiative reads (0).](dm-guide/floors-tracker.webp)
+![The Initiative order in a fight across two floors of the Tower, the DM's screen on Ground floor: Thorn acts, his row tagged Upper floor, while the Goblin and Bree, on this floor, carry no floor tag.](dm-guide/floors-tracker.webp)
 
 ### Moving between floors
 
@@ -423,7 +423,7 @@ Where the players have not seen the landing, a shared ruler walks only the groun
 
 A trapdoor in a tavern floor, a collapsed roof over a cellar and a well shaft are all holes from one floor onto the floor below. An opening is the third kind of pair that **Between floors** places, after stairs and ladders. Its upper end is the hole and its lower end lies on the same squares of the floor below, up to 8 by 8 squares, or hexes on a hex scene. Pick **Opening** under **Kind**, choose the floor under **To**, and drag as you would for stairs. The box turns red with its reason where the hole cannot go, such as "Openings are at most 8 squares a side." From the lowest floor, **To** offers the floor above, and the hole opens there. An opening counts among the scene's 16 pairs.
 
-![The Map builder in Between floors on Upper floor with Kind on Opening: a dashed 4 by 4 hole in the boards showing the stone hall below, named Down to Ground floor, with its pane open above it showing Remove opening and Go to Ground floor.](dm-guide/floors-opening-builder.webp)
+![The Map builder in Between floors on Upper floor with Kind on Opening: a dashed 4 by 4 hole in the boards showing the stone hall below, named Down to Ground floor, with its pane open beside it showing Go to Ground floor and Remove both ends.](dm-guide/floors-opening-builder.webp)
 
 An opening's pane has **Go to Ground floor**, which shows the floor below with the lower end open, and **Remove both ends**, which asks before it takes the opening away. It has no **Locked** switch and no **Kind** choice, so to turn an opening into stairs, remove it and place stairs. Placing an opening, or moving it, drops every creature standing over its new squares (see [Falls](#falls)).
 
@@ -437,7 +437,7 @@ An area cast over a hole reaches through it by the same rule, so it works where 
 
 In the [isometric view](#the-isometric-view) each hole draws as a drop. Its walls sink like a pit's and the floor below shows at the bottom, or black where the players have not reached it. A creature standing over the hole is drawn at the floor's own height until it falls.
 
-![The Upper floor in Isometric on the DM's screen: a 4 by 4 hole drawn as a drop with its walls sunk like a pit's, a 10 ft down chip over it and Down to Ground floor under it, a second Down to Ground floor pill by the steps and the Hidden Pit in red, beside the Fight panel with no fight running.](dm-guide/floors-opening-isometric.webp)
+![The Upper floor in Isometric on the DM's screen: a 4 by 4 hole drawn as a drop with its walls sunk like a pit's, a 10 ft down chip over it and Down to Ground floor under it, a second Down to Ground floor pill by the steps and the Hidden Pit in red, beside the Initiative panel with no fight running.](dm-guide/floors-opening-isometric.webp)
 
 ### Falls
 
@@ -445,7 +445,7 @@ A creature that ends a move standing on the ground wholly over a hole falls to t
 
 The app does not roll the damage for you. It gives you a card, as it does for a trap. A toast says "Thorn fell 10 ft to Ground floor." with **Show**, and the **Fall** card waits among your alerts under the traps: "Thorn fell 10 ft to Ground floor: 1d6 Bludgeoning, Prone." **Apply** opens the group save on the creature's floor with the dice and Prone filled in and no save, and settling it removes the card. **Dismiss** removes it with no damage, which suits a fall the table agrees was broken. A drop under 10 ft reads "no damage" and offers **Dismiss** alone. When an opening drops a crowd at once, a single toast counts them, "4 creatures fell to Ground floor.", or "10 or more creatures fell to Ground floor." past the 10 cards the room keeps, since the oldest cards make room for new ones. A card also goes when the move that made it is undone.
 
-![The DM's screen on Ground floor after Thorn fell: the toast "Thorn fell 10 ft to Ground floor." with Show, the Fall card with Apply and Dismiss, and Thorn standing in the hall among a goblin and a kobold.](dm-guide/floors-fall-card.webp)
+![The DM's screen on Ground floor after Thorn fell: the Fall card reads "Thorn fell 10 ft to Ground floor: 1d6 Bludgeoning, Prone." over Dismiss and Apply, and Thorn stands in the hall beside a kobold and a goblin.](dm-guide/floors-fall-card.webp)
 
 The card names its creature even when it isn't on your screen. A fall on a scene you aren't looking at reads "Thorn fell 10 ft to Ground floor on Tower.", with **Show** to go there and **Dismiss**. If you move a fallen creature to another scene before you apply its fall, the card reads "Giant fell 10 ft to Ground floor and is not on this scene now." with **Dismiss**, and on the scene the creature now stands on, it offers **Apply** again. The names come with the card, so they hold after a reload.
 
@@ -481,9 +481,9 @@ A flier goes through a hole as a climber takes stairs. A creature in the air wit
 
 The app keeps no record of who can fly. A creature stays in the air where you lifted it with **Elevation**, so when a flier should drop, lower it. On the ground, `}` and `{` answer "Only a creature in the air goes through an opening." A walking ruler is not carried through a hole, so measure a flight in two rulers.
 
-![Ana's phone with Thorn selected, flying 5 ft over the hole: his bar shows the arrow for Fly down beside Conditions, and the hole's chip reads 10 ft down.](dm-guide/floors-fly-strip.webp)
+![Ana's phone with Thorn selected, flying 5 ft over the hole: the top of his bar shows his height and the arrow for Fly down, and the hole's chip reads 10 ft down.](dm-guide/floors-fly-strip.webp)
 
-![Ana's phone on Ground floor with Thorn selected, flying 5 ft under the hole: the hole's lower end is outlined and named Up to Upper floor, and his bar shows the arrow for Fly up beside Conditions.](dm-guide/floors-fly-up.webp)
+![Ana's phone on Ground floor with Thorn selected, flying 5 ft under the hole: the hole's lower end is outlined and named Up to Upper floor, and the top of his bar shows his height and the arrow for Fly up.](dm-guide/floors-fly-up.webp)
 
 ### Trapdoors
 
@@ -1359,7 +1359,7 @@ With no fight running, **New fight** offers you a choice of who is in it:
 
 On a scene with floors, **Floors** appears above those buttons with **This floor** and **Every floor**. This floor is the one on your screen, and Every floor changes the buttons to "Everyone on every floor (12)" and "Visible to players (7)". Each creature is judged where it stands, by that floor's own fog and sight, so a fight that spans a staircase starts in one step. The choice belongs to New fight alone.
 
-![New fight on a scene with floors, with Every floor chosen: the choice above the buttons reads This floor and Every floor, and the buttons read Selected token, Everyone on every floor (5), Visible to players (4) and Nobody yet, with Roll monsters' Initiative switched on under them.](dm-guide/floors-fight-every-floor.webp)
+![New fight on a scene with floors, with Every floor chosen: the choice above the buttons reads This floor and Every floor, and the buttons read Everyone on every floor (5), Selected token, Visible to players (4) and Nobody yet, with Roll monsters' Initiative switched on under them.](dm-guide/floors-fight-every-floor.webp)
 
 If you have two or more tokens selected on the map, their action bar also has **Start a fight**, or **Add to the fight** once a fight is running. While a fight runs, **Add creatures** under the order offers the first three choices, so latecomers can join. Players add their own creatures with **Your creatures**.
 

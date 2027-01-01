@@ -19,7 +19,7 @@
 import type { Page } from "playwright-core";
 import { versionChar } from "../client/features/dungeon/seed.ts";
 import { uuidv7 } from "../shared/ids.ts";
-import { openSceneGroup, pagePoint, pickOption, pickTool, waitFor } from "../e2e/harness.ts";
+import { openSceneGroup, pagePoint, pickOption, pickTool, pressFit, waitFor } from "../e2e/harness.ts";
 import { actor, enter, guideRoom, openPanel, picture, reload, scrollToTop, settledStatus } from "./guideRoom.ts";
 import { TOWER, tower } from "./guideTower.ts";
 
@@ -75,6 +75,7 @@ await guideRoom("floors3", {}, async (room) => {
 
   // Ana's phone: the Walking ruler to the stairs, then carried up.
   const ana = await enter(room, seat);
+  await pressFit(ana);
   await pickTool(ana, "Ruler");
   await pickOption(ana, "Ruler", "Measure", "Walking");
   await measureDrag(ana, START, STAIRS);

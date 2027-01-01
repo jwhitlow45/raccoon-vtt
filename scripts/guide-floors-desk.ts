@@ -10,7 +10,7 @@
  * reached. Run as scripts/guideRoom.ts says.
  */
 import { uuidv7 } from "../shared/ids.ts";
-import { dragCells, openSceneGroup, tapCell, waitFor } from "../e2e/harness.ts";
+import { barControl, dragCells, openSceneGroup, pressFit, tapCell, waitFor } from "../e2e/harness.ts";
 import { actor, enter, guideRoom, openPanel, picture, pressKey, reload, scrollToTop } from "./guideRoom.ts";
 import { onFloor, TOWER, tower } from "./guideTower.ts";
 
@@ -59,6 +59,7 @@ await guideRoom("floors-desk", {}, async (room) => {
   const phone = await enter(room, ana);
   await onFloor(phone, "Ground floor");
   await phone.getByRole("button", { name: /^Back to Thorn/ }).waitFor();
+  await pressFit(phone);
   await picture(phone, "floors-viewing");
   await phone.getByRole("button", { name: /^Back to Thorn/ }).click();
 
@@ -82,7 +83,7 @@ await guideRoom("floors-desk", {}, async (room) => {
   await tapCell(dm, TOWER, THORN_AT);
   const bar = dm.getByRole("dialog", { name: "Thorn actions", exact: true });
   await bar.waitFor();
-  await bar.getByRole("button", { name: /^(Move to floor|Floor)/ }).first().click();
+  await (await barControl(bar, /^(Move to floor…|Floor…)$/)).click();
   await dm.getByText(/^Players haven't reached Attic/).first().waitFor();
   // The bar scrolls, so the floor rows are put in view whole, the Attic's warning and Ground floor under it.
   await bar.getByText("Ground floor", { exact: true }).first().scrollIntoViewIfNeeded();
@@ -100,6 +101,7 @@ await guideRoom("floors-desk", {}, async (room) => {
   await dragCells(dm, TOWER, THORN_AT, STAIRS);
   await waitFor("Thorn on the stairs", () => (dmSocket.state?.tokens[thorn]?.x === STAIRS.x ? true : null));
   await reload(phone);
+  await pressFit(phone);
   await tapCell(phone, TOWER, STAIRS);
   await phone.locator('[data-climb="up"]:visible').first().waitFor();
   await picture(phone, "floors-climb-strip");
