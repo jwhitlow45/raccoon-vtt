@@ -12,7 +12,8 @@ import { Help } from "../../components/Panel.tsx";
 import { Tag } from "../../components/Tag.tsx";
 import { useSavedName } from "../../components/useSavedField.ts";
 import { theme } from "../../lib/theme.ts";
-import { useAssets, useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
+import type { OnAnswer } from "../../state/types.ts";
+import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { ProbeHost, StillPick } from "../animmap/MapVideoRow.tsx";
 import { mapAccept, VIDEO_PICK_HELP } from "../animmap/upload.ts";
 import { PHASE_VIDEO_TAG } from "../animmap/words.ts";
@@ -40,6 +41,7 @@ export function PhasesSection(props: { scene: Scene }) {
   const { scene } = props;
   const actions = useRoomActions();
   const store = useRoomStore();
+  const ui = useRoomUi();
   const roomId = useRoomView((s) => s.roomId);
   const [editing, setEditing] = useState<string | null>(null);
   const { upload: kept, now: upload, pending, videos, ...row } = useMapUpload(`phase:${scene.id}`, roomId, { close: () => {} }, { stands: (view, waits) => hasRow(view.scenes[scene.id], waits) });
@@ -70,14 +72,18 @@ export function PhasesSection(props: { scene: Scene }) {
       pasted,
       still,
       words: { of: scene.name, still: `${scene.name}'s new map phase needs a still image. Scene settings asks for it.`, gone: `${scene.name || "Untitled"} was deleted, so its new map phase was not added.` },
-      land({ asset }) {
+      land({ asset }, _, seen) {
         // The scene as it is now: the DM may have changed its grid or phases during the upload.
         const latest = store.getState().view?.scenes[scene.id];
         if (!latest) return { kept: false };
         const edit = addPhase(latest, { assetId: asset.id, widthPx: asset.width, heightPx: asset.height, name: nameFromFile(file.name), ...(asset.video ? { video: asset.video } : null) }, actions.newId);
         if ("problem" in edit) return { kept: false, problem: edit.problem };
-        send(edit);
-        return { kept: true, words: `${latest.name} has a new map phase, ${edit.add.name}.` };
+        // Another DM may take the last place in the list first, so it is in only once the room says so.
+        const onAnswer: OnAnswer = (answer) => {
+          if (answer === "taken" && !seen) ui.notify(`${latest.name} has a new map phase, ${edit.add.name}.`);
+        };
+        actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { phase: edit } }, { onAnswer });
+        return { kept: true };
       },
     });
 
@@ -169,7 +175,7 @@ const WORDS_PX = 190;
 const ellipsis = { display: "block", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
 
 function PhaseRow(props: {
-  /** The scene and the phase, since the first phase of every scene has the same id. */
+  /** The scene and the phase. */
   about: string;
   phase: MapPhase;
   showing: boolean;

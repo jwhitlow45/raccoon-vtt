@@ -524,8 +524,8 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     });
   };
 
-  /** Sends a phase its image, and says what the map does not show: that another phase shows by then, or that this one is gone. */
-  const sendImage = (map: SceneMap, phaseId: string) =>
+  /** Sends a phase its image, and says what the map does not show: that another phase shows by then, or that this one is gone. `landed` hears that it is on the map. */
+  const sendImage = (map: SceneMap, phaseId: string, landed: () => void) =>
     actions.dispatch(
       { t: "scene.setMap", sceneId: scene.id, map, phaseId },
       {
@@ -534,7 +534,8 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
           const now = sceneNow();
           const named = (id: string | undefined) => now?.phases?.find((p) => p.id === id)?.name;
           const [its, shown] = [named(phaseId), named(now?.phaseId)];
-          if (answer === "taken" && its !== undefined && shown !== undefined && now?.phaseId !== phaseId) ui.notify(hiddenPhaseLanded(its, shown));
+          if (answer === "taken" && now?.phaseId === phaseId) landed();
+          else if (answer === "taken" && its !== undefined && shown !== undefined) ui.notify(hiddenPhaseLanded(its, shown));
           else if (refusal && refusal.code !== "gone") ui.notify(refusal.message === PHASE_WORDS.gone ? PICKED_PHASE_GONE : refusal.text, "error");
         },
       },
@@ -561,8 +562,8 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     const { answer, later } = searched ? wait : NO_WAIT;
     const named = nameCellPx(asset, held.gridShape);
     const { found, ownGrid } = replacementFound(answer, named !== undefined, next, held, kept);
-    // Fog first, so players on this scene never see the map before it.
-    if (firstFog && (!playersHere || fogIt)) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { fogEnabled: true } });
+    // Fog first, so players on this scene never see the map before it. It was picked for a first map, and another DM's may be there by now.
+    if (firstFog && !oldMap && (!playersHere || fogIt)) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { fogEnabled: true } });
     // Bounds as the room holds them now: another DM may have resized the scene during the upload, and that edit must not be refit away.
     const bounds0 = held.bounds;
     // A scene with phases keeps its size: all of them share one grid, which the image does not change.
@@ -570,7 +571,14 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     const refit = refitTo && (refitTo.w !== bounds0.w || refitTo.h !== bounds0.h) ? refitTo : null;
     // The refit travels in the replacement's undo step, so one Undo setup takes the new art and its bounds back together.
     const group = refit ? actions.newId() : undefined;
-    if (phaseId !== undefined) sendImage(next, phaseId);
+    // A phase can go before its image arrives, so that one is said to be in only once the room has it.
+    let said: string | null = null;
+    const ends = (words: string): Landed => {
+      if (phaseId === undefined) return { kept: true, words };
+      if (!seen) said = words;
+      return { kept: true };
+    };
+    if (phaseId !== undefined) sendImage(next, phaseId, () => void (said !== null && ui.notify(said)));
     else actions.dispatch({ t: "scene.setMap", sceneId: scene.id, map: next }, group ? { group, groupScope: "setup" } : undefined);
     // A scene with map phases takes new art only in its map's shape, and this device's own
     // prediction has already refused any other with the reducer's words (NOT_SAME_SHAPE). A grid
@@ -599,7 +607,7 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     const linesUp = !refitTo && (!oldMap || found !== null || later !== null);
     const done = `${held.name} has its map image.`;
     if (refit && group) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { bounds: refit } }, { group, groupScope: "setup" });
-    if (!linesUp) return { kept: true, words: done };
+    if (!linesUp) return ends(done);
     // The shape the room holds now, not as the upload began: Grid shape may have changed meanwhile, here or on another device.
     const landing = { id: scene.id, bounds: bounds0, gridShape: sceneNow()?.gridShape, map: next };
     let lined = false;
@@ -612,7 +620,7 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
       ui.setTool("grid");
       (mapUpload.place?.close ?? props.close)({ placing: true });
     }
-    return { kept: true, words: lined ? done : `${done} Its grid is not lined up yet.` };
+    return ends(lined ? done : `${done} Its grid is not lined up yet.`);
   };
 
   /** Stops an upload at any step, and keeps the row as it was. */

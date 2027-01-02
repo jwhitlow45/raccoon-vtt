@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { afterEach, describe, mock, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import { LIMITS } from "#shared/limits.ts";
+import { PHASE_WORDS } from "#shared/reducer/phases.ts";
+import type { OnAnswer } from "../../state/types.ts";
 import type { Scene } from "#shared/model.ts";
 import type { Op } from "#shared/protocol.ts";
 import { room, scene } from "#shared/testutil.ts";
@@ -41,7 +43,9 @@ async function drawn(what: () => ReturnType<typeof createElement> | null, state 
   /** What the page's reload was told to wait for, one after the other. */
   const told: unknown[] = [];
   const ui = { notify: (text: string) => said.push(text), setTool() {}, holdReload: (key: symbol, held: unknown) => (told.push(held), void (held === null ? holds.delete(key) : holds.set(key, held))) };
-  const actions = { newId: () => `id${sent.length}`, dispatch: (op: Op) => sent.push(op) };
+  /** Answers the last op sent, as the room does. */
+  let answer: OnAnswer | undefined;
+  const actions = { newId: () => `id${sent.length}`, dispatch: (op: Op, opts?: { onAnswer?: OnAnswer }) => ((answer = opts?.onAnswer), sent.push(op)) };
   const scope = new RoomScope();
   let root = createRoot(at.root as never);
   const show = async () => {
@@ -56,7 +60,7 @@ async function drawn(what: () => ReturnType<typeof createElement> | null, state 
     at.remove();
     leave = () => {};
   };
-  return { root: at.root, store, holds, told, said, sent, scope, show, hide: async () => (root.unmount(), await settled()) };
+  return { root: at.root, store, holds, told, said, sent, answers: (...end: Parameters<OnAnswer>) => answer?.(...end), scope, show, hide: async () => (root.unmount(), await settled()) };
 }
 
 const file = () => new File([new Uint8Array(40)], "Flooded.png", { type: "image/png" });
@@ -303,7 +307,7 @@ describe("a map image's upload", () => {
     }
   });
 
-  test("of a phase lands with the Scenes panel shut or the row in a folded group, and is said over the page", async () => {
+  test("of a phase lands with the Scenes panel shut or the row in a folded group, and is said over the page once the room has it", async () => {
     const base = room();
     base.scenes.s1 = { ...scene("s1", { name: "Crypt" }), map: { assetId: "a", widthPx: 2000, heightPx: 2000, cellPx: 50, originPx: { x: 0, y: 0 } } } as unknown as Scene;
     for (const where of ["shut", "folded", "in sight"]) {
@@ -320,6 +324,10 @@ describe("a map image's upload", () => {
         waiting[0]!(fails);
         await settled();
         assert.deepEqual(r.sent.map((op) => (op as { patch: { phase: { add: { name: string } } } }).patch.phase.add.name), fails ? [] : ["Flooded"]);
+        assert.deepEqual(r.said, where !== "in sight" && fails ? ["Crypt: The upload failed. Try again."] : [], "another DM may take the list's last place first");
+        r.answers("refused", { code: "invalid", message: PHASE_WORDS.full, text: "Not saved." });
+        assert.equal(r.said.length, where !== "in sight" && fails ? 1 : 0, "the store says why");
+        if (!fails) r.answers("taken");
         assert.deepEqual(r.said, where === "in sight" ? [] : fails ? ["Crypt: The upload failed. Try again."] : ["Crypt has a new map phase, Flooded."]);
         assert.equal(r.holds.size, 0);
         leave();

@@ -153,6 +153,7 @@ async function picked(own: Partial<Scene>, hidden = false, video?: RunOutcome[])
     /** What this page sent reaches the room, and its answer this page. */
     lands: async () => (w.answerAll(), await settled()),
     room: () => server.state.scenes.s1!,
+    refuses: (words: string) => void (server.refuses = words),
     toasts: () => w.says(),
   };
 }
@@ -206,6 +207,40 @@ describe("a new map image", () => {
     await show("day");
     await r.lands();
     assert.deepEqual([r.room().map!.assetId, r.said], ["b", []]);
+  });
+
+  test("is said to be on the map over the page once the room has it on its phase", async () => {
+    const r = await picked(PHASES, true);
+    await r.uploaded();
+    await r.found({ t: "error" });
+    assert.deepEqual([r.sent.length, r.said], [1, []]);
+    await r.lands();
+    assert.deepEqual(r.said, ["Crypt has its map image."]);
+    leave();
+    const no = await picked(PHASES, true);
+    await no.uploaded();
+    await no.found({ t: "error" });
+    no.refuses("the room is full");
+    await no.lands();
+    assert.deepEqual(no.said, ["Not saved. The room is full."]);
+  });
+
+  test("picked as a scene's first brings its fog only while the scene has no image, so none to another DM's map and none beside an image that is refused", async () => {
+    const theirs: ClientOp[] = [{ t: "scene.setMap", sceneId: "s1", map: MAP }, { t: "scene.update", sceneId: "s1", patch: { phase: { add: { id: "night", name: "Night", assetId: "n", widthPx: 700, heightPx: 700 } } } }];
+    for (const [what, ops, size, image, fog] of [
+      ["alone", [], 1400, "b", true],
+      ["their map", theirs.slice(0, 1), 1400, "b", false],
+      ["their map with a list", theirs, 1400, "b", false],
+      ["their map with a list, of another shape", theirs, [1400, 700], "a", false],
+    ] as const) {
+      const r = await picked({ fogEnabled: false });
+      for (const op of ops) await r.other(op);
+      await r.uploaded(size as never);
+      if (searches.length > 0) await r.found({ t: "error" });
+      await r.lands();
+      assert.deepEqual([r.room().map!.assetId, r.room().fogEnabled, r.sent.some((op) => op.t === "scene.update" && op.patch.fogEnabled !== undefined)], [image, fog, fog], what);
+      leave();
+    }
   });
 
   test("says that its phase was removed, before it is sent and while it is on its way, and replaces none", async () => {
