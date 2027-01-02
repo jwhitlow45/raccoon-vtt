@@ -1251,7 +1251,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
       await page.locator(".konvajs-content").first().waitFor();
       await showSide(page);
       await splitWith(page, "Initiative", "Token");
-      // The header stands before the pane's body (pages/Room.tsx SidePane).
+      // The header stands before the pane's body (pages/RoomSidePanel.tsx SidePane).
       const headerOf = (pane: Locator) =>
         pane.evaluate((el) => {
           type E = { matches(s: string): boolean; querySelector(s: string): E | null; previousElementSibling: E | null; textContent: string | null; getAttribute(n: string): string | null };

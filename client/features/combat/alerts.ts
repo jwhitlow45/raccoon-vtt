@@ -393,4 +393,3 @@ function activeTarget(view: Pick<RoomState, "encounter">): ActorTarget | null {
   if (!entry) return null;
   return entry.tokenId !== undefined ? { tokenId: entry.tokenId } : entry.characterId !== undefined ? { characterId: entry.characterId } : null;
 }
-

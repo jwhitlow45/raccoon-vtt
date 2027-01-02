@@ -842,7 +842,7 @@ async function toastsWhileTyping(view: View, field: Locator, covers: Record<stri
     const before = await settledBox(field, what);
     const wasWhole = (await shownWhole(field)) === null;
     for (const text of WHISPERS) await ops.send({ t: "log.whisper", to: [run.patId], text });
-    // The toasts' one status says each as it is pushed, drawn or waiting (Room.tsx ToastVoice).
+    // The toasts' one status says each as it is pushed, drawn or waiting (RoomToasts.tsx ToastVoice).
     await pat.locator("[data-rvtt-toast-status]").filter({ hasText: WHISPERS[2]! }).first().waitFor({ state: "attached" });
     // A beat for the placement to settle, short of a whisper's 12 s.
     await pat.waitForTimeout(400);
@@ -1700,7 +1700,7 @@ describe("raccoon-vtt: a sheet's field over the phone keyboard", { timeout: 900_
         }
       });
     }
-    // Sideways the ask waits in the alerts column, whose card is the column's (InitiativeStrip.tsx), not the card at the foot.
+    // Sideways the ask waits in the alerts column, whose card is the column's (FightAlerts.tsx), not the card at the foot.
     if (view.height > view.width) test(`kb-16. in the fight at ${viewName(view)}, the roll card's Total and Send show whole over the keyboard`, () => rollCard(view));
     test(`kb-17. in the fight at ${viewName(view)}, the Area's Spell field in its row and the Spells popover show whole over the keyboard`, () => optionsInline(view));
     test(`kb-18. in the fight at ${viewName(view)}, the Spell field in the Shape popover shows whole over the keyboard, and a scroll of Pat's own there is kept`, () => optionsPopover(view));

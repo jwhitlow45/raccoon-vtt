@@ -620,4 +620,3 @@ export function dragLabel(read: DragRead): string {
   const first = read.left ? `${formatFeet(read.dragFt)} · ${leftText(read.left)}` : formatFeet(read.dragFt);
   return [first, read.extra?.words, read.halfSpeed ? `Half Speed in ${read.halfSpeed}` : null, read.leaves ? leavesLine(read.leaves) : null, read.falls].filter((l): l is string => !!l).join("\n");
 }
-

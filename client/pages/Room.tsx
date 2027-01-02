@@ -1154,7 +1154,7 @@ function RoomPage() {
   // The map is not zoomed with the chrome. The bar insets are screen px already, so only the sheet's terms are scaled.
   const gateClear = { top: insets.top, bottom: Math.max(insets.bottom, sheetClear.bottom * zoom), right: sheetClear.right * zoom };
   const optionsTop = chrome ? Math.min(height - chrome.bottom, toastFloor ?? Infinity) : 0;
-  // The alerts column's width as it works it out (features/encounter/InitiativeStrip.tsx): it steps left of a phone's sideways sheet, and beside the side panel no right safe area is the map's.
+  // The alerts column's width as it works it out (features/encounter/FightAlerts.tsx): it steps left of a phone's sideways sheet, and beside the side panel no right safe area is the map's.
   const columnSheet = !wide && width > height && sheetOpen ? sideWidth : 0;
   const columnWidth = { mapWidth, sheet: columnSheet, safe: { left: safe.left, right: sideShown ? 0 : safe.right } };
   // A toast starts below the cards only where a whole toast fits above the sheet too, so one never shows over a sheet that is open already.

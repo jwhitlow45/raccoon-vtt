@@ -1738,7 +1738,7 @@ describe("raccoon-vtt player on a phone after the design pass", { timeout: 480_0
           await waitFor("the whisper's time to run out", async () => (await player.locator("[data-toast]").count()) === 0 || null, 40_000);
           const first = await whisperToPat(`Before the row at ${at}.`);
           const alone = await rectOf(first);
-          // Past the moment in which a toast counts as new and makes way for any card (Room.tsx cardWaitMs).
+          // Past the moment in which a toast counts as new and makes way for any card (RoomToasts.tsx cardWaitMs).
           await player.waitForTimeout(1_000);
           await ops.send({ t: "roll.ask", request: { id: late, test: { kind: "save", choices: [{ ability: "dex" }, { ability: "str" }] }, dc: 14, dcShown: true, resultShown: true, targets: [{ characterId: run.thorn.characterId }] } });
           await folded.waitFor();

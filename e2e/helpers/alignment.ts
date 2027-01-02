@@ -50,7 +50,7 @@ import { BADGE_PX } from "../../client/features/traps/badge.ts";
  * whose words are one unpainted button is read as its words.
  *
  * What the checks leave out, each for a reason, each with a drawn case
- * in e2e/alignmentRoom.ts (pl3-0):
+ * in e2e/alignment.e2e.ts (pl3-0):
  * - A row set on its baseline means its words to share a baseline, not a
  *   middle (hit points). In a control the words of such a row are centered
  *   as one (a shut part's name and its value).
@@ -2336,7 +2336,7 @@ function toastsInPage(): ToastSeen[] {
   const painted = (el: DomElement) => !/rgba\(0, 0, 0, 0\)|transparent/.test(style(el).backgroundColor);
   // Found by their mark, not their live role: the announcements live in a region of their own, so a toast may carry no role at all.
   const toasts = Array.from(doc.querySelectorAll("[data-toast]")).filter((el) => shown(el) && painted(el));
-  // The alerts column holds a card of each kind marked `data-alert`, and the rolls' cards inside a wrapper with no box of its own (InitiativeStrip.tsx): its cards are its children as drawn.
+  // The alerts column holds a card of each kind marked `data-alert`, and the rolls' cards inside a wrapper with no box of its own (FightAlerts.tsx): its cards are its children as drawn.
   const columns = new Set<DomElement>();
   for (const marked of Array.from(doc.querySelectorAll("[data-alert]"))) {
     let col = marked.parentElement;
@@ -2345,7 +2345,7 @@ function toastsInPage(): ToastSeen[] {
   }
   const drawn = (el: DomElement): DomElement[] => Array.from(el.children).flatMap((c) => (style(c).display === "contents" ? drawn(c) : shown(c) ? [c] : []));
   const cards = [...columns].flatMap(drawn).map(rect);
-  // What shows of a toast: a stack that runs past its room scrolls there, its newest kept in view, so a toast taller than the room shows its foot under the card (pages/Room.tsx Toasts).
+  // What shows of a toast: a stack that runs past its room scrolls there, its newest kept in view, so a toast taller than the room shows its foot under the card (pages/RoomToasts.tsx).
   const cut = (el: DomElement): Box => {
     let b = rect(el);
     for (let n = el.parentElement; n; n = n.parentElement) {
