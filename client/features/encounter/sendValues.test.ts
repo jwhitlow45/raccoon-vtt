@@ -143,7 +143,7 @@ describe("several values that cross another DM's change", () => {
     assert.deepEqual([refused.value("a"), refused.value("b")], [12, 12]);
   });
 
-  test("a row this page sets by itself or takes out leaves the notice that stands, once the room has it, and another DM's change leaves it there", () => {
+  test("a notice goes by what the room has: a row this page sets or takes out leaves it once that landed, and another DM's number for one stands in it", () => {
     const entries = ["a", "b"].map((id) => entry(id, { label: id.toUpperCase() }));
     const names = new Map(entries.map((e) => [e.id, e.label!]));
     const t = table(start({ entries }));
@@ -151,20 +151,42 @@ describe("several values that cross another DM's change", () => {
     t.other(set("a", 17));
     t.other(set("b", 18));
     t.answer();
-    const both = ["A is at 17 and B at 18 now, not at what you typed."];
+    const typed = () => t.told().filter((text) => /typed/.test(text));
+    assert.deepEqual(typed(), ["A is at 17 and B at 18 now, not at what you typed."]);
     t.other(set("a", 20));
+    assert.deepEqual(typed(), ["A is at 20 and B at 18 now, not at what you typed."], "another DM's newer number");
     t.store.dispatch(set("b", 14));
+    t.other(set("b", 19));
     t.server.refuses = "no";
     t.answer();
     t.server.refuses = null;
-    assert.equal(t.told()[0], both[0], "refused, so B is at 18 still");
+    const both = ["A is at 20 and B at 19 now, not at what you typed."];
+    assert.deepEqual(typed(), both, "refused, as another DM set B");
     t.store.dispatch(set("b", 14));
-    assert.equal(t.told()[0], both[0]);
+    assert.deepEqual(typed(), both);
     t.answer();
-    assert.deepEqual([t.told().at(-1), t.told().filter((text) => /typed/.test(text)).length], ["A is at 20 now. You typed 12.", 1]);
+    assert.deepEqual(typed(), ["A is at 20 now. You typed 12."]);
     t.store.dispatch(remove("a"));
     t.answer();
-    assert.deepEqual(t.told().filter((text) => /typed/.test(text)), []);
+    assert.deepEqual(typed(), []);
+
+    // Auto Initiative and a roll's own total go as several values too, and no Save stands behind them.
+    for (const [now, left] of [[18, []], [17, ["A is at 17 now. You typed 12."]]] as const) {
+      const rolled = table(start({ entries }));
+      rolled.save({ a: 12 }, names);
+      rolled.other(set("a", 18));
+      rolled.answer();
+      rolled.store.dispatch({ t: "encounter.setValues", values: [{ entryId: "a", value: 9, was: 18 }] });
+      if (now === 17) rolled.other(set("a", 17));
+      rolled.answer();
+      assert.deepEqual([rolled.value("a"), rolled.told()], [now === 17 ? 17 : 9, left]);
+    }
+    const gone = table(start({ entries }));
+    gone.save({ a: 12 }, names);
+    gone.other(set("a", 18));
+    gone.answer();
+    gone.other(remove("a"));
+    assert.deepEqual(gone.told(), [], "taken out by another DM");
 
     const over = table();
     over.save({ b: 12 });
@@ -201,8 +223,8 @@ describe("several values that cross another DM's change", () => {
     t.save({ b: 12 });
     t.other(set("b", 17));
     t.answer();
-    t.other(set("b", 20));
     t.press();
+    t.other(set("b", 20));
     t.answer();
     assert.equal(t.value("b"), 20);
     assert.equal(t.told().at(-1), "Bree is at 20 now. You typed 12.");

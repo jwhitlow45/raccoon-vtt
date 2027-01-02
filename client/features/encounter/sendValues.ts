@@ -82,8 +82,7 @@ const offers = new WeakMap<ToastAction, { off: ValuesStand["off"]; names: Readon
  * A notice that stands from an earlier Save offers a number this one has
  * replaced, so it goes, and what it offers for other rows joins the new one.
  * One whose later Save the room refused replaced nothing, so its notice
- * stands. A row leaves its notice too as this page gives it another number
- * in any other way, or takes it out of the fight.
+ * stands. And it goes by what the room holds for as long as it stands (tell).
  */
 export function saveValues(room: Room, actions: Pick<RoomActions, "dispatch" | "newId">, ui: Pick<RoomUi, "notify" | "dismissToast">, values: readonly SentValue[], names: ReadonlyMap<string, string>): void {
   sendValues(room, actions, valuesOps(values), {
@@ -114,7 +113,13 @@ function asNow(off: ValuesStand["off"], now: ReadonlyMap<string, number | null>)
   return off.flatMap((v) => (now.has(v.entryId) && now.get(v.entryId) !== v.value ? [{ ...v, now: now.get(v.entryId)! }] : []));
 }
 
-/** The notice of these rows, and what keeps it true while it stands. */
+/**
+ * The notice of these rows, which goes by what the room has confirmed for as
+ * long as it stands, whoever changed it. A row leaves it as it leaves the
+ * fight, has the number sent, or got another from this page in any way, such
+ * as its own box or a roll. Another DM's number for it stands there in place
+ * of the one before.
+ */
 function tell(room: Room, actions: Pick<RoomActions, "dispatch" | "newId">, ui: Pick<RoomUi, "notify" | "dismissToast">, { off, left }: ValuesStand, names: ReadonlyMap<string, string>): void {
   const notice = valuesNotice({ off, left }, (id) => names.get(id) ?? "Unknown creature");
   if (!notice) return;
@@ -123,20 +128,26 @@ function tell(room: Room, actions: Pick<RoomActions, "dispatch" | "newId">, ui: 
   const action = { label: notice.button, of: JSON.stringify(again), run: () => saveValues(room, actions, ui, again, names) };
   offers.set(action, { off, names });
   ui.notify(notice.text, "info", undefined, action);
-  /** The rows this page has changed since. A later Save of several takes its own out (saveValues). */
+  /** This page's ops on the fight that wait for their answer, by the number each went out under first. */
+  let waiting = new Map<number, { n: number; op: ClientOp }>();
+  /** The rows this page has given another number since. */
   const mine = new Set<string>();
   const look = (s: RoomView) => {
     const toast = s.toasts.find((t) => t.action === action);
     if (!toast) return stop();
-    const waits = new Set(s.pending.flatMap(({ op }) => (op.t === "encounter.setValues" ? [] : rowsOf(op) === "all" ? off.map((v) => v.entryId) : rowsOf(op))));
-    for (const id of waits) mine.add(id);
     const now = new Map(s.confirmed?.encounter?.entries.map((e) => [e.id, e.value]));
-    // A change the room refused leaves the row as the notice says.
-    const stays = off.filter((v) => !mine.has(v.entryId) || waits.has(v.entryId) || now.get(v.entryId) === v.now);
-    if (stays.length === off.length) return;
+    const waits = new Map(s.pending.flatMap(({ n, first, op }) => (rowsOf(op).length > 0 ? [[first ?? n, { n, op }] as const] : [])));
+    for (const [first, { n, op }] of waiting) {
+      if (waits.has(first) || s.refused?.includes(n)) continue;
+      // Of several values the room passes over those set meanwhile, and its answer does not say which.
+      const landed = op.t === "encounter.setValues" ? op.values.filter((v) => now.get(v.entryId) === v.value).map((v) => v.entryId) : rowsOf(op);
+      if (landed !== "all") for (const id of landed) mine.add(id);
+    }
+    waiting = waits;
+    const rest = asNow(off.filter((v) => !mine.has(v.entryId)), now);
+    if (rest.length === off.length && rest.every((v, i) => v.now === off[i]!.now)) return;
     stop();
     ui.dismissToast(toast.id);
-    const rest = asNow(stays, now);
     if (rest.length > 0) tell(room, actions, ui, { off: rest, left }, names);
   };
   const stop = room.subscribe(look);
