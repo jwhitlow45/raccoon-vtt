@@ -319,7 +319,7 @@ describe("a map image's upload", () => {
         if (where === "shut") await r.hide();
         waiting[0]!(fails);
         await settled();
-        assert.deepEqual(r.sent.map((op) => (op as { patch: { phases: { name: string }[] } }).patch.phases.map((p) => p.name).at(-1)), fails ? [] : ["Flooded"]);
+        assert.deepEqual(r.sent.map((op) => (op as { patch: { phase: { add: { name: string } } } }).patch.phase.add.name), fails ? [] : ["Flooded"]);
         assert.deepEqual(r.said, where === "in sight" ? [] : fails ? ["Crypt: The upload failed. Try again."] : ["Crypt has a new map phase, Flooded."]);
         assert.equal(r.holds.size, 0);
         leave();

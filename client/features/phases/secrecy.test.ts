@@ -30,8 +30,8 @@ function prepared(): RoomState {
   const newId = ids();
   for (const image of [NIGHT, FIRE]) {
     const edit = addPhase(state.scenes.s1!, image, newId);
-    assert.ok("phases" in edit, "the phase fits");
-    state = apply(state, { t: "scene.update", sceneId: "s1", patch: { phases: edit.phases } });
+    assert.ok("add" in edit, "the phase fits");
+    state = apply(state, { t: "scene.update", sceneId: "s1", patch: { phase: edit } });
   }
   return state;
 }
@@ -42,12 +42,12 @@ function phaseIdOf(state: RoomState, name: string): string {
   return id;
 }
 
-/** Everything about the scene's phases a player must never receive, by their own values. */
+/** Everything about the scene's phases a player must never receive, by their own values. The first phase has the scene's own id, which they know. */
 function secretsOf(state: RoomState): string[] {
   const scene = state.scenes.s1!;
   const shown = scene.map?.assetId;
   const others = (scene.phases ?? []).filter((p) => p.assetId !== shown);
-  return [...others.flatMap((p) => [p.assetId, p.name]), ...(scene.phases ?? []).map((p) => p.id), '"phases"', '"phaseId"', '"phaseGrid"'];
+  return [...others.flatMap((p) => [p.assetId, p.name]), ...(scene.phases ?? []).map((p) => p.id).filter((id) => id !== scene.id), '"phases"', '"phaseId"', '"phaseGrid"'];
 }
 
 function assertNothingLeaks(state: RoomState, viewer: Viewer = P1): void {
@@ -83,12 +83,12 @@ describe("what a player receives of a scene's phases", () => {
     let state = prepared();
     state = apply(state, { t: "scene.setPhase", sceneId: "s1", phaseId: phaseIdOf(state, "Moonlit night") });
     const held = playerScene(state);
-    const renamed = renamePhase(state.scenes.s1!, phaseIdOf(state, "On fire"), "Burning", ids());
+    const renamed = renamePhase(state.scenes.s1!, phaseIdOf(state, "On fire"), "Burning");
     assert.ok(renamed);
-    state = apply(state, { t: "scene.update", sceneId: "s1", patch: { phases: renamed } });
+    state = apply(state, { t: "scene.update", sceneId: "s1", patch: { phase: renamed } });
     const reordered = movePhase(state.scenes.s1!, phaseIdOf(state, "Burning"), -1);
     assert.ok(reordered);
-    state = apply(state, { t: "scene.update", sceneId: "s1", patch: { phases: reordered } });
+    state = apply(state, { t: "scene.update", sceneId: "s1", patch: { phase: reordered } });
     assert.deepEqual(playerScene(state), held);
     assertNothingLeaks(state);
   });

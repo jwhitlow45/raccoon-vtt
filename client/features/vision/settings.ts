@@ -1,5 +1,5 @@
 import { LIMITS, litTokenLights } from "#shared/limits.ts";
-import type { LightLevel, MapPhase, RoomState, Scene, SceneVision } from "#shared/model.ts";
+import type { LightLevel, RoomState, Scene, SceneVision } from "#shared/model.ts";
 import type { ClientOp, OpOf } from "#shared/protocol.ts";
 
 /**
@@ -152,23 +152,6 @@ export function visionPending(pending: readonly { op: ClientOp }[], sceneId: str
 /** The Sight row's working line, after about 200 ms (7.1): what the server is working out for the change on its way. */
 export function sightWorkingText(towardPerPlayer: boolean): string {
   return towardPerPlayer ? "Working out what each player sees…" : "Working out what the party sees…";
-}
-
-/**
- * The phase list with one phase's light set, or taken off with null, so
- * switching to it leaves the light as it is. Null when nothing changes.
- * Only a stored list has phases to switch between.
- */
-export function phaseWithLight(phases: readonly MapPhase[] | undefined, phaseId: string, light: LightLevel | null): MapPhase[] | null {
-  if (!phases || !phases.some((p) => p.id === phaseId)) return null;
-  let changed = false;
-  const next = phases.map((p) => {
-    if (p.id !== phaseId || (p.light ?? null) === light) return p;
-    changed = true;
-    const { light: _old, ...rest } = p;
-    return light === null ? rest : { ...rest, light };
-  });
-  return changed ? next : null;
 }
 
 /**

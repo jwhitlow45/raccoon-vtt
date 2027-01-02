@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { MapPhase, MapVideo, Scene } from "#shared/model.ts";
-import { clientOpSchema } from "#shared/protocol.ts";
+import { clientOpSchema, type PhaseChange } from "#shared/protocol.ts";
+import { FIRST_PHASE_NAME, phasesOf } from "#shared/reducer/phases.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { DM, env, room } from "#shared/testutil.ts";
 import {
@@ -9,11 +10,9 @@ import {
   addPhase,
   canAddPhase,
   cleanPhaseName,
-  FIRST_PHASE_NAME,
   movePhase,
   NOT_SAME_SHAPE,
   phaseProblem,
-  phasesOf,
   referenceGrid,
   removingSwitchesTo,
   removePhase,
@@ -51,15 +50,22 @@ const FIRE: MapPhase = { id: "p-fire", name: "On fire", assetId: "fire", widthPx
 const GRID = { refWidthPx: 3000, refHeightPx: 2000, cellPx: 100, originPx: { x: 50, y: 25 } };
 const phased = (phases: MapPhase[], phaseId = phases[0]!.id) => scene({ phases, phaseId, phaseGrid: GRID });
 
-function sendable(phases: MapPhase[]) {
-  const parsed = clientOpSchema.safeParse({ t: "scene.update", sceneId: "s1", patch: { phases } });
+const update = (phase: PhaseChange) => ({ t: "scene.update", sceneId: "s1", patch: { phase } }) as const;
+
+/** The list after an edit, which has to be one the protocol takes, as the room makes it. */
+function after(s: Scene, edit: PhaseChange | { problem: string } | null): MapPhase[] {
+  assert.ok(edit && !("problem" in edit), JSON.stringify(edit));
+  const parsed = clientOpSchema.safeParse(update(edit));
   assert.ok(parsed.success, parsed.success ? "" : parsed.error.message);
+  const result = applyOp({ ...room(), scenes: { ...room().scenes, s1: s } }, update(edit), DM, env(1));
+  assert.ok(result.ok, result.ok ? "" : result.message);
+  return result.state.scenes.s1!.phases!;
 }
 
 describe("the phase list a scene shows", () => {
-  test("a map with no phases shows its current image as the one phase, called Day, with no id yet", () => {
-    assert.deepEqual(phasesOf(scene()), [{ id: "", name: FIRST_PHASE_NAME, assetId: "day", widthPx: 3000, heightPx: 2000 }]);
-    assert.equal(activePhaseId(scene(), phasesOf(scene())), "");
+  test("a map with no phases shows its current image as the one phase, called Day, under the id the room will give it", () => {
+    assert.deepEqual(phasesOf(scene()), [{ id: "s1", name: FIRST_PHASE_NAME, assetId: "day", widthPx: 3000, heightPx: 2000 }]);
+    assert.equal(activePhaseId(scene(), phasesOf(scene())), "s1");
   });
 
   test("a scene with no map has no phases, and a stored list is shown as stored", () => {
@@ -101,19 +107,26 @@ describe("which images can be a phase", () => {
 describe("editing the list", () => {
   test("a scene's first new phase keeps the current image first, so the map does not change", () => {
     const edit = addPhase(scene(), { assetId: "night", widthPx: 1500, heightPx: 1000, name: "crypt night" }, ids("new-"));
-    assert.ok("phases" in edit);
-    assert.deepEqual(edit.phases, [
-      { id: "new-1", name: "Day", assetId: "day", widthPx: 3000, heightPx: 2000 },
-      { id: "new-2", name: "crypt night", assetId: "night", widthPx: 1500, heightPx: 1000 },
+    assert.deepEqual(after(scene(), edit), [
+      { id: "s1", name: "Day", assetId: "day", widthPx: 3000, heightPx: 2000 },
+      { id: "new-1", name: "crypt night", assetId: "night", widthPx: 1500, heightPx: 1000 },
     ]);
-    sendable(edit.phases);
+  });
+
+  test("two DMs who each add the first phase to a map with none end with one Day and both phases", () => {
+    const fire = { assetId: "fire", widthPx: 6000, heightPx: 4000, name: "On fire" };
+    const snow = { assetId: "snow", widthPx: 1500, heightPx: 1000, name: "Snow" };
+    const [a, b] = [addPhase(scene(), fire, ids("a")), addPhase(scene(), snow, ids("b"))];
+    for (const [first, second, names] of [[a, b, ["Day", "On fire", "Snow"]], [b, a, ["Day", "Snow", "On fire"]]] as const) {
+      const once = phased(after(scene(), first));
+      assert.deepEqual(after(once, second).map((p) => p.name), names);
+    }
   });
 
   test("later phases go at the end, and a list at the limit takes no more", () => {
     const edit = addPhase(phased([DAY, NIGHT]), { assetId: "fire", widthPx: 6000, heightPx: 4000, name: "On fire" }, ids("n"));
-    assert.ok("phases" in edit);
     assert.deepEqual(
-      edit.phases.map((p) => p.name),
+      after(phased([DAY, NIGHT]), edit).map((p) => p.name),
       ["Day", "Night", "On fire"],
     );
     const eight = Array.from({ length: 8 }, (_, i) => ({ ...DAY, id: `p${i}`, name: `P${i}` }));
@@ -131,14 +144,18 @@ describe("editing the list", () => {
   test("the reference stays the stored one, not the image showing now", () => {
     // Showing a half-size phase, a full-size image still fits the stored reference.
     const s = scene({ map: { ...MAP, assetId: "night", widthPx: 1500, heightPx: 1000, cellPx: 50 }, phases: [DAY, NIGHT], phaseId: NIGHT.id, phaseGrid: GRID });
-    assert.ok("phases" in addPhase(s, { assetId: "fire", widthPx: 6000, heightPx: 4000, name: "fire" }, ids("n")));
+    assert.ok("add" in addPhase(s, { assetId: "fire", widthPx: 6000, heightPx: 4000, name: "fire" }, ids("n")));
   });
 
-  test("renaming the implicit first phase stores the list, and a name that does not change sends nothing", () => {
-    assert.deepEqual(renamePhase(scene(), "", "Dawn", ids("n")), [{ id: "n1", name: "Dawn", assetId: "day", widthPx: 3000, heightPx: 2000 }]);
-    assert.equal(renamePhase(scene(), "", "  Day ", ids("n")), null);
-    assert.deepEqual(renamePhase(phased([DAY, NIGHT]), NIGHT.id, "Midnight", ids("n")), [DAY, { ...NIGHT, name: "Midnight" }]);
-    assert.equal(renamePhase(phased([DAY, NIGHT]), "gone", "x", ids("n")), null);
+  test("a name goes alone, for the implicit first phase too, and one that does not change sends nothing", () => {
+    assert.deepEqual(after(scene(), renamePhase(scene(), "s1", "Dawn")), [{ id: "s1", name: "Dawn", assetId: "day", widthPx: 3000, heightPx: 2000 }]);
+    assert.equal(renamePhase(scene(), "s1", "  Day "), null);
+    assert.deepEqual(renamePhase(phased([DAY, NIGHT]), NIGHT.id, "Midnight"), { id: NIGHT.id, set: { name: "Midnight" } });
+  });
+
+  test("a name for a phase that is gone goes to the room, which says so", () => {
+    assert.deepEqual(renamePhase(phased([DAY]), NIGHT.id, "Midnight"), { id: NIGHT.id, set: { name: "Midnight" } });
+    assert.equal(renamePhase(phased([DAY]), NIGHT.id, "  "), null, "no name was typed");
   });
 
   test("names lose control and text direction characters, are cut to the protocol's length, and are never empty", () => {
@@ -146,23 +163,26 @@ describe("editing the list", () => {
     assert.equal(cleanPhaseName(`${"x".repeat(79)}\ud83d\ude00`, "x"), "x".repeat(79), "a cut never leaves half an emoji");
     assert.equal(cleanPhaseName("   ", "Phase 2"), "Phase 2");
     assert.equal(cleanPhaseName("a".repeat(100), "x").length, 80);
-    const renamed = renamePhase(phased([DAY, NIGHT]), NIGHT.id, "Night\u2028two", ids("n"));
-    assert.ok(renamed);
-    sendable(renamed);
+    assert.equal(after(phased([DAY, NIGHT]), renamePhase(phased([DAY, NIGHT]), NIGHT.id, "Night\u2028two"))[1]!.name, "Night two");
   });
 
   test("moving a phase swaps it with its neighbor and does nothing past either end", () => {
     const s = phased([DAY, NIGHT, FIRE]);
-    assert.deepEqual(movePhase(s, FIRE.id, -1), [DAY, FIRE, NIGHT]);
-    assert.deepEqual(movePhase(s, DAY.id, 1), [NIGHT, DAY, FIRE]);
+    assert.deepEqual(after(s, movePhase(s, FIRE.id, -1)), [DAY, FIRE, NIGHT]);
+    assert.deepEqual(after(s, movePhase(s, DAY.id, 1)), [NIGHT, DAY, FIRE]);
+    assert.deepEqual([movePhase(s, NIGHT.id, -1), movePhase(s, NIGHT.id, 1)], [{ swap: [DAY.id, NIGHT.id] }, { swap: [NIGHT.id, FIRE.id] }], "the upper one first");
     assert.equal(movePhase(s, DAY.id, -1), null);
     assert.equal(movePhase(s, FIRE.id, 1), null);
+    assert.equal(movePhase(s, "gone", 1), null);
   });
 
   test("removing takes one phase out, but never the last one, which is the map itself", () => {
-    assert.deepEqual(removePhase(phased([DAY, NIGHT, FIRE], NIGHT.id), NIGHT.id), [DAY, FIRE]);
+    const s = phased([DAY, NIGHT, FIRE], NIGHT.id);
+    assert.deepEqual(after(s, removePhase(s, NIGHT.id)), [DAY, FIRE]);
+    assert.deepEqual(removePhase(s, NIGHT.id), { id: NIGHT.id, remove: true, to: DAY.id }, "the one the question named");
+    assert.deepEqual(removePhase(s, DAY.id), { id: DAY.id, remove: true, to: null }, "it does not show, so nothing switches");
     assert.equal(removePhase(phased([DAY]), DAY.id), null);
-    assert.equal(removePhase(scene(), ""), null);
+    assert.equal(removePhase(scene(), "s1"), null);
     assert.equal(removePhase(phased([DAY, NIGHT]), "gone"), null);
   });
 
@@ -175,7 +195,7 @@ describe("editing the list", () => {
 });
 
 describe("the client's verdict matches the reducer's", () => {
-  test("for every size around the reference, the list the panel would send applies exactly when the panel allows it", () => {
+  test("for every size around the reference, the change the panel would send applies exactly when the panel allows it", () => {
     const base = { ...room(), scenes: { ...room().scenes, s1: scene() } };
     const sizes: [number, number][] = [];
     for (const w of [20, 29, 30, 31, 1500, 1501, 2999, 3000, 6000, 16_384]) {
@@ -184,9 +204,9 @@ describe("the client's verdict matches the reducer's", () => {
     }
     for (const [widthPx, heightPx] of sizes) {
       const edit = addPhase(scene(), { assetId: "next", widthPx, heightPx, name: "Next" }, ids("n"));
-      const list = "phases" in edit ? edit.phases : [...phasesOf(scene()).map((p) => ({ ...p, id: "n1" })), { id: "n2", name: "Next", assetId: "next", widthPx, heightPx }];
-      const result = applyOp(base, { t: "scene.update", sceneId: "s1", patch: { phases: list } }, DM, env(1));
-      assert.equal(result.ok, "phases" in edit, `${widthPx} x ${heightPx}: the panel said ${"problem" in edit ? edit.problem : "yes"}`);
+      const sent: PhaseChange = "add" in edit ? edit : { add: { id: "n1", name: "Next", assetId: "next", widthPx, heightPx } };
+      const result = applyOp(base, update(sent), DM, env(1));
+      assert.equal(result.ok, "add" in edit, `${widthPx} x ${heightPx}: the panel said ${"problem" in edit ? edit.problem : "yes"}`);
       if (!result.ok && "problem" in edit) assert.equal(result.message, edit.problem);
     }
   });
@@ -200,21 +220,20 @@ describe("an animated map's phases keep their videos (docs/design/design-v1-anim
 
   test("a map with no list yet shows its video on its one phase, so the first edit stores it", () => {
     assert.deepEqual(phasesOf(animated())[0]?.video, DAY_VIDEO);
-    const renamed = renamePhase(animated(), "", "Torchlit", ids("r"));
-    assert.deepEqual(renamed?.[0]?.video, DAY_VIDEO);
+    assert.deepEqual(after(animated(), renamePhase(animated(), "s1", "Torchlit"))[0]?.video, DAY_VIDEO);
   });
 
   test("a new phase from a video carries it, and the first phase keeps its own", () => {
     const edit = addPhase(animated(), { assetId: "night", widthPx: 1500, heightPx: 1000, name: "Night loop", video: NIGHT_VIDEO }, ids("n"));
-    assert.ok("phases" in edit);
+    const list = after(animated(), edit);
     assert.deepEqual(
-      edit.phases.map((p) => p.video?.assetId),
+      list.map((p) => p.video?.assetId),
       ["day-loop", "night-loop"],
     );
     // A still phase added beside them has no video.
-    const still = addPhase(scene({ phases: edit.phases, phaseId: "n1", phaseGrid: GRID }), { assetId: "fire", widthPx: 6000, heightPx: 4000, name: "Fire" }, ids("f"));
-    assert.ok("phases" in still);
-    assert.equal(still.phases[2]?.video, undefined);
+    const two = scene({ phases: list, phaseId: "s1", phaseGrid: GRID });
+    const still = addPhase(two, { assetId: "fire", widthPx: 6000, heightPx: 4000, name: "Fire" }, ids("f"));
+    assert.equal(after(two, still)[2]?.video, undefined);
   });
 
   test("rename, move and remove keep every video where it was", () => {
@@ -225,11 +244,11 @@ describe("an animated map's phases keep their videos (docs/design/design-v1-anim
     ];
     const s = phased(list);
     assert.deepEqual(
-      renamePhase(s, NIGHT.id, "Moonlit", ids("x"))?.map((p) => p.video?.assetId),
+      after(s, renamePhase(s, NIGHT.id, "Moonlit")).map((p) => p.video?.assetId),
       ["day-loop", "night-loop", undefined],
     );
     assert.deepEqual(
-      movePhase(s, NIGHT.id, -1)?.map((p) => [p.id, p.video?.assetId]),
+      after(s, movePhase(s, NIGHT.id, -1)).map((p) => [p.id, p.video?.assetId]),
       [
         [NIGHT.id, "night-loop"],
         [DAY.id, "day-loop"],
@@ -237,7 +256,7 @@ describe("an animated map's phases keep their videos (docs/design/design-v1-anim
       ],
     );
     assert.deepEqual(
-      removePhase(s, DAY.id)?.map((p) => p.video?.assetId),
+      after(s, removePhase(s, DAY.id)).map((p) => p.video?.assetId),
       ["night-loop", undefined],
     );
   });

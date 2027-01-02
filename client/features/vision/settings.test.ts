@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { MapPhase, RoomState } from "#shared/model.ts";
+import type { RoomState } from "#shared/model.ts";
 import { token } from "#shared/testutil.ts";
-import { carriedLightsNote, fogNote, LIGHT_LEVELS, lightChoiceOf, lightChoices, lightHelp, lightOf, lightPatch, lightWords, phaseWithLight, SIGHT_CHOICES, sightOf, sightPatch, sightShown, sightWorkingText, timeOfDayPatch, visionOnHelp, visionPatch, visionPending } from "./settings.ts";
-
-const phase = (id: string, patch: Partial<MapPhase> = {}): MapPhase => ({ id, name: id, assetId: `a-${id}`, widthPx: 800, heightPx: 600, ...patch });
+import { carriedLightsNote, fogNote, LIGHT_LEVELS, lightChoiceOf, lightChoices, lightHelp, lightOf, lightPatch, lightWords, SIGHT_CHOICES, sightOf, sightPatch, sightShown, sightWorkingText, timeOfDayPatch, visionOnHelp, visionPatch, visionPending } from "./settings.ts";
 
 describe("a scene's Fog and vision and Light settings", () => {
   test("turning vision on or off keeps the light level, which starts Bright", () => {
@@ -49,20 +47,6 @@ describe("a scene's Fog and vision and Light settings", () => {
     assert.equal(lightHelp({ vision: { on: true, light: "dark" } }, { shown: false }), LIGHT_LEVELS.find((l) => l.value === "dark")!.note);
     assert.equal(lightWords(scene), "Time of day, Dim");
     assert.equal(lightWords({ vision: { on: true, light: "dark" } }), "Dark");
-  });
-
-  test("a phase's light is set or taken off, and the rest of the list is untouched", () => {
-    const day = phase("day");
-    const night = phase("night", { light: "dark" });
-    const list = [day, night];
-    const lit = phaseWithLight(list, "day", "bright")!;
-    assert.deepEqual(lit[0], { ...day, light: "bright" });
-    assert.equal(lit[1], night);
-    const off = phaseWithLight(list, "night", null)!;
-    assert.equal("light" in off[1]!, false);
-    assert.equal(phaseWithLight(list, "night", "dark"), null, "no change, no op");
-    assert.equal(phaseWithLight(list, "dusk", "dim"), null);
-    assert.equal(phaseWithLight(undefined, "day", "dim"), null);
   });
 
   test("with fog off, explored ground is not remembered, and the settings say so", () => {

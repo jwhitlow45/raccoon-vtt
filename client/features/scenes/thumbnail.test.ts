@@ -33,6 +33,7 @@ describe("scene thumbnails", () => {
       [{ t: "scene.setPhase", sceneId: "s", phaseId: "p" }, "s"],
       [{ t: "scene.update", sceneId: "s", patch: { background: "#000000" } }, "s"],
       [{ t: "scene.update", sceneId: "s", patch: { autoWalls: "floor" } }, "s"],
+      [{ t: "scene.update", sceneId: "s", patch: { phase: { id: "p", remove: true, to: "q" } } }, "s"],
       [{ t: "undo", head: "00000000-0000-4000-8000-000000000001" } as ClientOp, "viewing"],
       [{ t: "redo", head: "00000000-0000-4000-8000-000000000001" } as ClientOp, "viewing"],
       // A thumbnail of its own must not ask for another one.

@@ -37,7 +37,7 @@ export function thumbMapVariants(map: Pick<SceneMap, "widthPx" | "heightPx" | "c
 }
 
 /** The scene edits a thumbnail shows: a fog, grid or name change looks the same in it. */
-const LOOK: ReadonlySet<string> = new Set(["bounds", "background", "autoWalls", "phases"]);
+const LOOK: ReadonlySet<string> = new Set(["bounds", "background", "autoWalls", "phase"]);
 
 /**
  * The scene whose thumbnail an op from this device changes, or null.

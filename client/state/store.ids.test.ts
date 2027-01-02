@@ -727,14 +727,13 @@ describe("the store's test hook on ids newId made", () => {
     assert.throws(() => store.dispatch({ t: "token.move", tokenId: store.newId(), x: 5, y: 5 }), /^Error: raccoon: token\.move first brings/);
   });
 
-  test("an ask to change an answer and a map's first phases made by newId are fields of a new thing", () => {
+  test("an ask to change an answer and a map phase made by newId are fields of a new thing", () => {
     const problems: string[] = [];
     const s = hooked(problems, { ...asking(), scenes: { ...room().scenes, s1: mapped() } });
     s.room.dispatch({ t: "roll.change", rollId: "r1", target: { tokenId: "thorn" }, ask: { id: s.actions.newId(), on: "t1", reason: "fix-total" } });
     const edit = addPhase(mapped(), { assetId: "a2", widthPx: 1000, heightPx: 800, name: "On fire" }, s.actions.newId);
-    assert.ok("phases" in edit);
-    assert.equal(edit.phases.length, 2, "the map's own phase takes an id, and the new one another");
-    s.room.dispatch({ t: "scene.update", sceneId: "s1", patch: { phases: edit.phases } });
+    assert.ok("add" in edit);
+    s.room.dispatch({ t: "scene.update", sceneId: "s1", patch: { phase: edit } });
     assert.deepEqual(problems, []);
   });
 

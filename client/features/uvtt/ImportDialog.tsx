@@ -323,7 +323,7 @@ export function ImportDialog(props: {
       if (!latest) throw new Error("That scene was deleted.");
       const edit = addPhase(latest, { assetId: asset.id, widthPx: asset.width, heightPx: asset.height, name }, actions.newId);
       if ("problem" in edit) throw new Error(edit.problem);
-      actions.dispatch({ t: "scene.update", sceneId, patch: { phases: edit.phases } });
+      actions.dispatch({ t: "scene.update", sceneId, patch: { phase: edit } });
       props.onClose();
     });
 

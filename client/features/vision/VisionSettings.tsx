@@ -33,7 +33,6 @@ import {
   lightHelp,
   lightOf,
   lightPatch,
-  phaseWithLight,
   SIGHT_CHOICES,
   sightOf,
   sightPatch,
@@ -112,8 +111,7 @@ export function LightSettings(props: { scene: Scene }) {
                   value={phase.light ?? "keep"}
                   onChange={(e) => {
                     const picked = PHASE_LIGHTS.find((l) => l.value === e.target.value)?.value ?? "keep";
-                    const list = phaseWithLight(scene.phases, phase.id, picked === "keep" ? null : picked);
-                    if (list) update({ phases: list });
+                    update({ phase: { id: phase.id, set: { light: picked === "keep" ? null : picked } } });
                   }}
                 >
                   {PHASE_LIGHTS.map((l) => (

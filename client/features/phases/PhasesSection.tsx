@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { MapPhase, Scene } from "#shared/model.ts";
-import { LIMITS } from "#shared/limits.ts";
+import type { PhaseChange } from "#shared/protocol.ts";
+import { PHASE_WORDS, phasesOf } from "#shared/reducer/phases.ts";
 import { LossRow } from "../../components/DeletePart.tsx";
 import { ErrorText } from "../../components/Field.tsx";
 import { useFoldMark } from "../../components/foldMark.ts";
@@ -19,7 +20,7 @@ import { PasteStatus, usePasteTarget } from "../images/PasteImage.tsx";
 import { nameFromFile } from "../scenes/create.ts";
 import { useMapUpload } from "../scenes/mapUploads.ts";
 import { UvttAddPhase } from "../uvtt/UvttImport.tsx";
-import { activePhaseId, addPhase, canAddPhase, movePhase, phasesOf, removePhase, removingSwitchesTo, renamePhase } from "./rules.ts";
+import { activePhaseId, addPhase, canAddPhase, movePhase, removePhase, removingSwitchesTo, renamePhase } from "./rules.ts";
 
 /**
  * A map's phases in the scene's settings (docs/design/design-v1-maps-vision.md
@@ -54,13 +55,13 @@ export function PhasesSection(props: { scene: Scene }) {
   useFoldMark(upload.busy ? "Uploading a phase…" : pending ? (pending.problem ?? "A phase needs a still image") : null);
   if (!scene.map) return null;
   const active = activePhaseId(scene, phases);
-  /** A name's row may be gone with its phase by the time it saves, and all phases go in one list, which would bring that phase back. */
+  /** A name's row may be gone with its phase by the time it saves. The room says so then. */
   const rename = (phaseId: string, name: string) => {
     const now = store.getState().view?.scenes[scene.id];
-    if (now) send(renamePhase(now, phaseId, name, actions.newId));
+    if (now) send(renamePhase(now, phaseId, name));
   };
-  const send = (list: MapPhase[] | null) => {
-    if (list) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { phases: list } });
+  const send = (phase: PhaseChange | null) => {
+    if (phase) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { phase } });
   };
 
   /** `still` is the DM's own image for a video whose first frame this device could not read. */
@@ -75,8 +76,8 @@ export function PhasesSection(props: { scene: Scene }) {
         if (!latest) return { kept: false };
         const edit = addPhase(latest, { assetId: asset.id, widthPx: asset.width, heightPx: asset.height, name: nameFromFile(file.name), ...(asset.video ? { video: asset.video } : null) }, actions.newId);
         if ("problem" in edit) return { kept: false, problem: edit.problem };
-        actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { phases: edit.phases } });
-        return { kept: true, words: `${latest.name} has a new map phase, ${edit.phases.at(-1)!.name}.` };
+        send(edit);
+        return { kept: true, words: `${latest.name} has a new map phase, ${edit.add.name}.` };
       },
     });
 
@@ -94,7 +95,7 @@ export function PhasesSection(props: { scene: Scene }) {
       <ul ref={list} style={{ listStyle: "none", margin: 0, padding: 0, borderBottom: `${theme.line.border}px solid ${theme.color.border}` }}>
         {phases.map((phase, i) => (
           <PhaseRow
-            key={phase.id || "first"}
+            key={phase.id}
             about={aboutOf(scene.id, phase.id)}
             phase={phase}
             showing={phase.id === active}
@@ -121,7 +122,7 @@ export function PhasesSection(props: { scene: Scene }) {
         <Help>
           {canAddPhase(phases)
             ? "Another image of this same map, such as night or on fire. Players see only the phase showing. Tokens, fog and the build stay where they are."
-            : `A map can have at most ${LIMITS.phasesPerScene} phases.`}
+            : PHASE_WORDS.full}
         </Help>
         {canAddPhase(phases) ? (
           <div ref={addRef} style={{ position: "relative", minWidth: 0 }}>

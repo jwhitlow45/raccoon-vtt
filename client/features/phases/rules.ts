@@ -1,35 +1,20 @@
 import { LIMITS } from "#shared/limits.ts";
 import type { MapPhase, MapVideo, PhaseGrid, Scene } from "#shared/model.ts";
-import { MAX_NAME } from "#shared/protocol.ts";
-import { NOT_SAME_SHAPE, phaseProblem, TOO_SMALL } from "#shared/reducer/phases.ts";
+import { MAX_NAME, type PhaseChange } from "#shared/protocol.ts";
+import { NOT_SAME_SHAPE, PHASE_WORDS, phaseProblem, phasesOf, TOO_SMALL } from "#shared/reducer/phases.ts";
 import { cutText } from "#shared/storable.ts";
 
 /**
  * The phase list the Scenes panel edits (docs/design/design-v1-maps-vision.md
- * section 3.4). Phases are sent as the whole list with `scene.update`, so
- * every edit here is a pure function from the scene to the next list. Which
- * image fits is the reducer's own `phaseProblem` (shared/reducer/phases.ts),
- * run here first so the DM reads why an image does not fit beside the
- * button, before an op is sent.
+ * section 3.4). Each edit goes as the one change it is, which the room puts
+ * into the list that stands there, so two DMs can work on one list
+ * (docs/design/design-v1-two-at-once.md 2.2). Every edit here is a pure
+ * function from the scene to that change. Which image fits is the reducer's
+ * own `phaseProblem` (shared/reducer/phases.ts), run here first so the DM
+ * reads why an image does not fit beside the button, before an op is sent.
  */
-
-/** What the map's current image is called when it becomes the first phase. */
-export const FIRST_PHASE_NAME = "Day";
 
 export { NOT_SAME_SHAPE, phaseProblem, TOO_SMALL };
-
-/**
- * The scene's phases as the DM sees them: the stored list, or, for a map
- * with none yet, its current image as the one phase. That implicit phase
- * has no id until the first edit stores the list (`id` is empty).
- */
-export function phasesOf(scene: Scene): MapPhase[] {
-  if (scene.phases && scene.phases.length > 0) return scene.phases;
-  if (!scene.map) return [];
-  const { assetId, widthPx, heightPx, video } = scene.map;
-  // An animated map's video comes along, or the first edit would store a list that drops it (docs/design/design-v1-animated-maps.md 9.1).
-  return [{ id: "", name: FIRST_PHASE_NAME, assetId, widthPx, heightPx, ...(video ? { video } : null) }];
-}
 
 /** The phase showing now. A scene without a stored list shows its only phase. */
 export function activePhaseId(scene: Scene, phases: readonly MapPhase[]): string | undefined {
@@ -73,59 +58,44 @@ export function cleanPhaseName(name: string, fallback: string): string {
   return cut.length > 0 ? cut : fallback;
 }
 
-/** Gives the implicit first phase an id, so the list can be stored. */
-function stored(phases: readonly MapPhase[], newId: () => string): MapPhase[] {
-  return phases.map((p) => (p.id === "" ? { ...p, id: newId() } : p));
-}
-
-export type PhaseEdit = { phases: MapPhase[] } | { problem: string };
-
-/**
- * The list with a new image added at the end. The map's current image
- * stays first, so a scene's first list keeps showing what it showed.
- */
-export function addPhase(scene: Scene, image: { assetId: string; widthPx: number; heightPx: number; name: string; video?: MapVideo }, newId: () => string): PhaseEdit {
+/** The phase a new image makes, as the change that adds it at the end. */
+export function addPhase(scene: Scene, image: { assetId: string; widthPx: number; heightPx: number; name: string; video?: MapVideo }, newId: () => string): { add: MapPhase } | { problem: string } {
   const grid = referenceGrid(scene);
   if (!grid) return { problem: "Add a map image first." };
   const phases = phasesOf(scene);
-  if (!canAddPhase(phases)) return { problem: `A map can have at most ${LIMITS.phasesPerScene} phases.` };
+  if (!canAddPhase(phases)) return { problem: PHASE_WORDS.full };
   const problem = phaseProblem(grid, image);
   if (problem) return { problem };
-  const list = stored(phases, newId);
-  const added: MapPhase = {
-    id: newId(),
-    name: cleanPhaseName(image.name, `Phase ${phases.length + 1}`),
-    assetId: image.assetId,
-    widthPx: image.widthPx,
-    heightPx: image.heightPx,
-    ...(image.video ? { video: image.video } : null),
+  return {
+    add: {
+      id: newId(),
+      name: cleanPhaseName(image.name, `Phase ${phases.length + 1}`),
+      assetId: image.assetId,
+      widthPx: image.widthPx,
+      heightPx: image.heightPx,
+      ...(image.video ? { video: image.video } : null),
+    },
   };
-  return { phases: [...list, added] };
 }
 
-/** The list with one phase renamed, or null when nothing changes. */
-export function renamePhase(scene: Scene, phaseId: string, name: string, newId: () => string): MapPhase[] | null {
-  const phases = phasesOf(scene);
-  const phase = phases.find((p) => p.id === phaseId);
-  if (!phase) return null;
-  const next = cleanPhaseName(name, phase.name);
-  if (next === phase.name) return null;
-  return stored(
-    phases.map((p) => (p.id === phaseId ? { ...p, name: next } : p)),
-    newId,
-  );
+/**
+ * One phase's new name, or null when nothing changes. A phase that is gone
+ * by the time its name saves is sent too: the room refuses it and the DM
+ * reads why.
+ */
+export function renamePhase(scene: Scene, phaseId: string, name: string): PhaseChange | null {
+  const was = phasesOf(scene).find((p) => p.id === phaseId)?.name ?? "";
+  const next = cleanPhaseName(name, was);
+  return next === was ? null : { id: phaseId, set: { name: next } };
 }
 
-/** The list with one phase moved up (-1) or down (+1), or null at either end. */
-export function movePhase(scene: Scene, phaseId: string, delta: -1 | 1): MapPhase[] | null {
+/** One phase moved up (-1) or down (+1), as the swap with its neighbor there, or null at either end. */
+export function movePhase(scene: Scene, phaseId: string, delta: -1 | 1): PhaseChange | null {
   const phases = phasesOf(scene);
   const i = phases.findIndex((p) => p.id === phaseId);
-  const j = i + delta;
-  if (i < 0 || j < 0 || j >= phases.length) return null;
-  const next = [...phases];
-  next[i] = phases[j]!;
-  next[j] = phases[i]!;
-  return next;
+  const other = phases[i + delta];
+  if (i < 0 || !other) return null;
+  return { swap: delta < 0 ? [other.id, phaseId] : [phaseId, other.id] };
 }
 
 /** The phase the map switches to as the one showing is removed: the first one left (removePhase). Undefined for a phase that is not showing, whose going changes nothing on the map. */
@@ -134,13 +104,12 @@ export function removingSwitchesTo(phases: readonly MapPhase[], phaseId: string,
 }
 
 /**
- * The list without one phase, or null when it is the last one: removing
- * the map's only image is removing the map, which the map image's own
- * Remove does. The server shows the first phase left when the one showing
- * goes.
+ * One phase removed, with the phase its question said the map switches to,
+ * or null when it is the last one: removing the map's only image is
+ * removing the map, which the map image's own Remove does.
  */
-export function removePhase(scene: Scene, phaseId: string): MapPhase[] | null {
+export function removePhase(scene: Scene, phaseId: string): PhaseChange | null {
   const phases = phasesOf(scene);
   if (phases.length <= 1 || !phases.some((p) => p.id === phaseId)) return null;
-  return phases.filter((p) => p.id !== phaseId);
+  return { id: phaseId, remove: true, to: removingSwitchesTo(phases, phaseId, phaseId === activePhaseId(scene, phases))?.id ?? null };
 }

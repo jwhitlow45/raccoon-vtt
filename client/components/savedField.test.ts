@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { Light, RoomState, Scene, Trap } from "#shared/model.ts";
+import { PHASE_WORDS } from "#shared/reducer/phases.ts";
 import { scene } from "#shared/testutil.ts";
 import { Server, Window } from "../features/edits/testing.ts";
+import { refusalText } from "../state/store.ts";
 
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -144,7 +146,9 @@ describe("a name or number typed as another DM takes away what it is of", () => 
     r.w.server.change({ t: "scene.update", sceneId: "s1", patch: { phases: [phases[0], phases[2]] as never } });
     await r.hear();
     assert.ok(r.field("Phase name") === undefined);
-    assert.deepEqual(r.w.sent, []);
+    r.w.answerAll();
+    assert.deepEqual(r.w.server.state.scenes.s1!.phases!.map((p) => p.name), ["Phase a", "Phase c"]);
+    assert.deepEqual(r.w.says(), [refusalText("invalid", PHASE_WORDS.gone)], "the DM reads what became of the name");
   });
 
   test("brings no light back, and a name still being typed keeps the other's move of it", async () => {
