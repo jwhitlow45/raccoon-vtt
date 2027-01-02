@@ -47,6 +47,7 @@ import {
   startDraft,
   updateTemplate,
   type AreaEnv,
+  type AreaToolState,
 } from "./store.ts";
 import { areaCycle } from "../toolChoices.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
@@ -88,9 +89,12 @@ type Gesture =
   | { kind: "moveTemplate"; template: AreaTemplate; start: { x: number; y: number } }
   | { kind: "turnTemplate"; template: AreaTemplate; pivot: { x: number; y: number }; letGo?: boolean };
 
+/** What a press may change before its lift, as it stood then, which a cancel puts back. */
+type Before = Pick<AreaToolState, "draft" | "selectedId" | "pickCaster" | "saved"> & { choiceAt: number };
+
 /** One Room page's gesture in progress, and a pick from the Areas panel waiting for the tool to open. */
 const gestureSlot = scopeSlot(() => ({
-  gesture: null as (Gesture & { screen: { x: number; y: number }; moved: boolean }) | null,
+  gesture: null as (Gesture & { screen: { x: number; y: number }; moved: boolean; before: Before }) | null,
   /** A template the Areas panel asked to open the tool on. */
   pendingPick: null as string | null,
   /** A trap's area its pane asked to aim, applied once the tool's activation has cleared the last draft. */
@@ -176,8 +180,9 @@ function onDown(p: ToolPointer, ctx: ToolContext): void {
   const gap = pressGap(boardPickOf(ctx), p);
   const near = (a: { x: number; y: number }, z?: number) => gap(a, z) <= GRAB_PX;
   const aimAt = (d: AreaDraft, pivot: { x: number; y: number }) => aimPoint(ctx, p, draftOrigin(env, d, pivot));
+  const before: Before = { draft: st.draft, selectedId: st.selectedId, pickCaster: st.pickCaster, saved: st.saved, choiceAt: env.area.choiceAt };
   const begin = (g: Gesture) => {
-    local.gesture = { ...g, screen: p.screen, moved: false };
+    local.gesture = { ...g, screen: p.screen, moved: false, before };
   };
 
   if (st.pickCaster) {
@@ -346,11 +351,20 @@ function onUp(_p: ToolPointer, ctx: ToolContext): void {
   if (g.kind === "turnTemplate" && g.letGo && !g.moved) select(area, null);
 }
 
+/** Escape, or a second finger: the draft writes each move, so it goes back to how the press found it, on the others' screens too where it is shared. */
 function onCancel(ctx: ToolContext): void {
   const area = ctx.scope.get(areaSlot);
-  ctx.scope.get(gestureSlot).gesture = null;
+  const local = ctx.scope.get(gestureSlot);
+  const g = local.gesture;
+  local.gesture = null;
   markRested(area);
   area.store.setState({ live: null });
+  const env = g && envOf(ctx);
+  if (!env) return;
+  const { draft, choiceAt, ...rest } = g.before;
+  if (area.store.getState().draft !== draft) setDraft(env, draft);
+  area.store.setState(rest);
+  area.choiceAt = choiceAt;
 }
 
 export const areaTool: ToolDef = {

@@ -13,7 +13,7 @@ import { labelsOf } from "../../state/labels.ts";
 import type { ToolContext, ToolPointer } from "../tools.ts";
 import { areaContext } from "./coverage.ts";
 import { draftTemplate, handlePoint, newDraft, yawToward } from "./placement.ts";
-import { areaSlot, HANDLE_GAP_PX, openAreaWith, type AreaEnv } from "./store.ts";
+import { areaSlot, HANDLE_GAP_PX, openAreaWith, placeDraft, setShared, type AreaEnv } from "./store.ts";
 
 const { aimTrapArea, areaTool } = await import("./AreaTool.tsx");
 const { endTrapAim } = await import("./AreaOptions.tsx");
@@ -157,4 +157,82 @@ test("the trap's aim ends its borrow on Save or Cancel: back to the Trap tool an
   } finally {
     resetAllFeatures();
   }
+});
+
+/** A player's open map in Top-down, 40 px a cell, with Thorn theirs at 3, 3 and a goblin at 9, 3. */
+function flat() {
+  const state = room({ tokens: { thorn: token("thorn", { kind: "pc", x: 3, y: 3, ownerIds: ["p1"] }), goblin: token("goblin", { x: 9, y: 3 }) } });
+  const scope = new RoomScope();
+  const area = scope.get(areaSlot);
+  const shown: unknown[] = [];
+  const ops: unknown[] = [];
+  let ids = 0;
+  const ctx = {
+    actions: { dispatch: (op: unknown) => (ops.push(op), 1), newId: () => `new${++ids}`, sendEph: (e: unknown) => void shown.push(e) },
+    ui: { select: () => {} },
+    getState: () => ({ view: state, floorView: state, you: { memberId: "p1", role: "player" }, local: { tool: "area", selectedId: null, selectedIds: [] } }),
+    scene: state.scenes.s1!,
+    role: "player",
+    camera: () => ({ x: 0, y: 0, scale: 40 }),
+    scope,
+  } as unknown as ToolContext;
+  const at = (x: number, y: number, tokenId: string | null = null): ToolPointer => ({ world: { x, y }, screen: { x: x * 40, y: y * 40 }, pointerId: 1, pointerType: "mouse", button: 0, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, tokenId });
+  const { down, move, up, cancel } = areaTool.pointer!;
+  return {
+    area,
+    shown,
+    ops,
+    tap: (...p: Parameters<typeof at>) => (down!(at(...p), ctx), up!(at(...p), ctx)),
+    drag: (from: Parameters<typeof at>, to: Parameters<typeof at>) => (down!(at(...from), ctx), move!(at(...to), ctx)),
+    cancel: () => cancel!(ctx),
+    env: (): AreaEnv => ({ actions: ctx.actions, view: state, labels: labelsOf({ view: state, you: null }), scene: ctx.scene, role: "player", youId: "p1", area }),
+  };
+}
+
+test("a drag cancelled by escape or a second finger puts a player's draft back as the press found it, in its preview on the others' screens too", () => {
+  for (const [shape, from, to, tokenId] of [
+    ["sphere", [4, 4], [8, 8], null],
+    ["cylinder", [4, 4], [8, 8], null],
+    // Aimed anew from open map, moved by its point, and turned toward a creature that was tapped.
+    ["cone", [6, 9], [1, 6], null],
+    ["cone", [4, 4], [8, 8], null],
+    ["line", [6, 9], [1, 6], null],
+    ["cube", [4, 4], [8, 8], null],
+    ["sphere", [9.5, 3.5], [1, 1], "goblin"],
+  ] as const) {
+    const t = flat();
+    t.area.store.setState({ shape, saved: "none" });
+    t.tap(4, 4);
+    setShared(t.env(), true);
+    const before = t.area.store.getState();
+    const frame = t.shown.at(-1);
+    const what = `${shape} from ${from.join()}`;
+    assert.ok(before.draft && frame, what);
+    t.drag([...from, tokenId], [...to]);
+    assert.notDeepEqual([t.area.store.getState().draft, t.shown.at(-1)], [before.draft, frame], `${what}: the drag moves it, or this case tests nothing`);
+    t.cancel();
+    const { draft, shared, saved, selectedId, pickCaster, live } = t.area.store.getState();
+    assert.deepEqual({ draft, shared, saved, selectedId, pickCaster, live }, { draft: before.draft, shared: true, saved: before.saved, selectedId: null, pickCaster: false, live: null }, what);
+    assert.deepEqual(t.shown.at(-1), frame, `${what}: the others see it back`);
+    placeDraft(t.env());
+    const placed = t.ops.at(-1) as { t: string; template: { origin: object } };
+    assert.equal(placed.t, "template.create");
+    assert.deepEqual(placed.template.origin, draftTemplate(SQUARES, before.draft, t.env().view.tokens, 5)!.origin, `${what}: placed where it stood`);
+  }
+});
+
+test("a drag that started a player's area, chose its caster or let go of a placed one leaves all as it was once it is cancelled", () => {
+  const t = flat();
+  const saved = "none" as const;
+  t.area.store.setState({ shape: "cone", saved });
+  const before = t.area.store.getState();
+  t.drag([3.5, 3.5, "thorn"], [8, 8]);
+  assert.ok(t.area.store.getState().draft);
+  assert.notEqual(t.area.store.getState().saved, saved, "a tap on Thorn is a choice of the next area's caster, or this case tests nothing");
+  t.cancel();
+  assert.deepEqual(t.area.store.getState(), before);
+  t.area.store.setState({ selectedId: "a9" });
+  t.drag([6, 9], [8, 8]);
+  t.cancel();
+  assert.equal(t.area.store.getState().selectedId, "a9");
 });
