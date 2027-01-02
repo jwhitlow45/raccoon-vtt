@@ -1,5 +1,5 @@
 import type { Scene } from "#shared/model.ts";
-import { cameraAt, cameraForView, holdStill, rectClear, sameCamera, screenToView, type Camera, type Insets, type Rect, type Size } from "../lib/camera.ts";
+import { cameraAt, cameraForView, holdStill, keepInView, rectClear, sameCamera, screenToView, type Camera, type Insets, type Rect, type Size } from "../lib/camera.ts";
 import { toView, viewBox, type View, type ViewBox } from "../lib/view.ts";
 import { grownBy, tokenRect } from "../features/find/findToken.ts";
 import { heldPoint, ringShows, tokenBase, type BoardPick } from "./boardPick.ts";
@@ -53,7 +53,9 @@ export function openSceneCamera<Fit extends Worked>(a: {
   /** The ground every player knows under a point. The first pan would move a map that follows this one by any other. */
   groundKnown(at: { x: number; y: number }, zoom: number): number;
   fit(): Fit;
-  /** `chosen` is a view saved for the scene. */
+  /** Where a hand had this map on the page before this one, as a fit or a camera, which comes before the scene's saved view. */
+  kept?: (() => { fit: Fit } | { cam: Camera }) | null;
+  /** `chosen` is a view saved for the scene, or the one a hand had. */
   setCam(c: Worked, chosen: boolean): void;
 }): void {
   const { size, scene } = a;
@@ -73,6 +75,12 @@ export function openSceneCamera<Fit extends Worked>(a: {
   }
   a.viewSeen.current = a.shown.current;
   a.pendingCam.current = null;
+  if (a.kept) {
+    const kept = a.kept();
+    a.fitted.current = "fit" in kept ? kept.fit : null;
+    a.setCam("fit" in kept ? kept.fit : { cam: kept.cam, out: kept.cam }, true);
+    return;
+  }
   const saved = scene.defaultView;
   if (!saved) {
     a.fitted.current = a.fit();
@@ -82,6 +90,20 @@ export function openSceneCamera<Fit extends Worked>(a: {
   a.fitted.current = null;
   const cam = cameraForView(size, toView(a.shown.current, saved, a.groundKnown(saved, saved.zoom)), saved.zoom);
   a.setCam({ cam, out: cam }, true);
+}
+
+/**
+ * The camera of a spot that the page before this one kept (lib/place.ts),
+ * held where some of the scene shows, as on a scene made smaller meanwhile.
+ * No closer than that: beside a token's window, or brought to a creature at
+ * the map's edge, a map can stand with its own middle well off the scene.
+ */
+export function keptCamera(size: Size, view: View, spot: { x: number; y: number; zoom: number }, bounds: { w: number; h: number }): Camera {
+  const cam = cameraForView(size, toView(view, spot), spot.zoom);
+  const box = viewBox(view, { x: 0, y: 0, width: bounds.w, height: bounds.h });
+  const [x, y] = [box.x * cam.scale, box.y * cam.scale];
+  const held = keepInView({ ...cam, x: cam.x + x, y: cam.y + y }, size, { w: box.width, h: box.height });
+  return { ...held, x: held.x - x, y: held.y - y };
 }
 
 /**
@@ -342,8 +364,12 @@ export const SETTLE_MS = 1_000;
  * `opening` marks the moment after a scene opened on its first view, which
  * that view alone follows. A viewer who presses Fit the map within it has a
  * fit like any other, which a tool's options do not move.
+ *
+ * `back` marks that moment on a page that came back after a reload, for a
+ * fit of any kind. The token bar and the sheet that came back with it opened
+ * over a map that stood already, so they move none here.
  */
-export type Settle = { until: number; shows: boolean; lineUntil: number; opening?: true };
+export type Settle = { until: number; shows: boolean; lineUntil: number; opening?: true; back?: true };
 
 /** The settle that counts for a fit now: a new one where the canvas, the interface size or the way the device is held has changed since, else the one still running, or null. */
 export function settleNow(fit: Fit, board: Board, running: Settle | null, now: number, shows: () => boolean): Settle | null {
@@ -351,7 +377,7 @@ export function settleNow(fit: Fit, board: Board, running: Settle | null, now: n
   const turned = fit.first !== undefined && board.held !== fit.first.held;
   const line = turned || board.ui !== fit.zoom;
   if (!line && board.size.width === fit.size.width && board.size.height === fit.size.height) return still;
-  return { until: now + SETTLE_MS, shows: shows(), lineUntil: line ? now + SETTLE_MS : (still?.lineUntil ?? -Infinity) };
+  return { until: now + SETTLE_MS, shows: !still?.back && shows(), lineUntil: line ? now + SETTLE_MS : (still?.lineUntil ?? -Infinity), ...(still?.back ? { back: true } : {}) };
 }
 
 /**

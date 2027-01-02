@@ -1,0 +1,327 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { pick, rng, scene } from "#shared/testutil.ts";
+import { cameraForView, clampScale, holdStill, panBy, sameCamera, zoomAt, type Camera, type Insets, type Size } from "../lib/camera.ts";
+import type { CanvasPlace } from "../lib/place.ts";
+import { groundAtMiddle, isometric, TOP_DOWN, toView, viewBox, type View } from "../lib/view.ts";
+import { RoomScope } from "../state/scope.ts";
+import type { FloorAim } from "../state/types.ts";
+import { fitSlot, openFramed, openingPlace } from "./fitSlot.ts";
+import { OwnView, type Place, type Worked } from "./ownView.ts";
+import { keptCamera } from "./sceneCamera.ts";
+
+/*
+ * Where a map is, said by one page (ownView.ts keeps) and opened by the next
+ * after a reload (fitSlot.ts openFramed), on the functions that Stage.tsx
+ * calls, in its order.
+ */
+
+const SIZE: Size = { width: 920, height: 800 };
+const BARS: Insets = { top: 52, right: 0, bottom: 60, left: 0 };
+const TOWER = { name: "Keep", bounds: { w: 60, h: 40 } };
+const floors = {
+  ground: scene("ground", { ...TOWER, floor: { of: "ground", level: 0, name: "Ground" } }),
+  upper: scene("upper", { ...TOWER, floor: { of: "ground", level: 1, name: "Upper" } }),
+};
+type Floor = keyof typeof floors;
+const nobody = { openly: () => false, seen: () => false };
+
+/** A camera around a spot of flat ground. */
+const at = (x: number, y: number, zoom = 40, view: View = TOP_DOWN): Camera => cameraForView(SIZE, toView(view, { x, y }), zoom);
+/** The view the scene opens on, and all of the floor. */
+const first = (view: View) => at(25, 21, 20, view);
+const whole = (view: View) => at(30, 20, 14, view);
+
+/** A DM's page with a map, as far as its camera goes. */
+class Page {
+  readonly own = new OwnView();
+  readonly scope = new RoomScope();
+  readonly cam = { current: null as Camera | null };
+  readonly fitted = { current: null as Worked | null };
+  readonly cameraScene = { current: null as string | null };
+  floor: Floor;
+  view: View;
+  size: Size;
+  dm: boolean;
+  constructor(floor: Floor = "ground", back: CanvasPlace | null = null, { view = TOP_DOWN, size = SIZE, dm = true, saved = false }: { view?: View; size?: Size; dm?: boolean; saved?: boolean } = {}) {
+    [this.floor, this.view, this.size, this.dm] = [floor, view, size, dm];
+    this.scope.get(fitSlot).placeOnOpen = back;
+    this.open(back?.alone === true, saved);
+  }
+  open(alone = false, saved = false) {
+    const shown = { current: this.view };
+    openFramed(this.scope.get(fitSlot), {
+      size: this.size, scene: { ...floors[this.floor], ...(saved ? { defaultView: { x: 30, y: 20, zoom: 50 } } : {}) }, shown, viewSeen: shown, cameraScene: this.cameraScene, sceneNow: (id) => floors[id as Floor], pendingCam: { current: null }, fitted: this.fitted, cam: this.cam,
+      groundKnown: () => 0,
+      fit: () => ({ cam: first(this.view), out: first(this.view), first: {} }),
+      fitMap: () => ({ cam: whole(this.view), out: whole(this.view), whole: true }),
+      at: (spot) => keptCamera(this.size, this.view, spot, TOWER.bounds),
+      setCam: (c, chosen) => this.set(c, chosen ? "hand" : "opens", alone),
+      shows: (c) => this.set(c),
+    });
+  }
+  set(to: Worked | Camera, by?: "hand" | "opens" | "shows", alone?: boolean) {
+    this.own.moves(by, this.floor, this.cam.current, to, alone);
+    this.cam.current = "cam" in to ? to.cam : to;
+  }
+  now(): Place {
+    return { floor: this.floor, live: { camera: this.cam.current!, viewport: this.size, view: this.view }, clear: () => BARS, zooms: (zoom, factor) => clampScale(zoom * factor, 5) };
+  }
+  fit() {
+    const fit = this.fitted.current;
+    return fit && sameCamera(fit.cam, this.cam.current!) ? (fit.first ? "first" : "asked") : null;
+  }
+  place = () => this.own.keeps(this.now(), this.fit(), this.dm);
+  /** The next page of this tab, after a reload. */
+  next = (size = this.size) => new Page(this.floor, JSON.parse(JSON.stringify(this.place())) as CanvasPlace, { view: this.view, size, dm: this.dm });
+  /** What another screen gets of this map: nothing of a map no hand has moved, which goes out as a view worked out for the others. */
+  goesOut() {
+    const { floor, live, unmoved, whole } = this.own.read(this.now());
+    return floor !== this.floor ? "nothing" : unmoved ? "the first view" : whole ? "the whole map" : live.camera;
+  }
+  drag(dx: number, dy: number, zoom = 1) {
+    const from = this.cam.current!;
+    const to = zoom === 1 ? panBy(from, dx, dy) : zoomAt(from, { x: 300, y: 300 }, zoom);
+    const others = this.own.theirs(this.now(), () => first(this.view));
+    this.own.grips(this.now(), to, { others, factor: zoom, drags: zoom === 1 }, (c) => c);
+    this.cam.current = to;
+  }
+  goTo(floor: Floor, to?: FloorAim) {
+    const from = { floor: this.floor, camera: this.cam.current! };
+    this.floor = floor;
+    this.own.toFloor(floor, from, { tokenId: null, byItself: false, ...(to ? { to } : {}) }, nobody);
+    this.open();
+  }
+  fitMap() {
+    this.fitted.current = { cam: whole(this.view), out: whole(this.view), whole: true };
+    this.set(this.fitted.current, "hand");
+  }
+  /** Turns the view around a creature that stands `up` squares over the ground, and holds it still on screen. */
+  turnAround(view: View, token: { x: number; y: number }, up: number) {
+    const c = this.cam.current!;
+    this.turn(view, holdStill(c, toView(this.view, token, up), toView(view, token, up)));
+  }
+  turn(view: View, held: Camera) {
+    this.own.turns(this.now(), view, false, held);
+    this.view = view;
+    this.fitted.current = null;
+    this.set(held);
+  }
+}
+
+const close = (a: Camera, b: Camera) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-6 && Math.abs(a.scale - b.scale) < 1e-9;
+const same = (a: unknown, b: unknown) => (typeof a === "string" || typeof b === "string" || a === null || b === null ? a === b : close(a as Camera, b as Camera));
+const assertSame = (a: unknown, b: unknown, what: string) => assert.ok(same(a, b), `${what}: ${JSON.stringify(a)}, not ${JSON.stringify(b)}`);
+
+const MAPS: readonly [what: string, make: (p: Page) => void, kept: { own: unknown; screen: unknown; alone?: boolean }, out: unknown][] = [
+  ["nobody has moved it", () => undefined, { own: null, screen: null }, "the first view"],
+  ["a hand did", (p) => p.drag(-300, -200), { own: {}, screen: null }, "the DM's"],
+  ["a hand did, and a row took it to a creature", (p) => (p.drag(-300, -200), p.set(at(50, 6), "shows")), { own: {}, screen: { x: 50, y: 6, zoom: 40 } }, "the DM's"],
+  ["a row did alone", (p) => p.set(at(50, 6), "shows"), { own: null, screen: { x: 50, y: 6, zoom: 40 } }, "the first view"],
+  ["a zoom alone", (p) => p.drag(0, 0, 1.5), { own: null, screen: {} }, "the first view"],
+  ["Fit the map", (p) => p.fitMap(), { own: "fit", screen: null }, "the whole map"],
+  ["Fit the map, and a row", (p) => (p.fitMap(), p.set(at(50, 6), "shows")), { own: "fit", screen: { x: 50, y: 6, zoom: 40 } }, "the whole map"],
+  ["a hand did, and a row led upstairs", (p) => (p.drag(-300, -200), p.goTo("upper"), p.set(at(50, 6), "shows")), { own: null, screen: { x: 50, y: 6, zoom: 40 }, alone: true }, "nothing"],
+  ["Fit the map, and a row led upstairs to a creature in sight", (p) => (p.fitMap(), p.goTo("upper")), { own: null, screen: {}, alone: true }, "nothing"],
+  ["a row led upstairs to a creature in sight of a first view", (p) => p.goTo("upper"), { own: null, screen: {}, alone: true }, "nothing"],
+  ["a hand did, and the DM went upstairs", (p) => (p.drag(-300, -200), p.goTo("upper", "floor")), { own: {}, screen: null }, "the DM's"],
+];
+
+for (const [what, make, kept, out] of MAPS) {
+  test(`a map comes back as it was, and the others get what they would have, three reloads in a row: ${what}`, () => {
+    let page = new Page();
+    make(page);
+    const screen = page.cam.current!;
+    const goes = page.goesOut();
+    assertSame(typeof goes === "string" ? goes : "the DM's", out, "before");
+    for (let i = 0; i < 3; i++) {
+      const place = page.place();
+      for (const key of ["own", "screen"] as const) {
+        const want = kept[key];
+        if (want === null || typeof want === "string") assert.equal(place[key], want, key);
+        else for (const [k, v] of Object.entries(want as object)) assert.ok(Math.abs((place[key] as Record<string, number>)[k]! - v) < 1e-6, `${key} ${JSON.stringify(place[key])}`);
+        if (want !== null) assert.notEqual(place[key], null, key);
+      }
+      assert.deepEqual([place.floor, place.alone], [page.floor, kept.alone ?? false]);
+      page = page.next();
+      assert.equal(page.fit(), place.screen !== null ? null : place.own === "fit" ? "asked" : place.own === null ? "first" : null, "the fit it stands on, which goes on following the bars");
+      assertSame(page.cam.current, screen, `the DM's screen, reload ${i + 1}`);
+      assertSame(page.goesOut(), goes, `what goes out, reload ${i + 1}`);
+    }
+  });
+}
+
+test("a hand's place comes before the scene's saved view, and a map nobody moved opens on that view", () => {
+  const moved = new Page();
+  moved.drag(-300, -200);
+  assertSame(new Page("ground", moved.place(), { saved: true }).cam.current, moved.cam.current, "the hand's");
+  assertSame(new Page("ground", new Page().place(), { saved: true }).cam.current, at(30, 20, 50), "the saved view");
+});
+
+test("a hand's place or Fit the map that came back stays through the floors, as on an open page", () => {
+  for (const make of [(p: Page) => p.drag(-300, -200), (p: Page) => p.fitMap()]) {
+    const page = new Page();
+    make(page);
+    const back = page.next();
+    for (const floor of ["upper", "ground"] as const) {
+      back.goTo(floor, "floor");
+      assertSame(back.cam.current, page.cam.current, floor);
+    }
+  }
+});
+
+test("a place is the same ground in the middle at the same zoom in a window of another size, in each view", () => {
+  for (const view of [TOP_DOWN, isometric(0), isometric(3)]) {
+    const page = new Page("ground", null, { view });
+    page.drag(-300, -200);
+    page.set(at(50, 6, 40, view), "shows");
+    const turned = page.next({ width: 390, height: 844 });
+    const middle = groundAtMiddle(turned.now().live);
+    assert.ok(Math.hypot(middle.x - 50, middle.y - 6) < 1e-9, JSON.stringify(middle));
+    const [a, b] = [page.place(), turned.place()];
+    for (const key of ["own", "screen"] as const) for (const k of ["x", "y", "zoom"] as const) assert.ok(Math.abs((a[key] as { x: number; y: number; zoom: number })[k] - (b[key] as { x: number; y: number; zoom: number })[k]) < 1e-9, `${key} ${k}`);
+  }
+});
+
+test("a kept spot stays as it is off the scene's edge while some of the scene shows, and comes back to where some does", () => {
+  for (const view of [TOP_DOWN, isometric(0), isometric(2)]) {
+    for (const spot of [{ x: 30, y: -5.5, zoom: 33 }, { x: 64, y: 20, zoom: 40 }]) assertSame(keptCamera(SIZE, view, spot, TOWER.bounds), at(spot.x, spot.y, spot.zoom, view), `${view.kind} ${spot.x},${spot.y}`);
+    for (const spot of [{ x: 9_000, y: 9_000, zoom: 40 }, { x: -9_000, y: 20, zoom: 400 }]) {
+      const c = keptCamera(SIZE, view, spot, TOWER.bounds);
+      const box = viewBox(view, { x: 0, y: 0, width: 60, height: 40 });
+      const [left, top] = [c.x + box.x * c.scale, c.y + box.y * c.scale];
+      assert.ok(left <= SIZE.width - 63 && top <= SIZE.height - 63 && left + box.width * c.scale >= 63 && top + box.height * c.scale >= 63, JSON.stringify(c));
+      assert.equal(c.scale, spot.zoom);
+    }
+  }
+});
+
+test("a turn of the view around a creature or a hill is not kept while it holds the others off, so the next drags tell them of no height", () => {
+  /** The places that go out through a turn around a creature that stands `up` squares over the ground, a reload and two drags. */
+  const run = (up: number, drags: number, shown = false) => {
+    let page = new Page("ground", null, { view: isometric(0) });
+    page.drag(-300, -200);
+    page.turnAround(isometric(1), { x: 30, y: 18 }, up);
+    for (let i = 0; i < drags; i++) page.drag(20, 10);
+    if (shown) page.set(at(50, 6, 40, page.view), "shows");
+    const place = page.place();
+    page = page.next();
+    const out = [page.goesOut()];
+    for (let i = 0; i < 2; i++) {
+      page.drag(-15, 25);
+      out.push(page.goesOut());
+    }
+    return { place, out };
+  };
+  for (const drags of [0, 1]) {
+    const [ground, high] = [run(0, drags), run(5, drags)];
+    assert.equal(high.place.screen, null, "aside by five squares");
+    assert.notEqual(high.place.own, null);
+    for (const [i, out] of ground.out.entries()) assertSame(out, high.out[i], `after ${drags} drags, place ${i}`);
+  }
+  assert.notEqual(run(5, 0, true).place.screen, null, "where the app has since shown the DM something else, that is where the map is");
+  const unmoved = new Page("ground", null, { view: isometric(0) });
+  unmoved.turnAround(isometric(1), { x: 30, y: 18 }, 5);
+  const { own, screen } = unmoved.place();
+  assert.deepEqual([own, screen], [null, null], "and a map no hand has moved opens anew");
+});
+
+test("a first view that went out at the DM's own zoom goes out at that zoom after a reload too, and one the DM never zoomed is worked out anew", () => {
+  for (const zoom of [1, 1.75]) {
+    const page = new Page();
+    if (zoom !== 1) page.drag(0, 0, zoom);
+    const live = { camera: { ...first(TOP_DOWN), scale: page.own.read(page.now()).zoom(20) } };
+    assert.equal(live.camera.scale, 20 * zoom);
+    page.own.sends({ at: { x: 25, y: 21 }, whole: false, live });
+    const back = page.next();
+    assertSame(back.cam.current, page.cam.current, "the DM's screen");
+    const goes = back.goesOut();
+    if (zoom === 1) assert.equal(goes, "the first view");
+    else {
+      assert.notEqual(typeof goes, "string");
+      const { live: out, middle } = back.own.read(back.now());
+      assert.ok(Math.hypot(middle().x - 25, middle().y - 21) < 1e-9 && Math.abs(out.camera.scale - 35) < 1e-9, JSON.stringify([middle(), out]));
+    }
+  }
+});
+
+test("a player's Fit the map comes back as such though it is of a part, and a place the app brought them to as that", () => {
+  const page = new Page("ground", null, { dm: false });
+  page.fitted.current = { cam: whole(TOP_DOWN), out: whole(TOP_DOWN) };
+  page.set(page.fitted.current, "hand");
+  assert.deepEqual([page.place().own, page.place().screen], ["fit", null]);
+  page.set(at(50, 6), "shows");
+  assertSame(page.next().cam.current, at(50, 6), "along with the DM");
+  page.goTo("upper");
+  assert.equal(page.place().alone, false, "nobody follows a player's page");
+  const turned = new Page("ground", null, { dm: false, view: isometric(0) });
+  turned.turnAround(isometric(1), { x: 30, y: 18 }, 5);
+  assertSame(turned.next().cam.current, turned.cam.current, "so a turn around a creature is kept");
+});
+
+test("a DM's fit of a part, as of a dungeon's entrance, comes back as the place it is", () => {
+  const page = new Page();
+  page.fitted.current = { cam: at(5, 30), out: at(5, 30) };
+  page.set(page.fitted.current, "hand");
+  assertSame(page.next().cam.current, at(5, 30), "the entrance");
+});
+
+test("the place is taken once, with a size, by the first scene a canvas opens, and dropped where that is another floor", () => {
+  const place: CanvasPlace = { floor: "ground", alone: false, own: "fit", screen: null };
+  const slot = new RoomScope().get(fitSlot);
+  slot.placeOnOpen = place;
+  assert.equal(openingPlace(slot, { size: null, cameraScene: null, sceneId: "ground" }), null);
+  assert.equal(slot.placeOnOpen, place, "kept for the opening a size brings, and for a second reload before it");
+  assert.equal(openingPlace(slot, { size: SIZE, cameraScene: null, sceneId: "ground" }), place);
+  assert.equal(openingPlace(slot, { size: SIZE, cameraScene: null, sceneId: "ground" }), null, "a canvas that starts anew");
+  slot.placeOnOpen = place;
+  assert.equal(openingPlace(slot, { size: SIZE, cameraScene: "crypt", sceneId: "ground" }), null, "a canvas that has shown another scene");
+  assert.equal(openingPlace(slot, { size: SIZE, cameraScene: null, sceneId: "upper" }), null);
+  assert.equal(slot.placeOnOpen, null, "a later visit opens as today");
+});
+
+test("through 3,000 random evenings of moves, turns, floors and reloads, the others never get a place that is the app's", () => {
+  const random = rng(20270102);
+  const near = (n: number) => (random() - 0.5) * n;
+  const seen = { alone: 0, aside: 0, both: 0 };
+  for (let evening = 0; evening < 3_000; evening++) {
+    let page = new Page();
+    for (let step = 0; step < 12; step++) {
+      const act = pick(random, ["drag", "zoom", "shows", "fit", "floor", "taken", "turn", "sent"] as const);
+      const now = page.cam.current!;
+      if (act === "drag") {
+        const to = at(random() * 60, random() * 40, now.scale, page.view);
+        page.drag(to.x - now.x, to.y - now.y);
+      }
+      else if (act === "zoom") page.drag(0, 0, 0.6 + random());
+      else if (act === "shows") page.set(at(random() * 60, random() * 40, 40, page.view), "shows");
+      else if (act === "fit") page.fitMap();
+      else if (act === "floor") page.goTo(page.floor === "ground" ? "upper" : "ground", "floor");
+      else if (act === "taken") page.goTo(page.floor === "ground" ? "upper" : "ground");
+      else if (act === "turn") {
+        const { x, y } = groundAtMiddle(page.now().live);
+        page.turnAround(isometric(pick(random, [0, 1, 2, 3] as const)), { x: x + near(10), y: y + near(10) }, random() * 5);
+      }
+      else if (typeof page.goesOut() !== "string") {
+        const { live, whole, middle } = page.own.read(page.now());
+        page.own.sends({ at: middle(), whole, live });
+      }
+      const place = page.place();
+      const before = { out: page.goesOut(), screen: page.cam.current! };
+      const back = page.next();
+      const what = `evening ${evening}, step ${step}, ${act}: ${JSON.stringify(place)}`;
+      if (place.alone) {
+        seen.alone++;
+        assert.equal(place.own, null, what);
+      }
+      // A zoom that waits for a place to go out at is the next page's to ask for again.
+      assertSame(typeof back.goesOut() === "string" ? back.goesOut() : "a hand's", typeof before.out === "string" ? before.out : "a hand's", what);
+      if (typeof before.out !== "string") assertSame(back.goesOut(), before.out, what);
+      if (place.screen === null && !same(back.cam.current, before.screen)) seen.aside++;
+      else assertSame(back.cam.current, before.screen, what);
+      if (place.own !== null && place.screen !== null) seen.both++;
+      if (random() < 0.3) page = back;
+    }
+  }
+  for (const [what, times] of Object.entries(seen)) assert.ok(times > 300, `${what}: ${times}`);
+});

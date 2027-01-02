@@ -2,6 +2,7 @@ import { cameraAt, cameraForView, heldCamera, sameCamera, screenToView, viewToSc
 import type { Grip } from "../lib/gestures.ts";
 import { groundAtMiddle, toView, toWorld, type Live, type View, type ViewPoint } from "../lib/view.ts";
 import { focusFromStage } from "../features/dm/camera.ts";
+import type { CanvasPlace } from "../lib/place.ts";
 import type { FloorAim, RoomView } from "../state/types.ts";
 import { clearMiddle } from "./clearMap.ts";
 
@@ -370,6 +371,41 @@ export class OwnView {
     if (!along && by) this.#leaves(from);
     if (along && left) this.#left = { ...left, floor };
     this.#returns(floor, from.camera);
+  }
+
+  /**
+   * Where this map is, for the page that this tab opens after a reload
+   * (lib/place.ts). `fit` is what it stands on, if on any: the floor's first
+   * view, or a fit that a press asked for.
+   *
+   * The hand's place is the one the others have of it, so the page that
+   * comes back sends them that again, and what the app has shown this
+   * screen alone since comes back on this screen alone. On a floor the app
+   * took the DM to there is only the latter, whatever fit it stands on, as
+   * that floor's own first view need not show what they were taken there for.
+   *
+   * While a turn of the view keeps the others off the DM's middle (turns),
+   * this screen's own place is left out. The next page would know nothing of
+   * how far off they are, and its first drag would take them to that middle,
+   * by the height of ground or a creature that only the DM knows of.
+   *
+   * A first view that went out at a zoom of the DM's from before it is the
+   * hand's from here on, as the next zoom would make it (grips), or the
+   * others would have the first view's own zoom again.
+   */
+  keeps(now: Place, fit: "first" | "asked" | null, dm: boolean): CanvasPlace {
+    const { floor, live } = now;
+    const was = this.read(now);
+    const alone = dm && was.floor !== floor;
+    const hand = !was.unmoved && was.floor === floor;
+    const aside = dm && this.#apart !== null && !this.#left?.shown;
+    const stands = fit !== null ? !alone : hand && heldCamera(live.camera, was.live.camera);
+    const screen = aside || stands ? null : live.camera;
+    const spot = (camera: Camera) => ({ ...groundAtMiddle({ ...live, camera }), zoom: camera.scale });
+    // A player's Fit the map is of what they know, which is not all of the floor.
+    const whole = dm ? hand && was.whole : fit === "asked";
+    const own = hand ? was.live.camera : dm && !alone && this.#zoom !== null ? this.#sent(now) : null;
+    return { floor, alone, own: whole ? "fit" : own && spot(own), screen: screen && spot(screen) };
   }
 
   /** The camera that goes out while this screen has `screen`. */

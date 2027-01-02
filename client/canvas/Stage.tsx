@@ -106,7 +106,7 @@ import { clearBeforeFloor, clearMap, clearMiddle, drawnSize, frameCamera, readab
 import { firstBoard, firstSight, goesOut, openlyPartys, openlySeen, opensOn, partyElsewhere, type FirstSight, type Opens } from "./firstSight.ts";
 import { focusOnToken } from "./firstView.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
-import { acrossFirst, fitClear, fitScene, fitUnder, holdViewStill, keepFitOnFloor, openFirst, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
+import { acrossFirst, fitClear, fitScene, fitUnder, holdViewStill, keepFitOnFloor, keptCamera, openFirst, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
 import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, liftIn, nudgeStep, pressAt, ringCenter, riseIn, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
 import { DRAG_GROUND, liftToDragLayer, returnHome, type Home } from "./dragLayer.ts";
 import { dragLeftBoard } from "./dragLeft.ts";
@@ -116,6 +116,7 @@ import { canDragToken, movesOthers } from "./dragRights.ts";
 import { fitSlot, openFramed, type GoesOut, type MapNow } from "./fitSlot.ts";
 import { coversOver, coversSlot, middleInView } from "./covers.ts";
 import { OwedMove, ZOOM_REST_MS } from "./owedMove.ts";
+import type { CanvasPlace } from "../lib/place.ts";
 import { forAll, inView, OwnView, type Keep, type MovedBy, type Place, type Worked } from "./ownView.ts";
 import { tokenTarget } from "../features/find/findToken.ts";
 import { FogShape } from "./FogShape.tsx";
@@ -504,8 +505,15 @@ export function MapStage(props: {
       sceneNow: (id) => store.getState().floorView?.scenes[id],
       onFloor: () => keepFitOnFloor(fittedRef, lentRef, scene.bounds),
       groundKnown: (at, zoom) => groundUnderRef.current(at, zoom, true),
-      fit: (frame) => (frame || display ? fitScene(boardRef.current(size!), frame) : openFirstRef.current(size!)),
+      fit: (frame, back) => (frame || display ? fitScene(boardRef.current(size!), frame) : openFirstRef.current(size!, back)),
+      fitMap: () => {
+        // Its bars and cards measure themselves after its first frame, as a first view's do.
+        settleRef.current = { until: performance.now() + SETTLE_MS, shows: false, lineUntil: -Infinity, back: true };
+        return wholeFitRef.current(size!, coversRef.current(size!, "fresh", false, false));
+      },
+      at: (spot) => keptCamera(size!, shownRef.current, spot, scene.bounds),
       setCam: (c, chosen) => setCam(c, chosen ? "hand" : "opens", alone),
+      shows: (c) => setCam(c),
     });
   }, [size, scene]);
 
@@ -603,10 +611,10 @@ export function MapStage(props: {
   // Everything over the map, for the clear map (canvas/clearMap.ts), with a sheet or the alerts over the whole screen as one cover that fills it.
   const fills = useStore(scope.get(dockSlot), (d) => d.sheetFull);
   const alertsFill = useStore(scope.get(barDockSlot), (d) => d.alertsOverlay);
-  const coversRef = useRef<(viewport: Size, source: "drawn" | "opening" | "fresh", shows?: boolean) => Cover[]>(() => []);
-  coversRef.current = (viewport, source, shows) => {
+  const coversRef = useRef<(viewport: Size, source: "drawn" | "opening" | "fresh", shows?: boolean, sheet?: boolean) => Cover[]>(() => []);
+  coversRef.current = (viewport, source, shows, sheet) => {
     if (scope.get(dockSlot).getState().sheetFull || scope.get(barDockSlot).getState().alertsOverlay) return [{ box: { left: 0, top: 0, ...viewport }, edge: null, fills: true }];
-    return coversOver(wrapRef.current, scope.get(coversSlot), windowRef.current(viewport, source, shows));
+    return coversOver(wrapRef.current, scope.get(coversSlot), windowRef.current(viewport, source, shows), sheet);
   };
   /** What the bars and the token window or strip alone leave of the map, for the bounds of a pan and the map panes' own anchors. */
   const besideWindow = (viewport: Size, source: "drawn" | "opening"): Insets => {
@@ -660,7 +668,7 @@ export function MapStage(props: {
     const now = performance.now();
     const board = (fitted.first ? firstBoardRef : boardRef).current(s);
     settleRef.current = settleNow(fitted, board, settleRef.current, now, barShowsRef.current);
-    const next = refitted(fitted, board, settleRef.current, now, (shows) => coversRef.current(s, "fresh", shows));
+    const next = refitted(fitted, board, settleRef.current, now, (shows) => coversRef.current(s, "fresh", shows, !settleRef.current?.back));
     if (!next) return;
     fittedRef.current = next;
     // One that only this screen's own ground asks for leaves what goes out as it was.
@@ -694,7 +702,7 @@ export function MapStage(props: {
   // The first press anywhere ends the opening's moment, or the options of a tool picked within it would move the map under the hand that picked it.
   useEffect(() => {
     const onPress = () => {
-      if (settleRef.current?.opening) settleRef.current = null;
+      if (settleRef.current?.opening || settleRef.current?.back) settleRef.current = null;
     };
     window.addEventListener("pointerdown", onPress, true);
     window.addEventListener("keydown", onPress, true);
@@ -835,7 +843,7 @@ export function MapStage(props: {
   }, []);
   /** Fit the map, for the top bar's button and for all of a floor that the DM shows: the whole scene, or for a player under fog what they know of it (lib/fitTarget.ts). */
   const fitMap = useCallback((viewport: Size) => {
-    fittedRef.current = fitScene(boardRef.current(viewport), wholeToNull(targetRef.current(() => true), sceneRef.current), coversRef.current(viewport, "opening"));
+    fittedRef.current = wholeFitRef.current(viewport, coversRef.current(viewport, "opening"));
     pendingCamRef.current = null;
     setCam(fittedRef.current, "hand");
   }, []);
@@ -1255,6 +1263,9 @@ export function MapStage(props: {
     const tokens = revealed ? [...tokensByIdRef.current.values()].filter(counts).map((t) => ({ x: t.x, y: t.y, width: footprint(t).w, height: footprint(t).h })) : [];
     return fitTarget({ bounds, revealed, tokens });
   };
+  /** Fit the map: the whole scene, or for a player under fog what they know of it. */
+  const wholeFitRef = useRef<(at: Size, covers: readonly Cover[]) => Fit>(null!);
+  wholeFitRef.current = (at, covers) => fitScene(boardRef.current(at), wholeToNull(targetRef.current(() => true), sceneRef.current), covers);
   /** What a scene's first view finds to open on (canvas/firstSight.ts opensOn). */
   const opensRef = useRef<() => Opens>(null!);
   opensRef.current = () => ({
@@ -1270,12 +1281,17 @@ export function MapStage(props: {
     return openFirst(firstBoard(sight, boardRef.current(at), aboveFogRef.current), wholeToNull(opens.target, sceneRef.current), focus, covers, waits || (sent && !focus.bodies));
   };
   /** The first view a scene opens on, and the moment through which its bars and cards may still place it. */
-  const openFirstRef = useRef<(size: Size) => Fit>(null!);
-  openFirstRef.current = (at) => {
+  const openFirstRef = useRef<(size: Size, back?: boolean) => Fit>(null!);
+  /** The floor whose first view was worked out last. The map keeps it on another floor of the scene, whose own it is not. */
+  const firstFloorRef = useRef<string | null>(null);
+  openFirstRef.current = (at, opensBack = false) => {
     const now = performance.now();
-    const shows = barShowsRef.current();
-    settleRef.current = { until: now + SETTLE_MS, shows, lineUntil: now + SETTLE_MS, opening: true };
-    return firstFitRef.current(at, firstSightRef.current(), coversRef.current(at, "fresh", shows));
+    const running = settleRef.current;
+    const back = opensBack || (running?.back === true && now <= running.until);
+    const shows = !back && barShowsRef.current();
+    settleRef.current = { until: now + SETTLE_MS, shows, lineUntil: now + SETTLE_MS, opening: true, ...(back ? { back } : {}) };
+    firstFloorRef.current = scene.id;
+    return firstFitRef.current(at, firstSightRef.current(), coversRef.current(at, "fresh", shows, !back));
   };
   const goesOutRef = useRef<GoesOut>(null!);
   /** The first view that goes out of a map nobody has moved. The token window is no part of it, since it tells of a selection, which can be a creature the DM hid. */
@@ -1302,6 +1318,17 @@ export function MapStage(props: {
   looksRef.current = ({ x, y, zoom }) => {
     if (shared) ownView.looks(scene.id, { x, y }, zoom);
   };
+  /** Where the map is, for the page that this tab opens after a reload. */
+  const placeNowRef = useRef<() => CanvasPlace | null>(null!);
+  placeNowRef.current = () => {
+    const camera = pendingCamRef.current ?? camRef.current;
+    const viewport = sizeRef.current;
+    if (!camera || !viewport || cameraSceneRef.current !== scene.id) return null;
+    const fit = fitNowUnder(camera);
+    // A DM who has gone to another floor of the scene keeps the squares in view, and that floor's own first view would show others.
+    const first = fit?.first && (role !== "dm" || firstFloorRef.current === scene.id);
+    return ownView.keeps(placeRef.current({ camera, viewport, view: shownRef.current }), first ? "first" : fit && !fit.first ? "asked" : null, role === "dm");
+  };
   // Before the camera layer's own effects, which send (features/dm/CameraLayer.tsx).
   useLayoutEffect(() => {
     const slot = scope.get(fitSlot);
@@ -1323,17 +1350,20 @@ export function MapStage(props: {
       return camera ? gestureRef.current.others(camera).scale : 0;
     };
     const looks = (to: { x: number; y: number; zoom: number }) => looksRef.current(to);
+    const place = () => placeNowRef.current();
     slot.goesOut = out;
     slot.own = own;
     slot.zoom = zoom;
     slot.looks = looks;
     slot.brings = brings;
+    slot.place = place;
     return () => {
       if (slot.goesOut === out) slot.goesOut = null;
       if (slot.own === own) slot.own = null;
       if (slot.zoom === zoom) slot.zoom = null;
       if (slot.looks === looks) slot.looks = null;
       if (slot.brings === brings) slot.brings = null;
+      if (slot.place === place) slot.place = null;
     };
   }, [scope]);
   /** Opens a map nobody has moved on its first view again, where `must` says so of the one it stands on. */

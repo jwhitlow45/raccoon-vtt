@@ -93,6 +93,9 @@ function canvas(scope: RoomScope) {
         framed.push(frame);
         return plainly({ x: 0, y: 0, scale: 10 });
       },
+      fitMap: () => assert.fail("no page before this one"),
+      at: () => assert.fail("no page before this one"),
+      shows: () => assert.fail("no page before this one"),
       setCam: ({ cam }, chosen) => { cameras.push(cam); picked.push(chosen); },
     });
   };
@@ -446,6 +449,20 @@ test("the moment after a scene opens is its first view's alone: Fit the map pres
   // A new size starts a moment that any fit follows.
   const wider = settleNow(whole, { ...board, size: { width: 400, height: 844 } }, opening, 10, () => false)!;
   assert.equal(settleNow({ ...whole, size: { width: 400, height: 844 } }, { ...board, size: { width: 400, height: 844 } }, wider, 20, () => false), wider);
+});
+
+test("on a page that came back the token bar that came back with it stays out of every fit of that moment, and counts again after", () => {
+  const { board, fit } = firstView({ width: 390, height: 844 });
+  const whole = fitScene(board, null, []);
+  const wide = { ...board, size: { width: 400, height: 844 } };
+  for (const [what, stands, back] of [["a first view", fit, { opening: true, back: true }], ["Fit the map", whole, { back: true }]] as const) {
+    const opens: Settle = { until: SETTLE_MS, shows: false, lineUntil: SETTLE_MS, ...back };
+    assert.equal(settleNow(stands, board, opens, 10, () => true), opens, what);
+    const resized = settleNow(stands, wide, opens, 10, () => true)!;
+    assert.deepEqual([resized.shows, resized.back], [false, true], `${what}, in a new size`);
+    const later = settleNow(stands, wide, resized, resized.until + 1, () => true)!;
+    assert.deepEqual([later.shows, later.back], [true, undefined], `${what}, in a new size once that is over`);
+  }
 });
 
 test("a side panel dragged wider never tips a whole map into a zoomed one, however long the drag", () => {

@@ -54,6 +54,18 @@ test("a table display's turn and date cover the map's top, counted from the map'
   assert.deepEqual(coversOver(map, slot, null), []);
 });
 
+test("an open sheet and the row on it cover the map, and neither does where the sheet is left out", (t) => {
+  const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });
+  const map = { getBoundingClientRect: () => rect(0, 0, 390, 844) } as unknown as HTMLElement;
+  const row = { hasAttribute: () => true, children: [{ getBoundingClientRect: () => rect(8, 332, 160, 48) }] };
+  const sheet = { getBoundingClientRect: () => rect(0, 380, 390, 404), parentElement: { contains: () => true, children: [row] } };
+  Object.assign(globalThis, { document: { querySelectorAll: () => [sheet] } });
+  t.after(() => void delete (globalThis as { document?: unknown }).document);
+  const bar: Cover = { box: rect(0, 700, 390, 60), edge: "bottom" };
+  assert.deepEqual(coversOver(map, coversSlot.create(), bar).map(({ box }) => box.top), [380, 332, 700]);
+  assert.deepEqual(coversOver(map, coversSlot.create(), bar, false), [bar]);
+});
+
 test("a component takes its own reader out, and never the one that came after it", () => {
   const slot = coversSlot.create();
   const first = leaveReader(slot, "cards", () => []);

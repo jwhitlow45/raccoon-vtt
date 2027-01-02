@@ -1,6 +1,6 @@
 import type { RoomState } from "#shared/model.ts";
 import type { Camera, Insets, Point, Rect, Size } from "../lib/camera.ts";
-import type { CanvasPlace } from "../lib/place.ts";
+import type { CanvasPlace, Spot } from "../lib/place.ts";
 import type { ViewToken } from "../lib/scene.ts";
 import type { Live } from "../lib/view.ts";
 import type { BoardPick } from "./boardPick.ts";
@@ -105,17 +105,52 @@ export function openingFrame(slot: FrameHolder, a: { size: Size | null; cameraSc
   return takeFrame(slot, a.sceneId);
 }
 
+type PlaceHolder = { placeOnOpen: CanvasPlace | null };
+
+/** Where the page before had the map, for the first scene a canvas opens, once it has a size. Cleared either way, as a frame is: a canvas that starts anew, as after a blackout, opens as today. */
+export function openingPlace(slot: PlaceHolder, a: { size: Size | null; cameraScene: string | null; sceneId: string }): CanvasPlace | null {
+  if (!a.size || a.cameraScene !== null) return null;
+  const place = slot.placeOnOpen;
+  slot.placeOnOpen = null;
+  return place?.floor === a.sceneId ? place : null;
+}
+
 type OpenCamera<Fit extends Worked> = Parameters<typeof openSceneCamera<Fit>>[0];
+
+type OpenFramed<Fit extends Worked> = Omit<OpenCamera<Fit>, "fit" | "kept"> & {
+  /** `back` says that the page came back to this floor. */
+  fit(frame: Rect | null, back: boolean): Fit;
+  /** Fit the map, where that is how the page before had it. */
+  fitMap(): Fit;
+  /** The camera of a kept spot. */
+  at(spot: Spot): Camera;
+  /** Shows a camera on this screen alone. */
+  shows(c: Camera): void;
+};
 
 /**
  * Stage.tsx's opening camera: the frame taken first (`openingFrame`), then
  * the scene's saved view or a fit that frames what was taken.
- * sceneCamera.ts `openSceneCamera` stays as it was, and the frame reaches
- * the fit as its target.
+ *
+ * A page that came back after a reload opens where a hand had its map, as
+ * that hand's move. What the app had shown this screen alone since is then
+ * the app's move again, from there or from the scene's first view, so the
+ * other screens stay with the DM's own view.
  */
-export function openFramed<Fit extends Worked>(slot: FrameHolder, a: Omit<OpenCamera<Fit>, "fit"> & { fit(frame: Rect | null): Fit }): void {
-  const frame = openingFrame(slot, { size: a.size, cameraScene: a.cameraScene.current, sceneId: a.scene.id });
-  openSceneCamera({ ...a, fit: () => a.fit(frame), setCam: (c, saved) => a.setCam(c, saved || frame !== null) });
+export function openFramed<Fit extends Worked>(slot: FrameHolder & PlaceHolder, a: OpenFramed<Fit>): void {
+  const opening = { size: a.size, cameraScene: a.cameraScene.current, sceneId: a.scene.id };
+  const frame = openingFrame(slot, opening);
+  const back = openingPlace(slot, opening);
+  const own = back?.own ?? null;
+  openSceneCamera({
+    ...a,
+    kept: own === null ? null : own === "fit" ? () => ({ fit: a.fitMap() }) : () => ({ cam: a.at(own) }),
+    fit: () => a.fit(frame, back !== null),
+    setCam: (c, saved) => a.setCam(c, saved || frame !== null),
+  });
+  if (!back?.screen) return;
+  a.fitted.current = null;
+  a.shows(a.at(back.screen));
 }
 
 /** A rectangle grown by `by` cells on every side, kept inside the scene's bounds. */

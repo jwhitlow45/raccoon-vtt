@@ -59,13 +59,14 @@ function openSheet(map: HTMLElement): { sheet: Drawn; row: Drawn[] } | null {
  * The covers over a map, in the canvas's px and in the order clearMap
  * counts them: a table display's turn and date, a panel's open sheet, the token's name and the alerts'
  * button in the row that rides on it, a player's roll card at the foot, the
- * token window or strip, then the alerts column's cards.
+ * token window or strip, then the alerts column's cards. `sheet` leaves the
+ * open sheet and its row out where it is false.
  */
-export function coversOver(map: HTMLElement | null, readers: ReturnType<typeof coversSlot.create>, bar: Cover | null): Cover[] {
+export function coversOver(map: HTMLElement | null, readers: ReturnType<typeof coversSlot.create>, bar: Cover | null, sheet = true): Cover[] {
   if (!map) return bar ? [bar] : [];
   const canvas = map.getBoundingClientRect();
   const at = (d: Drawn): Box => ({ left: d.left - canvas.left, top: d.top - canvas.top, width: d.width, height: d.height });
-  const open = openSheet(map);
+  const open = sheet ? openSheet(map) : null;
   const card = readers.footCard?.() ?? null;
   const head = readers.head?.() ?? null;
   return [
