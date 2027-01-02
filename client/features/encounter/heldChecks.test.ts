@@ -366,14 +366,14 @@ describe("an Undo takes back the Concentration checks of its damage", () => {
     assert.deepEqual(table.dm.dcs, [15]);
   });
 
-  test("the DM hiding a concentration takes its check off the player's page, and not the DM's", () => {
+  test("the DM hiding a concentration takes its check from the player's page to the DM's, and showing it takes it back", () => {
     const table = new Table();
     table.play(hit("thorn", 30));
     table.play(hit("hag", 24));
     for (const who of ["thorn", "hag"] as const) table.play({ t: "actor.effect.update", target: target(who), effectId: "conc", patch: { hiddenFromPlayers: true } });
-    assert.deepEqual([table.pat.dcs, table.dm.dcs], [[], [12]]);
+    assert.deepEqual([table.pat.dcs, table.dm.dcs], [[], [15, 12]]);
     table.play({ t: "actor.effect.update", target: target("thorn"), effectId: "conc", patch: { hiddenFromPlayers: false } });
-    assert.deepEqual(table.pat.dcs, [15], "and showing it asks again");
+    assert.deepEqual([table.pat.dcs, table.dm.dcs], [[15], [12]]);
   });
 
   test("a new concentration beside one the DM hid is asked nothing for the hidden one's damage", () => {

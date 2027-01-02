@@ -1,18 +1,12 @@
-// The server's request and reply types, which its cookie plugin adds, for the room's own files this test loads.
-import type {} from "@fastify/cookie";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { hpHolder, landings } from "#shared/landings.ts";
-import type { LogEntry, RoomState, Token, Viewer } from "#shared/model.ts";
-import { diceOf, joined, LATE, oneRollTable, play, randomScript, say, type Batch } from "#shared/oneRollTestutil.ts";
-import { applyChanges, projectState, stableStringify, type ProjectedState } from "#shared/project.ts";
-import { PREVIEW_IDS, type Change, type Op, type ServerMessage } from "#shared/protocol.ts";
+import type { LogEntry, Token, Viewer } from "#shared/model.ts";
+import { diceOf, joined, LATE, oneRollTable, play, randomScript, say } from "#shared/oneRollTestutil.ts";
+import { PREVIEW_IDS, type Op } from "#shared/protocol.ts";
 import { hpLinesOf, SourceTable } from "#shared/sourceTestutil.ts";
 import { DM, P1, P2, rng } from "#shared/testutil.ts";
-import { Connection } from "../../server/rooms/connection.ts";
-import { buildSnapshot, publishBatch } from "../../server/rooms/fanout.ts";
-import { LocalServer } from "./localServer.ts";
-import { fakeSocket } from "../../server/rooms/socketTesting.ts";
+import { fresh, LocalPage, LocalView, publish, same, ServerPage } from "./fanoutPages.testutil.ts";
 
 /**
  * An open page holds what a page opened now would, after every batch, for
@@ -21,79 +15,8 @@ import { fakeSocket } from "../../server/rooms/socketTesting.ts";
  * op by op.
  */
 
-const fresh = (state: RoomState, who: Viewer): ProjectedState => projectState(state, who, { sceneId: "s1" });
-const same = (held: ProjectedState, state: RoomState, who: Viewer, at: string) => {
-  const now = fresh(state, who);
-  if (stableStringify(held) === stableStringify(now)) return;
-  assert.deepEqual(held.log, now.log, `${who.memberId}'s log ${at}`);
-  assert.deepEqual(held, now, `${who.memberId} ${at}`);
-};
-
-/** One member's page on the server's fan-out. */
-class ServerPage {
-  readonly who: Viewer;
-  readonly conn: Connection;
-  held: ProjectedState;
-  /** The log keys each batch sent, newest last. */
-  sent: string[][] = [];
-  #inbox: ServerMessage[] = [];
-
-  /** `previewBy` is the DM whose view as `who` it is. */
-  constructor(state: RoomState, who: Viewer, previewBy?: string) {
-    this.who = who;
-    const socket = fakeSocket((text: string) => this.#inbox.push(JSON.parse(text) as ServerMessage));
-    this.conn = new Connection(socket as never, { sessionId: `s-${who.memberId}`, roomId: "FANOUT00", ...(previewBy === undefined ? { memberId: who.memberId, role: who.role } : { memberId: previewBy, role: "dm", previewOf: who.memberId }) }, "203.0.113.4");
-    this.conn.sceneId = "s1";
-    const { message, held } = buildSnapshot(state, 0, this.conn, 0);
-    this.conn.held = held;
-    this.held = message.state as ProjectedState;
-  }
-
-  take(): void {
-    const changes = this.#inbox.splice(0).flatMap((msg): Change[] => (msg.t === "ev" ? msg.changes : []));
-    this.sent.push(changes.map((c) => c.key));
-    this.held = applyChanges(this.held, changes);
-  }
-}
-
-function publish(pages: readonly ServerPage[], batch: Batch): void {
-  publishBatch({ pub: 1, ...batch, acks: new Map(), rejects: new Map(), restored: new Map() }, pages.map((p) => p.conn), () => undefined);
-  for (const page of pages) page.take();
-}
-
 /** A DM's views as Morgan's player, the party and the TV. The last two are nobody on the roster, who reads no line. */
 const PREVIEWS: Viewer[] = [P1.memberId, ...Object.values(PREVIEW_IDS)].map((memberId) => ({ memberId, role: "player" }));
-
-/** One member's page on the development server, which hears each op as a batch of its own. */
-class LocalPage {
-  readonly server: LocalServer;
-  held: ProjectedState;
-  constructor(state: RoomState, who: Viewer) {
-    this.server = new LocalServer(state, who, "s1");
-    this.held = this.server.hello({ resumeFrom: 1 }).state as ProjectedState;
-  }
-  hear({ op, who }: { op: Op; who: Viewer }): void {
-    const ev = this.server.external(op, who);
-    if (ev) this.held = applyChanges(this.held, ev.changes);
-  }
-}
-
-/** A DM's preview on the development server, which hears each batch of its page's. */
-class LocalView {
-  readonly who: Viewer;
-  held: ProjectedState;
-  constructor(server: LocalServer, who: Viewer) {
-    this.who = who;
-    const preview = server.openPreview(who.memberId, {
-      send: (msg) => {
-        if (msg.t === "ev") this.held = applyChanges(this.held, msg.changes);
-      },
-      close: (code) => assert.fail(`${who.memberId}'s view closed with ${code}`),
-    });
-    assert.ok(preview, `${who.memberId} opens`);
-    this.held = preview.hello()!.state as ProjectedState;
-  }
-}
 
 test("a landing names its creature as the page's chips, HP entries and save rows name theirs, in a disguise too", () => {
   const t = new SourceTable(oneRollTable());

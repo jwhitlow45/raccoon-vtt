@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ChecksTable, copiesOf, type Done } from "#shared/checksTestutil.ts";
+import type { LogEntry, Viewer } from "#shared/model.ts";
+import type { Batch } from "#shared/oneRollTestutil.ts";
+import { PREVIEW_IDS, type Op } from "#shared/protocol.ts";
+import { DM, P1, P2, rng } from "#shared/testutil.ts";
+import { LocalPage, LocalView, publish, same, ServerPage } from "./fanoutPages.testutil.ts";
+
+/**
+ * An open page asks the Concentration saves that a page opened now would: after every batch of the
+ * server's fan-out and every op of the development server's, each page
+ * holds what a fresh one does.
+ */
+const P3: Viewer = { memberId: "p3", role: "player" };
+const PREVIEWS: Viewer[] = [P1.memberId, ...Object.values(PREVIEW_IDS)].map((memberId) => ({ memberId, role: "player" }));
+const mine = (log: readonly LogEntry[]) => log.filter((l) => l.data?.type === "concentration" && l.data.yours).length;
+
+/** Several ops as one batch. */
+function batchOf(steps: readonly Done[]): Batch {
+  return { before: steps[0]!.before, after: steps.at(-1)!.after, touched: steps.flatMap((s) => s.touched), global: steps.some((s) => s.global) };
+}
+
+test("random hits, answers, loans and hides, batch by batch and op by op", () => {
+  let asked = 0;
+  for (let seed = 1; seed <= Number(process.env.MODEL_SEEDS ?? 60); seed++) {
+    const r = rng(seed * 11);
+    const t = new ChecksTable();
+    const views = PREVIEWS.map((who) => new ServerPage(t.state, who, DM.memberId));
+    const pages = [...[DM, P1, P2, P3].map((who) => new ServerPage(t.state, who)), ...views];
+    const locals = [DM, P1, P2].map((who) => new LocalPage(t.state, who));
+    const previews = PREVIEWS.map((as) => new LocalView(locals[0]!.server, as));
+    for (let i = 0; i < 12; i++) {
+      const steps = Array.from({ length: 1 + (i % 3) }, () => t.step(r)).filter((s) => s !== null);
+      if (steps.length === 0) continue;
+      const at = `seed ${seed}: ${t.ops.join(" ")}`;
+      publish(pages, batchOf(steps));
+      for (const page of pages) same(page.held, t.state, page.who, at);
+      for (const view of views.slice(1)) assert.deepEqual(view.held.log, [], "a table display is sent no line");
+      for (const step of steps) {
+        for (const page of locals) {
+          page.hear(step);
+          same(page.held, page.server.state, page.server.viewer, `${at}, op by op`);
+        }
+        for (const view of previews) same(view.held, locals[0]!.server.state, view.who, `${at}, previewed`);
+      }
+      asked += mine(pages[1]!.held.log) + mine(pages[2]!.held.log);
+    }
+  }
+  assert.ok(asked > 100, `${asked} saves asked of a player`);
+});
+
+test("a player's own line of a check that newer ones pushed out of the log gives the save to the DM, on a page open all along too", () => {
+  const t = new ChecksTable();
+  // Hidden, so p1 alone reads of it, in lines of their own.
+  t.do({ t: "token.update", tokenId: "wolf", patch: { ownerIds: ["p1"], visibility: "dm" } } as Op);
+  const pages = [DM, P1].map((who) => new ServerPage(t.state, who));
+  const local = new LocalPage(t.state, DM);
+  const step = (done: Done | null): Done => {
+    assert.ok(done);
+    publish(pages, batchOf([done]));
+    for (const page of pages) same(page.held, t.state, page.who, done.op.t);
+    local.hear(done);
+    same(local.held, local.server.state, DM, `${done.op.t}, on the development server`);
+    return done;
+  };
+  step(t.hit("wolf"));
+  const first = t.checks()[0]!;
+  const asks = () => {
+    const data = pages[0]!.held.log.find((l) => l.id === first.id)?.data;
+    return data?.type === "concentration" ? data.asks : undefined;
+  };
+  assert.deepEqual([asks(), mine(pages[1]!.held.log)], ["pc", 1]);
+  for (let n = 0; copiesOf(t.state, first).length > 1 && n < 400; n++) step(t.hit("wolf"));
+  assert.deepEqual([copiesOf(t.state, first).length, asks()], [1, "dm"]);
+});

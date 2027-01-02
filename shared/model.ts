@@ -3164,8 +3164,10 @@ export type LogEvent =
    * `gone` says that the check asks nobody any more: it was passed, its damage was undone, the concentration ended or the
    * creature left the room. The DM's copy holds it, and that of a player who may read the creature's HP, or who plays the
    * creature where it was passed. Never stored: a copy says how the room stands.
+   * `yours` says on a player's live copy that the check waits for them, from change format 80 (CheckMarks `marked`), by
+   * the rule that `asks` goes by on the DM's. Never stored either, and never on an older page of the Log.
    */
-  | (AboutCreature & { type: "concentration"; dc?: number; spell?: string; ended?: boolean; hidden?: true; exact?: true; asks?: "pc" | "dm"; gone?: true })
+  | (AboutCreature & { type: "concentration"; dc?: number; spell?: string; ended?: boolean; hidden?: true; exact?: true; asks?: "pc" | "dm"; gone?: true; yours?: true })
   /**
    * Wave 7: a creature ended its turn with an effect a save ends
    * (docs/design/design-v1-roll-options.md 6.1). The line's id is the occurrence the
@@ -3445,8 +3447,11 @@ export type LineParts = {
  * its damage back (Tx.markUndone). From change format 78 `passed` holds the
  * op that passed it, Legendary Resistance included, and whether an Undo took
  * that answer back. A failed one needs no mark: its concentration is gone.
+ * `marked`, from change format 80, says that every answer to the check is on
+ * record here. A check asked before may have been passed unseen, so only a
+ * marked one is asked on a page opened after it.
  */
-export type CheckMarks = { on?: EffectId[]; undone?: true; passed?: { op: number; undone?: true } };
+export type CheckMarks = { on?: EffectId[]; undone?: true; passed?: { op: number; undone?: true }; marked?: true };
 
 export type CorrectionWitness = {
   key: string;

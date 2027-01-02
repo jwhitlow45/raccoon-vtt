@@ -1,6 +1,6 @@
 import { collectionOf, compareLogIds, holderTileKey, parseKey, readEntity, revOf, keys, type EntityKey } from "../keys.ts";
 import { cutLine, DM_LINE_BASE, dmNumbered, droppedLines, lineNumber, MAX_ASKED, MAX_LOG, neverRead, PARTY_LINE_BASE, PARTY_SLOT, partyIndex, rosterRanks, withCheck } from "../logRings.ts";
-import { checksName, dmCharacters, logsByAudience, meetsNumbers } from "../migrate.ts";
+import { checksName, dmCharacters, logsByAudience, marksChecks, meetsNumbers } from "../migrate.ts";
 import type {
   CheckMarks,
   Actor,
@@ -679,7 +679,7 @@ export class Tx {
     const target = this.about(resolved);
     for (const event of events) {
       const asks = event.type === "concentration" && !event.ended && dmCharacters(this.env.opVersion) ? { asks: !event.hidden && playerAnswers(this.state, target, this.env) ? ("pc" as const) : ("dm" as const) } : {};
-      this.addEvent({ ...event, ...asks, ...target } as LogEvent, event.type === "concentration" && !event.ended && checksName(this.env.opVersion) ? { on: this.concentrationsOf(resolved) } : undefined);
+      this.addEvent({ ...event, ...asks, ...target } as LogEvent, event.type === "concentration" && !event.ended && checksName(this.env.opVersion) ? { on: this.concentrationsOf(resolved), ...(marksChecks(this.env.opVersion) ? { marked: true as const } : {}) } : undefined);
     }
   }
 

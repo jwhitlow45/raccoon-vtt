@@ -30,8 +30,8 @@ const opOf = (line: LogEntry) => Number(line.id.split(":")[0]);
 const CHECK_LINE: readonly string[] = ["id", "at", "kind", "to", "copyOf", "data", "parts"];
 const CHECK_EVENT = ["type", "tokenId", "characterId", "seen", "seenBy", "dc", "spell", "ended", "hidden", "exact", "asks"] as const;
 type KeyOf<T> = T extends unknown ? keyof T : never;
-/** A new field of the event stops the typecheck here. `gone` is worked out as a line is read, and never stored. */
-const NOTHING_ELSE: Exclude<KeyOf<Extract<LogEvent, { type: "concentration" }>>, (typeof CHECK_EVENT)[number] | "gone"> extends never ? true : never = true;
+/** A new field of the event stops the typecheck here. `gone` and `yours` are worked out as a line is read, and never stored. */
+const NOTHING_ELSE: Exclude<KeyOf<Extract<LogEvent, { type: "concentration" }>>, (typeof CHECK_EVENT)[number] | "gone" | "yours"> extends never ? true : never = true;
 const strayFields = (state: RoomState) =>
   state.log.flatMap((line) =>
     line.data?.type === "concentration" ? [...Object.keys(line).filter((key) => !CHECK_LINE.includes(key)), ...Object.keys(line.data).filter((key) => !(CHECK_EVENT as readonly string[]).includes(key))].map((key) => `${line.id} ${key}`) : [],
@@ -159,7 +159,7 @@ describe("what the room keeps of a check", () => {
     await s.dm.apply(hit(s.pc), "swing");
     await s.dm.apply(hit(s.goblin, 7), "swing");
     const marks = () => s.h.actor.committed.state.log.flatMap((line) => (line.data?.type === "concentration" ? [[lineAudience(line), line.parts?.check]] : []));
-    const kept = (undone: object) => [["shared", { on: ["conc"], ...undone }], ["party", { on: ["hex"], ...undone }], ["dm", { on: ["hex"], ...undone }]];
+    const kept = (undone: object) => [["shared", "conc"], ["party", "hex"], ["dm", "hex"]].map(([audience, on]) => [audience, { on: [on], marked: true, ...undone }]);
     assert.deepEqual(marks(), kept({}));
     await s.dm.restore();
     assert.deepEqual(marks(), kept({ undone: true }));
@@ -174,9 +174,9 @@ describe("what the room keeps of a check", () => {
       const line = { id: "1:0", at: new Date(0).toISOString(), kind: "event", data: { type: "concentration", tokenId: f.goblin, dc: 10, ...over }, ...(parts ? { parts } : {}) };
       return parseRoomState(JSON.parse(JSON.stringify({ ...f.state, log: [line] }))).ok;
     };
-    assert.equal(file({}, { check: { on: ["conc"], undone: true } }), true);
+    for (const more of [{ undone: true }, { marked: true }]) assert.equal(file({}, { check: { on: ["conc"], ...more } }), true, JSON.stringify(more));
     for (const passed of [{ op: 0 }, { op: 12, undone: true }]) assert.equal(file({}, { check: { on: ["conc"], passed } }), true, JSON.stringify(passed));
-    for (const over of [{ on: ["conc"] }, { undone: true }, { passed: { op: 0 } }, { gone: true }]) assert.equal(file(over), false, JSON.stringify(over));
+    for (const over of [{ on: ["conc"] }, { undone: true }, { passed: { op: 0 } }, { gone: true }, { yours: true }, { marked: true }]) assert.equal(file(over), false, JSON.stringify(over));
   });
 
   test("never tells a player that a token with a hidden name plays a character they know", async (t) => {

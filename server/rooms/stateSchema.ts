@@ -1158,7 +1158,7 @@ const logEntry = z.strictObject({
       to: partReaders.optional(),
       rolls: z.array(partReaders.nullable()).max(LIMITS.diceRollsPerOp).optional(),
       source: sourceViews.optional(),
-      check: z.strictObject({ on: z.array(effectIdSchema).max(MAX_ASKED).optional(), undone: z.literal(true).optional(), passed: z.strictObject({ op: z.number().int().min(0), undone: z.literal(true).optional() }).optional() }).optional(),
+      check: z.strictObject({ on: z.array(effectIdSchema).max(MAX_ASKED).optional(), undone: z.literal(true).optional(), passed: z.strictObject({ op: z.number().int().min(0), undone: z.literal(true).optional() }).optional(), marked: z.literal(true).optional() }).optional(),
     })
     .optional(),
   copyOf: lineId.optional(),

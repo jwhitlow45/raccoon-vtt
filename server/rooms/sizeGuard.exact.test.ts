@@ -615,6 +615,7 @@ describe("LP44-PRIV-1: a player's own op writes nothing into their stepped part"
     assert.ok(hit.ok, hit.ok ? "" : hit.message);
     const lines = hit.state.log.slice(state.log.length);
     assert.deepEqual(lines.map((line) => line.data?.type), ["hp", "concentration"]);
+    assert.equal(lines[1]!.parts?.check?.marked, true);
     for (const line of lines) {
       const check = line.data!.type === "concentration";
       // The last is the most a check ever holds.
@@ -622,8 +623,8 @@ describe("LP44-PRIV-1: a player's own op writes nothing into their stepped part"
       for (const marked of check ? marks.map((mark) => withCheck(line, { ...line.parts!.check, ...mark })) : [{ ...line, data: { ...line.data!, undone: true } } as LogEntry]) {
         const after: RoomState = { ...hit.state, log: hit.state.log.map((l) => (l === line ? marked : l)) };
         assert.deepEqual(steppedParts(after), steppedParts(hit.state), line.data!.type);
-        // Only a reader of the HP, or for a pass the creature's player, is told, in the bytes their own copy says it with.
-        const told = own && check ? serializedBytes({ gone: true }) - 1 : 0;
+        // Only a reader of the HP, or for a pass the creature's player, is told, in the bytes their own copy says it with, in place of those that said the check was theirs.
+        const told = own && check ? serializedBytes({ gone: true }) - serializedBytes({ yours: true }) : 0;
         assert.equal(exactCopies(after, "p1").get(keys.log(line.id))!.shown, exactCopies(hit.state, "p1").get(keys.log(line.id))!.shown + told, line.data!.type);
       }
     }

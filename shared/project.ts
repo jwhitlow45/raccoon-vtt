@@ -5185,6 +5185,7 @@ function projectLiveLogCtx(ctx: Ctx): LogEntry[] {
 export function projectArchivedLog(state: RoomState, lines: readonly LogEntry[], viewer: Viewer, opts: ProjectOpts): LogEntry[] {
   const ctx = ctxOf(state, viewer, opts);
   const out: LogEntry[] = [];
+  // The row is as its op stored it, and an answer since stands on the live line alone, so no page of these asks a check.
   // The DM's live projection can start later than the server's retained
   // HP lines. Keep Undo on those archive pages, but never on dropped or
   // already reverted lines, whose stored revert record still exists there.
@@ -5195,6 +5196,9 @@ export function projectArchivedLog(state: RoomState, lines: readonly LogEntry[],
     if (!projected) continue;
     if (held && projected.data?.type === "hp" && projected.data.revert && (!held.has(projected.id) || reverted.has(projected.id))) {
       const { revert: _gone, ...data } = projected.data;
+      out.push({ ...projected, data });
+    } else if (projected.data?.type === "concentration" && projected.data.yours) {
+      const { yours: _yours, ...data } = projected.data;
       out.push({ ...projected, data });
     } else out.push(projected);
   }
@@ -5241,7 +5245,10 @@ function projectLogEntryCtx(ctx: Ctx, entry: LogEntry): LogEntry | null {
   }
   const data = projectEventCtx(ctx, parts ? withinParts(entry.data, parts, me) : entry.data, audience === "party", lineNumber(entry.id));
   if (!data) return null;
-  if (data.type === "concentration" && readsGone(ctx, data, parts?.check)) return { ...line, data: { ...data, gone: true } };
+  if (data.type === "concentration" && entry.data.type === "concentration") {
+    if (readsGone(ctx, data, parts?.check)) return { ...line, data: { ...data, gone: true } };
+    if (parts?.check?.marked && asksPlayers(ctx.state, entry.data, parts.check, (id) => id === me)) return { ...line, data: { ...data, yours: true } };
+  }
   return data === entry.data && whole ? entry : { ...line, data };
 }
 
@@ -5260,6 +5267,17 @@ function checkStands(state: RoomState, data: CheckLine, check: CheckMarks | unde
   const character = (token && playedCharacter(state, token)) ?? (data.characterId !== undefined ? ownEntry(state.characters, data.characterId) : undefined);
   const actor = token && "inline" in token.actor ? token.actor.inline : character?.actor;
   return actor?.effects.some((e) => e.key === "concentrating" && (dm || !e.hiddenFromPlayers) && (check?.on?.includes(e.id) ?? true)) === true;
+}
+
+/**
+ * Whether a check that nobody passed is asked of a player, of those whose
+ * Log `holdsLine` says holds it: one who answers for its creature, while
+ * what players may know of says that it stands. Where there is none the DM
+ * is asked. The DM's `asks` and each player's `yours` both go by this, so
+ * one side is asked and never two, or none.
+ */
+function asksPlayers(state: RoomState, data: CheckLine, check: CheckMarks | undefined, holdsLine: (memberId: string) => boolean): boolean {
+  return checkStands(state, data, check, false) && playerAnswers(state, data, {}, holdsLine);
 }
 
 /**
@@ -5286,8 +5304,9 @@ const dmChecks = new WeakMap<LogEntry, Partial<Record<"gone" | "pc" | "dm", LogE
  * passed or no longer stands says so (LogEvent `gone`), and one still to
  * answer says who is asked now (`asks`), since the DM's copy lacks the
  * tokens of other scenes and can't tell. That is a player only while their
- * Log holds the check, so one written before the creature was theirs, which
- * they never got, stays with the DM. A write of the creature projects its
+ * Log holds the check and it stands by what they may know of, so one
+ * written before the creature was theirs, which they never got, stays with
+ * the DM, and one whose concentration the DM hid since goes to them. A write of the creature projects its
  * lines again (dependents), and a change of an owner, a member, the players'
  * scene or a pause every line (reducer/tx.ts isGlobalChange).
  */
@@ -5300,7 +5319,7 @@ function dmLine(ctx: Ctx, entry: LogEntry): LogEntry {
   else {
     const shared = lineAudience(entry) === "shared";
     const holdsLine = (memberId: string) => shared || state.log.some((copy) => copy.copyOf === entry.id && copy.to?.[0] === memberId);
-    says = playerAnswers(state, data, {}, holdsLine) ? "pc" : "dm";
+    says = asksPlayers(state, data, parts?.check, holdsLine) ? "pc" : "dm";
     if (data.asks === undefined || data.asks === says) return entry;
   }
   let kept = dmChecks.get(entry);

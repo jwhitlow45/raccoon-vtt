@@ -3134,6 +3134,11 @@ export function zeroMaxIsNoWound(opVersion: number | undefined): boolean {
 /** The first op version at which a change says what it changes and two made at once both stay. The room format is unchanged. */
 export const TWO_AT_ONCE_OP_VERSION = 80;
 
+/** Whether a concentration check's line says that every answer to it is on record (model.ts CheckMarks `marked`). Ops stored before write no mark, and replay so. */
+export function marksChecks(opVersion: number | undefined): boolean {
+  return !(opVersion !== undefined && opVersion < TWO_AT_ONCE_OP_VERSION);
+}
+
 /** Whether a hidden row shows as its first turn begins, however it begins, and at no later one (reducer/encounter.ts revealRow). Ops stored before showed it at every Next and never where a removal passed the turn on, and replay so. */
 export function revealsAtFirstTurn(opVersion: number | undefined): boolean {
   return !(opVersion !== undefined && opVersion < ONE_ROLL_OP_VERSION);
