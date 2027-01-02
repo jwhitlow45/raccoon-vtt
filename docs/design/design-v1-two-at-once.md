@@ -1,6 +1,6 @@
 # raccoon-vtt: two people at once (change format 80)
 
-Status: the room's side is built (18), the pages follow. From draft 3, with the corrections of its last review round in 2.2, 6.2 and 12. Code is cited from `b01ec476eb`. Change format 79 becomes 80, room format 55 stays.
+Status: built, the room's side and the pages (18). From draft 3, with the corrections of its last review round in 2.2, 6.2 and 12. Code is cited from `b01ec476eb`. Change format 79 becomes 80, room format 55 stays.
 
 ## 0. Today and the answer in short
 
@@ -28,7 +28,7 @@ One rule in the reducer reads the change format (4.2). All others go by a field 
 ### 1.1 What a DM sees
 
 - **Save values sets a creature only while it still has the initiative the form shows for it.** One that another DM set on the way, or its player by a roll, keeps that number, and a notice offers yours: "Bree is at 17 now. You typed 12." with **Use 12**.
-- **While the form is open it says so itself.** Under Bree's name: "Now 17. Save values puts your 12 in its place." Saving after that is a yes, and 12 goes in.
+- **While the form is open it says so itself.** Under Bree's name: "Now 17. Save values puts your 12 in its place." Saving after that is a yes, and 12 goes in. A press within half a second of the line is none, since nobody has read it: the number is sent with what stood there before, so 17 stays and the notice offers 12.
 - **A creature that left the fight is passed over,** and the other numbers go in. Today its one missing row refuses all of them, and the form has closed by then.
 - **Auto Initiative and Fill monster scores follow the same rule.** Auto Initiative's card names whom it left out, and stays for that where no row took its total. Fill monster scores says nothing, since the monster has its number.
 - **A box belongs to the creatures it was typed for.** Where another DM takes one of them out of its group, the number goes along into that creature's own box. The group's box keeps it only while another creature it was typed for is still in the group. Today a goblin that joins later inherits the number.
@@ -393,7 +393,7 @@ A crossing asks once. The room's refusal stands for the pane's own question: the
 - **A joined Undo.** Taking back one part of a scene under another DM's later change would need a guard for each part. The refusal is as today.
 - **An old roll on a save that is asked anew.** A phone is offline while the DM presses Passed and then Undo. Its card still shows the roll from before, and that roll may answer. It is the player's own roll for that very save, against the same damage and the same DC, so the result is not wrong, and Undo takes it back. A cure needs the room to know which roll belongs to which asking: a field on three ops, a number that each Undo moves and older builds do not, and a refusal that must not tell a later owner of the creature that an answer was taken back. That costs more than the case.
 - **A page shared as a label lands.** Opening a journal page to players shows its pins with the labels they have by then, as today. A DM who shares a page is not asked about a label written in that same moment.
-- **A player whose own Log moved past the check.** After 50 newer whispers a player's Log starts past it, their card goes, and the DM's page still takes the save for the player's. That is so today, and goes to the follow-ups.
+- **A DM whose own Log moved past the check.** After 50 newer whispers of a player's their Log starts past it, their card goes, and the DM is asked (18). After 50 newer whispers of the DM's own, the DM's Log starts past it too, and nobody is asked. To keep the line there would leave a gap in the Log that no older page fills.
 - **Older checks.** A save asked before the update is not asked on a page opened after it, and one whose line left the newest 200 goes with it, as today.
 
 ## 17. Decided
@@ -402,6 +402,7 @@ Guesses, each with what was turned down. 444 takes the place of D-261231-829, an
 
 - **D-270101-440** In a Save of several initiative values, a creature whose number changed meanwhile keeps it, and the DM is asked. Rejected: the newest wins as for one number, since one Save sends many and nobody would see which one went. Refusing the whole Save, which loses the others.
 - **D-270101-441** The open form says what changed under a typed number, and Save then replaces it. Rejected: a question at Save, one tap more for something already on screen.
+- **D-270101-555** Save values is a yes to a line that has stood for half a second. For a younger one the number goes with what stood there before, so the room keeps the other DM's and the notice offers this one's. Rejected: a yes at once, which took back numbers within 70 ms of their coming. Holding Save back, which makes every DM wait.
 - **D-270101-444** The room joins two changes of a phase list. Rejected: the page working its change out again after a refusal, which meets the same race a trip later. Both lists side by side, too much for a name.
 - **D-270101-446** A new map image goes to its phase though another one shows. Rejected: replacing nothing, as today.
 - **D-270101-447** A phase's arrow swaps two neighbors, and is refused where they are neighbors no more. Rejected: naming the one it goes before, as draft 1 had it, where the second of two moves could undo the first. The last order wins with a notice, one more sentence for the same tap.
@@ -433,6 +434,7 @@ The room's side (lane A), with the seams the three other lanes build on.
 - **Pins.** shared/pinReaders.ts: `pinReaders(pin, journal)` for the pane's own line, `pinExpect(room, save)` for `expect`, where `room` holds the pins and pages as the pane showed them and `save` is the op about to go, and `PIN_CHANGED`. A Done that puts the whole pin, as the pane does today, takes `expect` as well, and then no longer shows a pin that another DM hid since, nor brings back one that another DM deleted.
 - **Vision.** Any of the four parts of `vision`, at least one. A floor from a file still brings `on` and `light` both, since it has none to keep.
 - The development server (client/dev/localServer.ts) needed no change: it refuses, joins and answers by the same functions.
+- **A check that a player's Log moved past** is asked of the DM (`asksPlayer`, shared/project.ts). The start of a Log moves with lines the DM never reads, so the fan-out projects the DM's line again as any player's start passes it, with that player's page open or not (`checksPassedBy`).
 - **Show a phase** that another DM removed stays the silent refusal it was, since its press names the phase already.
 
 **Where the build chose**
@@ -467,7 +469,7 @@ Two panes' saves crossed at random over the real reducer, 15,000 tables (pins/cr
 
 **The fight's pages (lane B)**
 
-- **One new file,** client/features/encounter/sendValues.ts, sends the values, waits for every answer and compares with the confirmed room, for Save values, its notice's button and Auto Initiative. It notes this page's own later changes until the answer, so 12 and then 14 with no connection says nothing of the 12. A later Save takes its rows out of a notice that stands.
+- **One new file,** client/features/encounter/sendValues.ts, sends the values, waits for every answer and compares with the confirmed room, for Save values, its notice's button and Auto Initiative. It notes this page's own later changes until the answer, so 12 and then 14 with no connection says nothing of the 12. A later Save that the room took takes its rows out of a notice that stands, and so does a number this page gives a row by itself, or a removal.
 - **What is typed is kept by creature and not by box,** so it goes along through Group, Ungroup and Split. Two creatures typed for apart and grouped since keep their own boxes for the life of the form.
 - **The line under a name** is as wide as the whole row. In the name's own column it stood a word or two to a line at 320 px and 130%.
 - **Words section 12 lacks.** For a box of several with two or more changed: "Goblin 1 is 17 and Goblin 2 is 15 now. Save values puts your 9 in their place." Where one is empty or there are more than three: "Goblin 1 and Goblin 2 changed meanwhile. Save values puts your 9 in their place." On Auto Initiative's card with many: "A, B, C and 1 more are not at these totals: they changed after you pressed." Rows of one name read "Lair action 1" and "Lair action 2", by which joined first.

@@ -3079,7 +3079,7 @@ These are the keys a DM uses most:
 - `I` switches between Top-down and Isometric, `Q` turns the isometric view left and `E` turns it right.
 - `[` shows the floor below and `]` the floor above, on a scene of several floors. `}` goes up and `{` goes down the stairs or ladder the one selected creature stands on, or flies it up or down through an opening it is in the air over (see [Flying through](#flying-through)).
 - `U` mutes or unmutes this device's sound, and `W` turns full screen on or off, where the browser allows it.
-- Escape, pressed while you drag a token, puts it back where it was. At any other time it closes the newest pop-up, sheet or action bar. In a text field it leaves the field first, throwing away what you typed where leaving would save it, and the next Escape closes what holds the field.
+- Escape, pressed while you drag a token, a pin, a light, a label or a stamp, puts it back where it was, and pressed while you draw with a tool, such as a fog stroke, drops what you were drawing. At any other time it closes the newest pop-up, sheet or action bar. In a text field it leaves the field first, throwing away what you typed where leaving would save it, and the next Escape closes what holds the field.
 - `Shift+F10` or the `ContextMenu` key, on a focused roll button, opens its one-roll menu. With a mouse, right-click the button, and on a phone hold it.
 - `Enter`, on a focused ability box in a stat block, opens that ability's rolls (see [Rolling from a stat block](#rolling-from-a-stat-block)).
 - Left and Right, in a picture's 3D model sheet with the preview focused, turn the model a view at a time (see [3D models](#3d-models)).
