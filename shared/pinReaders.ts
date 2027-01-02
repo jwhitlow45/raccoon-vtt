@@ -1,6 +1,7 @@
 import { editHash } from "./edits.ts";
 import type { JournalAccess, Pin, RoomState } from "./model.ts";
 import type { OpOf } from "./protocol.ts";
+import { pinReaders } from "./project.ts";
 import { ownEntry, withFields } from "./records.ts";
 
 /**
@@ -10,16 +11,8 @@ import { ownEntry, withFields } from "./records.ts";
  */
 export type PinRoom = Pick<RoomState, "pins" | "journal">;
 
-/**
- * Who may read a pin, where the players can see its place at all: DMs alone
- * ("dm") where it is DM only or its page is or was deleted, else its page's
- * readers, and everybody ("all") where it links none (shared/project.ts
- * projectPinCtx).
- */
-export function pinReaders(pin: Pick<Pin, "visibility" | "pageId">, journal: PinRoom["journal"]): JournalAccess {
-  if (pin.visibility === "dm") return "dm";
-  return pin.pageId === undefined ? "all" : (ownEntry(journal, pin.pageId)?.access ?? "dm");
-}
+/** Who reads a pin is the projection's own rule (shared/project.ts). */
+export { pinReaders };
 
 type PinSave = Pick<OpOf<"pin.put">, "pin" | "only">;
 

@@ -56,10 +56,10 @@ test("the readers are the players whose copy holds the pin, by DM only, the page
       const state = table({ visibility, ...(pageId === undefined ? {} : { pageId }) });
       const by = pinReaders(state.pins.pin1!, state.journal);
       for (const id of ["p1", "p2"]) assert.equal(said(state, id) !== undefined, by === "all" || (typeof by === "object" && by.member === id), `${visibility}, ${pageId}, ${id}`);
-      readers.push(typeof by === "string" ? by : "one");
+      readers.push(typeof by === "string" ? by : by.member);
     }
   }
-  assert.deepEqual(readers, ["all", "dm", "all", "one", "dm", "dm", "dm", "dm", "dm", "dm"]);
+  assert.deepEqual(readers, ["all", "dm", "all", "p1", "dm", "dm", "dm", "dm", "dm", "dm"]);
 });
 
 describe("two saves of one pin that cross", () => {

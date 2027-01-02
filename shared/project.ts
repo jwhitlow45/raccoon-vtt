@@ -31,6 +31,7 @@ import {
   type Handout,
   type HandoutDoc,
   type InitEntry,
+  type JournalAccess,
   type JournalPage,
   type Label,
   type Light,
@@ -3824,6 +3825,17 @@ export function pinCells(pin: Pick<Pin, "x" | "y">): CellRange {
 }
 
 /**
+ * Who may read a pin, where the players can see its place at all: DMs alone
+ * ("dm") where it is DM only or its page is or was deleted, else its page's
+ * readers, and everybody ("all") where it links none. It stands here, beside
+ * the projection that goes by it, and shared/pinReaders.ts hands it on.
+ */
+export function pinReaders(pin: Pick<Pin, "visibility" | "pageId">, journal: RoomState["journal"]): JournalAccess {
+  if (pin.visibility === "dm") return "dm";
+  return pin.pageId === undefined ? "all" : (ownEntry(journal, pin.pageId)?.access ?? "dm");
+}
+
+/**
  * Map pins (docs/design/design-v1-dm-tools.md 3.8), by the labels' rule and two
  * more: a player gets a pin on a floor they hold that is not DM only, not on a
  * fully fogged cell (the two fog layers merged), and whose page, if it has
@@ -3833,11 +3845,7 @@ export function pinCells(pin: Pick<Pin, "x" | "y">): CellRange {
 function projectPinCtx(ctx: Ctx, pin: Pin): Pin | null {
   if (!ctx.floors.has(pin.sceneId)) return null;
   if (ctx.viewer.role === "dm") return pin;
-  if (pin.visibility === "dm") return null;
-  if (pin.pageId !== undefined) {
-    const page = ownEntry(ctx.state.journal, pin.pageId);
-    if (!page || !pageReadableBy(page, ctx.viewer.memberId)) return null;
-  }
+  if (!pageReadableBy({ access: pinReaders(pin, ctx.state.journal) }, ctx.viewer.memberId)) return null;
   const scene = ownEntry(ctx.state.scenes, pin.sceneId);
   if (!scene || !scene.fogEnabled) return pin;
   const fogged = isRangeFullyFogged(ctx.presence(pin.sceneId), pin.sceneId, pinCells(pin), (x, y) => ctx.fogged(pin.sceneId, x, y));
