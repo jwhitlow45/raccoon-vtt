@@ -223,7 +223,7 @@ function useLanding(): void {
       oneStep: true,
       told: (stand) => {
         const { last: now } = store.getState();
-        if (now?.groups === press.groups) store.setState({ last: { ...now, changed: [...now.changed, ...(stand?.off ?? []).map((v) => v.entryId)], sent: NO_OPS } });
+        if (now?.groups === press.groups) store.setState({ last: { ...now, changed: [...now.changed, ...(stand?.off ?? []).map((v) => v.entryId)], left: [...now.left, ...(stand?.left ?? [])], sent: NO_OPS } });
       },
     });
     store.setState({ last: { ...press, sent } });

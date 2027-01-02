@@ -146,6 +146,27 @@ describe("rolls and scores for the monsters while another DM types for one", () 
     }
   });
 
+  test("where the other monster left the fight the card still names the one typed for, and a card that set a total goes with its row", async () => {
+    for (const when of ["before the dice land", "as the totals go"] as const) {
+      r = await panelsPage(fight([goblin("g1", "gob"), O]), "tracker");
+      await r.tap("Auto Initiative (2)");
+      if (when === "before the dice land") await r.other({ t: "encounter.remove", entryIds: ["o"] });
+      await r.answer();
+      if (when === "as the totals go") await r.other({ t: "encounter.remove", entryIds: ["o"] });
+      await r.other(set("g1", 40));
+      await r.answer();
+      assert.match(r.text(), /Goblin \(1\) is at 40 now: it changed after you pressed\./, when);
+      await r.leave();
+    }
+    r = await panelsPage(fight([goblin("g1", "gob"), O]), "tracker");
+    await r.tap("Auto Initiative (2)");
+    await r.answer();
+    await r.other(set("g1", 40));
+    await r.answer();
+    await r.other({ t: "encounter.remove", entryIds: ["o"] });
+    assert.doesNotMatch(r.text(), /Rolled 2 monsters/);
+  });
+
   test("a card whose totals were taken back goes, one that left a row out too", async () => {
     r = await panelsPage(fight([goblin("g1", "gob"), O]), "tracker");
     await r.tap("Auto Initiative (2)");

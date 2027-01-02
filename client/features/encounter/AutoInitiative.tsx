@@ -65,7 +65,7 @@ function usePress(): (rows: readonly RollRow[], mode: RollMode, kept?: readonly 
   const room = useRoomStore();
   return (rows, mode, kept = [], override) => {
     const plan = planPress(rows, mode, kept, override);
-    const base = { mode, ...plan, tag: null, rolled: null, error: null, changed: [], done: false, sent: [] };
+    const base = { mode, ...plan, tag: null, rolled: null, error: null, changed: [], left: [], done: false, sent: [] };
     if (plan.groups.length === 0) {
       store.setState({ last: base });
       return;

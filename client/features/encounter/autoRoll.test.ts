@@ -96,7 +96,7 @@ const committed = (rolls: DiceRoll[], tag = "tag"): ReceiptState => ({ state: "c
 /** A press as the device keeps it right after the tap. */
 function pressOf(rows: readonly RollRow[], mode: RollMode, kept: readonly RollRow[] = [], tag = "tag"): RollPress {
   const plan = planPress(rows, mode, kept);
-  return { mode, ...plan, tag: plan.groups.length > 0 ? tag : null, rolled: null, error: null, changed: [], done: false };
+  return { mode, ...plan, tag: plan.groups.length > 0 ? tag : null, rolled: null, error: null, changed: [], left: [], done: false };
 }
 
 /** The fight as it stands for these rows: each at its value, or as patched. */

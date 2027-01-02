@@ -379,19 +379,23 @@ export function rollOps(
   values: readonly RowValue[],
   rows: readonly Pick<RollRow, "entryId" | "value">[],
   entries: readonly Pick<InitEntry, "id" | "value">[],
-): { ops: ValuesOp[]; changed: string[] } {
+): { ops: ValuesOp[]; changed: string[]; left: string[] } {
   const before = new Map(rows.map((r) => [r.entryId, r.value]));
   const now = new Map(entries.map((e) => [e.id, e.value]));
   const set: SentValue[] = [];
   const changed: string[] = [];
+  const left: string[] = [];
   for (const v of values) {
-    if (!now.has(v.entryId)) continue;
+    if (!now.has(v.entryId)) {
+      left.push(v.entryId);
+      continue;
+    }
     const current = now.get(v.entryId)!;
     if (current === v.value) continue;
     if (current !== before.get(v.entryId)) changed.push(v.entryId);
     else set.push({ ...v, was: current });
   }
-  return { ops: valuesOps(set), changed };
+  return { ops: valuesOps(set), changed, left };
 }
 
 /** One press of a roll button as the DM's device keeps it, from the tap until its totals are set or it settles without them. */
@@ -407,6 +411,8 @@ export type RollPress = {
   error: string | null;
   /** Rows left as they were: their value changed after the tap, before the totals went or on their way. */
   changed: string[];
+  /** Rows that had left the fight by then, and so took no total either. */
+  left: string[];
   /** Settled: its totals were sent, or it ended without them. It never acts again. */
   done: boolean;
 };
@@ -462,8 +468,8 @@ export function settleRoll(
     values = [...landed.values, ...joined];
   }
   const rows = [...press.groups, ...press.joined].flatMap((g) => g.rows);
-  const { ops, changed } = rollOps(values, rows, entries);
-  return { press: { ...press, rolled, changed, done: true }, ops };
+  const { ops, changed, left } = rollOps(values, rows, entries);
+  return { press: { ...press, rolled, changed, left, done: true }, ops };
 }
 
 /**
@@ -475,16 +481,17 @@ export function settleRoll(
  * never will be, it holds while any of its rows is still in the encounter:
  * `waiting` is true while the dice or the ops they set are unanswered, and
  * a DM's view that holds only one scene cannot predict them (design 7.4).
- * One whose rows all changed after the press gave none its total. It says
- * so as long as the fight goes on, and else no roll of it could be seen.
+ * One that gave no row its total, since each had changed or left the fight
+ * by then, stays for as long as the fight holds a row it can name. One whose
+ * total landed and was taken back, or went with its row, does not.
  */
-export function rollStillShown(press: Pick<RollPress, "groups" | "joined" | "rolled"> & Partial<Pick<RollPress, "changed">>, encounter: { entries: readonly Pick<InitEntry, "id" | "value">[] } | null, waiting: boolean): boolean {
+export function rollStillShown(press: Pick<RollPress, "groups" | "joined" | "rolled"> & Partial<Pick<RollPress, "changed" | "left">>, encounter: { entries: readonly Pick<InitEntry, "id" | "value">[] } | null, waiting: boolean): boolean {
   if (!encounter) return false;
   const values = new Map(encounter.entries.map((e) => [e.id, e.value]));
   if (waiting || press.rolled === null) return [...press.groups, ...press.joined].some((g) => g.rows.some((r) => values.has(r.entryId)));
   const rows = [...press.rolled, ...press.joined].flatMap((g) => g.rows.map((r) => ({ id: r.entryId, total: g.total })));
-  const kept = rows.filter((r) => press.changed?.includes(r.id));
-  if (kept.length === rows.length) return kept.some((r) => values.has(r.id));
+  const { changed = [], left = [] } = press;
+  if (rows.every((r) => changed.includes(r.id) || left.includes(r.id))) return changed.some((id) => values.has(id));
   return rows.some((r) => values.has(r.id) && values.get(r.id) === r.total);
 }
 
