@@ -361,8 +361,8 @@ export class OwnView {
    * switch of theirs that says it is for the floor (`to`), or for creatures
    * every player sees (`seen`). It does on one this app makes after a creature
    * every player knows as the party's (`openly`), whom the other screens
-   * would lose, and where the floor it was on is gone, which the store tells
-   * of as no switch at all.
+   * would lose, and where the floor it was on is gone and the map falls back
+   * to the main floor, which the store tells of as no switch at all.
    */
   toFloor(floor: string, from: Spot, by: FloorSwitch | null, { openly, seen }: { openly(tokenId: string): boolean; seen(tokenId: string): boolean }): void {
     const left = this.#left;

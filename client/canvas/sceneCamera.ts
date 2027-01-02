@@ -21,7 +21,7 @@ function floorGroup(scene: Partial<Pick<Scene, "name" | "floor">>): string | nul
   return scene.floor.of ?? `\u0000${scene.name ?? ""}`;
 }
 
-/** The floors' scene of the scene each canvas's camera stands on, by the canvas's camera-scene ref, as it was when that came to be shown: for one that is gone since. */
+/** The floors' scene of the scene each canvas's camera stands on, by the canvas's camera-scene ref. Read only once that scene is gone. */
 const cameraGroups = new WeakMap<object, string | null>();
 
 /**
@@ -42,7 +42,7 @@ export function openSceneCamera<Fit extends Worked>(a: {
   shown: Ref<View>;
   viewSeen: Ref<View>;
   cameraScene: Ref<string | null>;
-  /** A scene as the room has it now, or nothing once it is gone. The one the camera stands on can have come by its first other floor since it opened. */
+  /** A scene as the room has it now, or nothing once it is gone. The scene the camera stands on may have gained its first other floor since it opened. */
   sceneNow(id: string): Partial<Pick<Scene, "name" | "floor">> | undefined;
   pendingCam: Ref<Camera | null>;
   fitted: Ref<Fit | null>;
@@ -63,7 +63,8 @@ export function openSceneCamera<Fit extends Worked>(a: {
   const group = floorGroup(scene);
   const was = stands ? floorGroup(stands) : cameraGroups.get(a.cameraScene);
   cameraGroups.set(a.cameraScene, group);
-  const floorSwitch = left !== null && group !== null && was === group && a.cam.current !== null;
+  // A scene back to one floor has no group, and is the main floor that the group of the one removed goes by.
+  const floorSwitch = left !== null && was === (group ?? scene.id) && a.cam.current !== null;
   a.cameraScene.current = scene.id;
   if (floorSwitch) {
     if (a.settle) a.settle.current = null;

@@ -3,9 +3,12 @@ import { describe, test } from "node:test";
 import { keys } from "#shared/keys.ts";
 import type { RoomState, Token, Viewer } from "#shared/model.ts";
 import { PREVIEW_IDS, type Change, type ClientOp, type EphEventOut } from "#shared/protocol.ts";
-import { DM, entry, P1, P2, token } from "#shared/testutil.ts";
+import { apply, DM, entry, P1, P2, token } from "#shared/testutil.ts";
 import { setFollowTurn } from "../features/encounter/followTurn.ts";
 import { ATTIC, CAVE, playerCopy, TOWER, tower, UPPER } from "../features/floors/testing.ts";
+import { OwnView } from "../canvas/ownView.ts";
+import { NO_INSETS } from "../lib/camera.ts";
+import { TOP_DOWN } from "../lib/view.ts";
 import { sceneGate, settleSelection, type SelectionOn } from "../lib/scene.ts";
 import { createRoomStore } from "./store.ts";
 import { FakeClock, FakeOutbox } from "./testing.ts";
@@ -103,6 +106,39 @@ describe("a DM's floors", () => {
       s.ev([{ key: keys.encounter, value: { ...state.encounter!, activeEntryId: "e-bree", rev: 1 } }]);
       s.ev([{ key: keys.encounter, value: { ...state.encounter!, activeEntryId: "e-imp", rev: 2 } }]);
       assert.equal(s.state().sceneId, TOWER, "with the setting off, the DM stays where they are");
+    } finally {
+      setFollowTurn(false);
+    }
+  });
+
+  test("a floor removed in the turn of a creature on it is a switch by itself where the turn passes to another floor, which keeps the DM's own view back, and a fall back to the main floor is none", () => {
+    /** The floor looked at goes, with whoever acts there, and the turn passes to this creature's. */
+    const removed = (to: string) => {
+      const state = tower({ openFloors: { [UPPER]: { sceneId: UPPER, rev: 0 }, [ATTIC]: { sceneId: ATTIC, rev: 0 } }, encounter: { rev: 0, round: 1, activeEntryId: "e-bat", entries: [entry("e-bat", { tokenId: "bat", value: 20 }), entry("e-imp", { tokenId: "imp", value: 10 })] } });
+      state.tokens.bat = token("bat", { sceneId: ATTIC, name: "Bat" });
+      state.tokens.imp = token("imp", { sceneId: to, name: "Imp", visibility: "dm" });
+      const s = storeOf(DM, dmCopy(state), TOWER);
+      s.room.showFloor(ATTIC);
+      const before = s.state().floorShift;
+      const { encounter, tokens } = apply(state, { t: "scene.delete", sceneId: ATTIC });
+      assert.deepEqual([encounter?.activeEntryId, tokens.bat], ["e-imp", undefined], "the removal passes the turn");
+      s.ev([{ key: keys.scene(ATTIC), deleted: true }, { key: keys.token("bat"), deleted: true }, { key: keys.encounter, value: encounter! }]);
+      const now = s.state();
+      // The map as the DM left it in the attic, and then the switch as the board takes it (canvas/Stage.tsx).
+      const camera = { x: -100, y: -100, scale: 40 };
+      const own = new OwnView();
+      own.moves("hand", ATTIC, null, camera);
+      const shift = now.floorShift === before ? null : now.floorShift!;
+      own.toFloor(now.sceneId!, { floor: ATTIC, camera }, shift, { openly: () => false, seen: () => false });
+      const goes = own.read({ floor: now.sceneId!, live: { camera, viewport: { width: 800, height: 600 }, view: TOP_DOWN }, clear: () => NO_INSETS, zooms: (zoom) => zoom }).floor;
+      return { floor: now.sceneId, shift: shift && { tokenId: shift.tokenId, byItself: shift.byItself }, goes };
+    };
+    try {
+      setFollowTurn(true);
+      assert.deepEqual(removed(UPPER), { floor: UPPER, shift: { tokenId: null, byItself: true }, goes: ATTIC });
+      assert.deepEqual(removed(TOWER), { floor: TOWER, shift: null, goes: TOWER });
+      setFollowTurn(false);
+      assert.deepEqual(removed(UPPER), { floor: TOWER, shift: null, goes: TOWER }, "with the setting off");
     } finally {
       setFollowTurn(false);
     }

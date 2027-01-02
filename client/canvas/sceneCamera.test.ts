@@ -175,6 +175,8 @@ test("a switch to another floor of the same scene keeps the camera, and another 
   assert.deepEqual(run([scene("ground"), floor("upper", 1)], { ground: floor("ground", 0) }), { opened: 1, cam: panned, at: "upper" });
   assert.deepEqual(run([{ ...floor("ground", 0), name: "Old tower" }, floor("upper", 1)], { ground: floor("ground", 0) }), { opened: 1, cam: panned, at: "upper" });
   assert.equal(run([scene("cave"), floor("upper", 1, "ground")], { cave: scene("cave") }).opened, 2, "a scene that still has one floor is another scene");
+  assert.deepEqual(run([floor("ground", 0, "ground"), floor("upper", 1, "ground"), scene("ground")]), { opened: 1, cam: panned, at: "ground" }, "its only other floor is gone");
+  assert.equal(run([floor("ground", 0, "ground"), floor("upper", 1, "ground"), scene("cave")]).opened, 2, "and another scene opens then");
 });
 
 test("UIPOLISH: a map still at its fit stays a fit across a view switch that would cut its corners, and a moved camera keeps its zoom", () => {

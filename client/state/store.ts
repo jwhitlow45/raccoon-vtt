@@ -1118,7 +1118,9 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     const held = new Set(heldHere(next.view, next.anchor).map((f) => f.id));
     // Nothing of a floor this device no longer holds stays to draw.
     const floors = keepFloors(next.floors, (id) => held.has(id));
-    const within = s.sceneId !== null && out.sceneId !== null && s.sceneId !== out.sceneId && held.has(s.sceneId);
+    // One change can take away the floor a DM looks at and pass the turn to a creature on another. Landing anywhere but on the main floor is a switch then too, and not the loss of the floor alone.
+    const taken = next.you?.role === "dm" && next.anchor === s.projectedSceneId && out.sceneId !== next.anchor;
+    const within = s.sceneId !== null && out.sceneId !== null && s.sceneId !== out.sceneId && (held.has(s.sceneId) || taken);
     const aim = next.press?.to ? { to: next.press.to } : {};
     const shift = within ? { n: (s.floorShift?.n ?? 0) + 1, tokenId: out.movedBy, byItself: out.sceneId !== next.shown, ...aim } : s.floorShift;
     const opened = within || s.sceneId === out.sceneId ? s.opened : next.press && out.sceneId !== null ? { sceneId: out.sceneId, ...aim } : null;
