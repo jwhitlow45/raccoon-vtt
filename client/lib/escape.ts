@@ -80,6 +80,22 @@ export function leaveField(field: Element | null): boolean {
  */
 export const roomLetGo = new WeakSet<Event>();
 
+/**
+ * Uses up an Escape that took back a drag, and with it the repeats of a key
+ * held down, which would go on to close what stands under the drag. The next
+ * press is the room's again.
+ */
+export function spendEscape(press: Event, keys: Pick<EventTarget, "addEventListener" | "removeEventListener"> = window): void {
+  press.preventDefault();
+  const rest = (e: Event) => {
+    const { key, repeat } = e as KeyboardEvent;
+    if (key !== "Escape" || !repeat) return keys.removeEventListener("keydown", rest, true);
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  keys.addEventListener("keydown", rest, true);
+}
+
 type EscapeKey = { key: string; defaultPrevented: boolean; nativeEvent: { isComposing: boolean; keyCode?: number } };
 
 export type EscapeDiscard = {

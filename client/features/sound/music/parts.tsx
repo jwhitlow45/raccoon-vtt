@@ -3,6 +3,7 @@ import { Open } from "../../../components/kinds/index.ts";
 import { Menu, type MenuAct, type MenuPickBy } from "../../../components/Menu.tsx";
 import { Popover, usePopover } from "../../../components/Popover.tsx";
 import { VISUALLY_HIDDEN } from "../../../lib/a11y.ts";
+import { spendEscape } from "../../../lib/escape.ts";
 import { ownMoves } from "../../../lib/ownMoves.ts";
 import { theme } from "../../../lib/theme.ts";
 import { FADES, type Fade, type SoundId } from "#shared/sound.ts";
@@ -143,7 +144,7 @@ export function useRowDrag(opts: { ids: readonly SoundId[]; lists: readonly numb
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape") return;
       // Escape puts the row back, and is the drag's alone: the window behind it stays open.
-      e.preventDefault();
+      spendEscape(e);
       e.stopPropagation();
       end();
     };

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { dismissal, setMultiSelect, showActions, tapToken } from "../state/selection.ts";
 import { INITIAL_LOCAL } from "../state/panels.ts";
-import { createEscapeDiscard, escapeTarget, openStep, type EscapeStep } from "./escape.ts";
+import { createEscapeDiscard, escapeTarget, openStep, spendEscape, type EscapeStep } from "./escape.ts";
 
 const none = { dialogOpen: false, editing: false, sheetOpen: false, actionBar: false, group: false };
 
@@ -177,4 +177,22 @@ describe("the question Escape answers", () => {
     assert.ok(nearest([step(box(at.root))], [sheet]) === null);
     assert.ok(nearest([inside], [sheet, over]) === null, "a picker over the sheet closes first");
   });
+});
+
+test("an Escape that took back a drag is used up with the repeats of the key held down, and the next press is the room's", () => {
+  for (const next of ["Escape", "Shift"]) {
+    const keys = new EventTarget();
+    const heard: string[] = [];
+    const key = (name: string, repeat: boolean) => Object.assign(new Event("keydown", { cancelable: true }), { key: name, repeat });
+    const send = (e: Event) => void keys.dispatchEvent(e);
+    const press = key("Escape", false);
+    spendEscape(press, keys);
+    keys.addEventListener("keydown", (e) => void (e.defaultPrevented || heard.push("room")));
+    assert.equal(press.defaultPrevented, true);
+    for (let i = 0; i < 3; i++) send(key("Escape", true));
+    assert.deepEqual(heard, []);
+    send(key(next, false));
+    send(key("Escape", true));
+    assert.deepEqual(heard, ["room", "room"], "after another press a held key is its own");
+  }
 });

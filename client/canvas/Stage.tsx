@@ -68,6 +68,7 @@ import { groupFollowers, tokensByCenter, tokensInBox } from "../lib/group.ts";
 import { GROUND, isEcho } from "../lib/doubleTap.ts";
 import { ownMoves } from "../lib/ownMoves.ts";
 import { displayName, drawsAboveFog, dragAim, footprint, type ViewToken } from "../lib/scene.ts";
+import { spendEscape } from "../lib/escape.ts";
 import { theme } from "../lib/theme.ts";
 import { BoardViewContext, boardPxOf, boardViewsOf, jumpCamera, useBoardPills, useWriteRestView } from "./boardView.ts";
 import { useBoardFontEpoch } from "./boardFont.ts";
@@ -1728,7 +1729,7 @@ export function MapStage(props: {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || !dragRef.current || dragRef.current.cancelled) return;
-      e.preventDefault();
+      spendEscape(e);
       stopTokenDrag();
     };
     window.addEventListener("keydown", onKeyDown, true);

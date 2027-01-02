@@ -8,6 +8,7 @@ import { Popover, usePopover, type PopoverSide } from "../components/Popover.tsx
 import { panelSections, type PanelDef } from "../features/panels.ts";
 import { VISUALLY_HIDDEN } from "../lib/a11y.ts";
 import { ownMoves } from "../lib/ownMoves.ts";
+import { spendEscape } from "../lib/escape.ts";
 import { theme } from "../lib/theme.ts";
 import { Badge } from "./RoomChrome.tsx";
 import { innerBox } from "./SideTabs.tsx";
@@ -80,7 +81,7 @@ export function SplitBar(props: {
   const endDrag = useRef(() => {});
   const onEscape = useRef((e: KeyboardEvent) => {
     if (e.key !== "Escape") return;
-    e.preventDefault();
+    spendEscape(e);
     endDrag.current();
   });
   endDrag.current = () => {

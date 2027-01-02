@@ -388,7 +388,9 @@ describe("raccoon-vtt drag cap", { timeout: 900_000 }, () => {
     await waitFor("the drag on Sam's screen", () => told(samMark).includes("dragMove") || null);
     assert.notEqual(await spotsOn(dm), home);
     await shots.take(dm, "fd125-5-dragged");
-    await dm.keyboard.press("Escape");
+    // Held down, the key repeats, and its repeats are the drag's too.
+    for (let i = 0; i < 4; i++) await dm.keyboard.down("Escape");
+    await dm.keyboard.up("Escape");
     assert.equal(await spotsOn(dm), home, "back at once, the button still down");
     await dm.mouse.move(to.x + 40, to.y, { steps: 4 });
     assert.equal(await spotsOn(dm), home, "the rest of the gesture moves nothing");

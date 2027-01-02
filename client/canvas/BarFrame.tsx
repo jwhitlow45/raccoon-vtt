@@ -17,6 +17,7 @@ import { holdMapPress, useReturnOnClose } from "../lib/opener.ts";
 import { bodyHoldsField, useTypingWithin } from "../lib/keyboardInset.ts";
 import type { Point, Size } from "../lib/camera.ts";
 import { TAP_SLOP_PX } from "../lib/gestures.ts";
+import { spendEscape } from "../lib/escape.ts";
 import { theme } from "../lib/theme.ts";
 import { dockSlot, foldsUnderSheet, sideSheetRoom, usePublishBar } from "../pages/fold.ts";
 import { useScoped } from "../state/scope.ts";
@@ -739,7 +740,7 @@ export function BarFrame(props: {
   const endDrag = useRef(() => {});
   const onEscape = useRef((e: KeyboardEvent) => {
     if (e.key !== "Escape") return;
-    e.preventDefault();
+    spendEscape(e);
     endDrag.current();
   });
   endDrag.current = () => {

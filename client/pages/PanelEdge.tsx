@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, 
 import { applyPanelWidth, restorePanelWidth, setPanelWidth } from "../features/device/settings.ts";
 import { keyboardFocus } from "../lib/inputModality.ts";
 import { ACCENT_FILL } from "../components/looks.ts";
+import { spendEscape } from "../lib/escape.ts";
 import { theme } from "../lib/theme.ts";
 import { dragWidth, edgeKey, keyWrite, PANEL_MIN, releaseWrite, resetWrite, widthAt, widthText, type WidthWrite } from "./panelWidth.ts";
 
@@ -69,7 +70,7 @@ export function PanelEdge(props: {
   const onEscape = useRef((e: KeyboardEvent) => {
     if (e.key !== "Escape") return;
     // Taken first, in the capture phase, and its preventDefault leaves Room's Escape alone, as the split bar's does.
-    e.preventDefault();
+    spendEscape(e);
     endDrag.current(true);
   });
   endDrag.current = (restore) => {
