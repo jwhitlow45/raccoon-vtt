@@ -92,6 +92,7 @@ export const BEHAVIORS: readonly Behavior[] = [
   },
   // canvas/Stage.tsx, which takes the key before all of those while a drag is under way.
   { id: "tokenDragEscape", input: "Escape", does: "Put a dragged token back where it was, with all that moves with it", roles: EVERYONE, when: "while you drag it", device: "keys" },
+  { id: "toolDragEscape", input: "Escape", does: "Take back what you drag or draw with a tool, such as a pin, a light or a fog stroke", roles: EVERYONE, when: "while you drag", device: "keys" },
   // lib/backClose.ts. Only Android has the button.
   { id: "back", input: "Back button", does: "Put away a question that waits for an answer first, such as whether to delete a token. Then close what opened last, such as a pop-up, a sheet, a dialog, a handout or the action bar", roles: EVERYONE, device: "android" },
   // A paste no image entry took: features/images/pasteRouter.ts, and the offer in features/images/RoomPaste.tsx. The app hears the paste, never the key, so it is not rebound.

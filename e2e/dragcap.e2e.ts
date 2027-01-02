@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import type { RoomState, Token } from "../shared/model.ts";
-import { ConsoleWatch, dragWorld, OpSocket, openSideTab, pagePoint, pressFit, Shots, sideTabName, sleep, SocketWatch, startServer, Touches, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, dragWorld, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressFit, Shots, sideTabName, sleep, SocketWatch, startServer, Touches, waitFor, type Server } from "./harness.ts";
 import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
@@ -421,6 +421,52 @@ describe("raccoon-vtt drag cap", { timeout: 900_000 }, () => {
     await dm.mouse.move(to.x, to.y, { steps: 8 });
     await dm.mouse.up();
     await waitFor("the next drag moved both", () => ids.every((id) => tokenOf(dmSocket, id)!.y === horse.y + 6) || null);
+  });
+
+  test("sf130-7. Escape takes back a pin, a light, a label, a stamp, a fog area and a rectangle room while the button is still down, and the same drag without it lands", async () => {
+    const sceneId = run.sceneId;
+    await ops.send({ t: "pin.put", pin: { id: uuidv7(), sceneId, x: 5.5, y: 16.5, color: "#f7df00", visibility: "dm" } });
+    await ops.send({ t: "build.lights", sceneId, put: [{ id: uuidv7(), x: 9.5, y: 16.5, bright: 5, dim: 5, on: true, walls: true }] });
+    await ops.send({ t: "build.label", sceneId, labelId: uuidv7(), label: { x: 14, y: 16.5, text: "Mill", size: 1 } });
+    await ops.send({ t: "build.stamps", sceneId, put: [{ id: uuidv7(), art: { key: "barrel" }, x: 20.5, y: 16.5, w: 1, h: 1, rotation: 0, z: 0, visibility: "all" }] });
+    await ops.send({ t: "scene.update", sceneId, patch: { fogEnabled: true } });
+    const builder = (mode: string) => async () => {
+      await pickTool(dm, "Map builder");
+      await pickOption(dm, "Map builder", "Builder mode", mode);
+    };
+    for (const [what, pick, x] of [
+      ["pin.put", () => pickTool(dm, "Pin"), 5.5],
+      ["build.lights", builder("Lights"), 9.5],
+      ["build.label", builder("Label"), 14],
+      ["build.stamps", builder("Stamp"), 20.5],
+      ["build.rect", builder("Rectangle room"), 25.5],
+      ["fog.draft", async () => (await pickTool(dm, "Fog"), await pickOption(dm, "Fog", "Shape", "Rectangle")), 30.5],
+    ] as const) {
+      await pick();
+      await sleep(300);
+      const [from, to] = [await pagePoint(dm, { x, y: 16.2 }), await pagePoint(dm, { x: x + 2, y: 20.5 })];
+      const mark = dmSocket.sent.length;
+      const sent = () => framesSince(dmSocket, mark).filter((f) => f.t === "op").map((f) => f.op!.t);
+      const drag = async (escape: boolean) => {
+        await dm.mouse.move(from.x, from.y);
+        await dm.mouse.down();
+        await dm.mouse.move(to.x, to.y, { steps: 8 });
+        if (escape) {
+          for (let i = 0; i < 3; i++) await dm.keyboard.down("Escape");
+          await dm.keyboard.up("Escape");
+          await dm.mouse.move(to.x + 20, to.y, { steps: 3 });
+        }
+        await dm.mouse.up();
+        // The next press is no second half of a double tap.
+        await sleep(800);
+      };
+      await drag(true);
+      assert.deepEqual(sent(), [], `${what}: nothing went out`);
+      assert.equal(await dm.locator("[data-map-pane]").count(), 0, `${what}: the lift opens no pane`);
+      await drag(false);
+      assert.deepEqual([...new Set(sent())], [what], "the same tool still in hand");
+    }
+    await pickTool(dm, "Select");
   });
 
   test("cad-5. no page logged an error", () => {

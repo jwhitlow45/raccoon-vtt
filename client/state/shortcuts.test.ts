@@ -959,7 +959,7 @@ describe("the sheet's rows beside the keys", () => {
     const keys = section("player", IPHONE, "Keys")!;
     assert.deepEqual(
       keys.rows.map((r) => r.id),
-      [...shortcutsFor("player").map((s) => s.id), "escape", "tokenDragEscape", "cardRollOptions", "cardRollOptionsKeys"],
+      [...shortcutsFor("player").map((s) => s.id), "escape", "tokenDragEscape", "toolDragEscape", "cardRollOptions", "cardRollOptionsKeys"],
     );
     assert.ok(keys.rows.every((r) => r.keys));
     assert.ok(keys.intro?.startsWith("On any device with a keyboard."));
@@ -1057,7 +1057,7 @@ describe("the sheet's rows beside the keys", () => {
     assert.deepEqual(inputs("player", IPHONE, "Images"), ["Ctrl+V (Cmd+V on a Mac)"]);
     assert.deepEqual(inputs("dm", IPHONE, "Images"), ["Ctrl+V (Cmd+V on a Mac)"]);
     // A paste over the map is the DM's alone, in Keys after Escape, and before the fight cards' roll keys.
-    assert.deepEqual(section("dm", IPHONE, "Keys")!.rows.slice(-5).map((r) => r.id), ["escape", "tokenDragEscape", "roomPaste", "cardRollOptions", "cardRollOptionsKeys"]);
+    assert.deepEqual(section("dm", IPHONE, "Keys")!.rows.slice(-6).map((r) => r.id), ["escape", "tokenDragEscape", "toolDragEscape", "roomPaste", "cardRollOptions", "cardRollOptionsKeys"]);
     assert.ok(!section("player", IPHONE, "Keys")!.rows.some((r) => r.id === "roomPaste"));
   });
 

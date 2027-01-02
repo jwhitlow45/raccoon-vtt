@@ -1735,16 +1735,24 @@ export function MapStage(props: {
     drag.cancelled = true;
     drag.node.stopDrag();
   }, []);
-  // Escape puts a dragged token back while the button or the finger is still down. On the window's capture phase, as the token window's drag does (BarFrame.tsx), so nothing under it closes with the same press.
+  /** Ends a tool's one-finger gesture with nothing sent, as a second finger does. The rest of it is nobody's. */
+  const cancelToolGesture = useCallback(() => {
+    if (toolPointerRef.current === null) return;
+    toolPointerRef.current = null;
+    toolRef.current.pointer?.cancel?.(toolContextRef.current);
+  }, []);
+  // Escape puts a dragged token back, and takes back what a tool drags or draws, while the button or the finger is still down. On the window's capture phase, as the token window's drag does (BarFrame.tsx), so nothing under it closes with the same press.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || !dragRef.current || dragRef.current.cancelled) return;
+      const dragging = dragRef.current !== null && !dragRef.current.cancelled;
+      if (e.key !== "Escape" || (!dragging && toolPointerRef.current === null)) return;
       spendEscape(e);
       stopTokenDrag();
+      cancelToolGesture();
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [stopTokenDrag]);
+  }, [stopTokenDrag, cancelToolGesture]);
   // A switch of floor or scene unmounts the dragged nodes, and Konva's remove ends their drag as a drop, which would land
   // them at the switch with the button still down (LP53-DRAG-1). The store's listener runs at the switch, before React
   // draws the new board, so the drag ends as a cancel first: each token goes back and the rest of the gesture sends nothing.
@@ -1818,12 +1826,6 @@ export function MapStage(props: {
       boxRef.current = null;
       if (boxElRef.current) boxElRef.current.style.display = "none";
     };
-    const cancelToolGesture = () => {
-      if (toolPointerRef.current === null) return;
-      toolPointerRef.current = null;
-      toolRef.current.pointer?.cancel?.(toolContextRef.current);
-    };
-
     /*
      * A press on the map while a popover or menu is open does nothing but
      * close it (docs/design/design-v1-tool-options.md 7.1 and 7.4): from its first

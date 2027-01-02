@@ -169,6 +169,7 @@
     "tabsSide": "core",
     "tapAgain": "isometric",
     "tokenDragEscape": "core",
+    "toolDragEscape": "core",
     "toolKeyShow": "core",
     "toolMenuKeys": "core",
     "toolPairMenuKeys": "core",
