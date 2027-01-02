@@ -8,7 +8,7 @@ import { boardPickFor, DrawnHeightsMemo } from "./boardPick.ts";
 import { fitSlot, openFramed } from "./fitSlot.ts";
 import type { Worked } from "./ownView.ts";
 import { middleOf, focusOn, type FirstFocus } from "./firstView.ts";
-import { acrossFirst, fitScene, fitUnder, holdViewStill, keepFitOnFloor, openFirst, openSceneCamera, refitAcrossView, refitted, screenHeld, seatBox, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
+import { acrossFirst, afterPress, fitScene, fitUnder, holdViewStill, keepFitOnFloor, openFirst, openSceneCamera, refitAcrossView, refitted, screenHeld, seatBox, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
 
 /** A camera on ground everyone knows. */
 const plainly = (cam: Camera): Worked => ({ cam, out: cam });
@@ -94,6 +94,7 @@ function canvas(scope: RoomScope) {
         return plainly({ x: 0, y: 0, scale: 10 });
       },
       fitMap: () => assert.fail("no page before this one"),
+      lends: () => assert.fail("no page before this one"),
       at: () => assert.fail("no page before this one"),
       shows: () => assert.fail("no page before this one"),
       setCam: ({ cam }, chosen) => { cameras.push(cam); picked.push(chosen); },
@@ -451,18 +452,30 @@ test("the moment after a scene opens is its first view's alone: Fit the map pres
   assert.equal(settleNow({ ...whole, size: { width: 400, height: 844 } }, { ...board, size: { width: 400, height: 844 } }, wider, 20, () => false), wider);
 });
 
-test("on a page that came back the token bar that came back with it stays out of every fit of that moment, and counts again after", () => {
+test("on a page that came back a token's window counts in that moment as it did before, and in any later one as on an open page", () => {
   const { board, fit } = firstView({ width: 390, height: 844 });
   const whole = fitScene(board, null, []);
   const wide = { ...board, size: { width: 400, height: 844 } };
-  for (const [what, stands, back] of [["a first view", fit, { opening: true, back: true }], ["Fit the map", whole, { back: true }]] as const) {
-    const opens: Settle = { until: SETTLE_MS, shows: false, lineUntil: SETTLE_MS, ...back };
-    assert.equal(settleNow(stands, board, opens, 10, () => true), opens, what);
-    const resized = settleNow(stands, wide, opens, 10, () => true)!;
-    assert.deepEqual([resized.shows, resized.back], [false, true], `${what}, in a new size`);
-    const later = settleNow(stands, wide, resized, resized.until + 1, () => true)!;
-    assert.deepEqual([later.shows, later.back], [true, undefined], `${what}, in a new size once that is over`);
+  for (const window of [false, true]) {
+    for (const [what, stands, opening] of [["a first view", fit, { opening: true }], ["Fit the map", whole, {}]] as const) {
+      const back = { window, sheet: !window };
+      const opens: Settle = { until: SETTLE_MS, shows: window, lineUntil: SETTLE_MS, back, ...opening };
+      assert.equal(settleNow(stands, board, opens, 10, () => true), opens, what);
+      const resized = settleNow(stands, wide, opens, 10, () => true)!;
+      assert.deepEqual([resized.shows, resized.back], [window, back], `${what}, in a new size`);
+      assert.equal(settleNow(stands, wide, opens, 10, () => false)!.shows, false, `${what}, with no window there`);
+      const later = settleNow(stands, wide, resized, resized.until + 1, () => true)!;
+      assert.deepEqual([later.shows, later.back], [true, undefined], `${what}, in a new size once that is over`);
+    }
   }
+});
+
+test("the first press ends the moment of a page that came back, as it ends an opening's, and leaves a turned screen's", () => {
+  const moment: Settle = { until: SETTLE_MS, shows: false, lineUntil: SETTLE_MS };
+  assert.equal(afterPress({ ...moment, back: { window: false, sheet: false } }), null);
+  assert.equal(afterPress({ ...moment, opening: true }), null);
+  assert.equal(afterPress(moment), moment);
+  assert.equal(afterPress(null), null);
 });
 
 test("a side panel dragged wider never tips a whole map into a zoomed one, however long the drag", () => {

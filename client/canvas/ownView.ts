@@ -2,7 +2,7 @@ import { cameraAt, cameraForView, heldCamera, sameCamera, screenToView, viewToSc
 import type { Grip } from "../lib/gestures.ts";
 import { groundAtMiddle, toView, toWorld, type Live, type View, type ViewPoint } from "../lib/view.ts";
 import { focusFromStage } from "../features/dm/camera.ts";
-import type { CanvasPlace } from "../lib/place.ts";
+import type { CanvasPlace, KeptFit, Spot as Ground } from "../lib/place.ts";
 import type { FloorAim, RoomView } from "../state/types.ts";
 import { clearMiddle } from "./clearMap.ts";
 
@@ -134,6 +134,8 @@ export class OwnView {
   #apart: Apart | null = null;
   /** A map that still stands as its scene opened, centered on no token, with no more than zooms of the DM's own since and nothing gone out of it, or null. Its middle tells of nothing where ground every player knows alone put it there (`known`). */
   #opened: { known: boolean } | null = null;
+  /** Where a map nobody has moved last went out at on a floor, to whichever screens: the ground in its middle and its zoom, as the page of after a reload has it (keeps). */
+  #went: (Ground & { floor: string }) | null = null;
   #again = 0;
 
   /**
@@ -159,7 +161,7 @@ export class OwnView {
     this.#out = "cam" in to && by !== "opens" && !sameCamera(to.cam, to.out) ? to.out : null;
     if (by === "fits") return;
     if (this.#told) this.#again++;
-    this.#spot = this.#told = null;
+    this.#spot = this.#told = this.#went = null;
     this.#byHand = by === "hand";
     this.#whole = this.#byHand && "cam" in to && to.whole === true;
     if (alone) this.#left = { floor: null, camera: this.goes("cam" in to ? to.cam : to), screen: null, shown: false };
@@ -176,9 +178,15 @@ export class OwnView {
     this.#counted(live.camera.scale);
   }
 
-  /** The others have nothing of this page's: some have just come to follow it, or none do any more. */
-  forgets(): void {
+  /** The others have nothing of this page's: some have just come to follow it, or none do any more. A table display that goes on following it has what it had (`display`). */
+  forgets(display = false): void {
     this.#spot = this.#told = null;
+    if (!display) this.#went = null;
+  }
+
+  /** Something of this map has gone out of a floor, to the table display alone or to every screen that follows. */
+  went(floor: string, { live, whole }: { live: Live; whole: boolean }): void {
+    this.#went = whole ? null : { floor, ...groundAtMiddle(live), zoom: live.camera.scale };
   }
 
   /** Look here has sent every screen that follows this map to a spot of the floor shown. This map stays as it is, and is theirs again as the DM next shares it. */
@@ -375,8 +383,10 @@ export class OwnView {
 
   /**
    * Where this map is, for the page that this tab opens after a reload
-   * (lib/place.ts). `fit` is what it stands on, if on any: the floor's first
-   * view, or a fit that a press asked for.
+   * (lib/place.ts). `on` is the fit it stands on, if on any: the floor's
+   * first view, or one that a press asked for, and whether the map is lent
+   * from it. Where the next page works that fit out again, it goes along as
+   * it was (`fit`).
    *
    * The hand's place is the one the others have of it, so the page that
    * comes back sends them that again, and what the app has shown this
@@ -393,19 +403,23 @@ export class OwnView {
    * hand's from here on, as the next zoom would make it (grips), or the
    * others would have the first view's own zoom again.
    */
-  keeps(now: Place, fit: "first" | "asked" | null, dm: boolean): CanvasPlace {
+  keeps(now: Place, on: { first: boolean; lent: boolean; fit: Omit<KeptFit, "lent"> } | null, dm: boolean): CanvasPlace {
     const { floor, live } = now;
     const was = this.read(now);
     const alone = dm && was.floor !== floor;
     const hand = !was.unmoved && was.floor === floor;
     const aside = dm && this.#apart !== null && !this.#left?.shown;
-    const stands = fit !== null ? !alone : hand && heldCamera(live.camera, was.live.camera);
+    // A player's Fit the map is of what they know, which is not all of the floor.
+    const whole = dm ? hand && was.whole : on !== null && !on.first;
+    const again = on !== null && !alone && (on.first || whole);
+    const stands = again || (hand && !whole && heldCamera(live.camera, was.live.camera));
     const screen = aside || stands ? null : live.camera;
     const spot = (camera: Camera) => ({ ...groundAtMiddle({ ...live, camera }), zoom: camera.scale });
-    // A player's Fit the map is of what they know, which is not all of the floor.
-    const whole = dm ? hand && was.whole : fit === "asked";
-    const own = hand ? was.live.camera : dm && !alone && this.#zoom !== null ? this.#sent(now) : null;
-    return { floor, alone, own: whole ? "fit" : own && spot(own), screen: screen && spot(screen) };
+    const went = dm && !alone && this.#zoom !== null && this.#went?.floor === floor ? { x: this.#went.x, y: this.#went.y, zoom: this.#went.zoom } : null;
+    return {
+      floor, alone, own: whole ? "fit" : hand ? spot(was.live.camera) : went, screen: screen && spot(screen),
+      ...(again ? { fit: { ...on.fit, lent: on.lent && !aside ? spot(live.camera) : null } } : {}),
+    };
   }
 
   /** The camera that goes out while this screen has `screen`. */

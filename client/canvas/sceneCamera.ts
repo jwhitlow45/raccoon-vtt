@@ -4,6 +4,7 @@ import { toView, toWorld, viewBox, type View, type ViewBox } from "../lib/view.t
 import { grownBy, tokenRect } from "../features/find/findToken.ts";
 import { groundMapOf, heldPoint, ringShows, tokenBase, type BoardPick } from "./boardPick.ts";
 import { clearMap, clearMiddle, type Cover } from "./clearMap.ts";
+import type { Counted } from "./covers.ts";
 import type { Worked } from "./ownView.ts";
 import { around, firstCamera, fitCamera, focusBox, middleOf, type Body, type First, type FirstFocus } from "./firstView.ts";
 
@@ -389,10 +390,14 @@ export const SETTLE_MS = 1_000;
  * fit like any other, which a tool's options do not move.
  *
  * `back` marks that moment on a page that came back after a reload, for a
- * fit of any kind. The token bar and the sheet that came back with it opened
- * over a map that stood already, so they move none here.
+ * fit of any kind, and says which of the token's window and the sheet count
+ * in it: those the fit kept clear of before. One that had opened over a map
+ * that stood already moves none here.
  */
-export type Settle = { until: number; shows: boolean; lineUntil: number; opening?: true; back?: true };
+export type Settle = { until: number; shows: boolean; lineUntil: number; opening?: true; back?: Counted };
+
+/** What of a running moment a press leaves: nothing of an opening's or a return's, or the options of a tool picked within it would move the map under the hand that picked it. */
+export const afterPress = (running: Settle | null): Settle | null => (running?.opening || running?.back ? null : running);
 
 /** The settle that counts for a fit now: a new one where the canvas, the interface size or the way the device is held has changed since, else the one still running, or null. */
 export function settleNow(fit: Fit, board: Board, running: Settle | null, now: number, shows: () => boolean): Settle | null {
@@ -400,7 +405,7 @@ export function settleNow(fit: Fit, board: Board, running: Settle | null, now: n
   const turned = fit.first !== undefined && board.held !== fit.first.held;
   const line = turned || board.ui !== fit.zoom;
   if (!line && board.size.width === fit.size.width && board.size.height === fit.size.height) return still;
-  return { until: now + SETTLE_MS, shows: !still?.back && shows(), lineUntil: line ? now + SETTLE_MS : (still?.lineUntil ?? -Infinity), ...(still?.back ? { back: true } : {}) };
+  return { until: now + SETTLE_MS, shows: still?.back?.window !== false && shows(), lineUntil: line ? now + SETTLE_MS : (still?.lineUntil ?? -Infinity), ...(still?.back ? { back: still.back } : {}) };
 }
 
 /**

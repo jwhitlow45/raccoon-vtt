@@ -106,7 +106,7 @@ import { clearBeforeFloor, clearMap, clearMiddle, drawnSize, frameCamera, readab
 import { firstBoard, firstSight, goesOut, openlyPartys, openlySeen, opensOn, partyElsewhere, type FirstSight, type Opens } from "./firstSight.ts";
 import { focusOnToken } from "./firstView.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
-import { acrossFirst, fitClear, fitScene, fitUnder, holdViewStill, keepFitOnFloor, keptCamera, openFirst, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
+import { acrossFirst, afterPress, fitClear, fitScene, fitUnder, holdViewStill, keepFitOnFloor, keptCamera, openFirst, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
 import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, liftIn, nudgeStep, pressAt, ringCenter, riseIn, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
 import { DRAG_GROUND, liftToDragLayer, returnHome, type Home } from "./dragLayer.ts";
 import { dragLeftBoard } from "./dragLeft.ts";
@@ -114,7 +114,7 @@ import { emptyTap, putAway } from "./emptyTap.ts";
 import { dragBound, dragGround, dragPlan, gripRel } from "./isoDrag.ts";
 import { canDragToken, movesOthers } from "./dragRights.ts";
 import { fitSlot, openFramed, type GoesOut, type MapNow } from "./fitSlot.ts";
-import { coversOver, coversSlot, middleInView } from "./covers.ts";
+import { countedIn, coversOver, coversSlot, middleInView, type Counted } from "./covers.ts";
 import { OwedMove, ZOOM_REST_MS } from "./owedMove.ts";
 import type { CanvasPlace } from "../lib/place.ts";
 import { forAll, inView, OwnView, type Keep, type MovedBy, type Place, type Worked } from "./ownView.ts";
@@ -505,11 +505,19 @@ export function MapStage(props: {
       sceneNow: (id) => store.getState().floorView?.scenes[id],
       onFloor: () => keepFitOnFloor(fittedRef, lentRef, scene.bounds),
       groundKnown: (at, zoom) => groundUnderRef.current(at, zoom, true),
-      fit: (frame, back) => (frame || display ? fitScene(boardRef.current(size!), frame) : openFirstRef.current(size!, back)),
-      fitMap: () => {
+      fit: (frame, back) => (frame || display ? fitScene(boardRef.current(size!), frame) : openFirstRef.current(size!, back ?? undefined)),
+      fitMap: (back) => {
+        const shows = back.window && barShowsRef.current();
         // Its bars and cards measure themselves after its first frame, as a first view's do.
-        settleRef.current = { until: performance.now() + SETTLE_MS, shows: false, lineUntil: -Infinity, back: true };
-        return wholeFitRef.current(size!, coversRef.current(size!, "fresh", false, false));
+        settleRef.current = { until: performance.now() + SETTLE_MS, shows, lineUntil: -Infinity, back };
+        const covers = coversRef.current(size!, "fresh", shows, back.sheet);
+        if (!back.rect) return wholeFitRef.current(size!, covers);
+        fitFloorRef.current = null;
+        // All of the floor for the others, as the DM's press was, though this screen frames the squares of the floor it was pressed on.
+        return { ...fitScene(boardRef.current(size!), wholeToNull(back.rect, scene), covers), whole: true };
+      },
+      lends: (c) => {
+        if (fittedRef.current && barKeepsRef.current()) lend(fittedRef.current, c);
       },
       at: (spot) => keptCamera(size!, insetsRef.current, shownRef.current, spot, scene.bounds),
       setCam: (c, chosen) => setCam(c, chosen ? "hand" : "opens", alone),
@@ -668,7 +676,7 @@ export function MapStage(props: {
     const now = performance.now();
     const board = (fitted.first ? firstBoardRef : boardRef).current(s);
     settleRef.current = settleNow(fitted, board, settleRef.current, now, barShowsRef.current);
-    const next = refitted(fitted, board, settleRef.current, now, (shows) => coversRef.current(s, "fresh", shows, !settleRef.current?.back));
+    const next = refitted(fitted, board, settleRef.current, now, (shows) => coversRef.current(s, "fresh", shows, settleRef.current?.back?.sheet));
     if (!next) return;
     fittedRef.current = next;
     // One that only this screen's own ground asks for leaves what goes out as it was.
@@ -699,10 +707,10 @@ export function MapStage(props: {
    */
   const [paneMap, setPaneMap] = useState({ size, insets: paneInsets });
   useLayoutEffect(() => setPaneMap({ size, insets: paneInsets }), [size, paneInsets]);
-  // The first press anywhere ends the opening's moment, or the options of a tool picked within it would move the map under the hand that picked it.
+  // The first press anywhere ends the opening's moment.
   useEffect(() => {
     const onPress = () => {
-      if (settleRef.current?.opening || settleRef.current?.back) settleRef.current = null;
+      settleRef.current = afterPress(settleRef.current);
     };
     window.addEventListener("pointerdown", onPress, true);
     window.addEventListener("keydown", onPress, true);
@@ -748,7 +756,7 @@ export function MapStage(props: {
   gripsRef.current = (from, to, grip, viewport, keep) => ownView.grips(placeRef.current({ camera: from, viewport, view: shownRef.current }), to, grip, keep, nobodyRef.current);
   useEffect(() => {
     // Without a creature of the party's the others see the whole map until a hand moves this one, and from there on what lies in its middle at a readable zoom, as here.
-    const first = (at: Size) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false)).cam;
+    const first = (at: Size) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false, comesBack()?.sheet)).cam;
     if (role === "dm") gestureRef.current.others = (camera) => ownView.theirs(placeRef.current({ camera, viewport: sizeRef.current!, view: shownRef.current }), () => first(sizeRef.current!));
   }, [ownView, role]);
 
@@ -1265,7 +1273,12 @@ export function MapStage(props: {
   };
   /** Fit the map: the whole scene, or for a player under fog what they know of it. */
   const wholeFitRef = useRef<(at: Size, covers: readonly Cover[]) => Fit>(null!);
-  wholeFitRef.current = (at, covers) => fitScene(boardRef.current(at), wholeToNull(targetRef.current(() => true), sceneRef.current), covers);
+  wholeFitRef.current = (at, covers) => {
+    fitFloorRef.current = scene.id;
+    return fitScene(boardRef.current(at), wholeToNull(targetRef.current(() => true), sceneRef.current), covers);
+  };
+  /** The floor that the last first view or Fit the map was worked out for. The map keeps it on another floor of the scene, and null stands for one of before a reload. */
+  const fitFloorRef = useRef<string | null>(null);
   /** What a scene's first view finds to open on (canvas/firstSight.ts opensOn). */
   const opensRef = useRef<() => Opens>(null!);
   opensRef.current = () => ({
@@ -1281,22 +1294,20 @@ export function MapStage(props: {
     return openFirst(firstBoard(sight, boardRef.current(at), aboveFogRef.current), wholeToNull(opens.target, sceneRef.current), focus, covers, waits || (sent && !focus.bodies));
   };
   /** The first view a scene opens on, and the moment through which its bars and cards may still place it. */
-  const openFirstRef = useRef<(size: Size, back?: boolean) => Fit>(null!);
-  /** The floor whose first view was worked out last. The map keeps it on another floor of the scene, whose own it is not. */
-  const firstFloorRef = useRef<string | null>(null);
-  openFirstRef.current = (at, opensBack = false) => {
+  const openFirstRef = useRef<(size: Size, back?: Counted) => Fit>(null!);
+  /** What counts in the moment in which the page comes back after a reload (sceneCamera.ts Settle), while that runs. */
+  const comesBack = (): Counted | undefined => (settleRef.current && performance.now() <= settleRef.current.until ? settleRef.current.back : undefined);
+  openFirstRef.current = (at, back = comesBack()) => {
     const now = performance.now();
-    const running = settleRef.current;
-    const back = opensBack || (running?.back === true && now <= running.until);
-    const shows = !back && barShowsRef.current();
+    const shows = back?.window !== false && barShowsRef.current();
     settleRef.current = { until: now + SETTLE_MS, shows, lineUntil: now + SETTLE_MS, opening: true, ...(back ? { back } : {}) };
-    firstFloorRef.current = scene.id;
-    return firstFitRef.current(at, firstSightRef.current(), coversRef.current(at, "fresh", shows, !back));
+    fitFloorRef.current = scene.id;
+    return firstFitRef.current(at, firstSightRef.current(), coversRef.current(at, "fresh", shows, back?.sheet));
   };
   const goesOutRef = useRef<GoesOut>(null!);
   /** The first view that goes out of a map nobody has moved. The token window is no part of it, since it tells of a selection, which can be a creature the DM hid. */
   const firstSentRef = useRef<(at: Size) => Fit>(null!);
-  firstSentRef.current = (at) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false), true);
+  firstSentRef.current = (at) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false, comesBack()?.sheet), true);
   /** Whether nothing goes out of a map nobody has moved only for want of anyone of the party in the scene, on a floor the players see. The whole room is read for it, since they can stand on another floor. */
   const nobodyRef = useRef<() => boolean>(null!);
   nobodyRef.current = () => {
@@ -1310,6 +1321,7 @@ export function MapStage(props: {
     const own = ownView.read(place);
     if (own.floor !== scene.id) return null;
     const out = goesOut({ ...players, ...own, first: () => ({ fit: firstSentRef.current(own.live.viewport), bars: insetsRef.current }) });
+    if (out) ownView.went(scene.id, out);
     if (out && players.all) ownView.sends(out);
     return out;
   };
@@ -1326,8 +1338,9 @@ export function MapStage(props: {
     if (!camera || !viewport || cameraSceneRef.current !== scene.id) return null;
     const fit = fitNowUnder(camera);
     // A DM who has gone to another floor of the scene keeps the squares in view, and that floor's own first view would show others.
-    const first = fit?.first && (role !== "dm" || firstFloorRef.current === scene.id);
-    return ownView.keeps(placeRef.current({ camera, viewport, view: shownRef.current }), first ? "first" : fit && !fit.first ? "asked" : null, role === "dm");
+    const here = fitFloorRef.current === scene.id;
+    const on = fit && (here || !fit.first || role !== "dm") ? { first: fit.first !== undefined, lent: isLent(camera), fit: { ...countedIn(fit.covers), rect: here || fit.first ? null : (fit.target ?? { ...sceneRect(scene), floor: true as const }) } } : null;
+    return ownView.keeps(placeRef.current({ camera, viewport, view: shownRef.current }), on, role === "dm");
   };
   // Before the camera layer's own effects, which send (features/dm/CameraLayer.tsx).
   useLayoutEffect(() => {
@@ -1386,7 +1399,7 @@ export function MapStage(props: {
   }, [shared]);
   // Players who come to follow have nothing of this map's yet, whatever it sent before, and one that nobody follows is nobody's.
   useLayoutEffect(() => {
-    if (followedByPlayers || !shared) ownView.forgets();
+    if (followedByPlayers || !shared) ownView.forgets(showsView);
   }, [ownView, followedByPlayers, shared]);
   const arrivedRef = useRef<(fit: Fit) => boolean>(null!);
   arrivedRef.current = (fit) => fit.first?.opened.waits === true && !opensOn(firstSightRef.current(), opensRef.current()).waits;

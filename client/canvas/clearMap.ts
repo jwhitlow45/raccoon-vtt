@@ -13,9 +13,11 @@ import type { Box } from "./barDock.ts";
  * One thing drawn over the map, in the canvas's screen px. An `edge` cover
  * takes that side from its box on. One with no edge floats, and gives up
  * the side that leaves the most map. `fills` stands for a sheet or an
- * overlay over the whole screen, which leaves nothing to frame in.
+ * overlay over the whole screen, which leaves nothing to frame in. `of` names
+ * a token's window and an open sheet with the row on it, for a fit to say
+ * that it kept clear of one (covers.ts countedIn).
  */
-export type Cover = { box: Box; edge: "top" | "right" | "bottom" | "left" | null; fills?: boolean };
+export type Cover = { box: Box; edge: "top" | "right" | "bottom" | "left" | null; fills?: boolean; of?: "window" | "sheet" };
 
 /** How wide a cell draws, in screen px, for its token to be easy to see, at an interface size. A chosen value, not one read from the labels. */
 export function readableCellPx(ui: number): number {

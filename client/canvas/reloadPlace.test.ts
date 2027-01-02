@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pick, rng, scene } from "#shared/testutil.ts";
 import { cameraForView, clampScale, holdStill, panBy, sameCamera, screenToView, zoomAt, type Camera, type Insets, type Size } from "../lib/camera.ts";
-import type { CanvasPlace } from "../lib/place.ts";
+import { parsePlace, type CanvasPlace, type KeptFit } from "../lib/place.ts";
 import { groundAtMiddle, isometric, TOP_DOWN, toView, toWorld, type View } from "../lib/view.ts";
 import { RoomScope } from "../state/scope.ts";
 import type { FloorAim } from "../state/types.ts";
@@ -38,6 +38,10 @@ class Page {
   readonly scope = new RoomScope();
   readonly cam = { current: null as Camera | null };
   readonly fitted = { current: null as Worked | null };
+  /** Of the fit: which covers it counted, the rectangle of another floor it frames, and where the map is lent to beside a window. */
+  counted = { window: false, sheet: false };
+  rect: KeptFit["rect"] = null;
+  lent: Camera | null = null;
   readonly cameraScene = { current: null as string | null };
   floor: Floor;
   view: View;
@@ -53,8 +57,16 @@ class Page {
     openFramed(this.scope.get(fitSlot), {
       size: this.size, scene: { ...floors[this.floor], ...(saved ? { defaultView: { x: 30, y: 20, zoom: 50 } } : {}) }, shown, viewSeen: shown, cameraScene: this.cameraScene, sceneNow: (id) => floors[id as Floor], pendingCam: { current: null }, fitted: this.fitted, cam: this.cam,
       groundKnown: () => 0,
-      fit: () => ({ cam: first(this.view), out: first(this.view), first: {} }),
-      fitMap: () => ({ cam: whole(this.view), out: whole(this.view), whole: true }),
+      fit: (_frame, back) => {
+        this.counted = { window: back?.window ?? false, sheet: back?.sheet ?? false };
+        return { cam: first(this.view), out: first(this.view), first: {} };
+      },
+      fitMap: (back) => {
+        this.counted = { window: back.window, sheet: back.sheet };
+        this.rect = back.rect;
+        return { cam: whole(this.view), out: whole(this.view), whole: true };
+      },
+      lends: (c) => this.lend(c),
       at: (spot) => keptCamera(this.size, BARS, this.view, spot, TOWER.bounds),
       setCam: (c, chosen) => this.set(c, chosen ? "hand" : "opens", alone),
       shows: (c) => this.set(c),
@@ -69,9 +81,17 @@ class Page {
   }
   fit() {
     const fit = this.fitted.current;
-    return fit && sameCamera(fit.cam, this.cam.current!) ? (fit.first ? "first" : "asked") : null;
+    return fit && (sameCamera(fit.cam, this.cam.current!) || (this.lent && sameCamera(this.lent, this.cam.current!))) ? (fit.first ? "first" : "asked") : null;
   }
-  place = () => this.own.keeps(this.now(), this.fit(), this.dm);
+  place = () => {
+    const fit = this.fit();
+    return this.own.keeps(this.now(), fit && { first: fit === "first", lent: this.lent !== null && sameCamera(this.lent, this.cam.current!), fit: { ...this.counted, rect: this.rect } }, this.dm);
+  };
+  /** Moves a fitted map clear of a token's window, for as long as that is open. */
+  lend(c: Camera) {
+    this.lent = c;
+    this.set(c);
+  }
   /** The next page of this tab, after a reload. */
   next = (size = this.size) => new Page(this.floor, JSON.parse(JSON.stringify(this.place())) as CanvasPlace, { view: this.view, size, dm: this.dm });
   /** What another screen gets of this map: nothing of a map no hand has moved, which goes out as a view worked out for the others. */
@@ -228,6 +248,78 @@ test("a kept spot stays as it is while ground of the scene shows, and where none
   for (const view of [TOP_DOWN, isometric(0), isometric(2)]) assertSame(keptCamera(SIZE, BARS, view, { x: 30, y: -5.5, zoom: 33 }, TOWER.bounds), at(30, -5.5, 33, view), view.kind);
 });
 
+test("a fit says what it kept clear of, and comes back keeping clear of the same", () => {
+  for (const window of [false, true]) for (const sheet of [false, true]) for (const asked of [false, true]) {
+    const page = new Page();
+    if (asked) page.fitMap();
+    page.counted = { window, sheet };
+    const back = page.next().next();
+    assert.deepEqual([back.fit(), back.counted], [asked ? "asked" : "first", { window, sheet }]);
+  }
+  const moved = new Page();
+  moved.drag(-300, -200);
+  assert.equal(moved.place().fit, undefined, "a map on no fit says nothing of one");
+});
+
+test("Fit the map carried to a floor of another size comes back around the squares it showed, and is still all of the floor for the others", () => {
+  const page = new Page();
+  page.fitMap();
+  page.goTo("upper", "floor");
+  page.rect = { x: 0, y: 0, width: 60, height: 40, floor: true };
+  const back = page.next();
+  assert.deepEqual(back.rect, page.rect);
+  assert.equal(back.goesOut(), "the whole map");
+});
+
+test("a map lent to a token's window comes back beside it, still lent, and the others have the map it was lent from", () => {
+  for (const asked of [false, true]) {
+    const page = new Page();
+    if (asked) page.fitMap();
+    const from = page.goesOut();
+    page.lend({ ...page.cam.current!, x: page.cam.current!.x - 262 });
+    const back = page.next().next();
+    assertSame(back.cam.current, page.cam.current, "the DM's screen");
+    assert.equal(back.goesOut(), from);
+    assert.equal(back.fit(), asked ? "asked" : "first", "it stands fitted again once the window closes");
+    assertSame(back.fitted.current!.cam, page.fitted.current!.cam, "there");
+  }
+  // A turn of the view around a creature keeps the others off the map, and where it was lent to would tell how far.
+  const turned = new Page("ground", null, { view: isometric(0) });
+  turned.turnAround(isometric(1), { x: 30, y: 18 }, 5);
+  assert.equal(turned.own.keeps(turned.now(), { first: true, lent: true, fit: { window: false, sheet: false, rect: null } }, true).fit!.lent, null);
+  // A map that left its fit, and came back to where that was, is a place of its own.
+  const left = new Page();
+  left.fitMap();
+  left.fitted.current = null;
+  assertSame(left.next().cam.current, whole(TOP_DOWN), "the place");
+  assert.notEqual(left.place().screen, null);
+  // From a fit that comes back as a plain place there is nothing to be given back to.
+  const entrance = new Page();
+  entrance.fitted.current = { cam: at(5, 30), out: at(5, 30) };
+  entrance.set(entrance.fitted.current, "hand");
+  entrance.lend(at(9, 30));
+  const back = entrance.next();
+  assertSame(back.cam.current, at(9, 30), "a dungeon's entrance, beside the window");
+  assertSame(back.goesOut(), at(5, 30), "and the others on the entrance");
+});
+
+test("a record's fit is read each part by itself, and one that cannot be read costs nothing else", () => {
+  const you = { memberId: "m", role: "dm" as const };
+  const read = (fit: unknown) => parsePlace(JSON.stringify({ v: 1, at: 1, reads: 0, member: "m", role: "dm", map: { floor: "ground", alone: false, own: "fit", screen: null, ...(fit === undefined ? {} : { fit }), selected: [] } }), you, 2)!.map!;
+  const whole = { window: true, sheet: true, rect: { x: 0, y: 0, width: 60, height: 40, floor: true }, lent: { x: 1, y: 2, zoom: 33 } };
+  assert.deepEqual(read(whole).fit, whole);
+  for (const none of [undefined, null, 3, "fit", []]) assert.deepEqual([read(none).fit, read(none).own], [undefined, "fit"]);
+  const { rect, lent } = whole;
+  for (const [broken, left] of [
+    [{ ...whole, window: 1 }, { ...whole, window: false }],
+    [{ ...whole, rect: { ...rect, width: 0 } }, { ...whole, rect: null }],
+    [{ ...whole, rect: { ...rect, height: "40" } }, { ...whole, rect: null }],
+    [{ ...whole, rect: { ...rect, x: 1e9 } }, { ...whole, rect: null }],
+    [{ ...whole, rect: { ...rect, floor: 1 } }, { ...whole, rect: { x: 0, y: 0, width: 60, height: 40 } }],
+    [{ ...whole, lent: { ...lent, zoom: 1e9 } }, { ...whole, lent: null }],
+  ]) assert.deepEqual(read(broken).fit, left);
+});
+
 test("a turn of the view around a creature or a hill is not kept while it holds the others off, so the next drags tell them of no height", () => {
   /** The places that go out through a turn around a creature that stands `up` squares over the ground, a reload and two drags. */
   const run = (up: number, drags: number, shown = false) => {
@@ -258,23 +350,40 @@ test("a turn of the view around a creature or a hill is not kept while it holds 
   assert.deepEqual([own, screen], [null, null], "and a map no hand has moved opens anew");
 });
 
-test("a first view that went out at the DM's own zoom goes out at that zoom after a reload too, and one the DM never zoomed is worked out anew", () => {
-  for (const zoom of [1, 1.75]) {
+test("a first view that went out at the DM's own zoom goes out at that zoom after a reload too, to the table display alone as well, and one the DM never zoomed is worked out anew", () => {
+  for (const players of [true, false]) for (const zoom of [1, 1.75]) {
     const page = new Page();
     if (zoom !== 1) page.drag(0, 0, zoom);
-    const live = { camera: { ...first(TOP_DOWN), scale: page.own.read(page.now()).zoom(20) } };
+    const live = { camera: at(25, 21, page.own.read(page.now()).zoom(20)) };
     assert.equal(live.camera.scale, 20 * zoom);
-    page.own.sends({ at: { x: 25, y: 21 }, whole: false, live });
+    if (players) page.own.sends({ at: { x: 25, y: 21 }, whole: false, live });
+    page.own.went(page.floor, { live: { ...page.now().live, ...live }, whole: false });
     const back = page.next();
     assertSame(back.cam.current, page.cam.current, "the DM's screen");
     const goes = back.goesOut();
     if (zoom === 1) assert.equal(goes, "the first view");
     else {
       assert.notEqual(typeof goes, "string");
-      const { live: out, middle } = back.own.read(back.now());
-      assert.ok(Math.hypot(middle().x - 25, middle().y - 21) < 1e-9 && Math.abs(out.camera.scale - 35) < 1e-9, JSON.stringify([middle(), out]));
+      const at = groundAtMiddle(back.own.read(back.now()).live);
+      assert.ok(Math.hypot(at.x - 25, at.y - 21) < 1e-9 && Math.abs((goes as Camera).scale - 35) < 1e-9, JSON.stringify([at, goes]));
     }
   }
+});
+
+test("what went out is the next page's only on its own floor, in the scene it went out of, and not where it was all of the floor", () => {
+  const sent = (act: (page: Page) => void, whole = false) => {
+    const page = new Page();
+    page.drag(0, 0, 1.75);
+    page.own.went("ground", { live: page.now().live, whole });
+    act(page);
+    return page.place().own;
+  };
+  assert.notEqual(sent(() => undefined), null);
+  assert.equal(sent(() => undefined, true), null, "all of the floor");
+  assert.equal(sent((page) => page.goTo("upper", "floor")), null, "another floor");
+  assert.equal(sent((page) => (page.set({ cam: first(TOP_DOWN), out: first(TOP_DOWN), first: {} }, "opens"), page.drag(0, 0, 1.5))), null, "another scene");
+  assert.equal(sent((page) => page.own.forgets()), null, "a view nobody follows any more");
+  assert.notEqual(sent((page) => page.own.forgets(true)), null, "the display goes on as players come to follow");
 });
 
 test("a player's Fit the map comes back as such though it is of a part, and a place the app brought them to as that", () => {

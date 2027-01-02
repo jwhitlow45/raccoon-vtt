@@ -63,8 +63,8 @@ export function putPlaceBack(scope: RoomScope, place: Place): void {
     if (place.pages.character !== undefined) scope.get(characterPageSlot).setState({ characterId: place.pages.character });
   }
   if (place.map) {
-    const { floor, alone, own, screen, tool } = place.map;
-    scope.get(fitSlot).placeOnOpen = { floor, alone, own, screen };
+    const { floor, alone, own, screen, fit, tool } = place.map;
+    scope.get(fitSlot).placeOnOpen = { floor, alone, own, screen, ...(fit ? { fit } : {}) };
     if (tool) putToolBack(scope, tool);
   }
 }

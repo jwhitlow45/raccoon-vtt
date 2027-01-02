@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { NO_INSETS } from "../lib/camera.ts";
 import { isometric, TOP_DOWN, viewBox } from "../lib/view.ts";
 import { clearMap, readableCell, type Cover } from "./clearMap.ts";
-import { coversOver, coversSlot, leaveReader, middleInView, sheetCover, shownPart } from "./covers.ts";
+import { countedIn, coversOver, coversSlot, leaveReader, middleInView, sheetCover, shownPart } from "./covers.ts";
 
 const PHONE = { width: 390, height: 844 };
 const BARS = { top: 52, right: 0, bottom: 110, left: 0 };
@@ -63,7 +63,10 @@ test("an open sheet and the row on it cover the map, and neither does where the 
   t.after(() => void delete (globalThis as { document?: unknown }).document);
   const bar: Cover = { box: rect(0, 700, 390, 60), edge: "bottom" };
   assert.deepEqual(coversOver(map, coversSlot.create(), bar).map(({ box }) => box.top), [380, 332, 700]);
-  assert.deepEqual(coversOver(map, coversSlot.create(), bar, false), [bar]);
+  assert.deepEqual(coversOver(map, coversSlot.create(), bar, false), [{ ...bar, of: "window" }]);
+  for (const [over, sheetCounts, counted] of [[bar, true, { window: true, sheet: true }], [bar, false, { window: true, sheet: false }], [null, true, { window: false, sheet: true }], [null, false, { window: false, sheet: false }]] as const) assert.deepEqual(countedIn(coversOver(map, coversSlot.create(), over, sheetCounts)), counted);
+  const cards: Cover = { box: rect(8, 60, 374, 52), edge: null };
+  assert.deepEqual(countedIn([cards]), { window: false, sheet: false }, "a card is neither");
 });
 
 test("a component takes its own reader out, and never the one that came after it", () => {

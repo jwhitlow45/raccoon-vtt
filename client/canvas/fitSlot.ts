@@ -1,6 +1,6 @@
 import type { RoomState } from "#shared/model.ts";
 import type { Camera, Insets, Point, Rect, Size } from "../lib/camera.ts";
-import type { CanvasPlace, Spot } from "../lib/place.ts";
+import type { CanvasPlace, KeptFit, Spot } from "../lib/place.ts";
 import type { ViewToken } from "../lib/scene.ts";
 import type { Live } from "../lib/view.ts";
 import type { BoardPick } from "./boardPick.ts";
@@ -117,11 +117,16 @@ export function openingPlace(slot: PlaceHolder, a: { size: Size | null; cameraSc
 
 type OpenCamera<Fit extends Worked> = Parameters<typeof openSceneCamera<Fit>>[0];
 
+/** A map that came back and stood on no fit, or said nothing of it. */
+const PLAIN: KeptFit = { window: false, sheet: false, rect: null, lent: null };
+
 type OpenFramed<Fit extends Worked> = Omit<OpenCamera<Fit>, "fit" | "kept"> & {
-  /** `back` says that the page came back to this floor. */
-  fit(frame: Rect | null, back: boolean): Fit;
+  /** `back` is how the page that came back to this floor had its fit, null for one that did not come back. */
+  fit(frame: Rect | null, back: KeptFit | null): Fit;
   /** Fit the map, where that is how the page before had it. */
-  fitMap(): Fit;
+  fitMap(back: KeptFit): Fit;
+  /** Lends the fit just opened to where it was beside its token's window. */
+  lends(c: Camera): void;
   /** The camera of a kept spot. */
   at(spot: Spot): Camera;
   /** Shows a camera on this screen alone. */
@@ -142,15 +147,17 @@ export function openFramed<Fit extends Worked>(slot: FrameHolder & PlaceHolder, 
   const frame = openingFrame(slot, opening);
   const back = openingPlace(slot, opening);
   const own = back?.own ?? null;
+  const stood = back?.fit ?? PLAIN;
   openSceneCamera({
     ...a,
-    kept: own === null ? null : own === "fit" ? () => ({ fit: a.fitMap() }) : () => ({ cam: a.at(own) }),
-    fit: () => a.fit(frame, back !== null),
+    kept: own === null ? null : own === "fit" ? () => ({ fit: a.fitMap(stood) }) : () => ({ cam: a.at(own) }),
+    fit: () => a.fit(frame, back && stood),
     setCam: (c, saved) => a.setCam(c, saved || frame !== null),
   });
-  if (!back?.screen) return;
-  a.fitted.current = null;
-  a.shows(a.at(back.screen));
+  if (back?.screen) {
+    a.fitted.current = null;
+    a.shows(a.at(back.screen));
+  } else if (back && stood.lent && a.fitted.current) a.lends(a.at(stood.lent));
 }
 
 /** A rectangle grown by `by` cells on every side, kept inside the scene's bounds. */

@@ -3,7 +3,7 @@ import type { RoomState } from "#shared/model.ts";
 import type { PanelScroll } from "../features/panels.ts";
 import { DEFAULT_TOOL, INITIAL_LOCAL, type LocalUi } from "../state/panels.ts";
 import type { You } from "../state/types.ts";
-import { MAX_SCALE, MIN_SCALE } from "./camera.ts";
+import { MAX_SCALE, MIN_SCALE, type Rect } from "./camera.ts";
 
 /*
  * Where a person was in a room, kept for the tab's next page
@@ -31,12 +31,22 @@ export type RanTurn = { row: string; round: number };
 export type KeptPick = { sceneId: string; followed: string | null; turn: RanTurn | null };
 
 /**
+ * The fit a map stands on, a scene's first view or Fit the map, for the next
+ * page to work out again as it was: whether it keeps clear of a token's
+ * `window` and of an open `sheet`, which are measured anew. `rect` is what
+ * it frames where it was fitted on another floor of the scene (`floor` for
+ * all of that floor), and `lent` where the map has moved off it to show the
+ * token beside its window.
+ */
+export type KeptFit = { window: boolean; sheet: boolean; rect: (Rect & { floor?: true }) | null; lent: Spot | null };
+
+/**
  * A map as its canvas has it. `own` is where a hand put it, "fit" for Fit
  * the map, and null for one nobody has moved. `screen` is where the app has
  * moved this screen alone since, and `alone` says that the app took the DM
  * to this floor for something the other screens are not told of.
  */
-export type CanvasPlace = { floor: string; alone: boolean; own: Spot | "fit" | null; screen: Spot | null };
+export type CanvasPlace = { floor: string; alone: boolean; own: Spot | "fit" | null; screen: Spot | null; fit?: KeptFit };
 
 /** What belongs to the map, which comes back with its floor or not at all. */
 export type KeptMap = CanvasPlace & { selected: string[]; bar: boolean; multi: boolean; tool: KeptTool | null };
@@ -125,16 +135,26 @@ function pickOf(raw: unknown): KeptPick | null {
   return { sceneId: p.sceneId, followed: p.followed, turn: t && isId(t.row) && isCount(t.round) ? { row: t.row, round: t.round } : null };
 }
 
+function fitOf(raw: unknown): KeptFit | null {
+  const f = fieldsOf(raw);
+  if (!f) return null;
+  const r = fieldsOf(f.rect);
+  const rect = r && isCell(r.x) && isCell(r.y) && isCell(r.width) && isCell(r.height) && r.width > 0 && r.height > 0 ? { x: r.x, y: r.y, width: r.width, height: r.height, ...(r.floor === true ? { floor: true as const } : {}) } : null;
+  return { window: f.window === true, sheet: f.sheet === true, rect, lent: spotOf(f.lent) };
+}
+
 function mapOf(raw: unknown): KeptMap | null {
   const m = fieldsOf(raw);
   if (!m || !isId(m.floor)) return null;
   const tool = fieldsOf(m.tool);
+  const fit = fitOf(m.fit);
   return {
     floor: m.floor,
     // Where it cannot be read, nothing is told to the other screens.
     alone: m.alone !== false,
     own: m.own === "fit" ? "fit" : spotOf(m.own),
     screen: spotOf(m.screen),
+    ...(fit ? { fit } : {}),
     selected: Array.isArray(m.selected) ? [...new Set(m.selected.filter(isId))] : [],
     bar: m.bar === true,
     multi: m.multi === true,

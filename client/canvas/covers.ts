@@ -63,7 +63,8 @@ function openSheet(map: HTMLElement): { sheet: Drawn; row: Drawn[] } | null {
  * open sheet and its row out where it is false.
  */
 export function coversOver(map: HTMLElement | null, readers: ReturnType<typeof coversSlot.create>, bar: Cover | null, sheet = true): Cover[] {
-  if (!map) return bar ? [bar] : [];
+  const window = bar ? [{ ...bar, of: "window" as const }] : [];
+  if (!map) return window;
   const canvas = map.getBoundingClientRect();
   const at = (d: Drawn): Box => ({ left: d.left - canvas.left, top: d.top - canvas.top, width: d.width, height: d.height });
   const open = sheet ? openSheet(map) : null;
@@ -71,11 +72,19 @@ export function coversOver(map: HTMLElement | null, readers: ReturnType<typeof c
   const head = readers.head?.() ?? null;
   return [
     ...(head && head.height > 0 ? [{ box: at(head), edge: "top" as const }] : []),
-    ...(open ? [sheetCover(canvas.width, at(open.sheet)), ...open.row.filter((r) => r.width > 0 && r.height > 0).map((r) => ({ box: at(r), edge: null }))] : []),
+    ...(open ? [sheetCover(canvas.width, at(open.sheet)), ...open.row.filter((r) => r.width > 0 && r.height > 0).map((r) => ({ box: at(r), edge: null }))].map((c) => ({ ...c, of: "sheet" as const })) : []),
     ...(card && card.height > 0 ? [{ box: at(card), edge: "bottom" as const }] : []),
-    ...(bar ? [bar] : []),
+    ...window,
     ...(readers.cards?.() ?? []).map((c) => ({ box: at(c), edge: null })),
   ];
+}
+
+/** Which of a token's window and an open sheet a fit counted, by the covers it kept. */
+export type Counted = { window: boolean; sheet: boolean };
+
+export function countedIn(covers: readonly Cover[]): Counted {
+  const has = (of: Cover["of"]) => covers.some((c) => c.of === of);
+  return { window: has("window"), sheet: has("sheet") };
 }
 
 /** A sheet as a cover: a sideways phone's stands against the right edge alone, and any other at the foot. */
