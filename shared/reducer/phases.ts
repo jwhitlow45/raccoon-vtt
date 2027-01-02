@@ -149,15 +149,22 @@ export function withPhases(scene: Scene, phases: MapPhaseInput[]): Scene {
 }
 
 /**
- * The scene with its list of phases. A map with none yet has one: its
- * image, under the scene's own id, so the first changes of two DMs meet in
- * one list.
+ * The phases a scene has. A map with no list yet has one: its image, under
+ * the scene's own id, so the first changes of two DMs meet in one list. No
+ * phases without a map.
  */
+export function phasesOf(scene: Scene): MapPhase[] {
+  if (scene.phases && scene.phases.length > 0) return scene.phases;
+  if (!scene.map) return [];
+  const { assetId, widthPx, heightPx, video } = scene.map;
+  return [{ id: scene.id, name: FIRST_PHASE_NAME, assetId, widthPx, heightPx, ...(video ? { video } : {}) }];
+}
+
+/** The scene with its list of phases stored, as a change to one needs it. */
 function withList(scene: Scene): Scene {
   if (scene.phases) return scene;
   if (!scene.map) throw invalid(PHASE_WORDS.noImage);
-  const { assetId, widthPx, heightPx, video } = scene.map;
-  return withPhases(scene, [{ id: scene.id, name: FIRST_PHASE_NAME, assetId, widthPx, heightPx, ...(video ? { video } : {}) }]);
+  return withPhases(scene, phasesOf(scene));
 }
 
 /**
