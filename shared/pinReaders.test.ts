@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { JournalAccess, Pin, RoomState } from "./model.ts";
 import { canApply, type PermissionDeps } from "./permissions.ts";
-import { PIN_CHANGED, pinExpect, pinReaders } from "./pinReaders.ts";
+import { PIN_CHANGED, pinDone, pinExpect, pinReaders } from "./pinReaders.ts";
 import { projectState, stableStringify } from "./project.ts";
 import { clientOpSchema, type Op, type OpOf } from "./protocol.ts";
 import { applyOp } from "./reducer.ts";
@@ -26,9 +26,7 @@ type Draft = Partial<Omit<Pin, "id" | "rev" | "sceneId">>;
 function done(shown: RoomState, draft: Draft): OpOf<"pin.put"> {
   const { rev: _rev, ...pin } = { ...shown.pins.pin1!, ...draft };
   const only = Object.keys(draft) as NonNullable<OpOf<"pin.put">["only"]>;
-  const op: OpOf<"pin.put"> = { t: "pin.put", pin, only };
-  const op2 = only.some((f) => f === "label" || f === "pageId" || f === "visibility") ? { ...op, expect: pinExpect(shown, op)! } : op;
-  const sent = JSON.parse(JSON.stringify(op2)) as OpOf<"pin.put">;
+  const sent = JSON.parse(JSON.stringify(pinDone(shown, pin, only))) as OpOf<"pin.put">;
   assert.ok(clientOpSchema.safeParse(sent).success);
   return sent;
 }

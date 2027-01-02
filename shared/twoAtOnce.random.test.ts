@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { LightLevel, RoomState, SceneMap } from "./model.ts";
 import { canApply, type PermissionDeps } from "./permissions.ts";
-import { PIN_CHANGED, pinExpect } from "./pinReaders.ts";
+import { PIN_CHANGED, pinDone } from "./pinReaders.ts";
 import { stableStringify } from "./project.ts";
 import type { Op, OpOf } from "./protocol.ts";
 import { applyOp } from "./reducer.ts";
@@ -136,8 +136,7 @@ function change(r: () => number, shown: RoomState, older: boolean): Made {
       });
     case "pin":
       return put("pin", shown.pins.pin1!, pick(r, [{ label: `n${n}` }, { visibility: pick(r, ["all", "dm"]) }, { color: pick(r, ["#00ff00", "#0000ff"]) }, { x: int(r, 0, 20) }]), (pin, only) => {
-        const op = { t: "pin.put", pin, ...(older ? {} : { only }) } as OpOf<"pin.put">;
-        return !older && (only.includes("label") || only.includes("visibility")) ? { ...op, expect: pinExpect(shown, op)! } : op;
+        return older ? ({ t: "pin.put", pin } as Op) : pinDone(shown, pin as OpOf<"pin.put">["pin"], only as NonNullable<OpOf<"pin.put">["only"]>);
       });
     case "vision": {
       const vision = older ? { on: s.vision!.on, light: level() } : pick(r, [{ on: chance(r, 0.5) }, { light: level(), byClock: false }, { perPlayer: chance(r, 0.5) }]);

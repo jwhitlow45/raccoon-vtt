@@ -30,6 +30,21 @@ export function pinExpect(room: PinRoom, save: PinSave): string | null {
   return pin ? editHash({ label: pin.label ?? null, page: pin.pageId ?? null, dmOnly: pin.visibility === "dm", reads: pinReaders(pin, room.journal), saved: savedReaders(room, pin, save) }) : null;
 }
 
+/** The fields of a pin that are its words or say who reads it. A save that changes one names what it was made from. */
+const TOLD: ReadonlySet<string> = new Set(["label", "pageId", "visibility"]);
+
+/**
+ * The `pin.put` of a pane's Done: the pin, the fields its DM changed (`only`)
+ * and, where one of those is its words or says who reads it, what the pane
+ * showed of it (`shown`). None of that for a pin that is gone, which the room
+ * refuses anyway.
+ */
+export function pinDone(shown: PinRoom, pin: PinSave["pin"], only: NonNullable<PinSave["only"]>): OpOf<"pin.put"> {
+  const op: OpOf<"pin.put"> = { t: "pin.put", pin, only };
+  const expect = only.some((field) => TOLD.has(field)) ? pinExpect(shown, op) : null;
+  return expect === null ? op : { ...op, expect };
+}
+
 /** The refusal of a save made from a pin that changed since. */
 export const PIN_CHANGED = "Another change to this pin came first.";
 
