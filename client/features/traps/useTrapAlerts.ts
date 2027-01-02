@@ -51,10 +51,11 @@ export function useTrapAlerts(): void {
       const trap = a.trapId ? store.getState().view?.traps[a.trapId] : undefined;
       const rig = trap?.rig;
       // The hint never marks anything found by itself: the DM does, from its toast.
-      if (a.notice) return trap && !trap.found ? { label: "Mark found", run: () => void actions.dispatch({ t: "trap.update", trapId: trap.id, patch: { found: true } }) } : undefined;
+      if (a.notice) return trap && !trap.found ? { label: "Mark found", of: trap.id, run: () => void actions.dispatch({ t: "trap.update", trapId: trap.id, patch: { found: true } }) } : undefined;
       if (!trap || !rig || !rig.due?.some((d) => d.id === a.due) || (!rig.save && !rig.damage && !rig.conditions)) return undefined;
       return {
         label: rig.save || rig.damage ? "Save and damage" : "Apply",
+        of: `${trap.id} ${a.due}`,
         run: () => {
           const now = store.getState().view?.traps[trap.id];
           const due = now?.rig?.due?.find((d) => d.id === a.due);

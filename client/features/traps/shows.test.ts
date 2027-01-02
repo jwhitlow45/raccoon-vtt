@@ -69,6 +69,16 @@ test("Show on a trap that went off or that a creature would notice shows the DM 
   assert.deepEqual(shown, [["ground"], ["crypt"]]);
 });
 
+test("Mark found and Save and damage each name their own trap and springing, so of two alerts that read alike both stand (client/state/store.ts pushToast)", () => {
+  const { hooks, toasts, has } = page();
+  hooks.mount(useTrapAlerts);
+  const rig = { ...trap("x").rig!, save: { ability: "dex", dc: 12, onPass: "half" }, due: [{ id: "14:0", hits: ["thorn"] }, { id: "15:0", hits: ["thorn"] }] } as never;
+  const notice = (id: string, trapId: string) => line(id, { type: "trapNotice", trapId, sceneId: "upper", tokenId: "thorn", passive: 16, dc: 15 });
+  const sprung = (id: string) => line(id, { type: "trap", trapId: "one", sceneId: "upper", name: "Hidden Pit", how: "enter", by: ["thorn"], hits: 1, did: [] });
+  has({ traps: { one: trap("one", { sceneId: "upper", rig }), two: trap("two", { sceneId: "upper" }) }, trapLog: [notice("12:0", "one"), notice("13:0", "two"), sprung("14:0"), sprung("15:0")] });
+  assert.deepEqual(toasts.map((toast) => [toast?.label, toast?.of]), [["Mark found", "one"], ["Mark found", "two"], ["Save and damage", "one 14:0"], ["Save and damage", "one 15:0"]]);
+});
+
 test("Show on a fall is for the creatures that fell, on the toast and on the card, one the DM no longer holds among them", () => {
   const { hooks, shown, toasts, has } = page();
   hooks.mount(useTrapAlerts);

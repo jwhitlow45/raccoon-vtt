@@ -1303,7 +1303,8 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     const toasts = get().toasts;
     // A toast whose buttons send stands for its own roll, so a second roll that reads the same still brings its Apply to chips.
     const sends = action !== undefined && "buttons" in action && action.buttons.length > 0;
-    if (!sends && toasts.some((t) => t.text === text)) return;
+    const of = action !== undefined && "run" in action ? action.of : undefined;
+    if (!sends && toasts.some((t) => t.text === text && t.action?.of === of)) return;
     const buttons = action === undefined ? {} : "buttons" in action ? (action.buttons.length > 0 ? { actions: action.buttons, actionsLabel: action.label } : {}) : { action };
     store.setState({ toasts: withToast(toasts, { id: ++toastSeq, text, tone, ...(die ? { die } : {}), ...buttons, ...(logged ? { logged: true as const } : {}), ...(typeof logged === "string" ? { line: logged } : {}), ...(quiet ? { quiet: true as const } : {}) }) });
   }

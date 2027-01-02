@@ -1,9 +1,8 @@
 import type { StoreApi } from "zustand/vanilla";
-import { labelsOf } from "../../state/labels.ts";
 import type { RoomUi } from "../../state/store.ts";
-import type { RoomActions, RoomView } from "../../state/types.ts";
+import type { RoomActions, RoomView, ToastAction } from "../../state/types.ts";
 import { FIGHT_OVER } from "../tokens/formStops.ts";
-import { entryName, valuesNotice, valuesOps, valuesStand, type SentValue, type ValuesOp, type ValuesStand } from "./logic.ts";
+import { valuesNotice, valuesOps, valuesStand, type SentValue, type ValuesOp, type ValuesStand } from "./logic.ts";
 
 type Room = Pick<StoreApi<RoomView>, "getState" | "subscribe">;
 
@@ -62,18 +61,43 @@ export function sendValues(room: Room, actions: Pick<RoomActions, "dispatch" | "
   return sent;
 }
 
-/** Sends the values the DM typed, and tells in a notice which rows are not at theirs, whose button sends those again over what the notice named. */
-export function saveValues(room: Room, actions: Pick<RoomActions, "dispatch" | "newId">, ui: Pick<RoomUi, "notify">, values: readonly SentValue[], names: ReadonlyMap<string, string>): void {
+/** What each notice's button would send again, so that a later Save of the same rows takes its place. */
+const offers = new WeakMap<ToastAction, { off: ValuesStand["off"]; names: ReadonlyMap<string, string> }>();
+
+/**
+ * Sends the values the DM typed, and tells in a notice which rows are not at
+ * theirs, whose button sends those again over what the notice named. `names`
+ * are the rows' as the DM read them.
+ *
+ * A notice that stands from an earlier Save offers a number this one has
+ * replaced, so it goes, and what it offers for other rows joins the new one.
+ */
+export function saveValues(room: Room, actions: Pick<RoomActions, "dispatch" | "newId">, ui: Pick<RoomUi, "notify" | "dismissToast">, values: readonly SentValue[], names: ReadonlyMap<string, string>): void {
+  const rows = new Set(values.map((v) => v.entryId));
   sendValues(room, actions, valuesOps(values), {
     told: (stand) => {
-      const s = room.getState();
-      const entries = new Map(s.view?.encounter?.entries.map((e) => [e.id, e]));
-      // A row that left the fight is named as it was when its value was typed.
-      const name = (id: string) => (s.view && entries.has(id) ? entryName(s.view, entries.get(id)!, labelsOf(s)) : (names.get(id) ?? "Unknown creature"));
-      const notice = stand ? valuesNotice(stand, name) : { text: FIGHT_OVER };
+      if (stand === null) return ui.notify(FIGHT_OVER, "info");
+      const { toasts, confirmed } = room.getState();
+      const now = new Map(confirmed?.encounter?.entries.map((e) => [e.id, e.value]));
+      const off = [...stand.off];
+      const called = new Map(names);
+      for (const { id, action } of toasts) {
+        const offer = action && offers.get(action);
+        if (!offer?.off.some((v) => rows.has(v.entryId))) continue;
+        ui.dismissToast(id);
+        for (const v of offer.off) {
+          if (rows.has(v.entryId) || !now.has(v.entryId) || now.get(v.entryId) === v.value) continue;
+          off.push({ ...v, now: now.get(v.entryId)! });
+          called.set(v.entryId, offer.names.get(v.entryId)!);
+        }
+      }
+      const notice = valuesNotice({ ...stand, off }, (id) => called.get(id) ?? "Unknown creature");
       if (!notice) return;
-      const again = (stand?.off ?? []).map(({ entryId, value, now }) => ({ entryId, value, was: now }));
-      ui.notify(notice.text, "info", undefined, notice.button === undefined ? undefined : { label: notice.button, run: () => saveValues(room, actions, ui, again, new Map(again.map((v) => [v.entryId, name(v.entryId)]))) });
+      if (notice.button === undefined) return ui.notify(notice.text, "info");
+      const again = off.map(({ entryId, value, now: was }) => ({ entryId, value, was }));
+      const action = { label: notice.button, of: JSON.stringify(again), run: () => saveValues(room, actions, ui, again, called) };
+      offers.set(action, { off, names: called });
+      ui.notify(notice.text, "info", undefined, action);
     },
   });
 }

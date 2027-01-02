@@ -4,9 +4,10 @@ import { applyOp } from "#shared/reducer.ts";
 import type { ClientOp, Op, ServerMessage } from "#shared/protocol.ts";
 import { DM, entry, pick, rng, room, token } from "#shared/testutil.ts";
 import { LocalServer } from "../../dev/localServer.ts";
+import { labelsOf } from "../../state/labels.ts";
 import { createRoomStore } from "../../state/store.ts";
 import { applyTestHistory, FakeClock } from "../../state/testing.ts";
-import { valuesNotice, valuesOps, type SentValue } from "./logic.ts";
+import { rowNames, valuesNotice, valuesOps, type SentValue } from "./logic.ts";
 import { saveValues, sendValues } from "./sendValues.ts";
 
 /*
@@ -43,7 +44,7 @@ function table(state = start()) {
     save: (values: Record<string, number | null>, names?: ReadonlyMap<string, string>) => {
       const entries = store.store.getState().view!.encounter!.entries;
       const sent: SentValue[] = Object.entries(values).map(([entryId, value]) => ({ entryId, value, was: entries.find((e) => e.id === entryId)!.value }));
-      saveValues(store.store, store, store.ui, sent, names ?? new Map([["b", "Bree"], ["g1", "Goblin 1"], ["g2", "Goblin 2"]]));
+      saveValues(store.store, store, store.ui, sent, names ?? rowNames(store.store.getState().view!, entries, labelsOf(store.store.getState())));
     },
     /** Another DM's change, which reaches this page too, unless `unheard`. */
     other: (op: ClientOp, unheard = false) => {
@@ -78,7 +79,56 @@ describe("several values that cross another DM's change", () => {
     assert.deepEqual([t.told(), t.buttons()], [["Bree is at 17 now. You typed 12."], ["Use 12"]]);
     t.press();
     t.answer();
-    assert.deepEqual([t.value("b"), t.told().length], [12, 1]);
+    assert.deepEqual([t.value("b"), t.told()], [12, []]);
+  });
+
+  test("a later save of the same rows takes the place of the notice before it, whose other rows it offers on", () => {
+    const entries = ["a", "b", "c", "d"].map((id) => entry(id, { label: id.toUpperCase() }));
+    const names = new Map(entries.map((e) => [e.id, e.label!]));
+    const t = table(start({ entries }));
+    const crossed = (values: Record<string, number>, by: number) => {
+      t.save(values, names);
+      for (const id of Object.keys(values)) t.other(set(id, by));
+      t.answer();
+    };
+    crossed({ a: 12, b: 12, c: 12, d: 12 }, 17);
+    const words = ["A, B, C and 1 more are not at what you typed."];
+    assert.deepEqual(t.told(), words);
+    crossed({ a: 5, b: 5, c: 5, d: 5 }, 20);
+    assert.deepEqual(t.told(), words, "one notice, of the same words");
+    t.press();
+    t.answer();
+    assert.deepEqual(["a", "b", "c", "d"].map(t.value), [5, 5, 5, 5], "the numbers typed last");
+
+    const two = table(start({ entries }));
+    two.save({ a: 12, b: 12 }, names);
+    two.other(set("a", 17));
+    two.other(set("b", 18));
+    two.answer();
+    two.save({ a: 5 }, names);
+    two.answer();
+    assert.deepEqual(two.told(), ["B is at 18 now. You typed 12."], "A has the number typed last");
+  });
+
+  test("two rows of one name each have their own notice and button", () => {
+    const entries = ["x", "y"].map((id) => entry(id, { label: "Lair action" }));
+    const t = table(start({ entries }));
+    for (const names of [rowNames({ tokens: {}, characters: {} }, entries, new Map()), new Map([["x", "Lair action"], ["y", "Lair action"]])]) {
+      for (const id of ["x", "y"]) {
+        t.save({ [id]: 12 }, names);
+        t.other(set(id, 17));
+        t.answer();
+      }
+      const standing = t.store.store.getState().toasts;
+      assert.deepEqual(standing.map((x) => x.text), [...names.values()].map((name) => `${name} is at 17 now. You typed 12.`));
+      for (const toast of standing) {
+        toast.action!.run();
+        t.store.ui.dismissToast(toast.id);
+      }
+      t.answer();
+      assert.deepEqual([t.value("x"), t.value("y")], [12, 12]);
+      for (const id of ["x", "y"]) t.other(set(id, 3));
+    }
   });
 
   test("a third DM's number is safe from the notice's button, which says so again", () => {
@@ -125,7 +175,7 @@ describe("several values that cross another DM's change", () => {
     t.save({ g1: 9, g2: 9 });
     t.other(remove("g2"));
     t.answer();
-    assert.deepEqual([t.value("g1"), t.told(), t.buttons()], [9, ["Goblin 2 is no longer in the fight."], [undefined]]);
+    assert.deepEqual([t.value("g1"), t.told(), t.buttons()], [9, ["Goblin (2) is no longer in the fight."], [undefined]]);
     const own = table();
     own.save({ g1: 9, g2: 9 });
     own.store.dispatch(remove("g2"));

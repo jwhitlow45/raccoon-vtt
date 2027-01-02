@@ -146,9 +146,11 @@ export type Toast = {
  * where `label` alone says too little ("Reply to Morgan"), and `mark` its
  * `data-rvtt-action`, one for every toast whose button does the same.
  * `yields` says the button is only a quicker way to what the log keeps, so
- * a full stack may still drop its toast (holdsPlace).
+ * a full stack may still drop its toast (holdsPlace). `of` is what the
+ * press acts on, where two toasts may read alike and act on other things:
+ * without it the second is taken for the first said twice.
  */
-export type ToastAction = { label: string; name?: string; mark?: string; run(): void; ready?(): boolean; yields?: true };
+export type ToastAction = { label: string; of?: string; name?: string; mark?: string; run(): void; ready?(): boolean; yields?: true };
 
 /**
  * A toast's button whose op waits on the server, such as a damage roll's

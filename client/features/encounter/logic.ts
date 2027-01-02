@@ -366,6 +366,21 @@ export function entryName(view: TrackerView, entry: Pick<InitEntry, "tokenId" | 
   return labelText(entryLabel(view, entry, labels));
 }
 
+/**
+ * Every row's name. Rows that read alike, such as two written in as "Lair
+ * action", take a number each, as creatures of one name do, by which joined
+ * first: an id made later sorts later, so a new order changes none.
+ */
+export function rowNames(view: TrackerView, entries: readonly InitEntry[], labels: Labels): Map<string, string> {
+  const named = entries.map((e) => ({ id: e.id, name: entryName(view, e, labels) }));
+  return new Map(
+    named.map(({ id, name }) => {
+      const alike = named.filter((other) => other.name === name).map((other) => other.id);
+      return [id, alike.length > 1 ? `${name} ${alike.toSorted().indexOf(id) + 1}` : name];
+    }),
+  );
+}
+
 /** A row's name in parts, for a line that may cut it and keep its number (components/CutName.tsx). */
 export function entryLabel(view: TrackerView, entry: Pick<InitEntry, "tokenId" | "characterId" | "label">, labels: Labels): Label {
   if (entry.tokenId !== undefined) {

@@ -14,7 +14,7 @@ import { announcerSlot } from "../announce/service.ts";
 import { takeOverPanelScroll } from "../panels.ts";
 import { entryStops, FIGHT_OVER, seatStops } from "../tokens/formStops.ts";
 import { LeaveRow } from "../tokens/LeaveRow.tsx";
-import { changedWords, entryName, typeFor, typedChanges, valueBoxes, valueText, type TypedValues } from "./logic.ts";
+import { changedWords, rowNames, typeFor, typedChanges, valueBoxes, valueText, type TypedValues } from "./logic.ts";
 import { Portrait } from "./parts.tsx";
 import { rowName, wholeWords } from "./rowBuild.ts";
 import { saveValues } from "./sendValues.ts";
@@ -96,8 +96,8 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
     first.focus({ preventScroll: true });
   }, []);
 
+  const names = useMemo(() => rowNames(view, entries, labels), [view, entries, labels]);
   const fields = useMemo(() => {
-    const named = (id: string) => entryName(view, byId.get(id)!, labels);
     return valueBoxes(entries, split, typed).map((box) => {
       const first = byId.get(box.group[0]!)!;
       const token = first.tokenId !== undefined ? view.tokens[first.tokenId] : undefined;
@@ -105,13 +105,13 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
       return {
         ...box,
         first,
-        label: (box.group.length > 1 ? token?.name : undefined) ?? named(first.id),
+        label: (box.group.length > 1 ? token?.name : undefined) ?? names.get(first.id)!,
         text: box.typed ?? shared,
         error: box.group.map((id) => typed[id]?.error).find(Boolean),
-        changed: box.typed === null ? null : changedWords(box.typed, box.entryIds.map((id) => ({ name: named(id), now: byId.get(id)!.value, was: typed[id]?.was }))),
+        changed: box.typed === null ? null : changedWords(box.typed, box.entryIds.map((id) => ({ name: names.get(id)!, now: byId.get(id)!.value, was: typed[id]?.was }))),
       };
     });
-  }, [entries, byId, split, typed, view, labels]);
+  }, [entries, byId, split, typed, view, names]);
   /*
    * A box goes as another DM takes its creature out of its group or puts it
    * into one, and its text goes on in another. So does the focus, or the
@@ -134,7 +134,7 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
     e?.preventDefault();
     const wrong = fields.flatMap((f) => (changes.errors[f.key] === undefined ? [] : f.entryIds.flatMap((id) => (typed[id] ? [[id, { ...typed[id], error: changes.errors[f.key]! }] as const] : []))));
     if (wrong.length > 0) return setTyped({ ...typed, ...Object.fromEntries(wrong) });
-    saveValues(room, actions, ui, changes.values, new Map(changes.values.map(({ entryId }) => [entryId, entryName(view, byId.get(entryId)!, labels)])));
+    saveValues(room, actions, ui, changes.values, names);
     props.onDone();
   };
 

@@ -52,6 +52,7 @@ import {
   upcoming,
   typedChanges,
   valueChanges,
+  rowNames,
   typeFor,
   valueBoxes,
   type TypedValues,
@@ -190,6 +191,11 @@ describe("a number set meanwhile", () => {
       ["9", rows(["Goblin 1", null, null], ["Goblin 2", 17]), null],
     ];
     for (const [text, list, says] of cases) assert.equal(changedWords(text, list), says, JSON.stringify([text, list]));
+  });
+
+  test("rows that read alike are told apart by a number, the first that joined first, whatever their order", () => {
+    const entries = [entry("3", { label: "Lair action" }), entry("1", { label: "Lair action" }), entry("2", { label: "Trap" })];
+    assert.deepEqual([...rowNames(room(), entries, new Map())], [["3", "Lair action 2"], ["1", "Lair action 1"], ["2", "Trap"]]);
   });
 
   const v = (entryId: string, value: number | null, now: number | null) => ({ entryId, value, was: null, now });
