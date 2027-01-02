@@ -151,6 +151,24 @@ describe("Square count typed and not applied (LP117-5)", () => {
     assert.equal(hexes.holds.size, 0, "on hexes nobody counts squares");
   });
 
+  test("stays as the map gets phases and another one comes to show at a size of its own, and goes with another image where there are none", async () => {
+    const kept = await typedAndLeft();
+    const phases = [{ id: "s1", name: "Day", assetId: "a", widthPx: 700, heightPx: 700 }, { id: "night", name: "Night", assetId: "n", widthPx: 1400, heightPx: 1400 }];
+    const phaseGrid = { refWidthPx: 700, refHeightPx: 700, cellPx: 70, originPx: { x: 0, y: 0 } };
+    changed(kept, { phases, phaseGrid, phaseId: "s1" });
+    const night = { phases, phaseGrid, phaseId: "night", map: { assetId: "n", widthPx: 1400, heightPx: 1400, cellPx: 140, originPx: { x: 0, y: 0 } } };
+    changed(kept, night);
+    assert.equal(kept.holds.size, 1);
+    const back = await settings(night, kept);
+    assert.deepEqual(counts(back), ["20", "10"]);
+    changed(kept, { phaseGrid: { ...phaseGrid, cellPx: 35 }, map: { ...night.map, cellPx: 70 } });
+    assert.equal(kept.holds.size, 0, "lined up anew");
+    leave();
+    const plain = await typedAndLeft();
+    changed(plain, { map: { ...map, assetId: "b" } });
+    assert.equal(plain.holds.size, 0);
+  });
+
   test("a DM made a player, and a scene deleted, hold no reload for it", async () => {
     const kept = await typedAndLeft();
     kept.store.setState({ you: { memberId: "dm1", role: "player" } });
