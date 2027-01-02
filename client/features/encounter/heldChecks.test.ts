@@ -8,6 +8,7 @@ import { projectState } from "#shared/project.ts";
 import type { ClientOp, Op } from "#shared/protocol.ts";
 import { applyOp } from "#shared/reducer.ts";
 import { hpUndoRestore } from "#shared/reducer/hpUndo.ts";
+import { ChecksTable } from "#shared/checksTestutil.ts";
 import { actor, chance, character, DM, effect, env, int, P1, pick, rng, room, token } from "#shared/testutil.ts";
 import { checksAgain, type KeptChecks } from "./checksKept.ts";
 import { concentrationCheck, openChecks, type ConcentrationPrompt } from "./logic.ts";
@@ -638,4 +639,69 @@ test("through random play each page asks for the checks that stand and no other"
     }
   }
   assert.ok(seen.undone > 200 && seen.redone > 100 && seen.back > 100 && seen.fell > 100 && seen.passed > 200 && seen.unpassed > 50 && seen.given > 100 && seen.taken > 100 && seen.kept > 50 && most === 2, JSON.stringify({ ...seen, most }));
+});
+
+/*
+ * From change format 80 a check's line says whether it waits for its reader, so a page needs no memory of it
+ * (docs/design/design-v1-two-at-once.md 4).
+ */
+describe("a page opened later", () => {
+  const ids = (page: Page) => page.open.map((check) => check.logId);
+
+  test("asks exactly the saves that a page open all along asks, whatever became of them and their creatures", () => {
+    const players: Viewer[] = ["p1", "p2", "p3"].map((memberId) => ({ memberId, role: "player" }));
+    let asked = 0;
+    for (let seed = 1; seed <= Number(process.env.MODEL_SEEDS ?? 120); seed++) {
+      const r = rng(seed);
+      const t = new ChecksTable();
+      // A player's page follows the players' scene, and each DM's stays on its own.
+      const scene = (at: number) => (at < 2 ? ["s1", "s2"][at]! : (t.state.meta.playerSceneId ?? "s1"));
+      const pages = [DM, DM2, ...players].map((who) => new Page(who, t.state));
+      for (let i = 0; i < 24; i++) {
+        if (!t.step(r)) continue;
+        for (const [at, page] of pages.entries()) {
+          // A player made a DM reads the room as one, and so does a page opened then.
+          page.who = { ...page.who, role: t.state.members[page.who.memberId]?.kind === "player" ? "player" : "dm" };
+          page.look(t.state, page.who.role === "dm" && at > 1 ? "s1" : scene(at));
+          const later = new Page(page.who, t.state);
+          later.held = [];
+          later.view = page.view;
+          assert.deepEqual(ids(page), ids(later), `seed ${seed}, page ${at}: ${t.ops.join(" ")}`);
+          asked += ids(later).length;
+        }
+      }
+    }
+    assert.ok(asked > 1_000, `${asked}`);
+  });
+
+  test("asks the new owner of a creature hit before it was theirs, and nobody what was passed, undone or asked before the update", () => {
+    const table = new Table();
+    table.play(hit("hag", 30));
+    table.play(hit("hag", 7));
+    table.play({ t: "token.update", tokenId: "hag", patch: { ownerIds: ["p1"] } });
+    const fresh = (who: Viewer, state = table.t.state) => {
+      const page = new Page(who, state);
+      page.held = [];
+      return page;
+    };
+    assert.deepEqual([fresh(P1).dcs, fresh(DM).dcs], [[0, 0], []], "the DC tells half the damage, which they did not read");
+    table.play({ t: "token.update", tokenId: "hag", patch: { ownerIds: [] } });
+    assert.deepEqual([fresh(P1).dcs, fresh(DM).dcs], [[], [15, 10]]);
+    table.play(pass(fresh(DM).open[0]!.logId));
+    assert.deepEqual(fresh(DM).dcs, [10]);
+    table.undo();
+    assert.deepEqual(fresh(DM).dcs, [15, 10]);
+    const old = structuredClone(table.t.state);
+    for (const line of old.log) if (line.parts?.check) delete line.parts.check.marked;
+    assert.deepEqual(fresh(DM, old).dcs, []);
+  });
+
+  test("asks nothing of a line that is only this page's own guess so far", () => {
+    const table = new Table();
+    table.play(hit("hag", 30));
+    const { view } = table.dm;
+    const line = lineNumber(table.dm.open[0]!.logId);
+    assert.equal(openChecks([], view!, view!.log, DM, line - 1).length, 0);
+    assert.equal(openChecks([], view!, view!.log, DM, line).length, 1);
+  });
 });

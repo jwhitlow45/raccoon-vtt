@@ -646,7 +646,7 @@ describe("log prompts", () => {
     assert.equal(away.tokens.lent, undefined);
     const prompts = away.log.flatMap((line) => concentrationPrompt(line) ?? []);
     assert.equal(prompts.length, 1);
-    const open = (view: RoomState, who: Viewer = DM) => openChecks([prompts[0]!.logId], view, view.log, who).length;
+    const open = (view: RoomState, who: Viewer = DM) => openChecks([prompts[0]!.logId], view, view.log, who).filter((p) => p.logId === prompts[0]!.logId).length;
     assert.equal(open(away), 1, "the card stays");
     assert.equal(open(held(hurt, "s2")), 1, "and on its scene");
     assert.equal(open(away, { memberId: "p2", role: "player" }), 0, "a player answers for what their copy holds");

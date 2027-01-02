@@ -1,5 +1,5 @@
 import type { Effect, Encounter, InitEntry, LogEntry, OrderReveal, RoomState, Token } from "#shared/model.ts";
-import { checkPassed } from "#shared/logRings.ts";
+import { checkPassed, lineNumber } from "#shared/logRings.ts";
 import type { ActorTarget, ClientOp, EntryInput } from "#shared/protocol.ts";
 import { MAX_ENTRIES_PER_OP } from "#shared/protocol.ts";
 import { anyPlayer, playersToken, rollsInitiative, tokenOpenness } from "#shared/players.ts";
@@ -934,17 +934,26 @@ export function answersPrompt(view: AnswerView, you: { memberId: string; role: "
 }
 
 /**
- * The checks of `held`, by their lines, that are still to answer and asked
- * of this viewer, who may have got the creature, or lost it, since. The line
- * says whether its check stands (shared/project.ts checkStands), and the
- * creature in this device's copy may have lost its concentration a moment
- * before the room answers. A check whose line is not in the log goes with it.
+ * The checks still to answer that are asked of this viewer. From change
+ * format 80 the line says so itself, a player's by `yours` and a DM's by
+ * `asks` beside the mark that every answer is on record, so a page opened
+ * later asks what one open all along asks
+ * (docs/design/design-v1-two-at-once.md 4). An older line can't say whether
+ * it was passed, so of those only the ones in `held` are asked, which this
+ * tab saw come in, and the view decides who answers. A line this page only
+ * predicts, past `confirmedSeq`, asks nothing yet.
+ *
+ * The creature in this device's copy may have lost its concentration a
+ * moment before the room answers. A check whose line is not in the log goes
+ * with it.
  */
-export function openChecks(held: readonly string[], view: AnswerView, log: readonly LogEntry[], you: { memberId: string; role: "dm" | "player" }): ConcentrationPrompt[] {
-  if (held.length === 0) return [];
+export function openChecks(held: readonly string[], view: AnswerView, log: readonly LogEntry[], you: { memberId: string; role: "dm" | "player" }, confirmedSeq = Infinity): ConcentrationPrompt[] {
   return log.flatMap((entry) => {
-    const prompt = held.includes(entry.id) ? concentrationPrompt(entry) : null;
-    if (!prompt || !answersPrompt(view, you, prompt)) return [];
+    const prompt = concentrationPrompt(entry);
+    if (!prompt) return [];
+    const says = (entry.data?.type === "concentration" && entry.data.yours === true) || (you.role === "dm" && entry.parts?.check?.marked === true);
+    if (says ? (lineNumber(entry.id) || 0) > confirmedSeq : !held.includes(entry.id)) return [];
+    if (!answersPrompt(view, you, prompt)) return [];
     const actor = entryActor(view, lineTarget(view, prompt.about));
     // The DM's copy lacks the creatures of other scenes.
     return (actor ? isConcentrating(actor) : you.role === "dm") ? prompt : [];

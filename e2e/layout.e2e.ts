@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { mapCanvasBox, ConsoleWatch, forgetChecks, openSceneGroup, openSideTab, OpSocket, pagePoint, pickTool, readCamera, sceneGroup, sceneGroupFold, Shots, showCells, sideTabName, SocketWatch, startServer, Touches, waitFor, wholeInReach, type Server, barControl } from "./harness.ts";
+import { mapCanvasBox, ConsoleWatch, openSceneGroup, openSideTab, OpSocket, pagePoint, pickTool, readCamera, sceneGroup, sceneGroupFold, Shots, showCells, sideTabName, SocketWatch, startServer, Touches, waitFor, wholeInReach, type Server, barControl } from "./harness.ts";
 import { theme } from "../client/lib/theme.ts";
 import { foldLine, foldPart, foldValue, openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
@@ -71,6 +71,9 @@ after(async () => {
 
 // ------------------------------------------------------------ shared helpers
 
+/** The DM's op socket of the run under way, which each of the file's runs opens for itself. */
+let ops: OpSocket;
+
 type Box = { x: number; y: number; width: number; height: number };
 type Insets = { top?: number; side?: number; bottom?: number };
 
@@ -84,7 +87,7 @@ async function view(page: Page, cdp: CDPSession, size: { width: number; height: 
 async function reloadAt(page: Page, scale: number): Promise<void> {
   const now = await page.evaluate(() => localStorage.getItem("rvtt.uiScale"));
   if (now !== String(scale)) await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
-  await forgetChecks(page);
+  await ops.passChecks();
   await page.reload();
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.locator(".konvajs-content").first().waitFor();
@@ -233,7 +236,6 @@ describe("raccoon-vtt: layout and hierarchy", { timeout: 1_200_000 }, () => {
   let playerContext: BrowserContext;
   let player: Page;
   let playerCdp: CDPSession;
-  let ops: OpSocket;
   const deskSocket = new SocketWatch("desk");
   const phoneSocket = new SocketWatch("phone");
   const playerSocket = new SocketWatch("player");
@@ -2613,7 +2615,6 @@ describe("raccoon-vtt: the handout viewer and the Library (case 8)", () => {
   let tabletContext: BrowserContext;
   let tablet: Page;
   let tabletCdp: CDPSession;
-  let ops: OpSocket;
   const dmSocket = new SocketWatch("dm");
   const consoles = [new ConsoleWatch("dm"), new ConsoleWatch("desk"), new ConsoleWatch("phone"), new ConsoleWatch("tablet")] as const;
 
@@ -3163,7 +3164,6 @@ describe("raccoon-vtt: the moves in the DM panel, Scenes, Members, Characters an
   let dm: Page;
   let playerContext: BrowserContext;
   let quinnContext: BrowserContext;
-  let ops: OpSocket;
   const dmSocket = new SocketWatch("dm");
   const dmConsole = new ConsoleWatch("dm");
   const phoneConsole = new ConsoleWatch("phone");

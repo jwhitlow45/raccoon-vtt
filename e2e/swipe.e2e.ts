@@ -10,7 +10,7 @@ import { LIMITS } from "../shared/limits.ts";
 import { GRABBER_DESIGNS, grabberRoom, heldShare, STRETCH_X, STRETCH_Y, type GrabberId } from "../client/components/grabberDesigns.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
-import { askSceneDelete, barControl, ConsoleWatch, forgetChecks, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, pressFit, readCamera, Shots, SocketWatch, startServer, waitFor, trackerFold, type Server } from "./harness.ts";
+import { askSceneDelete, barControl, ConsoleWatch, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, pressFit, readCamera, Shots, SocketWatch, startServer, waitFor, trackerFold, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
@@ -107,7 +107,7 @@ async function underSnapshotBudget(page: Page): Promise<void> {
 /** Sets the window and the interface size, then loads the room again. */
 async function setUp(page: Page, view: { width: number; height: number; scale: number }): Promise<void> {
   await page.setViewportSize({ width: view.width, height: view.height });
-  await forgetChecks(page);
+  await ops?.passChecks();
   await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
   for (let attempt = 1; ; attempt++) {
     if (page === dm) await underSnapshotBudget(page);

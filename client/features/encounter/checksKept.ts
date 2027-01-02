@@ -4,9 +4,10 @@ import { concentrationCheck, type ConcentrationPrompt } from "./logic.ts";
 
 /*
  * What a tab goes on with after a reload: the concentration checks it saw
- * come in. The Log can't say of one from before change format 78 that it was
- * passed, so a check only another device or an earlier visit saw is history
- * here too. Kept in sessionStorage, which a reload of the same tab keeps
+ * come in. One from change format 80 on says itself whether it waits, and
+ * needs none of this (logic.ts openChecks). The Log can't say of one from
+ * before change format 78 that it was passed, so an older check only another
+ * device or an earlier visit saw is history here too. Kept in sessionStorage, which a reload of the same tab keeps
  * and a new tab starts without.
  */
 

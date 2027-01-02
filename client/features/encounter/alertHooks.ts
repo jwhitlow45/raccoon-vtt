@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Effect } from "#shared/model.ts";
+import { idle } from "../../lib/idle.ts";
 import { effectChip } from "../../lib/tokenView.ts";
 import { usePreview } from "../dm/previewContext.ts";
 import { useRoomStore, useRoomView } from "../../state/view.ts";
@@ -20,6 +21,8 @@ import { labelsOf } from "../../state/labels.ts";
 
 const NOTICE_MS = 6_000;
 const MAX_NOTICES = 3;
+/** The longest a page that opens keeps its checks waiting for the map. */
+const OPENING_MS = 1_000;
 
 // ---------------------------------------------------------------- alerts
 
@@ -62,8 +65,11 @@ export function useTimeUp(): { text: string | null; key: string; dismiss(): void
 
 /**
  * Concentration checks and expiry notices, from the log (design 9.5 and
- * 9.6). Only entries that arrive while the page is open count: the log a
- * snapshot carries is history, and the Log panel shows it, except the
+ * 9.6). A check's line says whether it still waits for this viewer, so a
+ * page shows those that stand as it opens (logic.ts openChecks). Of the
+ * notices, and of checks from before change format 80, whose lines can't
+ * say it, only entries that arrive while the page is open count: the log a
+ * snapshot carries is history, and the Log panel shows it, except the older
  * checks this tab still had open before a reload (checksKept.ts). A turn's
  * prompts come from its turn record instead (combat/alerts.ts), so a
  * reload or a second device shows the same cards.
@@ -78,11 +84,16 @@ export function useLogAlerts() {
   factsRef.current = facts;
   const seen = useRef<Set<string> | null>(null);
   /**
-   * The lines of the checks this device has seen come in, whoever is asked them. One that was answered or no longer stands
-   * stays, since an Undo or a Redo brings it back, and so does one asked of somebody else, since its creature may change hands.
+   * The lines of the checks this device has seen come in, whoever is asked them, of use for those that can't say themselves whether
+   * they wait. One that was answered or no longer stands stays, since an Undo or a Redo brings it back, and so does one asked of
+   * somebody else, since its creature may change hands.
    */
   const [checks, setChecks] = useState<string[]>([]);
-  const asked = useMemo(() => JSON.stringify(openChecks(checks, facts.view, log ?? [], you)), [checks, facts.view, log, you]);
+  // Ten cards take longer to lay out than the room does, so those that stand as the page opens come once it has drawn the map.
+  const [drawn, setDrawn] = useState(false);
+  const loaded = log !== undefined;
+  useEffect(() => (loaded ? idle(() => setDrawn(true), OPENING_MS) : undefined), [loaded]);
+  const asked = useMemo(() => JSON.stringify(drawn ? openChecks(checks, facts.view, log ?? [], you, confirmedSeq) : []), [drawn, checks, facts.view, log, you, confirmedSeq]);
   // Keyed on what they ask, not the view, for the column's alerts (FightAlerts).
   const prompts = useMemo(() => JSON.parse(asked) as ConcentrationPrompt[], [asked]);
   const [notices, setNotices] = useState<Notice[]>([]);

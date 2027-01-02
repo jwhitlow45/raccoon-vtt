@@ -11,7 +11,7 @@ import { chromium, type BrowserContext, type CDPSession, type Locator, type Page
 import pg from "pg";
 import WebSocket from "ws";
 import { OP_VERSION } from "#shared/migrate.ts";
-import type { RoomState } from "#shared/model.ts";
+import type { LogEntry, RoomState } from "#shared/model.ts";
 import { applyChanges, type ProjectedState } from "#shared/project.ts";
 import type { HistoryMessage } from "#shared/undoContract.ts";
 import { theme } from "../client/lib/theme.ts";
@@ -321,23 +321,6 @@ export async function untilReady(control: Locator, what: string, timeoutMs = 15_
  */
 export async function reopenRoom(page: Page): Promise<void> {
   await openPage(page, page.url());
-}
-
-/**
- * Makes the page's next load of the room start with no concentration check
- * from this one (client/features/encounter/checksKept.ts), so a step never
- * begins with a card an earlier step left. The page about to go keeps
- * nothing more, or a line of the Log on its way would write them again.
- */
-export async function forgetChecks(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const kept = (key: string) => key.startsWith("rvtt.checks.");
-    for (const key of Object.keys(sessionStorage).filter(kept)) sessionStorage.removeItem(key);
-    const { setItem } = Storage.prototype;
-    Storage.prototype.setItem = function (key, value) {
-      if (!kept(key)) setItem.call(this, key, value);
-    };
-  });
 }
 
 /**
@@ -1299,6 +1282,9 @@ export class OpSocket {
   private resend: ReturnType<typeof setTimeout> | null = null;
   private retries = 0;
 
+  /** The Concentration saves that still wait in the room, by their lines. */
+  private readonly openChecks = new Set<string>();
+
   private constructor(ws: WebSocket, history: HistoryMessage | null) {
     this.ws = ws;
     this.history = history;
@@ -1310,7 +1296,9 @@ export class OpSocket {
         n?: number;
         code?: string;
         reason?: string;
+        changes?: { key: string; value: unknown }[];
       };
+      for (const c of msg.changes ?? []) if (c.key.startsWith("log:")) this.noteCheck(c.key.slice(4), c.value as LogEntry | null);
       if (msg.t === "history") {
         this.history = msg as HistoryMessage;
         for (const wake of [...this.historyWaiters]) wake();
@@ -1364,6 +1352,7 @@ export class OpSocket {
     const ws = new WebSocket(`${input.origin.replace(/^http/, "ws")}/ws?room=${input.roomId}`, { headers: { Origin: input.origin, Cookie: input.cookie } });
     // The summary after the snapshot can arrive before the socket's own listener is on.
     let early: HistoryMessage | null = null;
+    let log: LogEntry[] = [];
     const keep = (data: WebSocket.RawData) => {
       const msg = JSON.parse(Buffer.isBuffer(data) ? data.toString("utf8") : String(data)) as { t?: unknown };
       if (msg.t === "history") early = msg as HistoryMessage;
@@ -1374,7 +1363,9 @@ export class OpSocket {
       ws.on("open", () => ws.send(JSON.stringify({ t: "hello", clientId: randomUUID(), resumeFrom: 1, opVersion: OP_VERSION })));
       ws.on("message", function first(data) {
         const text = Buffer.isBuffer(data) ? data.toString("utf8") : String(data);
-        if ((JSON.parse(text) as { t?: unknown }).t !== "snapshot") return;
+        const msg = JSON.parse(text) as { t?: unknown; state?: { log?: LogEntry[] } };
+        if (msg.t !== "snapshot") return;
+        log = msg.state?.log ?? [];
         clearTimeout(timer);
         ws.off("message", first);
         resolve();
@@ -1382,6 +1373,7 @@ export class OpSocket {
       ws.on("error", reject);
     });
     const socket = new OpSocket(ws, early);
+    for (const line of log) socket.noteCheck(line.id, line);
     ws.off("message", keep);
     return socket;
   }
@@ -1457,6 +1449,27 @@ export class OpSocket {
   /** Stops the room clock if one runs, decided by the server for the reason endFight gives. */
   stopClock(): Promise<void> {
     return this.sendUnlessGone({ t: "clock.stop" }, "the clock");
+  }
+
+  private noteCheck(id: string, line: LogEntry | null): void {
+    if (line?.data?.type === "concentration" && !line.data.ended && !line.data.gone) this.openChecks.add(id);
+    else this.openChecks.delete(id);
+  }
+
+  /**
+   * Passes every Concentration save that still waits. Every page opened asks
+   * those (client/features/encounter/logic.ts openChecks), so a step that
+   * loads the room again would begin with the cards an earlier step left.
+   */
+  async passChecks(): Promise<void> {
+    for (const check of [...this.openChecks]) {
+      try {
+        await this.send({ t: "actor.checkPass", check });
+      } catch (err) {
+        // A card tapped as the step before this one ended may still be on its way.
+        if (!(err instanceof Error) || !/already (passed|ended)/.test(err.message)) throw err;
+      }
+    }
   }
 
   private async sendUnlessGone(op: Record<string, unknown>, what: string): Promise<void> {

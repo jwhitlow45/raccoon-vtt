@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
-import { ConsoleWatch, forgetChecks, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
 import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
@@ -198,7 +198,7 @@ async function underSnapshotBudget(): Promise<void> {
 async function patAt(size: { width: number; height: number }, scale: number): Promise<void> {
   await pat.setViewportSize(size);
   await pat.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
-  await forgetChecks(pat);
+  await ops?.passChecks();
   await underSnapshotBudget();
   await pat.reload();
   await pat.getByRole("status", { name: "Connected" }).first().waitFor();
