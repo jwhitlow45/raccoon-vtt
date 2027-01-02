@@ -1,5 +1,5 @@
 import { STAMP_MAX_CELLS, STAMP_MIN_CELLS, type Scene, type Stamp, type StampArt } from "#shared/model.ts";
-import type { StampInput } from "#shared/protocol.ts";
+import type { OpOf, StampInput } from "#shared/protocol.ts";
 import type { StarterStamp, StarterWork } from "#shared/starter.ts";
 import { STARTER_STAMPS } from "#shared/starterStamps.ts";
 import { STAMP_ART, type ShippedStamp } from "#shared/stamps.ts";
@@ -220,6 +220,13 @@ export function toInput(stamp: Omit<Stamp, "rev" | "sceneId"> & Partial<Pick<Sta
     ...(stamp.tint ? { tint: stamp.tint } : {}),
     ...(stamp.flip ? { flip: true } : {}),
   };
+}
+
+export type StampPatch = Partial<Omit<Stamp, "id" | "rev" | "sceneId">>;
+
+/** The op for one change to a stamp. It names the fields changed, so the room keeps what another DM has done to the others. */
+export function stampChange(stamp: Stamp, patch: StampPatch): OpOf<"build.stamps"> {
+  return { t: "build.stamps", sceneId: stamp.sceneId, put: [toInput({ ...stamp, ...patch })], only: Object.keys(patch) as (keyof StampPatch)[] };
 }
 
 /** A copy a little right and down of the original, on top of everything. */

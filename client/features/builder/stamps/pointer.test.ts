@@ -94,10 +94,11 @@ function gesture(...points: [number, number][]): void {
 const state = () => ctx.scope.get(stampSlot).store.getState();
 const choose = () => ctx.scope.get(stampSlot).store.setState({ chosen: { art: { key: "chest" }, w: 0.75, h: 0.5, name: "Chest" } });
 
-function onlyPut(): Stamp {
+function onlyPut(only?: string[]): Stamp {
   assert.equal(sent.length, 1);
   const op = sent[0];
   assert.ok(op && op.t === "build.stamps" && op.put?.length === 1);
+  assert.deepEqual(op.only, only);
   return op.put[0] as unknown as Stamp;
 }
 
@@ -166,7 +167,7 @@ describe("selecting and changing stamps", () => {
 
   test("a drag moves the stamp in half cells, as one op", () => {
     gesture([5, 5], [6, 5.4], [7.3, 6.2]);
-    const put = onlyPut();
+    const put = onlyPut(["x", "y"]);
     assert.deepEqual([put.x, put.y], [7.5, 6]);
     assert.equal(put.rotation, 0);
     assert.equal(state().preview, null);
@@ -175,7 +176,7 @@ describe("selecting and changing stamps", () => {
   test("with Snap off a drag follows the pointer", () => {
     ctx.scope.get(stampSlot).store.setState({ snap: false });
     gesture([5, 5], [7.3, 6.2]);
-    const put = onlyPut();
+    const put = onlyPut(["x", "y"]);
     assert.ok(Math.abs(put.x - 7.3) < 1e-9 && Math.abs(put.y - 6.2) < 1e-9);
   });
 
@@ -183,7 +184,7 @@ describe("selecting and changing stamps", () => {
     ctx.scope.get(stampSlot).store.setState({ selectedId: "s1" });
     const handleY = 5 - 0.5 - ROTATE_HANDLE_PX / SCALE;
     gesture([5, handleY], [6, 4.1], [8, 5.1]);
-    const put = onlyPut();
+    const put = onlyPut(["rotation"]);
     assert.equal(put.rotation, 90);
     assert.deepEqual([put.x, put.y, put.w, put.h], [5, 5, 2, 1]);
   });
@@ -191,7 +192,7 @@ describe("selecting and changing stamps", () => {
   test("the corner handle resizes the selected stamp about its center, keeping its shape", () => {
     ctx.scope.get(stampSlot).store.setState({ selectedId: "s1" });
     gesture([6.2, 5.7], [7.4, 6.4]);
-    const put = onlyPut();
+    const put = onlyPut(["w", "h"]);
     assert.ok(Math.abs(put.w / put.h - 2) < 0.01, `${put.w} by ${put.h}`);
     assert.ok(put.w > 2.5);
     assert.deepEqual([put.x, put.y], [5, 5]);
@@ -207,10 +208,30 @@ describe("selecting and changing stamps", () => {
     assert.equal(state().preview, null);
   });
 
-  test("a stamp undone or erased mid-drag is not put back", () => {
+  test("the drag of a stamp deleted under the finger goes to the room, which refuses it", () => {
     stampPointer.down(at(5, 5), ctx);
     stampPointer.move(at(8, 8), ctx);
     delete stamps.s1;
+    stampPointer.up(at(8, 8), ctx);
+    const put = onlyPut(["x", "y"]);
+    assert.deepEqual([put.id, put.x, put.y], ["s1", 8, 8]);
+  });
+
+  test("a stamp let go on another scene is left alone", () => {
+    for (const held of [{ s1: stamp() }, {}] as Record<string, Stamp>[]) {
+      stamps = { s1: stamp() };
+      stampPointer.down(at(5, 5), ctx);
+      stampPointer.move(at(8, 8), ctx);
+      stamps = held;
+      stampPointer.up(at(8, 8), { ...ctx, scene: { ...ctx.scene, id: "elsewhere" } });
+    }
+    assert.equal(sent.length, 0);
+  });
+
+  test("letting go where another DM has put the stamp meanwhile sends nothing", () => {
+    stampPointer.down(at(5, 5), ctx);
+    stampPointer.move(at(8, 8), ctx);
+    stamps.s1 = stamp({ x: 8, y: 8, rotation: 90 });
     stampPointer.up(at(8, 8), ctx);
     assert.equal(sent.length, 0);
   });

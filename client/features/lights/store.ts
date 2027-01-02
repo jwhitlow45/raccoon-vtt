@@ -1,4 +1,5 @@
 import { createStore } from "zustand/vanilla";
+import type { Light } from "#shared/model.ts";
 import type { Point } from "../../lib/camera.ts";
 import { scopeSlot } from "../../state/scope.ts";
 
@@ -17,8 +18,8 @@ export type LightModeState = {
 };
 
 export type LightGesture =
-  /** A press on a light: a tap opens its pane, a drag moves it. `grab` is where on the light the finger is. */
-  | { kind: "light"; id: string; sceneId: string; grab: Point; downAt: Point }
+  /** A press on a light, as it stood then: a tap opens its pane, a drag moves it. `grab` is where on the light the finger is. */
+  | { kind: "light"; light: Light; grab: Point; downAt: Point }
   /** A press on empty map: a tap places a light. */
   | { kind: "place"; sceneId: string; downAt: Point };
 

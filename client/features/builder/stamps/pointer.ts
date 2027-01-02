@@ -14,7 +14,7 @@ import {
   snapHalf,
   STAMP_SLOP_PX,
   stampAt,
-  toInput,
+  stampChange,
   toLocal,
   topZ,
   type StampPose,
@@ -23,9 +23,12 @@ import { stampSlot } from "./store.ts";
 
 const poseOf = (s: StampPose): StampPose => ({ x: s.x, y: s.y, w: s.w, h: s.h, rotation: s.rotation });
 
-function samePose(a: StampPose, b: StampPose): boolean {
-  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.rotation === b.rotation;
-}
+/** What each gesture on a stamp changes of it. */
+const CHANGED = {
+  move: ({ x, y }: StampPose) => ({ x, y }),
+  rotate: ({ rotation }: StampPose) => ({ rotation }),
+  resize: ({ w, h }: StampPose) => ({ w, h }),
+};
 
 function note(ctx: ToolContext, text: string | null): void {
   ctx.scope.get(builderSlot).store.setState({ note: text });
@@ -48,21 +51,21 @@ export const stampPointer = {
     const selected = stamps.find((s) => s.id === store.getState().selectedId);
     const handle = selected ? handleAt(selected, p.world, scale) : null;
     if (selected && handle) {
-      slot.gesture = { kind: handle, id: selected.id, sceneId, start: poseOf(selected), grab: toLocal(selected, p.world), downAt: p.screen };
+      slot.gesture = { kind: handle, stamp: selected, sceneId, start: poseOf(selected), grab: toLocal(selected, p.world), downAt: p.screen };
       return;
     }
     const hit = stampAt(stamps, p.world, STAMP_SLOP_PX / scale);
     if (hit) {
       store.setState({ selectedId: hit.id });
-      slot.gesture = { kind: "move", id: hit.id, sceneId, start: poseOf(hit), grab: { x: p.world.x - hit.x, y: p.world.y - hit.y }, downAt: p.screen };
+      slot.gesture = { kind: "move", stamp: hit, sceneId, start: poseOf(hit), grab: { x: p.world.x - hit.x, y: p.world.y - hit.y }, downAt: p.screen };
       return;
     }
-    slot.gesture = { kind: "place", id: null, sceneId, start: null, grab: p.world, downAt: p.screen };
+    slot.gesture = { kind: "place", stamp: null, sceneId, start: null, grab: p.world, downAt: p.screen };
   },
 
   move(p: ToolPointer, ctx: ToolContext): void {
     const { store, gesture: g } = ctx.scope.get(stampSlot);
-    if (!g || !g.start || !g.id) return;
+    if (!g || !g.start || !g.stamp) return;
     const { snap, preview } = store.getState();
     // A press on a stamp that has not moved past a tap's slop is still a tap that selects it.
     if (g.kind === "move" && !preview && distance(g.downAt, p.screen) <= TAP_SLOP_PX) return;
@@ -75,7 +78,7 @@ export const stampPointer = {
     } else {
       pose = { ...g.start, ...resizeFrom(g.start, g.grab, toLocal(g.start, p.world)) };
     }
-    store.setState({ preview: { id: g.id, pose } });
+    store.setState({ preview: { id: g.stamp.id, pose } });
   },
 
   up(p: ToolPointer, ctx: ToolContext): void {
@@ -114,11 +117,13 @@ export const stampPointer = {
       return;
     }
     store.setState({ preview: null });
-    if (!preview || preview.id !== g.id) return;
-    // Undone or erased by another DM while it was being dragged: nothing left to move.
-    const current = ctx.getState().floorView?.stamps[g.id];
-    if (!current || current.sceneId !== ctx.scene.id || samePose(current, preview.pose)) return;
-    ctx.actions.dispatch({ t: "build.stamps", sceneId: current.sceneId, put: [toInput({ ...current, ...preview.pose })] });
+    if (!preview || !g.stamp || preview.id !== g.stamp.id) return;
+    const there = ctx.getState().floorView?.stamps[g.stamp.id];
+    if ((there ?? g.stamp).sceneId !== ctx.scene.id) return;
+    const patch: Partial<StampPose> = CHANGED[g.kind](preview.pose);
+    if (there && (Object.keys(patch) as (keyof StampPose)[]).every((field) => there[field] === patch[field])) return;
+    // A stamp deleted under the finger is changed all the same: the room refuses that, which tells this DM why it is gone.
+    ctx.actions.dispatch(stampChange(there ?? g.stamp, patch));
   },
 
   /** A second finger landed or the tool changed: the gesture ends without sending anything, and a picker about to open stays shut. */

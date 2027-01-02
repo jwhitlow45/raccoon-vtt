@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Light } from "#shared/model.ts";
 import { MAX_LIGHT_FT } from "#shared/model.ts";
-import { MAX_NAME, type LightInput } from "#shared/protocol.ts";
+import { MAX_NAME } from "#shared/protocol.ts";
 import { Help } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { useSavedField } from "../../components/useSavedField.ts";
@@ -16,7 +16,7 @@ import { ActionRow, ChooseOne, Foot, Leave, Line, Remove, TurnOnInBar, TypeAlone
 import { NumberInput } from "../scenes/controls.tsx";
 import { PLACED_LIGHTS, placedSource, presetChoice } from "../vision/presets.ts";
 import { lightScreenBox } from "./paneBox.ts";
-import { cleanLabel, patched } from "./rules.ts";
+import { cleanLabel, lightChange, type LightPatch } from "./rules.ts";
 
 /** The SRD's lights. placedSource (vision/presets.ts) says which one holds, if any. */
 const SOURCES = PLACED_LIGHTS.map(presetChoice);
@@ -50,11 +50,11 @@ export function LightEditor(props: { light: Light; onClose(): void; sheet: boole
   const scope = useRoomScope();
   const feetPerCell = useRoomView((s) => s.floorView?.meta.settings.feetPerCell ?? 5);
   const room = useRoomStore();
-  // The whole light goes each time. A field left as the pane goes may save after another DM moved the light, or deleted it, and would undo that.
+  // A field left as the pane goes may save after another DM deleted the light, and then there is nothing left to name.
   // From the whole room, not the floor in view: the pane goes, and saves its name, as the DM turns to another floor.
-  const put = (patch: Partial<Omit<LightInput, "id">>) => {
+  const put = (patch: LightPatch) => {
     const now = room.getState().view?.lights[light.id];
-    if (now) actions.dispatch({ t: "build.lights", sceneId: now.sceneId, put: [patched(now, patch)] });
+    if (now) actions.dispatch(lightChange(now, patch));
   };
   const { field: name } = useSavedField(light.label ?? "", (typed) => {
     const label = cleanLabel(typed);

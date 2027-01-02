@@ -127,6 +127,7 @@ describe("the builder's Light mode", () => {
     const op = sent[0]!;
     assert.ok(op.t === "build.lights");
     assert.deepEqual(op.put, [{ ...inputOf(light()), ...lightSpot({ x: 7.3, y: 6.01 }, { w: 20, h: 12 }) }]);
+    assert.deepEqual(op.only, ["x", "y"]);
     assert.equal(clientOpSchema.safeParse(op).success, true);
     assert.equal(paneOpen(), false, "a drag does not open the pane");
   });
@@ -141,11 +142,28 @@ describe("the builder's Light mode", () => {
     assert.equal(sent.length, 0);
   });
 
-  test("a light undone while pressed is left alone", () => {
+  test("a light deleted while pressed opens no pane, and its drag goes to the room, which refuses it", () => {
+    pointer.down?.(at(5, 5), ctx);
+    lights = {};
+    pointer.up?.(at(5, 5), ctx);
+    assert.deepEqual([paneOpen(), sent], [false, []]);
+
+    lights = { l1: light() };
     pointer.down?.(at(5, 5), ctx);
     pointer.move?.(at(8, 8), ctx);
     lights = {};
     pointer.up?.(at(8, 8), ctx);
+    assert.deepEqual(sent, [{ t: "build.lights", sceneId: "scene", put: [{ ...inputOf(light()), x: 8, y: 8 }], only: ["x", "y"] }]);
+  });
+
+  test("a light let go on another scene is left alone", () => {
+    for (const held of [{ l1: light() }, {}] as Record<string, Light>[]) {
+      lights = { l1: light() };
+      pointer.down?.(at(5, 5), ctx);
+      pointer.move?.(at(8, 8), ctx);
+      lights = held;
+      pointer.up?.(at(8, 8), { ...ctx, scene: { ...ctx.scene, id: "elsewhere" } });
+    }
     assert.equal(sent.length, 0);
   });
 

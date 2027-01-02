@@ -6,13 +6,13 @@ import { useHeldForm } from "../../components/heldForms.ts";
 import { ActionRow, ChooseOne, Foot, Main, Remove, TypeAlone } from "../../components/kinds/index.ts";
 import { Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
-import { useChangedSince, useUnsavedInput, type SheetControls } from "../../lib/sheetSwipe.ts";
+import { SAVED_VALUE_ATTR, useUnsavedInput, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { theme } from "../../lib/theme.ts";
 import { useRoomActions } from "../../state/view.ts";
 import { mapThingStops } from "../tokens/formStops.ts";
-import { commitDraft, paneSizes, type LabelDraft } from "./labelEdit.ts";
+import { commitDraft, editLabel, labelChange, paneSizes, type LabelDraft } from "./labelEdit.ts";
 import { labelScreenBox, type LabelLook } from "./labelPaneFrame.ts";
 import { MapPane } from "./MapPane.tsx";
 import { useBuilderStore } from "./store.ts";
@@ -26,6 +26,7 @@ import { useBuilderStore } from "./store.ts";
  * live edit would send an op, and leave an undo step, for every letter
  * typed. Closing any other way (the close button, Escape, Back, a tap away
  * on the map) drops the draft, as Escape does in the room's other fields.
+ * What its DM has not changed follows the room, and Done sends none of it.
  */
 export default function LabelPane(props: { label: Label; camera: Camera; look?: LabelLook; viewport: Size; insets: Insets; onClose(): void }) {
   const { label, onClose } = props;
@@ -39,16 +40,16 @@ export default function LabelPane(props: { label: Label; camera: Camera; look?: 
   );
 }
 
-function LabelEditor(props: { label: Label; onClose(): void; sheet: boolean; controls: SheetControls | null }) {
+export function LabelEditor(props: { label: Label; onClose(): void; sheet: boolean; controls: SheetControls | null }) {
   const { label } = props;
   const actions = useRoomActions();
-  const [draft, setDraft] = useState<LabelDraft>({ text: label.text, size: label.size });
-  // Only Done sends it, so a swipe springs back once the text or the size changed (docs/design/design-v1-sheet-swipe.md 4.5).
-  const { changed } = useChangedSince(draft);
-  useUnsavedInput(changed);
+  const [edit, setEdit] = useState<Partial<LabelDraft>>({});
+  const draft = { text: label.text, size: label.size, ...edit };
   const commit = commitDraft(label, draft);
-  // The pane goes with its label, which another DM may delete meanwhile. What another DM changed of it is no work of this one's.
-  const letGo = useHeldForm(!changed || commit.kind === "unchanged" ? null : { of: `your changes to the label ${label.text}`, stops: mapThingStops("label", label) });
+  // Only Done sends it, so a swipe springs back once the text or the size changed (docs/design/design-v1-sheet-swipe.md 4.5).
+  useUnsavedInput(commit.kind !== "unchanged");
+  // The pane goes with its label, which another DM may delete meanwhile.
+  const letGo = useHeldForm(commit.kind === "unchanged" ? null : { of: `your changes to the label ${label.text}`, stops: mapThingStops("label", label) });
   const fieldRef = useRef<HTMLDivElement>(null);
 
   // With a keyboard at hand the text is ready to retype. A phone would
@@ -61,7 +62,7 @@ function LabelEditor(props: { label: Label; onClose(): void; sheet: boolean; con
   }, []);
 
   const done = () => {
-    if (commit.kind === "update") actions.dispatch({ t: "build.label", sceneId: label.sceneId, labelId: label.id, label: commit.label });
+    if (commit.kind === "update") actions.dispatch(labelChange(label, commit.patch));
     if (commit.kind === "update" || commit.kind === "unchanged") props.onClose();
   };
   const remove = () => {
@@ -87,7 +88,8 @@ function LabelEditor(props: { label: Label; onClose(): void; sheet: boolean; con
           placeholder="Label text"
           maxLength={MAX_NAME}
           value={draft.text}
-          onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+          {...{ [SAVED_VALUE_ATTR]: label.text }}
+          onChange={(e) => setEdit(editLabel(label, edit, { text: e.target.value }))}
           onKeyDown={(e) => {
             if (e.key === "Enter") done();
           }}
@@ -99,7 +101,7 @@ function LabelEditor(props: { label: Label; onClose(): void; sheet: boolean; con
           label="Label size"
           value={draft.size}
           choices={paneSizes(label.size).map((o) => ({ value: o.value, label: o.label, title: `Size ${o.label}` }))}
-          onChange={(size) => setDraft({ ...draft, size })}
+          onChange={(size) => setEdit(editLabel(label, edit, { size }))}
         />
       </div>
       {commit.kind === "empty" ? <Note>A label needs text. Delete removes it.</Note> : null}

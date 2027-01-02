@@ -29,6 +29,7 @@ import {
 } from "./cells.ts";
 import { tapFreeWall } from "./freeWallTap.ts";
 import { edgeAt, erasable, terrainAt } from "./query.ts";
+import { labelChange } from "./labelEdit.ts";
 import { labelUnder, tapMapLabel } from "./labelTap.ts";
 import { builderSlot, resetGesture } from "./store.ts";
 import { gestureCells, partySeesAny } from "./inSight.ts";
@@ -241,7 +242,7 @@ export const builderTool: ToolDef = {
         builderState.setState({ rect: { a: p.world, b: p.world } });
       } else if (mode === "label") {
         const hit = labelUnder(ctx, p.world);
-        gesture.labelGrab = hit ? { id: hit.id, dx: p.world.x - hit.x, dy: p.world.y - hit.y } : null;
+        gesture.labelGrab = hit ? { label: hit, dx: p.world.x - hit.x, dy: p.world.y - hit.y } : null;
       }
       markSight(ctx);
     },
@@ -259,9 +260,7 @@ export const builderTool: ToolDef = {
         builderState.setState({ run: edgeRun(downAt.world, p.world, ctx.scene.bounds) });
       } else if (s.mode === "label" && gesture.labelGrab && (s.labelMove || !isTap(ctx, p))) {
         const grab = gesture.labelGrab;
-        const label = ctx.getState().floorView?.labels[grab.id];
-        if (!label) return;
-        builderState.setState({ labelMove: { id: label.id, x: p.world.x - grab.dx, y: p.world.y - grab.dy } });
+        builderState.setState({ labelMove: { id: grab.label.id, x: p.world.x - grab.dx, y: p.world.y - grab.dy } });
       }
       markSight(ctx);
     },
@@ -288,16 +287,9 @@ export const builderTool: ToolDef = {
         const moved = s.labelMove;
         if (moved) {
           builderState.setState({ labelMove: null });
-          // Gone mid-drag (undone, or erased by another DM): nothing left to move.
-          const label = ctx.getState().floorView?.labels[moved.id];
-          if (label) {
-            ctx.actions.dispatch({
-              t: "build.label",
-              sceneId: label.sceneId,
-              labelId: label.id,
-              label: { x: Math.round(moved.x * 100) / 100, y: Math.round(moved.y * 100) / 100, text: label.text, size: label.size },
-            });
-          }
+          // A label deleted under the finger is moved all the same: the room refuses that, which tells this DM why it is gone.
+          const label = ctx.getState().floorView?.labels[moved.id] ?? gesture.labelGrab?.label;
+          if (label?.sceneId === ctx.scene.id) ctx.actions.dispatch(labelChange(label, { x: Math.round(moved.x * 100) / 100, y: Math.round(moved.y * 100) / 100 }));
         } else if (tap) tapLabel(p, ctx);
         gesture.labelGrab = null;
       }

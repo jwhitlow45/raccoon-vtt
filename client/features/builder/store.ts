@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
-import type { CellRect, FloorLink, TerrainId } from "#shared/model.ts";
+import type { CellRect, FloorLink, Label, TerrainId } from "#shared/model.ts";
 import type { IconName } from "../../components/Icon.tsx";
 import { LINK_MODE } from "../floors/linkWords.ts";
 import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
@@ -148,8 +148,8 @@ export type BuilderGesture = {
     startedAt: number;
   } | null;
   downAt: { screen: Point; world: Point } | null;
-  /** The label a press landed on, and where on it, so a drag moves it without a jump. */
-  labelGrab: { id: string; dx: number; dy: number } | null;
+  /** The label a press landed on, as it stood then, and where on it, so a drag moves it without a jump. */
+  labelGrab: { label: Label; dx: number; dy: number } | null;
   /** The press began while a gesture waited on its asks (ask.ts whileAsking), so its move and lift do nothing. */
   asking: boolean;
   /** A stroke or a drag of the builder's hex gestures (hexPointer.ts): Erase, Difficult ground and Wall lines. */

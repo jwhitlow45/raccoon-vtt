@@ -5,7 +5,7 @@ import { useAssets, useRoomActions, useRoomView } from "../../../state/view.ts";
 import { PopoverSwatches, ValueChip, type Slot } from "../../measure/controls.tsx";
 import { HIDES, OptAct, OptLeave, OptOpen, OptRemove, OptTurnOn } from "../../measure/optionKinds.tsx";
 import { stampUrl } from "./draw.ts";
-import { duplicateOf, sceneStamps, TINTS, toInput, topZ, type ChosenArt } from "./rules.ts";
+import { duplicateOf, sceneStamps, stampChange, TINTS, topZ, type ChosenArt, type StampPatch } from "./rules.ts";
 import { StampPicker } from "./StampPicker.tsx";
 import { useStampStore } from "./store.ts";
 
@@ -67,7 +67,7 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
   );
 
   const selected = stamp && stamp.sceneId === sceneId ? stamp : null;
-  const put = (s: NonNullable<typeof selected>) => actions.dispatch({ t: "build.stamps", sceneId: s.sceneId, put: [toInput(s)] });
+  const put = (patch: StampPatch) => selected && actions.dispatch(stampChange(selected, patch));
   const others = selected ? sceneStamps(allStamps, selected.sceneId).filter((s) => s.id !== selected.id) : [];
   const onTop = selected ? others.every((s) => s.z < selected.z) : true;
   const thumb = chosen ? stampUrl(chosen.art, "key" in chosen.art ? assets : { url: (id) => assets.url(id, "thumb") }) : null;
@@ -107,7 +107,7 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
         part,
         control: (
           <ValueChip label="Tint" kind="choice" value={selected.tint ?? NO_TINT} valueName={tintName} disk={selected.tint ?? NO_TINT} options={TINT_OPTIONS.map((t) => ({ key: t.color, words: t.name }))}>
-            <PopoverSwatches label="Tint" value={selected.tint ?? NO_TINT} options={TINT_OPTIONS} onChange={(color) => put({ ...selected, tint: color === NO_TINT ? undefined : color })} />
+            <PopoverSwatches label="Tint" value={selected.tint ?? NO_TINT} options={TINT_OPTIONS} onChange={(color) => put({ tint: color === NO_TINT ? undefined : color })} />
           </ValueChip>
         ),
       },
@@ -116,7 +116,7 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
         priority: 3,
         part,
         control: (
-          <OptTurnOn title="Mirror it" on={!!selected.flip} onChange={(flip) => put({ ...selected, flip })}>
+          <OptTurnOn title="Mirror it" on={!!selected.flip} onChange={(flip) => put({ flip })}>
             Flip
           </OptTurnOn>
         ),
@@ -126,7 +126,7 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
         priority: 5,
         part,
         control: (
-          <OptAct lineIcon="arrowUp" disabled={onTop} onClick={() => put({ ...selected, z: topZ(others) })}>
+          <OptAct lineIcon="arrowUp" disabled={onTop} onClick={() => put({ z: topZ(others) })}>
             Bring to front
           </OptAct>
         ),
@@ -154,7 +154,7 @@ export function useStampSlots(input: { more(): HTMLElement | null }): { slots: S
         priority: 3,
         part,
         control: (
-          <OptTurnOn icons={HIDES} title="Hide it from players" on={selected.visibility === "dm"} onChange={(hidden) => put({ ...selected, visibility: hidden ? "dm" : "all" })}>
+          <OptTurnOn icons={HIDES} title="Hide it from players" on={selected.visibility === "dm"} onChange={(hidden) => put({ visibility: hidden ? "dm" : "all" })}>
             DM only
           </OptTurnOn>
         ),

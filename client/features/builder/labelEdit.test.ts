@@ -8,6 +8,8 @@ import {
   PANE_WIDTH,
   cleanLabelText,
   commitDraft,
+  editLabel,
+  labelChange,
   labelPaneAllowed,
   labelTapOutcome,
   paneEscape,
@@ -87,14 +89,23 @@ describe("paneSizes", () => {
 });
 
 describe("commitDraft", () => {
-  const label = { x: 3.5, y: 4.25, text: "Crypt", size: 0.7 };
+  const label = { text: "Crypt", size: 0.7 };
 
-  test("an edit keeps the label where it is", () => {
-    assert.deepEqual(commitDraft(label, { text: " Old crypt ", size: 1.1 }), { kind: "update", label: { x: 3.5, y: 4.25, text: "Old crypt", size: 1.1 } });
+  test("an edit sends the fields it changed", () => {
+    assert.deepEqual(commitDraft(label, { text: " Old crypt ", size: 1.1 }), { kind: "update", patch: { text: "Old crypt", size: 1.1 } });
+    assert.deepEqual(commitDraft(label, { text: " Old crypt ", size: 0.7 }), { kind: "update", patch: { text: "Old crypt" } });
+    assert.deepEqual(commitDraft(label, { text: "Crypt", size: 1.1 }), { kind: "update", patch: { size: 1.1 } });
   });
 
   test("no change sends nothing", () => {
     assert.deepEqual(commitDraft(label, { text: "Crypt  ", size: 0.7 }), { kind: "unchanged" });
+  });
+
+  test("a field put back to what the label has is the DM's no more", () => {
+    const typed = editLabel(label, editLabel(label, {}, { text: "Crypts" }), { size: 1.1 });
+    assert.deepEqual(typed, { text: "Crypts", size: 1.1 });
+    assert.deepEqual(editLabel(label, typed, { text: "Crypt" }), { size: 1.1 });
+    assert.deepEqual(editLabel(label, typed, { size: 0.7 }), { text: "Crypts" });
   });
 
   test("a label cannot be left without text", () => {
@@ -136,7 +147,7 @@ describe("undo and redo of what the pane sends", () => {
     const commit = commitDraft(label, { text: "Old crypt", size: 1.1 });
     assert.equal(commit.kind, "update");
     if (commit.kind !== "update") return;
-    const after = roundTrip({ t: "build.label", sceneId: "s1", labelId: "l1", label: commit.label });
+    const after = roundTrip(labelChange(label, commit.patch));
     assert.equal(after.labels["l1"]?.text, "Old crypt");
   });
 

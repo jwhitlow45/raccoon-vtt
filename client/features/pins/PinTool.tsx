@@ -91,7 +91,7 @@ function onDown(p: ToolPointer, ctx: ToolContext): void {
   const shown = viewGround(pick);
   const hit = placing ? null : pinAt(scenePins(ctx), pick.camera, p.screen, shown);
   const tip = hit ? viewToScreen(pick.camera, pinTip(hit, shown)) : null;
-  slot.gesture = { start: p.screen, hit: hit?.id ?? null, grab: tip ? { dx: p.screen.x - tip.x, dy: p.screen.y - tip.y } : null, moved: false };
+  slot.gesture = { start: p.screen, hit, grab: tip ? { dx: p.screen.x - tip.x, dy: p.screen.y - tip.y } : null, moved: false };
 }
 
 function onMove(p: ToolPointer, ctx: ToolContext): void {
@@ -103,7 +103,7 @@ function onMove(p: ToolPointer, ctx: ToolContext): void {
   if (!g.hit || !g.grab) return;
   // The tip follows the finger by the offset it was grabbed at, onto the drawn ground under it.
   const at = pressAt(boardPickOf(ctx), { x: p.screen.x - g.grab.dx, y: p.screen.y - g.grab.dy });
-  slot.store.setState({ drag: { id: g.hit, x: round(at.x), y: round(at.y) } });
+  slot.store.setState({ drag: { id: g.hit.id, x: round(at.x), y: round(at.y) } });
 }
 
 function onUp(p: ToolPointer, ctx: ToolContext): void {
@@ -115,11 +115,13 @@ function onUp(p: ToolPointer, ctx: ToolContext): void {
   if (g.moved) {
     const drag = st.drag;
     slot.store.setState({ drag: null });
-    const pin = drag ? ctx.getState().view?.pins[drag.id] : undefined;
-    if (drag && pin) ctx.actions.dispatch({ t: "pin.put", pin: { ...withoutRev(pin), x: drag.x, y: drag.y } });
+    // A pin deleted under the finger is moved all the same: the room refuses that, which tells this DM why it is gone.
+    const pin = drag && (ctx.getState().view?.pins[drag.id] ?? (g.hit?.sceneId === ctx.scene.id ? g.hit : null));
+    // Only its place goes, so the room keeps what another DM has done to the rest.
+    if (drag && pin) ctx.actions.dispatch({ t: "pin.put", pin: { ...withoutRev(pin), x: drag.x, y: drag.y }, only: ["x", "y"] });
     return;
   }
-  const tap = pinToolTap({ placing: st.placing, hit: g.hit, paneOpen: st.paneId !== null });
+  const tap = pinToolTap({ placing: st.placing, hit: g.hit?.id ?? null, paneOpen: st.paneId !== null });
   switch (tap.kind) {
     case "placeLinked":
       place(ctx, p.world, tap.pageId);

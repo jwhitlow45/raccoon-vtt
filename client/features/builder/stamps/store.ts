@@ -1,4 +1,5 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
+import type { Stamp } from "#shared/model.ts";
 import { scopeSlot, useScoped } from "../../../state/scope.ts";
 import { browserClickWait, type ClickWait } from "../../../lib/afterClick.ts";
 import type { ChosenArt, Point, StampPose } from "./rules.ts";
@@ -20,10 +21,10 @@ export type StampState = {
   pickerOpen: boolean;
 };
 
-/** A gesture's bookkeeping that nothing draws. `grab` is where on the stamp the press landed. */
+/** A gesture's bookkeeping that nothing draws. `stamp` is the one pressed, as it stood then, and `grab` is where on it the press landed. */
 export type StampGesture = {
   kind: "place" | "move" | "rotate" | "resize";
-  id: string | null;
+  stamp: Stamp | null;
   sceneId: string;
   start: StampPose | null;
   grab: Point;

@@ -1,6 +1,6 @@
 import { LIMITS } from "#shared/limits.ts";
 import { FREE_WALL_LATTICE, type Light } from "#shared/model.ts";
-import { MAX_NAME, type LightInput } from "#shared/protocol.ts";
+import { MAX_NAME, type LightInput, type OpOf } from "#shared/protocol.ts";
 import type { Point } from "../../lib/camera.ts";
 import type { LightPreset } from "../vision/presets.ts";
 import { cutText } from "#shared/storable.ts";
@@ -52,9 +52,16 @@ export function cleanLabel(text: string): string | undefined {
   return cut.length > 0 ? cut : undefined;
 }
 
+export type LightPatch = Partial<Omit<LightInput, "id">>;
+
 /** The light with a patch applied, as `build.lights` takes it, the label dropped when empty. */
-export function patched(light: Light, patch: Partial<Omit<LightInput, "id">>): LightInput {
+export function patched(light: Light, patch: LightPatch): LightInput {
   const next = { ...inputOf(light), ...patch };
   if (next.label === undefined || next.label === "") delete next.label;
   return next;
+}
+
+/** The op for one change to a light. It names the fields changed, so the room keeps what another DM has done to the others. */
+export function lightChange(light: Light, patch: LightPatch): OpOf<"build.lights"> {
+  return { t: "build.lights", sceneId: light.sceneId, put: [patched(light, patch)], only: Object.keys(patch) as (keyof LightPatch)[] };
 }

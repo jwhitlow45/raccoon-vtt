@@ -85,6 +85,20 @@ test("the Pin tool in Isometric drags a pin by its tip across the platform's top
   pinTool.pointer!.up!(at(to), ctx);
   assert.equal((sent[0] as { t: string; pin: Pin }).t, "pin.put");
   assert.deepEqual({ x: (sent[0] as { pin: Pin }).pin.x, y: (sent[0] as { pin: Pin }).pin.y }, { x: drag!.x, y: drag!.y });
+  assert.deepEqual((sent[0] as { only: string[] }).only, ["x", "y"]);
+});
+
+test("the drag of a pin deleted under the finger goes to the room, which refuses it, unless the DM is on another scene by then", () => {
+  const { ctx, sent, at, head, state } = setUp();
+  const pin = state.pins.pin!;
+  for (const scene of [ctx.scene, { ...ctx.scene, id: "elsewhere" }]) {
+    state.pins = { pin };
+    pinTool.pointer!.down!(at(head), ctx);
+    pinTool.pointer!.move!(at({ x: head.x + 60, y: head.y + 10 }), ctx);
+    state.pins = {};
+    pinTool.pointer!.up!(at({ x: head.x + 60, y: head.y + 10 }), { ...ctx, scene });
+  }
+  assert.deepEqual(sent.map((op) => [(op as { pin: Pin }).pin.id, (op as { only: string[] }).only]), [["pin", ["x", "y"]]]);
 });
 
 /** What the marker places for the Pin tool, as the tool puts it in when it comes on. */

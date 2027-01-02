@@ -7,9 +7,10 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import type { PinInput } from "#shared/protocol.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
-import { ConsoleWatch, deletePage, LoadWatch, openSideTab, OpSocket, pagePoint, pickTool, pressFit, reopenRoom, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { assertCanvasAt, ConsoleWatch, deletePage, dragWorld, LoadWatch, openSideTab, OpSocket, pagePoint, pickOption, pickTool, pressFit, reopenRoom, restingCamera, Shots, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, LIMIT_PX, measureAlignment } from "./helpers/alignment.ts";
 import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
+import { playControl, undoSetup } from "./helpers/undoScope.ts";
 
 /**
  * Notes and map pins on a wave 5 build that the live play review after
@@ -379,6 +380,92 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     await touchSwipe(await dmContext.newCDPSession(dm), from, { x: from.x, y: from.y + 400 });
     await pane.waitFor({ state: "detached" });
     await dm.setViewportSize({ width: 1280, height: 800 });
+  });
+
+  test("two-at-once-d1. a light, a stamp, a label and a pin dragged without a connection keep what Sam changed of them meanwhile, and Undo takes back the drag alone", async () => {
+    const sceneId = dmSocket.you!.sceneId!;
+    // Clear of the notices at the top of the map.
+    const at = { light: { x: 3, y: 8 }, stamp: { x: 6, y: 8 }, label: { x: 10, y: 8 }, pin: { x: 14, y: 8 } };
+    const light = { id: uuidv7(), ...at.light, bright: 20, dim: 20, on: true, walls: true, label: "Torch" };
+    const stamp = { id: uuidv7(), ...at.stamp, art: { key: "barrel" }, w: 1, h: 1, rotation: 0, z: 1, visibility: "all" as const };
+    const label = { ...at.label, text: "Cellar", size: 1.1 };
+    const pin = { id: uuidv7(), sceneId, ...at.pin, label: "Ladder", color: "#f7df00", visibility: "all" as const };
+    const labelId = uuidv7();
+    await sam!.send({ t: "build.lights", sceneId, put: [light] });
+    await sam!.send({ t: "build.stamps", sceneId, put: [stamp] });
+    await sam!.send({ t: "build.label", sceneId, labelId, label });
+    await sam!.send({ t: "pin.put", pin });
+    const now = () => {
+      const { lights, stamps, labels, pins } = dmSocket.state!;
+      return { light: lights[light.id], stamp: stamps[stamp.id], label: labels[labelId], pin: pins[pin.id] };
+    };
+    await waitFor("Sam's four things for the DM", () => Object.values(now()).every(Boolean) || null);
+    await pressFit(dm);
+
+    /** Drags each thing two squares down, in its own mode, held by its middle. A pin stands over its point, so it is held by its marker. */
+    const dragAll = async () => {
+      await pickTool(dm, "Map builder");
+      for (const [mode, from] of [["Lights", at.light], ["Stamp", at.stamp], ["Label", { x: at.label.x + 0.2, y: at.label.y }]] as const) {
+        await pickOption(dm, "Map builder", "Builder mode", mode);
+        await dragWorld(dm, from, { x: from.x, y: from.y + 2 });
+      }
+      await pickTool(dm, "Pin");
+      const head = 14 / (await restingCamera(dm)).scale;
+      await dragWorld(dm, { x: at.pin.x, y: at.pin.y - head }, { x: at.pin.x, y: at.pin.y - head + 2 });
+    };
+    // The builder's options load as it is first picked, which takes a connection.
+    await pickTool(dm, "Map builder");
+    await pickOption(dm, "Map builder", "Builder mode", "Lights");
+    await dmOffline(true);
+    await dragAll();
+    await sam!.send({ t: "build.lights", sceneId, put: [{ ...light, on: false }], only: ["on"] });
+    await sam!.send({ t: "build.stamps", sceneId, put: [{ ...stamp, rotation: 90 }], only: ["rotation"] });
+    await sam!.send({ t: "build.label", sceneId, labelId, label: { ...label, text: "Crypt" }, only: ["text"] });
+    await sam!.send({ t: "pin.put", pin: { ...pin, label: "Rope" }, only: ["label"] });
+    await dmOffline(false);
+    const held = await waitFor("the four drags in the room", () => (Object.values(now()).every((thing) => thing && Math.abs(thing.y - 10) <= 0.5) ? now() : null), 30_000);
+    assert.deepEqual([held.light!.on, held.stamp!.rotation, held.label!.text, held.pin!.label], [false, 90, "Crypt", "Rope"]);
+    await shots.take(dm, "notes-two-at-once-dragged");
+
+    await dm.getByRole("status", { name: "Connected" }).first().waitFor({ timeout: 30_000 });
+    dmConsole.expectSocketFailures = false;
+    await undoSetup(dm);
+    await waitFor("the pin back where it was", () => Math.abs(now().pin!.y - at.pin.y) < 0.01 || null);
+    assert.equal(now().pin!.label, "Rope");
+    for (const name of ["label", "stamp", "light"] as const) {
+      await untilReady(playControl(dm, "undo"), `Undo of the ${name}'s drag`);
+      await playControl(dm, "undo").click();
+      await waitFor(`the ${name} back where it was`, () => Math.abs(now()[name]!.y - at[name].y) < 0.01 || null);
+    }
+    assert.deepEqual([now().light!.on, now().stamp!.rotation, now().label!.text], [false, 90, "Crypt"]);
+  });
+
+  test("two-at-once-d2. a light that Sam deletes as the DM drags it stays deleted, and the page says so, before the lift or after it", async () => {
+    const sceneId = dmSocket.you!.sceneId!;
+    await pickTool(dm, "Map builder");
+    await pickOption(dm, "Map builder", "Builder mode", "Lights");
+    const light = { x: 17, y: 10, bright: 20, dim: 20, on: true, walls: true, label: "Torch" };
+    for (const offline of [false, true]) {
+      const id = uuidv7();
+      await sam!.send({ t: "build.lights", sceneId, put: [{ ...light, id }] });
+      await waitFor("the light for the DM", () => dmSocket.state!.lights[id] ?? null);
+      const [from, to] = [await pagePoint(dm, light), await pagePoint(dm, { x: 17, y: 13 })];
+      await assertCanvasAt(dm, from);
+      if (offline) await dmOffline(true);
+      await dm.mouse.move(from.x, from.y);
+      await dm.mouse.down();
+      await dm.mouse.move(to.x, to.y, { steps: 6 });
+      await sam!.send({ t: "build.lights", sceneId, remove: [id] });
+      if (!offline) await waitFor("the light gone for the DM", () => (dmSocket.state!.lights[id] ? null : true));
+      await dm.mouse.up();
+      if (offline) await dmOffline(false);
+      const said = dm.locator("[data-toast]").filter({ hasText: "That light was deleted." });
+      await said.waitFor({ timeout: 30_000 });
+      assert.equal(dmSocket.state!.lights[id], undefined);
+      if (!offline) await said.waitFor({ state: "detached", timeout: 15_000 });
+    }
+    await dm.getByRole("status", { name: "Connected" }).first().waitFor({ timeout: 30_000 });
+    dmConsole.expectSocketFailures = false;
   });
 
   test("5. Back from a page the player had not read returns focus to its row, which no longer says New (DATA-01)", async () => {

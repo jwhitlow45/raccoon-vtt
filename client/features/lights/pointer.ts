@@ -4,7 +4,7 @@ import { modeHandlers } from "../builder/modeHandlers.ts";
 import { builderSlot } from "../builder/store.ts";
 import type { ToolContext, ToolPointer, ToolPointerHandlers } from "../tools.ts";
 import { PLACED_LIGHTS } from "../vision/presets.ts";
-import { lightSpot, lightsOn, patched, placedLight, placeRefusal } from "./rules.ts";
+import { lightChange, lightSpot, lightsOn, placedLight, placeRefusal } from "./rules.ts";
 import { lightModeSlot } from "./store.ts";
 
 function note(ctx: ToolContext, text: string | null): void {
@@ -28,7 +28,7 @@ export const lightPointer = {
     const hit = lightAt(ctx.getState().floorView?.lights, sceneId, p.world, LIGHT_REACH_PX / ctx.camera().scale);
     if (hit) {
       ctx.scope.get(lightSlot).setState({ lightId: hit.id, dragTo: null });
-      slot.gesture = { kind: "light", id: hit.id, sceneId, grab: { x: p.world.x - hit.x, y: p.world.y - hit.y }, downAt: p.screen };
+      slot.gesture = { kind: "light", light: hit, grab: { x: p.world.x - hit.x, y: p.world.y - hit.y }, downAt: p.screen };
       return;
     }
     slot.gesture = { kind: "place", sceneId, downAt: p.screen };
@@ -71,15 +71,16 @@ export const lightPointer = {
     }
     const dragTo = selection.getState().dragTo;
     selection.setState({ dragTo: null });
-    // Undone or erased by another DM while it was pressed: nothing left to open or move.
-    const light = lights?.[g.id];
-    if (!light || light.sceneId !== ctx.scene.id) return;
+    const there = lights?.[g.light.id];
+    if ((there ?? g.light).sceneId !== ctx.scene.id) return;
     if (!dragTo) {
-      slot.store.setState({ paneOpen: true });
+      // Undone or erased by another DM while it was pressed: nothing left to open.
+      if (there) slot.store.setState({ paneOpen: true });
       return;
     }
-    if (dragTo.x === light.x && dragTo.y === light.y) return;
-    ctx.actions.dispatch({ t: "build.lights", sceneId: light.sceneId, put: [patched(light, dragTo)] });
+    if (dragTo.x === there?.x && dragTo.y === there.y) return;
+    // A light deleted under the finger is moved all the same: the room refuses that, which tells this DM why it is gone.
+    ctx.actions.dispatch(lightChange(there ?? g.light, { x: dragTo.x, y: dragTo.y }));
   },
 
   /** A second finger landed or the tool changed: the gesture ends without sending anything. */

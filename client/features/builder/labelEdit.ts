@@ -1,5 +1,5 @@
 import type { Label } from "#shared/model.ts";
-import { MAX_NAME } from "#shared/protocol.ts";
+import { MAX_NAME, type OpOf } from "#shared/protocol.ts";
 import type { LabelBox } from "#shared/rules/labels.ts";
 import { paneLane, SUMMARY_ROW, type PaneLane, type PaneLaneBox } from "../../canvas/barDock.ts";
 import type { Insets, Size } from "../../lib/camera.ts";
@@ -80,23 +80,40 @@ export function cleanLabelText(text: string): string {
   return text.replace(/[\p{Cc}\u2028\u2029]/gu, " ").trim();
 }
 
-export type LabelDraft = { text: string; size: number };
+type LabelPatch = Partial<Pick<Label, "x" | "y" | "text" | "size">>;
+
+/** The op for one change to a label. It names the fields changed, so the room keeps what another DM has done to the others. */
+export function labelChange(label: Label, patch: LabelPatch): OpOf<"build.label"> {
+  const { x, y, text, size } = { ...label, ...patch };
+  return { t: "build.label", sceneId: label.sceneId, labelId: label.id, label: { x, y, text, size }, only: Object.keys(patch) as (keyof LabelPatch)[] };
+}
+
+export type LabelDraft = Pick<Label, "text" | "size">;
+
+/** The draft with a field changed. Only what stands as the DM set it is in it, and the rest follows the label, as does a field put back to what the label has. */
+export function editLabel(label: LabelDraft, draft: Partial<LabelDraft>, change: Partial<LabelDraft>): Partial<LabelDraft> {
+  const next = { ...draft, ...change };
+  if (next.text === label.text) delete next.text;
+  if (next.size === label.size) delete next.size;
+  return next;
+}
 
 export type LabelCommit =
-  | { kind: "update"; label: { x: number; y: number; text: string; size: number } }
+  /** The fields the DM changed. */
+  | { kind: "update"; patch: Partial<LabelDraft> }
   /** Nothing changed, so Done sends nothing and leaves no empty step to undo. */
   | { kind: "unchanged" }
   /** No text left. Delete is how a label goes. */
   | { kind: "empty" }
   | { kind: "tooLong" };
 
-/** What Done sends for a draft. The label stays where it is now, which a drag may have changed since the pane opened. */
-export function commitDraft(label: Pick<Label, "x" | "y" | "text" | "size">, draft: LabelDraft): LabelCommit {
+/** What Done sends for a draft. */
+export function commitDraft(label: LabelDraft, draft: LabelDraft): LabelCommit {
   const text = cleanLabelText(draft.text);
   if (!text) return { kind: "empty" };
   if (text.length > MAX_NAME) return { kind: "tooLong" };
-  if (text === label.text && sameSize(draft.size, label.size)) return { kind: "unchanged" };
-  return { kind: "update", label: { x: label.x, y: label.y, text, size: draft.size } };
+  const patch = { ...(text === label.text ? {} : { text }), ...(sameSize(draft.size, label.size) ? {} : { size: draft.size }) };
+  return Object.keys(patch).length === 0 ? { kind: "unchanged" } : { kind: "update", patch };
 }
 
 /**
