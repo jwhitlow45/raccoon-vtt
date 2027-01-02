@@ -202,6 +202,10 @@ describe("what the tool measured on one image", () => {
       ontoImage(store, { id: "s1", map: now, ...(phaseGrid ? { phaseGrid } : {}) });
       assert.equal(store.getState().found !== null, stays, JSON.stringify([was, now, phaseGrid]));
     }
+    const store = new Window(new Server()).scope.get(gridSlot);
+    store.setState({ found: { box: { x: 0, y: 0, size: 30 }, outcome: "applied", sceneId: "s1", cellPx: 10, of: { widthPx: 200, heightPx: 100 } } });
+    for (const heightPx of [101, 102]) ontoImage(store, { id: "s1", map: { widthPx: 200, heightPx } });
+    assert.deepEqual(store.getState().found?.of, { widthPx: 200, heightPx: 102 }, "each against the image before it, and not the first");
     // Twice as wide, so that the box tells.
     for (const [phaseGrid, size] of [[grid, 60], [undefined, 30]] as const) {
       const store = new Window(new Server()).scope.get(gridSlot);

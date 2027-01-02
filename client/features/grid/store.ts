@@ -160,7 +160,8 @@ export function ontoImage(store: StoreApi<GridToolState>, scene: Pick<Scene, "id
   const measuredOn = note?.of ?? (open ? s.of : null);
   const byNote = measuredOn ? widthsOf(measuredOn, now, scene.phaseGrid) : 1;
   const byBox = open && s.of ? widthsOf(s.of, now, scene.phaseGrid) : 1;
-  const found = !note || byNote === 1 ? s.found : byNote === null ? null : scaledNote(note, byNote, now);
+  // At one width too it is of the new image from here on: the next may be a pixel off this one and two off the first.
+  const found = !note ? s.found : byNote === null ? null : byNote !== 1 ? scaledNote(note, byNote, now) : measuredOn ? { ...note, of: now } : note;
   const moved = (box: CalBox): CalBox => (note && box === note.box ? (found?.box ?? box) : byBox === null || byBox === 1 ? box : scaledBox(box, byBox, sceneGrid(scene)));
   const box = s.box && open ? moved(s.box) : s.box;
   const drag = s.drag?.start && box !== s.box ? { ...s.drag, start: moved(s.drag.start) } : s.drag;
