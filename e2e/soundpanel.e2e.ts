@@ -570,7 +570,7 @@ describe("the Sound panel", { concurrency: false }, () => {
     assert.equal(await use.isDisabled(), true, "nothing to use");
     assert.deepEqual(alignmentLines(await measureAlignment(table), "Table sound with nothing playing, 1440x900"), []);
 
-    // Move players there: the scene's sound starts behind the move.
+    // Move players there: the scene's sound starts in the move itself.
     await openSideTab(dm, "Scenes");
     await (await movePlayersLine(dm, "Forest road")).click();
     // Forest road's fog is off, so the move asks first (features/scenes/SceneList.tsx).
