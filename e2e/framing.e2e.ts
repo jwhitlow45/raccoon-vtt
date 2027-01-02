@@ -613,6 +613,10 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
       const gap = await pane.evaluate((el) => el.querySelector("[data-sticky-header]")!.getBoundingClientRect().top - el.getBoundingClientRect().top);
       assert.ok(gap < 1.5, `${width}: nothing scrolls by over the title: ${gap}`);
       await shots.take(dm, `framing-pane-scrolled-${width}`);
+      // What the browser brings into view from above stops under the header, step arrows and all.
+      await pane.getByLabel("Linked page").evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+      const [list, head] = [await rectOf(pane.getByLabel("Linked page")), await rectOf(pane.locator("[data-sticky-header]"))];
+      assert.ok(list.top >= head.bottom - 1, `${width}: Linked page under the header: ${JSON.stringify({ list, head })}`);
       for (const id of Object.keys(dmSocket.state?.pins ?? {})) await ops.send({ t: "pin.remove", pinId: id });
       await pane.waitFor({ state: "detached" });
     }

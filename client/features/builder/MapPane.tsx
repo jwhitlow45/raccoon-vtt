@@ -1,6 +1,7 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import type { LabelBox } from "#shared/rules/labels.ts";
 import { paneBodyPadding } from "../../components/Sheet.tsx";
+import { STICKY_HEADER_ATTR } from "../../components/SheetHeader.tsx";
 import type { Insets, Size } from "../../lib/camera.ts";
 import { useReturnOnClose } from "../../lib/opener.ts";
 import { DraftScope, useDraftRegistry, useSheetSwipe, type SheetControls } from "../../lib/sheetSwipe.ts";
@@ -77,6 +78,13 @@ export function MapPane(props: {
   const drafts = useDraftRegistry();
   const swipe = useSheetSwipe(paneRef, { enabled: sheet && !hidden, onClose, item: thing.id, clip: "foot", riders: dock.riders, drafts });
 
+  // A control that Tab brings into view stops under the header, which a mouse's step arrows and a title of two lines make taller.
+  useLayoutEffect(() => {
+    const pane = paneRef.current;
+    const head = pane?.querySelector<HTMLElement>(`[${STICKY_HEADER_ATTR}]`);
+    if (pane && head) pane.style.scrollPaddingTop = `${head.offsetHeight}px`;
+  });
+
   return (
     <>
       <div
@@ -96,9 +104,6 @@ export function MapPane(props: {
   );
 }
 
-/** What the header covers of a control that Tab brings into view. */
-const PANE_HEAD_PX = 56;
-
 /**
  * The pane's box (labelPaneFrame.ts), which scrolls as a whole. Marked
  * `data-pane-body`, its Foot (components/kinds/ActionRow.tsx, `card`) stays in view at its
@@ -111,5 +116,5 @@ const PANE_HEAD_PX = 56;
 function scrollingPaneFrame(place: PanePlacement): CSSProperties {
   // Beside a phone's cutout the wider side counts for both. What the foot's fill covers past the pane is cut off there.
   const x = place.kind === "sheet" ? `calc(max(${theme.safe.left}, ${theme.safe.right}) + ${theme.space(4)}px)` : theme.space(3);
-  return { ...labelPaneFrame(place, 0), ...paneBodyPadding(theme.space(1), x, 0), overflowY: "auto", scrollPaddingTop: PANE_HEAD_PX, overscrollBehavior: "contain", color: theme.color.text };
+  return { ...labelPaneFrame(place, 0), ...paneBodyPadding(theme.space(1), x, 0), overflowY: "auto", overscrollBehavior: "contain", color: theme.color.text };
 }
