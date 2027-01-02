@@ -413,6 +413,95 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     assert.deepEqual([saved.visibility, saved.label], ["all", "Old ferry"]);
   });
 
+  test("two-at-once-d5. a pin that Sam hides after the DM pressed Done without a connection takes the new name and stays hidden, and the player gets neither", async () => {
+    await samChanges({ visibility: "all", label: "Old ferry" });
+    await waitFor("the pin for the player", () => playerSocket.state?.pins[run.pinId]?.label === "Old ferry" || null);
+    const pane = await openPinPane();
+    await pane.getByLabel("Pin label").fill("The ferryman's grave");
+    await dmOffline(true);
+    await pane.getByRole("button", { name: "Done" }).click();
+    await pane.locator('button[aria-busy="true"]', { hasText: "Done" }).waitFor();
+    const { rev: _rev, ...stored } = dmSocket.state!.pins[run.pinId]!;
+    await sam!.send({ t: "pin.put", pin: { ...stored, visibility: "dm" }, only: ["visibility"] });
+    await waitFor("the pin gone for the player", () => (playerSocket.state?.pins[run.pinId] ? null : true));
+    const since = playerSocket.received.length;
+    await dmOffline(false);
+    await pane.waitFor({ state: "detached", timeout: 30_000 });
+    const saved = await waitFor("the new name", () => (dmSocket.state?.pins[run.pinId]?.label === "The ferryman's grave" ? dmSocket.state.pins[run.pinId] : null));
+    assert.equal(saved.visibility, "dm");
+    await playerHasAll();
+    assert.equal(playerSocket.received.slice(since).some((frame) => frame.includes(run.pinId)), false, "the player received the pin after Sam hid it");
+  });
+
+  test("two-at-once-d6. a name written for DMs' eyes that arrives after Sam showed the pin is refused in the pane, in line and in view at every size, and the next Done saves it", async () => {
+    const lines: string[] = [];
+    for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      for (const scale of ["1", "1.3"]) {
+        const at = `${size.width}x${size.height}-${scale}`;
+        await samChanges({ visibility: "dm", label: "Ferry" });
+        await dm.setViewportSize(size);
+        await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", s), scale);
+        await reopenRoom(dm);
+        await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+        await dm.locator(".konvajs-content").first().waitFor();
+        await pressFit(dm);
+        await pickTool(dm, "Pin");
+        const pane = await openPinPane();
+        const name = `The ferryman did it, ${at}`;
+        await pane.getByLabel("Pin label").fill(name);
+        const done = pane.getByRole("button", { name: "Done" });
+        await dmOffline(true);
+        await done.click();
+        await pane.locator('button[aria-busy="true"]', { hasText: "Done" }).waitFor();
+        const { rev: _rev, ...stored } = dmSocket.state!.pins[run.pinId]!;
+        await sam!.send({ t: "pin.put", pin: { ...stored, visibility: "all" }, only: ["visibility"] });
+        await dmOffline(false);
+        const line = pane.getByRole("alert").getByText(`Not saved. Another change to this pin came first. Every player will see “${name}”. Click Done again to save it.`, { exact: true });
+        await line.waitFor({ timeout: 30_000 });
+        await pane.getByText("Who will see it: Every player").waitFor();
+        assert.equal(await pane.getByLabel("Pin label").inputValue(), name, "what was typed stays");
+        assert.equal(await hasFocus(done), true, "the focus stays on Done");
+        await shots.take(dm, `notes-pin-crossed-${at}`);
+        const [box, button, frame] = [await line.boundingBox(), await done.boundingBox(), await pane.boundingBox()];
+        if (box!.y < frame!.y || box!.y + box!.height > button!.y) lines.push(`${at}: the refusal stands at ${box!.y} to ${box!.y + box!.height}, in a pane from ${frame!.y} with Done at ${button!.y}`);
+        lines.push(...alignmentLines(await measureAlignment(pane), `the refused pin pane at ${at}`));
+        await playerHasAll();
+        assert.equal(playerSocket.everSaw(name), false, "the player received the name before the DM agreed");
+        await dm.waitForTimeout(PRESS_AGAIN_MS);
+        await done.click();
+        await pane.waitFor({ state: "detached" });
+        await waitFor("the name for the player", () => playerSocket.state?.pins[run.pinId]?.label === name || null);
+      }
+    }
+    await dm.evaluate(() => localStorage.removeItem("rvtt.uiScale"));
+    await dm.setViewportSize({ width: 1280, height: 800 });
+    await reopenRoom(dm);
+    await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+    dmConsole.expectSocketFailures = false;
+    assert.deepEqual(lines, []);
+  });
+
+  test("two-at-once-d7. a save refused after its pane was closed says so in a notice", async () => {
+    await samChanges({ visibility: "dm", label: "Ferry" });
+    await pressFit(dm);
+    await pickTool(dm, "Pin");
+    const pane = await openPinPane();
+    await pane.getByLabel("Pin label").fill("A name nobody reads");
+    await dmOffline(true);
+    await pane.getByRole("button", { name: "Done" }).click();
+    await pane.locator('button[aria-busy="true"]', { hasText: "Done" }).waitFor();
+    await dm.keyboard.press("Escape");
+    await pane.waitFor({ state: "detached" });
+    const { rev: _rev, ...stored } = dmSocket.state!.pins[run.pinId]!;
+    await sam!.send({ t: "pin.put", pin: { ...stored, visibility: "all" }, only: ["visibility"] });
+    await dmOffline(false);
+    await dm.locator("[data-toast]").filter({ hasText: "The pin was not saved. Another change to this pin came first." }).waitFor({ timeout: 30_000 });
+    await playerHasAll();
+    assert.equal(playerSocket.everSaw("A name nobody reads"), false);
+    await dm.getByRole("status", { name: "Connected" }).first().waitFor({ timeout: 30_000 });
+    dmConsole.expectSocketFailures = false;
+  });
+
   test("two-at-once-d1. a light, a stamp, a label and a pin dragged without a connection keep what Sam changed of them meanwhile, and Undo takes back the drag alone", async () => {
     const sceneId = dmSocket.you!.sceneId!;
     // Clear of the notices at the top of the map.
@@ -469,6 +558,38 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
       await waitFor(`the ${name} back where it was`, () => Math.abs(now()[name]!.y - at[name].y) < 0.01 || null);
     }
     assert.deepEqual([now().light!.on, now().stamp!.rotation, now().label!.text], [false, 90, "Crypt"]);
+  });
+
+  test("two-at-once-d8. a stamp and a pin that Sam hides as the DM drags them without a connection stay hidden, and the player gets nothing of them, also as the pin's drag is undone", async () => {
+    const sceneId = dmSocket.you!.sceneId!;
+    const at = { x: 20, y: 8 };
+    const stamp = { id: uuidv7(), ...at, art: { key: "barrel" }, w: 1, h: 1, rotation: 0, z: 2, visibility: "all" as const };
+    const pin = { id: uuidv7(), sceneId, x: 24, y: 8, label: "Trapdoor", color: "#f7df00", visibility: "all" as const };
+    await sam!.send({ t: "build.stamps", sceneId, put: [stamp] });
+    await sam!.send({ t: "pin.put", pin });
+    await waitFor("both for the player", () => (playerSocket.state?.pins[pin.id] && playerSocket.state.stamps[stamp.id] ? true : null));
+    await dmOffline(true);
+    await pickTool(dm, "Map builder");
+    await pickOption(dm, "Map builder", "Builder mode", "Stamp");
+    await dragWorld(dm, at, { x: at.x, y: at.y + 2 });
+    await pickTool(dm, "Pin");
+    const head = 14 / (await restingCamera(dm)).scale;
+    await dragWorld(dm, { x: pin.x, y: pin.y - head }, { x: pin.x, y: pin.y - head + 2 });
+    await sam!.send({ t: "build.stamps", sceneId, put: [{ ...stamp, visibility: "dm" }], only: ["visibility"] });
+    await sam!.send({ t: "pin.put", pin: { ...pin, visibility: "dm" }, only: ["visibility"] });
+    await playerHasAll();
+    assert.deepEqual([playerSocket.state?.pins[pin.id], playerSocket.state?.stamps[stamp.id]], [undefined, undefined]);
+    const hidden = playerSocket.received.length;
+    await dmOffline(false);
+    const now = () => ({ stamp: dmSocket.state!.stamps[stamp.id]!, pin: dmSocket.state!.pins[pin.id]! });
+    await waitFor("both drags in the room", () => (Object.values(now()).every((thing) => Math.abs(thing.y - 10) <= 0.5) ? true : null), 30_000);
+    await dm.getByRole("status", { name: "Connected" }).first().waitFor({ timeout: 30_000 });
+    dmConsole.expectSocketFailures = false;
+    await undoSetup(dm);
+    await waitFor("the pin back where it was", () => Math.abs(now().pin.y - pin.y) < 0.01 || null);
+    assert.deepEqual([now().stamp.visibility, now().pin.visibility], ["dm", "dm"]);
+    await playerHasAll();
+    assert.equal(playerSocket.received.slice(hidden).some((frame) => frame.includes(pin.id) || frame.includes(stamp.id)), false, "a drag showed the player what Sam hid");
   });
 
   test("two-at-once-d2. a light that Sam deletes as the DM drags it stays deleted, and the page says so, before the lift or after it", async () => {

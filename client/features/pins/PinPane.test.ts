@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import type { JournalPage, Pin } from "#shared/model.ts";
-import type { PinInput } from "#shared/protocol.ts";
+import { PIN_CHANGED, pinExpect } from "#shared/pinReaders.ts";
+import type { OpOf } from "#shared/protocol.ts";
 import { room } from "#shared/testutil.ts";
 import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import type { OnAnswer } from "../../state/types.ts";
@@ -31,11 +32,13 @@ async function opened(stored: Partial<Pin>) {
   const mill: JournalPage = { id: "mill", rev: 0, title: "Mill", access: "all", blocks: [] };
   const base = { ...room(), journal: { mill } as Record<string, JournalPage> };
   const store = createStore<{ view: typeof base }>(() => ({ view: { ...base, pins: { p1: pin } }, connection: "open", you: { role: "dm" }, local: { selectedIds: [], multi: false } }) as never);
-  const sent: { pin: PinInput; only?: string[]; answer: OnAnswer }[] = [];
-  const actions = { dispatch: (op: { pin: PinInput; only?: string[] }, { onAnswer }: { onAnswer: OnAnswer }) => sent.push({ ...op, answer: onAnswer }) };
+  const sent: (OpOf<"pin.put"> & { answer: OnAnswer })[] = [];
+  const actions = { dispatch: (op: OpOf<"pin.put">, { onAnswer }: { onAnswer: OnAnswer }) => sent.push({ ...op, answer: onAnswer }) };
   const holds = new Set<symbol>();
-  const ui = { holdReload: (key: symbol, what: unknown) => void (what === null ? holds.delete(key) : holds.add(key)) };
-  const Pane = () => createElement(PinEditor, { pin: useRoomView((s) => s.view!.pins.p1!), onClose() {}, dismissRef: { current() {} }, sheet: false });
+  const said: string[] = [];
+  let closed = 0;
+  const ui = { notify: (text: string) => void said.push(text), holdReload: (key: symbol, what: unknown) => void (what === null ? holds.delete(key) : holds.add(key)) };
+  const Pane = () => createElement(PinEditor, { pin: useRoomView((s) => s.view!.pins.p1!), onClose: () => void closed++, dismissRef: { current() {} }, sheet: false });
   root.render(createElement(RoomScopeProvider, { scope: new RoomScope(), children: createElement(RoomProvider, { store: store as never, actions: actions as never, ui: ui as never, assets: {} as never, children: createElement(Pane) }) }));
   await settled();
   leave = () => {
@@ -48,6 +51,9 @@ async function opened(stored: Partial<Pin>) {
   return {
     sent,
     holds,
+    said,
+    closed: () => closed,
+    now: () => store.getState().view,
     field: label,
     label: () => label().value,
     dmOnly: () => inputs().find((i) => i.type === "checkbox")!.checked,
@@ -70,6 +76,9 @@ async function opened(stored: Partial<Pin>) {
     types: async (text: string) => {
       label().focus();
       await typed(text);
+    },
+    untick: async () => {
+      await pointer(inputs().find((i) => i.type === "checkbox")!);
     },
     paints: async () => {
       await pointer(inputs().find((i) => i.type === "radio" && !i.checked)!);
@@ -164,4 +173,86 @@ test("a page the DM picked that another DM deletes leaves DM only on", async () 
   assert.equal(pane.dmOnly(), false);
   await pane.deletesMill();
   assert.equal(pane.dmOnly(), true);
+});
+
+test("Done names the fields its DM changed, and for words and readers what the pane showed", async () => {
+  const pane = await opened({ label: "Door", visibility: "dm" });
+  await pane.paints();
+  await pane.room({ visibility: "all" });
+  await pane.done();
+  assert.deepEqual(pane.sent.map(({ only }) => only), [["color"]]);
+  pane.sent[0]!.answer("refused");
+  await settled();
+  await pane.types("s");
+  await pane.done();
+  await pane.done(performance.now() + PRESS_AGAIN_MS);
+  assert.deepEqual(pane.sent.map(({ only }) => only), [["color"], ["label", "color"]]);
+  const { answer: _answer, ...op } = pane.sent[1]!;
+  assert.deepEqual([pane.sent[0]!.expect, op.expect], [undefined, pinExpect(pane.now(), op)]);
+});
+
+test("a save that the room refuses, since another change came first, stays open on the pin as it is by then, and the next Done goes", async () => {
+  const pane = await opened({ label: "Door", visibility: "dm" });
+  await pane.types("s");
+  await pane.done();
+  await pane.room({ visibility: "all" });
+  // Another DM's change that came in the same message as the answer, which the pane has not drawn yet.
+  void pane.room({ label: "Gate", color: "#3b82f6" });
+  pane.sent[0]!.answer("refused", { code: "invalid", message: PIN_CHANGED, text: `Not saved. ${PIN_CHANGED}` });
+  await settled();
+  assert.deepEqual([pane.label(), pane.dmOnly()], ["Doors", false]);
+  assert.match(pane.says() ?? "", /^Not saved\. Another change to this pin came first\. Every player will see “Doors”\. (Tap|Click) Done again to save it\.$/);
+  const read = performance.now();
+  await pane.done(read + 1);
+  assert.equal(pane.sent.length, 1, "the second half of a double click");
+  await pane.done(read + PRESS_AGAIN_MS * 2);
+  const { answer, ...op } = pane.sent[1]!;
+  assert.deepEqual([op.only, op.expect], [["label"], pinExpect(pane.now(), op)]);
+  assert.equal(pane.says(), null);
+  answer("refused", { code: "quota", message: "x", text: "Not saved. Too many." });
+  await settled();
+  assert.equal(pane.says(), "Not saved. Too many.", "another refusal says nothing of who will see it");
+});
+
+test("typing on under a refusal neither scrolls back to it nor starts its half second anew", async () => {
+  const scrolled: PageElement[] = [];
+  Object.assign(PageElement.prototype, { scrollIntoView(this: PageElement) { scrolled.push(this); } });
+  const pane = await opened({ label: "Door", visibility: "dm" });
+  await pane.types("s");
+  await pane.done();
+  await pane.room({ visibility: "all" });
+  pane.sent[0]!.answer("refused", { code: "invalid", message: PIN_CHANGED, text: `Not saved. ${PIN_CHANGED}` });
+  await settled();
+  const refused = performance.now();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await pane.types("x");
+  assert.match(pane.says() ?? "", /first\. Every player will see “Doorsx”\./);
+  assert.equal(scrolled.length, 1);
+  await pane.done(refused + PRESS_AGAIN_MS);
+  assert.deepEqual(pane.sent.map(({ pin }) => pin.label), ["Doors", "Doorsx"]);
+});
+
+test("a save that crossed the very same change closes its pane, and one whose pane is closed by then says nothing", async () => {
+  const shows = async () => {
+    const pane = await opened({ label: "Door", visibility: "dm" });
+    await pane.untick();
+    await pane.done();
+    await pane.room({ visibility: "all" });
+    return { pane, refuse: () => pane.sent[0]!.answer("refused", { code: "invalid", message: PIN_CHANGED, text: `Not saved. ${PIN_CHANGED}` }) };
+  };
+  const open = await shows();
+  open.refuse();
+  await settled();
+  assert.deepEqual([open.pane.closed(), open.pane.said], [1, []]);
+
+  const closed = await shows();
+  leave();
+  closed.refuse();
+  assert.deepEqual(closed.pane.said, []);
+
+  const other = await shows();
+  await other.pane.room({ visibility: "dm", label: "Gate" });
+  leave();
+  other.refuse();
+  assert.deepEqual(other.pane.said, [`The pin was not saved. ${PIN_CHANGED}`]);
 });

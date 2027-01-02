@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { JournalPage, Member, Pin } from "#shared/model.ts";
+import { PIN_CHANGED, pinDone } from "#shared/pinReaders.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
 import { Held } from "../../components/Held.tsx";
 import { useHeldForm } from "../../components/heldForms.ts";
@@ -14,7 +15,7 @@ import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { MEMBER_COLORS, theme } from "../../lib/theme.ts";
 import { useRoomScope } from "../../state/scope.ts";
-import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
+import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { mapThingStops } from "../tokens/formStops.ts";
 import { placementSlot } from "../tokens/placement.ts";
 import { MapPane } from "../builder/MapPane.tsx";
@@ -22,7 +23,7 @@ import { accessText, groupPages } from "../journal/draft.ts";
 import { journalSlot } from "../journal/store.ts";
 import { pendingCloseText } from "../edits/news.ts";
 import { closedAnswerText, editDraft, saveAnswered, saveNotSent, saveSent, saveState } from "../journal/pendingSave.ts";
-import { askPin, changePin, followPin, pinAsked, pinAudience, pinCommit, pinEditOf, pinQuestion, pinSaveAnswer, pinScreenBox, tellsPlayers, withDmOnly, withPage, playersAwayFrom, type PinAsked, type PinDraft, type PinEdit, type PinView } from "./rules.ts";
+import { askPin, changePin, crossedPin, followPin, pinAsked, pinAudience, pinCommit, pinEditOf, pinQuestion, pinSaveAnswer, pinScreenBox, withDmOnly, withPage, playersAwayFrom, type PinAsked, type PinDraft, type PinEdit, type PinView } from "./rules.ts";
 
 const EMPTY_PAGES: Record<string, JournalPage> = {};
 const EMPTY_MEMBERS: Record<string, Member> = {};
@@ -33,7 +34,10 @@ const EMPTY_MEMBERS: Record<string, Member> = {};
  * it. It hangs beside the pin on a wide screen and is a bottom sheet on a
  * phone, as a label's pane is (builder/LabelPane.tsx).
  *
- * Edits apply on Done as one `pin.put`, so one step to undo. Changing the
+ * Edits apply on Done as one `pin.put`, so one step to undo. It names the
+ * fields changed and what the pane showed, so the room keeps another DM's
+ * change to the rest, and refuses the save where players would read a pin
+ * that changed on the way (shared/pinReaders.ts). Changing the
  * link away from a page that is not for every player turns DM only on in
  * the same save (rules.ts withPage), so a pin never reaches more people than
  * before without the DM's say.
@@ -53,6 +57,7 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
   const { pin } = props;
   const actions = useRoomActions();
   const ui = useRoomUi();
+  const room = useRoomStore();
   const scope = useRoomScope();
   const pages = useRoomView((s) => s.view?.journal ?? EMPTY_PAGES);
   const members = useRoomView((s) => s.view?.members ?? EMPTY_MEMBERS);
@@ -71,7 +76,7 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
   useLayoutEffect(() => {
     if (!saving) setState((s) => editDraft(s, (e) => followPin(e, pin, pages)));
   }, [pin, pages, saving]);
-  const asked = saving ? null : pinAsked(edit, pages, members);
+  const asked = pinAsked(edit, pages, members);
   // By what it asks about and not by its words, which follow the label as the DM types on.
   const question = asked && edit.asked;
   const answers = useAnswersOnceRead(question ?? "");
@@ -120,30 +125,39 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
     // The second half of a double tap on the Done that asked is no answer.
     if (asked !== null && !answers(pressedAt)) return;
     const n = actions.dispatch(
-      { t: "pin.put", pin: commit.pin, ...(tellsPlayers(commit.only) ? {} : { only: commit.only }) },
+      pinDone({ pins: { [pin.id]: pin }, journal: pages }, commit.pin, commit.only),
       {
         quiet: true,
         onAnswer: (answer, refusal) => {
+          // The pin as the room has it by this answer, which the pane may not have drawn yet.
+          const { view } = room.getState();
+          const now = refusal?.message === PIN_CHANGED ? view?.pins[pin.id] : undefined;
+          const crossed = view && now ? crossedPin(edit, now, view.journal) : null;
+          // The change that came first was the very same, so nothing is left to save or to say.
+          const holds = crossed !== null && pinCommit(now!, crossed.draft).kind === "unchanged";
           if (!mounted.current) {
             // Closed while pending: no draft is left to show why, so a failure says so in a toast.
-            const text = closedAnswerText("pin", answer, refusal);
+            const text = holds ? null : closedAnswerText("pin", answer, refusal);
             if (text) ui.notify(text, "error");
             return;
           }
-          const outcome = pinSaveAnswer(answer, refusal);
+          const outcome = holds ? ({ kind: "closed" } as const) : pinSaveAnswer(answer, refusal);
           if (outcome.kind === "closed") {
             props.onClose();
             return;
           }
-          setState((s) => saveAnswered(s, outcome).state);
+          setState((s) => {
+            const { state: answered } = saveAnswered(s, outcome);
+            return crossed ? { ...answered, draft: crossed } : answered;
+          });
         },
       },
     );
-    if (n === null) {
-      setState((s) => saveNotSent(s, "The pin could not be sent. Your changes are still here."));
-      return;
-    }
-    setState(saveSent);
+    setState((s) => {
+      // This press has answered what the last one asked, so a refusal for another reason says nothing of it.
+      const answered = { ...s, draft: { ...s.draft, asked: null } };
+      return n === null ? saveNotSent(answered, "The pin could not be sent. Your changes are still here.") : saveSent(answered);
+    });
   };
   // Done already sent the pin as it is, and it still lands, so closing then discards nothing and says where the save stands.
   const close = () => {
@@ -231,7 +245,9 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
       {commit.kind === "tooLong" ? <Note>A label is at most {MAX_NAME} characters.</Note> : null}
       {failure !== null || asked !== null ? (
         <p ref={problemRef} role="alert" style={{ margin: 0, fontSize: theme.font.small, color: theme.color.dangerText, overflowWrap: "anywhere" }}>
-          {failure ?? (asked && <Asked {...asked} />)}
+          {/* A refusal for a change that came first is followed by who will see what now, which the next Done agrees to. */}
+          {failure !== null && asked !== null ? `${failure} ` : failure}
+          {asked && <Asked {...asked} />}
         </p>
       ) : null}
       {saving ? <Loading text={connected ? "Saving the pin…" : "Waiting for the connection to save…"} /> : null}

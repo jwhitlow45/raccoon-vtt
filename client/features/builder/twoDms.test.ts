@@ -95,11 +95,15 @@ const THEIRS: Record<Kind, { op: Op; left: object }[]> = {
     { op: { t: "build.lights", sceneId: "s1", put: [{ id: "t1", x: 5, y: 5, bright: 20, dim: 20, on: false, walls: true, label: "Torch" }], only: ["on"] }, left: { on: false } },
     { op: { t: "build.lights", sceneId: "s1", put: [{ id: "t1", x: 5, y: 5, bright: 20, dim: 20, on: true, walls: true }], only: ["label"] }, left: { label: undefined } },
   ],
-  stamps: [{ op: { t: "build.stamps", sceneId: "s1", put: [{ id: "t1", x: 5, y: 5, art: { key: "barrel" }, w: 2, h: 1, rotation: 90, z: 3, visibility: "all", tint: "#c98a2b" }], only: ["tint", "rotation"] }, left: { tint: "#c98a2b", rotation: 90 } }],
+  stamps: [
+    { op: { t: "build.stamps", sceneId: "s1", put: [{ id: "t1", x: 5, y: 5, art: { key: "barrel" }, w: 2, h: 1, rotation: 90, z: 3, visibility: "all", tint: "#c98a2b" }], only: ["tint", "rotation"] }, left: { tint: "#c98a2b", rotation: 90 } },
+    { op: { t: "build.stamps", sceneId: "s1", put: [{ id: "t1", x: 5, y: 5, art: { key: "barrel" }, w: 2, h: 1, rotation: 0, z: 3, visibility: "dm" }], only: ["visibility"] }, left: { visibility: "dm" } },
+  ],
   labels: [{ op: { t: "build.label", sceneId: "s1", labelId: "t1", label: { x: 5, y: 5, text: "Crypt", size: 0.7 }, only: ["text"] }, left: { text: "Crypt" } }],
   pins: [
     { op: { t: "pin.put", pin: { id: "t1", sceneId: "s1", x: 5, y: 5, label: "Trapdoor", color: "#f7df00", visibility: "all" }, only: ["label"] }, left: { label: "Trapdoor" } },
     { op: { t: "pin.put", pin: { id: "t1", sceneId: "s1", x: 5, y: 5, label: "Door", color: "#3b82f6", visibility: "all" }, only: ["color"] }, left: { color: "#3b82f6" } },
+    { op: { t: "pin.put", pin: { id: "t1", sceneId: "s1", x: 5, y: 5, label: "Door", color: "#f7df00", visibility: "dm" }, only: ["visibility"] }, left: { visibility: "dm" } },
   ],
 };
 const DELETES: Record<Kind, Op> = {

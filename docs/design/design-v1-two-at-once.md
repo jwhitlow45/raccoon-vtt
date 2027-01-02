@@ -452,3 +452,15 @@ The room's side (lane A), with the seams the three other lanes build on.
 **Measured** on the Mac mini with other lanes running. A Save of 100 values in a fight of 200 rows: 0.53 ms in the reducer, 0.47 before. A whole projection of a full log with ten open saves: 0.09 ms for a DM and 0.16 for a player, 0.09 and 0.17 before. With 100 of them open: 0.19 ms for a DM and 0.27 for a player, 0.20 and 0.25 before. A page's first paint is lane B's to measure.
 
 **The build at 79** opened a room this one had saved with all of it in, gave its players no mark, passed a marked save and reordered a list whose first phase has the scene's id. Behind a snapshot with changes at 80 it is read-only, as the step says. It refuses each new field by name, and an import that holds the mark.
+
+**Things on the map (lane D).** Each drag, turn, switch and field of a light, a stamp and a label names its fields (`lightChange`, `stampChange`, `labelChange`), a pin's drag its place, and a pin's Done goes by `pinDone`.
+
+- **A thing deleted under the finger** is sent to the room all the same, whose refusal says so. Before, the lift did nothing and said nothing.
+- **A label's pane** holds only what its DM has set. The rest follows the room, as in a pin's pane, so an older size never goes back with a new text.
+- **The refusal of a pin's save is followed by who will see what now**, since it stands for the pane's own question: "Not saved. Another change to this pin came first. Every player will see “Old mill”. Tap Done again to save it." The pane agrees to the pin as the page holds it when the answer comes, before it is drawn, so a change in the same message counts. One that comes later asks anew.
+- **A save that crossed the very same change**, such as two DMs who show one pin, closes its pane and says nothing: the room holds it already.
+- **The pane's questions name the label**, and the page where the label or the page changed, since the fields may be scrolled out of view. A save that changes the color alone asks nothing.
+- **A question can come of the DM's own change** of the linked page: the pane does not know who changed it. Its words hold either way, and the feature list says so.
+- **A name typed for a light** that another DM deletes is told of, as an unsaved label or pin is (formStops.ts).
+
+Two panes' saves crossed at random over the real reducer, 15,000 tables (pins/crossing.test.ts): players read only what the pane that saved it showed, and one refusal took one more Done.

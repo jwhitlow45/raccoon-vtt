@@ -191,8 +191,12 @@ export function withDmOnly(draft: PinDraft, dmOnly: boolean): PinDraft {
   return { ...draft, dmOnly, autoDmOnly: false };
 }
 
-/** What Done asks about before it saves: who sees the pin, what it says (its label and its page), or both. */
-export type PinQuestion = "readers" | "pin" | "both";
+/**
+ * What Done asks about before it saves: who sees the pin, what it says (its
+ * label and its page), or both. Or the room refused the save, since another
+ * change came first ("crossed"), which asks the same.
+ */
+export type PinQuestion = "readers" | "pin" | "both" | "crossed";
 
 /**
  * A pin in its open pane. Other DMs may change the pin and its page
@@ -294,10 +298,21 @@ export function askPin(edit: PinEdit, pages: Pages, asked: PinQuestion): PinEdit
   return { ...edit, ...agreeing(edit.draft, pages), asked };
 }
 
+/**
+ * The edit once the room has refused its save, since another change to the
+ * pin came first (docs/design/design-v1-two-at-once.md 6.1). The refusal
+ * stands for the pane's own question: what the pane shows with that change
+ * in it counts as agreed to, so the next Done goes and one crossing asks
+ * once.
+ */
+export const crossedPin = (edit: PinEdit, pin: Pin, pages: Pages): PinEdit => askPin(followPin(edit, pin, pages), pages, "crossed");
+
 const QUESTIONS: Readonly<Record<PinQuestion, string>> = {
-  readers: "Who can see this pin has changed.",
-  pin: "This pin has changed.",
-  both: "This pin and who can see it have changed.",
+  readers: "Who can see this pin has changed. ",
+  pin: "This pin has changed. ",
+  both: "This pin and who can see it have changed. ",
+  // The room's refusal stands before it.
+  crossed: "",
 };
 
 /** What the pane says after a Done that asked, in three parts, since the label in the middle changes as the DM types it. */
@@ -310,12 +325,12 @@ export type PinAsked = { before: string; label: string; after: string };
  */
 export function pinAsked({ draft, agreed, asked }: PinEdit, pages: Pages, members: Members): PinAsked | null {
   const { readers } = agreed;
-  if (asked === null || !sameSays(draft, agreed) || !sameReaders(readers, draftReaders(draft, pages))) return null;
+  if (asked === null || readers === "dm" || !sameSays(draft, agreed) || !sameReaders(readers, draftReaders(draft, pages))) return null;
   const who = typeof readers === "object" ? (members[readers.member]?.name ?? "One player") : "Every player";
   const label = cleanLabelText(draft.label);
   const page = asked !== "readers" && draft.pageId !== null ? pages[draft.pageId]?.title : undefined;
   return {
-    before: `${QUESTIONS[asked]} ${who} will see `,
+    before: `${QUESTIONS[asked]}${who} will see `,
     label: label === "" ? "it" : `“${label}”`,
     after: pointerWords(`${page === undefined ? "" : " and its page {page}"}. Tap Done again to save it.`, { page: page ?? "" }),
   };
@@ -327,9 +342,9 @@ export type PinCommit = { kind: "put"; pin: PinInput; only: PinFields } | { kind
 type PinFields = NonNullable<OpOf<"pin.put">["only"]>;
 
 /** Whether a save of these fields can show players something new: the pin's words and who reads it can, and its color can't. */
-export const tellsPlayers = (only: PinFields): boolean => only.some((field) => field !== "color");
+const tellsPlayers = (only: PinFields): boolean => only.some((field) => field !== "color");
 
-/** What Done sends: the pin as it stands now (a drag may have moved it since the pane opened) with the draft's fields. */
+/** What Done sends (shared/pinReaders.ts pinDone): the pin as it stands now with the draft's fields, and which of them it changes. */
 export function pinCommit(stored: Pin, draft: PinDraft): PinCommit {
   const label = draft.label === stored.label ? draft.label : cleanLabelText(draft.label);
   if (label.length > MAX_NAME) return { kind: "tooLong" };
