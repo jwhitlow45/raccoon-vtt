@@ -13,6 +13,7 @@ import { usePlayHistory } from "../../pages/playHistory.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { aboutOf } from "../../components/kinds/asking.ts";
 import { useDelayed } from "../../components/Loading.tsx";
+import { heldFormsSlot } from "../../lib/drafts.ts";
 import { theme } from "../../lib/theme.ts";
 import { BRUSH_MAX, BRUSH_MIN } from "./cells.ts";
 import { LABEL_SIZES } from "./labelEdit.ts";
@@ -173,6 +174,7 @@ export default function BuilderOptions() {
   const scenes = useRoomView((v) => v.view?.scenes);
   const hasLights = useRoomView((v) => (v.sceneId ? sceneHasLights(v.floorView?.lights, v.sceneId) : false));
   const actions = useRoomActions();
+  const forms = useScoped(heldFormsSlot);
   const history = usePlayHistory();
   const ui = useRoomUi();
   const sceneShape = scene ? sceneGrid(scene) : SQUARES;
@@ -498,7 +500,7 @@ export default function BuilderOptions() {
         // No builder edit goes while a gesture waits on its asks (ask.ts, D-261027-07).
         disabled={s.asking}
         ends
-        onRemove={() => actions.dispatch({ t: "build.clear", sceneId })}
+        onRemove={() => forms.knowingly(() => actions.dispatch({ t: "build.clear", sceneId }))}
       >
         Clear build
       </OptRemove>

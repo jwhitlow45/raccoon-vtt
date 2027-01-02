@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { projectState } from "#shared/project.ts";
 import { DM, P1, room, scene } from "#shared/testutil.ts";
 import type { RoomView } from "../../state/types.ts";
+import { HeldForms } from "../../lib/drafts.ts";
 import { mapThingStops } from "./formStops.ts";
 
 test("what is changed of a label or a pin is lost with it, with its scene and with the DM seat, and not as the DM goes to another scene", () => {
@@ -19,4 +20,17 @@ test("what is changed of a label or a pin is lost with it, with its scene and wi
     assert.equal(why(on("s1", all, P1)), "You are no longer a DM here.");
     assert.equal(why({ view: null, you: DM, projectedSceneId: "s1" }), null, "before the room is there");
   }
+});
+
+test("what this person's own press takes away is let go of and is no news to them, and what goes later is", () => {
+  const forms = new HeldForms();
+  const gone = { view: null, you: DM, projectedSceneId: null };
+  const held = { of: "your changes", stops: () => "It was deleted." };
+  let said: Map<string, string[]> | null = null;
+  forms.hold(Symbol("a"), held);
+  forms.knowingly(() => (said = forms.takeStopped(gone)));
+  assert.deepEqual([...said!], []);
+  assert.deepEqual([...forms.takeStopped(gone)], [], "let go of");
+  forms.hold(Symbol("b"), held);
+  assert.deepEqual([...forms.takeStopped(gone)], [["It was deleted.", ["your changes"]]]);
 });

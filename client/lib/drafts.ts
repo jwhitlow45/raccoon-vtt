@@ -71,9 +71,19 @@ export type HeldForm = { of: string; stops: Stops };
  */
 export class HeldForms {
   private readonly forms = new Map<symbol, HeldForm>();
+  private knows = false;
   hold(key: symbol, form: HeldForm | null): void {
     if (form) this.forms.set(key, form);
     else this.forms.delete(key);
+  }
+  /** Runs a press of this person's own that takes more than one thing away, such as Clear build. What it stops is let go of, and not news to them. */
+  knowingly(press: () => void): void {
+    this.knows = true;
+    try {
+      press();
+    } finally {
+      this.knows = false;
+    }
   }
   /** Lets go of those that the room as it is now stops, and returns them by why. */
   takeStopped(s: Parameters<Stops>[0]): Map<string, string[]> {
@@ -84,7 +94,7 @@ export class HeldForms {
       this.forms.delete(key);
       lost.set(why, [...(lost.get(why) ?? []), of]);
     }
-    return lost;
+    return this.knows ? new Map() : lost;
   }
 }
 

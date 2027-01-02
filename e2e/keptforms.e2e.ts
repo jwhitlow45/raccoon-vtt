@@ -316,6 +316,30 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
     await sleep(400);
     assert.equal(await notSaved("the label Shallows").count(), 0);
 
+    // Nor does its own Clear build.
+    await label(ford, run.sceneId, "Shallows");
+    await openLabel();
+    await dm.getByRole("toolbar", { name: "Map builder options" }).getByRole("button", { name: "More options" }).click();
+    const more = dm.getByRole("dialog", { name: "More Map builder options" });
+    await more.getByRole("button", { name: "Clear build", exact: true }).click();
+    await pressSettled();
+    assert.equal(await labelPane.count(), 1, "the pane still stands");
+    await more.getByRole("button", { name: "Clear build?", exact: true }).click();
+    await labelPane.waitFor({ state: "detached" });
+    await sleep(400);
+    assert.equal(await notSaved("the label Shallows").count(), 0, "cleared by this DM");
+
+    // What another DM changed of a label that this one only looked at is no change of theirs.
+    await label(ford, run.sceneId, "Shallows");
+    await clickSquare(dm, 9, 9);
+    await labelPane.waitFor();
+    await label(ford, run.sceneId, "Deep water");
+    await sleep(400);
+    await label(ford, run.sceneId, null);
+    await labelPane.waitFor({ state: "detached" });
+    await sleep(400);
+    assert.equal(await notSaved("the label Deep water").count(), 0, "nothing was typed");
+
     // Nor does another scene shown by this DM, whose own way out it was. Its deletion under the pane does.
     await ops.send({ t: "scene.create", scene: { id: cave, name: "Cave", bounds: { w: 30, h: 20 } } });
     await pin(cave);
