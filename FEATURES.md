@@ -2306,6 +2306,8 @@ The DM asks players for a saving throw or an ability check, and each player roll
 - **Add the date**, beside Add a secret while the room has a clock, adds a heading with the date and time (see Date and time). What is typed next stands under it.
 - When a page a player can read is new or changes, the Journal button shows a dot and the page reads "New" or "Updated".
 - **Map pins**: the Pin tool (DM) places a pin with a tap. Its pane sets a label, a linked page, a color and "DM only", and says who will see the pin. If the server refuses a change, the pane keeps it and says why. Tap a pin to open its pane, or drag it to move it. A page's "Pin to the map" places a pin linked to that page. Both take the placement marker by keyboard (see Tokens), and the new pin's pane opens with the cursor in its label.
+  - An open pane follows what another DM changes on the pin and keeps what its own DM has changed in it.
+  - Done asks before it saves a pin whose viewers another DM has changed meanwhile, or one that would show players another DM's new label: "Who can see this pin has changed. Every player will see it. Tap Done again to save it." A second Done saves it. A pin only the DM would see is saved at once.
 - Players see a pin only on their scene, out of the fog, and when they can read its linked page. Deleting a page makes its pins DM only.
 - With the Select tool, a tap on a pin opens its page, or shows its label when it links none, until a few seconds pass or the next tap elsewhere on the map.
 - A room holds up to 200 pages, and a scene up to 200 pins.
