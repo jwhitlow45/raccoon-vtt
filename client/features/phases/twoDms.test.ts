@@ -1,4 +1,4 @@
-import { type PageElement, PageInput, place, pointer, press, settled, type } from "../../components/testing/dom.ts";
+import { type PageElement, type PageInput, pointer, press, settled, type } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { MapPhase, Scene } from "#shared/model.ts";
@@ -10,9 +10,8 @@ import { refusalText } from "../../state/store.ts";
 import { Server, Window } from "../edits/testing.ts";
 
 const { createElement } = await import("react");
-const { createRoot } = await import("react-dom/client");
-const { RoomProvider, useRoomView } = await import("../../state/view.ts");
-const { RoomScopeProvider } = await import("../../state/scope.ts");
+const { leave, windowPage } = await import("../../components/testing/windowPage.ts");
+const { useRoomView } = await import("../../state/view.ts");
 const { PhasesSection } = await import("./PhasesSection.tsx");
 const { UseStillOnly } = await import("../animmap/MapVideoRow.tsx");
 const { LightSettings } = await import("../vision/VisionSettings.tsx");
@@ -23,25 +22,7 @@ const { LightSettings } = await import("../vision/VisionSettings.tsx");
  * before A's does or after it.
  */
 
-Object.assign(globalThis, {
-  getComputedStyle: () => ({ overflowY: "visible", width: "0px", getPropertyValue: () => "" }),
-  addEventListener() {},
-  removeEventListener() {},
-  HTMLInputElement: PageInput,
-  HTMLTextAreaElement: class {},
-  HTMLSelectElement: class {},
-  ResizeObserver: class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  },
-});
-
-let leave = () => {};
-afterEach(() => {
-  leave();
-  leave = () => {};
-});
+afterEach(leave);
 
 const MAP = { assetId: "day", widthPx: 1000, heightPx: 800, cellPx: 50, originPx: { x: 0, y: 0 } };
 const phase = (id: string, name: string): MapPhase => ({ id, name, assetId: id, widthPx: 1000, heightPx: 800 });
@@ -57,16 +38,8 @@ async function drawnFor(own: Partial<Scene>) {
     const s1 = useRoomView((s) => s.view?.scenes.s1);
     return s1 ? createElement("div", null, createElement(PhasesSection, { scene: s1 }), createElement(LightSettings, { scene: s1 }), createElement(UseStillOnly, { scene: s1 })) : null;
   };
-  const at = place();
-  const root = createRoot(at.root as never);
-  root.render(createElement(RoomProvider, { store: w.room as never, actions: w.actions as never, ui: w.ui as never, assets: { url: () => "/map.png" } as never, children: createElement(RoomScopeProvider, { scope: w.scope, children: createElement(Page) }) }));
-  await settled();
-  leave = () => {
-    root.unmount();
-    at.remove();
-    w.scope.dispose();
-  };
-  const all = (what: string): PageElement[] => at.root.querySelectorAll(what);
+  const { root, other, lands } = await windowPage(w, createElement(Page));
+  const all = (what: string): PageElement[] => root.querySelectorAll(what);
   const button = (name: string) => {
     const found = all("button").find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name);
     assert.ok(found, `a button named ${name}`);
@@ -93,14 +66,8 @@ async function drawnFor(own: Partial<Scene>) {
       onChange({ target: { value } });
       await settled();
     },
-    /** B's change reaches the room, and A's page where it is there to hear it. */
-    other: async (...ops: ClientOp[]) => {
-      for (const op of ops) server.change(op);
-      w.hear();
-      await settled();
-    },
-    /** What this page sent reaches the room. */
-    lands: async () => (w.answerAll(), await settled()),
+    other,
+    lands,
     names: () => (server.state.scenes.s1!.phases ?? []).map((p) => p.name),
     room: () => server.state.scenes.s1!,
     change: () => w.sent.map((op) => (op.t === "scene.update" ? op.patch.phase : op)),

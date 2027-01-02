@@ -1,4 +1,4 @@
-import { type PageElement, PageInput, place, pointer, settled } from "../../components/testing/dom.ts";
+import { type PageElement, pointer, settled } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { MapPhase, Scene } from "#shared/model.ts";
@@ -12,9 +12,7 @@ import type { ToolContext } from "../tools.ts";
 import { calibrationFromBox, renumberedBox, sameCalibration, scaledBox, steppedBox } from "./calibrate.ts";
 
 const { createElement } = await import("react");
-const { createRoot } = await import("react-dom/client");
-const { RoomProvider } = await import("../../state/view.ts");
-const { RoomScopeProvider } = await import("../../state/scope.ts");
+const { leave, windowPage } = await import("../../components/testing/windowPage.ts");
 const { boxCalibration, gridSlot, ontoImage, shapeChanged } = await import("./store.ts");
 const { boxAround, showOutcome } = await import("./outcome.ts");
 const { gridTool } = await import("./tool.tsx");
@@ -26,25 +24,7 @@ const { default: GridOptions } = await import("./Options.tsx");
  * (docs/design/design-v1-two-at-once.md 2.1).
  */
 
-Object.assign(globalThis, {
-  getComputedStyle: () => ({ overflowY: "visible", width: "0px", getPropertyValue: () => "" }),
-  addEventListener() {},
-  removeEventListener() {},
-  HTMLInputElement: PageInput,
-  HTMLTextAreaElement: class {},
-  HTMLSelectElement: class {},
-  ResizeObserver: class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  },
-});
-
-let leave = () => {};
-afterEach(() => {
-  leave();
-  leave = () => {};
-});
+afterEach(leave);
 
 const phase = (id: string, widthPx: number): MapPhase => ({ id, name: id, assetId: id, widthPx, heightPx: widthPx / 2 });
 /** Day, and Night half as wide: 20 squares of 50 px across Day. */
@@ -66,15 +46,7 @@ async function opened(own: Partial<Scene>) {
   const store = w.scope.get(gridSlot);
   const mine = () => w.room.getState().view!.scenes.s1!;
   gridTool.activate!({ scope: w.scope, scene: mine(), camera: () => ({ x: 0, y: 0, scale: 50 }) } as unknown as ToolContext);
-  const at = place();
-  const root = createRoot(at.root as never);
-  root.render(createElement(RoomProvider, { store: w.room as never, actions: w.actions as never, ui: w.ui as never, children: createElement(RoomScopeProvider, { scope: w.scope, children: createElement(GridOptions) }) }));
-  await settled();
-  leave = () => {
-    root.unmount();
-    at.remove();
-    w.scope.dispose();
-  };
+  const { root, other, lands } = await windowPage(w, createElement(GridOptions));
   return {
     w,
     store,
@@ -83,16 +55,12 @@ async function opened(own: Partial<Scene>) {
     /** The box on `n` squares of the image on screen, so that each is `px` there. */
     lines: async (px: number, x = 0) => (store.setState({ box: { x, y: 0, size: 3 * px } }), await settled()),
     press: async (word: string) => {
-      const button = at.root.querySelectorAll("button").find((b) => said(b) === word);
+      const button = root.querySelectorAll("button").find((b) => said(b) === word);
       assert.ok(button, `a button ${word}`);
       await pointer(button);
     },
-    other: async (...ops: ClientOp[]) => {
-      for (const op of ops) server.change(op);
-      w.hear();
-      await settled();
-    },
-    lands: async () => (w.answerAll(), await settled()),
+    other,
+    lands,
     /** What the box on screen stands for. */
     cal: () => boxCalibration(store.getState().box!, store.getState().found, "s1", SQUARES),
   };

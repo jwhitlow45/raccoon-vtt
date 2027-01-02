@@ -1,18 +1,17 @@
-import { PageEvent, place, press, settled, type as typeText, type PageElement, type PageInput } from "../components/testing/dom.ts";
+import { PageEvent, press, settled, type as typeText, type PageElement, type PageInput } from "../components/testing/dom.ts";
 import assert from "node:assert/strict";
-import { after, afterEach, before, describe, test } from "node:test";
+import { afterEach, before, describe, test } from "node:test";
 import type { RoomState, Trap } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { scene } from "#shared/testutil.ts";
 import { Server, Window } from "../features/edits/testing.ts";
 
 const { createElement } = await import("react");
-const { createRoot } = await import("react-dom/client");
+const { leave, windowPage } = await import("../components/testing/windowPage.ts");
 const { leaveFieldFirst } = await import("./fieldFirst.ts");
 const { scenesFoldsSlot } = await import("./folds.ts");
 const { isFilledIn, newSceneSlot } = await import("../features/scenes/newSceneDraft.ts");
-const { RoomProvider, useRoomView } = await import("../state/view.ts");
-const { RoomScopeProvider } = await import("../state/scope.ts");
+const { useRoomView } = await import("../state/view.ts");
 
 /*
  * A number typed and then a button tapped in Safari on an iPhone, which
@@ -20,39 +19,18 @@ const { RoomScopeProvider } = await import("../state/scope.ts");
  * from before, and the typed one was saved later, into the next draft.
  */
 
-// The test page has no layout, and one window for all its tests.
-Object.assign(globalThis, {
-  getComputedStyle: () => ({ overflowY: "visible", width: "0px", getPropertyValue: () => "" }),
-  ResizeObserver: class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  },
-});
+// The test page has one window for all its tests.
 before(() => leaveFieldFirst(window));
 
-let leave = () => {};
-afterEach(() => {
-  leave();
-  leave = () => {};
-});
-after(() => leave());
+afterEach(leave);
 
 async function drawn(change: Partial<RoomState>, what: () => ReturnType<typeof createElement> | null) {
   const server = new Server();
   server.state = { ...server.state, ...change };
   const w = new Window(server);
-  const at = place();
-  const root = createRoot(at.root as never);
-  root.render(createElement(RoomProvider, { store: w.room as never, actions: w.actions as never, ui: w.ui as never, assets: { url: () => "/map.png" } as never, children: createElement(RoomScopeProvider, { scope: w.scope, children: createElement(what) }) }));
-  await settled();
-  leave = () => {
-    root.unmount();
-    at.remove();
-    w.scope.dispose();
-  };
+  const { root } = await windowPage(w, createElement(what));
   const button = (name: string): PageElement => {
-    const buttons = at.root.querySelectorAll("button").filter((b) => b.getClientRects().length > 0);
+    const buttons = root.querySelectorAll("button").filter((b) => b.getClientRects().length > 0);
     const found = buttons.find((b) => b.textContent === name) ?? buttons.find((b) => b.textContent.startsWith(name));
     assert.ok(found, name);
     return found;
@@ -62,7 +40,7 @@ async function drawn(change: Partial<RoomState>, what: () => ReturnType<typeof c
     w,
     /** A finger's tap in Safari on an iPhone: the field that has the focus keeps it. */
     touch: async (name: string) => {
-      const radio = (at.root.querySelectorAll("input") as PageInput[]).find((i) => i.type === "radio" && i.closest("label")!.textContent === name);
+      const radio = (root.querySelectorAll("input") as PageInput[]).find((i) => i.type === "radio" && i.closest("label")!.textContent === name);
       const on = radio ?? button(name);
       for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click"]) {
         // It has changed by the time the page hears of the click.
@@ -76,7 +54,7 @@ async function drawn(change: Partial<RoomState>, what: () => ReturnType<typeof c
       await settled();
     },
     type: async (name: string, words: string) => {
-      const field = at.root.querySelectorAll("input").find((i) => i.getAttribute("aria-label") === name) as PageInput | undefined;
+      const field = root.querySelectorAll("input").find((i) => i.getAttribute("aria-label") === name) as PageInput | undefined;
       assert.ok(field, name);
       field.focus();
       field.setSelectionRange(0, field.value.length);
@@ -108,7 +86,6 @@ describe("a button tapped with a number still in its field", () => {
       await r.type("Squares across", "44");
       await r.touch(name);
       leave();
-      leave = () => {};
       await settled();
       const draft = r.w.scope.get(newSceneSlot).getState();
       assert.deepEqual([draft.way, isFilledIn(draft)], [name === "Cancel" ? "mat" : "builder", false]);

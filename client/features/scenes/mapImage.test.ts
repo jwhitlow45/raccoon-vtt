@@ -1,4 +1,4 @@
-import { type PageElement, PageEvent, PageInput, place, settled } from "../../components/testing/dom.ts";
+import { type PageElement, PageEvent, type PageInput, settled } from "../../components/testing/dom.ts";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { Scene } from "#shared/model.ts";
@@ -10,9 +10,8 @@ import type { RunOutcome } from "../animmap/upload.ts";
 import type { SearchAnswer, SearchRequest } from "../grid/findGrid.ts";
 
 const { createElement } = await import("react");
-const { createRoot } = await import("react-dom/client");
-const { RoomProvider, useRoomView } = await import("../../state/view.ts");
-const { RoomScopeProvider } = await import("../../state/scope.ts");
+const { leave, windowPage } = await import("../../components/testing/windowPage.ts");
+const { useRoomView } = await import("../../state/view.ts");
 const { SCENES_SECTIONS, scenesFoldsSlot } = await import("../../lib/folds.ts");
 const { newSceneSlot } = await import("./newSceneDraft.ts");
 const { mapUploadsSlot } = await import("./mapUploads.ts");
@@ -36,29 +35,17 @@ class FakeWorker {
   terminate() {}
 }
 
-// The test page has no layout.
+// A search for a grid is answered by hand, and a part of the page that says it scrolls does.
 Object.assign(globalThis, {
   Worker: FakeWorker,
   getComputedStyle: (el: PageElement) => ({ overflowY: el.hasAttribute?.("data-scrolls") ? "auto" : "visible", width: "0px", getPropertyValue: () => "" }),
-  addEventListener() {},
-  removeEventListener() {},
-  HTMLInputElement: PageInput,
-  HTMLTextAreaElement: class {},
-  HTMLSelectElement: class {},
-  ResizeObserver: class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  },
 });
 
 // The server's owner has animated maps on, which a page reads once.
 api.getConfig = async () => ({ animatedMaps: true }) as never;
 const real = { ...api };
-let leave = () => {};
 afterEach(() => {
   leave();
-  leave = () => {};
   searches.length = 0;
   Object.assign(api, real);
 });
@@ -89,22 +76,13 @@ async function picked(own: Partial<Scene>, hidden = false, video?: RunOutcome[])
     const s1 = useRoomView((s) => s.view?.scenes.s1);
     return createElement("div", { hidden, "data-scrolls": "" }, s1 ? createElement(SceneSettings, { scene: s1, close: (how) => void closed.push(how) }) : null);
   };
-  const at = place();
-  const root = createRoot(at.root as never);
-  const ui = { ...w.ui, notify: (text: string) => void said.push(text) };
-  root.render(createElement(RoomProvider, { store: w.room as never, actions: w.actions as never, ui: ui as never, assets: { url: () => "/map.png" } as never, children: createElement(RoomScopeProvider, { scope: w.scope, children: createElement(Page) }) }));
-  await settled();
-  leave = () => {
-    root.unmount();
-    at.remove();
-    w.scope.dispose();
-  };
+  const { root, other, lands } = await windowPage(w, createElement(Page), { ...w.ui, notify: (text: string) => void said.push(text) });
   /** What became of a video this upload made: it stays in the room, or is deleted. */
   const videos: string[] = [];
   if (video) Object.assign(w.scope.get(mapUploadsSlot).get("map:s1")!.upload.hold, { run: async () => video.shift()!, taken: () => videos.push("taken"), release: () => videos.push("released") });
   const pick = async (file: File) => {
     // While a video waits, the row's last button for an image asks for its still.
-    const inputs = at.root.querySelectorAll("input").filter((i) => i.closest('[aria-label="Map image"]') && (i.getAttribute("accept") ?? "").includes("image/")) as PageInput[];
+    const inputs = root.querySelectorAll("input").filter((i) => i.closest('[aria-label="Map image"]') && (i.getAttribute("accept") ?? "").includes("image/")) as PageInput[];
     const input = file.type.startsWith("image/") ? (inputs.find((i) => i.getAttribute("accept") === "image/*") ?? inputs[0]!) : inputs[0]!;
     Object.assign(input, { files: [file] });
     input.dispatchEvent(new PageEvent("change"));
@@ -133,25 +111,23 @@ async function picked(own: Partial<Scene>, hidden = false, video?: RunOutcome[])
           },
         },
       });
-      const box = at.root.querySelector("[data-scrolls]")!;
+      const box = root.querySelector("[data-scrolls]")!;
       Object.assign(box, { scrollHeight: 2_000, clientHeight: 400, getBoundingClientRect: () => ({ top: 100, bottom: 500, left: 0, right: 400, width: 400 }) });
       Object.assign(row, { getBoundingClientRect: () => ({ top: 100 + top, bottom: 300 + top, left: 0, right: 400, width: 400 }) });
     },
     /** What the DM does there: in the row, elsewhere in the settings that hold it, or on the map beside them. */
     does: (type: string, where: "the row" | "the settings" | "the map") => {
       const row = w.scope.get(mapUploadsSlot).get("map:s1")!.upload.host.current!.parentElement as unknown as PageElement;
-      const on = where === "the row" ? row : where === "the settings" ? at.root.querySelector("[data-scrolls]")! : at.root;
+      const on = where === "the row" ? row : where === "the settings" ? root.querySelector("[data-scrolls]")! : root;
       on.dispatchEvent(new PageEvent(type));
     },
-    line: () => at.root.querySelectorAll('[role="alert"]').map((e: PageElement) => e.textContent),
+    line: () => root.querySelectorAll('[role="alert"]').map((e: PageElement) => e.textContent),
     /** The upload is done, and the search for a grid runs on. */
     uploaded: async (...size: Parameters<typeof land>) => (land(...size), await settled()),
-    /** The other DM does something, and this page hears of it. */
-    other: async (op: ClientOp) => (server.change(op), w.hear(), await settled()),
+    other,
     found: async (answer: SearchAnswer) => (searches.pop()!.onmessage!({ data: answer }), await settled()),
     map: () => w.room.getState().view!.scenes.s1!.map!,
-    /** What this page sent reaches the room, and its answer this page. */
-    lands: async () => (w.answerAll(), await settled()),
+    lands,
     room: () => server.state.scenes.s1!,
     refuses: (words: string) => void (server.refuses = words),
     toasts: () => w.says(),
@@ -445,16 +421,8 @@ test("a new scene takes the name as it was typed while its map went up", async (
   api.listAssets = async () => ({ assets: [] }) as never;
   const draft = w.scope.get(newSceneSlot);
   draft.setState({ way: "map", file: new File([new Uint8Array(40)], "crypt_20x20.png", { type: "image/png" }) });
-  const at = place();
-  const root = createRoot(at.root as never);
-  root.render(createElement(RoomProvider, { store: w.room as never, actions: w.actions as never, ui: w.ui as never, assets: { url: () => "/map.png" } as never, children: createElement(RoomScopeProvider, { scope: w.scope, children: createElement(NewScene, { sceneCount: 1, shown: true, close() {}, onShow() {}, onLeave() {} }) }) }));
-  await settled();
-  leave = () => {
-    root.unmount();
-    at.remove();
-    w.scope.dispose();
-  };
-  at.root.querySelectorAll("button").find((b) => b.textContent.includes("Upload and create"))!.dispatchEvent(new PageEvent("click"));
+  const { root } = await windowPage(w, createElement(NewScene, { sceneCount: 1, shown: true, close() {}, onShow() {}, onLeave() {} }));
+  root.querySelectorAll("button").find((b) => b.textContent.includes("Upload and create"))!.dispatchEvent(new PageEvent("click"));
   await settled();
   draft.setState({ name: "The flooded crypt" });
   await settled();
