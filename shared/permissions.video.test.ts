@@ -109,6 +109,7 @@ describe("the server's switch off (docs/design/design-v1-animated-maps.md 9.2, D
     assert.equal(decide({ t: "scene.create", scene: { id: "s9", name: "Crypt", bounds: { w: 30, h: 17 }, map: { ...STILL, video: video("v-new") } } }, state, off), refused);
     const list = held().scenes.s1!.phases!;
     assert.equal(decide({ t: "scene.update", sceneId: "s1", patch: { phases: [...list, phase("p4", "a-fire", video("v-new"))] } }, state, off), refused);
+    assert.equal(decide({ t: "scene.update", sceneId: "s1", patch: { phase: { add: phase("p4", "a-fire", video("v-new")) } } }, state, off), refused);
     // On, the same ops pass, and with no switch given (the dev fixture's local server) nothing is refused for it.
     assert.equal(decide({ t: "scene.setMap", sceneId: "s2", map: { ...STILL, video: video("v-new") } }, state, depsWith({ animatedMaps: true })), "ok");
     assert.equal(decide({ t: "scene.setMap", sceneId: "s2", map: { ...STILL, video: video("v-new") } }, state, depsWith()), "ok");

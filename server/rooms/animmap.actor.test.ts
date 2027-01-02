@@ -107,6 +107,9 @@ describe("a map's video in the room actor (docs/design/design-v1-animated-maps.m
     await dm.apply({ t: "scene.update", sceneId: f.sceneId, patch: { phases } });
     const listed = lastStored(h) as { patch: { phases: MapPhase[] } };
     assert.deepEqual(listed.patch.phases.map((p) => p.video), [real(FRESH), real(NIGHT)]);
+    await dm.apply({ t: "scene.update", sceneId: f.sceneId, patch: { phase: { add: { ...phase("p3", FIRE_STILL, sent(DAY)), widthPx: 7, heightPx: 7 } } } });
+    const { add } = (lastStored(h) as { patch: { phase: { add: MapPhase } } }).patch.phase;
+    assert.deepEqual([add.widthPx, add.heightPx, add.video], [1920, 1080, real(DAY)], "a phase added to the list as well");
     await dm.apply({ t: "scene.create", scene: { id: uuidv7(), name: "Crypt", bounds: { w: 30, h: 17 }, map: { ...MAP, video: sent(DAY) } } });
     assert.deepEqual((lastStored(h) as { scene: { map: SceneMap } }).scene.map.video, real(DAY));
   });

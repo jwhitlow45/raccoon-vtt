@@ -117,18 +117,18 @@ const GOES: Record<ClientOp["t"], Goes> = {
   "fog.discard": "all",
   "fog.reset": "all",
   "build.clear": "all",
+  "scene.update": "joins",
+  "scene.setMap": "joins",
+  "scene.setGrid": "joins",
   "encounter.setValues": "joins",
   "room.update": "newest",
   "view.follow": "newest",
   "view.blackout": "newest",
   "member.update": "newest",
-  "scene.update": "newest",
   "scene.reorder": "newest",
   "floor.order": "newest",
   "floor.open": "newest",
   "floorLink.update": "newest",
-  "scene.setMap": "newest",
-  "scene.setGrid": "newest",
   "scene.setPhase": "newest",
   "token.move": "newest",
   "token.moveMany": "newest",
@@ -176,6 +176,7 @@ const GOES: Record<ClientOp["t"], Goes> = {
   "actor.effects": "more",
   "pin.put": "more",
 };
+const MAP = { assetId: "a1", widthPx: 1000, heightPx: 800, cellPx: 50, originPx: { x: 0, y: 0 } };
 const ops = (goes: Goes) => Object.entries(GOES).filter(([, g]) => g === goes).map(([t]) => t).sort();
 
 describe("what each op a page sends goes by", () => {
@@ -186,6 +187,9 @@ describe("what each op a page sends goes by", () => {
 
   test("those that say what they change take the fields that say it", () => {
     const fields: Partial<Record<ClientOp["t"], object[]>> = {
+      "scene.update": [{ sceneId: "s1", patch: { phase: { id: "p1", set: { light: null } } } }],
+      "scene.setMap": [{ sceneId: "s1", map: MAP, phaseId: "p1" }],
+      "scene.setGrid": [{ sceneId: "s1", cellPx: 50, originPx: { x: 0, y: 0 }, of: { widthPx: 1000, heightPx: 800 } }],
       "encounter.setValues": [{ values: [{ entryId: "n1", value: 12, was: null }] }],
     };
     assert.deepEqual(ops("joins"), Object.keys(fields).sort());

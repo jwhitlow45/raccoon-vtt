@@ -26,7 +26,7 @@ export const ENTRY_ID_PATHS: Readonly<Record<string, readonly string[]>> = {
   "fog.draft": ["add[]"],
   "fog.live": ["ops[]"],
   "roll.change": ["ask"],
-  "scene.update": ["patch.phases[]"],
+  "scene.update": ["patch.phases[]", "patch.phase.add"],
   "token.create": ["token.actor.inline.effects[]"],
 };
 
@@ -85,6 +85,7 @@ export const ENTITY_ID_PATHS: Readonly<Record<string, readonly string[]>> = {
 export const EXISTING_ID_PATHS: Readonly<Record<string, readonly string[]>> = {
   "actor.use": ["use"],
   "roll.ask": ["replaces[]"],
+  "scene.update": ["patch.phase"],
 };
 
 /** Every object a path reaches in a value, `[]` standing for each element of an array. */

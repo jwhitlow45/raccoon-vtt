@@ -5673,8 +5673,8 @@ async function recheckQuotaOnLoad(deps: ActorDeps, quotaBytes: number): Promise<
 }
 
 /**
- * `scene.setMap`, `scene.create` (a floor's own map too) and a phase list
- * carry the map's canonical size, and a handout's pages each page's, which
+ * `scene.setMap`, `scene.create` (a floor's own map too), a phase list and a
+ * phase added to one carry the map's canonical size, and a handout's pages each page's, which
  * only the asset row knows (design 5). The row's
  * values replace whatever the client sent, before authorization sees the
  * op. An asset the room cannot use keeps the client's numbers, and
@@ -5695,6 +5695,9 @@ function withAssetSizes(op: Op, facts: Map<string, AssetFact>): Op {
   if (op.t === "scene.update" && op.patch.phases) {
     const phases = op.patch.phases.map((phase) => withVideoFacts(withMapSize(phase, facts), facts));
     return { ...op, patch: { ...op.patch, phases } };
+  }
+  if (op.t === "scene.update" && op.patch.phase && "add" in op.patch.phase) {
+    return { ...op, patch: { ...op.patch, phase: { add: withVideoFacts(withMapSize(op.patch.phase.add, facts), facts) } } };
   }
   if (op.t === "scene.setMap" && op.map) return { ...op, map: withVideoFacts(withMapSize(op.map, facts), facts) };
   if (op.t === "scene.create" && op.scene.map) return { ...op, scene: { ...op.scene, map: withVideoFacts(withMapSize(op.scene.map, facts), facts) } };

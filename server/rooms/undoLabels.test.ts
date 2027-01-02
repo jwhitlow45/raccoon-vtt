@@ -152,6 +152,7 @@ describe("undo step labels", () => {
     const put = (id: string) => ({ id, art: { key: "oak-tree" }, x: 1, y: 1, w: 1, h: 1, rotation: 0, z: 0, visibility: "all" as const });
     assert.equal(describeOp({ t: "scene.duplicate", sceneId: "s1", newSceneId: "s2", name: "Copy", include: { creatures: true, characters: false, fog: false, drawings: false } }, s), "duplicating the scene Goblin cave");
     assert.equal(describeOp({ t: "scene.setPhase", sceneId: "s1", phaseId: "p2" }, s), "switching the scene Goblin cave to the phase On fire");
+    assert.equal(describeOp({ t: "scene.update", sceneId: "s1", patch: { phase: { id: "p2", set: { light: "dark" } } } }, s), "changing the phases of the scene Goblin cave");
     assert.equal(describeOp({ t: "scene.update", sceneId: "s1", patch: { folder: "Act 1" } }, s), "moving the scene Goblin cave to the folder Act 1");
     assert.equal(describeOp({ t: "scene.update", sceneId: "s1", patch: { folder: null } }, s), "taking the scene Goblin cave out of its folder");
     assert.equal(describeOp({ t: "build.stamps", sceneId: "s1", put: [put("new")] }, s), "placing a stamp");

@@ -267,7 +267,7 @@ export const NEW_ID_PATHS: { readonly [T in OpType]: NewIdRule<T> } = {
   "member.update": "none",
   "scene.create": "none",
   // A map phase is new in a scene that lacks it, as is the id an older phase stored without one takes when the list is next written.
-  "scene.update": { nested: (op) => (op.patch.phases ?? []).map((p) => ({ key: `scene:${op.sceneId}`, id: p.id })) },
+  "scene.update": { nested: (op) => (op.patch.phase && "add" in op.patch.phase ? [op.patch.phase.add] : (op.patch.phases ?? [])).map((p) => ({ key: `scene:${op.sceneId}`, id: p.id })) },
   "vision.holders": "none",
   "scene.delete": "none",
   "scene.reorder": "none",

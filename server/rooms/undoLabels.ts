@@ -72,7 +72,7 @@ export function describeOp(op: ClientOp, before: RoomState, viewer?: Viewer, aft
       if (op.patch.folder !== undefined && Object.keys(op.patch).length === 1) {
         return op.patch.folder === null ? `taking ${scene(op.sceneId)} out of its folder` : `moving ${scene(op.sceneId)} to ${the("folder", op.patch.folder)}`;
       }
-      if (op.patch.phases !== undefined && Object.keys(op.patch).length === 1) return `changing the phases of ${scene(op.sceneId)}`;
+      if ((op.patch.phases ?? op.patch.phase) !== undefined && Object.keys(op.patch).length === 1) return `changing the phases of ${scene(op.sceneId)}`;
       if (op.patch.suggestedView !== undefined && Object.keys(op.patch).length === 1) return `changing the suggested view of ${scene(op.sceneId)}`;
       if (op.patch.weather !== undefined && Object.keys(op.patch).length === 1) return `changing the weather of ${scene(op.sceneId)}`;
       if (op.patch.sound !== undefined && Object.keys(op.patch).length === 1) return `changing the sound of ${scene(op.sceneId)}`;

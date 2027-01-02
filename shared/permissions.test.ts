@@ -1004,6 +1004,8 @@ describe("wave 3 map ops", () => {
     assert.equal(dmCode({ t: "scene.update", sceneId: "s1", patch: { thumb: null } }), "ok");
     assert.equal(dmCode({ t: "scene.update", sceneId: "s1", patch: { phases: [phase("map-1"), { ...phase("map-2"), id: "q" }] } }), "ok");
     assert.equal(dmCode({ t: "scene.update", sceneId: "s1", patch: { phases: [phase("map-1"), { ...phase("token-2"), id: "q" }] } }), "gone");
+    assert.equal(dmCode({ t: "scene.update", sceneId: "s1", patch: { phase: { add: phase("map-1") } } }), "ok");
+    assert.equal(dmCode({ t: "scene.update", sceneId: "s1", patch: { phase: { add: phase("token-2") } } }), "gone");
     assert.equal(dmCode({ t: "build.stamps", sceneId: "s1", put: [stamp({ key: "oak" }), stamp({ assetId: "token-1" })] }), "ok");
     assert.equal(dmCode({ t: "build.stamps", sceneId: "s1", put: [stamp({ assetId: "map-1" })] }), "gone");
   });

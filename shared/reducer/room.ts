@@ -7,7 +7,7 @@ import type { Encounter, GridShape, MemberId, PathStop, RoomSettings, RoomState,
 import type { Op, OpOf } from "../protocol.ts";
 import { autoWallsOf } from "../rules/autoWalls.ts";
 import { HEX_ORIGIN, OWN_SQUARE_GRID, gridOfShape, hexOriginBefore, switchRefusal } from "../rules/grid.ts";
-import { setGridWithPhases, setMapWithPhases, withPhases } from "./phases.ts";
+import { changePhases, PHASE_WORDS, setGridOnMap, setGridWithPhases, setMapWithPhases, withPhases } from "./phases.ts";
 import { forgetExplored, forgetHolder } from "./map.ts";
 import { invalid, gone, type Tx } from "./tx.ts";
 import { deleteToken } from "./tokens.ts";
@@ -389,8 +389,11 @@ export function sceneUpdate(tx: Tx, op: OpOf<"scene.update">): void {
     // off again, and a patch that names fog itself decides.
     if (p.vision.on && scene.vision?.on !== true && p.fogEnabled === undefined) next.fogEnabled = true;
   }
-  // A new phase list writes the map from the scene's reference grid, held on hexes as every other map write is (review HX2-OPUS-04).
-  tx.write(keys.scene(scene.id), p.phases !== undefined ? onHexGrid(withPhases(next, p.phases)) : next);
+  const phased = p.phases !== undefined ? withPhases(next, p.phases) : p.phase !== undefined ? changePhases(next, p.phase) : next;
+  // A change to the phases that is done already, sent alone, leaves no step to undo.
+  if (p.phase !== undefined && phased === next && Object.keys(p).length === 1) return;
+  // A phase list writes the map from the scene's reference grid, held on hexes as every other map write is (review HX2-OPUS-04).
+  tx.write(keys.scene(scene.id), phased === next ? next : onHexGrid(phased));
 }
 
 /**
@@ -481,8 +484,8 @@ export function sceneReorder(tx: Tx, op: OpOf<"scene.reorder">): void {
 
 export function sceneSetMap(tx: Tx, op: OpOf<"scene.setMap">): void {
   const scene = tx.scene(op.sceneId);
-  if (scene.phases) {
-    tx.write(keys.scene(scene.id), onHexGrid(setMapWithPhases(scene, op.map)));
+  if (scene.phases || op.phaseId !== undefined) {
+    tx.write(keys.scene(scene.id), onHexGrid(setMapWithPhases(scene, op.map, op.phaseId)));
     return;
   }
   const next: Scene = { ...scene };
@@ -493,7 +496,7 @@ export function sceneSetMap(tx: Tx, op: OpOf<"scene.setMap">): void {
 
 export function sceneSetGrid(tx: Tx, op: OpOf<"scene.setGrid">): void {
   const scene = tx.scene(op.sceneId);
-  if (!scene.map) throw invalid("the scene has no map to align");
+  if (!scene.map) throw invalid(op.of ? PHASE_WORDS.noImage : "the scene has no map to align");
   const next: Scene = { ...scene };
   if (op.gridShape !== undefined) {
     // Use default must recheck against the server's current cell data before any part of the restoration lands.
@@ -510,5 +513,5 @@ export function sceneSetGrid(tx: Tx, op: OpOf<"scene.setGrid">): void {
     tx.write(keys.scene(scene.id), onHexGrid(setGridWithPhases(next, op)));
     return;
   }
-  tx.write(keys.scene(scene.id), onHexGrid({ ...next, map: { ...scene.map, cellPx: op.cellPx, originPx: op.originPx } }));
+  tx.write(keys.scene(scene.id), onHexGrid({ ...next, map: setGridOnMap(scene.map, op) }));
 }

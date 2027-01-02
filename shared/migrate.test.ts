@@ -2635,7 +2635,12 @@ describe("op version 79, one roll lands once (ONE_ROLL_OP_VERSION)", () => {
 });
 
 describe("op version 80, a change says what it changes (TWO_AT_ONCE_OP_VERSION)", () => {
-  const OPS = [{ t: "encounter.setValues", values: [{ entryId: "e1", value: 12, was: null }] }];
+  const OPS = [
+    { t: "encounter.setValues", values: [{ entryId: "e1", value: 12, was: null }] },
+    { t: "scene.update", sceneId: "s1", patch: { phase: { swap: ["day", "night"] } } },
+    { t: "scene.setMap", sceneId: "s1", map: { assetId: "a1", widthPx: 10, heightPx: 10, cellPx: 1, originPx: { x: 0, y: 0 } }, phaseId: "day" },
+    { t: "scene.setGrid", sceneId: "s1", cellPx: 5, originPx: { x: 0, y: 0 }, of: { widthPx: 10, heightPx: 10 } },
+  ];
 
   test("is an identity step at 80, and the room format stays", () => {
     assert.equal(TWO_AT_ONCE_OP_VERSION, 80);

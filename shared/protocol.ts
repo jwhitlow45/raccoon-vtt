@@ -602,6 +602,23 @@ const mapPhases = z
   .max(LIMITS.phasesPerScene)
   .refine((list) => new Set(list.map((p) => p.id)).size === list.length, { message: "a phase is listed twice" });
 /**
+ * One change to a scene's list of map phases, from change format 80: a phase added at the end, a
+ * phase's name or light, two neighbors swapped, the upper one first, or a
+ * phase removed. `to` is the phase the map switches to where the one removed
+ * shows, and `light: null` leaves the scene's light alone.
+ */
+const phaseChange = z.union([
+  z.strictObject({ add: mapPhase }),
+  z.strictObject({
+    id,
+    set: z.strictObject({ name: name.optional(), light: lightLevel.nullable().optional() }).refine((s) => s.name !== undefined || s.light !== undefined, { message: "a phase's change changes something" }),
+  }),
+  z.strictObject({ swap: z.tuple([id, id]).refine(([upper, lower]) => upper !== lower, { message: "a phase is swapped with another" }) }),
+  z.strictObject({ id, remove: z.literal(true), to: id.nullable() }),
+]);
+/** An image's size in pixels, which a grid lined up on it goes by. */
+const imageSize = z.strictObject({ widthPx: pixelSize, heightPx: pixelSize });
+/**
  * The calibration of a scene with phases, in the pixels of its reference
  * size (Scene.phaseGrid). The reducer holds each phase's own grid to the
  * map's bounds. The reference need not be any phase's size any more, so its
@@ -2446,6 +2463,8 @@ const stateClientOps = [
        * switches to the first one left. `scene.setMap` with null removes them all.
        */
       phases: mapPhases.optional(),
+      /** One change to that list as it stands, or to the one a map with none starts with (shared/reducer/phases.ts). */
+      phase: phaseChange.optional(),
       blockMovement: z.boolean().optional(),
       /** Turning vision on turns the scene's fog on too, unless the same patch says otherwise (section 4.3.1). */
       vision: sceneVisionPatch.optional(),
@@ -2467,7 +2486,7 @@ const stateClientOps = [
        */
       floor: z.strictObject({ name: floorName.optional(), height: floorHeight.optional() }).optional(),
     }),
-  }),
+  }).refine((o) => o.patch.phase === undefined || o.patch.phases === undefined, { message: "a change to the phases comes without the whole list" }),
   /**
    * Which players on a per-player scene's holder list see and remember for
    * themselves (docs/design/design-v1-per-player-vision.md 6.1): exactly the
@@ -2540,11 +2559,14 @@ const stateClientOps = [
   }),
   /** Removes both ends of stairs, a ladder or an opening (3, phase 4 3). Setup. */
   op("floorLink.delete", { linkId: plainId }),
-  op("scene.setMap", { sceneId: id, map: sceneMap.nullable() }),
+  /** `phaseId`, from change format 80, is the phase the image is for, which goes there whichever one shows. Without it the image goes to the one that shows. */
+  op("scene.setMap", { sceneId: id, map: sceneMap.nullable(), phaseId: id.optional() }).refine((o) => o.phaseId === undefined || o.map !== null, { message: "a phase takes an image" }),
   op("scene.setGrid", {
     sceneId: id,
     cellPx: sceneMap.shape.cellPx,
     originPx: sceneMap.shape.originPx,
+    /** The size of the image the grid was lined up on, from change format 80. The map may show another by now, which takes the same squares. */
+    of: imageSize.optional(),
     /** Use default restores these with the calibration, subject to the shape switch's refusal. */
     gridShape: gridShapeChoice.optional(),
     bounds: sceneBounds.optional(),
@@ -3523,6 +3545,8 @@ export type EntryInput = z.infer<typeof entryInput>;
 export type RestoreEntry = z.infer<typeof restoreEntry>;
 export type HpChange = z.infer<typeof hpChange>;
 export type FreeWallInput = z.infer<typeof freeWall>;
+export type PhaseChange = z.infer<typeof phaseChange>;
+export type ImageSize = z.infer<typeof imageSize>;
 export type StampInput = z.infer<typeof stampInput>;
 export type LightInput = z.infer<typeof lightInput>;
 export type MapPhaseInput = z.infer<typeof mapPhase>;

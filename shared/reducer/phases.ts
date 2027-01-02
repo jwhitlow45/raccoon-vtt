@@ -1,6 +1,7 @@
 import { keys } from "../keys.ts";
+import { LIMITS } from "../limits.ts";
 import type { MapPhase, PhaseGrid, Scene, SceneMap } from "../model.ts";
-import type { MapPhaseInput, OpOf } from "../protocol.ts";
+import type { ImageSize, MapPhaseInput, OpOf, PhaseChange } from "../protocol.ts";
 import { HEX_ORIGIN, hexOriginBefore } from "../rules/grid.ts";
 import { gone, invalid, type Tx } from "./tx.ts";
 
@@ -19,6 +20,21 @@ export const NOT_SAME_SHAPE = "This image is not the same shape as the map, so t
 export const TOO_SMALL = "This image is too small for the map's grid.";
 export const GRID_DOES_NOT_FIT = "That grid would not fit every phase of this map.";
 
+/** The refusals of a change made on a map that changed meanwhile. */
+export const PHASE_WORDS = {
+  gone: "Not saved. That phase was removed.",
+  last: "Not saved. A map keeps its last phase.",
+  moved: "Not saved. The order changed as you pressed.",
+  switches: "Not saved. The map would switch to another phase now.",
+  noImage: "Not saved. That map image was removed.",
+  full: `A map can have at most ${LIMITS.phasesPerScene} phases.`,
+  otherShape: "Not saved. The map has an image of another shape now.",
+  gridMisfit: "Not saved. That grid does not fit the map's image now.",
+} as const;
+
+/** What a map's image is called as the first phase of its list. */
+export const FIRST_PHASE_NAME = "Day";
+
 /**
  * The bounds the protocol puts on a map's grid (`sceneMap` in
  * shared/protocol.ts), so every stored calibration imports again. The
@@ -28,10 +44,22 @@ export const MIN_CELL_PX = 1;
 export const MAX_CELL_PX = 16_384;
 export const MAX_ORIGIN_PX = 100_000;
 
-/** The reference grid scaled to an image of this width: one multiplication. */
-function scaledGrid(grid: PhaseGrid, widthPx: number): Pick<SceneMap, "cellPx" | "originPx"> {
-  const scale = widthPx / grid.refWidthPx;
-  return { cellPx: grid.cellPx * scale, originPx: { x: grid.originPx.x * scale, y: grid.originPx.y * scale } };
+type Grid = Pick<SceneMap, "cellPx" | "originPx">;
+
+/** A grid in the pixels of an image `scale` times as wide: one multiplication. */
+function scaledBy({ cellPx, originPx }: Grid, scale: number): Grid {
+  return { cellPx: cellPx * scale, originPx: { x: originPx.x * scale, y: originPx.y * scale } };
+}
+
+/** The reference grid scaled to an image of this width. */
+function scaledGrid(grid: PhaseGrid, widthPx: number): Grid {
+  return scaledBy(grid, widthPx / grid.refWidthPx);
+}
+
+/** Whether two images show the same picture at two sizes. Each is rounded to whole pixels, so the smaller one's height may be a pixel off. */
+function sameShape(a: ImageSize, b: ImageSize): boolean {
+  const [small, large] = a.widthPx <= b.widthPx ? [a, b] : [b, a];
+  return Math.abs((small.widthPx * large.heightPx) / large.widthPx - small.heightPx) <= 1;
 }
 
 /**
@@ -46,7 +74,7 @@ export function phaseMap(grid: PhaseGrid, phase: Pick<MapPhase, "assetId" | "wid
   return map;
 }
 
-export function gridFits(map: Pick<SceneMap, "cellPx" | "originPx">): boolean {
+export function gridFits(map: Grid): boolean {
   const { cellPx, originPx } = map;
   return cellPx >= MIN_CELL_PX && cellPx <= MAX_CELL_PX && Math.abs(originPx.x) <= MAX_ORIGIN_PX && Math.abs(originPx.y) <= MAX_ORIGIN_PX;
 }
@@ -119,6 +147,58 @@ export function withPhases(scene: Scene, phases: MapPhaseInput[]): Scene {
 }
 
 /**
+ * The scene with its list of phases. A map with none yet has one: its
+ * image, under the scene's own id, so the first changes of two DMs meet in
+ * one list.
+ */
+function withList(scene: Scene): Scene {
+  if (scene.phases) return scene;
+  if (!scene.map) throw invalid(PHASE_WORDS.noImage);
+  const { assetId, widthPx, heightPx, video } = scene.map;
+  return withPhases(scene, [{ id: scene.id, name: FIRST_PHASE_NAME, assetId, widthPx, heightPx, ...(video ? { video } : {}) }]);
+}
+
+/**
+ * `scene.update { phase }`: one change, put into the list that stands there,
+ * so two DMs who change different things keep both. The scene itself where the change is done already.
+ */
+export function changePhases(scene: Scene, change: PhaseChange): Scene {
+  const listed = withList(scene);
+  const phases = changedList(listed.phases ?? [], listed.phaseId, change);
+  return phases === null ? scene : withPhases(listed, phases);
+}
+
+/** The list after one change, or null where it stands so already. */
+function changedList(phases: readonly MapPhase[], shows: string | undefined, change: PhaseChange): MapPhaseInput[] | null {
+  if ("add" in change) {
+    if (phases.length >= LIMITS.phasesPerScene) throw invalid(PHASE_WORDS.full);
+    if (phases.some((p) => p.id === change.add.id)) throw invalid("that phase is in the list already");
+    return [...phases, change.add];
+  }
+  if ("swap" in change) {
+    const [upper, lower] = change.swap.map((id) => phases.find((p) => p.id === id));
+    if (!upper || !lower) throw invalid(PHASE_WORDS.gone);
+    const apart = phases.indexOf(lower) - phases.indexOf(upper);
+    if (apart === -1) return null;
+    if (apart !== 1) throw invalid(PHASE_WORDS.moved);
+    return phases.map((p) => (p === upper ? lower : p === lower ? upper : p));
+  }
+  if ("remove" in change) {
+    const left = phases.filter((p) => p.id !== change.id);
+    if (left.length === phases.length) return null;
+    if (left.length === 0) throw invalid(PHASE_WORDS.last);
+    if (change.id === shows && left[0]!.id !== change.to) throw invalid(PHASE_WORDS.switches);
+    return left;
+  }
+  const phase = phases.find((p) => p.id === change.id);
+  if (!phase) throw invalid(PHASE_WORDS.gone);
+  const { light: was, ...rest } = phase;
+  const light = change.set.light === undefined ? was : (change.set.light ?? undefined);
+  const next = { ...rest, name: change.set.name ?? phase.name, ...(light === undefined ? {} : { light }) };
+  return phases.map((p) => (p === phase ? next : p));
+}
+
+/**
  * Every op that stores phases checks them, so this refusal is for a scene
  * no op made, such as one a hand-made backup brought in: a switch never
  * writes a map the protocol would refuse. For the same reason it refuses a
@@ -139,45 +219,60 @@ export function sceneSetPhase(tx: Tx, op: OpOf<"scene.setPhase">): void {
 
 /**
  * `scene.setMap` on a scene with phases: a new image replaces the active
- * phase's, on the reference grid, so it must have the reference's shape.
+ * phase's, or from change format 80 that of the phase it names, whichever
+ * shows, on the reference grid, so it must have the reference's shape.
  * The new map's video replaces the phase's too, and a map without one
  * leaves the phase a still, as Use the still only does
  * (docs/design/design-v1-animated-maps.md 4.2). No map at all removes
  * every phase with their grid.
  */
-export function setMapWithPhases(scene: Scene, map: SceneMap | null): Scene {
+export function setMapWithPhases(scene: Scene, map: SceneMap | null, phaseId?: string): Scene {
   if (map === null) {
     const { map: _map, phases: _phases, phaseId: _phaseId, phaseGrid: _grid, ...rest } = scene;
     return rest;
   }
-  const active = activePhase(scene);
-  if (!scene.phaseGrid || !active) return { ...scene, map };
-  const { video: _video, ...still } = active;
+  const listed = phaseId === undefined ? scene : withList(scene);
+  const phase = phaseId === undefined ? activePhase(listed) : listed.phases?.find((p) => p.id === phaseId);
+  if (phaseId !== undefined && !phase) throw invalid(PHASE_WORDS.gone);
+  if (!listed.phaseGrid || !phase) return { ...scene, map };
+  const { video: _video, ...still } = phase;
   const replaced: MapPhase = { ...still, assetId: map.assetId, widthPx: map.widthPx, heightPx: map.heightPx };
   if (map.video !== undefined) replaced.video = map.video;
-  const problem = phaseProblem(scene.phaseGrid, replaced);
+  const problem = phaseProblem(listed.phaseGrid, replaced);
   if (problem) throw invalid(problem);
-  const phases = (scene.phases ?? []).map((p) => (p.id === active.id ? replaced : p));
-  return { ...scene, phases, map: phaseMap(scene.phaseGrid, replaced) };
+  const phases = (listed.phases ?? []).map((p) => (p === phase ? replaced : p));
+  return { ...listed, phases, ...(phase.id === listed.phaseId ? { map: phaseMap(listed.phaseGrid, replaced) } : {}) };
+}
+
+/**
+ * `scene.setGrid` on a map without phases: the grid as sent, or from change
+ * format 80 scaled from the image it was lined up on (`of`) to the one the
+ * map has now, so the map keeps the squares the DM saw. An image of another
+ * shape can't have them, and a grid out of a map's bounds is none an export
+ * could bring back.
+ */
+export function setGridOnMap(map: SceneMap, grid: Grid & { of?: ImageSize | undefined }): SceneMap {
+  if (!grid.of) return { ...map, cellPx: grid.cellPx, originPx: grid.originPx };
+  if (!sameShape(grid.of, map)) throw invalid(PHASE_WORDS.otherShape);
+  const next = { ...map, ...scaledBy(grid, map.widthPx / grid.of.widthPx) };
+  if (!gridFits(next)) throw invalid(PHASE_WORDS.gridMisfit);
+  return next;
 }
 
 /**
  * `scene.setGrid` on a scene with phases: the grid the DM lined up on the
- * active image, converted into reference pixels by that image's width over
- * the reference width. A grid that would leave any phase outside the
+ * active image, or on the one `of` names, converted into reference pixels
+ * by that image's width over the reference width. A grid that would leave any phase outside the
  * protocol's bounds is refused, so every stored calibration stays valid.
  * The reference grid itself is not held to them: no image need have the
  * reference's size any more.
  */
-export function setGridWithPhases(scene: Scene, grid: Pick<SceneMap, "cellPx" | "originPx">): Scene {
+export function setGridWithPhases(scene: Scene, grid: Grid & { of?: ImageSize | undefined }): Scene {
   const active = activePhase(scene);
   if (!scene.map || !scene.phaseGrid || !active) throw invalid("the scene has no map to align");
-  const toRef = scene.phaseGrid.refWidthPx / active.widthPx;
-  const next: PhaseGrid = {
-    ...scene.phaseGrid,
-    cellPx: grid.cellPx * toRef,
-    originPx: { x: grid.originPx.x * toRef, y: grid.originPx.y * toRef },
-  };
+  const { refWidthPx, refHeightPx } = scene.phaseGrid;
+  if (grid.of && !sameShape(grid.of, { widthPx: refWidthPx, heightPx: refHeightPx })) throw invalid(PHASE_WORDS.otherShape);
+  const next: PhaseGrid = { ...scene.phaseGrid, ...scaledBy(grid, refWidthPx / (grid.of ?? active).widthPx) };
   if ((scene.phases ?? []).some((p) => phaseProblem(next, p) !== null)) throw invalid(GRID_DOES_NOT_FIT);
   return { ...scene, phaseGrid: next, map: phaseMap(next, active) };
 }

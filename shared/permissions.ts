@@ -861,7 +861,7 @@ function forDm(op: Op, c: Check): Decision {
     case "scene.update": {
       // A thumbnail is a `thumb` asset and every phase a `map` asset, each of this room (docs/design/design-v1-maps-vision.md 3.3, 3.4).
       if (op.patch.thumb && !c.asset(op.patch.thumb, "thumb")) return GONE;
-      const phases = op.patch.phases ?? [];
+      const phases = op.patch.phase && "add" in op.patch.phase ? [op.patch.phase.add] : (op.patch.phases ?? []);
       if (!phases.every((phase) => c.asset(phase.assetId, "map"))) return GONE;
       return mapVideosUsable(c, phases);
     }

@@ -111,6 +111,9 @@ describe("the new-id fields an op carries (NEW_ID_PATHS)", () => {
     const update = (...ids: string[]) => ({ t: "scene.update", sceneId: "s1", patch: { phases: ids.map(phase) } }) as unknown as Op;
     assert.deepEqual(v7(update(old, fresh, sealed)), [fresh]);
     assert.deepEqual(v7(update(old)), [], "a phase the scene holds");
+    const change = (phase: object) => v7({ t: "scene.update", sceneId: "s1", patch: { phase } } as unknown as Op);
+    assert.deepEqual([change({ add: phase(fresh) }), change({ add: phase(old) })], [[fresh], []], "a phase added");
+    for (const named of [{ id: fresh, set: { name: "Dusk" } }, { swap: [fresh, old] }, { id: fresh, remove: true, to: null }]) assert.deepEqual(change(named), [], "a change to a phase names no new thing");
     assert.deepEqual(v7({ t: "scene.update", sceneId: "s1", patch: { name: "Crypt" } } as Op), [], "an update with no phases names none");
   });
 
