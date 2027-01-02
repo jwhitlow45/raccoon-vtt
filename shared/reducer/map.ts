@@ -11,7 +11,7 @@ import { attaches, discoversMap, guardsHolderPick, writesDoorCover } from "../mi
 import { autoWallsOf, coverOfLine } from "../rules/autoWalls.ts";
 import { carriedIndex, holderOf, onHolder } from "../rules/attach.ts";
 import { ridingGroup } from "../rules/moveLeg.ts";
-import { Refuse, gone, invalid, type Tx } from "./tx.ts";
+import { Refuse, gone, invalid, putOver, type Tx } from "./tx.ts";
 import { SQUARES, holdsGridKeys, isHex, sceneGrid, shapeOfGrid } from "../rules/grid.ts";
 import { HEX_R, HEX_S, hexAt, hexCenter, hexInScene, hexKey, type HexGrid } from "../rules/hex.ts";
 import { forgetLayerMemory, forgetSceneMemory, forgetStamp, keepsMemory, memoryOwners, poolMemory, pruneLostGround, pruneMovedMarks, rememberLayer } from "./memory.ts";
@@ -953,7 +953,7 @@ export function buildLabel(tx: Tx, op: OpOf<"build.label">): void {
     return;
   }
   if (existing && existing.sceneId !== op.sceneId) throw invalid("label belongs to another scene");
-  const label: Label = { id: op.labelId, rev: existing?.rev ?? 0, sceneId: op.sceneId, ...op.label };
+  const label: Label = { id: op.labelId, rev: existing?.rev ?? 0, sceneId: op.sceneId, ...putOver("label", existing, op.label, op.only) };
   tx.write(keys.label(label.id), label);
 }
 
@@ -1041,7 +1041,7 @@ export function buildStamps(tx: Tx, op: OpOf<"build.stamps">): void {
     seen.add(input.id);
     const existing = ownEntry(tx.state.stamps, input.id);
     if (existing && existing.sceneId !== scene.id) throw invalid("stamp belongs to another scene");
-    const stamp: Stamp = { ...input, rev: existing?.rev ?? 0, sceneId: scene.id };
+    const stamp: Stamp = { ...putOver("stamp", existing, input, op.only), rev: existing?.rev ?? 0, sceneId: scene.id };
     tx.write(keys.stamp(stamp.id), stamp);
   }
 }
@@ -1062,10 +1062,12 @@ export function buildLights(tx: Tx, op: OpOf<"build.lights">): void {
   for (const input of op.put ?? []) {
     if (seen.has(input.id)) throw invalid("a light appears twice");
     seen.add(input.id);
-    if (input.x > scene.bounds.w || input.y > scene.bounds.h) throw invalid("light outside the scene");
     const existing = ownEntry(tx.state.lights, input.id);
     if (existing && existing.sceneId !== scene.id) throw invalid("light belongs to another scene");
-    const light: Light = { ...input, rev: existing?.rev ?? 0, sceneId: scene.id };
+    const light: Light = { ...putOver("light", existing, input, op.only), rev: existing?.rev ?? 0, sceneId: scene.id };
+    // One switched where it stands is no move, so a light the scene shrank away from can still be put out.
+    const placed = op.only === undefined || op.only.includes("x") || op.only.includes("y");
+    if (placed && (light.x > scene.bounds.w || light.y > scene.bounds.h)) throw invalid("light outside the scene");
     tx.write(keys.light(light.id), light);
   }
 }

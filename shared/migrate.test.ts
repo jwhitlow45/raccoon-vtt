@@ -22,6 +22,7 @@ import {
   keepsRoll,
   ONE_ROLL_OP_VERSION,
   TWO_AT_ONCE_OP_VERSION,
+  marksChecks,
   resistPasses,
   PARTY_OP_VERSION,
   PARTY_SNAPSHOT_VERSION,
@@ -2641,6 +2642,9 @@ describe("op version 80, a change says what it changes (TWO_AT_ONCE_OP_VERSION)"
     { t: "scene.setMap", sceneId: "s1", map: { assetId: "a1", widthPx: 10, heightPx: 10, cellPx: 1, originPx: { x: 0, y: 0 } }, phaseId: "day" },
     { t: "scene.setGrid", sceneId: "s1", cellPx: 5, originPx: { x: 0, y: 0 }, of: { widthPx: 10, heightPx: 10 } },
     { t: "room.setPlayerScene", sceneId: "s1", sound: { run: "r1", seed: "k1" } },
+    { t: "scene.update", sceneId: "s1", patch: { vision: { light: "dark" } } },
+    { t: "build.lights", sceneId: "s1", put: [], only: ["on"] },
+    { t: "pin.put", pin: { id: "p1", sceneId: "s1", x: 1, y: 1, color: "#ff0000", visibility: "all" }, only: ["x"] },
   ];
 
   test("is an identity step at 80, and the room format stays", () => {
@@ -2651,6 +2655,10 @@ describe("op version 80, a change says what it changes (TWO_AT_ONCE_OP_VERSION)"
       assert.equal(runMigrations(op, 79, 80, opMigrations), op);
       assert.ok(opSchema.safeParse(op).success, JSON.stringify(op));
     }
+  });
+
+  test("a concentration check stored before gets no mark as it replays", () => {
+    assert.deepEqual([78, 79, 80, undefined].map(marksChecks), [false, false, true, true]);
   });
 
   test("a build at 79 refuses every op from this one by number", () => {

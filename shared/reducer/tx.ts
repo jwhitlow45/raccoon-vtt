@@ -78,6 +78,29 @@ export function invalid(message: string): Refuse {
   return new Refuse("invalid", message);
 }
 
+/** A thing with the named fields as sent, one that was not sent taken away, and every other field as it stands. */
+export function withFields<T extends object>(there: T, sent: T, only: readonly (keyof T)[]): T {
+  const next = { ...there };
+  for (const field of only) {
+    if (sent[field] === undefined) delete next[field];
+    else next[field] = sent[field];
+  }
+  return next;
+}
+
+/**
+ * What a put of a light, a stamp, a label or a pin stores: the thing as
+ * sent, or from change format 80 the one that stands with the fields the
+ * put is about (`only`), so another DM's change to the rest stays. One deleted meanwhile stays
+ * deleted, refused in words, since a page says nothing of a thing that is
+ * gone.
+ */
+export function putOver<T extends object>(what: "light" | "stamp" | "label" | "pin", there: T | undefined, sent: T, only: readonly (keyof T)[] | undefined): T {
+  if (only === undefined) return sent;
+  if (!there) throw invalid(`Not saved. That ${what} was deleted.`);
+  return withFields(there, sent, only);
+}
+
 /** The refusal of a new entity whose id names a member of Object.prototype (checkNewId). */
 export const RESERVED_ID = "that id is reserved";
 

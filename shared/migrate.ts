@@ -1742,9 +1742,15 @@ export const opMigrations: MigrationStep[] = [
   },
   {
     // A change says what it changes (TWO_AT_ONCE_OP_VERSION): several initiative
-    // values may name what each was typed over (`was`), which an older schema refuses. No stored op changes shape, so the
-    // step is the identity. The snapshot format stays. Deploy: back up the database just before. Rollback needs the backup
-    // for any room with changes at this version after its last snapshot, which an older build refuses.
+    // values may name what each was typed over, a scene's update one change to its map phases or some parts of its vision,
+    // a map image its phase, a grid the image it was lined up on, a move of the players the sound to start, and a put of
+    // lights, stamps, a label or a pin the fields it is about, all of which an older schema refuses. No stored op changes
+    // shape, so the step is the identity. Whether a concentration check is still in the log for its answer is checked
+    // where ops arrive, never on replay. From this version a check's line says that every answer to it is on record
+    // (marksChecks). The snapshot format stays: an older build makes no use of that mark
+    // and gives a player none of it, since it takes `parts` out of their lines. Deploy: back up the database just before.
+    // Rollback needs the backup for any room with changes at this version after its last snapshot, which an older build
+    // refuses.
     from: 79,
     to: 80,
     apply: (op) => op,

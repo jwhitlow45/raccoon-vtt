@@ -82,7 +82,9 @@ export function describeOp(op: ClientOp, before: RoomState, viewer?: Viewer, aft
       if (op.patch.vision !== undefined && Object.keys(op.patch).every((k) => k === "vision" || k === "fogEnabled")) {
         // Fog and vision's settings and Light send one of the four at a time: Players see, party vision on or off, the light level, or the Sight row.
         const was = before.scenes[op.sceneId]?.vision;
-        const { on, light, perPlayer } = op.patch.vision;
+        const { perPlayer } = op.patch.vision;
+        const on = op.patch.vision.on ?? was?.on === true;
+        const light = op.patch.vision.light ?? was?.light ?? "bright";
         // Players see sends fog and party vision together and names no Sight (docs/design/design-v1-map-discovery.md 8.1).
         const shown = before.scenes[op.sceneId];
         if (op.patch.fogEnabled !== undefined && perPlayer === undefined && shown) {
@@ -679,7 +681,8 @@ export function describeTally(tally: Tally): string | undefined {
 function copyTally(op: OpOf<"scene.update">, before: RoomState): Tally | undefined {
   const { patch } = op;
   const vision = patch.vision;
-  if (patch.fogEnabled === undefined || vision?.perPlayer === undefined || Object.keys(patch).length !== 2) return undefined;
+  // A copy sends every part, where the scene's own settings send the one that changed.
+  if (patch.fogEnabled === undefined || vision?.perPlayer === undefined || vision.on === undefined || vision.light === undefined || Object.keys(patch).length !== 2) return undefined;
   const target = before.scenes[op.sceneId];
   if (!target) return undefined;
   const sources: Record<string, string> = {};

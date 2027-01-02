@@ -3,6 +3,8 @@ import { describe, test } from "node:test";
 import {
   MAX_EPH_BYTES,
   checkedVideoFacts,
+  dmToolSchemas,
+  mapSchemas,
   clientMessageSchema,
   clientOpSchema,
   isPoseOp,
@@ -431,9 +433,33 @@ describe("wave 4 ops (docs/design/design-v1-maps-vision.md section 4)", () => {
     bad(clientOpSchema, { t: "build.stairs", sceneId: "s1", cells: ["1,2"], up: "." });
   });
 
+  test("a put of some fields may name every field of its thing but what it is and where it belongs, each once", () => {
+    const put = (fields: readonly string[]) => fields.filter((f) => f !== "id" && f !== "sceneId");
+    const light = { id: "l1", x: 1, y: 1, bright: 20, dim: 20, on: true, walls: true };
+    const stamp = { id: "st1", art: { key: "barrel" }, x: 1, y: 1, w: 1, h: 1, rotation: 0, z: 0, visibility: "all" };
+    const label = { x: 1, y: 1, text: "Cellar", size: 1 };
+    const ops: [object, readonly string[]][] = [
+      [{ t: "build.lights", sceneId: "s1", put: [light] }, put(Object.keys(mapSchemas.lightInput.shape))],
+      [{ t: "build.stamps", sceneId: "s1", put: [stamp] }, put(Object.keys(mapSchemas.stampInput.shape))],
+      [{ t: "build.label", sceneId: "s1", labelId: "lb1", label }, Object.keys(label)],
+      [{ t: "pin.put", pin: { id: "p1", sceneId: "s1", x: 1, y: 1, color: "#ff0000", visibility: "all" } }, put(Object.keys(dmToolSchemas.pinInput.shape))],
+    ];
+    for (const [op, fields] of ops) {
+      ok(clientOpSchema, { ...op, only: fields });
+      for (const only of [[], [fields[0], fields[0]], ["id"], ["sceneId"], ["nope"]]) bad(clientOpSchema, { ...op, only });
+    }
+    bad(clientOpSchema, { t: "build.label", sceneId: "s1", labelId: "lb1", label: null, only: ["x"] });
+  });
+
   test("vision, movement blocking, carried lights, party members and phase light keep their bounds", () => {
     ok(clientOpSchema, { t: "scene.update", sceneId: "s1", patch: { vision: { on: true, light: "dark" }, blockMovement: true } });
-    bad(clientOpSchema, { t: "scene.update", sceneId: "s1", patch: { vision: { on: true } } });
+    for (const vision of [{ on: true }, { light: "dark", byClock: false }, { perPlayer: true }]) ok(clientOpSchema, { t: "scene.update", sceneId: "s1", patch: { vision } });
+    bad(clientOpSchema, { t: "scene.update", sceneId: "s1", patch: { vision: {} } });
+    bad(clientOpSchema, { t: "scene.create", scene: { id: "s2", name: "Cave", bounds: { w: 10, h: 10 }, vision: { on: false } } });
+    // A floor from a file has no light of its own to keep, so it brings both parts.
+    const own = (vision: object) => ({ t: "scene.create", scene: { id: "s2", name: "Cave", bounds: { w: 10, h: 10 } }, floor: { beside: "s1", side: "above", own: { bounds: { w: 10, h: 10 }, background: "#202020", grid: { show: true, color: "#000000", opacity: 0.3, lineWidth: 1 }, autoWalls: "all", vision } } });
+    ok(clientOpSchema, own({ on: true, light: "dark" }));
+    bad(clientOpSchema, own({ on: true }));
     ok(clientOpSchema, { t: "scene.create", scene: { id: "s2", name: "Cave", bounds: { w: 10, h: 10 }, blockMovement: true, vision: { on: false, light: "dim" } } });
     ok(clientOpSchema, { t: "token.update", tokenId: "t1", patch: { light: { bright: 120, dim: 120 }, partyVision: true } });
     ok(clientOpSchema, { t: "token.update", tokenId: "t1", patch: { light: null } });

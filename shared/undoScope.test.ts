@@ -150,6 +150,7 @@ describe("undo classifier inventory", () => {
     assert.equal(scope(op({ thumb: null }), state), "none");
     assert.equal(scope(op({ suggestedView: "isometric" }), state), "play");
     assert.equal(scope(op({ vision: { on: false, light: "dim" } }), state), "play");
+    for (const [vision, is] of [[{ light: "dark", byClock: false }, "play"], [{ byClock: true }, "play"], [{ on: false }, "play"], [{ on: true }, "setup"], [{ perPlayer: true }, "setup"], [{ perPlayer: false }, "play"]] as const) assert.equal(scope(op({ vision }), state), is, JSON.stringify(vision));
     assert.equal(scope(op({ vision: { on: true, light: "dim" } }), state), "setup");
     state.scenes.s1!.vision = { on: true, perPlayer: true, light: "bright" };
     assert.equal(scope(op({ vision: { on: true, perPlayer: true, light: "dim" } }), state), "play");

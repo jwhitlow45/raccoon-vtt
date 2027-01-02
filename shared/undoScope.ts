@@ -251,7 +251,7 @@ export function undoScope(op: Op, before: RoomState): UndoScope {
       const vision = op.patch.vision;
       if (!onlyField(op.patch, "vision") || vision === undefined || !onlyFields(vision, VISION_FIELDS)) return "setup";
       const scene = ownEntry(before.scenes, op.sceneId);
-      if (!scene || vision.on !== (scene.vision?.on === true)) return "setup";
+      if (!scene || (vision.on !== undefined && vision.on !== (scene.vision?.on === true))) return "setup";
       return vision.perPlayer === undefined || vision.perPlayer === (scene.vision?.perPlayer === true) ? "play" : "setup";
     }
     default:

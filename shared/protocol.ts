@@ -573,6 +573,11 @@ const sceneVision = z.strictObject({ on: z.boolean(), light: lightLevel, perPlay
  * false, and Players see none (docs/design/design-v1-calendar-c2c3.md 6.2).
  */
 const sceneVisionPatch = z.strictObject({ on: z.boolean(), light: lightLevel, perPlayer: z.boolean().optional(), byClock: z.boolean().optional() });
+/**
+ * The same on a scene that stands, from change format 80 each part by itself, so Sight set by one DM leaves
+ * the light another one picked.
+ */
+const sceneVisionChange = z.strictObject({ on: z.boolean().optional(), light: lightLevel.optional(), perPlayer: z.boolean().optional(), byClock: z.boolean().optional() }).refine((v) => Object.values(v).some((part) => part !== undefined), { message: "a change of vision changes something" });
 const lightFields = {
   id,
   x: latticeCoord,
@@ -2303,9 +2308,17 @@ const buildWallsOp = op("build.walls", {
   remove: z.array(z.strictObject({ cx: chunkIndex, cy: chunkIndex, id: freeWallId })).max(LIMITS.freeWallsPerOp).optional(),
   forget,
 }).refine((o) => serializedBytes(o) <= LIMITS.freeWallsOpBytes, { message: `a free walls op is at most ${LIMITS.freeWallsOpBytes / 1024} KiB` });
+/**
+ * The fields a put of a light, a stamp, a label or a pin is about, from
+ * change format 80: the room takes
+ * those from it, one left out of it as taken away, and the rest from the
+ * thing as it stands. Without them the put makes the thing or replaces it.
+ */
+const onlyFields = <K extends string>(...fields: [K, ...K[]]) => z.array(z.enum(fields)).min(1).refine(distinctIds, { message: "a field is named twice" }).optional();
 const buildStampsOp = op("build.stamps", {
   sceneId: id,
   put: z.array(stampInput).max(LIMITS.stampsPerOp).optional(),
+  only: onlyFields("art", "x", "y", "w", "h", "rotation", "tint", "flip", "z", "visibility"),
   remove: z.array(id).max(LIMITS.stampsPerOp).optional(),
   forget,
 });
@@ -2471,7 +2484,7 @@ const stateClientOps = [
       phase: phaseChange.optional(),
       blockMovement: z.boolean().optional(),
       /** Turning vision on turns the scene's fog on too, unless the same patch says otherwise (section 4.3.1). */
-      vision: sceneVisionPatch.optional(),
+      vision: sceneVisionChange.optional(),
       /**
        * The scene's grid shape, refused while the scene holds cell data or
        * came with its own grid (docs/design/design-v1-hex-grids.md HX-D14).
@@ -2865,8 +2878,9 @@ const stateClientOps = [
     sceneId: id,
     labelId: id,
     label: z.strictObject({ x: coord, y: coord, text: shortText, size: z.number().min(0.1).max(20) }).nullable(),
+    only: onlyFields("x", "y", "text", "size"),
     forget,
-  }),
+  }).refine((o) => o.only === undefined || o.label !== null, { message: "a label taken away keeps no field" }),
   op("build.clear", { sceneId: id, forget }),
   /**
    * Free walls, named by the chunk that holds them and their id. A put lands
@@ -2880,6 +2894,7 @@ const stateClientOps = [
   op("build.lights", {
     sceneId: id,
     put: z.array(lightInput).max(LIMITS.lightsPerOp).optional(),
+    only: onlyFields("x", "y", "bright", "dim", "color", "on", "walls", "label"),
     remove: z.array(id).max(LIMITS.lightsPerOp).optional(),
   }),
   /**
@@ -3132,8 +3147,8 @@ const stateClientOps = [
   op("journal.reveal", { pageId: id, blockId: journalBlockId, revealed: z.boolean(), expect: z.strictObject({ text: syncHash.optional(), access: syncHash.optional() }).optional() }),
   /** Deletes a page, and in the same op makes every pin linked to it DM only and unlinks it. */
   op("journal.delete", { pageId: id }),
-  /** A map pin (section 3.8): creates one, or replaces a pin of the same id on the same scene. */
-  op("pin.put", { pin: pinInput }),
+  /** A map pin (section 3.8): creates one, or replaces a pin of the same id on the same scene, or its `only` fields. */
+  op("pin.put", { pin: pinInput, only: onlyFields("x", "y", "label", "pageId", "color", "visibility") }),
   op("pin.remove", { pinId: id }),
   /** Roll requests (section 3.3). Asking, reopening and closing are the DM's. */
   savePageAskFieldsSchema.safeExtend({ t: z.literal("roll.ask"), request: rollRequestInput }),

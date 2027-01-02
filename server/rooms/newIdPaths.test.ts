@@ -71,6 +71,7 @@ describe("the new-id fields an op carries (NEW_ID_PATHS)", () => {
     assert.deepEqual(v7(label(fresh, null)), [], "a label put back to nothing is a removal");
     const pin = (id: string) => ({ t: "pin.put", pin: { id, sceneId: "s1", x: 1, y: 1, color: "#ff0000", visibility: "all" } }) as Op;
     assert.deepEqual(v7(pin(fresh)), [fresh]);
+    for (const op of [pin(fresh), label(fresh, "Here"), { t: "build.lights", sceneId: "s1", put: [{ id: fresh }] }, { t: "build.stamps", sceneId: "s1", put: [{ id: fresh }] }]) assert.deepEqual(v7({ ...op, only: ["x"] } as Op), [], `${op.t} of some fields names a thing that stands`);
     assert.deepEqual(v7(pin(old)), []);
     assert.deepEqual(v7({ t: "journal.update", pageId: fresh, patch: { title: "x" } } as Op), [fresh]);
   });

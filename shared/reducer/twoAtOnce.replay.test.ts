@@ -277,6 +277,23 @@ describe("ops stored at change format 79 replay to the bytes they made (twoAtOnc
     for (const t of ["encounter.setValues", "scene.update", "scene.setMap", "scene.setGrid", "scene.setPhase", "scene.duplicate", "room.setPlayerScene", "sound.scene", "actor.checkPass", "actor.outcome", "actor.effect.remove", "pin.put", "build.lights", "build.stamps", "build.label", "sys.restore"]) assert.ok(applied.has(t as Op["t"]), t);
   });
 
+  test("one tail of ops at 79 and then at today's version: only the later checks are marked as having every answer on record", () => {
+    const c = pinned.find((p) => p.name === "concentration saves")!;
+    /** The ops, by their place, whose checks are marked, where the first `until` of them are at 79. */
+    const marked = (until: number) => {
+      let state = c.initial;
+      return c.ops.flatMap(({ op, who }, i) => {
+        const result = applyOp(state, op, who, { ...envOf(i + 1), ...(i < until ? { opVersion: STORED } : {}) });
+        if (!result.ok) return [];
+        state = result.state;
+        return result.log.some((line) => line.parts?.check?.marked) ? [i] : [];
+      });
+    };
+    const all = marked(0);
+    assert.ok(all.length > 5, `${all.length} checks`);
+    for (const until of [0, 1, 7, 12, c.ops.length]) assert.deepEqual(marked(until), all.filter((at) => at >= until), `${until} of them at 79`);
+  });
+
   for (const c of pinned) {
     test(`${c.name}: every op leaves the room and the lines the build at 79 stored, refusals included`, () => {
       let state = c.initial;

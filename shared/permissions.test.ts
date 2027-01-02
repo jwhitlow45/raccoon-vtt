@@ -1008,6 +1008,9 @@ describe("wave 3 map ops", () => {
     assert.equal(dmCode({ t: "scene.update", sceneId: "s1", patch: { phase: { add: phase("token-2") } } }), "gone");
     assert.equal(dmCode({ t: "build.stamps", sceneId: "s1", put: [stamp({ key: "oak" }), stamp({ assetId: "token-1" })] }), "ok");
     assert.equal(dmCode({ t: "build.stamps", sceneId: "s1", put: [stamp({ assetId: "map-1" })] }), "gone");
+    // A turn names no art, so an image deleted since stays out of it.
+    assert.equal(dmCode({ t: "build.stamps", sceneId: "s1", put: [stamp({ assetId: "map-1" })], only: ["rotation"] }), "ok");
+    assert.equal(dmCode({ t: "build.stamps", sceneId: "s1", put: [stamp({ assetId: "map-1" })], only: ["rotation", "art"] }), "gone");
   });
 });
 

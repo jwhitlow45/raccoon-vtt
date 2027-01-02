@@ -184,6 +184,17 @@ describe("undo step labels", () => {
     assert.equal(describeOp({ t: "scene.update", sceneId: "s1", patch: { vision: { on: false, light: "bright" } } }, s), "turning off party vision on the scene Goblin cave");
     assert.equal(describeOp({ t: "scene.update", sceneId: "s1", patch: { vision: { on: true, light: "dark" } } }, s), "making the scene Goblin cave dark");
     assert.equal(describeOp({ t: "scene.update", sceneId: "s1", patch: { vision: { on: true, light: "dark" }, name: "Lair" } }, s), "changing the scene Goblin cave");
+    for (const [patch, words] of [
+      [{ vision: { light: "dark", byClock: false } }, "making the scene Goblin cave dark"],
+      [{ vision: { on: false } }, "turning off party vision on the scene Goblin cave"],
+      [{ vision: { perPlayer: true } }, "making sight per player on the scene Goblin cave"],
+      [{ vision: { byClock: true } }, "changing the scene Goblin cave"],
+      [{ vision: { light: "bright" } }, "changing the scene Goblin cave"],
+      [{ vision: { on: true }, fogEnabled: true }, "setting Players see on the scene Goblin cave to Explore"],
+    ] as const)
+      assert.equal(describeOp({ t: "scene.update", sceneId: "s1", patch }, s), words, JSON.stringify(patch));
+    s.scenes.s1 = { ...s.scenes.s1!, vision: { on: true, light: "dark" } };
+    assert.equal(describeOp({ t: "scene.update", sceneId: "s1", patch: { vision: { byClock: true } } }, s), "changing the scene Goblin cave");
     assert.equal(describeOp({ t: "token.update", tokenId: "g2", patch: { light: { bright: 20, dim: 20 } } }, s), "giving Goblin 2 a light");
     s.tokens.g2 = { ...s.tokens.g2!, light: { bright: 20, dim: 20 } };
     assert.equal(describeOp({ t: "token.update", tokenId: "g2", patch: { light: { bright: 15, dim: 30 } } }, s), "changing the light of Goblin 2");

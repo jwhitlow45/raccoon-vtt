@@ -24,6 +24,16 @@ describe("the dev room's fan-out (client/dev/localServer.ts)", () => {
     assert.ok(expected[0]!.kind === "whisper" && expected.length < 140, "the live log starts at P1's oldest kept whisper");
     assert.deepEqual(view.log, expected);
   });
+
+  test("joins two DMs' changes to one thing, as the room does", () => {
+    const state = room();
+    state.lights = { l1: { id: "l1", rev: 0, sceneId: "s1", x: 2, y: 2, bright: 20, dim: 20, on: true, walls: true } };
+    const server = new LocalServer(state, DM, "s1");
+    const { rev: _light, sceneId: _scene, ...light } = state.lights.l1!;
+    server.external({ t: "build.lights", sceneId: "s1", put: [{ ...light, on: false }], only: ["on"] }, DM);
+    const ev = server.batch([{ n: 1, op: { t: "build.lights", sceneId: "s1", put: [{ ...light, x: 9 }], only: ["x"] } }]).find((m) => m.t === "ev")!;
+    assert.deepEqual([ev.acks, server.state.lights.l1!.x, server.state.lights.l1!.on], [[1], 9, false]);
+  });
 });
 
 /** P1's own projection less the whispers the DM is not party to: what the server's preview of P1 holds (server/rooms/fanout.ts buildSnapshot). */

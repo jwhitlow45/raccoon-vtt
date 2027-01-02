@@ -121,6 +121,10 @@ const GOES: Record<ClientOp["t"], Goes> = {
   "scene.setMap": "joins",
   "scene.setGrid": "joins",
   "encounter.setValues": "joins",
+  "build.label": "joins",
+  "build.stamps": "joins",
+  "build.lights": "joins",
+  "pin.put": "joins",
   "room.update": "newest",
   "view.follow": "newest",
   "view.blackout": "newest",
@@ -159,10 +163,7 @@ const GOES: Record<ClientOp["t"], Goes> = {
   "build.rect": "more",
   "build.poly": "more",
   "build.edge": "more",
-  "build.label": "more",
   "build.walls": "more",
-  "build.stamps": "more",
-  "build.lights": "more",
   "build.height": "more",
   "build.stairs": "more",
   "build.rough": "more",
@@ -174,7 +175,6 @@ const GOES: Record<ClientOp["t"], Goes> = {
   "music.stop": "more",
   "sound.stopAll": "more",
   "actor.effects": "more",
-  "pin.put": "more",
 };
 const MAP = { assetId: "a1", widthPx: 1000, heightPx: 800, cellPx: 50, originPx: { x: 0, y: 0 } };
 const ops = (goes: Goes) => Object.entries(GOES).filter(([, g]) => g === goes).map(([t]) => t).sort();
@@ -187,10 +187,14 @@ describe("what each op a page sends goes by", () => {
 
   test("those that say what they change take the fields that say it", () => {
     const fields: Partial<Record<ClientOp["t"], object[]>> = {
-      "scene.update": [{ sceneId: "s1", patch: { phase: { id: "p1", set: { light: null } } } }],
+      "scene.update": [{ sceneId: "s1", patch: { phase: { id: "p1", set: { light: null } } } }, { sceneId: "s1", patch: { vision: { perPlayer: true } } }],
       "scene.setMap": [{ sceneId: "s1", map: MAP, phaseId: "p1" }],
       "scene.setGrid": [{ sceneId: "s1", cellPx: 50, originPx: { x: 0, y: 0 }, of: { widthPx: 1000, heightPx: 800 } }],
       "encounter.setValues": [{ values: [{ entryId: "n1", value: 12, was: null }] }],
+      "build.label": [{ sceneId: "s1", labelId: "l1", label: { x: 1, y: 1, text: "Cellar", size: 1 }, only: ["x", "y"] }],
+      "build.stamps": [{ sceneId: "s1", put: [], only: ["rotation"] }],
+      "build.lights": [{ sceneId: "s1", put: [], only: ["on"] }],
+      "pin.put": [{ pin: { id: "p1", sceneId: "s1", x: 1, y: 1, color: "#ff0000", visibility: "all" }, only: ["visibility"] }],
     };
     assert.deepEqual(ops("joins"), Object.keys(fields).sort());
     for (const [t, each] of Object.entries(fields)) for (const more of each) assert.ok(clientOpSchema.safeParse({ t, ...more }).success, `${t} ${JSON.stringify(more)}`);

@@ -866,8 +866,8 @@ function forDm(op: Op, c: Check): Decision {
       return mapVideosUsable(c, phases);
     }
     case "build.stamps":
-      // A stamp from the room's library wears a token image, as a token does (design 8.2).
-      return (op.put ?? []).every((stamp) => !("assetId" in stamp.art) || c.asset(stamp.art.assetId, "token")) ? OK : GONE;
+      // A stamp from the room's library wears a token image, as a token does (design 8.2). A put that leaves the art alone stores none.
+      return (op.only && !op.only.includes("art") ? [] : (op.put ?? [])).every((stamp) => !("assetId" in stamp.art) || c.asset(stamp.art.assetId, "token")) ? OK : GONE;
     case "handout.show":
       // Every page a handout image of this room, so a map, a token image or another room's image among them is not here.
       return handoutPages(op.handout).every((page) => c.asset(page.assetId, "handout")) ? OK : GONE;

@@ -51,6 +51,7 @@ describe("undo step labels, scene setup", () => {
     const state = rooms();
     assert.equal(tallyOf({ t: "scene.update", sceneId: "s2", patch: { fogEnabled: true, vision: { on: true, light: "dark" } } }, state), undefined, "Players see names no Sight");
     assert.equal(tallyOf({ t: "scene.update", sceneId: "s2", patch: { vision: { on: true, light: "dark", perPlayer: true } } }, state), undefined, "the Sight row names no fog");
+    for (const vision of [{ perPlayer: true }, { on: true, perPlayer: true }, { light: "dark", perPlayer: true }] as const) assert.equal(tallyOf({ t: "scene.update", sceneId: "s2", patch: { fogEnabled: true, vision } }, state), undefined, "a copy names every part");
     assert.equal(tallyOf({ t: "scene.update", sceneId: "s2", patch: { ...copy, name: "x" } }, state), undefined);
     const other: ClientOp = { t: "scene.update", sceneId: "s3", patch: { ...copy, vision: { ...copy.vision, light: "dim" } } };
     assert.equal(stepName(state, [to("s2"), other]), "turning on party vision on the scene Hall");
