@@ -5297,13 +5297,16 @@ function asksReader(ctx: Ctx, data: CheckLine, check: CheckMarks | undefined): b
   return token !== undefined && ownsToken(ctx.state, ctx.viewer, token) && tokenVisibleTo(ctx, token);
 }
 
-/** Whether a check is asked of any player: of those who play its creature, one whose own copy of the line asks them (asksReader). */
+/**
+ * Whether a check is asked of any player: of those who play its creature, one whose own copy of the line asks them (asksReader)
+ * from their live log. Once newer whispers or lines of their own have moved that past the copy, their card is gone.
+ */
 function asksPlayer(state: RoomState, entry: LogEntry, data: CheckLine): boolean {
   const shared = lineAudience(entry) === "shared";
   return creaturePlayers(state, data).some((memberId) => {
     if (ownEntry(state.members, memberId)?.kind !== "player") return false;
     const copy = shared ? entry : state.log.find((e) => e.copyOf === entry.id && e.to?.[0] === memberId);
-    if (!copy) return false;
+    if (!copy || !inLiveLog(state, { memberId, role: "player" }, copy.id)) return false;
     const ctx = ctxOf(state, { memberId, role: "player" }, { sceneId: state.meta.playerSceneId });
     const read = projectLogEntryCtx(ctx, copy)?.data;
     return read?.type === "concentration" && asksReader(ctx, read, entry.parts?.check);
@@ -5336,7 +5339,8 @@ const dmChecks = new WeakMap<LogEntry, Partial<Record<"gone" | "pc" | "dm", LogE
  * tokens of other scenes and can't tell. That is a player only while their
  * own copy asks them (asksPlayer), so a check written before the creature
  * was theirs, which they never got, stays with the DM, and so does one
- * whose concentration the DM hid since or whose creature left their screen. A
+ * whose concentration the DM hid since, whose creature left their screen or
+ * which their live log has moved past (checksPassedBy). A
  * write of the creature projects its lines again (dependents), and a change
  * of an owner, a member, the players' scene or a pause every line
  * (reducer/tx.ts isGlobalChange).
@@ -6443,6 +6447,13 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
   return out;
 }
 
+/** The checks that some player's live log moved past or came back to, each by the line that the DM reads, who is asked instead. Of every player, as one with no page open counts too. */
+function checksPassedBy(before: RoomState, after: RoomState): EntityKey[] {
+  const players = Object.values(after.members).flatMap((m): Viewer[] => (m.kind === "player" ? [{ memberId: m.id, role: "player" }] : []));
+  const passed = new Set(linesPastStart(before, after, players));
+  return passed.size === 0 ? [] : after.log.flatMap((e) => (e.data?.type === "concentration" && passed.has(e.id) ? [keys.log(e.copyOf ?? e.id)] : []));
+}
+
 /**
  * The keys whose projection a batch may have changed, for any of `viewers`:
  * those its ops touched, with the sight that changed where the caller knows
@@ -6459,7 +6470,7 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
  */
 export function keysToProject(before: RoomState, after: RoomState, touched: EntityKey[], viewers: Iterable<Viewer>): Set<EntityKey> {
   const passed = linesPastStart(before, after, viewers).map((id) => keys.log(id));
-  const out = new Set([...touched, ...dependents(before, touched, after), ...dependents(after, touched, before), ...passed]);
+  const out = new Set([...touched, ...dependents(before, touched, after), ...dependents(after, touched, before), ...passed, ...checksPassedBy(before, after)]);
   for (const key of hitsOfRolls([before, after], out)) out.add(key);
   return out;
 }

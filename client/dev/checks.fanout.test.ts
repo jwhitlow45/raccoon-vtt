@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ChecksTable, copiesOf, type Done } from "#shared/checksTestutil.ts";
+import { asked, ChecksTable, copiesOf, type Done } from "#shared/checksTestutil.ts";
 import type { LogEntry, RoomState, Viewer } from "#shared/model.ts";
 import type { Batch } from "#shared/oneRollTestutil.ts";
 import type { ProjectedState } from "#shared/project.ts";
@@ -56,6 +56,32 @@ test("random hits, answers, loans and hides, batch by batch and op by op", () =>
     }
   }
   assert.ok(asked > 100, `${asked} saves asked of a player`);
+});
+
+test("a check that a player's newer whispers moved out of their live log goes to the DM, on a page open all along too, whether the player's own is open or not", () => {
+  for (const lent of [false, true]) {
+    for (const open of [true, false]) {
+      const t = new ChecksTable();
+      // Lent and hidden, the wolf's check is a line of the DM's with a copy for p1. Bree's is one that everybody shares.
+      if (lent) t.do({ t: "token.update", tokenId: "wolf", patch: { ownerIds: ["p1"], visibility: "dm" } } as Op);
+      const pages = (open ? [DM, P1, P2] : [DM]).map((who) => new ServerPage(t.state, who));
+      const local = new LocalPage(t.state, DM);
+      const step = (done: Done | null) => {
+        assert.ok(done);
+        publish(pages, batchOf([done]));
+        for (const page of pages) same(page.held, t.state, page.who, done.op.t);
+        local.hear(done);
+        same(local.held, local.server.state, DM, `${done.op.t}, on the development server`);
+      };
+      step(t.hit(lent ? "wolf" : "bree"));
+      const check = t.checks()[0]!;
+      const whisper = (from: Viewer, to: string) => step(t.do({ t: "log.whisper", text: "psst", to: [to] } as Op, from));
+      for (let n = 0; n < 49; n++) whisper(P1, "p2");
+      assert.deepEqual([asked(t.state, check), saves(pages[0]!.held.log)], [["p1"], []]);
+      whisper(P2, "p1");
+      assert.deepEqual([asked(t.state, check), saves(pages[0]!.held.log)], [["dm"], [check.id]], `lent ${lent}, open ${open}`);
+    }
+  }
 });
 
 test("a player's own line of a check that newer ones pushed out of the log gives the save to the DM, on a page open all along too", () => {
