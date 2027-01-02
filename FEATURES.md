@@ -1168,8 +1168,9 @@ A picture can carry a 3D model, which its creature stands as in Isometric.
   - The DM's Undo of their own answer asks for the save again on every device, with a new roll, also on one that was offline for both.
   - A prompt already answered stays answered through Undo and Redo of the damage, so a concentration that a failed save ended stays ended.
   - The prompt follows the creature. When the DM takes a creature from its player, its open prompt moves to the DM, and giving the creature back returns it. A player who gets a creature the table can't see after the damage has no line of it in their Log, so the DM keeps the prompt.
+  - Hiding the concentration from players after the hit moves its prompt from the player to the DM, and showing it again returns it.
   - A failed save ends the concentration its damage hit. One begun after that damage stays.
-  - A prompt goes once its damage is no longer among the Log's newest lines.
+  - A prompt goes once its damage is no longer among the Log's newest lines. An answer that reaches the room after that, as from a phone that was offline, changes nothing, and the page says "Not saved. That save is no longer in your Log."
   - Failed or Use Legendary Resistance that reaches the room after the damage was undone, as from a phone that was offline, changes nothing, and the page says "Not saved. The damage was undone." The concentration and the use stay.
 - A condition can end on a save at the end of each of its turns. The DM's reminder rolls it, for a creature with no stat block by Roll d20 and a bonus typed on the card, or asks a player, whose passing answer ends it. A failed one stays open for a corrected total or an allowed reroll. Players see which save ends it, never its DC. Once the player is asked, the DM can still roll or answer for them, and the card highlights none of those buttons. An Undo of the DM's answer brings the reminder back for a new roll.
 - The DM can hide a condition from players, the creature's owner included. The log hides it too.
