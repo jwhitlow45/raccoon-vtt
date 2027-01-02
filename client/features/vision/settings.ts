@@ -32,11 +32,6 @@ export function lightOf(scene: Pick<Scene, "vision">): LightLevel {
  * (docs/design/design-v1-two-at-once.md 6.3).
  */
 
-/** The `vision` patch that turns party vision on or off. The reducer turns fog on with it. */
-export function visionPatch(on: boolean): { on: boolean } {
-  return { on };
-}
-
 /** Whether the scene's level follows the clock (Time of day). */
 export function followsClock(scene: Pick<Scene, "vision">): boolean {
   return scene.vision?.byClock === true;
@@ -83,11 +78,6 @@ export function lightPatch(choice: LightChoice): VisionPatch {
 
 /** A `vision` patch as the protocol takes it, which may name `perPlayer` (docs/design/design-v1-per-player-vision.md 6.7). */
 export type VisionPatch = NonNullable<OpOf<"scene.update">["patch"]["vision"]>;
-
-/** The `vision` patch of the Sight row (docs/design/design-v1-per-player-vision.md 7.1): Per player or Whole party. */
-export function sightPatch(perPlayer: boolean): VisionPatch {
-  return { perPlayer };
-}
 
 export type SightChoice = "party" | "player";
 

@@ -3,15 +3,13 @@ import { describe, test } from "node:test";
 import type { RoomState, SceneVision } from "#shared/model.ts";
 import type { ClientOp, OpOf } from "#shared/protocol.ts";
 import { apply, room, scene, token } from "#shared/testutil.ts";
-import { carriedLightsNote, fogNote, LIGHT_LEVELS, lightChoiceOf, lightChoices, lightHelp, lightOf, lightPatch, lightWords, SIGHT_CHOICES, sightOf, sightPatch, sightShown, sightWorkingText, visionOnHelp, visionPatch, visionPending } from "./settings.ts";
+import { carriedLightsNote, fogNote, LIGHT_LEVELS, lightChoiceOf, lightChoices, lightHelp, lightOf, lightPatch, lightWords, SIGHT_CHOICES, sightOf, sightShown, sightWorkingText, visionOnHelp, visionPending } from "./settings.ts";
 import { presetPatch } from "./playersSeeRules.ts";
 
 describe("a scene's Fog and vision and Light settings", () => {
   test("each control sends the part it is about and no other, and the light starts Bright", () => {
     assert.equal(lightOf({}), "bright");
-    assert.deepEqual([visionPatch(true), visionPatch(false)], [{ on: true }, { on: false }]);
     assert.deepEqual([lightPatch("dim"), lightPatch("clock")], [{ light: "dim", byClock: false }, { byClock: true }], "a level picked by hand turns Time of day off");
-    assert.deepEqual([sightPatch(true), sightPatch(false)], [{ perPlayer: true }, { perPlayer: false }]);
   });
 
   test("two DMs who each change a part keep both, whichever is first", () => {
@@ -20,10 +18,10 @@ describe("a scene's Fog and vision and Light settings", () => {
     const op = (patch: OpOf<"scene.update">["patch"]): ClientOp => ({ t: "scene.update", sceneId: "s1", patch });
     const night = op({ vision: lightPatch("dark") });
     for (const [what, a, vision, fogEnabled] of [
-      ["Sight", op({ vision: sightPatch(true) }), { on: true, light: "dark", perPlayer: true }, true],
+      ["Sight", op({ vision: { perPlayer: true } }), { on: true, light: "dark", perPlayer: true }, true],
       ["Reveal by hand", op(presetPatch("reveal")), { on: false, light: "dark" }, true],
       ["Everything", op(presetPatch("all")), { on: false, light: "dark" }, false],
-      ["Party vision off", op({ vision: visionPatch(false) }), { on: false, light: "dark" }, true],
+      ["Party vision off", op({ vision: { on: false } }), { on: false, light: "dark" }, true],
     ] as const) {
       for (const order of [[a, night], [night, a]]) {
         const after = order.reduce((s, o) => apply(s, o), state).scenes.s1!;
@@ -39,7 +37,7 @@ describe("a scene's Fog and vision and Light settings", () => {
   test("Dark picked on a scene that follows the time of day is dark, and no longer by the clock", () => {
     const following = room({ scenes: { s1: scene("s1", { vision: { on: true, light: "dim", byClock: true } }) } });
     assert.deepEqual(apply(following, { t: "scene.update", sceneId: "s1", patch: { vision: lightPatch("dark") } }).scenes.s1!.vision, { on: true, light: "dark" });
-    assert.deepEqual(apply(following, { t: "scene.update", sceneId: "s1", patch: { vision: sightPatch(true) } }).scenes.s1!.vision, { on: true, light: "dim", perPlayer: true, byClock: true });
+    assert.deepEqual(apply(following, { t: "scene.update", sceneId: "s1", patch: { vision: { perPlayer: true } } }).scenes.s1!.vision, { on: true, light: "dim", perPlayer: true, byClock: true });
   });
 
   test("Time of day is offered while a clock runs or the scene already follows it", () => {

@@ -35,7 +35,6 @@ import {
   lightPatch,
   SIGHT_CHOICES,
   sightOf,
-  sightPatch,
   sightShown,
   sightWorkingText,
   visionOnHelp,
@@ -308,7 +307,7 @@ function SightRow(props: { scene: Scene; working: SightChoice | null }) {
   const helpId = useId();
   const holdersExplored = useRoomView((s) => (s.floorView ? holdersExploredHere(s.floorView, scene.id) : false));
   const ask = useAsk<boolean>(aboutOf(scene.id, choice, holdersExplored));
-  const send = (perPlayer: boolean) => actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { vision: sightPatch(perPlayer) } });
+  const send = (perPlayer: boolean) => actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { vision: { perPlayer } } });
   return (
     // The row's box, which the alignment sweep measures (e2e/alignmentRoom.ts).
     <div data-vision-sight onKeyDown={ask.asking ? ask.onKeyDown : undefined}>

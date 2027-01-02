@@ -1,7 +1,7 @@
 import { viewMapsOf } from "#shared/keys.ts";
 import type { RoomState, Scene, ScenePreset } from "#shared/model.ts";
 import { PLAYERS_SEE_WORDS, playersSeeOf, type PlayersSee } from "#shared/playersSee.ts";
-import { followsClock, LIGHT_LEVELS, lightOf, SIGHT_CHOICES, sightOf, TIME_OF_DAY_LABEL, visionPatch } from "./settings.ts";
+import { followsClock, LIGHT_LEVELS, lightOf, SIGHT_CHOICES, sightOf, TIME_OF_DAY_LABEL } from "./settings.ts";
 
 /**
  * "Players see", one choice of what players get of a scene
@@ -72,7 +72,7 @@ export type PresetPatch = { fogEnabled: boolean; vision: { on: boolean } };
 
 /** The one `scene.update` patch a preset sends (8.1): fog and party vision. It names neither Sight nor a light, so the room keeps both. */
 export function presetPatch(preset: ScenePreset): PresetPatch {
-  return { fogEnabled: preset !== "all", vision: visionPatch(preset === "explore") };
+  return { fogEnabled: preset !== "all", vision: { on: preset === "explore" } };
 }
 
 /**
@@ -96,7 +96,7 @@ export function intentPatch(scene: Pick<Scene, "fogEnabled" | "vision">, intent:
   if (intentTo(scene, intent) === playersSeeOf(scene)) return null;
   if ("preset" in intent) return presetPatch(intent.preset);
   if ("fog" in intent) return { fogEnabled: intent.fog };
-  return { vision: visionPatch(intent.partyVision) };
+  return { vision: { on: intent.partyVision } };
 }
 
 /**
