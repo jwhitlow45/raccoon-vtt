@@ -312,7 +312,7 @@ export default function WingPane(props: {
   const [opened] = useState(() => wingPlace({ scene, area: picks.area, camera: props.camera, viewport: props.viewport, insets: props.insets, lane }));
   const side = opened.kind === "card" ? opened.side : "right";
   const place = wingPanePlacement({ viewport: props.viewport, insets: props.insets, areaX: side === "left" ? props.viewport.width : 0, lane });
-  usePublishPaneBox(place, place.height);
+  usePublishPaneBox("wing", place, place.height);
 
   usePaneEscape(paneRef, () => {
     // As the stairs pane does (LinkPane.tsx), so the keys go to the room.

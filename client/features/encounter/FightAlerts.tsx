@@ -233,13 +233,14 @@ function FightAlerts() {
    * measured while it shows unfolded.
    *
    * A map pane drawn as a card has its place the same way, since the card
-   * would cover its foot or its Close. Opened with Show while the pane
-   * stands, the card stays open over it until the pane is gone.
+   * would cover its foot or its Close. Show opens it over that pane for that
+   * turn, also where a pan takes the two apart and together again.
    *
    * It folds too while a card asks this player for a roll, so the answer is
    * the one thing to do in the column. Shown meanwhile, it stays open for as
    * long as a card asks, and after it the card is as it was before.
    */
+  const alertsDock = useScoped(dockSlot);
   const turnRef = useRef<HTMLElement | null>(null);
   const turnOpenHeight = useRef(0);
   const [turnFit, setTurnFit] = useState<TurnFit>("open");
@@ -262,10 +263,12 @@ function FightAlerts() {
   const [shownBesideAsk, setShownBesideAsk] = useState(false);
   if (shownBesideAsk && !asking) setShownBesideAsk(false);
   const [paneFit, setPaneFit] = useState<TurnFit>("open");
-  const [shownOverPane, setShownOverPane] = useState(false);
+  const [shownOver, setShownOver] = useState<string | null>(null);
+  const pane = useStore(alertsDock, (s) => s.paneCard?.of ?? null);
+  const overPane = combat.turn !== null && pane !== null ? `${combat.turn.id} ${pane}` : null;
+  if (shownOver !== null && shownOver !== overPane) setShownOver(null);
   const paneMeets = paneFit !== "open";
-  if (shownOverPane && !paneMeets) setShownOverPane(false);
-  const turnFolded = asking ? !shownBesideAsk : paneMeets ? !shownOverPane : !turnShown && (narrow || foldedForMap || turnFit !== "open");
+  const turnFolded = asking ? !shownBesideAsk : paneMeets ? shownOver === null : !turnShown && (narrow || foldedForMap || turnFit !== "open");
   const turnHidden = turnFit === "hidden" || paneFit === "hidden";
   // A roll card folded at the screen's foot, for a compact bar or a screen too short for it, needs the row to stand for it, room or not (PlayerRolls.tsx).
   const forFootCard = !folded && footYields && barSummary !== null;
@@ -279,7 +282,6 @@ function FightAlerts() {
    * since a tap must clear the pane first. Not while the cards were asked
    * for, as they then show where they are or over the screen.
    */
-  const alertsDock = useScoped(dockSlot);
   const paneSummary = useDockSummary("pane");
   const paneLane = useStore(alertsDock, (s) => s.paneLane);
   const laneRow = summaryFor({ paneLane: folded || asked !== null ? null : (paneLane?.lane ?? null), barLane: bar?.lane ?? null });
@@ -588,7 +590,7 @@ function FightAlerts() {
       return turnFitBy({ top, alone, open: turnOpenHeight.current, bar: across ? box : null });
     };
     setTurnFit(against(bar?.box));
-    setPaneFit(against(alertsDock.getState().paneBox));
+    setPaneFit(against(alertsDock.getState().paneCard));
     const map = boxRef.current?.offsetParent?.getBoundingClientRect();
     if (at && !turnFolded && !narrow && chrome && colTop !== null && map && !combat.turn.loading && mapFold?.id !== combat.turn.id) {
       const card = { left: all.left / zoom, top: colTop, width: all.width / zoom, height: at.height / zoom };
@@ -604,7 +606,7 @@ function FightAlerts() {
   useLayoutEffect(
     () =>
       alertsDock.subscribe((s, was) => {
-        if (s.paneBox !== was.paneBox) settle.current();
+        if (s.paneCard !== was.paneCard) settle.current();
       }),
     [alertsDock],
   );
@@ -655,7 +657,7 @@ function FightAlerts() {
   const putBarAside = usePutBarAside();
   const showTurn = (on: boolean) => {
     if (asking) setShownBesideAsk(on);
-    else if (paneMeets) setShownOverPane(on);
+    else if (paneMeets) setShownOver(on ? overPane : null);
     else if (combat.turn) local.show(combat.turn.id, on);
   };
   /** Asks for what a summary named. A turn card opens with it, before the cards are measured, or the tap would bring back a folded line that wants a second one. */

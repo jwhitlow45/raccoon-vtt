@@ -386,7 +386,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     for (const at of [{ width: 844, height: 390 }, { width: 620, height: 700 }, { width: 1000, height: 640 }]) {
       const size = `${at.width} x ${at.height}`;
       await setUp(dm, { ...at, scale: 1 });
-      if (at.width === 844) await fight([goblins[0]!.id]);
+      if (at.width === 844) await fight([goblins[0]!.id, goblins[1]!.id]);
       const card = dm.locator('[data-alert="turn"]').first();
       await card.waitFor();
       await fit(dm);
@@ -419,6 +419,26 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
         assert.ok((await rectOf(card)).bottom <= (await rectOf(pane)).top, "the row over the pane");
         await card.getByRole("button", { name: /^Show / }).click();
         near((await rectOf(card)).bottom, open.bottom, 1, "Show opens it");
+        // A pan takes the pane out of the card's way and back, and the card stays as Show left it.
+        const pan = async (dx: number) => {
+          // Under the card and the pane, beside the tool's hint.
+          const from = dx < 0 ? 610 : 350;
+          await dm.mouse.move(from, 615);
+          await dm.mouse.down({ button: "middle" });
+          await dm.mouse.move(from + dx, 615, { steps: 10 });
+          await dm.mouse.up({ button: "middle" });
+          await dm.waitForTimeout(300);
+        };
+        await pan(-260);
+        assert.ok((await rectOf(pane)).right <= open.left, "the pane is clear of the card");
+        await pan(260);
+        assert.ok((await rectOf(pane)).right > open.left, "the pane is back");
+        near((await rectOf(card)).bottom, open.bottom, 1, "still open");
+        // Show was for this creature's card: the next one's makes way for the pane again.
+        await nextTurn();
+        await dm.waitForTimeout(400);
+        assert.ok((await rectOf(card)).bottom <= (await rectOf(pane)).top, "the next turn's row over the pane");
+        await card.getByRole("button", { name: /^Show / }).click();
         await dm.keyboard.press("Escape");
         await pane.waitFor({ state: "detached" });
         near((await rectOf(card)).bottom, open.bottom, 1, "still open");

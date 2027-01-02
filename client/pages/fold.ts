@@ -150,25 +150,33 @@ export function usePublishPaneLane(lane: PaneLane | null, close: () => void): vo
   }, [store, lane]);
 }
 
+/** A map pane drawn as a card: which one it is, and its box. */
+export type PaneCard = Box & { of: string };
+
 /**
  * Publishes the box of a map pane drawn as a card while it is mounted and
  * shown, or nothing for null, in the chrome's own px. A lone turn card moves
  * no pane, so it reads this and makes way, as it does for the token window
- * (features/encounter/FightAlerts.tsx). `height` is the pane's whole
- * content's, which the card scrolls where it has less.
+ * (features/encounter/FightAlerts.tsx). `of` tells the pane from the next
+ * one, and `height` is its whole content's, which the card scrolls where it
+ * has less. A pane that moves replaces its box in one step, so it never seems
+ * gone in between.
  */
-export function usePublishPaneBox(place: { kind: "sheet" } | { kind: "card"; left: number; top: number; width: number; maxHeight: number } | null, height: number): void {
+export function usePublishPaneBox(of: string, place: { kind: "sheet" } | { kind: "card"; left: number; top: number; width: number; maxHeight: number } | null, height: number): void {
   const store = useScoped(dockSlot);
+  const mine = useRef<PaneCard | null>(null);
   const card = place?.kind === "card" ? place : null;
   const [left, top, width, tall] = card ? [card.left, card.top, card.width, Math.min(height, card.maxHeight)] : [null, 0, 0, 0];
+  const clear = useCallback(() => {
+    if (mine.current !== null && store.getState().paneCard === mine.current) store.setState({ paneCard: null });
+    mine.current = null;
+  }, [store]);
   useLayoutEffect(() => {
-    if (left === null) return;
-    const mine = { left, top, width, height: tall };
-    store.setState({ paneBox: mine });
-    return () => {
-      if (store.getState().paneBox === mine) store.setState({ paneBox: null });
-    };
-  }, [store, left, top, width, tall]);
+    if (left === null) return clear();
+    mine.current = { of, left, top, width, height: tall };
+    store.setState({ paneCard: mine.current });
+  }, [store, clear, of, left, top, width, tall]);
+  useLayoutEffect(() => clear, [clear]);
 }
 
 /**
@@ -179,7 +187,7 @@ export function usePublishPaneBox(place: { kind: "sheet" } | { kind: "card"; lef
  */
 export function useFrameLane(place: PanePlacement, height: number, close: () => void): void {
   usePublishPaneLane(place.kind === "card" ? (place.lane ?? null) : null, close);
-  usePublishPaneBox(place, height);
+  usePublishPaneBox("frame", place, height);
 }
 
 /**
@@ -383,8 +391,8 @@ type DockState = {
   paneSheets: number;
   /** Where a map pane drawn as a card stands against the column, and its close (usePublishPaneLane). */
   paneLane: { lane: PaneLane; close(): void } | null;
-  /** The box of a map pane drawn as a card (usePublishPaneBox). */
-  paneBox: Box | null;
+  /** The map pane drawn as a card (usePublishPaneBox). */
+  paneCard: PaneCard | null;
   /**
    * What a summary on a map pane's edge asked to show as its tap closed the
    * pane (RoomDock.tsx PaneDockRow): a roll waiting for this viewer, or the
@@ -404,7 +412,7 @@ type DockState = {
 const NO_ALERTS: readonly ColumnAlert[] = [];
 
 /** Per Room page (state/scope.ts): "view as a player" draws a second room with a bar and a column of its own. */
-export const dockSlot = scopeSlot(() => createStore<DockState>(() => ({ bar: null, alerts: NO_ALERTS, column: null, sheetFull: false, sheetFullMode: false, paneSheets: 0, paneLane: null, paneBox: null, showAsk: null, paneHead: null })));
+export const dockSlot = scopeSlot(() => createStore<DockState>(() => ({ bar: null, alerts: NO_ALERTS, column: null, sheetFull: false, sheetFullMode: false, paneSheets: 0, paneLane: null, paneCard: null, showAsk: null, paneHead: null })));
 
 /**
  * Publishes the token bar for the dock while it is mounted, or nothing for
