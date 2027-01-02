@@ -6,6 +6,7 @@ import { typedRolls } from "./logic.ts";
  * Every divided roll, by what its division stands on. "half" is refused
  * with the line for a half, another refusal is given in its own words, and
  * the formulas of a roll say that it rolls. The reason stands beside each.
+ * Only a clear division refuses. In doubt the dice roll whole.
  */
 type Case = readonly [text: string, does: string, why: string];
 
@@ -42,9 +43,11 @@ describe("a division on dice that roll refuses the text", () => {
     ["4d6kh3 / 2", "half", "dice of which some are kept"],
     ["8 d6 fire / 2", "half", "dice with a space in them"],
     ["1d20+4 / 2", "half", "a d20 is no exception"],
+    ["1d20+5 fire damage / 2", "half", "also as a damage"],
     ["8d6 / 4", "Not understood: / 4", "only a half can be entered by hand, so the division is named"],
     ["8d6 fire / 2.5", "Not understood: / 2.5", "a point is part of the number"],
     ["8d6 / -2", "Not understood: / -2", "and so is a sign"],
+    ["8d6 /minus2", "Not understood: /minus2", "or its word, also with no space"],
   ]);
 
   check("in any part of a roll", [
@@ -64,6 +67,7 @@ describe("a division on dice that roll refuses the text", () => {
     ["1d20+4 save vs poison plus 1d4 / 2", "half", "the d4 is added to the save"],
     ["1d20+4 save vs poison - 1d4 / 2", "half", "or taken off it"],
     ["1d20+5 attack + 1d4 bless / 2", "half", "a part with a name"],
+    ["1d20+5 Stealth / minus 2", "Not understood: / minus 2", "the line gives the text's own words"],
     ["1d20+5 AC 15 / -2", "Not understood: / -2", "its 2 would be taken off the roll, whatever the number in front is"],
     ["1d20+4 / 2 save vs 8d6", "half", "the d20 is divided before the save is named"],
   ]);
@@ -80,10 +84,16 @@ describe("a division on dice that roll refuses the text", () => {
     ["2d6 (instead of 4d6) / 2", "half", "a closed remark takes no division behind it"],
     ["8d6 fire level 3 (upcast) / 2", "half", "nor does a number in front of it"],
     ["2d6 fire (8d6 / 2) / 2", "half", "one in the remark and one behind it"],
+    ["8d6+4 fire (+4 INT) Fireball / 2", "half", "a note between the type and the name"],
     ["1d20+5 [+5 Arcana] / 2", "half", "a remark on the number"],
     ["1d20 adv / 2", "half", "Advantage leaves the division where it is"],
     ["1d20+5 Stealth adv / 2", "half", "behind the name as well"],
     ["1d20 / 2 adv", "half", "or in front of the word"],
+    ["1d20 adv / minus 2", "Not understood: / minus 2", "and nothing is taken off for a divisor with a minus"],
+    ["1d8+3 rapier + 3d6 sneak attack, halved", "half", "in a word behind the name"],
+    ["2d8+3 healing halved", "half", "healing is rolled too"],
+    ["2d8+3 cure wounds / 2", "half", "a name of two words"],
+    ["8d6 Fireball / 2, rounded down", "half", "with the rounding behind"],
   ]);
 
   check("whatever its words say behind it, but for things that the number counts", [
@@ -95,7 +105,10 @@ describe("a division on dice that roll refuses the text", () => {
     ["8d6 / 2 for the rogue", "half", "who takes it"],
     ["8d6 fire / 2 vs the ogre", "half", "whom it hits"],
     ["8d6 fire halved by resistance", "half", "a half that the HP entry takes by itself"],
+    ["8d6 / 2 for goblins", "half", "several who take it"],
+    ["8d6 / 1 fire", "Not understood: / 1", "a type is nothing that is counted"],
     ["8d6 / 2 / 2", "half", "one more division"],
+    ["8d6 Fireball / 2 / 2", "half", "also behind a name"],
     ["8d6 fire / 2 [+3 STR]", "half", "where a number comes from"],
   ]);
 
@@ -110,6 +123,12 @@ describe("a division on dice that roll refuses the text", () => {
     ["8d6 halved", "half", "the word alone"],
     ["8d6 fire halved", "half", "behind the type"],
     ["8d6 fire, halved", "half", "behind a comma"],
+    ["10d6 fire, amount divided by 2", "half", "\"amount\" is the roll"],
+    ["10d6 fire, total halved", "half", "and so is \"total\""],
+    ["10d6 fire, then halved", "half", "a word that leads to it"],
+    ["10d6 fire resistant halved", "half", "why it is halved, in front"],
+    ["10d6 fire halved for resistance", "half", "why it is halved, behind"],
+    ["10d6 halved by their fire resistance", "half", "in more words"],
     ["8d6 halved fire", "half", "in front of the type"],
     ["8d6 fire halved + 1d4 cold", "half", "in a part"],
     ["8d6 Fireball halved", "half", "behind the name"],
@@ -124,6 +143,7 @@ describe("a division on dice that roll refuses the text", () => {
     ["halve 8d6", "half", "as an order"],
     ["halved 8d6 fire", "half", "as a state"],
     ["1/2 of 8d6", "half", "the half as a fraction"],
+    ["1/2 8d6", "half", "at the start, where no name can have it"],
     ["\u00bd 8d6", "half", "or as one letter"],
     ["1d4 cold + half of 8d6 fire", "half", "in a part"],
     ["Fireball 8d6 / 2", "half", "a name in front rolls nothing either way, and the line says what to do"],
@@ -160,6 +180,8 @@ describe("a division that belongs to the words of a name or a remark rolls", () 
   check("what happens on a save, which no roll of damage knows yet", [
     ["8d6 fire halved on a save", "8d6", "the whole is rolled first"],
     ["8d6 fire / 2 on a save", "8d6", "with the sign"],
+    ["8d6 fire / 2 on a pass", "8d6", "a pass is one of a save"],
+    ["8d6 fire / 2 on a success", "8d6", "and so is a success"],
     ["8d6 fire / 2 on a failed save", "8d6", "with a word between"],
     ["8d6 fire divided by 2 on a pass", "8d6", "in words"],
     ["8d6 fire, halved if they save", "8d6", "a condition"],
@@ -170,7 +192,89 @@ describe("a division that belongs to the words of a name or a remark rolls", () 
     ["8d6 fire (half on a save)", "8d6", "in a remark"],
     ["8d6 fire, half of it cold", "8d6", "what a half is made of"],
     ["d4 halved8d6", "1d4", "letters and digits in one word are a name"],
+    ["8d6 halvedcold", "8d6", "and so are more letters"],
     ["8d6 fire, not halved", "8d6", "a division that is denied"],
+  ]);
+
+  check("what a save does to a damage, in whatever order it is said", [
+    ["8d6 fire, halved on a DC 15 Dex save", "8d6", "as a stat block has it"],
+    ["8d6 fire / 2 on a DC 15 save", "8d6", "with the sign"],
+    ["8d6 fire / 2 (on save)", "8d6", "the save in a note behind"],
+    ["8d6 fire (DC 15 Dex save) halved", "8d6", "the save in a note in front"],
+    ["8d6 fire, halved w/ save", "8d6", "in short"],
+    ["8d6 fire, halved, DC 15 Dex save", "8d6", "the save last"],
+    ["8d6 fire, success halved", "8d6", "the success in front"],
+    ["8d6 fire, on a success halved", "8d6", "with its words"],
+    ["8d6 fire, if they pass, halved", "8d6", "a condition in front"],
+    ["8d6 fire, halved for anyone who saves", "8d6", "whoever saves"],
+    ["12d6 lightning, 60 ft line, Dex 16, halved on a pass", "12d6", "a breath weapon"],
+    ["16d10 cold breath, Con save DC 20, halved", "16d10", "with its DC"],
+    ["8d8 cold cone, DC 15 Con, / 2 on save", "8d8", "with the sign at its end"],
+    ["2d6 piercing + 2d6 poison halved, DC 11 Con", "2d6 piercing | 2d6 poison", "one save for one of two types"],
+    ["2d6 poison, DC 11 Con + 2d6 piercing halved", "2d6 poison | 2d6 piercing", "the save behind another part"],
+  ]);
+
+  check("a half that somebody takes from a roll for everyone", [
+    ["8d6 fire, halved for the rogue", "8d6", "one of the targets"],
+    ["8d6 fire, goblin 2 halved", "8d6", "a target in front"],
+    ["8d6 fire, goblins 2 and 3 halved", "8d6", "two of them"],
+    ["8d6 fire goblin halved", "8d6", "without the comma"],
+    ["8d6 fire goblin halved + 1d4 cold", "8d6 fire | 1d4 cold", "in one part of two"],
+    ["8d6 fire, rogue / 2", "8d6", "with the sign"],
+    ["8d6 fire, halved for Thorn, full for the rest", "8d6", "a half and a whole"],
+    ["8d6 fire, halved vs the golem", "8d6", "whom it hits"],
+    ["8d6 fire, Evasion halved", "8d6", "who it is may be in doubt"],
+    ["8d6 fire divided by 2 for the rogue", "8d6", "in words"],
+    ["8d6 fireball / 2 for the rogue", "8d6", "the sign behind a name leaves it in doubt, as right behind the dice it does not"],
+    ["10d6 fire, opponent halved", "10d6", "a word that ends like \"isn't\""],
+    ["8d6 fire / 2 if resistant", "8d6", "a condition"],
+  ]);
+
+  check("a thing that is halved and not rolled", [
+    ["2d8 cold, speed halved", "2d8", "a hit that slows"],
+    ["2d8 cold, his speed is halved", "2d8", "as a sentence"],
+    ["2d8 cold, halved speed", "2d8", "the other way round"],
+    ["2d8 speed halved", "2d8", "right behind the dice"],
+    ["2d8 cold, movement / 2", "2d8", "with the sign"],
+    ["4d6 cold damage and speed halved until end of turn", "4d6 cold", "joined by a word"],
+    ["2d6+3 slashing, target's speed halved", "2d6+3", "whose speed it is"],
+    ["1d20+5 grapple, speed halved", "1d20+5", "beside a check"],
+    ["1d20+5 persuasion, price halved", "1d20+5", "a price"],
+    ["1d20+5 persuasion price / 2", "1d20+5", "without the comma"],
+    ["1d20+7 Athletics, AC halved", "1d20+7", "an Armor Class"],
+    ["1d20+4 concentration DC 10 or damage / 2", "1d20+4", "the DC of Concentration is half the damage"],
+    ["1d20+4 concentration, DC damage / 2", "1d20+4", "in short"],
+    ["1d20+4 conc dmg/2", "1d20+4", "shorter still"],
+    ["1d20+4 con save, took 24 damage / 2", "1d20+4", "with the damage"],
+    ["1d20+4 concentration, 22 / 2 = DC 11", "1d20+4", "worked out"],
+    ["1d20+4 Con save, damage halved", "1d20+4", "what the save does"],
+    ["1d20+4 Con save damage halved", "1d20+4", "without the comma"],
+    ["1d20+5 attack, damage halved", "1d20+5", "the damage is rolled later"],
+  ]);
+
+  check("what the number behind a slash counts", [
+    ["3d6 fire / 1 round", "3d6", "one is a singular"],
+    ["5d8 radiant / 1 turn", "5d8", "a turn"],
+    ["1d4+1 force / 1 dart", "1d4+1", "a dart"],
+    ["3d4+3 force / 3 darts", "3d4+3", "three of them"],
+    ["6d6 lightning / 1 target", "6d6", "a target"],
+    ["2d8+3 heal / 1 charge", "2d8+3", "a charge"],
+    ["1d20 death save 2 successes / 1 failure", "1d20", "a count of each"],
+    ["4d6 / 4 people", "4d6", "a plural with no s"],
+    ["4d6 / 10 minute ritual", "4d6", "a time in front of its word"],
+    ["4d6 gold / 4 party members", "4d6", "two words"],
+    ["2d6 fire / 2 dire wolves", "2d6", "with an adjective"],
+    ["2d6 fire / 3 Goblins", "2d6", "with a capital"],
+    ["1d6 falling / 10'", "1d6", "the foot mark"],
+    ["2d4 piercing / 5' moved", "2d4", "with a word behind it"],
+    ["3d6 fire / 5 foot square", "3d6", "one foot"],
+  ]);
+
+  check("a note in any brackets", [
+    ["1d20+5 Stealth [speed halved]", "1d20+5", "square ones"],
+    ["1d20+5 to hit [damage / 2]", "1d20+5", "with the sign"],
+    ["8d6 fire [half / 2]", "8d6", "beside a damage"],
+    ["8d6 fire {halved}", "8d6", "curly ones"],
   ]);
 
   check("a slash in a name", [
@@ -200,6 +304,8 @@ test("where something else keeps the text from rolling, the line is about that",
   // The d4 cannot be told from the threat, and the 8d6 would not roll anyway.
   assert.equal(does("1d20+4 save vs 8d6 fire / 2 + 1d4 bless"), "Not understood: save vs 8d6 fir\u2026");
   assert.equal(does("1d20+4 save for half of 8d6 + 1d4 bless"), "Not understood: save for half o\u2026");
+  // The name in front is the trouble, and "1/2" and the save's half are parts of it.
+  for (const text of ["Scout CR 1/2 1d8+2 piercing", "attack 1/2 1d20+5", "Fireball DC 15 Dex save for half 8d6 fire", "Fireball 8d6, halved on a save"]) assert.equal(does(text), "Try 1d20+5 or 2d6+3 fire.", text);
   // A remark's own division is not the one that stands on the roll.
   assert.equal(does("8d6 (2d6 / 2) / 4"), "Not understood: / 4");
   assert.equal(does("8d6 (2d6 / 4) / 2"), "half");

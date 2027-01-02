@@ -351,7 +351,7 @@ function closeGaps(words: string): string {
     for (const marks of AROUND_GAPS) text = text.replace(marks, GAP);
   }
   return text
-    .replace(/(^\s*|[([{]\s*)\0\s*(?:[,;:]|\/(?!\s*(?:[+\-\u2212.]?\s*\d+(?![\p{L}\d])|(?:two|three|four)\b))|and\b|[-\u2013\u2014](?=\s*\p{L})(?!\s*d\d))?\s*/giu, "$1")
+    .replace(/(^\s*|[([{]\s*)\0\s*(?:[,;:]|\/(?!\s*(?:(?:[+\-\u2212.]|plus|minus)?\s*\d+(?![\p{L}\d])|(?:two|three|four)\b))|and\b|[-\u2013\u2014](?=\s*\p{L})(?!\s*d\d))?\s*/giu, "$1")
     .replace(/(?:\s*(?:[,;:&/+\-\u2212\u2013\u2014]|\band\b))*\s*\0(?:[\s,;:]*(?=$|[)\]}])|(?=\s*[,;:]))/gi, "")
     .replaceAll(GAP, " ");
 }

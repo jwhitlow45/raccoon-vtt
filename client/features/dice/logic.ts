@@ -13,7 +13,7 @@ import { cutText } from "#shared/storable.ts";
 import { writeKey } from "../../lib/deviceStorage.ts";
 import { distance } from "../search/match.ts";
 import { BRACKETS, corrected, termsOf } from "./amounts.ts";
-import { divisionOn, divisionSaid, DIVIDES, type Division } from "./divisions.ts";
+import { divisionOn, divisionSaid, type Division } from "./divisions.ts";
 import { keepWords, NUMBER_WORD } from "./keepWords.ts";
 import { DAMAGE_WORD } from "./options.ts";
 import { modesAhead, modesApart, modesSaid, signsRead, splitTyped } from "./modePlaces.ts";
@@ -463,9 +463,9 @@ function readText(masked: string): ReadText & { either?: ReadText & { ask: strin
   return { ...read(text), ...(either ? { either: { ...read(either.text), ask: either.write } } : {}) };
 }
 
-/** The same for the words after a formula. A number after the dice a save is rolled against is part of what they say: "save vs 4d6 poison minus 3". So is one behind a slash, "/ minus 2". */
+/** The same for the words after a formula. A number after the dice a save is rolled against is part of what they say: "save vs 4d6 poison minus 3". */
 function signedWords(words: string): string {
-  return words.replace(SIGN_WORD, (typed, word: string, dice: string | undefined, at: number) => (dice === undefined && (holdsThreat(words.slice(0, at)) || DIVIDES.test(words.slice(0, at))) ? typed : signOf(word)));
+  return words.replace(SIGN_WORD, (typed, word: string, dice: string | undefined, at: number) => (dice === undefined && holdsThreat(words.slice(0, at)) ? typed : signOf(word)));
 }
 
 /** Parentheses that hold a part and no remark, right after an operator: "plus (1d4 cold)", "+ (3 bonus)". */
@@ -699,7 +699,9 @@ function severalRolls(first: Formula, words: string): TypedRead {
       const left = signLeft(rest, name.length, false);
       if (left >= 0) return unread(rest.slice(left));
       if (type) part.type = type;
-      part.divided = divisionOn(rest, isTest(part.terms) || test, name.length);
+      // With its type in front again, since "fire goblin halved" has the goblin take half.
+      const typed = part.said ?? "";
+      part.divided = divisionOn(typed + rest, isTest(part.terms) || test, typed.length + name.length, words);
       part.name = name.replace(/^[\s,;&+]+|[\s,;&]+$/g, "").trim().replace(/^\(([^()]*)\)$/, "$1");
       rest = rest.slice(name.length);
     }
@@ -820,7 +822,8 @@ function rollsAsTyped(typed: string): TypedRolls {
   const masked = maskedText(typed);
   const read = rollsAsRead(masked.noted(masked.text), masked.shown);
   const { divided, ...rolls } = rollsCorrected(masked, read) ?? read;
-  const said = rolls.ok || divided ? undefined : divisionSaid(masked.text);
+  // In the reader's words "/ minus 2" is "/ - 2" by now, and the line gives the writer's.
+  const said = rolls.ok || (divided && !/- /.test(rolls.error)) ? undefined : divisionSaid(masked.text);
   return said ? undivided(said) : rolls;
 }
 
