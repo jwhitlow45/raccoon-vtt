@@ -173,6 +173,9 @@ and for how to use it, the [DM guide](../dm-guide.md).
 - [design-v1-one-roll-once.md](design-v1-one-roll-once.md): one roll that
   lands once on a creature, whichever device applied it, and presses, such
   as Show players and End the fight, that name what they were pressed on.
+- [design-v1-two-at-once.md](design-v1-two-at-once.md): two people who
+  change one thing at once, whose changes both stay or whose second is told,
+  and the Concentration saves a page opened later still asks.
 
 ## Panels, tools and layout
 

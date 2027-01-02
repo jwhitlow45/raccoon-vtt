@@ -10,7 +10,7 @@ import { scopeActor, scopeFixture, type ScopeClient } from "./undoScopeTesting.t
 
 /**
  * A move of the players with the scene's own sound in it, as the room takes
- * it: with the sound, or without
+ * it (docs/design/design-v1-two-at-once.md 3.2): with the sound, or without
  * it where the room can't take that, and stored as it was taken.
  */
 

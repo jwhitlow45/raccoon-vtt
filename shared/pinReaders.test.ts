@@ -8,7 +8,7 @@ import { clientOpSchema, type Op, type OpOf } from "./protocol.ts";
 import { applyOp } from "./reducer.ts";
 import { chance, DM, env, pick, rng, room, scene } from "./testutil.ts";
 
-/** Who reads a pin, and two saves of one that cross. */
+/** Who reads a pin, and two saves of one that cross (docs/design/design-v1-two-at-once.md 6.1). */
 
 const deps = { canUseAsset: () => true } as unknown as PermissionDeps;
 const PAGES: Record<string, JournalAccess> = { secret: "dm", open: "all", hers: { member: "p1" } };

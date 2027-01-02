@@ -698,7 +698,7 @@ describe("a scene's Shuffle on the run it starts (docs/design/design-v1-music-pl
   });
 });
 
-describe("a move of the players that starts the scene's sound", () => {
+describe("a move of the players that starts the scene's sound (docs/design/design-v1-two-at-once.md 3.2)", () => {
   const TAVERN_SOUND: SceneSound = { music: { playlistId: "tavern", repeat: "all", fade: 5 }, loops: [{ soundId: "crowd", volume: 30 }, { soundId: "rain", volume: 20 }] };
   const there = (sound: SceneSound = TAVERN_SOUND) => withSceneSounds(soundRoom(), { s2: sound });
   const shuffled: SceneSound = { ...TAVERN_SOUND, music: { ...TAVERN_SOUND.music!, shuffle: true } };

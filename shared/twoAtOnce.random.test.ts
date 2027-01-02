@@ -11,7 +11,8 @@ import { chance, DM, entry, env, int, pick, rng, room, scene, token } from "./te
 
 /**
  * Two DM pages of this version and one from before, each of which falls
- * behind the room now and then, as a page without a connection does. A change that lands changes the
+ * behind the room now and then, as a page without a connection does
+ * (docs/design/design-v1-two-at-once.md 14). A change that lands changes the
  * parts it names and no other, so nothing another page did goes in silence,
  * and one that does not land says why in words a page shows. A change from
  * the older page lands whole, as it always did.

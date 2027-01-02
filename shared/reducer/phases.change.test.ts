@@ -8,7 +8,7 @@ import { apply, DM, env, int, pick, refused, rng, room, scene } from "../testuti
 import { CHANGED_SINCE } from "./misc.ts";
 import { GRID_DOES_NOT_FIT, gridFits, NOT_SAME_SHAPE, PHASE_WORDS } from "./phases.ts";
 
-/** A change to a list of map phases, an image and a grid that say what they are about. */
+/** A change to a list of map phases, an image and a grid that say what they are about (docs/design/design-v1-two-at-once.md 2). */
 
 const MAP: SceneMap = { assetId: "img-day", widthPx: 1000, heightPx: 800, cellPx: 50, originPx: { x: 10, y: 0 } };
 const phase = (id: string, widthPx = 1000, more: Partial<MapPhase> = {}): MapPhase => ({ id, name: id, assetId: `img-${id}`, widthPx, heightPx: widthPx * 0.8, ...more });

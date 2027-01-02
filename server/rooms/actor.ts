@@ -5719,7 +5719,7 @@ function withAssetSizes(op: Op, facts: Map<string, AssetFact>): Op {
   return op;
 }
 
-/** A move of the players without the scene's sound, or any other op as it is. */
+/** A move of the players without the scene's sound (docs/design/design-v1-two-at-once.md 3.2), or any other op as it is. */
 function withoutMoveSound(op: Op): Op {
   if (op.t !== "room.setPlayerScene" || op.sound === undefined) return op;
   const { sound: _sound, ...move } = op;

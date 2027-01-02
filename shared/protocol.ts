@@ -573,11 +573,12 @@ const sceneVision = z.strictObject({ on: z.boolean(), light: lightLevel, perPlay
 const floorVision = z.strictObject({ on: z.boolean(), light: lightLevel, perPlayer: z.boolean().optional(), byClock: z.boolean().optional() });
 /**
  * A change of vision on a scene that stands, from change format 80 each part
- * by itself, so Sight set by one DM leaves the light another one picked.
- * Without `perPlayer` the scene keeps what it has, and false makes it a
- * whole-party scene again (docs/design/design-v1-per-player-vision.md 6.7).
- * `byClock` the same way: Time of day sends true, Bright, Dim and Dark
- * false, and Players see none (docs/design/design-v1-calendar-c2c3.md 6.2).
+ * by itself (docs/design/design-v1-two-at-once.md 6.3), so Sight set by one
+ * DM leaves the light another one picked. Without `perPlayer` the scene
+ * keeps what it has, and false makes it a whole-party scene again
+ * (docs/design/design-v1-per-player-vision.md 6.7). `byClock` the same way:
+ * Time of day sends true, Bright, Dim and Dark false, and Players see none
+ * (docs/design/design-v1-calendar-c2c3.md 6.2).
  */
 const sceneVisionChange = floorVision.partial().refine((v) => Object.values(v).some((part) => part !== undefined), { message: "a change of vision changes something" });
 const lightFields = {
@@ -609,7 +610,8 @@ const mapPhases = z
   .max(LIMITS.phasesPerScene)
   .refine((list) => new Set(list.map((p) => p.id)).size === list.length, { message: "a phase is listed twice" });
 /**
- * One change to a scene's list of map phases, from change format 80: a phase added at the end, a
+ * One change to a scene's list of map phases, from change format 80
+ * (docs/design/design-v1-two-at-once.md 2.2): a phase added at the end, a
  * phase's name or light, two neighbors swapped, the upper one first, or a
  * phase removed. `to` is the phase the map switches to where the one removed
  * shows, and `light: null` leaves the scene's light alone.
@@ -2316,7 +2318,7 @@ const buildWallsOp = op("build.walls", {
 }).refine((o) => serializedBytes(o) <= LIMITS.freeWallsOpBytes, { message: `a free walls op is at most ${LIMITS.freeWallsOpBytes / 1024} KiB` });
 /**
  * The fields a put of a light, a stamp, a label or a pin is about, from
- * change format 80: the room takes
+ * change format 80 (docs/design/design-v1-two-at-once.md 6.2): the room takes
  * those from it, one left out of it as taken away, and the rest from the
  * thing as it stands. Without them the put makes the thing or replaces it.
  */
@@ -2381,7 +2383,7 @@ const stateClientOps = [
    * pressed on (shared/presses.ts), and the room refuses the press where something else stands there. It is checked where
    * ops arrive, never on replay, and an op without it is taken as it is.
    *
-   * `sound`, from change format 80, starts the scene's own sound in the same write:
+   * `sound`, from change format 80, starts the scene's own sound in the same write (docs/design/design-v1-two-at-once.md 3.2):
    * `run` is the new run's id, and `seed` mixes the order of a playlist the scene shuffles. Players are sent the run's id,
    * so the seed is an id of its own that no copy and no answer holds.
    */
@@ -2971,7 +2973,7 @@ const stateClientOps = [
   op("encounter.setValue", { entryId: id, value: initiative.nullable(), roll: id.optional() }),
   /**
    * `was`, from change format 80, is the initiative the page showed for the row as its value was typed, null for none. The
-   * value then lands only where the row is in the fight and still has it.
+   * value then lands only where the row is in the fight and still has it (docs/design/design-v1-two-at-once.md 1.2).
    */
   op("encounter.setValues", {
     values: z.array(z.strictObject({ entryId: id, value: initiative.nullable(), was: initiative.nullable().optional() })).min(1).max(MAX_ENTRIES_PER_OP),

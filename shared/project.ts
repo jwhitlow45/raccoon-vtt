@@ -5278,7 +5278,8 @@ export function checkStands(state: RoomState, data: CheckLine, check: CheckMarks
  * that token plays, so one given to them after the damage counts.
  *
  * The DM's `asks` and each player's `yours` both go by this, and whoever it
- * picks can answer, so one side is asked and never two, or none.
+ * picks can answer, so one side is asked and never two, or none
+ * (docs/design/design-v1-two-at-once.md 4.2).
  */
 function asksReader(ctx: Ctx, data: CheckLine, check: CheckMarks | undefined): boolean {
   if (!checkStands(ctx.state, data, check, false)) return false;

@@ -9,7 +9,8 @@ import type { Sound } from "../sound.ts";
 import { actor, AT, character, DM, effect, member, P1, P2, randomOp, randomState, rng, room, scene, token } from "../testutil.ts";
 
 /**
- * Ops stored at change format 79 replay to the very bytes they made, from before a change said what
+ * Ops stored at change format 79 replay to the very bytes they made
+ * (docs/design/design-v1-two-at-once.md 10), from before a change said what
  * it changes. The fixture holds rooms, their ops, and for each op a hash of
  * the whole room and of the lines it wrote, as the build at 79 made them,
  * with what the ops touch in full for a reader of a failure. Write it again

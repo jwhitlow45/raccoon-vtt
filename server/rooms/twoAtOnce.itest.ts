@@ -12,7 +12,8 @@ import { loadRoom } from "./persistence.ts";
 import { Page, startEngine, type Engine, type TestClient } from "./testing.ts";
 
 /**
- * Two people at once, through the real server and its database: what two DMs leave, which pages
+ * Two people at once, through the real server and its database
+ * (docs/design/design-v1-two-at-once.md): what two DMs leave, which pages
  * ask a Concentration save, and that stored changes replay to the same room
  * after a restart and come through an export.
  */

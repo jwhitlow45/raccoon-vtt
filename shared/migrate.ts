@@ -1741,7 +1741,7 @@ export const opMigrations: MigrationStep[] = [
     apply: (op) => op,
   },
   {
-    // A change says what it changes (TWO_AT_ONCE_OP_VERSION): several initiative
+    // A change says what it changes (TWO_AT_ONCE_OP_VERSION, docs/design/design-v1-two-at-once.md): several initiative
     // values may name what each was typed over, a scene's update one change to its map phases or some parts of its vision,
     // a map image its phase, a grid the image it was lined up on, a move of the players the sound to start, and a put of
     // lights, stamps, a label or a pin the fields it is about, all of which an older schema refuses. No stored op changes
@@ -3137,7 +3137,7 @@ export function zeroMaxIsNoWound(opVersion: number | undefined): boolean {
   return !(opVersion !== undefined && opVersion < ONE_ROLL_OP_VERSION);
 }
 
-/** The first op version at which a change says what it changes and two made at once both stay. The room format is unchanged. */
+/** The first op version at which a change says what it changes and two made at once both stay (docs/design/design-v1-two-at-once.md). The room format is unchanged. */
 export const TWO_AT_ONCE_OP_VERSION = 80;
 
 /** Whether a concentration check's line says that every answer to it is on record (model.ts CheckMarks `marked`). Ops stored before write no mark, and replay so. */

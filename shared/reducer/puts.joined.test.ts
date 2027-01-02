@@ -7,7 +7,7 @@ import { stableStringify } from "../project.ts";
 import { apply, chance, DM, env, pick, refused, rng, room, scene } from "../testutil.ts";
 import { withFields } from "../records.ts";
 
-/** Lights, stamps, labels and pins put by the fields a change is about, and a scene's vision by its parts. */
+/** Lights, stamps, labels and pins put by the fields a change is about, and a scene's vision by its parts (docs/design/design-v1-two-at-once.md 6). */
 
 type Fields = Record<string, unknown>;
 type Kind = { name: string; made: Fields; put: (fields: Fields, only?: string[]) => Op; remove: Op; held: (s: RoomState) => Fields | undefined; others: Fields[] };

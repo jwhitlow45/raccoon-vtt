@@ -8,7 +8,7 @@ import { scopeActor, scopeFixture, type ScopeClient } from "./undoScopeTesting.t
 /**
  * Two DMs who change one thing at once, over the real actor: what stands
  * after both, what each is told, and what a player's page was sent on the
- * way.
+ * way (docs/design/design-v1-two-at-once.md 6).
  */
 
 async function table(t: TestContext) {

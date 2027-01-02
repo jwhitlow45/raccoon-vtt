@@ -7,11 +7,12 @@ import { applyOp, type Applied } from "./reducer.ts";
 import { actor, character, DM, effect, env, member, P1, P2, pick, reveal, room, scene, token } from "./testutil.ts";
 
 /**
- * Random tables for who is asked for a Concentration save: hits, answers of
- * every kind, Undo and Redo, creatures and characters lent, taken back and
- * given to a third player, creatures, concentrations and names hidden, the
- * game blacked out, the players moved, fog, sight per player with a wall
- * between the creatures, and a player made a DM.
+ * Random tables for who is asked for a Concentration save
+ * (docs/design/design-v1-two-at-once.md 4): hits, answers of every kind,
+ * Undo and Redo, creatures and characters lent, taken back and given to a
+ * third player, creatures, concentrations and names hidden, the game blacked
+ * out, the players moved, fog, sight per player with a wall between the
+ * creatures, and a player made a DM.
  */
 export type Applying = { op: Op; who: Viewer };
 /** One op on a table, as a room's fan-out reads it. */

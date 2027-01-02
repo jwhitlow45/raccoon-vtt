@@ -5,7 +5,7 @@ import { clientOpSchema, MAX_ENTRIES_PER_OP, type OpOf } from "../protocol.ts";
 import { applyOp, type Applied } from "../reducer.ts";
 import { apply, DM, entry, env, refused, room, token } from "../testutil.ts";
 
-/** Several initiative values that name what each was typed over. */
+/** Several initiative values that name what each was typed over (docs/design/design-v1-two-at-once.md 1.2). */
 
 type Values = OpOf<"encounter.setValues">["values"];
 

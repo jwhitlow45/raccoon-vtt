@@ -552,7 +552,7 @@ export function soundScene(tx: Tx, op: OpOf<"sound.scene">): void {
 
 /**
  * The scene's sound as a move puts the players there, in the move's own
- * step, so nothing another DM
+ * step (docs/design/design-v1-two-at-once.md 3.2), so nothing another DM
  * plays since can fall between the two. It never refuses the move: the
  * order is the scene's tracks as the room has them now, and with none left
  * the music stops. Bookkeeping, so the move's Undo leaves the music.

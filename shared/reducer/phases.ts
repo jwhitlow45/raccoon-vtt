@@ -21,7 +21,7 @@ export const NOT_SAME_SHAPE = "This image is not the same shape as the map, so t
 export const TOO_SMALL = "This image is too small for the map's grid.";
 export const GRID_DOES_NOT_FIT = "That grid would not fit every phase of this map.";
 
-/** The refusals of a change made on a map that changed meanwhile. */
+/** The refusals of a change made on a map that changed meanwhile (docs/design/design-v1-two-at-once.md 12). */
 export const PHASE_WORDS = {
   gone: "That phase was removed.",
   last: "A map keeps its last phase.",
@@ -169,7 +169,8 @@ function withList(scene: Scene): Scene {
 
 /**
  * `scene.update { phase }`: one change, put into the list that stands there,
- * so two DMs who change different things keep both. The scene itself where the change is done already.
+ * so two DMs who change different things keep both (docs/design/design-v1-two-at-once.md
+ * 2.2). The scene itself where the change is done already.
  */
 export function changePhases(scene: Scene, change: PhaseChange): Scene {
   const listed = withList(scene);

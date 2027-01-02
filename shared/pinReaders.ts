@@ -4,7 +4,8 @@ import type { OpOf } from "./protocol.ts";
 import { ownEntry, withFields } from "./records.ts";
 
 /**
- * Who reads a map pin, and what the pane that saves one showed of that. The pane's own line, its save and
+ * Who reads a map pin, and what the pane that saves one showed of that
+ * (docs/design/design-v1-two-at-once.md 6). The pane's own line, its save and
  * the room's check all go by this file.
  */
 export type PinRoom = Pick<RoomState, "pins" | "journal">;

@@ -9,8 +9,9 @@ import { chance, int, P1, P2, rng } from "./testutil.ts";
 
 /**
  * Every Concentration save that stands is asked of exactly one side, and no
- * other of anybody, by what each page is sent: the players who can answer it
- * from the page they have, or the DM where none can.
+ * other of anybody (docs/design/design-v1-two-at-once.md 4.2), by what each
+ * page is sent: the players who can answer it from the page they have, or
+ * the DM where none can.
  */
 test("a save is asked of its creature's players or of the DM, never of both and never of nobody, whatever became of the creature", () => {
   const count: Record<string, number> = {};

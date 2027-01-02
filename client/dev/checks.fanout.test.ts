@@ -9,7 +9,8 @@ import { DM, P1, P2, rng } from "#shared/testutil.ts";
 import { fresh, LocalPage, LocalView, publish, same, ServerPage } from "./fanoutPages.testutil.ts";
 
 /**
- * An open page asks the Concentration saves that a page opened now would: after every batch of the
+ * An open page asks the Concentration saves that a page opened now would
+ * (docs/design/design-v1-two-at-once.md 4.1): after every batch of the
  * server's fan-out and every op of the development server's, each page
  * holds what a fresh one does.
  */

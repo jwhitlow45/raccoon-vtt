@@ -15,7 +15,7 @@ import { clientOpSchema, clientOps, type ClientOp } from "./protocol.ts";
  * - `adds`: adds a thing and takes nothing away.
  * - `names`: takes away what it names by id.
  * - `all`: takes away all there is as it lands, which Undo brings back.
- * - `joins`: may say what it changes or what it was made over, and the room puts that into what stands there.
+ * - `joins`: may say what it changes or what it was made over, and the room puts that into what stands there (docs/design/design-v1-two-at-once.md).
  * - `newest`: sets one value or one place, and the newest one wins.
  * - `more`: is one more of what it says each time, by id or cell, or playback that the next press puts right.
  */

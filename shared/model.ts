@@ -3449,7 +3449,8 @@ export type LineParts = {
  * that answer back. A failed one needs no mark: its concentration is gone.
  * `marked`, from change format 80, says that every answer to the check is on
  * record here. A check asked before may have been passed unseen, so only a
- * marked one is asked on a page opened after it.
+ * marked one is asked on a page opened after it
+ * (docs/design/design-v1-two-at-once.md 4).
  */
 export type CheckMarks = { on?: EffectId[]; undone?: true; passed?: { op: number; undone?: true }; marked?: true };
 

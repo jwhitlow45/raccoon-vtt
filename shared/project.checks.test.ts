@@ -8,7 +8,7 @@ import { applyOp } from "./reducer.ts";
 import { canApply, CHECK_LEFT_LOG, type PermissionDeps } from "./permissions.ts";
 import { DM, env, P1, P2 } from "./testutil.ts";
 
-/** What each page is told of a Concentration save that waits. */
+/** What each page is told of a Concentration save that waits (docs/design/design-v1-two-at-once.md 4). */
 
 type CheckLine = Extract<LogEvent, { type: "concentration" }>;
 

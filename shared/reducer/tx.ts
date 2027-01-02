@@ -81,7 +81,8 @@ export function invalid(message: string): Refuse {
 /**
  * What a put of a light, a stamp, a label or a pin stores: the thing as
  * sent, or from change format 80 the one that stands with the fields the
- * put is about (`only`), so another DM's change to the rest stays. One deleted meanwhile stays
+ * put is about (`only`), so another DM's change to the rest stays
+ * (docs/design/design-v1-two-at-once.md 6.2). One deleted meanwhile stays
  * deleted, refused in words, since a page says nothing of a thing that is
  * gone.
  */
