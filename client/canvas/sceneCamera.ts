@@ -345,6 +345,16 @@ export function fitScene(board: Board, target: Framed | null = null, covers: rea
   return { cam, out, whole: target === null, size: board.size, bounds: board.bounds, target, covers, zoom: board.ui };
 }
 
+/**
+ * A DM's Fit the map that the page before had carried to this floor: around
+ * the squares it was pressed on, and all of the floor for the others, as the
+ * press was. Null where none of this floor would show there.
+ */
+export function fitCarried(board: Board, target: Framed | null, covers: readonly Cover[]): Fit | null {
+  const fit = fitScene(board, target, covers);
+  return groundShows(fit.cam, board.size, board.bars, board.view, board.bounds) ? { ...fit, whole: true } : null;
+}
+
 /** A box grown up or down until `y` is halfway. */
 function evenAround(box: ViewBox, y: number): ViewBox {
   const half = Math.max(y - box.y, box.y + box.height - y);

@@ -386,7 +386,8 @@ export class OwnView {
    * (lib/place.ts). `on` is the fit it stands on, if on any: the floor's
    * first view, or one that a press asked for, and whether the map is lent
    * from it. Where the next page works that fit out again, it goes along as
-   * it was (`fit`).
+   * it was (`fit`). A player's is worked out for the floor it opens on, from
+   * what they know there.
    *
    * The hand's place is the one the others have of it, so the page that
    * comes back sends them that again, and what the app has shown this
@@ -418,7 +419,7 @@ export class OwnView {
     const went = dm && !alone && this.#zoom !== null && this.#went?.floor === floor ? { x: this.#went.x, y: this.#went.y, zoom: this.#went.zoom } : null;
     return {
       floor, alone, own: whole ? "fit" : hand ? spot(was.live.camera) : went, screen: screen && spot(screen),
-      ...(again ? { fit: { ...on.fit, lent: on.lent && !aside ? spot(live.camera) : null } } : {}),
+      ...(again ? { fit: { ...on.fit, rect: dm ? on.fit.rect : null, lent: on.lent && !aside ? spot(live.camera) : null } } : {}),
     };
   }
 

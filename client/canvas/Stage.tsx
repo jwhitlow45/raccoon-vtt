@@ -106,7 +106,7 @@ import { clearBeforeFloor, clearMap, clearMiddle, drawnSize, frameCamera, readab
 import { firstBoard, firstSight, goesOut, openlyPartys, openlySeen, opensOn, partyElsewhere, type FirstSight, type Opens } from "./firstSight.ts";
 import { focusOnToken } from "./firstView.ts";
 import { footAnchor, headAnchor } from "./anchors.ts";
-import { acrossFirst, afterPress, fitClear, fitScene, fitUnder, holdViewStill, keepFitOnFloor, keptCamera, openFirst, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
+import { acrossFirst, afterPress, fitCarried, fitClear, fitScene, fitUnder, holdViewStill, keepFitOnFloor, keptCamera, openFirst, refitAcrossView, refitted, screenHeld, SETTLE_MS, settleNow, type Board, type Fit, type Lent, type Settle } from "./sceneCamera.ts";
 import { boardPickFor, boardPickSlot, drawnAt, DrawnHeightsMemo, drawnRing, groundMapOf, liftIn, nudgeStep, pressAt, ringCenter, riseIn, standsFor, tokenBase, viewGround, type BoardPick } from "./boardPick.ts";
 import { DRAG_GROUND, liftToDragLayer, returnHome, type Home } from "./dragLayer.ts";
 import { dragLeftBoard } from "./dragLeft.ts";
@@ -511,10 +511,10 @@ export function MapStage(props: {
         // Its bars and cards measure themselves after its first frame, as a first view's do.
         settleRef.current = { until: performance.now() + SETTLE_MS, shows, lineUntil: -Infinity, back };
         const covers = coversRef.current(size!, "fresh", shows, back.sheet);
-        if (!back.rect) return wholeFitRef.current(size!, covers);
+        const carried = back.rect && fitCarried(boardRef.current(size!), wholeToNull(back.rect, scene), covers);
+        if (!carried) return wholeFitRef.current(size!, covers);
         fitFloorRef.current = null;
-        // All of the floor for the others, as the DM's press was, though this screen frames the squares of the floor it was pressed on.
-        return { ...fitScene(boardRef.current(size!), wholeToNull(back.rect, scene), covers), whole: true };
+        return carried;
       },
       lends: (c) => {
         if (fittedRef.current && barKeepsRef.current()) lend(fittedRef.current, c);

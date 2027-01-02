@@ -8,7 +8,7 @@ import { RoomScope } from "../state/scope.ts";
 import type { FloorAim } from "../state/types.ts";
 import { fitSlot, openFramed, openingPlace } from "./fitSlot.ts";
 import { OwnView, type Place, type Worked } from "./ownView.ts";
-import { groundShows, keptCamera } from "./sceneCamera.ts";
+import { fitCarried, groundShows, keptCamera } from "./sceneCamera.ts";
 
 /*
  * Where a map is, said by one page (ownView.ts keeps) and opened by the next
@@ -269,6 +269,20 @@ test("Fit the map carried to a floor of another size comes back around the squar
   const back = page.next();
   assert.deepEqual(back.rect, page.rect);
   assert.equal(back.goesOut(), "the whole map");
+});
+
+test("a player's Fit carried to another floor is worked out again there, and a kept rectangle that would show none of the floor opens as no fit", () => {
+  const page = new Page("ground", null, { dm: false });
+  page.fitMap();
+  page.goTo("upper", "floor");
+  page.rect = { x: 45, y: 25, width: 11, height: 11 };
+  assert.deepEqual([page.place().own, page.place().fit!.rect], ["fit", null]);
+  for (const view of [TOP_DOWN, isometric(1)]) {
+    const board = { size: SIZE, bounds: { w: 20, h: 15 }, bars: BARS, view, ui: 1, held: null, lift: () => 0, known: () => 0 };
+    assert.equal(fitCarried(board, page.rect, []), null, "around 50,30 on a floor of 20 x 15");
+    const fit = fitCarried(board, { x: 0, y: 0, width: 60, height: 40, floor: true }, [])!;
+    assert.deepEqual([fit.whole, fit.target], [true, { x: 0, y: 0, width: 60, height: 40, floor: true }]);
+  }
 });
 
 test("a map lent to a token's window comes back beside it, still lent, and the others have the map it was lent from", () => {
