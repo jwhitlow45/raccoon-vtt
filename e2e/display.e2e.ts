@@ -960,6 +960,8 @@ describe("raccoon-vtt table display run", { timeout: 300_000 }, () => {
       server = await startServer({ port: PORT, assetDir, databaseUrl: DATABASE_URL });
     }
     await tv.getByRole("status").filter({ hasText: /Reconnecting to the room|This display is offline/ }).waitFor({ state: "detached", timeout: 20_000 });
+    // Each page waits its own time between tries, and an X-card sent before the DM's is back never reaches it.
+    await dm.getByRole("status", { name: "Connected" }).first().waitFor({ timeout: 20_000 });
     tvConsole.expectSocketFailures = false;
     dmConsole.expectSocketFailures = false;
   });
