@@ -168,7 +168,7 @@ describe("two saves of one pin that cross", () => {
 
   test("a pin deleted meanwhile says so, and so does a page", () => {
     const start = table({ pageId: "open" });
-    assert.equal(send(take(start, { t: "pin.remove", pinId: "pin1" }), done(start, { label: "Gate" })), "invalid: Not saved. That pin was deleted.");
+    assert.equal(send(take(start, { t: "pin.remove", pinId: "pin1" }), done(start, { label: "Gate" })), "invalid: That pin was deleted.");
     assert.equal(send(take(start, { t: "journal.delete", pageId: "hers" }), done(start, { pageId: "hers" })), "gone: page is not here");
   });
 

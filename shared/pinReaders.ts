@@ -38,7 +38,7 @@ export function pinExpect(room: PinRoom, save: PinSave): string | null {
 }
 
 /** The refusal of a save made from a pin that changed since. */
-export const PIN_CHANGED = "Not saved. Another change to this pin came first.";
+export const PIN_CHANGED = "Another change to this pin came first.";
 
 /**
  * Whether a save of a pin may land: one that leaves it to DMs always does,
