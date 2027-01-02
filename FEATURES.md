@@ -1770,11 +1770,11 @@ Every roll happens on the server, with a secure random source, so everyone sees 
     - For a half the line reads "Roll it whole, then enter half." For any other number it repeats the division, so "8d6 / 4" reads "Not understood: / 4" and "8d6 / 2.5" reads "Not understood: / 2.5".
     - A division is clear behind the dice, their number, their type or the roll's name, in any part of the roll: "10d6 / 2", "2d6+3 fire / 2", "8d6 fireball / 2" and "10d6 fire / 2 + 1d4 cold". So is one in words, as in "8d6 fire divided by 2", "8d6 halved" and "half of 8d6".
     - In any other place the dice roll whole, and the roll's name shows the words as typed.
-      - What a save does to the damage: "8d6 fire, halved on a DC 15 Dex save".
-      - A half for one target: "8d6 fire, halved for the rogue" and "8d6 fire, goblin 2 halved". Right behind the dice and their type a slash still refuses the roll, as in "8d6 / 2 for the rogue".
+      - What a save does to the damage: "8d6 fire, halved on a DC 15 Dex save" and "8d6 fire / 2, Dex 15".
+      - A half for one target: "8d6 fire, halved for the rogue", "8d6 fire / 2 (for the rogue)" and "8d6 fire, goblin 2 halved". After a slash the target needs "for", "to", "on" or "vs".
       - Something that is not rolled: "2d8 cold, speed halved", "1d20+4 concentration DC 10 or damage / 2" and "1d20+4 save vs 8d6 / 2".
       - A note in brackets: "1d20+5 Stealth [speed halved]".
-      - A number of the name's own, "1d20 CR 1/2", or one that counts things, "3d6 fire / 1 round" and "1d8 / 2 dire wolves".
+      - A number of the name's own, "1d20 CR 1/2", or one that counts things, "3d6 fire / 1 round", "1d6 / 10 min" and "1d8 / 2 dire wolves".
   - An attack and its damage typed together, "1d20+5 to hit, 2d6+3 slashing", roll nothing and read "Two rolls. Roll the d20 first." Rolls in a list, "1d6 goblins, 1d4 wolves", read "Roll these one at a time."
   - A name that looks like a slip of a damage type is asked about under the field before the roll: "2d6 frie" reads "Did you mean fire?" beside its reading. Roll still rolls it under the name as typed. Beside another part, "2d6 frie + 1d8 cold", it rolls nothing until the type is put right.
   - A slip of "lowest", "highest", "advantage" or "disadvantage" is asked about in the same way, where it would change the dice: "4d6 drop lowst" reads "Did you mean lowest?"

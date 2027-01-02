@@ -1,4 +1,6 @@
+import { ABILITY_KEYS } from "#shared/model.ts";
 import { DAMAGE_TYPES } from "#shared/rules/damage.ts";
+import { ABILITY_NAMES } from "#shared/rules/skills.ts";
 import { SUM } from "./amounts.ts";
 import { NUMBER_WORD } from "./keepWords.ts";
 import { AGAINST, ANY_D20 } from "./spacedDice.ts";
@@ -50,36 +52,42 @@ const named = (front: string, test: boolean) => new RegExp(`^${front}*(?!${TYPE}
 const NAMED = [named(`(?:${GAP}|${TYPE})`, false), named(GAP, true)];
 /** The dice's own name with no type in front. In "8d6 fire goblin halved" the type names the roll, and the goblin takes half. */
 const NAMED_FIRST = named(GAP, false);
+const ROUNDED = word("round(?:ed|ing)?|up|down|again");
+/** In front of a resistance, which is why a roll is halved and nobody who takes the half: "the fire" in "for the fire resistance". */
+const RESIST = `\\s+(?:${word("the|its|their|his|her")}\\s+)?(?:${TYPE}\\s+)?resist`;
 /** Nothing behind a division that gives it to somebody or something: the type, how it is rounded, a resistance, and more to reckon. */
-const ENDS = [false, true].map((test) => new RegExp(`^(?:${MARKS}|${ITSELF}${test ? "" : `|${TYPE}`}|${word("round(?:ed|ing)?|up|down|again")}|${word("by|for|from|due\\s+to|because\\s+of")}(?=\\s+(?:${word("the|its|their")}\\s+)?(?:${TYPE}\\s+)?resist)|${word("the|its|their")}(?=\\s+(?:${TYPE}\\s+)?resist)|[+/\\u00f7\\-\\u2212]\\s*\\d+)*$`, "iu"));
+const ENDS = [false, true].map((test) => new RegExp(`^(?:${MARKS}|${ITSELF}${test ? "" : `|${TYPE}`}|${ROUNDED}|${word("by|for|from|due\\s+to|because\\s+of")}(?=${RESIST})|${word("the|its|their|his|her")}(?=\\s+(?:${TYPE}\\s+)?resist)|[+/\\u00f7\\-\\u2212]\\s*\\d+)*$`, "iu"));
+/** The one who takes the half, also in a note or behind the type or the name: "/ 2 for the rogue", "/ 2 fire (to the rogue)". */
+const TARGET = [false, true].map((test) => new RegExp(`^${MARKS}*${test ? "" : `(?:${nameOf(false)}${GAP}+)?[(\\[{]?`}${word("for|to|on|vs?|versus|against")}(?!${RESIST})`, "iu"));
 /** "/ 2 if resistant" */
 const ONLY_IF = /^[\s,]*(?:if|when|unless)\b/i;
 
-/** Behind a sign's number, the things it counts: "/ 2 goblins", "/ 2 dire wolves", "/ 1 round", "/ 10 ft", "/ 2-handed". "/ 2 points" is the roll's own total. */
+/** Behind a sign's number, the things it counts: "/ 2 goblins", "/ 2 dire wolves", "/ 1 round", "/ 10 ft", "/ 10 min", "/ 2-handed". "/ 2 points" is the roll's own total. */
 const PLURAL = "(?!(?:points|pts|hits)(?!\\p{L}))(?:\\p{L}{2,}(?<![isu])s|people|men|women|children)";
-const COUNTED = new RegExp(`^(?:\\s+(?:(?!(?:${NO_NAME}|round(?:ed|ing)?)(?!\\p{L}))\\p{L}+\\s+)?${PLURAL}(?![\\p{L}'\\u2019])|\\s+(?:minute|hour|day|week|ft|foot|feet|handed)(?!\\p{L})|\\s?['\\u2019\\u2032](?!\\p{L})|\\s?-\\p{L})`, "iu");
+const COUNTED = new RegExp(`^(?:\\s+(?:(?!(?:${NO_NAME}|round(?:ed|ing)?)(?!\\p{L}))\\p{L}+\\s+)?${PLURAL}(?![\\p{L}'\\u2019])|\\s+(?:min|minute|sec|hr|hour|day|week|ft|foot|feet|handed)(?!\\p{L})|\\s?['\\u2019\\u2032](?!\\p{L})|\\s?-\\p{L})`, "iu");
 /** Divided by 1 nothing changes, so a 1 before a word counts: "/ 1 dart". */
 const ONE = new RegExp(`^\\s+(?!${TYPE})\\p{L}`, "iu");
 /** A name's own number in front of a sign, "level 3 / 2". An item's "+1" is none. */
 const OWN_NUMBER = /(?<!\+\s*\d*)\d\s*$/;
-/** What a save does to a damage is settled after the roll, in whatever order the words stand. */
-const SAVE = new RegExp(word("sav(?:e|es|ed|ing)|DC\\s*\\d*|pass(?:es|ed|ing)?|success(?:es|ful)?|succeeds?|fail(?:s|ed|ure)?"), "iu");
+/** What a save does to a damage is settled after the roll, in whatever order the words stand. "Dex 15" is a save with its DC. */
+const SAVE = new RegExp(word(`sav(?:e|es|ed|ing)|DC\\s*\\d*|(?:${ABILITY_KEYS.flatMap((key) => [key, ABILITY_NAMES[key]]).join("|")})\\s*\\d+|pass(?:es|ed|ing)?|success(?:es|ful)?|succeeds?|fail(?:s|ed|ure)?`), "iu");
 
-type Found = Division & { sign: boolean; spoken: boolean; at: number; to: number; before: string; after: string };
+type Found = Division & { sign: boolean; spoken: boolean; at: number; to: number; before: string; after: string; typed: string };
 
 const divisionsIn = (words: string) =>
   [...words.matchAll(DIVISION)].map(({ 0: said, 2: bySign, 3: byWords, groups, index: at }): Found => {
     const [by, to] = [bySign ?? byWords, at + said.length];
-    return { said: said.replace(/(?<=\d)\s(?=[.,])/, ""), half: by === undefined || /^(?:2|two)$/i.test(by), sign: !!groups?.sign, spoken: byWords !== undefined, at, to, before: words.slice(0, at), after: words.slice(to) };
+    return { said: said.replace(/(?<=\d)\s(?=[.,])/, ""), half: by === undefined || /^(?:2|two)$/i.test(by), sign: !!groups?.sign, spoken: byWords !== undefined, at, to, before: words.slice(0, at), after: words.slice(to), typed: words.slice(to) };
   });
 
-/** Whether a division clearly stands on the dice that `before` starts behind. */
-function isClear({ said, sign, spoken, before, after }: Found, test: boolean): boolean {
+/** Whether a division clearly stands on the dice that `before` starts behind. `typed` is what stands `after` it with its notes. */
+function isClear({ said, sign, spoken, before, after, typed }: Found, test: boolean): boolean {
   const [alone, ends] = [BARE[+test]!.test(before), ENDS[+test]!.test(after)];
+  if (TARGET[+test]!.test(typed)) return false;
   if (!sign && !spoken) return ends && (alone || (!test && NAMED_FIRST.test(before)));
   const counted = COUNTED.test(after) || (/\D1$/.test(said) && ONE.test(after));
   if (ONLY_IF.test(after) || (sign && (counted || OWN_NUMBER.test(before)))) return false;
-  // Right behind the dice and their type the sign says it all, also with the one who takes the half behind it.
+  // Right behind the dice and their type the sign says it all, also in front of the roll's name.
   return (sign && BARE[0]!.test(before)) || ((ends || counted) && (alone || NAMED[+test]!.test(before)));
 }
 
@@ -98,7 +106,7 @@ function noNotes(words: string): string {
  */
 export function divisionOn(behind: string, test: boolean, end = behind.length, words = behind): Division | undefined {
   const saves = !test && SAVE.test(words);
-  return divisionsIn(noNotes(behind)).find((one) => one.at < end && (one.to > end || (!saves && isClear({ ...one, after: one.after.slice(0, end - one.to) }, test))));
+  return divisionsIn(noNotes(behind)).find((one) => one.at < end && (one.to > end || (!saves && isClear({ ...one, after: one.after.slice(0, end - one.to), typed: behind.slice(one.to) }, test))));
 }
 
 /** In front of the dice it halves. A "1/2" with no "of" may be a name's, "Scout CR 1/2 1d8+2". */
@@ -109,7 +117,8 @@ const HALF_AHEAD = /(?<![\p{L}\p{N}/])(?:(?:halved?|half|\u00bd)\s*(?:of\s+)?|(?
  * "Fireball 8d6 / 2" and "half of 8d6". There it has no parts to go by, and
  * nothing rolls either way. What a d20 is rolled against and what a save
  * does are left out here too, since something else is the trouble then, as
- * the d4 in "1d20 save vs 8d6 / 2 + 1d4 bless".
+ * the d4 in "1d20 save vs 8d6 / 2 + 1d4 bless". Who takes the half does not
+ * count, since "8d6/2 for the rogue" with no space cannot be read.
  */
 export function divisionSaid(text: string): Division | undefined {
   const d20 = ANY_D20.test(text);
@@ -117,7 +126,7 @@ export function divisionSaid(text: string): Division | undefined {
   const sums = [...text.matchAll(SUM)].filter(({ index }) => !(d20 && AGAINST.test(text.slice(0, index))));
   const beside = divisionsIn(text).find((one) => {
     const sum = sums.findLast(({ index }) => index < one.at);
-    return sum && isClear({ ...one, before: one.before.slice(sum.index + sum[0].length) }, false);
+    return sum && isClear({ ...one, before: one.before.slice(sum.index + sum[0].length), typed: "" }, false);
   });
   return beside ?? (sums.some(({ index }) => HALF_AHEAD.test(text.slice(0, index))) ? { said: "", half: true } : undefined);
 }

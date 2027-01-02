@@ -58,7 +58,7 @@ const OWN = [
   ["8d6", " fire (2d6", ")", true], ["2d6+3", " (instead of 4d6", ")", true], ["8d6", " Fireball (", ")", true], ["1d8+3", " \"cut", "\"", true],
   ["1d8+3", " Longsword or 1d10+3", "", true], ["8d6", " fire, DC 15 Dex save", "", true], ["8d6", " fire", " on a save", true], ["8d6", " fire", " if they pass", true],
   ["8d6", " fire (DC 15 Dex save)", "", true], ["8d6", " fire", ", DC 15 Dex save", true], ["8d6", " fire", " on a DC 15 Dex save", true], ["12d6", " lightning, on a success", "", true],
-  ["8d6", " fire, goblin 2", "", true], ["8d6", " fireball", " for the rogue", true], ["8d6", " fire, rogue", "", true], ["2d8", " cold, speed", "", true], ["2d8", " cold, target's speed", " until end of turn", true],
+  ["8d6", " fire, goblin 2", "", true], ["8d6", " fireball", " for the rogue", true], ["8d6", "", " for the rogue", true], ["8d6", " fire", " (to the rogue)", true], ["8d6", " fire (Dex 15)", "", true], ["8d6", " fire, rogue", "", true], ["2d8", " cold, speed", "", true], ["2d8", " cold, target's speed", " until end of turn", true],
   ["1d20+5", " persuasion, price", "", true], ["1d20+4", " concentration DC 10 or damage", "", true], ["1d20+4", " con save, took 24 damage", "", true], ["1d20+5", " Stealth [speed", "]", true],
   ["6d6", " lightning", " dire wolves", false], ["1d20+5", " vs AC 15", "", false], ["2d6", " CR 1", "", false], ["1d6", "", " goblins", false], ["1d20+5", " w", " allies", false],
 ] as const;
