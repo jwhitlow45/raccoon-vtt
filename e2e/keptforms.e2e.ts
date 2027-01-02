@@ -329,6 +329,18 @@ describe("raccoon-vtt: forms that keep what was typed", { timeout: 420_000 }, ()
     await sleep(400);
     assert.equal(await notSaved("the label Shallows").count(), 0, "cleared by this DM");
 
+    // Nor Clear the build in the scene's settings.
+    await label(ford, run.sceneId, "Rapids");
+    await openLabel();
+    const walls = await openSceneGroup(await panel(dm, "Scenes"), "Walls and movement");
+    await walls.getByRole("button", { name: "Clear the build", exact: true }).click();
+    await pressSettled();
+    assert.equal(await labelPane.count(), 1, "the pane still stands");
+    await walls.getByRole("button", { name: /^Clear the build\?/ }).click();
+    await labelPane.waitFor({ state: "detached" });
+    await sleep(400);
+    assert.equal(await notSaved("the label Rapids").count(), 0, "cleared by this DM in the settings");
+
     // What another DM changed of a label that this one only looked at is no change of theirs.
     await label(ford, run.sceneId, "Shallows");
     await clickSquare(dm, 9, 9);

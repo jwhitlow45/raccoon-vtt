@@ -14,9 +14,10 @@ import { Help, Note } from "../../components/Panel.tsx";
 import { SettingRow } from "../../components/SettingRow.tsx";
 import { useSavedName } from "../../components/useSavedField.ts";
 import { useUnsavedInput } from "../../lib/sheetSwipe.ts";
+import { heldFormsSlot } from "../../lib/drafts.ts";
 import { theme } from "../../lib/theme.ts";
 import type { ViewKind } from "../../lib/view.ts";
-import { useRoomScope } from "../../state/scope.ts";
+import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { calibrationFromCounts, fitBounds, sameCalibration } from "../grid/calibrate.ts";
 import { copyUrls, importSearch, IMPORT_WAIT_MS, nameGivesSize, replacementFound, searchOnImport, type ImportWait } from "../grid/findGrid.ts";
@@ -72,6 +73,7 @@ import type { PanelClose } from "../panels.ts";
 export function SceneSettings(props: { scene: Scene; close: PanelClose; floorsAsk?: FloorsAsk | null }) {
   const { scene } = props;
   const actions = useRoomActions();
+  const forms = useScoped(heldFormsSlot);
   const ui = useRoomUi();
   const scope = useRoomScope();
   const startFraming = useStartFraming();
@@ -165,7 +167,7 @@ export function SceneSettings(props: { scene: Scene; close: PanelClose; floorsAs
                   </Act>
                 </Line>
                 <LossRow lost="Clearing takes away every floor, wall, door, height, stair, label, light and stamp.">
-                  <Remove about={scene.id} onRemove={() => actions.dispatch({ t: "build.clear", sceneId: scene.id })}>Clear the build</Remove>
+                  <Remove about={scene.id} onRemove={() => forms.knowingly(() => actions.dispatch({ t: "build.clear", sceneId: scene.id }))}>Clear the build</Remove>
                 </LossRow>
               </Together>
             </Module>
