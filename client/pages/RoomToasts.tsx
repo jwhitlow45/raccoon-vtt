@@ -14,7 +14,7 @@ import {
 } from "../canvas/barDock.ts";
 import { refusesPress } from "../components/rowsInPlace.ts";
 import { DISMISS_ALL, dismissAllBox, dismissAllTakes, ToastNote, toastPortals, toastRow, toastStacks, useToastStack, type ToastPress } from "./ToastParts.tsx";
-import { besideTop, measureMapToasts, placeRoomToasts, settleToastHosts, lowerFloor, dismissAllFits, sheetToastsToDismiss, showsWhole, sidesTriedFor, toastHostOf, toastLists, toastsByPane, type ToastRowPlace } from "./toastPlacement.ts";
+import { besideTop, measureMapToasts, placeRoomToasts, settleToastHosts, lowerFloor, dismissAllFits, sheetToastsToDismiss, showsWhole, sidesTriedFor, toastHostOf, toastLists, tallestOf, toastsByPane, type StackTall, type ToastRowPlace } from "./toastPlacement.ts";
 import { dockSlot } from "./fold.ts";
 import { useLayoutSize } from "../features/device/layout.ts";
 import { useUiScale } from "../features/device/settings.ts";
@@ -164,8 +164,10 @@ export function Toasts(props: {
   const rowTakes = floor !== null && props.row?.right != null && !props.paneStands;
   const overBars = props.top !== null && slot === null && !props.paneStands && props.layer !== null && ((rowTakes && cutAs === cut) || toastsOverBars({ floor, top: props.top, cards: props.spanning && props.cardsFoot !== null, low: props.low }));
   const cardsWait = useStore(dockStore, (s) => s.columnWaits);
+  // Read as it is drawn, before the page paints, so a stack that reaches a pane is never seen over its header.
+  const [layerTall, setLayerTall] = useState<StackTall>({ of: "", tall: 0 });
   const paneCard = useStore(useScoped(dockSlot), (s) => (showing.length > 0 ? s.paneCard : null));
-  const byPane = paneCard && props.top !== null && !overBars ? toastsByPane({ pane: paneCard, top: props.top, low: props.low, across: props.across, cards: props.spanning && cardsWait ? props.edges : null, mapWidth: props.mapWidth }) : null;
+  const byPane = paneCard && props.top !== null && !overBars ? toastsByPane({ pane: paneCard, top: props.top, tall: layerTall.tall, low: props.low, across: props.across, cards: props.spanning && cardsWait ? props.edges : null, mapWidth: props.mapWidth }) : null;
   const paneStands = props.paneStands || byPane !== null;
   const overBar = props.row?.right ?? null;
   const [whole, setWhole] = useState<number | null>(null);
@@ -332,16 +334,18 @@ export function Toasts(props: {
     if (mapNow.changed) dockStore.setState({ mapToasts: mapNow.mapBox });
     // The foot of the toasts over the map, at the top of the notices or in the layer, which the clearing move leaves its token below (barDock.ts clearShift, review LP19-BS-3).
     const layerBox = lowAt !== null ? stacks.layer.box.current : null;
-    layerFoot.current = layerBox && low.length > 0 ? layerBox.getBoundingClientRect().bottom / zoom : null;
+    const layerRect = layerBox && low.length > 0 ? layerBox.getBoundingClientRect() : null;
+    layerFoot.current = layerRect && layerRect.bottom / zoom;
+    if (layerRect) setLayerTall(tallestOf(layerTall, JSON.stringify([low.map((t) => t.id), width, height, zoom]), layerRect.height / zoom));
     const allMapFoot = overMap.length > 0 && notices ? notices.getBoundingClientRect().bottom / zoom : null;
     const feet = [allMapFoot, layerFoot.current].filter((f): f is number => f !== null);
     footSlot.foot = feet.length > 0 ? Math.max(...feet) : null;
     const room = lowerFloor(props.foot, props.openFloor);
-    const all = paneStands
+    const all = props.paneStands
       ? null
       : dismissAllFits({ count: overMap.length, foot: allMapFoot, limit: lowerFloor(room, props.below === null || room === null ? null : props.below - EDGE) })
         ? ("notices" as const)
-        : dismissAllFits({ count: low.length, foot: layerFoot.current, limit: room })
+        : dismissAllFits({ count: low.length, foot: layerFoot.current, limit: lowerFloor(room, byPane?.foot ?? null) })
           ? ("layer" as const)
           : null;
     if (all !== allIn) setAllIn(all);

@@ -5,9 +5,10 @@ import type { Page } from "playwright-core";
 import { MAX_SCALE } from "../client/lib/camera.ts";
 import { isometric, toView } from "../client/lib/view.ts";
 import { loadMonsters, monsterActor, type SrdMonster } from "#shared/srd/monsters.ts";
-import { barControl, mapCanvasBox, openSideTab, pagePoint, pickTool, pressOption, readCamera, restingCamera, waitFor } from "./harness.ts";
-import { assertNoConsoleErrors, barFrame, browser, closeAll, createRoom, dm, dmSocket, openBrowsers, ops, player, rectOf, run, server, setUp, shots, sidePanelChoice, type Rect } from "./bardockRoom.ts";
+import { barControl, mapCanvasBox, openSideTab, OpSocket, pagePoint, pickTool, pressOption, readCamera, restingCamera, waitFor } from "./harness.ts";
+import { assertNoConsoleErrors, barFrame, browser, closeAll, createRoom, dm, dmSocket, openBrowsers, ops, player, playerContext, rectOf, run, server, setUp, shots, sidePanelChoice, type Rect } from "./bardockRoom.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
+import { cookieOf } from "./helpers/room.ts";
 
 /**
  * Every move of the map the app makes for the viewer lands in the part of
@@ -620,6 +621,49 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
       for (const id of Object.keys(dmSocket.state?.pins ?? {})) await ops.send({ t: "pin.remove", pinId: id });
       await pane.waitFor({ state: "detached" });
     }
+    await pickTool(dm, "Select");
+  });
+
+  test("7g. three whispers keep off a pane's title and Close too, and Dismiss all stands under them where it reaches no pane", async () => {
+    await ops.send({ t: "encounter.end" }).catch(() => undefined);
+    const pat = await OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie: await cookieOf(playerContext, server.origin) });
+    const pane = dm.getByRole("dialog", { name: "Edit pin" });
+    const all = dm.getByRole("button", { name: "Dismiss all", exact: true });
+    const toasts = dm.locator("[data-toast]").filter({ visible: true });
+    let stood = 0;
+    try {
+      for (const [width, height] of [[1280, 800], [844, 600], [620, 700]] as const) {
+        await setUp(dm, { width, height, scale: 1 });
+        await fit(dm);
+        for (const cell of [{ x: 3, y: 3 }, { x: 8, y: 6 }, { x: 15, y: 10 }, { x: 24, y: 16 }]) {
+          await pickTool(dm, "Pin");
+          const p = await spot(dm, cell);
+          await dm.mouse.click(p.x, p.y);
+          await pane.waitFor();
+          for (const text of ["Behind you, by the door!", "I hide.", "Can I take the long way round, past the well and the two guards?"]) await pat.send({ t: "log.whisper", to: [dmSocket.you!.memberId], text });
+          await toasts.filter({ hasText: "Can I take" }).waitFor();
+          await dm.waitForTimeout(300);
+          const what = `${width} x ${height}, a pin at ${cell.x}, ${cell.y}`;
+          const close = await rectOf(pane.getByRole("button", { name: /^Close/ }));
+          const head = { ...(await rectOf(pane)), bottom: close.bottom };
+          const meets = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+          for (const toast of await toasts.all()) assert.ok(!meets(await rectOf(toast), head), `${what}: ${JSON.stringify({ toast: await rectOf(toast), head })}`);
+          if (await all.isVisible()) {
+            stood++;
+            assert.ok(!meets(await rectOf(all), await rectOf(pane)), `${what}: Dismiss all lies over the pane`);
+            if (stood === 1) await shots.take(dm, "framing-dismiss-all-by-pane");
+            await dm.waitForTimeout(600);
+            await all.click();
+          }
+          for (const id of Object.keys(dmSocket.state?.pins ?? {})) await ops.send({ t: "pin.remove", pinId: id });
+          await pane.waitFor({ state: "detached" });
+          await waitFor("the toasts to go", async () => ((await toasts.count()) === 0 ? true : null), 30_000);
+        }
+      }
+    } finally {
+      pat.close();
+    }
+    assert.ok(stood > 0, "Dismiss all stood beside a pane");
     await pickTool(dm, "Select");
   });
 

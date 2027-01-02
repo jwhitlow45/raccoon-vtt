@@ -275,14 +275,25 @@ function bottomSheetTop(a: { mode: "none" | "bottom" | "side" | "full"; height: 
   return a.height - Math.max(a.toolbar, a.keyboard ?? 0) - a.sheetHeight;
 }
 
-/** How far down the notices' top a stack reaches that gives way to a pane: two toasts of one line. */
-const STACK_REACH = 2 * TOAST_MIN + EDGE;
-
 /** The least width beside a pane that a toast takes, rather than lie over the pane. */
 const BESIDE_PANE_MIN = 200;
 
 /** A pane's header, its air over it included (components/Sheet.tsx paneBodyPadding, SheetHeader.tsx PaneHeader). */
 const PANE_HEAD = theme.space(1) + theme.touch;
+
+/** The height of a stack at its tallest, and of which toasts on which screen. */
+export type StackTall = { of: string; tall: number };
+
+/**
+ * The height that toastsByPane goes by, for the stack just drawn. The place
+ * decides the width, and the width the height, so a stack of the same toasts
+ * only ever counts as taller: one that got shorter where it gave way would
+ * go back, and to and fro without end, which React ends by stopping the room.
+ */
+export function tallestOf(was: StackTall, of: string, drawn: number): StackTall {
+  if (was.of !== of) return { of, tall: drawn };
+  return drawn > was.tall + 0.5 ? { of, tall: drawn } : was;
+}
 
 /**
  * Where the toasts stand while a map pane is drawn as a card (`pane`), so its
@@ -292,20 +303,29 @@ const PANE_HEAD = theme.space(1) + theme.touch;
  * a bottom sheet. `across` is the notices' room in the map, and `cards` the
  * alerts' edges where they share it. In the toasts' layer they push no card
  * down, so nothing here moves the pane.
+ *
+ * `tall` is the stack's height as drawn (tallestOf). `foot` is how far down "Dismiss all" may reach
+ * under the stack: to a pane that stands below it, nowhere over the pane
+ * itself, and null where no pane is in its way.
  */
-export function toastsByPane(a: { pane: Pick<BarFacts["box"], "left" | "top" | "width">; top: number; low: number | null; across: ToastEdges; cards: ToastEdges | null; mapWidth: number }): { top: number; edges: ToastEdges } {
+export function toastsByPane(a: { pane: Pick<BarFacts["box"], "left" | "top" | "width">; top: number; tall: number; low: number | null; across: ToastEdges; cards: ToastEdges | null; mapWidth: number }): { top: number; edges: ToastEdges; foot: number | null } {
   const { pane, top, low, mapWidth } = a;
-  const meets = (from: number) => from < pane.top + PANE_HEAD + EDGE && from + STACK_REACH + EDGE > pane.top;
-  if (low !== null && a.cards !== null && !(meets(low) && pane.left + pane.width + EDGE > a.cards.left)) return { top: low, edges: a.cards };
+  const meets = (from: number) => from < pane.top + PANE_HEAD + EDGE && from + a.tall + EDGE > pane.top;
+  /** How far down what stands over the pane's own width may reach from there. */
+  const over = (from: number) => (pane.top > from ? pane.top - EDGE : 0);
+  if (low !== null && a.cards !== null) {
+    const beside = pane.left + pane.width + EDGE <= a.cards.left;
+    if (beside || !meets(low)) return { top: low, edges: a.cards, foot: beside ? null : over(low) };
+  }
   const left = a.across.left;
   const right = Math.min(mapWidth - a.across.right, a.cards === null ? Infinity : a.cards.left - EDGE);
-  const room = (from: number, to: number) => (to - from >= BESIDE_PANE_MIN ? { top, edges: { left: from, right: mapWidth - to } } : null);
+  const room = (from: number, to: number, foot: number | null) => (to - from >= BESIDE_PANE_MIN ? { top, edges: { left: from, right: mapWidth - to }, foot } : null);
   const half = Math.min(theme.layout.notice, right - left) / 2;
   const middle = (left + right) / 2;
   const [before, after] = [pane.left - EDGE, pane.left + pane.width + EDGE];
-  const clear = !meets(top) || before >= middle + half || after <= middle - half;
-  const beside = before - left >= right - after ? room(left, before) : room(after, right);
-  return (clear ? room(left, right) : beside) ?? { top: pane.top + PANE_HEAD + EDGE, edges: { left: pane.left, right: mapWidth - pane.left - pane.width } };
+  const past = before >= middle + half || after <= middle - half;
+  const beside = before - left >= right - after ? room(left, before, null) : room(after, right, null);
+  return (past || !meets(top) ? room(left, right, past ? null : over(top)) : beside) ?? { top: pane.top + PANE_HEAD + EDGE, edges: { left: pane.left, right: mapWidth - pane.left - pane.width }, foot: 0 };
 }
 
 /** Where the one row over the top bar's row starts below the safe top (ToastParts.tsx toastRow). */

@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import * as React from "react";
-import { cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, dismissAllFits, placeRoomToasts, putToastHosts, rowFootOf, sheetToastFloor, sheetToastsToDismiss, showsWhole, sidesTriedFor, toastsByPane, toastStartTop } from "./toastPlacement.ts";
+import { cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, dismissAllFits, placeRoomToasts, putToastHosts, rowFootOf, sheetToastFloor, sheetToastsToDismiss, showsWhole, sidesTriedFor, tallestOf, toastsByPane, toastStartTop, type StackTall } from "./toastPlacement.ts";
 import { columnFacts, columnTop, EDGE, nextToastPlaces, NO_TOAST_PLACES, raisedRow, SHADOW_ROOM, SUMMARY_ROW, TOAST_MIN, toastTop, type ColumnFacts, type ToastPlace } from "../canvas/barDock.ts";
+import { int, rng } from "#shared/testutil.ts";
 import { pageHeightOf } from "../components/sheetCap.ts";
 import { theme } from "../lib/theme.ts";
 
@@ -93,23 +94,57 @@ test("ALERTS-FIRSTCARD: a 359 px desk measures its first trap card, not the whol
 
 test("beside a map pane drawn as a card the toasts leave its header free: at the top as ever where it stands clear, else beside it, and with no room there under its header", () => {
   const across = { left: 12, right: 12 };
-  const by = (pane: { left: number; top: number }, a: Partial<Parameters<typeof toastsByPane>[0]> = {}) => toastsByPane({ pane: { ...pane, width: 296 }, top: 61, low: null, across, cards: null, mapWidth: 844, ...a });
-  const all = { top: 61, edges: across };
+  const by = (pane: { left: number; top: number }, a: Partial<Parameters<typeof toastsByPane>[0]> = {}) => toastsByPane({ pane: { ...pane, width: 296 }, top: 61, tall: 96, low: null, across, cards: null, mapWidth: 844, ...a });
+  const all = { top: 61, edges: across, foot: 192 };
   assert.deepEqual(by({ left: 300, top: 200 }), all, "far enough down");
-  assert.deepEqual(by({ left: 690, top: 61 }, { mapWidth: 1000 }), { top: 61, edges: { left: 12, right: 1000 - 682 } }, "a centered toast would reach into it");
-  assert.deepEqual(by({ left: 790, top: 61 }, { mapWidth: 1100 }), { top: 61, edges: { left: 12, right: 1100 - 782 } }, "at 290 to 810 too");
-  assert.deepEqual(by({ left: 838, top: 61 }, { mapWidth: 1140 }), { top: 61, edges: across }, "and not once it ends short of it");
-  assert.deepEqual(by({ left: 230, top: 61 }), { top: 61, edges: { left: 534, right: 12 } }, "on the wider side");
-  const under = { top: 61 + 4 + 44 + EDGE, edges: { left: 160, right: 620 - 456 } };
+  assert.deepEqual(by({ left: 690, top: 61 }, { mapWidth: 1000 }), { top: 61, edges: { left: 12, right: 1000 - 682 }, foot: null }, "a centered toast would reach into it");
+  assert.deepEqual(by({ left: 790, top: 61 }, { mapWidth: 1100 }), { top: 61, edges: { left: 12, right: 1100 - 782 }, foot: null }, "at 290 to 810 too");
+  assert.deepEqual(by({ left: 838, top: 61 }, { mapWidth: 1140 }), { top: 61, edges: across, foot: null }, "and not once it ends short of it");
+  assert.deepEqual(by({ left: 230, top: 61 }), { top: 61, edges: { left: 534, right: 12 }, foot: null }, "on the wider side");
+  const under = { top: 61 + 4 + 44 + EDGE, edges: { left: 160, right: 620 - 456 }, foot: 0 };
   assert.deepEqual(by({ left: 160, top: 61 }, { mapWidth: 620 }), under);
   // The alerts share the map's right, so nothing stands there.
   const cards = { left: 532, right: 8 };
-  assert.deepEqual(by({ left: 8, top: 61 }, { cards }), { top: 61, edges: { left: 312, right: 844 - 524 } });
+  assert.deepEqual(by({ left: 8, top: 61 }, { cards }), { top: 61, edges: { left: 312, right: 844 - 524 }, foot: null });
   const below = (pane: { left: number; top: number }, low: number) => by(pane, { cards, low });
-  assert.deepEqual(below({ left: 200, top: 61 }, 160), { top: 160, edges: cards }, "under the cards, which the pane keeps left of");
-  assert.deepEqual(below({ left: 400, top: 171 }, 512), { top: 512, edges: cards }, "under a card shown over the pane");
-  assert.deepEqual(below({ left: 400, top: 171 }, 160), { top: 61, edges: { left: 12, right: 844 - 524 } }, "under the row, where the pane's own header stands");
-  assert.deepEqual(by({ left: 160, top: 61 }, { cards }), { top: 117, edges: { left: 160, right: 844 - 456 } });
+  assert.deepEqual(below({ left: 200, top: 61 }, 160), { top: 160, edges: cards, foot: null }, "under the cards, which the pane keeps left of");
+  assert.deepEqual(below({ left: 400, top: 171 }, 512), { top: 512, edges: cards, foot: 0 }, "under a card shown over the pane");
+  assert.deepEqual(below({ left: 400, top: 171 }, 160), { top: 61, edges: { left: 12, right: 844 - 524 }, foot: 163 }, "under the row, where the pane's own header stands");
+  assert.deepEqual(by({ left: 160, top: 61 }, { cards }), { top: 117, edges: { left: 160, right: 844 - 456 }, foot: 0 });
+  // Three toasts of one line end 31 px under the pane's own top.
+  assert.deepEqual([by({ left: 300, top: 178 }).edges, by({ left: 300, top: 178 }, { tall: 148 }).edges], [across, { left: 12, right: 844 - 292 }]);
+});
+
+test("whatever a stack of toasts holds and wherever a pane stands, the two come to rest, the pane's header free", () => {
+  const r = rng(7);
+  let [gave, most] = [0, 0];
+  for (let i = 0; i < 40_000; i++) {
+    const mapWidth = int(r, 600, 1400);
+    const toasts = Array.from({ length: int(r, 1, 3) }, () => int(r, 5, 160));
+    const pane = { left: int(r, 8, mapWidth - 304), top: int(r, 61, 500), width: 296 };
+    const cards = r() < 0.4 ? { left: mapWidth - 312, right: 8 } : null;
+    const low = cards && r() < 0.7 ? int(r, 110, 420) : null;
+    /** The stack as a place draws it: 7 px a letter, lines of 20 px. */
+    const drawn = (width: number) => toasts.reduce((sum, letters) => sum + Math.max(44, 18 + 20 * Math.ceil((letters * 7) / (Math.min(520, width) - 26))), 8 * (toasts.length - 1));
+    let tall: StackTall = { of: "before", tall: int(r, 0, 300) };
+    for (let looks = 1; ; looks++) {
+      const at = toastsByPane({ pane, top: 61, tall: tall.tall, low, across: { left: 12, right: 12 }, cards, mapWidth });
+      const width = mapWidth - at.edges.left - at.edges.right;
+      const next = tallestOf(tall, "these", drawn(width));
+      most = Math.max(most, looks);
+      if (next === tall) {
+        const half = Math.min(520, width) / 2;
+        const middle = at.edges.left + width / 2;
+        const over = middle - half < pane.left + pane.width && middle + half > pane.left;
+        assert.ok(!over || at.top >= pane.top + 48 || at.top + drawn(width) <= pane.top, JSON.stringify({ pane, at, toasts, cards, low }));
+        if (at.edges.left !== 12 || at.edges.right !== 12) gave++;
+        break;
+      }
+      assert.ok(looks < 10, "the stack and its place chase each other");
+      tall = next;
+    }
+  }
+  assert.ok(gave > 1000 && most > 2, `gave way ${gave} times, in ${most} looks at most`);
 });
 
 /** A portal host move blurs its descendant, as insertBefore does in the browser. */
