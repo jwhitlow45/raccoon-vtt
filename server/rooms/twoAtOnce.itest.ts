@@ -3,14 +3,13 @@ import { after, before, describe, test } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
 import { OP_VERSION } from "#shared/migrate.ts";
 import type { LogEntry, RoomState } from "#shared/model.ts";
-import { applyChanges, stableStringify, type ProjectedState } from "#shared/project.ts";
-import type { Change, ServerMessage } from "#shared/protocol.ts";
+import { stableStringify } from "#shared/project.ts";
 import type { Sound } from "#shared/sound.ts";
 import { actor, effect } from "#shared/testutil.ts";
 import { solid } from "../assets/images.testutil.ts";
 import { formatDisplayCode } from "../auth/displaySessions.ts";
 import { loadRoom } from "./persistence.ts";
-import { Socket, startEngine, type Engine, type TestClient } from "./testing.ts";
+import { Page, startEngine, type Engine, type TestClient } from "./testing.ts";
 
 /**
  * Two people at once, through the real server and its database: what two DMs leave, which pages
@@ -18,43 +17,11 @@ import { Socket, startEngine, type Engine, type TestClient } from "./testing.ts"
  * after a restart and come through an export.
  */
 
-/** What an open page holds: its snapshot with every event since folded in. */
-class Page {
-  view!: ProjectedState;
-  frames: string[] = [];
-  readonly socket: Socket;
-  constructor(socket: Socket) {
-    this.socket = socket;
-    socket.ws.on("message", (data) => {
-      const text = data.toString();
-      const msg = JSON.parse(text) as ServerMessage;
-      this.frames.push(text);
-      if (msg.t === "snapshot") this.view = msg.state as ProjectedState;
-      else if (msg.t === "ev" && this.view) this.view = applyChanges(this.view, msg.changes as Change[]);
-    });
-  }
-  /** An op the room takes. */
-  async ok(op: object): Promise<void> {
-    assert.equal((await this.socket.apply(op as Record<string, unknown>)).rejects, undefined, JSON.stringify(op));
-  }
-  /** What the room says to an op. */
-  async told(op: object): Promise<string> {
-    return (await this.socket.apply(op as Record<string, unknown>)).rejects?.map((r) => `${r.code}: ${r.message}`).join() ?? "taken";
-  }
-}
-
 let t: Engine;
 before(async () => {
   t = await startEngine({ rooms: { actor: { roomSound: true } } });
 });
 after(() => t.close());
-
-/** `as` opens a DM's view as a player. */
-async function open(roomId: string, client: TestClient, as?: string): Promise<Page> {
-  const page = new Page(as === undefined ? await t.connect(roomId, client) : await Socket.open(`${t.url}/ws?room=${roomId}&as=${as}`, { origin: t.config.publicOrigin, cookie: `rvtt=${client.token}`, "cf-connecting-ip": client.ip, "user-agent": "two-at-once-itest" }));
-  await page.socket.snapshot(uuidv7());
-  return page;
-}
 
 async function exported(dm: TestClient, roomId: string): Promise<{ id: string; dm: TestClient }> {
   const file = await dm.request("GET", `/api/rooms/${roomId}/export`);
@@ -99,7 +66,7 @@ describe("a concentration save that waits", () => {
     const { roomId } = await dm.createRoom(name);
     const morgan = t.client();
     const morganId = await morgan.join(roomId, "Morgan");
-    const page = await open(roomId, dm);
+    const page = await t.openPage(roomId, dm);
     const wolf = uuidv7();
     const wolfActor = { ...actor({ hp: { cur: 90, max: 90, temp: 0 } }), effects: [effect(uuidv7(), { key: "concentrating", spell: "Hex" })] };
     await page.ok({ t: "token.create", token: { id: wolf, sceneId: page.view.meta.playerSceneId!, kind: "monster", name: "Wolf", size: "medium", x: 2, y: 2, actor: { inline: wolfActor } } });
@@ -107,7 +74,7 @@ describe("a concentration save that waits", () => {
     const lend = (ownerIds: string[]) => page.ok({ t: "token.update", tokenId: wolf, patch: { ownerIds } });
     /** Whom a page opened now asks: each by what its own copy of the line says. */
     const asked = async () => {
-      const [d, m, v] = [await open(roomId, dm), await open(roomId, morgan), await open(roomId, dm, morganId)];
+      const [d, m, v] = [await t.openPage(roomId, dm), await t.openPage(roomId, morgan), await t.openPage(roomId, dm, `as=${morganId}`)];
       const out = { dm: checkOf(d.view.log)?.asks === "dm" && !checkOf(d.view.log)?.gone, morgan: checkOf(m.view.log)?.yours === true, asMorgan: checkOf(v.view.log)?.yours === true };
       for (const p of [d, m, v]) p.socket.close();
       return out;
@@ -123,7 +90,7 @@ describe("a concentration save that waits", () => {
     assert.deepEqual(await x.asked(), hers);
     await t.restart();
     assert.deepEqual(await x.asked(), hers);
-    const page = await open(x.roomId, x.dm);
+    const page = await t.openPage(x.roomId, x.dm);
     await page.ok({ t: "token.update", tokenId: x.wolf, patch: { ownerIds: [] } });
     assert.deepEqual(await x.asked(), { dm: true, morgan: false, asMorgan: false });
     page.socket.close();
@@ -154,7 +121,7 @@ describe("a concentration save that waits", () => {
   test("waits in an imported room too", async () => {
     const x = await table("Mid fight");
     const copy = await exported(x.dm, x.roomId);
-    const page = await open(copy.id, copy.dm);
+    const page = await t.openPage(copy.id, copy.dm);
     const line = page.view.log.findLast((l) => l.data?.type === "concentration")!;
     assert.deepEqual([checkOf(page.view.log)?.asks, line.parts?.check?.marked], ["dm", true]);
     await page.ok({ t: "actor.checkPass", check: line.id });
@@ -176,7 +143,7 @@ describe("two DMs on one map", () => {
     const dm = t.client();
     const { roomId } = await dm.createRoom("Phases by two");
     const from = await snapshot(roomId);
-    const [a, b] = [await open(roomId, dm), await open(roomId, dm)];
+    const [a, b] = [await t.openPage(roomId, dm), await t.openPage(roomId, dm)];
     const sceneId = a.view.meta.playerSceneId!;
     const [day, night, small, square] = [await upload(dm, roomId, 800, 400), await upload(dm, roomId, 400, 200, "#113"), await upload(dm, roomId, 200, 100, "#a30"), await upload(dm, roomId, 300, 300, "#0a0")];
     const fields = { cellPx: 20, originPx: { x: 0, y: 0 } };
@@ -199,7 +166,7 @@ describe("two DMs on one map", () => {
     await replays(roomId, from);
 
     const copy = await exported(dm, roomId);
-    const page = await open(copy.id, copy.dm);
+    const page = await t.openPage(copy.id, copy.dm);
     const copied = Object.values(page.view.scenes).find((s) => s.phases)!;
     assert.deepEqual(copied.phases!.map((p) => p.name), ["Noon", "Night"]);
     const [first, second] = copied.phases!;
@@ -213,7 +180,7 @@ describe("two DMs on one map", () => {
 test("a move starts the scene's sound in its own step, another DM's track a moment later stays, and both replay", async () => {
   const dm = t.client();
   const { roomId } = await dm.createRoom("Tavern");
-  const setup = await open(roomId, dm);
+  const setup = await t.openPage(roomId, dm);
   const tavern = uuidv7();
   await setup.ok({ t: "scene.create", scene: { id: tavern, name: "Tavern", bounds: { w: 20, h: 20 } } });
   setup.socket.close();
@@ -225,7 +192,7 @@ test("a move starts the scene's sound in its own step, another DM's track a mome
     state.scenes[tavern] = { ...state.scenes[tavern]!, sound: { music: { playlistId: "night", repeat: "all", fade: 0, shuffle: true }, loops: [] } };
   });
 
-  const [a, b] = [await open(roomId, dm), await open(roomId, dm)];
+  const [a, b] = [await t.openPage(roomId, dm), await t.openPage(roomId, dm)];
   const [run, seed, theirs] = [uuidv7(), uuidv7(), uuidv7()];
   a.socket.op({ t: "room.setPlayerScene", sceneId: tavern, sound: { run, seed } });
   await b.ok({ t: "log.chat", text: "the move is in" });

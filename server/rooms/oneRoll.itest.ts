@@ -6,12 +6,11 @@ import { uuidv7 } from "#shared/ids.ts";
 import { ALREADY_APPLIED } from "#shared/landings.ts";
 import type { LogEntry, RoomState } from "#shared/model.ts";
 import { PRESS_CHANGED, pressValue } from "#shared/presses.ts";
-import { applyChanges, stableStringify, type ProjectedState } from "#shared/project.ts";
-import type { Change, ServerMessage } from "#shared/protocol.ts";
+import { stableStringify } from "#shared/project.ts";
 import { actor } from "#shared/testutil.ts";
 import { formatDisplayCode } from "../auth/displaySessions.ts";
 import type { RoomExport } from "./exportRoom.ts";
-import { Socket, startEngine, type Engine, type TestClient } from "./testing.ts";
+import { Page, startEngine, type Engine, type Socket, type TestClient } from "./testing.ts";
 
 /**
  * One roll lands once, through the real server
@@ -19,26 +18,6 @@ import { Socket, startEngine, type Engine, type TestClient } from "./testing.ts"
  * came from, on an open page, a reloaded one, an older page of the Log, a
  * DM's view as a player, a table display and an export, across a restart.
  */
-
-/** What an open page holds: its snapshot with every event since folded in, and the raw frames. */
-class Page {
-  view: ProjectedState | null = null;
-  frames: string[] = [];
-  readonly socket: Socket;
-  constructor(socket: Socket) {
-    this.socket = socket;
-    socket.ws.on("message", (data) => {
-      const text = data.toString();
-      const msg = JSON.parse(text) as ServerMessage;
-      this.frames.push(text);
-      if (msg.t === "snapshot") this.view = msg.state as ProjectedState;
-      else if (msg.t === "ev" && this.view) this.view = applyChanges(this.view, msg.changes as Change[]);
-    });
-  }
-  hp(): LogEntry[] {
-    return this.view!.log.filter((l) => l.data?.type === "hp");
-  }
-}
 
 const batchOf = (line: LogEntry | undefined) => (line?.data?.type === "hp" ? line.data.batch : undefined);
 
@@ -62,16 +41,6 @@ describe("which roll a hit came from, over the wire", () => {
   });
   after(() => t.close());
 
-  /** A page of the client's, or a DM's view: `as` is `as=` and a player's id, or `preview=party` or `preview=tv`. */
-  async function open(roomId: string, client: TestClient, as?: string): Promise<Page> {
-    const socket = as === undefined
-      ? await t.connect(roomId, client)
-      : await Socket.open(`${t.url}/ws?room=${roomId}&${as}`, { origin: t.config.publicOrigin, cookie: `rvtt=${client.token}`, "cf-connecting-ip": client.ip, "user-agent": "one-roll-itest" });
-    const page = new Page(socket);
-    await socket.snapshot(uuidv7());
-    return page;
-  }
-
   async function table(name: string) {
     const dm = t.client();
     const { roomId } = await dm.createRoom(name);
@@ -82,7 +51,7 @@ describe("which roll a hit came from, over the wire", () => {
     const tv = t.client();
     const { code } = (await dm.post(`/api/rooms/${roomId}/display/code`)).json<{ code: string }>();
     assert.equal((await tv.post("/api/display/redeem", { code: formatDisplayCode(code) })).statusCode, 200);
-    const page = { dm: await open(roomId, dm), pip: await open(roomId, pip), quin: await open(roomId, quin), asPip: await open(roomId, dm, `as=${pipId}`), asParty: await open(roomId, dm, "preview=party"), asTv: await open(roomId, dm, "preview=tv"), tv: new Page(await t.connectDisplay(roomId, tv)) };
+    const page = { dm: await t.openPage(roomId, dm), pip: await t.openPage(roomId, pip), quin: await t.openPage(roomId, quin), asPip: await t.openPage(roomId, dm, `as=${pipId}`), asParty: await t.openPage(roomId, dm, "preview=party"), asTv: await t.openPage(roomId, dm, "preview=tv"), tv: new Page(await t.connectDisplay(roomId, tv)) };
     await page.tv.socket.snapshot(uuidv7());
     const sceneId = page.dm.view!.meta.playerSceneId!;
     const ok = async (op: object) => {
@@ -135,7 +104,7 @@ describe("which roll a hit came from, over the wire", () => {
     const hit = x.lines("hp").at(-1)!.id;
     /** Whether each way to read the hit names its roll, after the live page is compared with a reload. */
     const told = async () => {
-      const again = await open(x.roomId, x.pip);
+      const again = await t.openPage(x.roomId, x.pip);
       assert.equal(stableStringify(x.page.pip.view!.log), stableStringify(again.view!.log), "the open page's log is a reloaded one's");
       again.socket.close();
       const in_ = (lines: readonly LogEntry[]) => batchOf(lines.find((l) => l.id === hit)) === batch;
@@ -179,7 +148,7 @@ describe("which roll a hit came from, over the wire", () => {
     assert.equal(x.page.pip.hp().length, hits + 1);
     for (const [i, page] of [x.page.pip, x.page.asPip].entries()) assert.ok(!page.frames.slice(from[i]).some((f) => f.includes(batch)));
     assert.ok(!JSON.stringify(await x.logPage(x.pip)).includes(batch));
-    const fresh = await open(x.roomId, x.pip);
+    const fresh = await t.openPage(x.roomId, x.pip);
     assert.ok(!JSON.stringify(fresh.view).includes(batch));
     fresh.socket.close();
   });
@@ -201,7 +170,7 @@ describe("which roll a hit came from, over the wire", () => {
     await x.settled();
     const held = { pip: stableStringify(x.page.pip.view!.log), dm: stableStringify(x.page.dm.view!.log) };
     await t.restart();
-    const [pip, dm] = [await open(x.roomId, x.pip), await open(x.roomId, x.dm)];
+    const [pip, dm] = [await t.openPage(x.roomId, x.pip), await t.openPage(x.roomId, x.dm)];
     assert.deepEqual({ pip: stableStringify(pip.view!.log), dm: stableStringify(dm.view!.log) }, held);
     assert.equal(dm.hp().length, 3);
     assert.ok(dm.hp().every((l) => batchOf(l) !== undefined));
@@ -225,7 +194,7 @@ describe("which roll a hit came from, over the wire", () => {
     assert.equal(imported.statusCode, 201, imported.body);
     const copyId = imported.json<{ roomId: string }>().roomId;
     t.track(copyId);
-    const copy = await open(copyId, importer);
+    const copy = await t.openPage(copyId, importer);
     assert.deepEqual(copy.hp().map(batchOf), [batch]);
     copy.socket.close();
     const text = await x.pip.get(`/api/rooms/${x.roomId}/log/export?tz=UTC`);
@@ -235,7 +204,7 @@ describe("which roll a hit came from, over the wire", () => {
 
   test("a damage roll keeps the attack it spent for the DM and its roller alone, from two pages once, through a restart, an export and an import", async () => {
     const x = await table("One critical hit");
-    const second = await open(x.roomId, x.pip);
+    const second = await t.openPage(x.roomId, x.pip);
     const send = async (page: Page, op: object) => (await page.socket.apply({ t: "dice.roll", tag: uuidv7(), to: "all", ...op })).rejects?.map((r) => r.message) ?? "taken";
     assert.equal(await send(x.page.pip, { rolls: [{ formula: "1d20+5", label: "Longsword" }] }), "taken");
     await x.settled();
@@ -250,7 +219,7 @@ describe("which roll a hit came from, over the wire", () => {
     second.socket.close();
     for (const [i, page] of [x.page.quin, x.page.tv].entries()) assert.ok(!page.frames.slice(from[i]).some((f) => f.includes(batch) || f.includes("spent")), "no frame of anybody else's says it");
     const told = async () => {
-      const pages = [await open(x.roomId, x.dm), await open(x.roomId, x.pip), await open(x.roomId, x.dm, `as=${x.pipId}`), await open(x.roomId, x.quin)];
+      const pages = [await t.openPage(x.roomId, x.dm), await t.openPage(x.roomId, x.pip), await t.openPage(x.roomId, x.dm, `as=${x.pipId}`), await t.openPage(x.roomId, x.quin)];
       const live = pages.map((p) => criticalSpent(p.view!.log, batch));
       for (const p of pages) p.socket.close();
       const older = [await x.logPage(x.dm), await x.logPage(x.pip), await x.logPage(x.dm, `&as=${x.pipId}`), await x.logPage(x.quin)].map((lines) => criticalSpent(lines, batch));
@@ -266,7 +235,7 @@ describe("which roll a hit came from, over the wire", () => {
     assert.equal(imported.statusCode, 201, imported.body);
     const copyId = imported.json<{ roomId: string }>().roomId;
     t.track(copyId);
-    const copy = await open(copyId, importer);
+    const copy = await t.openPage(copyId, importer);
     const again = copy.view!.log.find((l) => criticalAttack(l) !== null)!;
     assert.deepEqual(await send(copy, { ...damage, spends: again.id }), [CRITICAL_SPENT], "a copy of the room knows it too");
     copy.socket.close();

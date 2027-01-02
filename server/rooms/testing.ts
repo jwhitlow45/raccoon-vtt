@@ -6,7 +6,10 @@ import { join } from "node:path";
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from "fastify";
 import pg from "pg";
 import WebSocket from "ws";
-import type { Op, ServerMessage } from "#shared/protocol.ts";
+import { uuidv7 } from "#shared/ids.ts";
+import type { LogEntry } from "#shared/model.ts";
+import { applyChanges, type ProjectedState } from "#shared/project.ts";
+import type { Change, Op, ServerMessage } from "#shared/protocol.ts";
 import type { HistoryDirection, HistoryScope } from "#shared/undoContract.ts";
 import { buildApp, type AppDeps } from "../app.ts";
 import { ipKey } from "../auth/ipKey.ts";
@@ -49,7 +52,10 @@ export type Engine = {
   url: string;
   assetDir: string;
   client(ip?: string): TestClient;
-  connect(roomId: string, client: TestClient, opts?: { ip?: string }): Promise<Socket>;
+  /** `query` is added to the socket's address, as a DM's view adds its own. */
+  connect(roomId: string, client: TestClient, opts?: { ip?: string; query?: string }): Promise<Socket>;
+  /** A page that has its snapshot: the client's own, or with `query` a DM's view, `as=` and a player's id, `preview=party` or `preview=tv`. */
+  openPage(roomId: string, client: TestClient, query?: string): Promise<Page>;
   /** A table display's socket (`as=display`), with the client's display cookie and its room cookie too, as a browser would send both. */
   connectDisplay(roomId: string, client: TestClient, opts?: { ip?: string }): Promise<Socket>;
   track(roomId: string): void;
@@ -166,7 +172,7 @@ export async function startEngine(opts: EngineOptions = {}): Promise<Engine> {
     async connect(roomId, client, o = {}) {
       const ip = o.ip ?? client.ip;
       ips.add(ip);
-      const socket = await Socket.open(`${engine.url}/ws?room=${roomId}`, {
+      const socket = await Socket.open(`${engine.url}/ws?room=${roomId}${o.query === undefined ? "" : `&${o.query}`}`, {
         origin: config.publicOrigin,
         cookie: client.token ? `rvtt=${client.token}` : "",
         "cf-connecting-ip": ip,
@@ -174,6 +180,11 @@ export async function startEngine(opts: EngineOptions = {}): Promise<Engine> {
       });
       sockets.add(socket);
       return socket;
+    },
+    async openPage(roomId, client, query) {
+      const page = new Page(await engine.connect(roomId, client, query === undefined ? {} : { query }));
+      await page.socket.snapshot(uuidv7());
+      return page;
     },
     async connectDisplay(roomId, client, o = {}) {
       const ip = o.ip ?? client.ip;
@@ -506,6 +517,34 @@ export class Socket {
 
   terminate(): void {
     this.ws.terminate();
+  }
+}
+
+/** What an open page holds: its snapshot with every event since folded in, and the raw frames. */
+export class Page {
+  view!: ProjectedState;
+  frames: string[] = [];
+  readonly socket: Socket;
+  constructor(socket: Socket) {
+    this.socket = socket;
+    socket.ws.on("message", (data) => {
+      const text = data.toString();
+      const msg = JSON.parse(text) as ServerMessage;
+      this.frames.push(text);
+      if (msg.t === "snapshot") this.view = msg.state as ProjectedState;
+      else if (msg.t === "ev" && this.view) this.view = applyChanges(this.view, msg.changes as Change[]);
+    });
+  }
+  hp(): LogEntry[] {
+    return this.view.log.filter((l) => l.data?.type === "hp");
+  }
+  /** An op the room takes. */
+  async ok(op: object): Promise<void> {
+    assert.equal((await this.socket.apply(op as Record<string, unknown>)).rejects, undefined, JSON.stringify(op));
+  }
+  /** What the room says to an op. */
+  async told(op: object): Promise<string> {
+    return (await this.socket.apply(op as Record<string, unknown>)).rejects?.map((r) => `${r.code}: ${r.message}`).join() ?? "taken";
   }
 }
 

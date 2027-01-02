@@ -55,6 +55,8 @@ const LISTED: Record<string, Uses> = {
   "server/rooms/importRoom.ts": { uuidv7: 2 },
   // A comment on a member id's length.
   "server/rooms/sizeGuard.ts": { uuidv7: 1 },
+  // The client id of a page the integration test kit opens.
+  "server/rooms/testing.ts": { uuidv7: 2 },
   // The first load's finder of version 7 ids.
   "server/rooms/reid.ts": { digit: 1 },
   // Tools.
