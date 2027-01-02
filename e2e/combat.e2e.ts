@@ -3847,7 +3847,9 @@ describe("raccoon-vtt: the combat flow", { timeout: 900_000 }, () => {
         // Beside a long turn chip the token's button is its arrow alone, so its name shows once the fight is over.
         await ops.send({ t: "encounter.end" });
         await chip.waitFor({ state: "detached" });
-        assert.match(await drawn(held.and(dm.getByRole("button", { name: `Show ${name} ${n} actions` }))), new RegExp(`^G[a-z ]*… ${n}$`, "i"), `the token's button at ${at}`);
+        // The name is cut anew once the button has the chip's room, a frame after the chip has gone.
+        const button = held.and(dm.getByRole("button", { name: `Show ${name} ${n} actions` }));
+        await waitFor(`the token's button at ${at}`, async () => new RegExp(`^G[a-z ]*… ${n}$`, "i").test(await drawn(button)) || null, 3_000);
         await shots.take(dm, `cut-6-button-${view.width}`);
       }
     } finally {
