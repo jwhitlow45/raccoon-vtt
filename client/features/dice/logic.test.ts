@@ -465,7 +465,7 @@ describe("the field", () => {
     }
     // A save rolls its d20 alone, and what it is against is its name.
     for (const name of ["save vs 8d6 / 2", "save vs 2d6 plus 3 / 2 fire damage", "save vs 8d6 fire / 2,1d4 cold", "save vs 8d6 fire, half / 2", "Dex save for 10d6 / 4"]) assert.deepEqual(sentFor(`1d20+4 ${name}`), { formula: "1d20+4", label: name, sources: [] }, name);
-    for (const text of ["1d20+4 / 2", "1d20+4 to hit, 2d6 / 2 fire", "8d6 / 2, save vs 1d20", "2d6 vs 8d6 / 2"]) assert.deepEqual(typedRolls(text), { ok: false, error: "Roll it whole, then enter half." }, text);
+    for (const text of ["1d20+4 / 2", "1d20+4 to hit, 2d6 / 2 fire", "8d6 / 2, save vs 1d20", "2d6 vs 8d6 / 2", "2d20 vs 2d6 cold + 1d4 / 2", "1d20+4 save vs poison plus 1d4 / 2", "1d20+4 save vs poison - 1d4 / 2", "1d20+4 save vs 1d4 + 1d4 / 2", "1d20+4 / 2, save vs 8d6 / 2 adv", "2d20 fire2d20kh1 / 2 and 1d4 / 2"]) assert.deepEqual(typedRolls(text), { ok: false, error: "Roll it whole, then enter half." }, text);
     // A point joins the divisor and what stands behind it, and only a comma stands before the next dice.
     assert.deepEqual(typedRolls("10d6 / 2.1d4 cold"), { ok: false, error: "Not understood: / 2.1d4 cold" });
     assert.deepEqual(typedRolls("2d6 plus 3 / -2"), { ok: false, error: "Not understood: / -2" });

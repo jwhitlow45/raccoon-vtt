@@ -16,7 +16,7 @@ import { BRACKETS, corrected, termsOf } from "./amounts.ts";
 import { keepWords, NUMBER_WORD } from "./keepWords.ts";
 import { DAMAGE_WORD } from "./options.ts";
 import { modesAhead, modesApart, modesSaid, signsRead, splitTyped } from "./modePlaces.ts";
-import { AGAINST, DICE_AMONG, holdsThreat, onlySaid, spacedDice, TABLE_AHEAD } from "./spacedDice.ts";
+import { AGAINST, DICE_AMONG, holdsThreat, spacedDice, TABLE_AHEAD } from "./spacedDice.ts";
 import type { PanelRoll } from "./useDicePanel.ts";
 
 /**
@@ -660,7 +660,7 @@ function rollsApart(parts: readonly TypedPart[]): TypedRolls | null {
  * and the roll was short by it without a word. A d20 is a test and no part
  * of a damage.
  */
-function severalRolls(first: Formula, words: string): TypedRolls {
+function severalRolls(first: Formula, words: string, text: string): TypedRolls {
   const parts: TypedPart[] = [{ terms: first }];
   const test = isTest(first);
   // The scan takes a comma glued to a term for a typo.
@@ -709,6 +709,7 @@ function severalRolls(first: Formula, words: string): TypedRolls {
     parts.push({ terms: terms.slice(dice), added: operator !== undefined, flat: terms[0]!.kind === "number" });
     rest = read.rest.trimStart();
   }
+  if (dividesRolled(text, parts.flatMap((part) => part.name ?? []))) return HALVED;
   let type = parts.find((part) => part.type)?.type;
   if (!type) return addedRolls(parts) ?? rollsApart(parts) ?? unread(words);
   if (parts.some((part) => isTest(part.terms))) return rollsApart(parts) ?? unread(words);
@@ -808,18 +809,25 @@ function rollSlip(typed: string, read: TypedRolls): string | undefined {
 
 /** What adds or takes off the number after it, as a sign or as its word. "plus2" counts, as it does where the sum is read. */
 const PLUS_MINUS = "(?:[+\\-\\u2212]|\\b(?:plus|minus))";
+/** Dice, what is added to them and their damage type, before a divisor, whatever follows it. */
+const OVER = `\\d*d(?:\\d+|%)(?:[kd][hl]\\d*)?(?:\\s*${PLUS_MINUS}\\s*(?:(?:an?|the|my)\\s+)?(?:\\d*d)?\\d+)*\\s*\\)?(?:\\s+(?:${TYPES})\\b)?(?:\\s+(?:damage|dmg)\\b)?\\s*\\)?\\s*([/\\u00f7]\\s*(${PLUS_MINUS}?\\s*(?:\\d+(?:[.,]\\d+)?|\\.\\d+)))(?!\\.?\\d|,\\d+(?!\\d*d[\\d%]))`;
 /** Dice and what is added to them, with their damage type, divided: "10d6 / 2", "(2d6+3)/2 fire". A divisor with a sign or a point is read whole, or what is left of it would be added, but the comma of "/ 2,1d4 cold" stands before the next dice. "1d8 / 2 goblins" and "2d6 1/2 cover" are names, and so is all that "1d20+4 save vs 8d6 / 2" says behind its d20. */
-const DIVIDED = new RegExp(`(\\d*d(?:\\d+|%))(?:[kd][hl]\\d*)?(?:\\s*${PLUS_MINUS}\\s*(?:(?:an?|the|my)\\s+)?(?:\\d*d)?\\d+)*\\s*\\)?(?:\\s+(?:${TYPES})\\b)?(?:\\s+(?:damage|dmg)\\b)?\\s*\\)?\\s*([/\\u00f7]\\s*(${PLUS_MINUS}?\\s*(?:\\d+(?:[.,]\\d+)?|\\.\\d+)))(?!\\.?\\d|,\\d+(?!\\d*d[\\d%]))(?=\\s*(?:$|[),.;]|(?:${TYPES}|damage|dmg)\\b))`, "gi");
+const DIVIDED = new RegExp(`${OVER}(?=\\s*(?:$|[),.;]|(?:${TYPES}|damage|dmg)\\b))`, "gi");
 const HALVED = { ok: false, error: "Roll it whole, then enter half." } as const;
+const DIVISION = new RegExp(OVER, "gi");
+/** Whether a text divides dice, and holds more divisions than the names its reader gave the rolls, so a divided die rolls. */
+const dividesRolled = (text: string, names: readonly string[]): boolean => {
+  const count = (words: string) => [...words.matchAll(DIVISION)].length;
+  return text.search(DIVIDED) >= 0 && count(text) > names.reduce((sum, name) => sum + count(name), 0);
+};
 
 /** What typedRolls reads, before it looks for slips. */
 function rollsAsTyped(typed: string): TypedRolls {
   const masked = maskedText(typed);
-  // As words after the dice it would be a name, and the dice would count whole.
-  const divided = [...masked.text.matchAll(DIVIDED)].find((at) => !onlySaid(masked.text.slice(0, at.index) + at[1]!));
-  if (divided) return divided[3] === "2" ? HALVED : unread(divided[2]!);
   const read = rollsAsRead(masked.noted(masked.text), masked.shown);
-  return rollsCorrected(masked, read) ?? read;
+  const [divided] = masked.text.matchAll(DIVIDED);
+  const rolls = divided && !read.ok ? read : (rollsCorrected(masked, read) ?? read);
+  return !divided || rolls.ok ? rolls : divided[2] === "2" ? HALVED : unread(divided[1]!);
 }
 
 /** What a text rolls in which the reader has parts of a roll or a penalty wrong (amounts.ts), or undefined where it stands, also with its refusal. */
@@ -867,15 +875,17 @@ function rollsIn(text: string, shown: (words: string) => string): TypedRolls {
   if (!read.ok) {
     // A comma glued to the first dice is a typo, but "1d20+5, 2d6 fire" says what it wants.
     const spaced = splitRollText(text.replace(/^([^,;]*)(?=[,;])/, "$1 "));
-    const several = spaced.ok && holdsMore(spaced.words, spaced.formula) ? severalRolls(spaced.formula, spaced.words) : read;
+    const several = spaced.ok && holdsMore(spaced.words, spaced.formula) ? severalRolls(spaced.formula, spaced.words, text) : read;
     return several === D20_FIRST || several === ONE_AT_A_TIME ? several : read;
   }
   if (holdsMore(read.words, read.formula)) {
-    const several = severalRolls(read.formula, read.words);
+    const several = severalRolls(read.formula, read.words, text);
     if (!several.ok || read.sources.length === 0) return several;
     const [sum] = several.rolls;
     return sum && acceptsRollMode(sum.formula) ? { ok: true, rolls: [{ ...sum, sources: read.sources }] } : { ok: false, error: FORMULA_ERRORS.mode };
   }
+  // The dice would count whole, with the division as their name.
+  if (dividesRolled(text, [read.words])) return HALVED;
   const left = signLeft(read.words, read.words.length, true);
   if (left >= 0) return unread(read.words.slice(left));
   if (read.words.length > LIMITS.diceLabelChars) return { ok: false, error: FORMULA_ERRORS.label };
