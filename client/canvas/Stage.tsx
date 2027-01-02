@@ -756,7 +756,7 @@ export function MapStage(props: {
   gripsRef.current = (from, to, grip, viewport, keep) => ownView.grips(placeRef.current({ camera: from, viewport, view: shownRef.current }), to, grip, keep, nobodyRef.current);
   useEffect(() => {
     // Without a creature of the party's the others see the whole map until a hand moves this one, and from there on what lies in its middle at a readable zoom, as here.
-    const first = (at: Size) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false, comesBack()?.sheet)).cam;
+    const first = (at: Size) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false, false)).cam;
     if (role === "dm") gestureRef.current.others = (camera) => ownView.theirs(placeRef.current({ camera, viewport: sizeRef.current!, view: shownRef.current }), () => first(sizeRef.current!));
   }, [ownView, role]);
 
@@ -1295,19 +1295,19 @@ export function MapStage(props: {
   };
   /** The first view a scene opens on, and the moment through which its bars and cards may still place it. */
   const openFirstRef = useRef<(size: Size, back?: Counted) => Fit>(null!);
-  /** What counts in the moment in which the page comes back after a reload (sceneCamera.ts Settle), while that runs. */
-  const comesBack = (): Counted | undefined => (settleRef.current && performance.now() <= settleRef.current.until ? settleRef.current.back : undefined);
-  openFirstRef.current = (at, back = comesBack()) => {
+  openFirstRef.current = (at, opensBack) => {
     const now = performance.now();
+    const running = settleRef.current;
+    const back = opensBack ?? (running && now <= running.until ? running.back : undefined);
     const shows = back?.window !== false && barShowsRef.current();
     settleRef.current = { until: now + SETTLE_MS, shows, lineUntil: now + SETTLE_MS, opening: true, ...(back ? { back } : {}) };
     fitFloorRef.current = scene.id;
     return firstFitRef.current(at, firstSightRef.current(), coversRef.current(at, "fresh", shows, back?.sheet));
   };
   const goesOutRef = useRef<GoesOut>(null!);
-  /** The first view that goes out of a map nobody has moved. The token window is no part of it, since it tells of a selection, which can be a creature the DM hid. */
+  /** The first view that goes out of a map nobody has moved. The token window is no part of it, since it tells of a selection, which can be a creature the DM hid. Nor is a phone's sheet, which covers no other screen. */
   const firstSentRef = useRef<(at: Size) => Fit>(null!);
-  firstSentRef.current = (at) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false, comesBack()?.sheet), true);
+  firstSentRef.current = (at) => firstFitRef.current(at, firstSightRef.current(true), coversRef.current(at, "fresh", false, false), true);
   /** Whether nothing goes out of a map nobody has moved only for want of anyone of the party in the scene, on a floor the players see. The whole room is read for it, since they can stand on another floor. */
   const nobodyRef = useRef<() => boolean>(null!);
   nobodyRef.current = () => {
