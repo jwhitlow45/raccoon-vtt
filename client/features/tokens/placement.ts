@@ -181,13 +181,15 @@ export function keysAside(scope: RoomScope, tool: string): boolean {
  * focus itself. With nothing being placed it does nothing.
  *
  * With no map, as while no scene is open, no tool is in use there and the
- * canvas lets go of nothing, so what waits is found and let go of here.
+ * canvas lets go of nothing, so what waits is found and let go of here. It
+ * comes before the canvas's word, which still names the tool that was in
+ * use as the map went.
  */
 export function stopPlacing(scope: RoomScope, ui: RoomUi, opts: { restore: boolean }): void {
   const slot = scope.get(placementSlot);
   const pin = scope.get(pinSlot).store;
   const waiting = slot.store.getState().pending.kind !== "blank" ? PLACE_TOOL_ID : pin.getState().placing !== null ? PIN_TOOL_ID : null;
-  const tool = slot.tool ?? waiting;
+  const tool = waiting ?? slot.tool;
   if (tool === null || !placingNow(scope, tool)) return;
   const { marker, opener } = slot.store.getState();
   const plainPin = tool === PIN_TOOL_ID && pin.getState().placing === null;

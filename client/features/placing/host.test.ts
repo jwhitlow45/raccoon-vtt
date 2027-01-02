@@ -464,16 +464,20 @@ describe("stopping", () => {
 
   test("with no map, where no canvas takes the tool up or lets go of anything, Cancel lets go of what waits and gives Select", () => {
     const { scope, ctx, local, slot } = setUp();
-    Object.assign(slot, { tool: null, host: null });
     const pins = scope.get(pinSlot).store;
-    local.tool = "add-token";
-    setPending(scope, { kind: "character", characterId: "c1", name: "Bree" });
-    stopPlacing(scope, ctx.ui, { restore: true });
-    assert.deepEqual([local.tool, slot.store.getState().pending.kind], ["select", "blank"]);
-    local.tool = "pin";
-    pins.setState({ placing: { pageId: "g1", title: "Shrine" } });
-    stopPlacing(scope, ctx.ui, { restore: true });
-    assert.deepEqual([local.tool, pins.getState().placing], ["select", null]);
+    // The tool that was in use as the map went stays in the slot.
+    for (const left of [null, "pin", "add-token"]) {
+      Object.assign(slot, { tool: left, host: null });
+      local.tool = "add-token";
+      setPending(scope, { kind: "character", characterId: "c1", name: "Bree" });
+      stopPlacing(scope, ctx.ui, { restore: true });
+      assert.deepEqual([local.tool, slot.store.getState().pending.kind], ["select", "blank"], `${left} left`);
+      local.tool = "pin";
+      pins.setState({ placing: { pageId: "g1", title: "Shrine" } });
+      stopPlacing(scope, ctx.ui, { restore: true });
+      assert.deepEqual([local.tool, pins.getState().placing], ["select", null], `${left} left`);
+    }
+    slot.tool = null;
     local.tool = "ruler";
     stopPlacing(scope, ctx.ui, { restore: true });
     assert.equal(local.tool, "ruler", "nothing waits");
