@@ -9,7 +9,7 @@ import { panelDraftsSlot } from "../lib/drafts.ts";
 import { DraftScope } from "../lib/sheetSwipe.ts";
 import { useRoomReload } from "../state/roomReload.ts";
 import { useScoped } from "../state/scope.ts";
-import { useRoomView } from "../state/view.ts";
+import { useRoomHereIfAny, useRoomView } from "../state/view.ts";
 
 /**
  * The body of one panel from the registry in client/features/panels.ts.
@@ -26,14 +26,20 @@ import { useRoomView } from "../state/view.ts";
  *
  * A panel the DM guide covers ends, for the DM, in a link to its section,
  * over the panel's Foot where it has one.
+ *
+ * Until the room is there the panel says that it loads, with its code on
+ * the way behind it. A page that reloaded has the panel it had open from
+ * its first frame, and over a slow line the Journal would say that it has
+ * no pages.
  */
 export function PanelBody(props: { id: string; shown: boolean; selectedTokenId: string | null; close: PanelClose; onHeader?(header: PanelHeader | null): void }) {
   const dm = useRoomView((s) => s.you?.role === "dm");
   const drafts = useScoped(panelDraftsSlot).of(props.id);
   const def = panelById(props.id);
+  const here = useRoomHereIfAny();
   if (!def) return null;
   const Component = def.Component;
-  const body = (
+  const panel = (
     // Keyed by panel, so a panel that failed does not keep its notice when another one opens.
     <LoadBoundary key={props.id} fallback={(f) => <RoomLoadNotice {...f} subject="This panel" reopen={{ panel: props.id }} />}>
       <Suspense fallback={<Loading text="Loading…" />}>
@@ -44,6 +50,14 @@ export function PanelBody(props: { id: string; shown: boolean; selectedTokenId: 
         </PanelHere>
       </Suspense>
     </LoadBoundary>
+  );
+  const body = here ? (
+    panel
+  ) : (
+    <>
+      <Loading text="Loading…" />
+      <div hidden>{panel}</div>
+    </>
   );
   return <DraftScope value={drafts}>{props.onHeader ? <PanelHeaderHost onHeader={props.onHeader}>{body}</PanelHeaderHost> : body}</DraftScope>;
 }

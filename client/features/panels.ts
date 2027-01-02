@@ -741,8 +741,7 @@ export function restoreStep(saved: PanelScroll | undefined, now: { page: string 
   if (!saved || saved.subject !== (now.subject ?? null)) return { kind: "done" };
   if (saved.page !== now.page) return { kind: "wait" };
   const room = Math.max(0, now.scrollHeight - now.clientHeight);
-  if (saved.end) return { kind: "set", top: room, left: saved.left, held: true };
-  return { kind: "set", top: saved.top, left: saved.left, held: room >= saved.top - 1 };
+  return { kind: "set", top: saved.end ? room : saved.top, left: saved.left, held: room >= saved.top - 1 };
 }
 
 /** What the keeper reads and sets of a panel's scroller, an element. No client rects means it has no box yet, as in a dialog not yet open or a hidden pane. */

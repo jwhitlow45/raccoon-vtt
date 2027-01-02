@@ -298,6 +298,17 @@ describe("the panel scroll keeper", () => {
     assert.deepEqual(kept.get("monsters"), { top: 800, left: 0, end: false, page: null, subject: null });
   });
 
+  test("a panel left at its end waits for as much content as it had, and then goes to the end of that", () => {
+    const kept = new Map<string, PanelScroll>([["token", { top: 224, left: 0, end: true, page: null, subject: null }]]);
+    const el = fakeScroller();
+    const keeper = new PanelScrollKeeper(kept, () => el, () => 0);
+    el.setContent(el.clientHeight + 117);
+    keeper.show("token");
+    assert.deepEqual([keeper.attempt(null), el.scrollTop], [true, 117], "its groups are still to come");
+    el.setContent(el.clientHeight + 260);
+    assert.deepEqual([keeper.attempt(null), el.scrollTop], [false, 260]);
+  });
+
   test("the viewer taking the scroller ends the wait, and a list that fills in later never pulls them back", () => {
     const kept = new Map<string, PanelScroll>([["monsters", { top: 800, left: 0, end: false, page: null, subject: null }]]);
     const el = fakeScroller();
