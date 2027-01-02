@@ -187,6 +187,13 @@ async function tapOn(m: Map, at: { x: number; y: number }): Promise<void> {
 }
 const tapThorn = (m: Map) => tapOn(m, THORN);
 
+/** Opens the Journal in a phone's sheet on the DM's page. */
+async function openJournal(): Promise<void> {
+  await dm.locator('nav[aria-label="Tools"] button[title="Panels"]').click();
+  await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: "Journal", exact: true }).click();
+  await dm.locator("dialog[data-rvtt-sheet][open]").waitFor();
+}
+
 /** Steps the DM's page to another floor by its key. */
 async function step(key: "]" | "[", floor: string): Promise<void> {
   await dm.keyboard.press(key);
@@ -510,9 +517,7 @@ describe("where the map is on a page that reloads", { timeout: 600_000 }, () => 
 
     const phone = await dmAnew(PHONE);
     const onTv = await resting(tv);
-    await dm.locator('nav[aria-label="Tools"] button[title="Panels"]').click();
-    await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: "Journal", exact: true }).click();
-    await dm.locator("dialog[data-rvtt-sheet][open]").waitFor();
+    await openJournal();
     alike(await again(), phone, "under the sheet");
     await dm.locator("dialog[data-rvtt-sheet][open]").waitFor();
     await shots.take(dm, "rk-4g-sheet-back-390");
@@ -525,6 +530,33 @@ describe("where the map is on a page that reloads", { timeout: 600_000 }, () => 
     await pressFit(dm);
     const under = await resting(dm);
     assert.ok(under.y > above.y + 50, `without the sheet it stands lower: ${under.y}, not ${above.y}`);
+  });
+
+  test("rk-4g2. a display is sent an untouched map without the DM's sheet, whenever it connects, on an open page and on one that came back, and a second display moves the first nowhere", async () => {
+    await dmAnew(PHONE);
+    const shown = await resting(tv);
+    await openJournal();
+    alike(await tvAgain(), shown, "on an open page, connecting under the sheet");
+    // In the second in which the page comes back.
+    await Promise.all([dm.reload(), tv.reload()]);
+    await ready(dm);
+    alike(await resting(tv), shown, "both at once");
+    await again();
+    alike(await resting(tv), shown, "the display that was there first");
+    // That second is over, and a press ends it too.
+    await sleep(1_500);
+    const second = await tvContext.newPage();
+    try {
+      const from = tvSocket.received.length;
+      await second.goto(tv.url());
+      await waitFor("the second display on the map", () => mapOf(second));
+      await waitFor("the view sent again", () => views(tvSocket, from).length > 0 || null);
+      alike(await resting(second), shown, "a second display that connects later");
+      alike(await resting(tv), shown, "the first, which had followed already");
+    } finally {
+      await second.close();
+    }
+    alike(await tvAgain(), shown, "the first, connecting again later");
   });
 
   test("rk-4h. in a window of another size the same ground is in the middle at the same zoom, in Isometric too", async () => {
