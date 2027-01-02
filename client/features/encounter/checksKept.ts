@@ -7,8 +7,9 @@ import { concentrationCheck, type ConcentrationPrompt } from "./logic.ts";
  * come in. One from change format 80 on says itself whether it waits, and
  * needs none of this (logic.ts openChecks). The Log can't say of one from
  * before change format 78 that it was passed, so an older check only another
- * device or an earlier visit saw is history here too. Kept in sessionStorage, which a reload of the same tab keeps
- * and a new tab starts without.
+ * device or an earlier visit saw is history here too. Kept in sessionStorage,
+ * which a reload of the same tab keeps and a new tab starts without. This file
+ * can go once no room's Log holds a check from before change format 80.
  */
 
 /** The newest line of the Log the tab has read, and the lines of the checks it holds, whoever is asked them. */
