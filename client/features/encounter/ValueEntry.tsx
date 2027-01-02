@@ -5,6 +5,7 @@ import { useHeldForm } from "../../components/heldForms.ts";
 import { Help } from "../../components/Panel.tsx";
 import { useLeaveAsk } from "../../components/useLeaveAsk.tsx";
 import type { Stops } from "../../lib/drafts.ts";
+import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { startInScrollBox } from "../../lib/reveal.ts";
 import { theme } from "../../lib/theme.ts";
 import { randomTag } from "../../state/ids.ts";
@@ -50,6 +51,30 @@ function Changed(props: { id: string; name: string; words: string; stands: strin
       {words}
     </p>
   );
+}
+
+/**
+ * For Save values: the initiative to send with a row as the one it showed.
+ * A yes to a line that came up less than half a second before the press is
+ * none, since nobody has read it (useAnswers.ts), so the number goes with what
+ * stood there before. The room then keeps the other DM's, and the notice
+ * offers this one's (sendValues.ts). `lined` says whether a line stands for
+ * the row at all.
+ */
+function useReadValues(entries: readonly InitEntry[]): (entryId: string, pressedAt: number, lined: boolean) => number | null {
+  const rows = useRef(new Map<string, { value: number | null; since: number; before: number | null }>());
+  useLayoutEffect(() => {
+    const at = performance.now();
+    for (const { id, value } of entries) {
+      const was = rows.current.get(id);
+      if (was?.value === value) continue;
+      rows.current.set(id, { value, since: at, before: !was ? value : at - was.since < PRESS_AGAIN_MS ? was.before : was.value });
+    }
+  }, [entries]);
+  return (entryId, pressedAt, lined) => {
+    const row = rows.current.get(entryId)!;
+    return lined && pressedAt - row.since < PRESS_AGAIN_MS ? row.before : row.value;
+  };
 }
 
 const PORTRAIT_PX = 32;
@@ -130,11 +155,13 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
   const held = aboutOf(Object.entries(typed).filter(([id]) => byId.has(id)));
   const leaving = useLeaveAsk({ unsaved: changes.unsent, about: held, leave: props.onDone, of: "the initiative values you typed", stops: valuesStop });
 
-  const save = (e?: FormEvent) => {
-    e?.preventDefault();
+  const read = useReadValues(entries);
+  // A press on Save counts from when it was made, which a busy page hears later and only then submits the form for.
+  const pressed = useRef<number | null>(null);
+  const save = (at: number) => {
     const wrong = fields.flatMap((f) => (changes.errors[f.key] === undefined ? [] : f.entryIds.flatMap((id) => (typed[id] ? [[id, { ...typed[id], error: changes.errors[f.key]! }] as const] : []))));
     if (wrong.length > 0) return setTyped({ ...typed, ...Object.fromEntries(wrong) });
-    saveValues(room, actions, ui, changes.values, names);
+    saveValues(room, actions, ui, changes.values.map((v) => ({ ...v, was: read(v.entryId, at, typed[v.entryId] !== undefined && typed[v.entryId]!.was !== v.was) })), names);
     props.onDone();
   };
 
@@ -145,11 +172,18 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
     const inputs = [...(e.currentTarget.form?.querySelectorAll("input") ?? [])];
     const next = inputs[inputs.indexOf(e.currentTarget) + 1];
     if (next) next.focus();
-    else save();
+    else save(e.timeStamp);
   };
 
   return (
-    <form ref={formRef} onSubmit={save}>
+    <form
+      ref={formRef}
+      onClickCapture={(e) => (pressed.current = e.timeStamp)}
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        save(pressed.current ?? e.timeStamp);
+      }}
+    >
       <Part>
         <Help>Type each roll as rolled. Leave a box empty to clear it.</Help>
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>

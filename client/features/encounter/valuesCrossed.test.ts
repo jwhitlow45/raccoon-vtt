@@ -27,8 +27,8 @@ const O = entry("o", { tokenId: "orc", value: null });
 const fight = (entries: InitEntry[], over: Partial<RoomState> = {}) => room({ tokens: { bree, gob, gob2, orc }, encounter: { rev: 0, round: 1, startSeq: 1, activeEntryId: null, entries } as never, ...over });
 const set = (entryId: string, value: number | null): ClientOp => ({ t: "encounter.setValue", entryId, value });
 const value = (id: string) => r.room().encounter?.entries.find((e) => e.id === id)?.value;
-/** As the browser does for a press on Save values. */
-const save = () => r.act(() => void r.button("Save values").closest("form")!.dispatchEvent(new PageEvent("submit")));
+/** As the browser does for a press on Save values, a second after what came before it, or right behind that. */
+const save = (soon = false) => r[soon ? "again" : "act"](() => void r.button("Save values").closest("form")!.dispatchEvent(new PageEvent("submit", { timeStamp: performance.now() })));
 
 describe("type several values while another DM sets one", () => {
   test("the line under the name says so, in step with what is typed, is read out once for each number, and saving after it is a yes", async () => {
@@ -59,6 +59,37 @@ describe("type several values while another DM sets one", () => {
     await save();
     await r.answer();
     assert.deepEqual([value("b"), value("g1"), value("g2"), r.told()], [12, 9, 9, []]);
+  });
+});
+
+describe("save values pressed as a line comes up", () => {
+  test("is no yes to it: the other DM's number stays, the notice offers this one's, and the rows with no such line land", async () => {
+    for (const lands of [false, true]) {
+      r = await panelsPage(fight([B, goblin("g1", "gob"), O]), "tracker");
+      await r.tap("Type several values");
+      await r.type("Bree Initiative", "18");
+      await r.type("Goblin (1) Initiative", "9");
+      await r.other(set("b", 5));
+      assert.match(r.text(), /Now 5\. Save values puts your 18 in its place\./);
+      await save(!lands);
+      await r.answer();
+      assert.deepEqual([value("b"), value("g1"), r.told()], [lands ? 18 : 5, 9, lands ? [] : ["Bree is at 5 now. You typed 18."]]);
+      await r.leave();
+    }
+  });
+
+  test("goes by the line that could be read where two came in a row, and a number there before the typing needs none", async () => {
+    r = await panelsPage(fight([B, O]), "tracker");
+    await r.tap("Type several values");
+    await r.type("Bree Initiative", "18");
+    await r.other(set("b", 5));
+    await r.other(set("b", 7));
+    // Typed right after another DM's number came into the box: no line stands.
+    await r.other(set("o", 3));
+    await r.type("Orc Initiative", "11");
+    await save(true);
+    await r.answer();
+    assert.deepEqual([value("b"), value("o"), r.told()], [7, 11, ["Bree is at 7 now. You typed 18."]]);
   });
 });
 
