@@ -31,6 +31,7 @@ export function activePhaseId(scene: Scene, phases: readonly MapPhase[]): string
  * and there the phase is the one with the map's image, and its video where
  * it has one. Two animated phases can share a still, and two alike in both
  * leave it open which one it was.
+ * This fallback can be deleted once no page from before format 80 is still open.
  */
 export function phasePickedFor(before: Scene, now: Scene): string | undefined | null {
   if (!now.phases) return before.phaseId === undefined || (before.phaseId === now.id && now.map) ? undefined : null;
