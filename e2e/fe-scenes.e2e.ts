@@ -1,18 +1,21 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import sharp from "sharp";
 import type { Scene } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { PRESS_CHANGED } from "#shared/presses.ts";
-import { askSceneDelete, ConsoleWatch, openPage, openSceneGroup, openSceneMenu, OpSocket, sceneGroup, sceneGroupFold, Shots, SocketWatch, startServer, movePlayersLine, waitFor, type Server } from "./harness.ts";
+import { askSceneDelete, ConsoleWatch, openPage, openSceneGroup, openSceneMenu, OpSocket, pickTool, sceneGroup, sceneGroupFold, Shots, SocketWatch, startServer, movePlayersLine, waitFor, type Server } from "./harness.ts";
+import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { gridBox } from "./helpers/gridBox.ts";
 import { HeldOps } from "./helpers/heldOps.ts";
 import { focusedName, outOfSight, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
 import { removeTwice } from "./helpers/pressAgain.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
-import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
+import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
  * The Scenes panel's list and the pages under it (steps `fe10scenes-`), on
@@ -36,6 +39,8 @@ import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
  * - np-7 to np-9: another DM was first. A scene that got a floor is not
  *   deleted, a move that changed nothing plays no sound, and a fight that
  *   was ended and replaced goes on.
+ * - two-1 to two-3: two DMs on one map's phases, its images and its grid at
+ *   once, with a player's page beside them.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and three, one
  * file after another. The other environment variables are the smoke run's
@@ -59,6 +64,7 @@ const dmConsole = new ConsoleWatch("dm");
 
 const run = {
   roomId: "",
+  password: "",
   roomName: `E2E scenes ${new Date().toISOString().slice(0, 19)}`,
   keep: uuidv7(),
   road: uuidv7(),
@@ -66,6 +72,18 @@ const run = {
   mill: uuidv7(),
   cave: uuidv7(),
 };
+/** Flagstones of `ppg` px in one tint. */
+async function flagstones(cols: number, rows: number, ppg: number, tint: [number, number, number]): Promise<Buffer> {
+  const [width, height] = [cols * ppg, rows * ppg];
+  const pixels = Buffer.alloc(width * height * 3);
+  for (let i = 0; i < width * height; i++) {
+    const [x, y] = [i % width, Math.floor(i / width)];
+    const shade = x % ppg < 2 || y % ppg < 2 ? 0.2 : (Math.floor(x / ppg) + Math.floor(y / ppg)) % 2 === 0 ? 1 : 0.85;
+    tint.forEach((c, at) => (pixels[i * 3 + at] = Math.round(c * shade)));
+  }
+  return sharp(pixels, { raw: { width, height, channels: 3 } }).png().toBuffer();
+}
+
 const LONG = "The sunken crypt under the old mill road";
 
 const sceneAt = (id: string): Scene => dmSocket.state!.scenes[id]!;
@@ -131,6 +149,7 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
   test("fe10scenes-0. a room with five scenes, two of them in a folder, the players on the Keep", async () => {
     const made = await createRoom(dm, { origin: server.origin, roomName: run.roomName, yourName: "Dana the DM" });
     run.roomId = made.roomId;
+    run.password = made.password;
     await waitFor("the DM's snapshot", () => dmSocket.state);
     const cookie = await cookieOf(context, server.origin);
     const socket = () => OpSocket.open({ origin: server.origin, roomId: run.roomId, cookie });
@@ -596,5 +615,144 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
     await removeTwice(panel, "End the fight");
     await waitFor("the fight over", () => (dmSocket.state?.encounter == null ? true : null));
     await page.close();
+  });
+
+  let player: BrowserContext;
+  const playerSocket = new SocketWatch("player");
+  const village = uuidv7();
+  const [day, night, rain] = [uuidv7(), uuidv7(), uuidv7()];
+  const villageNow = () => sceneAt(village);
+  const phaseNames = () => villageNow().phases!.map((p) => p.name);
+  const lateToast = (words: string) => late.page.locator("[data-toast]").filter({ hasText: words }).filter({ visible: true });
+  /** The words of a refusal, which the room says with no "Not saved." before them and every page shows with it. */
+  const ORDER_CHANGED = "Not saved. The order changed as you pressed.";
+
+  test("two-1. two DMs change the phases of one map at once: a name and a light both stay, a removal that would switch the map to another phase does not go, and the players see none of it", async () => {
+    const upload = async (cols: number, ppg: number, tint: [number, number, number]) => {
+      const res = await context.request.put(`${server.origin}/api/rooms/${run.roomId}/assets?kind=map`, { headers: { Origin: server.origin, "content-type": "image/png" }, data: await flagstones(cols, cols / 2, ppg, tint) });
+      assert.ok(res.ok(), `the upload answered ${res.status()}`);
+      const row = (await res.json()) as { id: string; width: number; height: number };
+      return { assetId: row.id, widthPx: row.width, heightPx: row.height };
+    };
+    player = await browser.newContext({ viewport: PHONE });
+    await joinRoom(player, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#e5484d" });
+    const pat = await player.newPage();
+    dmConsole.attach(pat);
+    await playerSocket.attach(player, pat);
+    await pat.goto(`${server.origin}/r/${run.roomId}`);
+    const image = await upload(20, 40, [150, 150, 130]);
+    await ops.send({ t: "scene.create", scene: { id: village, name: "Village", bounds: { w: 20, h: 10 }, map: { ...image, cellPx: 40, originPx: { x: 0, y: 0 } }, fogEnabled: false } });
+    // Night is half as wide as Day, of the same picture.
+    const phases = [{ id: day, name: "Day", ...image }, { id: night, name: "Night", ...(await upload(20, 20, [70, 80, 140])) }, { id: rain, name: "Rain", ...(await upload(20, 30, [110, 120, 130])) }];
+    await ops.send({ t: "scene.update", sceneId: village, patch: { phases } });
+    await ops.send({ t: "room.setPlayerScene", sceneId: village });
+    await waitFor("the player in the Village", () => playerSocket.state?.scenes[village]?.map?.assetId === image.assetId || null);
+    late = await HeldOps.open(context, `${server.origin}/r/${run.roomId}`, dmConsole);
+    const { page } = late;
+    const panel = await panelIn(page, "Scenes");
+    await panel.getByRole("button", { name: /^Village/ }).first().click();
+    const group = await openSceneGroup(panel, "Map image");
+
+    await group.getByRole("button", { name: "Edit Day", exact: true }).click();
+    late.hold("scene.update", true);
+    await group.getByRole("textbox", { name: "Phase name" }).fill("Dawn");
+    await page.keyboard.press("Enter");
+    await late.waits();
+    await ops.send({ t: "scene.update", sceneId: village, patch: { phase: { id: night, set: { light: "dark" } } } });
+    late.letGo();
+    await waitFor("both changes", () => (villageNow().phases![0]!.name === "Dawn" && villageNow().phases![1]!.light === "dark") || null);
+    assert.equal(await lateToast("Not saved").count(), 0, "nothing is said where both stay");
+
+    late.hold("scene.update", true);
+    await group.getByText("Removing it switches the map to Night.", { exact: true }).waitFor();
+    await removeTwice(group, "Remove Dawn");
+    await late.waits();
+    await ops.send({ t: "scene.update", sceneId: village, patch: { phase: { swap: [night, rain] } } });
+    late.letGo();
+    await lateToast("The map would switch to another phase now.").waitFor();
+    await shots.take(page, "two-1-removal-not-saved");
+    assert.deepEqual(phaseNames(), ["Dawn", "Rain", "Night"]);
+    await group.getByRole("button", { name: "Edit Dawn", exact: true }).click();
+    await group.getByText("Removing it switches the map to Rain.", { exact: true }).waitFor();
+    assert.equal(playerSocket.state?.scenes[village]?.map?.assetId, image.assetId, "the players' map stays");
+    for (const words of ["Dawn", "phaseGrid", phases[1]!.assetId]) assert.equal(playerSocket.everSaw(words), false, `the player was sent ${words}`);
+  });
+
+  test("two-2. a new image goes to the phase it was picked for and a grid keeps the squares it was lined up with, though another DM shows another phase first", async () => {
+    const { page } = late;
+    const show = (phaseId: string) => ops.send({ t: "scene.setPhase", sceneId: village, phaseId });
+    const panel = await panelIn(page, "Scenes");
+    let group = await openSceneGroup(panel, "Map image");
+    const file = path.join(work, "Village at dawn.png");
+    writeFileSync(file, await flagstones(20, 10, 40, [190, 150, 120]));
+    const was = villageNow().phases![0]!.assetId;
+    late.hold("scene.setMap", true);
+    await group.getByRole("button", { name: "Replace map image…", exact: true }).click();
+    await group.getByRole("button", { name: "Choose the image", exact: true }).setInputFiles(file);
+    await waitFor("the new image on its way", () => late.ops("scene.setMap").length > 0 || null, 30_000);
+    await show(night);
+    late.letGo();
+    await lateToast("Dawn has its new image. The map still shows Night.").waitFor();
+    await shots.take(page, "two-2-image-for-its-phase");
+    const phases = villageNow().phases!;
+    assert.deepEqual([villageNow().phaseId, phases.find((p) => p.id === day)!.assetId !== was], [night, true]);
+    const landed = phases.find((p) => p.id === day)!.assetId;
+    assert.equal(playerSocket.everSaw(landed), false, "the players were sent the image of a phase that does not show");
+
+    // 16 squares across Night, which is 400 px wide, lined up as another DM shows Dawn at 800.
+    group = await openSceneGroup(panel, "Grid");
+    for (const [label, count] of [["Squares across the image", "16"], ["Squares down the image", "8"]] as const) {
+      await group.getByLabel(label).fill(count);
+      await page.keyboard.press("Enter");
+    }
+    late.hold("scene.setGrid", true);
+    await group.getByRole("button", { name: "Apply", exact: true }).click();
+    await late.waits();
+    await show(day);
+    late.letGo();
+    const lined = await waitFor("the grid on the scene", () => (villageNow().bounds.w === 16 ? villageNow() : null));
+    assert.deepEqual([lined.phaseId, lined.map!.widthPx, lined.map!.cellPx, lined.bounds], [day, 800, 50, { w: 16, h: 8 }]);
+    await waitFor("the player's squares", () => playerSocket.state?.scenes[village]?.map?.cellPx === 50 || null);
+
+    // A box not applied yet stands on the same squares as the map under it changes.
+    await pickTool(page, "Line up grid");
+    await page.getByRole("toolbar", { name: "Line up grid options" }).waitFor();
+    const box = (await waitFor("the box", () => gridBox(page)))!;
+    await show(night);
+    await waitFor("Night on the DM's page", () => villageNow().map!.widthPx === 400 || null);
+    await page.waitForTimeout(500);
+    const now = (await gridBox(page))!;
+    for (const key of ["x", "y", "size"] as const) assert.ok(Math.abs(now[key] - box[key]) < 1e-6, `the box went from ${JSON.stringify(box)} to ${JSON.stringify(now)}`);
+    await shots.take(page, "two-2-box-on-another-phase");
+    await pickTool(page, "Select");
+  });
+
+  test("two-3. the words of a phase's refusal measure aligned at every size", async () => {
+    const { page } = late;
+    const lines: string[] = [];
+    for (const size of SWEEP) {
+      await page.setViewportSize(size);
+      await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), size.scale);
+      await late.load(`${server.origin}/r/${run.roomId}`);
+      const group = await openSceneGroup(await panelIn(page, "Scenes"), "Map image");
+      const names = phaseNames();
+      const edit = group.getByRole("button", { name: `Edit ${names[2]}`, exact: true });
+      await edit.click();
+      await page.waitForTimeout(PAST);
+      late.hold("scene.update", true);
+      await group.getByRole("button", { name: `Move ${names[2]} up`, exact: true }).click();
+      await late.waits();
+      const ids = villageNow().phases!.map((p) => p.id);
+      await ops.send({ t: "scene.update", sceneId: village, patch: { phase: { swap: [ids[0]!, ids[1]!] } } });
+      late.letGo();
+      const toast = lateToast(ORDER_CHANGED).first();
+      await toast.waitFor();
+      await shots.take(page, `two-3-refused-${size.width}-${size.scale * 100}`);
+      lines.push(...alignmentLines(await measureAlignment(toast), size.at));
+    }
+    assert.deepEqual(lines, []);
+    await page.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
+    await page.close();
+    await player.close();
   });
 });

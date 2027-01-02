@@ -80,8 +80,8 @@ async function picked(own: Partial<Scene>, hidden = false, video?: RunOutcome[])
   const server = new Server();
   server.state = { ...server.state, scenes: { s1: scene("s1", { name: "Crypt", ...own }), s2: scene("s2") }, meta: { ...server.state.meta, playerSceneId: "s2" } };
   const w = new Window(server);
-  let land!: (size?: number) => void;
-  api.uploadAsset = (() => new Promise((resolve) => (land = (size = 1400) => resolve({ id: "b", width: size, height: size, cellPx: null } as never)))) as never;
+  let land!: (size?: number | [number, number], cellPx?: number) => void;
+  api.uploadAsset = (() => new Promise((resolve) => (land = (size = 1400, cellPx) => resolve({ id: "b", width: [size].flat()[0], height: [size].flat().at(-1), cellPx: cellPx ?? null } as never)))) as never;
   const said: string[] = [];
   const closed: unknown[] = [];
   for (const section of SCENES_SECTIONS) w.scope.get(scenesFoldsSlot).tap(section, section === "map", false);
@@ -99,7 +99,9 @@ async function picked(own: Partial<Scene>, hidden = false, video?: RunOutcome[])
     at.remove();
     w.scope.dispose();
   };
-  if (video) w.scope.get(mapUploadsSlot).get("map:s1")!.upload.hold.run = async () => video.shift()!;
+  /** What became of a video this upload made: it stays in the room, or is deleted. */
+  const videos: string[] = [];
+  if (video) Object.assign(w.scope.get(mapUploadsSlot).get("map:s1")!.upload.hold, { run: async () => video.shift()!, taken: () => videos.push("taken"), release: () => videos.push("released") });
   const pick = async (file: File) => {
     // While a video waits, the row's last button for an image asks for its still.
     const inputs = at.root.querySelectorAll("input").filter((i) => i.closest('[aria-label="Map image"]') && (i.getAttribute("accept") ?? "").includes("image/")) as PageInput[];
@@ -115,6 +117,7 @@ async function picked(own: Partial<Scene>, hidden = false, video?: RunOutcome[])
     closed,
     busy: () => w.scope.get(mapUploadsSlot).get("map:s1")!.upload.store.getState().now.busy,
     sent: w.sent,
+    videos,
     /** The DM scrolls the settings, which show 400 px at a time, until the row starts `top` px under their edge. The row is 200 px tall, and a line on what came of the image is drawn under that, 20 px tall. */
     scrolled: (top: number) => {
       const { upload } = w.scope.get(mapUploadsSlot).get("map:s1")!;
@@ -142,11 +145,15 @@ async function picked(own: Partial<Scene>, hidden = false, video?: RunOutcome[])
     },
     line: () => at.root.querySelectorAll('[role="alert"]').map((e: PageElement) => e.textContent),
     /** The upload is done, and the search for a grid runs on. */
-    uploaded: async (size?: number) => (land(size), await settled()),
+    uploaded: async (...size: Parameters<typeof land>) => (land(...size), await settled()),
     /** The other DM does something, and this page hears of it. */
     other: async (op: ClientOp) => (server.change(op), w.hear(), await settled()),
     found: async (answer: SearchAnswer) => (searches.pop()!.onmessage!({ data: answer }), await settled()),
     map: () => w.room.getState().view!.scenes.s1!.map!,
+    /** What this page sent reaches the room, and its answer this page. */
+    lands: async () => (w.answerAll(), await settled()),
+    room: () => server.state.scenes.s1!,
+    toasts: () => w.says(),
   };
 }
 
@@ -161,23 +168,91 @@ describe("a new map image", () => {
     assert.deepEqual([r.map().assetId, r.map().cellPx, r.map().originPx], ["b", 70, { x: 10, y: 20 }], "twice the old image, and so is its grid");
   });
 
-  test("never lands on a phase it was not picked for, and says so", async () => {
+  test("goes to the phase it was picked for though another one shows by then, and says so", async () => {
     for (const hidden of [false, true]) {
       const r = await picked(PHASES, hidden);
       await r.uploaded();
       await r.other({ t: "scene.setPhase", sceneId: "s1", phaseId: "night" });
-      await r.found({ t: "error" });
-      const words = "The phase it was picked for may not show any more, so no image was replaced. The new one is in the Library.";
-      assert.deepEqual([r.map().assetId, r.sent, r.said], ["n", [], hidden ? [`Crypt: ${words}`] : []]);
-      assert.ok(r.line().includes(words));
+      await r.found(SQUARES(0.99));
+      assert.deepEqual([r.sent.map((op) => op.t), r.said], [["scene.setMap"], []], "the grid found is not the one on the map, and nothing is said before the room has it");
+      await r.lands();
+      assert.deepEqual([r.room().map!.assetId, r.room().phases!.map((p) => p.assetId)], ["n", ["b", "n"]]);
+      assert.deepEqual([r.said, r.closed, r.line()], [["Day has its new image. The map still shows Night."], [], []]);
       leave();
     }
   });
 
+  test("lands on its phase where another one is shown, renamed or lit while it is on its way", async () => {
+    for (const [ops, said] of [
+      [[{ t: "scene.setPhase", sceneId: "s1", phaseId: "night" }], ["Day has its new image. The map still shows Night."]],
+      [[{ t: "scene.update", sceneId: "s1", patch: { phase: { id: "day", set: { name: "Dawn", light: "dim" } } } }], []],
+    ] as const) {
+      const r = await picked(PHASES);
+      await r.uploaded();
+      await r.found({ t: "error" });
+      for (const op of ops) await r.other(op);
+      await r.lands();
+      assert.deepEqual([r.room().phases!.map((p) => p.assetId), r.said, r.toasts()], [["b", "n"], said, []]);
+      leave();
+    }
+  });
+
+  test("says nothing of the phase that shows where its own shows again as it lands", async () => {
+    const r = await picked(PHASES);
+    const show = (phaseId: string) => r.other({ t: "scene.setPhase", sceneId: "s1", phaseId });
+    await show("night");
+    await r.uploaded();
+    await r.found({ t: "error" });
+    await show("day");
+    await r.lands();
+    assert.deepEqual([r.room().map!.assetId, r.said], ["b", []]);
+  });
+
+  test("says that its phase was removed, before it is sent and while it is on its way, and replaces none", async () => {
+    const words = "The phase it was picked for was removed, so no image was replaced. The new one is in the Library.";
+    const removed = { t: "scene.update", sceneId: "s1", patch: { phase: { id: "day", remove: true, to: "night" } } } as const;
+    for (const late of [false, true]) {
+      const r = await picked(PHASES, true);
+      await r.uploaded();
+      if (!late) await r.other(removed);
+      await r.found({ t: "error" });
+      if (late) await r.other(removed);
+      await r.lands();
+      assert.deepEqual(r.room().phases!.map((p) => p.assetId), ["n"]);
+      assert.deepEqual([r.said.at(-1), r.sent.length], late ? [words, 1] : [`Crypt: ${words}`, 0]);
+      assert.deepEqual(r.toasts(), [], "the room's own words would say it twice");
+      leave();
+    }
+  });
+
+  test("whose file name has squares in it never resizes a scene with phases", async () => {
+    for (const [own, resized] of [
+      [PHASES, false],
+      [{ map: MAP }, true],
+    ] as const) {
+      // 1400 px at 100 px a square, on a scene that fits the old grid of 10 squares.
+      const r = await picked({ ...own, bounds: { w: 10, h: 10 } });
+      await r.uploaded(1400, 100);
+      assert.deepEqual([r.map().assetId, r.sent.map((op) => op.t)], ["b", resized ? ["scene.setMap", "scene.update"] : ["scene.setMap"]]);
+      assert.deepEqual(r.map().cellPx, resized ? 100 : 140, "all phases keep the grid they share");
+      leave();
+    }
+  });
+
+  test("of another shape is refused on a scene with phases, in the room's words, and leaves nothing behind", async () => {
+    const r = await picked(PHASES);
+    await r.other({ t: "scene.setPhase", sceneId: "s1", phaseId: "night" });
+    await r.uploaded([1400, 700]);
+    await r.found({ t: "error" });
+    const was = r.room();
+    await r.lands();
+    assert.deepEqual([r.room(), r.said], [was, ["Not saved. This image is not the same shape as the map, so the grid would not line up."]]);
+  });
+
   test("of a video is for the phase it was picked for, whatever shows as its still is picked", async () => {
-    for (const [op, lands] of [
-      [{ t: "scene.setPhase", sceneId: "s1", phaseId: "night" }, false],
-      [{ t: "scene.update", sceneId: "s1", patch: { name: "Tomb" } }, true],
+    for (const [op, shown] of [
+      [{ t: "scene.setPhase", sceneId: "s1", phaseId: "night" }, "n"],
+      [{ t: "scene.update", sceneId: "s1", patch: { name: "Tomb" } }, "b"],
     ] as const) {
       const r = await picked(PHASES, false, [
         { t: "ask", lowPower: false, problem: null },
@@ -186,7 +261,8 @@ describe("a new map image", () => {
       await r.other(op);
       await r.pick(PNG());
       await r.found({ t: "error" });
-      assert.deepEqual([r.map().assetId, r.sent.length], lands ? ["b", 1] : ["n", 0]);
+      assert.deepEqual([r.map().assetId, r.sent.map((o) => o.t === "scene.setMap" && o.phaseId)], [shown, ["day"]]);
+      assert.deepEqual(r.videos, ["taken"], "the phase has it, whether it shows or not");
       leave();
     }
   });
@@ -224,15 +300,15 @@ describe("a new map image", () => {
     const list = (phases: Scene["phases"]): ClientOp => ({ t: "scene.update", sceneId: "s1", patch: { phases: phases! } });
     for (const [what, ops, lands] of [
       ["Night moved above it", [list([day!, night!]), list([night!, day!])], true],
-      ["Night moved above it and shown", [list([day!, night!]), list([night!, day!]), show("night")], false],
+      ["Night moved above it and shown", [list([day!, night!]), list([night!, day!]), show("night")], true],
       ["its own image again as Night", [list([day!, { ...night!, assetId: "a" }])], false],
     ] as const) {
       const r = await picked({ map: MAP });
       await r.uploaded();
       for (const op of ops) await r.other(op);
-      const was = r.map().assetId;
       await r.found({ t: "error" });
-      assert.deepEqual([r.map().assetId, r.sent.length], lands ? ["b", 1] : [was, 0], what);
+      await r.lands();
+      assert.deepEqual([r.room().phases!.find((p) => p.id === "day")!.assetId, r.sent.length], lands ? ["b", 1] : ["a", 0], what);
       leave();
     }
   });

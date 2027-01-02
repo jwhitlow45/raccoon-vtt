@@ -5,6 +5,7 @@ import type { MapPhase, Scene } from "#shared/model.ts";
 import type { ClientOp, PhaseChange } from "#shared/protocol.ts";
 import { PHASE_WORDS } from "#shared/reducer/phases.ts";
 import { scene } from "#shared/testutil.ts";
+import { USE_STILL_ONLY } from "../animmap/words.ts";
 import { refusalText } from "../../state/store.ts";
 import { Server, Window } from "../edits/testing.ts";
 
@@ -13,6 +14,7 @@ const { createRoot } = await import("react-dom/client");
 const { RoomProvider, useRoomView } = await import("../../state/view.ts");
 const { RoomScopeProvider } = await import("../../state/scope.ts");
 const { PhasesSection } = await import("./PhasesSection.tsx");
+const { UseStillOnly } = await import("../animmap/MapVideoRow.tsx");
 const { LightSettings } = await import("../vision/VisionSettings.tsx");
 
 /*
@@ -53,7 +55,7 @@ async function drawnFor(own: Partial<Scene>) {
   const w = new Window(server);
   const Page = () => {
     const s1 = useRoomView((s) => s.view?.scenes.s1);
-    return s1 ? createElement("div", null, createElement(PhasesSection, { scene: s1 }), createElement(LightSettings, { scene: s1 })) : null;
+    return s1 ? createElement("div", null, createElement(PhasesSection, { scene: s1 }), createElement(LightSettings, { scene: s1 }), createElement(UseStillOnly, { scene: s1 })) : null;
   };
   const at = place();
   const root = createRoot(at.root as never);
@@ -66,7 +68,7 @@ async function drawnFor(own: Partial<Scene>) {
   };
   const all = (what: string): PageElement[] => at.root.querySelectorAll(what);
   const button = (name: string) => {
-    const found = all("button").find((b) => b.getAttribute("aria-label") === name);
+    const found = all("button").find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name);
     assert.ok(found, `a button named ${name}`);
     return found;
   };
@@ -192,6 +194,24 @@ describe("two DMs change one list of phases", () => {
     await on.other(changed({ id: "night", remove: true, to: null }));
     await on.lands();
     assert.deepEqual([on.names(), on.w.says()], [["Day"], [say(PHASE_WORDS.last)]]);
+  });
+
+  test("Use the still only takes the video of the phase on screen, though another DM shows another one first", async () => {
+    const video = (assetId: string) => ({ assetId, widthPx: 1000, heightPx: 800, container: "webm" as const, video: "vp09.00.40.08", fps: 30, durationMs: 4_000, kbps: 400 });
+    const [calm, storm] = [{ ...DAY, video: video("calm") }, { ...NIGHT, video: video("storm") }];
+    for (const removed of [false, true]) {
+      const own = listed([calm, storm]);
+      const on = await drawnFor({ ...own, map: { ...own.map!, video: calm.video } });
+      await on.pressed(USE_STILL_ONLY);
+      await on.other(removed ? changed({ id: "day", remove: true, to: "night" }) : { t: "scene.setPhase", sceneId: "s1", phaseId: "night" });
+      await on.lands();
+      assert.deepEqual([on.room().phases, on.room().map!.video, on.w.says()], removed ? [[storm], storm.video, [say(PHASE_WORDS.gone)]] : [[DAY, storm], storm.video, []]);
+      leave();
+    }
+    const alone = await drawnFor({ map: { ...MAP, video: calm.video } });
+    await alone.pressed(USE_STILL_ONLY);
+    await alone.lands();
+    assert.deepEqual([alone.room().map, alone.room().phases], [MAP, undefined], "a map with no list gets none");
   });
 
   test("a name being typed for a phase another DM removes says that the phase is gone, and brings nothing back", async () => {

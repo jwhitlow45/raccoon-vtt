@@ -7,7 +7,7 @@ import { retryableLazy } from "../../lib/retryableLazy.ts";
 import { currentStageCamera } from "../scenes/stageCamera.ts";
 import type { ToolContext, ToolDef } from "../tools.ts";
 import { isHex, sceneGrid } from "#shared/rules/grid.ts";
-import { boxAt, boxCorner, boxFromDrag, canonicalToWorld, insideBox, nudgeBox, resizeBox, standingBox, worldToCanonical, type CalBox, type Corner } from "./calibrate.ts";
+import { boxAt, boxCorner, boxFromDrag, canonicalToWorld, insideBox, nudgeBox, resizeBox, sizeOf, standingBox, worldToCanonical, type CalBox, type Corner } from "./calibrate.ts";
 import { endFinding, gridSlot, HANDLE_HIT_PX, noteFor } from "./store.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
 
@@ -69,8 +69,9 @@ export const gridTool: ToolDef = {
   activate(ctx) {
     // A grid just found for this scene (outcome.ts) brings its own box, on squares, where it was found.
     const { found } = ctx.scope.get(gridSlot).getState();
+    const { map } = ctx.scene;
     const box = noteFor(found, ctx.scene.id, sceneGrid(ctx.scene))?.box ?? centeredBox(ctx);
-    ctx.scope.get(gridSlot).setState({ box, drag: null, sceneId: ctx.scene.id });
+    ctx.scope.get(gridSlot).setState({ box, drag: null, sceneId: ctx.scene.id, of: map ? sizeOf(map) : null });
   },
   deactivate(ctx) {
     // A note or a search for the scene being left ends with it. One for

@@ -22,6 +22,8 @@ type GridScene = Pick<Scene, "id" | "bounds" | "gridFromFile" | "gridShape"> & {
 const MAP: SceneMap = { assetId: "a1", widthPx: 1400, heightPx: 1000, cellPx: 47, originPx: { x: 0, y: 0 } };
 const SCENE = { id: "s1", bounds: { w: 29, h: 21 }, map: MAP };
 const FOUND = { cellPx: 70, originPx: { x: 20, y: 35 } };
+/** The image a grid was lined up on, which goes with it. */
+const ON = { of: { widthPx: 1400, heightPx: 1000 } };
 
 function room() {
   const sent: { op: ClientOp; group: string | undefined }[] = [];
@@ -32,49 +34,44 @@ function room() {
 }
 
 describe("what a search does to the scene", () => {
-  test("the ops a found grid sends: its squares, and the scene sized to them", () => {
+  test("the op a found grid sends: its squares with the image they are of, and the scene sized to them", () => {
     assert.deepEqual(gridOps(SCENE, FOUND, true), [
-      { t: "scene.setGrid", sceneId: "s1", cellPx: 70, originPx: { x: 20, y: 35 } },
-      { t: "scene.update", sceneId: "s1", patch: { bounds: { w: 19, h: 13 } } },
+      { t: "scene.setGrid", sceneId: "s1", cellPx: 70, originPx: { x: 20, y: 35 }, ...ON, bounds: { w: 19, h: 13 } },
     ]);
-    assert.equal(gridOps(SCENE, FOUND, false).length, 1, "without fitting, the size stays");
+    assert.deepEqual(gridOps(SCENE, FOUND, false), [{ t: "scene.setGrid", sceneId: "s1", ...FOUND, ...ON }], "without fitting, the size stays");
+    assert.deepEqual(gridOps({ ...SCENE, map: { ...MAP, ...FOUND } }, FOUND, true), [{ t: "scene.update", sceneId: "s1", patch: { bounds: { w: 19, h: 13 } } }], "a grid that is so already is not sent again over another DM's");
     assert.deepEqual(gridOps({ ...SCENE, map: { ...MAP, ...FOUND }, bounds: { w: 19, h: 13 } }, FOUND, true), [], "nothing to send when it is already so");
   });
 
   test("on a hex scene the size a found grid sends holds the hexes of the art, not its squares (LP28-B-HEX-1)", () => {
     // 19.7 hexes wide and 13.8 tall at 70 px: 14 rows, and odd rows need the 20th column's room.
-    assert.deepEqual(gridOps({ ...SCENE, gridShape: "hexRows" }, FOUND, true)[1], { t: "scene.update", sceneId: "s1", patch: { bounds: { w: 20, h: 14 } } });
+    assert.deepEqual(gridOps({ ...SCENE, gridShape: "hexRows" }, FOUND, true).map((op) => op.t === "scene.setGrid" && op.bounds), [{ w: 20, h: 14 }]);
     // Turned: 14 hexes wide and 19.5 tall, which hex columns hold in a scene 14 across and 20 down.
     const tall = { ...SCENE, gridShape: "hexColumns" as const, map: { ...MAP, widthPx: 1000, heightPx: 1400 } };
-    assert.deepEqual(gridOps(tall, FOUND, true)[1], { t: "scene.update", sceneId: "s1", patch: { bounds: { w: 14, h: 20 } } });
+    assert.deepEqual(gridOps(tall, FOUND, true).map((op) => op.t === "scene.setGrid" && op.bounds), [{ w: 14, h: 20 }]);
   });
 
   test("high confidence applies the grid as one undo step, keeps the guess for Use default, and puts the box on the found squares", () => {
     const { sent, actions, store } = room();
     showOutcome({ actions, store, scene: SCENE, found: { tier: "high", cal: FOUND }, fit: true, at: { x: 700, y: 500 }, fallback: { cellPx: 47, originPx: { x: 0, y: 0 } } });
-    assert.deepEqual(
-      sent.map((s) => s.op.t),
-      ["scene.setGrid", "scene.update"],
-    );
-    assert.ok(sent[0]!.group && sent.every((s) => s.group === sent[0]!.group), "both ops in one undo group");
+    assert.deepEqual(sent.map((s) => s.op.t), ["scene.setGrid"], "one op, which holds the size too");
     const { found, box } = store.getState();
     assert.deepEqual(box, boxAround(FOUND, { x: 700, y: 500 }));
     assert.deepEqual(box, { x: 580, y: 385, size: 210 });
-    assert.deepEqual(found, { sceneId: "s1", outcome: "applied", cellPx: 70, box, cal: FOUND, fallback: { cellPx: 47, originPx: { x: 0, y: 0 }, bounds: { w: 29, h: 21 } } });
+    assert.deepEqual(found, { sceneId: "s1", outcome: "applied", cellPx: 70, box, of: ON.of, cal: FOUND, fallback: { cellPx: 47, originPx: { x: 0, y: 0 }, bounds: { w: 29, h: 21 } } });
   });
 
   test("Apply sends the box's grid and the size that fits it as one undo step, and only what changes", () => {
     const { sent, actions, store } = room();
     const bounds = { w: 19, h: 13 };
-    const grid = { t: "scene.setGrid", sceneId: "s1", ...FOUND };
+    const grid = { t: "scene.setGrid", sceneId: "s1", ...FOUND, ...ON };
     const size = { t: "scene.update", sceneId: "s1", patch: { bounds } };
     const apply = (cal: typeof FOUND | null, to: typeof bounds | null) => {
       sent.length = 0;
-      applyGrid({ actions, store, sceneId: "s1", cal, bounds: to });
+      applyGrid({ actions, store, sceneId: "s1", on: MAP, cal, bounds: to });
       return sent.map((s) => s.op);
     };
-    assert.deepEqual(apply(FOUND, bounds), [grid, size]);
-    assert.ok(sent[0]!.group && sent.every((s) => s.group === sent[0]!.group), "both ops in one undo group");
+    assert.deepEqual(apply(FOUND, bounds), [{ ...grid, bounds }], "one op, so a refused grid leaves no size behind");
     const first = sent[0]!.group;
     assert.deepEqual(apply(FOUND, null), [grid]);
     assert.notEqual(sent[0]!.group, first, "the next press is its own step");
@@ -93,7 +90,7 @@ describe("what a search does to the scene", () => {
     assert.deepEqual(fallback, { cellPx: 47, originPx: { x: 0, y: 0 }, bounds: { w: 60, h: 40 } });
     const ops = fallbackOps(live.scene(), fallback!);
     assert.deepEqual(ops, [
-      { t: "scene.setGrid", sceneId: "s1", cellPx: 47, originPx: { x: 0, y: 0 }, bounds: { w: 60, h: 40 } },
+      { t: "scene.setGrid", sceneId: "s1", cellPx: 47, originPx: { x: 0, y: 0 }, ...ON, bounds: { w: 60, h: 40 } },
     ]);
     assert.deepEqual(fallbackOps(mat, fallback!), [], "nothing to send when the scene is so already");
   });
@@ -172,7 +169,7 @@ describe("Find the grid", () => {
     worker.answer({ t: "done", result: DETECTED, width: 700, height: 500 });
     await running;
     assert.equal(store.getState().finding, null);
-    assert.deepEqual(sent[0]?.op, { t: "scene.setGrid", sceneId: "s1", cellPx: 70, originPx: { x: 20, y: 35 } });
+    assert.deepEqual(sent[0]?.op, { t: "scene.setGrid", sceneId: "s1", cellPx: 70, originPx: { x: 20, y: 35 }, ...ON, bounds: { w: 19, h: 13 } });
     assert.ok(sent.every((s) => s.group === sent[0]!.group));
     assert.equal(store.getState().found?.outcome, "applied");
     assert.equal(store.getState().found?.fallback, undefined, "after Find the grid, Undo puts the grid back");
@@ -189,7 +186,7 @@ describe("Find the grid", () => {
     assert.deepEqual(sent, [], "nothing applied");
     const { found, box } = store.getState();
     assert.deepEqual(box, { x: 580, y: 385, size: 210 }, "the box on the found squares in the middle");
-    assert.deepEqual(found, { sceneId: "s1", outcome: "offered", cellPx: 70, box, cal: { cellPx: 70, originPx: { x: 20, y: 35 } }, ownGrid: true });
+    assert.deepEqual(found, { sceneId: "s1", outcome: "offered", cellPx: 70, box, ...ON, cal: { cellPx: 70, originPx: { x: 20, y: 35 } }, ownGrid: true });
   });
 
   test("the found origin stays where its lines are, at or inside the image's corner", async () => {
@@ -199,7 +196,7 @@ describe("Find the grid", () => {
     // Lines 65 px in, nearer the corner's square than the next one.
     worker.answer({ t: "done", result: { ...DETECTED, originPx: { x: 32.5, y: 30 } }, width: 700, height: 500 });
     await running;
-    assert.deepEqual(sent[0]?.op, { t: "scene.setGrid", sceneId: "s1", cellPx: 70, originPx: { x: 65, y: 60 } });
+    assert.deepEqual(sent[0]?.op, { t: "scene.setGrid", sceneId: "s1", cellPx: 70, originPx: { x: 65, y: 60 }, ...ON, bounds: { w: 19, h: 13 } });
   });
 
   test("a second press while one search runs starts nothing", async () => {
@@ -337,14 +334,14 @@ describe("a search the DM works around", () => {
     const running = findOnScene({ actions: live.actions, store: live.store, sceneId: "s1", scene: live.scene, urls: ["/m"], makeWorker: () => worker });
     const box = { x: 0, y: 0, size: 240 };
     live.store.setState({ box });
-    applyGrid({ actions: live.actions, store: live.store, sceneId: "s1", cal: { cellPx: 80, originPx: { x: 0, y: 0 } }, bounds: null });
+    applyGrid({ actions: live.actions, store: live.store, sceneId: "s1", on: MAP, cal: { cellPx: 80, originPx: { x: 0, y: 0 } }, bounds: null });
     assert.equal(live.store.getState().finding, null, "Apply ended the search");
     assert.equal(worker.terminated, 1);
     worker.answer(SURE);
     await running;
     assert.deepEqual(
       live.sent.map((s) => s.op),
-      [{ t: "scene.setGrid", sceneId: "s1", cellPx: 80, originPx: { x: 0, y: 0 } }],
+      [{ t: "scene.setGrid", sceneId: "s1", cellPx: 80, originPx: { x: 0, y: 0 }, ...ON }],
     );
     assert.equal(live.scene().map.cellPx, 80);
     assert.equal(live.store.getState().found, null);
@@ -466,7 +463,7 @@ describe("a search the DM works around", () => {
         } else if (kind === "apply") {
           const cal = { cellPx: 80 + Math.floor(next() * 4), originPx: { x: 0, y: 0 } };
           const change = !sameCalibration(cal, live.scene().map);
-          applyGrid({ actions: live.actions, store: live.store, sceneId: "s1", cal: change ? cal : null, bounds: null });
+          applyGrid({ actions: live.actions, store: live.store, sceneId: "s1", on: live.scene().map, cal: change ? cal : null, bounds: null });
           applied = change;
           end();
         } else if (kind === "drag") {
@@ -739,7 +736,7 @@ describe("where a scene came from", () => {
     assert.equal(scene.gridFromFile, undefined);
     assert.equal(cameWithGrid(scene), false);
     const { sent, found } = await find(scene);
-    assert.deepEqual(sent[0], { t: "scene.setGrid", sceneId: "made", cellPx: 70, originPx: { x: 20, y: 35 } });
+    assert.deepEqual(sent[0], { t: "scene.setGrid", sceneId: "made", cellPx: 70, originPx: { x: 20, y: 35 }, ...ON, bounds: { w: 19, h: 13 } });
     assert.equal(found?.outcome, "applied");
   });
 });
@@ -768,11 +765,7 @@ describe("an import's search, and the phone copy's that lands after the scene op
     assert.equal(live.store.getState().finding?.sceneId, "s1", "Line up grid says it is looking");
     worker.answer(SURE);
     await landing;
-    assert.deepEqual(
-      live.sent.map((s) => s.op.t),
-      ["scene.setGrid", "scene.update"],
-    );
-    assert.ok(live.sent.every((s) => s.group !== undefined && s.group === live.sent[0]!.group), "one undo step");
+    assert.deepEqual(live.sent.map((s) => s.op.t), ["scene.setGrid"], "one undo step");
     const found = live.store.getState().found;
     assert.equal(found?.outcome, "applied");
     assert.deepEqual(found?.fallback, { ...guess, bounds: { w: 29, h: 21 } });
@@ -922,7 +915,7 @@ describe("an import's search, and the phone copy's that lands after the scene op
         } else if (kind === "apply") {
           const cal = { cellPx: 80 + Math.floor(next() * 4), originPx: { x: 0, y: 0 } };
           const change = !sameCalibration(cal, live.scene().map);
-          applyGrid({ actions: live.actions, store: live.store, sceneId: "s1", cal: change ? cal : null, bounds: null });
+          applyGrid({ actions: live.actions, store: live.store, sceneId: "s1", on: live.scene().map, cal: change ? cal : null, bounds: null });
           applied = change;
           if (landingRuns) m.landing!.over = true;
         } else if (kind === "drag") {
@@ -1060,7 +1053,7 @@ describe("a hex find held only by the stretch margin (D-261029-210)", () => {
       assert.match(lineOf(live)!, new RegExp(`Found hex ${orient}\\. The grid is hex ${orient} now\\. Check the box`));
       assert.ok(note?.fallback);
       assert.equal(putBack({ actions: live.actions, store: live.store, scene: live.scene(), fallback: note.fallback }), true);
-      assert.deepEqual(live.sent.slice(1).map((s) => s.op), [{ t: "scene.setGrid", sceneId: "s1", gridShape: "squares", cellPx: scene.map.cellPx, originPx: scene.map.originPx, bounds: scene.bounds }]);
+      assert.deepEqual(live.sent.slice(1).map((s) => s.op), [{ t: "scene.setGrid", sceneId: "s1", gridShape: "squares", cellPx: scene.map.cellPx, originPx: scene.map.originPx, of: { widthPx: scene.map.widthPx, heightPx: scene.map.heightPx }, bounds: scene.bounds }]);
       assert.deepEqual(live.scene(), scene, "Use default restores the original shape, grid and size");
       assert.equal(live.store.getState().found, null);
     }
@@ -1230,7 +1223,7 @@ describe("squares and hexes both looked for (docs/design/design-v1-grid-detect.m
         assert.equal(refusals.length, 1);
         assert.match(refusals[0]!, /difficult ground/);
         assert.deepEqual(server.scenes.s1, scene, "a refused shape change cannot apply its grid or fitted size");
-        assert.deepEqual(sent, [{ t: "scene.setGrid", sceneId: "s1", ...FOUND, gridShape: to ?? "squares", ...(fit ? { bounds: fitBounds({ ...MAP, ...FOUND }, gridOfShape(to)) } : {}) }]);
+        assert.deepEqual(sent, [{ t: "scene.setGrid", sceneId: "s1", ...FOUND, ...ON, gridShape: to ?? "squares", ...(fit ? { bounds: fitBounds({ ...MAP, ...FOUND }, gridOfShape(to)) } : {}) }]);
       }
     }
   });
@@ -1274,7 +1267,7 @@ describe("squares and hexes both looked for (docs/design/design-v1-grid-detect.m
     assert.deepEqual(
       live.sent.map((s) => s.op),
       [
-        { t: "scene.setGrid", sceneId: "s1", cellPx: HEX_CAL.cellPx, originPx: HEX_CAL.originPx, gridShape: "hexRows", bounds: fitBounds({ ...MAP, ...HEX_CAL }, HEX_ROWS) },
+        { t: "scene.setGrid", sceneId: "s1", cellPx: HEX_CAL.cellPx, originPx: HEX_CAL.originPx, ...ON, gridShape: "hexRows", bounds: fitBounds({ ...MAP, ...HEX_CAL }, HEX_ROWS) },
       ],
     );
     assert.ok(live.sent.every((s) => s.group === live.sent[0]!.group), "one undo step");
@@ -1288,7 +1281,7 @@ describe("squares and hexes both looked for (docs/design/design-v1-grid-detect.m
     assert.deepEqual(note?.fallback, { ...guess, bounds: SCENE.bounds, shape: "squares" });
     const back = fallbackOps(live.scene(), note!.fallback!);
     assert.deepEqual(back, [
-      { t: "scene.setGrid", sceneId: "s1", ...guess, gridShape: "squares", bounds: SCENE.bounds },
+      { t: "scene.setGrid", sceneId: "s1", ...guess, ...ON, gridShape: "squares", bounds: SCENE.bounds },
     ]);
     for (const op of back) live.actions.dispatch(op);
     assert.equal(live.scene().gridShape, undefined, "shape back");
@@ -1317,7 +1310,7 @@ describe("squares and hexes both looked for (docs/design/design-v1-grid-detect.m
     // The heights gone, Use default puts back the shape, the guess and the size as one step.
     assert.equal(putBack({ actions: live.actions, store: live.store, scene: live.scene(), fallback, refusal: () => null }), true);
     const back = live.sent.slice(before);
-    assert.deepEqual(back.map((x) => x.op), [{ t: "scene.setGrid", sceneId: "s1", ...guess, gridShape: "squares", bounds: SCENE.bounds }]);
+    assert.deepEqual(back.map((x) => x.op), [{ t: "scene.setGrid", sceneId: "s1", ...guess, ...ON, gridShape: "squares", bounds: SCENE.bounds }]);
     assert.ok(back.every((x) => x.group === back[0]!.group));
     assert.equal(live.scene().gridShape, undefined);
     assert.ok(sameCalibration(live.scene().map, guess));
@@ -1336,14 +1329,14 @@ describe("squares and hexes both looked for (docs/design/design-v1-grid-detect.m
     const live = liveRoom();
     live.elsewhere({ ...SCENE, gridShape: "hexRows" });
     await findWith(live, HEXES_SURE);
-    assert.deepEqual(live.sent[0]?.op, { t: "scene.setGrid", sceneId: "s1", cellPx: HEX_CAL.cellPx, originPx: HEX_CAL.originPx });
+    assert.deepEqual(live.sent[0]?.op, { t: "scene.setGrid", sceneId: "s1", cellPx: HEX_CAL.cellPx, originPx: HEX_CAL.originPx, ...ON, bounds: fitBounds({ ...MAP, ...HEX_CAL }, HEX_ROWS) });
     assert.ok(live.sent.every((s) => s.op.t !== "scene.update" || !s.op.patch.gridShape), "no switch");
     assert.equal(lineOf(live), "Found a grid of 60.2 px hexes. Lined up.");
     assert.equal(live.store.getState().found?.fallback, undefined, "Undo puts it back");
     const squares = liveRoom();
     squares.elsewhere({ ...SCENE, gridShape: "hexColumns" });
     await findWith(squares, SURE);
-    assert.deepEqual(squares.sent.map((s) => s.op), [{ t: "scene.setGrid", sceneId: "s1", ...FOUND, gridShape: "squares", bounds: fitBounds({ ...MAP, ...FOUND }) }]);
+    assert.deepEqual(squares.sent.map((s) => s.op), [{ t: "scene.setGrid", sceneId: "s1", ...FOUND, ...ON, gridShape: "squares", bounds: fitBounds({ ...MAP, ...FOUND }) }]);
     assert.equal(squares.scene().gridShape, undefined);
     assert.equal(lineOf(squares), "Found squares of 70 px. The grid is squares now.");
   });

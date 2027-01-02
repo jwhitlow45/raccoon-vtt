@@ -4,7 +4,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import type { StoreApi } from "zustand/vanilla";
 import { dispatchGesture } from "../../state/actions.ts";
 import type { RoomActions } from "../../state/types.ts";
-import { boxAt, boxAtCell, boxSides, canonicalToWorld, fitBounds, sameCalibration, standingBox, type CalBox, type Calibration, type KeptGrid, type Point } from "./calibrate.ts";
+import { boxAt, boxAtCell, boxSides, canonicalToWorld, fitBounds, sameCalibration, sizeOf, standingBox, type CalBox, type Calibration, type KeptGrid, type MapSize, type Point } from "./calibrate.ts";
 import type { MapShape } from "./detectHex.ts";
 import { beside, cameWithGrid, findFound, offeredOnly, pickedGrid, searchGrid, within, type FoundGrid, type GridSearch, type SearchWorker, type Timers } from "./findGrid.ts";
 import { endFinding, type Fallback, type FoundNote, type GridToolState } from "./store.ts";
@@ -24,16 +24,25 @@ export type GridScene = Pick<Scene, "id" | "bounds" | "gridFromFile" | "gridShap
 type Gesture = Pick<RoomActions, "dispatch" | "newId">;
 
 /**
- * The ops that put a calibration on a scene, and when `fit`, the scene's
- * size to the squares the map covers: the ops Apply sends, and as one
- * undo step too, so one undo takes back the whole of a found grid.
+ * The op that puts a grid on a scene, its size or both, and none for
+ * neither. The grid names the size of the image it was lined up on, since
+ * another DM can show another phase or replace the image before it lands,
+ * and the two go in one op, so the size never lands without the grid
+ * (docs/design/design-v1-two-at-once.md 2.2).
+ */
+function gridOp(sceneId: string, on: MapSize, cal: Calibration | null, bounds: { w: number; h: number } | null): ClientOp[] {
+  if (cal) return [{ t: "scene.setGrid", sceneId, cellPx: cal.cellPx, originPx: cal.originPx, of: sizeOf(on), ...(bounds ? { bounds } : {}) }];
+  return bounds ? [{ t: "scene.update", sceneId, patch: { bounds } }] : [];
+}
+
+/**
+ * The op that puts a calibration on a scene, and when `fit`, the scene's
+ * size to the squares the map covers, as Apply sends them.
  */
 export function gridOps(scene: GridScene, cal: Calibration, fit: boolean): ClientOp[] {
-  const ops: ClientOp[] = [];
-  if (!sameCalibration(cal, scene.map)) ops.push({ t: "scene.setGrid", sceneId: scene.id, cellPx: cal.cellPx, originPx: cal.originPx });
   const bounds = fitBounds({ ...scene.map, ...cal }, sceneGrid(scene));
-  if (fit && (bounds.w !== scene.bounds.w || bounds.h !== scene.bounds.h)) ops.push({ t: "scene.update", sceneId: scene.id, patch: { bounds } });
-  return ops;
+  const fits = !fit || (bounds.w === scene.bounds.w && bounds.h === scene.bounds.h);
+  return gridOp(scene.id, scene.map, sameCalibration(cal, scene.map) ? null : cal, fits ? null : bounds);
 }
 
 /**
@@ -45,6 +54,8 @@ export function applyGrid(input: {
   actions: Gesture;
   store: StoreApi<GridToolState>;
   sceneId: string;
+  /** The image the grid was lined up on, as the DM sees it. */
+  on: MapSize;
   /** Null when the grid is already this. */
   cal: Calibration | null;
   /** Null when the size stays. */
@@ -52,10 +63,7 @@ export function applyGrid(input: {
 }): void {
   const { actions, sceneId, cal, bounds } = input;
   endFinding(input.store, sceneId);
-  const ops: ClientOp[] = [];
-  if (cal) ops.push({ t: "scene.setGrid", sceneId, cellPx: cal.cellPx, originPx: cal.originPx });
-  if (bounds) ops.push({ t: "scene.update", sceneId, patch: { bounds } });
-  dispatchGesture(actions, ops, { groupScope: "setup" });
+  dispatchGesture(actions, gridOp(sceneId, input.on, cal, bounds), { groupScope: "setup" });
 }
 
 /**
@@ -70,7 +78,7 @@ export function fallbackOps(scene: GridScene, fallback: Fallback): ClientOp[] {
   const shape = fallback.shape;
   const { bounds } = fallback;
   if ((shape === undefined || shape === mapShape(sceneGrid(scene))) && sameCalibration(fallback, scene.map) && bounds.w === scene.bounds.w && bounds.h === scene.bounds.h) return [];
-  return [{ t: "scene.setGrid", sceneId: scene.id, cellPx: fallback.cellPx, originPx: fallback.originPx, ...(shape !== undefined ? { gridShape: shape } : {}), bounds }];
+  return [{ t: "scene.setGrid", sceneId: scene.id, cellPx: fallback.cellPx, originPx: fallback.originPx, of: sizeOf(scene.map), ...(shape !== undefined ? { gridShape: shape } : {}), bounds }];
 }
 
 /**
@@ -168,6 +176,7 @@ export function showOutcome(input: {
   const note: FoundNote = {
     sceneId: scene.id,
     outcome: found.tier === "high" ? "applied" : "offered",
+    of: sizeOf(scene.map),
     cellPx: found.cal.cellPx,
     box,
     cal: found.cal,
@@ -195,12 +204,13 @@ function otherShape(input: Parameters<typeof showOutcome>[0] & { found: FoundGri
   if ((high || found.shapeSure === true) && !found.contested && refusal === null) {
     // The server may refuse the shape after this device's check, so its calibration and fitted size must travel with it.
     const switched: ClientOp = high
-      ? { t: "scene.setGrid", sceneId: scene.id, ...found.cal, gridShape: mapShape(to), ...(input.fit ? { bounds: fitBounds({ ...scene.map, ...found.cal }, to) } : {}) }
+      ? { t: "scene.setGrid", sceneId: scene.id, ...found.cal, of: sizeOf(scene.map), gridShape: mapShape(to), ...(input.fit ? { bounds: fitBounds({ ...scene.map, ...found.cal }, to) } : {}) }
       : { t: "scene.update", sceneId: scene.id, patch: { gridShape: mapShape(to) } };
     dispatchGesture(input.actions, [switched], { groupScope: "setup" });
     const note: FoundNote = {
       sceneId: scene.id,
       outcome: high ? "applied" : "offered",
+      of: sizeOf(scene.map),
       cellPx: found.cal.cellPx,
       box,
       cal: found.cal,
@@ -217,6 +227,7 @@ function otherShape(input: Parameters<typeof showOutcome>[0] & { found: FoundGri
   const note: FoundNote = {
     sceneId: scene.id,
     outcome: "offered",
+    of: sizeOf(scene.map),
     cellPx: found.cal.cellPx,
     box: own,
     ...(scene.gridShape ? { shape: scene.gridShape } : {}),

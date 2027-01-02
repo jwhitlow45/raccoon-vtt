@@ -163,6 +163,17 @@ describe("Square count typed and not applied (LP117-5)", () => {
 });
 
 describe("a shut group of the scene's settings", () => {
+  test("Apply sends the squares with the image they were counted on and the scene's size, as one change", async () => {
+    const s = await settings();
+    await s.tapLine("Grid");
+    for (const label of ["Squares across the image", "Squares down the image"]) {
+      s.field(label).focus();
+      for (const key of ["Backspace", "Backspace", "2", "0", "Enter"]) await press(key);
+    }
+    await s.press("Apply");
+    assert.deepEqual(s.kept.sent, [{ t: "scene.setGrid", sceneId: "s1", cellPx: 35, originPx: { x: 0, y: 0 }, of: { widthPx: 700, heightPx: 700 }, bounds: { w: 20, h: 20 } }]);
+  });
+
   test("Grid says that counts typed under Square count are not applied, and its own words again once they are the grid's", async () => {
     const s = await settings();
     await s.tapLine("Grid");

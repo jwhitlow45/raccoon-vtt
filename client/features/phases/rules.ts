@@ -22,17 +22,31 @@ export function activePhaseId(scene: Scene, phases: readonly MapPhase[]): string
 }
 
 /**
- * Whether a scene still shows the phase it did at `before`, for work that
- * took a while and lands on the one that shows (D-261231-957). A phase
- * whose list is gone shows no more. A map without a list had no phase id
- * yet, so in the list it gets its phase is the one with its image, and its
- * video where it has one, wherever that stands by now. Two animated phases
- * can share a still. Two alike in both leave it open which one it was.
+ * The phase an image is for that was picked while the scene stood as
+ * `before`: the one that showed then, whichever shows by now. Undefined
+ * for a map with no list, and null where that phase is gone.
+ *
+ * A map that had no list then has its first phase under the scene's id. A
+ * page from before change format 80 starts a list with an id of its own,
+ * and there the phase is the one with the map's image, and its video where
+ * it has one. Two animated phases can share a still, and two alike in both
+ * leave it open which one it was.
  */
-export function samePhaseShows(before: Scene, now: Scene): boolean {
-  if (before.phaseId !== undefined || !now.phases) return now.phaseId === before.phaseId;
+export function phasePickedFor(before: Scene, now: Scene): string | undefined | null {
+  if (!now.phases) return before.phaseId === undefined || (before.phaseId === now.id && now.map) ? undefined : null;
+  const id = before.phaseId ?? now.id;
+  if (now.phases.some((p) => p.id === id)) return id;
+  if (before.phaseId !== undefined) return null;
   const its = now.phases.filter((p) => p.assetId === before.map?.assetId && p.video?.assetId === before.map?.video?.assetId);
-  return its.length === 1 && its[0]!.id === now.phaseId;
+  return its.length === 1 ? its[0]!.id : null;
+}
+
+/** Why an image was not put on the map, for its upload's row. The room's own refusal says it shorter (PHASE_WORDS). */
+export const PICKED_PHASE_GONE = "The phase it was picked for was removed, so no image was replaced. The new one is in the Library.";
+
+/** What came of an image for a phase that does not show, where the map looks as it did. */
+export function hiddenPhaseLanded(phase: string, shows: string): string {
+  return `${phase} has its new image. The map still shows ${shows}.`;
 }
 
 /**

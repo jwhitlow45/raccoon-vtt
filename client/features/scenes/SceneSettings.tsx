@@ -1,6 +1,7 @@
 import { Fragment, useId, useRef } from "react";
-import type { AutoWalls, RoomState, Scene } from "#shared/model.ts";
+import type { AutoWalls, RoomState, Scene, SceneMap } from "#shared/model.ts";
 import { MAX_SCENE_CELLS, type OpOf } from "#shared/protocol.ts";
+import { PHASE_WORDS } from "#shared/reducer/phases.ts";
 import { autoWallsOf } from "#shared/rules/autoWalls.ts";
 import { FLOOR_WORDS, floorsOf, openFloor } from "#shared/rules/floors.ts";
 import { gridOfShape, isHex, sceneGrid } from "#shared/rules/grid.ts";
@@ -19,9 +20,9 @@ import { theme } from "../../lib/theme.ts";
 import type { ViewKind } from "../../lib/view.ts";
 import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useAssets, useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
-import { calibrationFromCounts, fitBounds, sameCalibration } from "../grid/calibrate.ts";
+import { calibrationFromCounts, fitBounds } from "../grid/calibrate.ts";
 import { copyUrls, importSearch, IMPORT_WAIT_MS, nameGivesSize, replacementFound, searchOnImport, type ImportWait } from "../grid/findGrid.ts";
-import { showOutcome } from "../grid/outcome.ts";
+import { gridOps, showOutcome } from "../grid/outcome.ts";
 import { shapeChanged, useGridStore } from "../grid/store.ts";
 import { useFindGrid, useLandLater, useSwitchRefusal } from "../grid/useFindGrid.ts";
 import { shapeRefusal, ShapeRow } from "../grid/ShapeRow.tsx";
@@ -32,7 +33,7 @@ import { PasteStatus, usePasteTarget } from "../images/PasteImage.tsx";
 import { MapExport } from "../mapexport/MapExport.tsx";
 import { BlockMovementSetting } from "../movement/SceneSetting.tsx";
 import { PhasesSection } from "../phases/PhasesSection.tsx";
-import { samePhaseShows } from "../phases/rules.ts";
+import { hiddenPhaseLanded, phasePickedFor, PICKED_PHASE_GONE } from "../phases/rules.ts";
 import { thisDevice } from "../uvtt/limits.ts";
 import { isoOffered, suggestedKind, SUGGESTED_VIEW, SUGGESTED_VIEW_HELP, VIEW_NAMES } from "../view/choice.ts";
 import { LightSettings, useWallless, VisionSettings } from "../vision/VisionSettings.tsx";
@@ -345,10 +346,7 @@ function MapGrid(props: { scene: Scene; map: NonNullable<Scene["map"]>; close: P
 
   const applyCounts = () => {
     count.clear();
-    const cal = { cellPx: counts.cellPx, originPx: counts.originPx };
-    if (!sameCalibration(cal, map)) actions.dispatch({ t: "scene.setGrid", sceneId: scene.id, ...cal });
-    const bounds = fitBounds({ ...map, ...cal }, sceneGrid(scene));
-    if (bounds.w !== scene.bounds.w || bounds.h !== scene.bounds.h) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { bounds } });
+    for (const op of gridOps({ ...scene, map }, { cellPx: counts.cellPx, originPx: counts.originPx }, true)) actions.dispatch(op);
   };
 
   return (
@@ -526,6 +524,22 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     });
   };
 
+  /** Sends a phase its image, and says what the map does not show: that another phase shows by then, or that this one is gone. */
+  const sendImage = (map: SceneMap, phaseId: string) =>
+    actions.dispatch(
+      { t: "scene.setMap", sceneId: scene.id, map, phaseId },
+      {
+        quiet: true,
+        onAnswer(answer, refusal) {
+          const now = sceneNow();
+          const named = (id: string | undefined) => now?.phases?.find((p) => p.id === id)?.name;
+          const [its, shown] = [named(phaseId), named(now?.phaseId)];
+          if (answer === "taken" && its !== undefined && shown !== undefined && now?.phaseId !== phaseId) ui.notify(hiddenPhaseLanded(its, shown));
+          else if (refusal && refusal.code !== "gone") ui.notify(refusal.message === PHASE_WORDS.gone ? PICKED_PHASE_GONE : refusal.text, "error");
+        },
+      },
+    );
+
   /** Puts an image in the room on the scene, as both are now. */
   const landImage = (asset: MapAsset, meantFor: Scene, wait: ImportWait, seen: boolean): Landed => {
     mapUpload.search = null;
@@ -534,10 +548,10 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
       wait.later?.cancel();
       return { kept: false };
     }
-    // The op replaces the phase that shows, and another one may show by now.
-    if (!samePhaseShows(meantFor, held)) {
+    const phaseId = phasePickedFor(meantFor, held);
+    if (phaseId === null) {
       wait.later?.cancel();
-      return { kept: true, problem: "The phase it was picked for may not show any more, so no image was replaced. The new one is in the Library." };
+      return { kept: true, problem: PICKED_PHASE_GONE };
     }
     setArmed(false);
     const oldMap = held.map;
@@ -551,17 +565,26 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
     if (firstFog && (!playersHere || fogIt)) actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { fogEnabled: true } });
     // Bounds as the room holds them now: another DM may have resized the scene during the upload, and that edit must not be refit away.
     const bounds0 = held.bounds;
-    const refitTo = !found && !later && refitsToNamedMap(oldMap, next, named, bounds0, held.gridShape) ? fitBounds(next, sceneGrid(held)) : null;
+    // A scene with phases keeps its size: all of them share one grid, which the image does not change.
+    const refitTo = !found && !later && !held.phases && refitsToNamedMap(oldMap, next, named, bounds0, held.gridShape) ? fitBounds(next, sceneGrid(held)) : null;
     const refit = refitTo && (refitTo.w !== bounds0.w || refitTo.h !== bounds0.h) ? refitTo : null;
     // The refit travels in the replacement's undo step, so one Undo setup takes the new art and its bounds back together.
     const group = refit ? actions.newId() : undefined;
-    actions.dispatch({ t: "scene.setMap", sceneId: scene.id, map: next }, group ? { group, groupScope: "setup" } : undefined);
+    if (phaseId !== undefined) sendImage(next, phaseId);
+    else actions.dispatch({ t: "scene.setMap", sceneId: scene.id, map: next }, group ? { group, groupScope: "setup" } : undefined);
     // A scene with map phases takes new art only in its map's shape, and this device's own
     // prediction has already refused any other with the reducer's words (NOT_SAME_SHAPE). A grid
     // found on art the scene refused belongs to no image it shows, so Line up grid is left alone.
-    if (sceneNow()?.map?.assetId !== next.assetId) {
+    const now = sceneNow();
+    const landed = phaseId === undefined ? now?.map : now?.phases?.find((p) => p.id === phaseId);
+    if (landed?.assetId !== next.assetId) {
       later?.cancel();
       return { kept: false };
+    }
+    // The map shows another phase, so there is nothing to line up.
+    if (phaseId !== undefined && phaseId !== held.phaseId) {
+      later?.cancel();
+      return { kept: true };
     }
     // A replacement keeps the scene as it is, unless a grid was found on
     // new art, which a scene with its own grid is only offered, as art of

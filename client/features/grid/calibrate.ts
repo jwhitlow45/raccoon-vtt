@@ -19,6 +19,11 @@ export type Point = { x: number; y: number };
 /** Map fields the math needs. */
 export type Calibration = Pick<SceneMap, "cellPx" | "originPx">;
 export type MapSize = Pick<SceneMap, "widthPx" | "heightPx">;
+
+/** An image's size alone, which a grid lined up on it is sent with. */
+export function sizeOf(map: MapSize): MapSize {
+  return { widthPx: map.widthPx, heightPx: map.heightPx };
+}
 /** The grid a scene keeps on new art of its old image's shape, and how many times larger the new art is (scenes/create.ts `replacement`). */
 export type KeptGrid = Calibration & { scale: number };
 
@@ -90,6 +95,18 @@ const renumbered = new WeakSet<CalBox>();
 
 export function renumberedBox(box: CalBox): boolean {
   return renumbered.has(box);
+}
+
+/** A calibration on the same picture `k` times as wide. */
+export function scaledCalibration({ cellPx, originPx }: Calibration, k: number): Calibration {
+  return { cellPx: cellPx * k, originPx: { x: originPx.x * k, y: originPx.y * k } };
+}
+
+/** A box on the same picture `k` times as wide, standing for the same grid of it. */
+export function scaledBox(box: CalBox, k: number, g: Grid): CalBox {
+  const next = standingBox(scaledCalibration(calibrationFromBox(box, g), k), { x: box.x * k, y: box.y * k, size: box.size * k });
+  if (renumbered.has(box)) renumbered.add(next);
+  return next;
 }
 
 /** The box each size step came from and which way it went. A move or a drag makes a box with none. */

@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { RoomState, Scene } from "#shared/model.ts";
 import type { ProjectedState } from "#shared/project.ts";
@@ -15,7 +15,7 @@ import { OptionsStrip, StripText, StripWait, ValueChip, type StripLine } from ".
 import { OptAct, OptMain, OptTurnOn } from "../measure/optionKinds.tsx";
 import { calibrationFromBox, fitBounds, nearestLines, renumberedBox, sameCalibration, standingBox, steppedBox, stoppedAtEdge, type CalBox } from "./calibrate.ts";
 import { applyGrid, foundLine, putBack } from "./outcome.ts";
-import { boxToApply, endFinding, noteFor, useGridStore, type Fallback, type FoundNote } from "./store.ts";
+import { boxToApply, endFinding, noteFor, ontoImage, useGridStore, type Fallback, type FoundNote } from "./store.ts";
 import { useFindGrid, useSwitchRefusal } from "./useFindGrid.ts";
 
 /**
@@ -127,8 +127,8 @@ export function standsOn(view: object, sceneId: string): boolean {
  * The grid tool's options (docs/design/design-v1-tool-options.md 9.10): Apply,
  * Use default after an import applied a grid it found, Find the grid
  * (docs/design/design-v1-grid-detect.md section 6), the nudges behind a chip, and
- * the box's square size. Applying sends one `scene.setGrid` (and, when
- * the scene should match the map, one `scene.update` for its size).
+ * the box's square size. Applying sends one `scene.setGrid`, which holds
+ * the scene's size too when that should match the map.
  * Resize scene and Grid lines are always in ⋯. While nothing waits to be
  * applied and no search runs, Done stands in Apply's place and leaves the
  * tool, since a disabled Apply read as work still to do. After Apply the
@@ -161,6 +161,12 @@ export default function GridOptions() {
   const ui = useRoomUi();
   const mapFocus = useScoped(mapFocusSlot);
   const doneHintId = useId();
+  const image = scene?.map;
+  // Before the page draws, so the box never shows off its squares, and no press meets it there.
+  useLayoutEffect(() => {
+    if (scene && image) ontoImage(gridState, { ...scene, map: image });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only another image moves the box
+  }, [gridState, sceneId, image?.widthPx, image?.heightPx]);
   if (!scene || !sceneId) return null;
   const map = scene.map;
   if (!map) return <OptionsStrip tool="Line up grid" line={{ tone: "hint", content: "This scene has no map image. Add one in the Scenes panel." }} slots={[]} />;
@@ -197,7 +203,7 @@ export default function GridOptions() {
     }
     const size = fitBounds({ ...map, ...to }, grid);
     const grows = fitScene && (size.w !== scene.bounds.w || size.h !== scene.bounds.h);
-    applyGrid({ actions, store: gridState, sceneId, cal: sameCalibration(to, map) ? null : to, bounds: grows ? size : null });
+    applyGrid({ actions, store: gridState, sceneId, on: map, cal: sameCalibration(to, map) ? null : to, bounds: grows ? size : null });
     setApplied({ box: on, found });
   };
 

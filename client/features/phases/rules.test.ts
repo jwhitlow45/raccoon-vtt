@@ -12,12 +12,12 @@ import {
   cleanPhaseName,
   movePhase,
   NOT_SAME_SHAPE,
+  phasePickedFor,
   phaseProblem,
   referenceGrid,
   removingSwitchesTo,
   removePhase,
   renamePhase,
-  samePhaseShows,
   TOO_SMALL,
 } from "./rules.ts";
 
@@ -262,25 +262,33 @@ describe("an animated map's phases keep their videos (docs/design/design-v1-anim
   });
 });
 
-test("work that took a while lands only on the phase it began with, and on none once the list is gone", () => {
+test("a picked image is for the phase that showed then, whichever shows by now, and for none once that is gone", () => {
   const list = { phases: [DAY, NIGHT], phaseGrid: GRID };
   const [none, day, night] = [scene(), scene({ ...list, phaseId: DAY.id }), scene({ ...list, phaseId: NIGHT.id })];
-  const same = (before: Scene, now: Scene) => samePhaseShows(before, now);
-  assert.deepEqual([same(none, none), same(day, day), same(night, night)], [true, true, true]);
-  assert.deepEqual([same(day, night), same(night, day)], [false, false]);
-  const moved = { ...list, phases: [NIGHT, DAY] };
-  for (const now of [list, moved]) {
-    assert.deepEqual([DAY, NIGHT].map((p) => same(none, scene({ ...now, phaseId: p.id }))), [true, false], "the one image is the phase that has it, wherever that stands");
-  }
-  const twice = [DAY, { ...NIGHT, assetId: DAY.assetId }];
-  assert.deepEqual(twice.map((p) => same(none, scene({ ...list, phases: twice, phaseId: p.id }))), [false, false], "either may be the one");
-  assert.equal(same(none, scene({ ...list, phases: [NIGHT], phaseId: NIGHT.id })), false, "it was taken out of the list");
+  assert.deepEqual([phasePickedFor(none, none), phasePickedFor(none, scene({ map: undefined }))], [undefined, undefined], "a map with no list");
+  assert.deepEqual([phasePickedFor(day, day), phasePickedFor(day, night), phasePickedFor(night, day)], [DAY.id, DAY.id, NIGHT.id]);
+  assert.deepEqual([phasePickedFor(day, none), phasePickedFor(night, scene({ ...list, phases: [DAY], phaseId: DAY.id }))], [null, null], "the list went, or the phase out of it");
+  // The list that another DM's first change starts has the scene's id on its first phase.
+  const first = { ...DAY, id: "s1" };
+  const started = scene({ ...list, phases: [NIGHT, first], phaseId: NIGHT.id });
+  assert.equal(phasePickedFor(none, started), "s1");
+  assert.equal(phasePickedFor(scene({ map: undefined }), started), "s1", "picked before there was any image");
+  assert.equal(phasePickedFor(none, scene({ ...list, phases: [NIGHT], phaseId: NIGHT.id })), null);
+  // Undo takes that list away again, and leaves its image on the map.
+  const startedDay = scene({ ...list, phases: [first, NIGHT], phaseId: "s1" });
+  assert.deepEqual([phasePickedFor(startedDay, none), phasePickedFor(startedDay, scene({ map: undefined }))], [undefined, null]);
+});
+
+test("in a list that a page from before change format 80 started, a picked image is for the phase with the map's own", () => {
+  const list = { phases: [DAY, NIGHT], phaseGrid: GRID };
+  const none = scene();
+  for (const phases of [[DAY, NIGHT], [NIGHT, DAY]]) for (const shows of phases) assert.equal(phasePickedFor(none, scene({ ...list, phases, phaseId: shows.id })), DAY.id);
+  assert.equal(phasePickedFor(none, scene({ ...list, phases: [DAY, { ...NIGHT, assetId: DAY.assetId }], phaseId: DAY.id })), null, "either may be the one");
   // Two animated phases on one still, and the still alone beside them: each is known by what it plays.
   const plays = (assetId: string) => ({ video: { assetId } as MapVideo });
   const onOneStill = [{ ...DAY, ...plays("calm") }, { ...NIGHT, assetId: DAY.assetId, ...plays("storm") }, { ...FIRE, assetId: DAY.assetId }];
-  for (const [i, mine] of onOneStill.entries()) {
+  for (const mine of onOneStill) {
     const own = scene({ map: { ...none.map!, ...(mine.video ? { video: mine.video } : null) } });
-    assert.deepEqual(onOneStill.map((p) => same(own, scene({ ...list, phases: onOneStill, phaseId: p.id }))), onOneStill.map((_, j) => i === j), mine.name);
+    assert.equal(phasePickedFor(own, scene({ ...list, phases: onOneStill, phaseId: DAY.id })), mine.id, mine.name);
   }
-  assert.deepEqual([same(day, none), same(night, none)], [false, false]);
 });

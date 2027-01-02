@@ -29,13 +29,17 @@ export function MapVideoHelp(props: { video: MapVideo }) {
   );
 }
 
-/** Drops the video and keeps the still as a plain map, as one Setup history step (scene.setMap is a setup op). */
+/**
+ * Drops the video and keeps the still as a plain map, as one Setup history
+ * step (scene.setMap is a setup op). On a map with phases it names the one
+ * on screen, since another DM may show another before it lands.
+ */
 export function UseStillOnly(props: { scene: Scene; disabled?: boolean }) {
   const actions = useRoomActions();
-  const map = props.scene.map;
+  const { map, phaseId } = props.scene;
   if (!map?.video) return null;
   return (
-    <Act disabled={props.disabled} onClick={() => actions.dispatch({ t: "scene.setMap", sceneId: props.scene.id, map: stillOnly(map) })}>
+    <Act disabled={props.disabled} onClick={() => actions.dispatch({ t: "scene.setMap", sceneId: props.scene.id, map: stillOnly(map), ...(phaseId !== undefined ? { phaseId } : null) })}>
       {USE_STILL_ONLY}
     </Act>
   );

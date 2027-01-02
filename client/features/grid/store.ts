@@ -1,9 +1,9 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { GridShape, Scene } from "#shared/model.ts";
-import { sceneGrid, shapeOfGrid, type Grid } from "#shared/rules/grid.ts";
+import { gridOfShape, sceneGrid, shapeOfGrid, type Grid } from "#shared/rules/grid.ts";
 import type { MapShape } from "./detectHex.ts";
-import { boxAt, boxSides, calibrationFromBox, canonicalToWorld, fitBounds, nudgeBox, sameCalibration, standingBox, type CalBox, type Calibration, type Corner, type Point } from "./calibrate.ts";
+import { boxAt, boxSides, calibrationFromBox, canonicalToWorld, fitBounds, nudgeBox, sameCalibration, scaledBox, scaledCalibration, sizeOf, standingBox, type CalBox, type Calibration, type Corner, type MapSize, type Point } from "./calibrate.ts";
 
 /**
  * The alignment box while the grid tool is active. It lives outside the
@@ -28,6 +28,8 @@ export type FoundNote = {
   /** The found squares' size, px. 0 when none was found or the scene changed. */
   cellPx: number;
   box: CalBox | null;
+  /** The size of the image all of this was measured on (`ontoImage`). Absent: the one the open tool's box stands on. */
+  of?: MapSize;
   /** The grid found, as measured, which the box stands for while it is the one the search left. None when no grid was found. */
   cal?: Calibration;
   /** The grid and the scene's size before an applied one, which Use default puts back. Only an import has one: after Find the grid, Undo does. */
@@ -59,6 +61,8 @@ export type Fallback = Calibration & { bounds: { w: number; h: number }; shape?:
 export type GridToolState = {
   /** In canonical pixels of the map. Null when the scene has no map. */
   box: CalBox | null;
+  /** The size of the image the box stands on. */
+  of?: MapSize | null;
   drag: GridDrag | null;
   /** Also resize the scene to the squares the map covers when applying. */
   fitScene: boolean;
@@ -111,6 +115,50 @@ export function boxToApply(s: Pick<GridToolState, "box" | "found" | "fitScene">,
   const fit = fitBounds({ ...map, ...cal }, grid);
   const resize = s.fitScene && (fit.w !== bounds.w || fit.h !== bounds.h) ? fit : null;
   return { cal, resize, waiting: resize !== null || !sameCalibration(cal, map) };
+}
+
+/** How many times as wide an image is as the one of this size, or null for another picture: one of another shape, to the 1% a new image may differ by (scenes/create.ts sameImageShape). */
+function widthsOf(was: MapSize, now: MapSize): number | null {
+  const k = now.widthPx / was.widthPx;
+  return Math.abs(now.heightPx / was.heightPx - k) < 0.01 ? k : null;
+}
+
+/** What a search left, on the same picture `k` times as wide. */
+function scaledNote(note: FoundNote, k: number, of: MapSize): FoundNote {
+  const { box, cal, fallback, contested, other } = note;
+  return {
+    ...note,
+    of,
+    cellPx: note.cellPx * k,
+    box: box && scaledBox(box, k, gridOfShape(note.shape)),
+    ...(cal ? { cal: scaledCalibration(cal, k) } : {}),
+    ...(fallback ? { fallback: { ...fallback, ...scaledCalibration(fallback, k) } } : {}),
+    ...(contested ? { contested: { ...contested, cellPx: contested.cellPx * k } } : {}),
+    ...(other ? { other: { ...other, cal: scaledCalibration(other.cal, k), box: scaledBox(other.box, k, gridOfShape(other.shape === "squares" ? undefined : other.shape)) } } : {}),
+  };
+}
+
+/**
+ * Brings the box and what a search left to the image the map has now. Each
+ * stands in its image's pixels, and a scene's phases are one picture at
+ * sizes of their own, so the box stays on the squares it was lined up with
+ * as another phase comes to show, here or from another DM
+ * (docs/design/design-v1-two-at-once.md 2.1). On a picture of another shape
+ * the box stands where it does, and what a search measured goes.
+ */
+export function ontoImage(store: StoreApi<GridToolState>, scene: Pick<Scene, "id" | "gridShape"> & { map: MapSize }): void {
+  const s = store.getState();
+  const now = sizeOf(scene.map);
+  const open = s.sceneId === scene.id;
+  const note = s.found?.sceneId === scene.id ? s.found : null;
+  const measuredOn = note?.of ?? (open ? s.of : null);
+  const byNote = measuredOn ? widthsOf(measuredOn, now) : 1;
+  const byBox = open && s.of ? widthsOf(s.of, now) : 1;
+  const found = !note || byNote === 1 ? s.found : byNote === null ? null : scaledNote(note, byNote, now);
+  const moved = (box: CalBox): CalBox => (note && box === note.box ? (found?.box ?? box) : byBox === null || byBox === 1 ? box : scaledBox(box, byBox, sceneGrid(scene)));
+  const box = s.box && open ? moved(s.box) : s.box;
+  const drag = s.drag?.start && box !== s.box ? { ...s.drag, start: moved(s.drag.start) } : s.drag;
+  store.setState({ found, box, drag, ...(open ? { of: now } : {}) });
 }
 
 /**
