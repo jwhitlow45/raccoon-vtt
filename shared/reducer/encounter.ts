@@ -431,10 +431,19 @@ export function encounterSetValue(tx: Tx, op: OpOf<"encounter.setValue">): void 
   writeEncounter(tx, setValue(tx, encounterOf(tx), op.entryId, op.value));
 }
 
+/**
+ * Several values in one step. One that names what it was typed over (`was`)
+ * is passed over where its row left the fight or has another value by now,
+ * so a number set meanwhile stays, and a step that lands none of its values
+ * changes nothing.
+ */
 export function encounterSetValues(tx: Tx, op: OpOf<"encounter.setValues">): void {
-  let encounter = encounterOf(tx);
-  for (const { entryId, value } of op.values) encounter = setValue(tx, encounter, entryId, value);
-  writeEncounter(tx, encounter);
+  let encounter = tx.state.encounter;
+  for (const { entryId, value, was } of op.values) {
+    if (was !== undefined && encounter?.entries.find((e) => e.id === entryId)?.value !== was) continue;
+    encounter = setValue(tx, encounter ?? encounterOf(tx), entryId, value);
+  }
+  if (encounter && encounter !== tx.state.encounter) writeEncounter(tx, encounter);
 }
 
 /** Drag-to-reorder: the listed rows take the given order, and rows left out follow in their current order. */

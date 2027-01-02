@@ -12,7 +12,7 @@ import { ownEntry } from "./records.ts";
  * no old ops at all. The op pipeline is here for the crash case.
  */
 export const SNAPSHOT_VERSION = 55;
-export const OP_VERSION = 79;
+export const OP_VERSION = 80;
 
 export type MigrationStep = {
   from: number;
@@ -1740,6 +1740,15 @@ export const opMigrations: MigrationStep[] = [
     to: 79,
     apply: (op) => op,
   },
+  {
+    // A change says what it changes (TWO_AT_ONCE_OP_VERSION): several initiative
+    // values may name what each was typed over (`was`), which an older schema refuses. No stored op changes shape, so the
+    // step is the identity. The snapshot format stays. Deploy: back up the database just before. Rollback needs the backup
+    // for any room with changes at this version after its last snapshot, which an older build refuses.
+    from: 79,
+    to: 80,
+    apply: (op) => op,
+  },
 ];
 
 /**
@@ -3121,6 +3130,9 @@ export function keepsRoll(opVersion: number | undefined): boolean {
 export function zeroMaxIsNoWound(opVersion: number | undefined): boolean {
   return !(opVersion !== undefined && opVersion < ONE_ROLL_OP_VERSION);
 }
+
+/** The first op version at which a change says what it changes and two made at once both stay. The room format is unchanged. */
+export const TWO_AT_ONCE_OP_VERSION = 80;
 
 /** Whether a hidden row shows as its first turn begins, however it begins, and at no later one (reducer/encounter.ts revealRow). Ops stored before showed it at every Next and never where a removal passed the turn on, and replay so. */
 export function revealsAtFirstTurn(opVersion: number | undefined): boolean {

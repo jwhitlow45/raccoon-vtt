@@ -21,6 +21,7 @@ import {
   CHECK_PASS_OP_VERSION,
   keepsRoll,
   ONE_ROLL_OP_VERSION,
+  TWO_AT_ONCE_OP_VERSION,
   resistPasses,
   PARTY_OP_VERSION,
   PARTY_SNAPSHOT_VERSION,
@@ -2618,8 +2619,6 @@ describe("op version 79, one roll lands once (ONE_ROLL_OP_VERSION)", () => {
 
   test("is an identity step at 79, and the room format stays", () => {
     assert.equal(ONE_ROLL_OP_VERSION, 79);
-    assert.equal(OP_VERSION, ONE_ROLL_OP_VERSION);
-    assert.equal(SNAPSHOT_VERSION, DM_CHARACTERS_SNAPSHOT_VERSION);
     for (const op of [hit, save]) {
       assert.equal(runMigrations(op, 78, 79, opMigrations), op);
       assert.ok(opSchema.safeParse(op).success, JSON.stringify(op));
@@ -2632,5 +2631,23 @@ describe("op version 79, one roll lands once (ONE_ROLL_OP_VERSION)", () => {
 
   test("an HP line stored before keeps no roll as it replays", () => {
     assert.deepEqual([77, 78, 79, undefined].map(keepsRoll), [false, false, true, true]);
+  });
+});
+
+describe("op version 80, a change says what it changes (TWO_AT_ONCE_OP_VERSION)", () => {
+  const OPS = [{ t: "encounter.setValues", values: [{ entryId: "e1", value: 12, was: null }] }];
+
+  test("is an identity step at 80, and the room format stays", () => {
+    assert.equal(TWO_AT_ONCE_OP_VERSION, 80);
+    assert.equal(OP_VERSION, TWO_AT_ONCE_OP_VERSION);
+    assert.equal(SNAPSHOT_VERSION, DM_CHARACTERS_SNAPSHOT_VERSION);
+    for (const op of OPS) {
+      assert.equal(runMigrations(op, 79, 80, opMigrations), op);
+      assert.ok(opSchema.safeParse(op).success, JSON.stringify(op));
+    }
+  });
+
+  test("a build at 79 refuses every op from this one by number", () => {
+    for (const op of OPS) assert.throws(() => runMigrations(op, 80, 79, opMigrations), /cannot migrate from version 80 down to 79/);
   });
 });

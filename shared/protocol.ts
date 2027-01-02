@@ -1374,13 +1374,16 @@ const drawingInput = z.strictObject({
   walk: z.literal(true).optional(),
 });
 
+/** A row's initiative, as a page types or rolls it. */
+const initiative = z.number().int().min(-50).max(100);
+
 const entryInput = z
   .strictObject({
     id,
     tokenId: id.optional(),
     characterId: id.optional(),
     label: shortText.optional(),
-    value: z.number().int().min(-50).max(100).nullable().optional(),
+    value: initiative.nullable().optional(),
     /** The tag of the dice line `value` came from, as `encounter.setValue` names it (shared/permissions.ts rolledInitiative). The reducer ignores it. */
     roll: id.optional(),
     hidden: z.boolean().optional(),
@@ -2918,9 +2921,13 @@ const stateClientOps = [
    * room has typed totals off, a player's value must be that roll's total
    * (shared/permissions.ts rolledInitiative). The reducer ignores it.
    */
-  op("encounter.setValue", { entryId: id, value: z.number().int().min(-50).max(100).nullable(), roll: id.optional() }),
+  op("encounter.setValue", { entryId: id, value: initiative.nullable(), roll: id.optional() }),
+  /**
+   * `was`, from change format 80, is the initiative the page showed for the row as its value was typed, null for none. The
+   * value then lands only where the row is in the fight and still has it.
+   */
   op("encounter.setValues", {
-    values: z.array(z.strictObject({ entryId: id, value: z.number().int().min(-50).max(100).nullable() })).min(1).max(MAX_ENTRIES_PER_OP),
+    values: z.array(z.strictObject({ entryId: id, value: initiative.nullable(), was: initiative.nullable().optional() })).min(1).max(MAX_ENTRIES_PER_OP),
   }),
   op("encounter.reorder", {
     entryIds: z.array(id).min(1).max(MAX_ENTRIES_PER_OP),

@@ -15,10 +15,11 @@ import { clientOpSchema, clientOps, type ClientOp } from "./protocol.ts";
  * - `adds`: adds a thing and takes nothing away.
  * - `names`: takes away what it names by id.
  * - `all`: takes away all there is as it lands, which Undo brings back.
+ * - `joins`: may say what it changes or what it was made over, and the room puts that into what stands there.
  * - `newest`: sets one value or one place, and the newest one wins.
  * - `more`: is one more of what it says each time, by id or cell, or playback that the next press puts right.
  */
-type Goes = "pressed" | "edited" | "guarded" | "adds" | "names" | "all" | "newest" | "more";
+type Goes = "pressed" | "edited" | "guarded" | "adds" | "names" | "all" | "joins" | "newest" | "more";
 const GOES: Record<ClientOp["t"], Goes> = {
   "room.setPlayerScene": "pressed",
   "scene.delete": "pressed",
@@ -116,6 +117,7 @@ const GOES: Record<ClientOp["t"], Goes> = {
   "fog.discard": "all",
   "fog.reset": "all",
   "build.clear": "all",
+  "encounter.setValues": "joins",
   "room.update": "newest",
   "view.follow": "newest",
   "view.blackout": "newest",
@@ -138,7 +140,6 @@ const GOES: Record<ClientOp["t"], Goes> = {
   "template.update": "newest",
   "door.set": "newest",
   "encounter.setValue": "newest",
-  "encounter.setValues": "newest",
   "encounter.reorder": "newest",
   "encounter.update": "newest",
   "clock.set": "newest",
@@ -181,6 +182,14 @@ describe("what each op a page sends goes by", () => {
   test("those that name what they were pressed on, and the edits that say what they were made from, are the ones the room compares", () => {
     assert.deepEqual(ops("pressed"), [...Object.keys(PRESS_CHANGED), "actor.hp", "actor.outcome", "clock.update", "dice.roll"].sort());
     assert.deepEqual([...ops("edited"), "clock.update"].sort(), [...Object.keys(EDIT_PARTS), "journal.reveal"].sort());
+  });
+
+  test("those that say what they change take the fields that say it", () => {
+    const fields: Partial<Record<ClientOp["t"], object[]>> = {
+      "encounter.setValues": [{ values: [{ entryId: "n1", value: 12, was: null }] }],
+    };
+    assert.deepEqual(ops("joins"), Object.keys(fields).sort());
+    for (const [t, each] of Object.entries(fields)) for (const more of each) assert.ok(clientOpSchema.safeParse({ t, ...more }).success, `${t} ${JSON.stringify(more)}`);
   });
 
   test("every op a page sends is listed, and no other", () => {

@@ -839,6 +839,19 @@ newest first.
   build](#going-back-to-an-older-build) says for the room format. Either one
   brings the flaw back.
 
+- **Two people at once**: change format 80, room format unchanged. Two DMs who
+  change different things about one map phase, light, pin, stamp, label or scene
+  light now both keep their change. Initiative typed for several leaves alone a
+  creature whose number another DM set meanwhile, and says so. Moving the
+  players starts the scene's sound in the same step. A page opened later asks
+  the Concentration saves that still wait, for damage since the update. Back up
+  the database just before the update, and reload DM pages first, since a page
+  from before still sends its lists and lights whole. An older build makes no
+  use of the new marks. On a server set back to one, a page left open from this
+  version is refused most changes to scenes and maps, Save values and moves of
+  the players until it reloads. An older build also refuses to import an export
+  whose Log holds a Concentration save since the update.
+
 **v0.7.0**
 
 Tagged only: v0.7.1 was published in its place.
