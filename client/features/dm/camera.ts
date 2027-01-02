@@ -111,10 +111,11 @@ export function followSends(a: { on: boolean; open: boolean; now: Sent; sent: Se
 
 /**
  * What counts as sent as a canvas opens, which is before it publishes. A
- * page's first shows a view no hand chose: a second device's, or the fit a
- * reload or an update comes back to. So does one that opens again on the
- * scene or floor it was on. The players stay where they are. One that opens
- * on another is the DM going there, and owes the players its view (null).
+ * page's first is a view the players were sent before or never chose to
+ * follow: a second device's, or where the page before a reload had it. So is
+ * that of one that opens again on the scene or floor it was on. The players
+ * stay where they are. One that opens on another is the DM going there, and
+ * owes the players its view (null).
  */
 export function sentAsOpened(scope: RoomScope, now: Sent): Sent | null {
   const { last } = scope.get(focusSlot);
