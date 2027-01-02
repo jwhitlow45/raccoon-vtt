@@ -53,27 +53,39 @@ function Changed(props: { id: string; name: string; words: string; stands: strin
   );
 }
 
+/** A row's line under its name, with the number it tells of and when it came up, and the last number the DM can have known the row at. */
+type Told = { line: { value: number | null; since: number } | null; known: number | null };
+
 /**
  * For Save values: the initiative to send with a row as the one it showed.
  * A yes to a line that came up less than half a second before the press is
- * none, since nobody has read it (useAnswers.ts), so the number goes with what
- * stood there before. The room then keeps the other DM's, and the notice
- * offers this one's (sendValues.ts). `lined` says whether a line stands for
- * the row at all.
+ * none, since nobody has read it (useAnswers.ts), so the number goes with the
+ * last one the DM can have known: of a line that stood that long, or from
+ * before the typing. The room then keeps the other DM's, and the notice
+ * offers this one's (sendValues.ts). The half second runs from when the line
+ * comes up, which is after the number where the text could not be read yet.
  */
-function useReadValues(entries: readonly InitEntry[]): (entryId: string, pressedAt: number, lined: boolean) => number | null {
-  const rows = useRef(new Map<string, { value: number | null; since: number; before: number | null }>());
+function useKnownValues(fields: readonly { entryIds: readonly string[]; changed: string | null }[], typed: TypedValues, now: (entryId: string) => number | null): (entryId: string, pressedAt: number) => number | null {
+  const rows = useRef(new Map<string, Told>());
+  const read = (line: Told["line"], at: number) => line !== null && at - line.since >= PRESS_AGAIN_MS;
   useLayoutEffect(() => {
     const at = performance.now();
-    for (const { id, value } of entries) {
-      const was = rows.current.get(id);
-      if (was?.value === value) continue;
-      rows.current.set(id, { value, since: at, before: !was ? value : at - was.since < PRESS_AGAIN_MS ? was.before : was.value });
+    for (const { entryIds, changed } of fields) {
+      for (const id of entryIds) {
+        if (!typed[id]) continue;
+        const row = rows.current.get(id) ?? { line: null, known: typed[id].was };
+        const value = now(id);
+        const stands = changed !== null && value !== typed[id].was;
+        if (row.line && !(stands && row.line.value === value)) rows.current.set(id, { line: null, known: read(row.line, at) ? row.line.value : row.known });
+        const { line, known } = rows.current.get(id) ?? row;
+        rows.current.set(id, { line: line ?? (stands ? { value, since: at } : null), known });
+      }
     }
-  }, [entries]);
-  return (entryId, pressedAt, lined) => {
-    const row = rows.current.get(entryId)!;
-    return lined && pressedAt - row.since < PRESS_AGAIN_MS ? row.before : row.value;
+  }, [fields]);
+  return (entryId, pressedAt) => {
+    const value = now(entryId);
+    const row = rows.current.get(entryId);
+    return !row || value === typed[entryId]?.was || read(row.line, pressedAt) ? value : row.known;
   };
 }
 
@@ -155,13 +167,13 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
   const held = aboutOf(Object.entries(typed).filter(([id]) => byId.has(id)));
   const leaving = useLeaveAsk({ unsaved: changes.unsent, about: held, leave: props.onDone, of: "the initiative values you typed", stops: valuesStop });
 
-  const read = useReadValues(entries);
+  const known = useKnownValues(fields, typed, now);
   // A press on Save counts from when it was made, which a busy page hears later and only then submits the form for.
   const pressed = useRef<number | null>(null);
   const save = (at: number) => {
     const wrong = fields.flatMap((f) => (changes.errors[f.key] === undefined ? [] : f.entryIds.flatMap((id) => (typed[id] ? [[id, { ...typed[id], error: changes.errors[f.key]! }] as const] : []))));
     if (wrong.length > 0) return setTyped({ ...typed, ...Object.fromEntries(wrong) });
-    saveValues(room, actions, ui, changes.values.map((v) => ({ ...v, was: read(v.entryId, at, typed[v.entryId] !== undefined && typed[v.entryId]!.was !== v.was) })), names);
+    saveValues(room, actions, ui, changes.values.map((v) => ({ ...v, was: known(v.entryId, at) })), names);
     props.onDone();
   };
 

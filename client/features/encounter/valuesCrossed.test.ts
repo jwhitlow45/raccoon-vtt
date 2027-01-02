@@ -93,6 +93,26 @@ describe("save values pressed as a line comes up", () => {
   });
 });
 
+test("a line that comes up with the last digit, long after the number it tells of, is read from then on, and one read before needs no second time", async () => {
+  for (const first of [false, true]) {
+    r = await panelsPage(fight([B]), "tracker");
+    await r.tap("Type several values");
+    await r.type("Bree Initiative", first ? "3" : "-");
+    await r.other(set("b", 5));
+    if (first) await r.act(() => {});
+    // Half typed, the text says nothing that Save could do.
+    if (first) await r.type("Bree Initiative", "-");
+    else await r.act(() => {});
+    assert.doesNotMatch(r.text(), /Now 5/);
+    await r.type("Bree Initiative", "-1");
+    assert.match(r.text(), /Now 5\. Save values puts your -1 in its place\./);
+    await save(true);
+    await r.answer();
+    assert.deepEqual([value("b"), r.told()], first ? [-1, []] : [5, ["Bree is at 5 now. You typed -1."]]);
+    await r.leave();
+  }
+});
+
 describe("a number typed for a creature that another DM regroups", () => {
   const ungroup = (entryId: string): ClientOp => ({ t: "encounter.update", entryId, patch: { groupKey: null } });
   const box = (name: string) => r.field(`${name} Initiative`)?.value;
