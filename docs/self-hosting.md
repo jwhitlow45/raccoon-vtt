@@ -528,8 +528,9 @@ curl -fsSLo .env "https://github.com/jwhitlow45/raccoon-vtt/raw/$tag/selfhost/en
 chmod 600 .env
 ```
 
-Every command from here on runs in that folder. `compose.yml` is the only
-compose file in it, so no command needs `-f`.
+v0.7.0 has no image: take v0.7.1 or later. Every command from here on runs in
+that folder. `compose.yml` is the only compose file in it, so no command needs
+`-f`.
 
 ### 2. Write the .env file
 
@@ -789,6 +790,7 @@ Each release's formats, from `shared/migrate.ts` at its tag:
 
 | Release | Room format | Change format |
 | --- | --- | --- |
+| v0.7.1 | 55 | 79 |
 | v0.7.0 | 55 | 79 |
 | v0.6.7 | 53 | 71 |
 | v0.6.6 | 53 | 71 |
@@ -811,9 +813,34 @@ formats at the top of `shared/migrate.ts`, as `SNAPSHOT_VERSION` and
 `OP_VERSION`. Each note sits under the first release that has its update,
 newest first.
 
-**Since v0.7.0**
+**Since v0.7.1**
+
+**v0.7.1**
+
+- **Security fix: the WebSocket library**: no format step. **Every
+  self-hoster should update to this release.** Somebody in a room, or with a
+  link into one, could stall or crash the server for every group on it, and
+  anyone who reaches the site can make a room of their own. v0.7.0 and every
+  release before it have this flaw, the desktop app too. ws 8.23.4 closes the
+  four advisories behind it, all rated high:
+  [GHSA-rx28-c24h-x234](https://github.com/advisories/GHSA-rx28-c24h-x234),
+  [GHSA-w7p6-25gg-jppr](https://github.com/advisories/GHSA-w7p6-25gg-jppr),
+  [GHSA-25qv-j4h4-x525](https://github.com/advisories/GHSA-25qv-j4h4-x525) and
+  [GHSA-8862-65x6-997w](https://github.com/advisories/GHSA-8862-65x6-997w).
+  None of them opens a room or its data to anybody. Nothing needs setting.
+- **Coming from v0.6.7**: v0.7.0 was tagged and never published, so it has no
+  image, no GitHub Release and no desktop installers, and this is the first
+  release to bring what it holds. Everything under v0.7.0 below applies to this
+  update too, above all the backup just before it.
+- **Going back**: to v0.7.0, on a server that builds its own image, every room
+  opens without a backup, since both formats are the same. To v0.6.7, it takes
+  the backup from just before the update, as [Going back to an older
+  build](#going-back-to-an-older-build) says for the room format. Either one
+  brings the flaw back.
 
 **v0.7.0**
+
+Tagged only: v0.7.1 was published in its place.
 
 - **Coming from v0.6.7**: room format 53 to 55 and change format 71 to 79, in
   the steps below, with no new setting and no new table. Before the update,
@@ -825,8 +852,8 @@ newest first.
   every room this release has saved, so going back takes that backup, as [Going
   back to an older build](#going-back-to-an-older-build) says for the room
   format. It also refuses to import a file exported from this release. With the
-  published image, download this release's `compose.yml`, and if your `.env`
-  sets `RACCOON_VERSION`, set it to `0.7.0` or remove the line, both before the
+  published image, download the `compose.yml` of v0.7.1, and if your `.env`
+  sets `RACCOON_VERSION`, set it to `0.7.1` or remove the line, both before the
   update's command, as [Update to a new release](#update-to-a-new-release)
   says. Read the steps below for what changes at the table. Their separate
   format numbers matter only to a server that ran a build from between the two
