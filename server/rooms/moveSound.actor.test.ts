@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
-import { FAR } from "#shared/limits.ts";
+import { uuidv7 } from "#shared/ids.ts";
+import { FAR, ID_BUDGET, IDS_TOO_FAST } from "#shared/limits.ts";
 import type { RoomState } from "#shared/model.ts";
 import type { Op } from "#shared/protocol.ts";
 import type { Sound } from "#shared/sound.ts";
 import { scene, token } from "#shared/testutil.ts";
 import type { ActorOptions } from "./actor.ts";
-import { scopeActor, scopeFixture, type ScopeClient } from "./undoScopeTesting.ts";
+import type { Pool } from "./persistence.ts";
+import { restartStored, scopeActor, ScopeClient, scopeFixture, storedActor, StoredRoomDb } from "./undoScopeTesting.ts";
 
 /**
  * A move of the players with the scene's own sound in it, as the room takes
@@ -19,18 +21,41 @@ const TRACKS = ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"];
 const SOUND = { run: "run-tavern", seed: "seed-tavern" };
 const move: Op = { t: "room.setPlayerScene", sceneId: "tavern", sound: SOUND };
 
-async function table(t: TestContext, options: Partial<ActorOptions> = {}, edit: (state: RoomState) => void = () => {}) {
+function fixture() {
   const f = scopeFixture();
   const sound = (id: string, use: Sound["use"]): Sound => ({ id, rev: 0, name: id, assetId: `file-${id}`, ms: 120_000, use });
   f.state.sounds = Object.fromEntries([...TRACKS.map((id) => sound(id, "music")), sound("rain", "loop"), sound("song", "music")].map((s) => [s.id, s]));
   f.state.playlists = { list: { id: "list", rev: 0, name: "Tavern", sounds: TRACKS, repeat: "all", fade: 0 } };
   f.state.scenes.tavern = scene("tavern", { order: 1, sound: { music: { playlistId: "list", repeat: "all", fade: 0, shuffle: true }, loops: [{ soundId: "rain", volume: 40 }] } });
+  return f;
+}
+
+async function table(t: TestContext, options: Partial<ActorOptions> = {}, edit: (state: RoomState) => void = () => {}) {
+  const f = fixture();
   edit(f.state);
   const h = await scopeActor(t, f.state, { roomSound: true, ...options });
   return { f, h, dm: await h.connect(f.dm), last: () => h.db.stored.at(-1), state: (): RoomState => h.actor.committed.state };
 }
 const moved = (r: { state: () => RoomState }) => [r.state().meta.playerSceneId, r.state().playing?.music?.run ?? null, Object.keys(r.state().playing?.loops ?? {}).length];
 const answered = (event: Awaited<ReturnType<ScopeClient["apply"]>>) => event.rejects ?? null;
+
+/** A stored room whose `memberId` has used up their new ids of the last half hour. */
+class SpentIdsDb extends StoredRoomDb {
+  readonly memberId: string;
+
+  constructor(state: RoomState, memberId: string) {
+    super(state);
+    this.memberId = memberId;
+  }
+
+  override pool(): Pool {
+    const pool = super.pool();
+    const now = Date.now();
+    const rows = Array.from({ length: ID_BUDGET.dm }, () => ({ id: uuidv7(now), member_id: this.memberId, accepted_at: new Date(now), until: new Date(now + ID_BUDGET.windowMs), ask_until: new Date(now + ID_BUDGET.windowMs) }));
+    const query = (sql: string, params?: unknown[]) => (sql.includes("from room_ids") ? Promise.resolve({ rows }) : pool.query(sql, params));
+    return { query, connect: () => pool.connect() } as unknown as Pool;
+  }
+}
 
 describe("a move that starts the scene's sound", () => {
   test("starts it in its own step, and a track another DM picks right after stays", async (t) => {
@@ -93,6 +118,24 @@ describe("a move that starts the scene's sound", () => {
     const event = await r.dm.send({ ...move, sceneId: "nowhere" } as Op);
     assert.equal(event.rejects?.[0]?.code, "gone");
   });
+
+  // The run's id names what plays and no new thing, so it meets no budget (shared/newIds.ts ID_RULES).
+  for (const [name, lift] of [["Move players", false], ["Show players", true]] as const) {
+    test(`${name} lands with its sound for a DM whose new ids are used up, and replays to the same room`, async (t) => {
+      const f = fixture();
+      if (lift) f.state.meta.view = { follow: false, blackout: true };
+      const r = await storedActor(t, new SpentIdsDb(f.state, f.dm.id), { roomSound: true });
+      const dm = await ScopeClient.open(r.actor, f.dm, "dm", undefined, undefined, true);
+      const create = { t: "playlist.create", id: dm.newId(), name: "Cellar", sounds: ["song"], repeat: "all", fade: 0 };
+      assert.deepEqual((await dm.send(create)).rejects?.map((x) => [x.code, x.message]), [["quota", IDS_TOO_FAST]], "a new thing is refused");
+      const run = dm.newId();
+      assert.equal(answered(await dm.apply({ ...move, sound: { run, seed: SOUND.seed }, ...(lift ? { lift } : {}) })), null);
+      const state = r.actor.committed.state;
+      assert.deepEqual([state.meta.playerSceneId, state.meta.view?.blackout ?? false, state.playing?.music?.run, Object.keys(state.playing?.loops ?? {}).length], ["tavern", false, run, 1]);
+      const again = await restartStored(t, r, { snapshot: false }, { roomSound: true });
+      assert.deepEqual(again.actor.committed.state, state);
+    });
+  }
 
   test("to a scene that sets more of the room aside is refused past the DM's lines, with its sound or without", async (t) => {
     const r = await table(t, { sizeLimits: { stateLimit: 1_000, sceneLimit: 1_000 } }, (state) => {
