@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Light } from "#shared/model.ts";
 import { MAX_LIGHT_FT } from "#shared/model.ts";
 import { MAX_NAME } from "#shared/protocol.ts";
+import { useHeldForm } from "../../components/heldForms.ts";
 import { Help } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { useSavedField } from "../../components/useSavedField.ts";
@@ -15,6 +16,7 @@ import { MapPane } from "../builder/MapPane.tsx";
 import { ActionRow, ChooseOne, Foot, Leave, Line, Remove, TurnOnInBar, TypeAlone } from "../../components/kinds/index.ts";
 import { NumberInput } from "../scenes/controls.tsx";
 import { PLACED_LIGHTS, placedSource, presetChoice } from "../vision/presets.ts";
+import { mapThingStops } from "../tokens/formStops.ts";
 import { lightScreenBox } from "./paneBox.ts";
 import { cleanLabel, lightChange, type LightPatch } from "./rules.ts";
 
@@ -56,10 +58,12 @@ export function LightEditor(props: { light: Light; onClose(): void; sheet: boole
     const now = room.getState().view?.lights[light.id];
     if (now) actions.dispatch(lightChange(now, patch));
   };
-  const { field: name } = useSavedField(light.label ?? "", (typed) => {
+  const { field: name, text: nameText } = useSavedField(light.label ?? "", (typed) => {
     const label = cleanLabel(typed);
     if (label !== light.label) put({ label });
   });
+  // The pane goes with its light, which another DM may delete before the name is saved. This DM's own Delete takes the focus, which saves it first.
+  useHeldForm(cleanLabel(nameText) === cleanLabel(light.label ?? "") ? null : { of: `the name typed for ${light.label ? `the light ${light.label}` : "a light"}`, stops: mapThingStops("light", light) });
   // A light still named after its preset takes the next preset's name. A name the DM gave it stays.
   const presetNamed = !light.label || PLACED_LIGHTS.some((p) => p.name === light.label);
   // Two presets have the same radii. Under a name of the light's own, which one was tapped lives here.

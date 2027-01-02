@@ -499,6 +499,36 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     dmConsole.expectSocketFailures = false;
   });
 
+  test("two-at-once-d4. a name typed for a light is told of as Sam deletes the light, and not as the DM does", async () => {
+    const sceneId = dmSocket.you!.sceneId!;
+    await pickTool(dm, "Map builder");
+    await pickOption(dm, "Map builder", "Builder mode", "Lights");
+    const told = dm.locator("[data-toast]").filter({ hasText: "Not saved: the name typed for the light Torch. The light was deleted." });
+    for (const by of ["the DM", "Sam"]) {
+      const light = { id: uuidv7(), x: 26, y: 14, bright: 20, dim: 20, on: true, walls: true, label: "Torch" };
+      await sam!.send({ t: "build.lights", sceneId, put: [light] });
+      await waitFor("the light for the DM", () => dmSocket.state!.lights[light.id] ?? null);
+      const at = await pagePoint(dm, light);
+      await assertCanvasAt(dm, at);
+      await dm.mouse.click(at.x, at.y);
+      const pane = dm.getByRole("dialog", { name: "Edit light" });
+      await pane.getByRole("textbox", { name: "Name" }).fill("Brazier by the altar");
+      if (by === "Sam") await sam!.send({ t: "build.lights", sceneId, remove: [light.id] });
+      else {
+        await pane.getByRole("button", { name: "Delete" }).click();
+        await dm.waitForTimeout(PRESS_AGAIN_MS);
+        await pane.getByRole("button", { name: /Delete/ }).click();
+      }
+      await pane.waitFor({ state: "detached" });
+      await waitFor("the light gone", () => (dmSocket.state!.lights[light.id] ? null : true));
+      if (by === "Sam") await told.waitFor();
+      else {
+        await dm.waitForTimeout(300);
+        assert.equal(await dm.locator("[data-toast]").filter({ hasText: "The light was deleted" }).count(), 0);
+      }
+    }
+  });
+
   test("5. Back from a page the player had not read returns focus to its row, which no longer says New (DATA-01)", async () => {
     const pageId = uuidv7();
     await otherDevice!.send({ t: "journal.create", page: { id: pageId, title: "Town crier", access: "all", blocks: [{ id: "crierblock01", text: "The ferry is shut until the flood goes down." }] } });

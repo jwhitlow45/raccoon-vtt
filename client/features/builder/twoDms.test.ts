@@ -6,6 +6,8 @@ import { clientOpSchema, type Op } from "#shared/protocol.ts";
 import { stableStringify } from "#shared/project.ts";
 import { apply, DM, refused, room, scene } from "#shared/testutil.ts";
 import { endPages, named, roomPage } from "../../components/testing/roomPage.ts";
+import { heldFormsSlot } from "../../lib/drafts.ts";
+import { PRESS_AGAIN_MS } from "../../lib/pressAgain.ts";
 import { RoomScope } from "../../state/scope.ts";
 import type { ToolContext, ToolPointer } from "../tools.ts";
 
@@ -196,6 +198,35 @@ describe("the options and the panes name what their DM changed", () => {
     await at.changes({ ...start, lights: {} });
     endPages();
     assert.equal(at.sent.length, before, "a name typed for a light that another DM deleted");
+  });
+
+  test("a name typed for a light is told of as another DM deletes the light, and not as this DM does", async () => {
+    for (const [label, of] of [["Torch", "the name typed for the light Torch"], [undefined, "the name typed for a light"]] as const) {
+      const start = table();
+      start.lights.t1 = { ...start.lights.t1!, label };
+      const gone = { view: { ...start, lights: {} }, you: DM, projectedSceneId: "s1" } as never;
+      const at = roomPage(start, DM as never);
+      const lost = () => [...at.scope.get(heldFormsSlot).takeStopped(gone)];
+      const open = async () => {
+        await at.draw(h(LightEditor, { light: start.lights.t1!, onClose() {}, sheet: false, controls: null }));
+        (at.root.querySelectorAll("input") as PageInput[]).find((i) => i.getAttribute("aria-label") === "Name")!.focus();
+      };
+      await open();
+      assert.deepEqual(lost(), [], "nothing typed");
+      await type("s");
+      assert.deepEqual(lost(), [["The light was deleted.", [of]]]);
+      await type("s");
+      // On an iPhone a tap on a button leaves the focus in the field.
+      const tap = async (timeStamp: number) => {
+        named(at.root, "button", /Delete/)[0]!.dispatchEvent(new PageEvent("click", { detail: 1, timeStamp }));
+        await settled();
+      };
+      await tap(performance.now());
+      await tap(performance.now() + PRESS_AGAIN_MS);
+      assert.ok(at.sent.some((op) => "remove" in (op as object)), "deleted");
+      assert.deepEqual(lost(), []);
+      endPages();
+    }
   });
 
   test("of a label: what its DM has not changed follows the room, and Done sends none of it", async () => {
