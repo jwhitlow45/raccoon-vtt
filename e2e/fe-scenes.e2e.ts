@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import sharp from "sharp";
 import type { Scene } from "#shared/model.ts";
 import { uuidv7 } from "#shared/ids.ts";
 import { PRESS_CHANGED } from "#shared/presses.ts";
 import { askSceneDelete, ConsoleWatch, openPage, openSceneGroup, openSceneMenu, OpSocket, pickTool, sceneGroup, sceneGroupFold, Shots, SocketWatch, startServer, movePlayersLine, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { gridBox } from "./helpers/gridBox.ts";
+import { flagstones } from "./helpers/flagstones.ts";
 import { HeldOps } from "./helpers/heldOps.ts";
 import { focusedName, outOfSight, panelIn, PAST, PHONE, sweep, SWEEP, twice, WIDE } from "./helpers/panelSweep.ts";
 import { removeTwice } from "./helpers/pressAgain.ts";
@@ -72,17 +72,6 @@ const run = {
   mill: uuidv7(),
   cave: uuidv7(),
 };
-/** Flagstones of `ppg` px in one tint. */
-async function flagstones(cols: number, rows: number, ppg: number, tint: [number, number, number]): Promise<Buffer> {
-  const [width, height] = [cols * ppg, rows * ppg];
-  const pixels = Buffer.alloc(width * height * 3);
-  for (let i = 0; i < width * height; i++) {
-    const [x, y] = [i % width, Math.floor(i / width)];
-    const shade = x % ppg < 2 || y % ppg < 2 ? 0.2 : (Math.floor(x / ppg) + Math.floor(y / ppg)) % 2 === 0 ? 1 : 0.85;
-    tint.forEach((c, at) => (pixels[i * 3 + at] = Math.round(c * shade)));
-  }
-  return sharp(pixels, { raw: { width, height, channels: 3 } }).png().toBuffer();
-}
 
 const LONG = "The sunken crypt under the old mill road";
 

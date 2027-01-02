@@ -20,6 +20,7 @@ import { pickPhase } from "./helpers/viewMenu.ts";
 import { assetRow, chooseStarterWork, starterWork } from "./starterPick.ts";
 import { createRoom, deleteRoom } from "./helpers/room.ts";
 import { gridBox } from "./helpers/gridBox.ts";
+import { flagstones } from "./helpers/flagstones.ts";
 
 /**
  * The v1 wave 3 run (docs/design/design-v1-maps-vision.md section 3): the real
@@ -77,22 +78,6 @@ const run = {
   dmLink: "",
 };
 
-/** Flagstones drawn here in one tint, so no art is downloaded and the two phases look different. */
-async function makeImage(cols: number, rows: number, ppg: number, tint: [number, number, number]): Promise<Buffer> {
-  const width = cols * ppg;
-  const height = rows * ppg;
-  const pixels = Buffer.alloc(width * height * 3);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 3;
-      const grout = x % ppg < 2 || y % ppg < 2;
-      const shade = (Math.floor(x / ppg) + Math.floor(y / ppg)) % 2 === 0 ? 1 : 0.85;
-      for (let c = 0; c < 3; c++) pixels[i + c] = grout ? 30 : Math.round(tint[c]! * shade);
-    }
-  }
-  return sharp(pixels, { raw: { width, height, channels: 3 } }).png().toBuffer();
-}
-
 type P = { x: number; y: number };
 
 /**
@@ -102,7 +87,7 @@ type P = { x: number; y: number };
  * `lit` gives it a night's ambient light and lights of its own instead.
  */
 async function writeUvtt(file: string, lit?: { ambient: string; lights: P[] }): Promise<void> {
-  const image = await makeImage(UVTT.cols, UVTT.rows, UVTT.ppg, [150, 140, 120]);
+  const image = await flagstones(UVTT.cols, UVTT.rows, UVTT.ppg, [150, 140, 120]);
   const portal = (a: P, b: P, closed: boolean) => ({
     position: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
     bounds: [a, b],
@@ -298,7 +283,7 @@ describe("raccoon-vtt maps run", { timeout: 300_000 }, () => {
 
   test("5. a second map phase never reaches the player until it shows, and then only as the map", async () => {
     const file = path.join(work, PHASE.file);
-    writeFileSync(file, await makeImage(UVTT.cols, UVTT.rows, UVTT.ppg, [220, 90, 40]));
+    writeFileSync(file, await flagstones(UVTT.cols, UVTT.rows, UVTT.ppg, [220, 90, 40]));
     await (await openSceneGroup(dm.getByRole("tabpanel", { name: "Scenes" }), "Map image")).getByRole("button", { name: "Add a phase", exact: true }).setInputFiles(file);
     const scene = await waitFor("two phases", () => {
       const s = sceneOf(dmSocket.state, run.sceneId);
