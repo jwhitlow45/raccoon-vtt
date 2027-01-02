@@ -469,6 +469,29 @@ describe("raccoon-vtt drag cap", { timeout: 900_000 }, () => {
     await pickTool(dm, "Select");
   });
 
+  test("sf130-7b. a held Escape in the drag of a player's area puts it back where it stood, and Place puts it there", async () => {
+    await pickTool(sam, "Area");
+    await pickOption(sam, "Area", "Shape", "Sphere");
+    const [home, away] = [{ x: 8, y: 17 }, { x: 14, y: 20 }];
+    const [from, to] = [await pagePoint(sam, home), await pagePoint(sam, away)];
+    await sam.mouse.click(from.x, from.y);
+    await sleep(800);
+    await sam.mouse.move(from.x, from.y);
+    await sam.mouse.down();
+    await sam.mouse.move(to.x, to.y, { steps: 8 });
+    await shots.take(sam, "sf130-7b-dragged");
+    for (let i = 0; i < 4; i++) await sam.keyboard.down("Escape");
+    await sam.keyboard.up("Escape");
+    await sam.mouse.move(to.x + 30, to.y, { steps: 3 });
+    await sam.mouse.up();
+    await shots.take(sam, "sf130-7b-put-back");
+    const options = sam.getByRole("toolbar", { name: "Area options" });
+    await options.locator('[data-rvtt-slot="place"] button').first().click();
+    const placed = await waitFor("Sam's area", () => Object.values((samSocket.state as RoomState | null)?.templates ?? {})[0] ?? null);
+    assert.deepEqual([placed.origin.x, placed.origin.y], [home.x, home.y]);
+    await pickTool(sam, "Select");
+  });
+
   test("cad-5. no page logged an error", () => {
     for (const c of Object.values(consoles)) assert.deepEqual(c.errors, [], `${c.label} logged errors`);
   });
