@@ -583,7 +583,7 @@ class Page {
     }
     this.#floorSeen = this.floor;
     openSceneCamera({
-      size: this.size, scene: this.#scene, shown, viewSeen: this.#viewSeen, cameraScene: this.#cameraScene, pendingCam: { current: null }, fitted: this.#fitted, cam: this.#cam, settle: this.#settle,
+      size: this.size, scene: this.#scene, shown, viewSeen: this.#viewSeen, cameraScene: this.#cameraScene, sceneNow: (id) => this.state.scenes[id], pendingCam: { current: null }, fitted: this.#fitted, cam: this.#cam, settle: this.#settle,
       groundKnown: (p, scale) => drawnAt(this.#pick(true, { x: 0, y: 0, scale }), p), fit: () => this.#open(),
       setCam: (c, chosen) => this.#put(c, chosen ? "hand" : "opens", this.#alone),
     });
@@ -956,6 +956,33 @@ test("the turn's switch of floor takes neither the players' maps nor the table d
     dm.commit();
     dm.pan(-10);
     assert.deepEqual(dm.out()?.live.camera, dm.camera);
+  }
+});
+
+test("the first other floor of a scene that is on screen is switched to as any floor is: the map keeps its place, and the players' maps and the table display come along for what every player sees alone", () => {
+  const ways = [["a turn or a creature that moved", "app", false], ["a press on a hidden creature", { to: "lurker" }, false], ["a press on one everyone sees", { to: "goblin" }, true], ["the floor itself", "hand", true]] as const;
+  for (const [what, by, along] of ways) for (const moved of [false, true]) for (const saved of [false, true]) for (const drawn of [false, true]) {
+    const base = table(rng(1), false);
+    const { floor: _, ...alone } = base.scenes.ground!;
+    const thorn = token("thorn", { sceneId: "ground", x: 5, y: 5, kind: "pc", actor: { ref: "thorn" } });
+    const upper = { ...base.scenes.upper!, ...(saved ? { defaultView: { x: 20, y: 12, zoom: 50 } } : {}) };
+    const after: RoomState = { ...base, scenes: { ...base.scenes, upper }, openFloors: { upper: { sceneId: "upper", rev: 0 } }, tokens: { thorn, lurker: token("lurker", { sceneId: "upper", x: 25, y: 15, visibility: "dm" }), goblin: token("goblin", { sceneId: "upper", x: 8, y: 15 }) } };
+    const before: RoomState = { ...after, scenes: { ground: alone }, openFloors: {}, tokens: { thorn } };
+    const [late, early] = [before, after].map((state) => {
+      const dm = new Page(state, true, PHONE, TOP_DOWN);
+      if (moved) dm.pan(-40);
+      dm.state = after;
+      // The floor can come in the change that switches to it, as after a lost connection.
+      if (drawn) dm.commit();
+      const stood = dm.camera;
+      [dm.floor, dm.floorBy] = ["upper", by];
+      dm.commit();
+      assert.deepEqual(dm.camera, stood, `${what}: the map keeps its place`);
+      return dm;
+    }) as [Page, Page];
+    const said = `${what}${moved ? ", on a map the DM has moved" : ""}${saved ? ", to a floor with a saved view" : ""}${drawn ? "" : ", in the change that brings it"}`;
+    assert.equal(late.out() !== null, along, said);
+    assert.deepEqual([late.out(), late.theirs, late.stand], [early.out(), early.theirs, early.stand], said);
   }
 });
 

@@ -16,12 +16,12 @@ type Selected = Parameters<typeof heldPoint>[2];
  * main floor, the delivered floors of the scene by its name, since every
  * floor's record carries the scene's. Null on a scene of one floor.
  */
-function floorGroup(scene: Pick<Scene, "name" | "floor">): string | null {
+function floorGroup(scene: Partial<Pick<Scene, "name" | "floor">>): string | null {
   if (!scene.floor) return null;
-  return scene.floor.of ?? `\u0000${scene.name}`;
+  return scene.floor.of ?? `\u0000${scene.name ?? ""}`;
 }
 
-/** The floors' scene of the scene each canvas's camera stands on, by the canvas's camera-scene ref. */
+/** The floors' scene of the scene each canvas's camera stands on, by the canvas's camera-scene ref, as it was when that came to be shown: for one that is gone since. */
 const cameraGroups = new WeakMap<object, string | null>();
 
 /**
@@ -42,6 +42,8 @@ export function openSceneCamera<Fit extends Worked>(a: {
   shown: Ref<View>;
   viewSeen: Ref<View>;
   cameraScene: Ref<string | null>;
+  /** A scene as the room has it now, or nothing once it is gone. The one the camera stands on can have come by its first other floor since it opened. */
+  sceneNow(id: string): Partial<Pick<Scene, "name" | "floor">> | undefined;
   pendingCam: Ref<Camera | null>;
   fitted: Ref<Fit | null>;
   cam: Readonly<Ref<Camera | null>>;
@@ -56,10 +58,12 @@ export function openSceneCamera<Fit extends Worked>(a: {
 }): void {
   const { size, scene } = a;
   if (!size || a.cameraScene.current === scene.id) return;
-  const group = floorGroup({ name: scene.name ?? "", floor: scene.floor });
-  const was = cameraGroups.get(a.cameraScene);
+  const left = a.cameraScene.current;
+  const stands = left === null ? undefined : a.sceneNow(left);
+  const group = floorGroup(scene);
+  const was = stands ? floorGroup(stands) : cameraGroups.get(a.cameraScene);
   cameraGroups.set(a.cameraScene, group);
-  const floorSwitch = a.cameraScene.current !== null && group !== null && was === group && a.cam.current !== null;
+  const floorSwitch = left !== null && group !== null && was === group && a.cam.current !== null;
   a.cameraScene.current = scene.id;
   if (floorSwitch) {
     if (a.settle) a.settle.current = null;

@@ -31,7 +31,7 @@ function commit(before: View, shown: View, changedScene: boolean, saved = true) 
   const show = (c: Camera) => { camRef.current = c; cameras.push(c); };
   const shownRef = { current: shown };
   openSceneCamera({
-    size, scene: current, shown: shownRef, viewSeen, cameraScene: { current: changedScene ? "previous" : current.id }, pendingCam, fitted: fittedRef, cam: camRef,
+    size, scene: current, shown: shownRef, viewSeen, cameraScene: { current: changedScene ? "previous" : current.id }, sceneNow: (id) => state.scenes[id], pendingCam, fitted: fittedRef, cam: camRef,
     groundKnown: () => 0,
     fit: () => { assert.equal(saved, false); return fitted; },
     setCam: ({ cam }) => show(cam),
@@ -87,7 +87,7 @@ function canvas(scope: RoomScope) {
   const picked: boolean[] = [];
   const open = (size: Size | null, s: ReturnType<typeof scene>) => {
     openFramed(scope.get(fitSlot), {
-      size, scene: s, shown: { current: TOP_DOWN }, viewSeen: { current: TOP_DOWN }, cameraScene, pendingCam: { current: null }, fitted: { current: null }, cam: { current: null },
+      size, scene: s, shown: { current: TOP_DOWN }, viewSeen: { current: TOP_DOWN }, cameraScene, sceneNow: () => undefined, pendingCam: { current: null }, fitted: { current: null }, cam: { current: null },
       groundKnown: () => 0,
       fit: (frame) => {
         framed.push(frame);
@@ -148,13 +148,13 @@ test("a switch to another floor of the same scene keeps the camera, and another 
   const size = { width: 920, height: 800 };
   const panned: Camera = { x: -300, y: -120, scale: 55 };
   const floor = (id: string, level: number, of?: string) => scene(id, { name: "Tower", bounds: { w: 24, h: 20 }, defaultView: { x: 4, y: 4, zoom: 30 }, floor: { ...(of ? { of } : {}), level, name: id } });
-  const run = (shown: ReturnType<typeof scene>[]) => {
+  const run = (shown: ReturnType<typeof scene>[], now: Readonly<Record<string, ReturnType<typeof scene>>> = {}) => {
     const cameraScene = { current: null as string | null };
     const cam = { current: null as Camera | null };
     const opened: Camera[] = [];
     for (const s of shown) {
       openSceneCamera({
-        size, scene: s, shown: { current: TOP_DOWN }, viewSeen: { current: TOP_DOWN }, cameraScene, pendingCam: { current: null }, fitted: { current: null }, cam,
+        size, scene: s, shown: { current: TOP_DOWN }, viewSeen: { current: TOP_DOWN }, cameraScene, sceneNow: (id) => now[id], pendingCam: { current: null }, fitted: { current: null }, cam,
         groundKnown: () => 0,
         fit: () => plainly({ x: 0, y: 0, scale: 10 }),
         setCam: ({ cam: c }) => opened.push(c),
@@ -170,6 +170,11 @@ test("a switch to another floor of the same scene keeps the camera, and another 
   assert.equal(run([floor("ground", 0, "ground"), floor("keep", 1, "keep")]).opened, 2, "floors of another scene open on their own view");
   assert.equal(run([scene("cave"), scene("crypt")]).opened, 2, "scenes of one floor each open on their own view");
   assert.equal(run([floor("ground", 0, "ground"), scene("cave")]).opened, 2);
+  // The scene opened while it had one floor, and has come by more, or by another name, since.
+  assert.deepEqual(run([scene("ground"), floor("upper", 1, "ground")], { ground: floor("ground", 0, "ground") }), { opened: 1, cam: panned, at: "upper" });
+  assert.deepEqual(run([scene("ground"), floor("upper", 1)], { ground: floor("ground", 0) }), { opened: 1, cam: panned, at: "upper" });
+  assert.deepEqual(run([{ ...floor("ground", 0), name: "Old tower" }, floor("upper", 1)], { ground: floor("ground", 0) }), { opened: 1, cam: panned, at: "upper" });
+  assert.equal(run([scene("cave"), floor("upper", 1, "ground")], { cave: scene("cave") }).opened, 2, "a scene that still has one floor is another scene");
 });
 
 test("UIPOLISH: a map still at its fit stays a fit across a view switch that would cut its corners, and a moved camera keeps its zoom", () => {
@@ -270,7 +275,7 @@ for (const view of [TOP_DOWN, isometric(1)]) {
         const cam = { current: fitted.current!.cam as Camera | null };
         const to = (id: string, bounds: { w: number; h: number }) =>
           openSceneCamera({
-            size, scene: scene(id, { name: "Keep", bounds, floor: { of: "ground", level: id === "ground" ? 0 : 1, name: id } }), shown: { current: view }, viewSeen: { current: view }, cameraScene, pendingCam: { current: null }, fitted, cam,
+            size, scene: scene(id, { name: "Keep", bounds, floor: { of: "ground", level: id === "ground" ? 0 : 1, name: id } }), shown: { current: view }, viewSeen: { current: view }, cameraScene, sceneNow: () => undefined, pendingCam: { current: null }, fitted, cam,
             onFloor: () => keepFitOnFloor(fitted, lent, bounds), groundKnown: () => 0, fit: opens, setCam: ({ cam: c }) => (cam.current = c),
           });
         to("ground", ground);

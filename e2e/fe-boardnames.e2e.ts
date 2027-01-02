@@ -1259,6 +1259,50 @@ describe("raccoon-vtt: the view a scene opens on, and the names on it", { timeou
     }
   });
 
+  test("4u. a scene that gets its first other floor while it is on screen keeps the DM's map to itself on a press for a hidden creature up there, until the DM moves the map", async () => {
+    const [tower, attic, mine, lurker] = [uuidv7(), uuidv7(), uuidv7(), uuidv7()];
+    await ops.send({ t: "scene.create", scene: { id: tower, name: "The tower", bounds: WASTE, fogEnabled: false } });
+    await thornOn(tower, mine, { x: 14, y: 20 });
+    await ops.send({ t: "view.follow", follow: true });
+    await showView(true);
+    const tvContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    try {
+      await open(player, tower, PHONE);
+      await setUp(dm, LAPTOP);
+      const tv = await tvContext.newPage();
+      await pairFollowing(tv);
+      // As another of the DM's pages adds it.
+      await ops.send({ t: "scene.create", scene: { id: attic, name: "The tower", bounds: WASTE }, floor: { beside: tower, side: "above", besideName: "Ground floor", name: "Attic" } });
+      await ops.send({ t: "floor.open", sceneId: attic, open: true });
+      await token(attic, lurker, "Lurker", { x: 44, y: 30 }, { visibility: "dm" });
+      await showsFloor(player, "Ground floor");
+      await pan(dm, -60, 20, { x: 400, y: 300 });
+      await dm.waitForTimeout(400);
+      const [stood, onTv, { scale }] = [await restingCamera(player), await restingCamera(tv), await restingCamera(dm)];
+      const [sent, got] = [dmSocket.sent.length, playerSocket.received.length];
+      const focuses = () => playerSocket.received.slice(got).filter((text) => text.includes('"k":"focus"'));
+      await openSideTab(dm, "Outliner");
+      await outlinerRow(dm.getByRole("tabpanel", { name: "Outliner" }), /^Lurker/).click();
+      await showsFloor(dm, "Attic");
+      near((await restingCamera(dm)).scale, scale, 0.01, "the DM's map keeps its zoom upstairs");
+      await dm.waitForTimeout(700);
+      assert.deepEqual(sentSince(sent), []);
+      assert.deepEqual(focuses(), []);
+      await showsFloor(player, "Ground floor");
+      assert.deepEqual([await restingCamera(player), await restingCamera(tv)], [stood, onTv]);
+      await pan(dm, -40, 30, { x: 400, y: 300 });
+      await showsFloor(player, "Attic");
+      assert.ok(focuses().length > 0, "the DM's own move takes the player there");
+    } finally {
+      await sidePanelChoice(dm, null);
+      await ops.send({ t: "view.follow", follow: false });
+      await showView(false);
+      await closeDisplay(tvContext);
+      await ops.send({ t: "room.setPlayerScene", sceneId: scenes.hall });
+      await ops.send({ t: "scene.delete", sceneId: tower });
+    }
+  });
+
   test("4t. two fingers that travel together take the players' maps along as one pointer does, with the Fog tool in hand, which paints with one, and a pinch with a finger resting before that moves nobody", async () => {
     const mine = uuidv7();
     await thornOn(scenes.night, mine, { x: 10, y: 12 });
