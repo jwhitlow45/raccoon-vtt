@@ -2,7 +2,7 @@ import { page, PageElement, pointer, settled } from "../components/testing/dom.t
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { FunctionComponent } from "react";
-import type { RoomState } from "#shared/model.ts";
+import type { RoomState, Scene } from "#shared/model.ts";
 import { PRESS_CHANGED, type PressOp } from "#shared/presses.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { scene } from "#shared/testutil.ts";
@@ -171,23 +171,25 @@ for (const [name, press] of Object.entries(CASES)) {
   });
 }
 
-test("a scene's sound goes out once the room took the move, and not where another DM's move was first or the move was refused", async () => {
-  for (const [what, before, sounds] of [
-    ["taken", () => {}, 1],
-    ["first", CASES["Move players here"]!.same, 0],
-    ["refused", CASES["Move players here"]!.another, 0],
+test("a scene's sound goes out in the move, and plays where the move is the one that brings the players", async () => {
+  for (const [what, before, plays] of [
+    ["taken", () => {}, true],
+    ["first", CASES["Move players here"]!.same, false],
+    ["refused", CASES["Move players here"]!.another, false],
   ] as const) {
     const w = new Window(table());
-    const loud = { ...floor("crypt", 0), sound: { music: { playlistId: "night", repeat: "all", fade: 5 }, loops: [] } } as const;
+    const loud: Scene = { ...floor("crypt", 0), sound: { music: { playlistId: "night", repeat: "all", fade: 5 }, loops: [] } };
+    w.server.state = { ...w.server.state, scenes: { ...w.server.state.scenes, crypt: { ...w.server.state.scenes.crypt!, sound: loud.sound! } } };
+    w.hear();
     await draw(w, () => {
       const { move } = useMovePlayers();
-      return createElement("button", { onClick: () => void move(loud as never) }, "Go");
+      return createElement("button", { onClick: () => void move(loud) }, "Go");
     });
     before(w.server);
     await pointer(button("Go")!);
-    assert.deepEqual(w.sent.map((op) => op.t), ["room.setPlayerScene"], what);
     w.answer();
-    assert.equal(w.sent.filter((op) => op.t === "sound.scene").length, sounds, what);
+    assert.deepEqual(w.sent.map((op) => op.t), ["room.setPlayerScene"], what);
+    assert.equal(w.server.state.playing?.music?.playlistId === "night", plays, what);
     await clear();
   }
 });

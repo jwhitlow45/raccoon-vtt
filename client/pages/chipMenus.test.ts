@@ -6,7 +6,6 @@ import type { ReactElement } from "react";
 import type { Handout, HandoutDoc, Member, Scene } from "#shared/model.ts";
 import { PRESS_CHANGED } from "#shared/presses.ts";
 import { PREVIEW_IDS, type ClientOp } from "#shared/protocol.ts";
-import type { Playlist, Sound } from "#shared/sound.ts";
 import { scene as sceneOf } from "#shared/testutil.ts";
 import type { OnAnswer, OpAnswer, OpRefusal } from "../state/types.ts";
 import { followReceipt, type FollowAt } from "../features/dm/followReceipt.ts";
@@ -80,9 +79,7 @@ function viewOf(over: Partial<DmMenuView> = {}): DmMenuView {
 
 type Sent = { op: ClientOp; group?: string; quiet?: boolean; onAnswer?: OnAnswer };
 
-const sounds: Record<string, Sound> = { m1: { id: "m1", rev: 0, name: "Harbor", assetId: "file-m1", ms: 60_000, use: "music" } };
-const playlists: Record<string, Playlist> = { night: { id: "night", rev: 0, name: "Night", sounds: ["m1"], repeat: "all", fade: 5 } };
-const moveRoom: MoveRoom = { viewingId: "crypt", sight: undefined, serverSound: "on", playlists, sounds, confirmed: () => null, serverNow: () => 0, pressedOn: () => ({ expect: "drawn" }) };
+const moveRoom: MoveRoom = { viewingId: "crypt", sight: undefined, serverSound: "off", confirmed: () => null, pressedOn: () => ({ expect: "drawn" }) };
 
 /** The confirmed room the words after Follow me read, with the DM where the players are. */
 const followAt = (follow: boolean): FollowAt => ({ follow, blackout: false, playersScene: "Citadel gate", away: false, unreached: null });
@@ -324,15 +321,6 @@ describe("the blackout's items (design-v1-qol.md 4, C2)", () => {
     assert.deepEqual(room.sent.map((s) => [s.op, s.quiet]), [[{ t: "room.setPlayerScene", sceneId: "crypt", lift: true, expect: "drawn" }, true]]);
     room.sent[0]!.onAnswer!("taken");
     if (result.t === "wait") assert.deepEqual(await result.answer, { t: "taken" });
-  });
-
-  test("a scene with sound sends its sound once the move changed something, with onMove", () => {
-    const withSound: Scene = { ...crypt, sound: { music: { playlistId: "night", repeat: "all", fade: 5 }, loops: [] } };
-    const room = fakeEnv();
-    item(dmMenuSections(viewOf({ blackout: true, viewing: withSound })), "showPlayers").run(room.env);
-    assert.equal(room.sent.length, 1);
-    room.sent[0]!.onAnswer!("taken");
-    assert.deepEqual(room.sent.slice(1), [{ op: { t: "sound.scene", sceneId: "crypt", run: "id1", order: ["m1"], onMove: true } }]);
   });
 
   test("while the reveal is out the items stay, busy, though the view already shows it done, and say Moving players… past the delay", () => {

@@ -160,6 +160,13 @@ function draw(first: RoomState, scope = new RoomScope(), sceneId: string | null 
 /** What a move to the scene says it was pressed on. */
 const drawnOn = (d: Pick<ReturnType<typeof draw>, "store">, sceneId: string) => ({ expect: pressValue(d.store.getState().view, { t: "room.setPlayerScene", sceneId }) });
 
+/** A move but for the scene's sound in it, whose seed is another one each time (movePlayers.test.ts). */
+function soundless(op: ClientOp): ClientOp {
+  if (op.t !== "room.setPlayerScene") return op;
+  const { sound: _sound, ...move } = op;
+  return move;
+}
+
 describe("the notice after a scene is made", () => {
   test("says who sees it, with its buttons described by the line, and no live region of its own", () => {
     const d = draw(table());
@@ -178,7 +185,7 @@ describe("the notice after a scene is made", () => {
     const d = draw(table());
     sceneMade(d.scope, "crypt");
     d.press("Move players here");
-    assert.deepEqual(d.sent.map((s) => [s.op, s.quiet]), [[{ t: "room.setPlayerScene", sceneId: "crypt", ...drawnOn(d, "crypt") }, true]]);
+    assert.deepEqual(d.sent.map((s) => [soundless(s.op), s.quiet]), [[{ t: "room.setPlayerScene", sceneId: "crypt", ...drawnOn(d, "crypt") }, true]]);
     d.press("Move players here");
     assert.equal(d.sent.length, 1, "a second press while it waits sends nothing");
     assert.deepEqual(d.scope.get(arrivalSlot).getState().out.map((m) => [m.sceneId, m.live]), [["crypt", true]]);
@@ -223,7 +230,7 @@ describe("the notice after a scene is made", () => {
       sceneMade(d.scope, "crypt");
       assert.match(words(d.html()), /^Only you see Crypt level 1\. /);
       d.press("Move players here");
-      assert.deepEqual(d.sent.map((s) => s.op), [{ t: "room.setPlayerScene", sceneId: "loft", ...drawnOn(d, "loft") }], "at once, though the ground floor would ask");
+      assert.deepEqual(d.sent.map((s) => soundless(s.op)), [{ t: "room.setPlayerScene", sceneId: "loft", ...drawnOn(d, "loft") }], "at once, though the ground floor would ask");
       assert.deepEqual(d.scope.get(arrivalSlot).getState().out.map((m) => m.sceneId), ["crypt"], "recorded by the scene");
     });
 
@@ -253,7 +260,7 @@ describe("the notice after a scene is made", () => {
       assert.match(own.after("Move players here", own.look("crypt"), "Move players here"), ground);
       const sure = make();
       sure.after("Move players here", "Move players anyway");
-      assert.deepEqual(sure.sent.map((s) => s.op), [{ t: "room.setPlayerScene", sceneId: "loft", ...drawnOn(sure, "loft") }]);
+      assert.deepEqual(sure.sent.map((s) => soundless(s.op)), [{ t: "room.setPlayerScene", sceneId: "loft", ...drawnOn(sure, "loft") }]);
     });
   });
 

@@ -1,12 +1,11 @@
 import type { RoomState, Scene, SightTile } from "#shared/model.ts";
 import type { ClientOp } from "#shared/protocol.ts";
+import { randomTag } from "../../state/ids.ts";
 import type { Pressed } from "../../state/press.ts";
 import type { OnAnswer, OpRefusal, RoomActions } from "../../state/types.ts";
 import type { ServerSound } from "../sound/engine/store.ts";
-import type { Playlists, Sounds } from "../sound/panel/state.ts";
 import { playersPlace } from "../floors/words.ts";
 import { moveWarning } from "../vision/moveWarning.ts";
-import { moveSoundOp, soundChanged, type Plays } from "./moveSound.ts";
 
 /**
  * Moving the players to a scene, the one way every control does it
@@ -15,30 +14,27 @@ import { moveSoundOp, soundChanged, type Plays } from "./moveSound.ts";
  * may show players more or less than the DM expects asks first
  * (vision/moveWarning.ts). It names what it was pressed on, and a reveal
  * lifts the blackout in the same op, so the room takes both or neither
- * (docs/design/design-v1-one-roll-once.md 2). The scene's own sound
- * (moveSound.ts) follows once the room says that the move changed something.
+ * (docs/design/design-v1-one-roll-once.md 2). The scene's own sound starts
+ * in that op too, so a track another DM picks once the players are there
+ * stays (docs/design/design-v1-two-at-once.md 3).
  */
 
 /** The words of a move the server has not answered yet, shown after the shared indicator's delay. */
 export const MOVING_PLAYERS = "Moving players…";
 
-/** Where the server's room has the players, whether they see black, what plays and which scenes it has, as a snapshot that settled a move holds them (RoomView.confirmed). */
-export type ConfirmedRoom = { meta: { playerSceneId: string | null; view?: { blackout: boolean } }; playing?: Plays; scenes: Readonly<Record<string, Pick<Scene, "name" | "floor"> | undefined>> };
+/** Where the server's room has the players, whether they see black and which scenes it has, as a snapshot that settled a move holds them (RoomView.confirmed). */
+export type ConfirmedRoom = { meta: { playerSceneId: string | null; view?: { blackout: boolean } }; scenes: Readonly<Record<string, Pick<Scene, "name" | "floor"> | undefined>> };
 
 /**
  * What a move reads of the room: the scene the DM looks at, whose sight
- * the view holds, the sound the scene's own is built from, and the server's
- * room: what plays as the move goes out, and all of it when a snapshot
- * settled the move with its answer lost.
+ * the view holds, whether the server plays sound, and the server's room
+ * when a snapshot settled the move with its answer lost.
  */
 export type MoveRoom = {
   viewingId: string | null;
   sight: Readonly<Record<string, SightTile | undefined>> | undefined;
   serverSound: ServerSound;
-  playlists: Playlists;
-  sounds: Sounds;
   confirmed(): ConfirmedRoom | null | undefined;
-  serverNow(): number;
   /** What a move to the scene says it was pressed on: the room as the control was last drawn (state/press.ts useMoveExpect). */
   pressedOn(sceneId: string): Pressed;
   /**
@@ -81,12 +77,12 @@ export type MoveOptions = {
 
 /**
  * One press of a move. Unconfirmed where the scene asks, it sends nothing
- * and answers the question. Otherwise it sends the move, and once the room
- * says that it changed something, the scene's own sound, which records no
- * undo step (shared/undoScope.ts). A move that found the players there is
- * somebody else's, whose sound or the music picked since stays. So does the
- * sound as anyone changed it since a move whose answer was lost, which can be
- * long ago.
+ * and answers the question. Otherwise it sends the move, with the scene's
+ * own sound unless the server said that its sound switch is off. The room
+ * plays what the scene has by then, and nothing where the move finds the
+ * players there. The seed mixes a shuffled playlist, and players are never
+ * sent it: with the run's id, which they are, they could tell the tracks to
+ * come.
  */
 export function movePlayers(actions: Pick<RoomActions, "dispatch" | "newId">, scene: Scene, room: MoveRoom, opts: MoveOptions = {}): MoveStep {
   const warning = moveQuestion(scene, room);
@@ -95,20 +91,15 @@ export function movePlayers(actions: Pick<RoomActions, "dispatch" | "newId">, sc
   let resolve!: (answer: MoveAnswer) => void;
   const answer = new Promise<MoveAnswer>((r) => (resolve = r));
   const arrived = room.pressed?.(scene.id);
-  const played = room.confirmed()?.playing;
-  const onAnswer: OnAnswer = (a, refusal, unknown, taken) => {
+  const onAnswer: OnAnswer = (a, refusal, unknown) => {
     // The answer was lost to a reconnect, or to a resync: the server sends no refusal to a socket without a snapshot
     // (server/rooms/fanout.ts publishBatch). The store tells only once the snapshot that settled it is in, so where that has the players says.
     const end: MoveAnswer = a === "refused" ? { t: a, refusal } : a === "taken" ? { t: a } : unknown === "snapshot" ? lostMove(scene.id, opts.reveal === true, room.confirmed()) : { t: a };
     arrived?.(end.t === "taken" || end.t === "notShown");
-    if (end.t === "taken" && !taken?.idle && !(a === "unknown" && soundChanged(played, room.confirmed()?.playing, room.sounds, room.serverNow()))) playSound();
     resolve(end);
   };
-  const playSound = () => {
-    const sound = moveSoundOp(scene, { serverSound: room.serverSound, playlists: room.playlists, sounds: room.sounds, newId: () => actions.newId() });
-    if (sound) actions.dispatch(sound);
-  };
-  const move: ClientOp = { t: "room.setPlayerScene", sceneId: scene.id, ...(opts.reveal ? { lift: true as const } : {}), ...pressed };
+  const sound = room.serverSound === "off" ? null : { sound: { run: actions.newId(), seed: randomTag() } };
+  const move: ClientOp = { t: "room.setPlayerScene", sceneId: scene.id, ...(opts.reveal ? { lift: true as const } : {}), ...pressed, ...sound };
   if (actions.dispatch(move, { onAnswer, ...(opts.quiet ? { quiet: true } : {}) }) === null) {
     arrived?.(false);
     resolve({ t: "refused", refusal: undefined });

@@ -3,10 +3,10 @@ import { describe, test } from "node:test";
 import type { Scene } from "#shared/model.ts";
 import { PRESS_CHANGED, pressValue } from "#shared/presses.ts";
 import type { ClientOp } from "#shared/protocol.ts";
-import type { MusicRun, Playlist, Sound } from "#shared/sound.ts";
 import { DM, room as roomOf, scene as sceneOf } from "#shared/testutil.ts";
 import { LocalServer } from "../../dev/localServer.ts";
 import { moveWords, SCENE_GONE } from "../../pages/chipMenus.ts";
+import { Server, Window } from "../edits/testing.ts";
 import { createRoomStore } from "../../state/store.ts";
 import { FakeClock, FakeOutbox } from "../../state/testing.ts";
 import type { OnAnswer, OpRefusal } from "../../state/types.ts";
@@ -14,14 +14,22 @@ import { moveQuestion, movePlayers, movingPlayersTo, revealingPlayersTo, type Co
 
 /** The one move helper behind the Scenes list's Move players and the DM menu's moves (docs/design/design-v1-qol.md 4, C2's move and 6). */
 
-const sounds: Record<string, Sound> = { m1: { id: "m1", rev: 0, name: "Harbor", assetId: "file-m1", ms: 60_000, use: "music" } };
-const playlists: Record<string, Playlist> = { night: { id: "night", rev: 0, name: "Night", sounds: ["m1"], repeat: "all", fade: 5 } };
 const fogged: Scene = sceneOf("crypt", { fogEnabled: true });
 const open: Scene = sceneOf("hall");
-const withSound: Scene = { ...fogged, sound: { music: { playlistId: "night", repeat: "all", fade: 5 }, loops: [] } };
-const room: MoveRoom = { viewingId: "start", sight: undefined, serverSound: "on", playlists, sounds, confirmed: () => null, serverNow: () => 0, pressedOn: () => ({}) };
+const room: MoveRoom = { viewingId: "start", sight: undefined, serverSound: "on", confirmed: () => null, pressedOn: () => ({}) };
 /** The answer to a move that found the players there already. */
 const IDLE: Parameters<OnAnswer> = ["taken", undefined, undefined, { idle: true }];
+
+/** What was sent, each move's seed apart: it is another one each time. */
+function unseeded(sent: readonly Sent[]): ClientOp[] {
+  return sent.map(({ op }) => {
+    if (op.t !== "room.setPlayerScene" || !op.sound) return op;
+    assert.match(op.sound.seed, /^[A-Za-z0-9_-]{16}$/);
+    assert.notEqual(op.sound.seed, op.sound.run);
+    return { ...op, sound: { ...op.sound, seed: "seed" } };
+  });
+}
+const SOUND = { sound: { run: "id1", seed: "seed" } };
 
 const LATE = PRESS_CHANGED["room.setPlayerScene"];
 
@@ -58,7 +66,7 @@ describe("a move of the players", () => {
     assert.deepEqual(movePlayers(actions, open, room), { t: "ask", warning: question });
     assert.equal(actions.sent.length, 0);
     assert.equal(movePlayers(actions, open, room, { confirmed: true }).t, "sent");
-    assert.deepEqual(actions.sent.map((s) => s.op), [{ t: "room.setPlayerScene", sceneId: "hall" }]);
+    assert.deepEqual(unseeded(actions.sent), [{ t: "room.setPlayerScene", sceneId: "hall", ...SOUND }]);
   });
 
   test("reads the scene on screen from its sight, and another scene by what to check", () => {
@@ -69,89 +77,30 @@ describe("a move of the players", () => {
     assert.match(elsewhere ?? "", /only what their characters on this scene see/);
   });
 
-  test("sends the move alone with what it was pressed on, and the scene's own sound once the room says it changed something", async () => {
-    const actions = fakeActions();
-    const step = movePlayers(actions, withSound, { ...room, pressedOn: (sceneId) => ({ expect: `${sceneId} as drawn` }) });
-    assert.equal(step.t, "sent");
-    assert.deepEqual(actions.sent.map((s) => s.op), [{ t: "room.setPlayerScene", sceneId: "crypt", expect: "crypt as drawn" }]);
-    if (step.t !== "sent") return;
-    assert.equal(await settled(step.answer), "waiting");
-    actions.sent[0]!.onAnswer!("taken");
-    assert.deepEqual(await step.answer, { t: "taken" });
-    assert.deepEqual(actions.sent.slice(1).map((s) => s.op), [{ t: "sound.scene", sceneId: "crypt", run: "id1", order: ["m1"], onMove: true }]);
-    assert.ok(actions.sent.every((s) => s.group === undefined && s.quiet === undefined));
-  });
-
-  test("sends no sound for a move that is refused, finds the players there, or whose answer is lost with them elsewhere or unread", async () => {
-    for (const [what, end, on, expected] of [
-      ["refused", ["refused", refusal], null, { t: "refused", refusal }],
-      ["there already", IDLE, null, { t: "taken" }],
-      ["lost, elsewhere", ["unknown", undefined, "snapshot"], held("start", { crypt: "Crypt" }), { t: "notMoved", sceneGone: false, playersOn: null }],
-      ["too old to send", ["unknown", undefined, "expired"], held("crypt", { crypt: "Crypt" }), { t: "unknown" }],
-    ] as const) {
+  test("sends one op with what it was pressed on and a run and a seed for the scene's sound, and nothing once it is answered", async () => {
+    for (const end of [["taken"], IDLE, ["refused", refusal], ["unknown", undefined, "snapshot"]] as Parameters<OnAnswer>[]) {
       const actions = fakeActions();
-      const step = movePlayers(actions, withSound, { ...room, confirmed: () => on });
+      const step = movePlayers(actions, fogged, { ...room, confirmed: () => held("crypt", { crypt: "Crypt" }), pressedOn: (sceneId) => ({ expect: `${sceneId} as drawn` }) });
       if (step.t !== "sent") return assert.fail("sent");
-      actions.sent[0]!.onAnswer!(...(end as Parameters<OnAnswer>));
-      assert.deepEqual(await step.answer, expected, what);
-      assert.deepEqual(actions.sent.map((s) => s.op.t), ["room.setPlayerScene"], what);
+      assert.equal(await settled(step.answer), "waiting");
+      actions.sent[0]!.onAnswer!(...end);
+      assert.deepEqual(await step.answer, end[0] === "refused" ? { t: "refused", refusal } : { t: "taken" });
+      assert.deepEqual(unseeded(actions.sent), [{ t: "room.setPlayerScene", sceneId: "crypt", expect: "crypt as drawn", ...SOUND }]);
+      assert.ok(actions.sent.every((s) => s.group === undefined && s.quiet === undefined));
     }
   });
 
-  test("whose answer is lost with the players there plays the scene's sound, as the move that brought them", async () => {
-    const actions = fakeActions();
-    movePlayers(actions, withSound, { ...room, confirmed: () => held("crypt", { crypt: "Crypt" }) });
-    actions.sent[0]!.onAnswer!("unknown", undefined, "snapshot");
-    assert.deepEqual(actions.sent.map((s) => s.op.t), ["room.setPlayerScene", "sound.scene"]);
-  });
-
-  test("whose answer is lost leaves the sound as somebody changed it since, and a track that went on or ended by itself is no change", async () => {
-    // Harbor runs for 60 s from 0, and the answer comes at 50 s.
-    const run = (over: Partial<MusicRun> = {}): MusicRun => ({ run: "r1", order: ["m1", "m2"], index: 0, repeat: "all", fade: 0, now: { soundId: "m1", at: 0 }, ...over });
-    const last: Partial<MusicRun> = { order: ["m1"], repeat: "off" };
-    const wind = { soundId: "wind", at: 0, volume: 50 };
-    for (const [what, before, after, sounds] of [
-      ["nothing plays", null, null, 1],
-      ["nothing plays any more or yet", null, { music: null, loops: {} }, 1],
-      ["the same", { music: run(), loops: { l1: wind } }, { music: run(), loops: { l1: wind } }, 1],
-      ["its next track is known", { music: run(), loops: {} }, { music: run({ next: { soundId: "m2", at: 60_000 } }), loops: {} }, 1],
-      ["it went on", { music: run(), loops: {} }, { music: run({ index: 1, now: { soundId: "m2", at: 40_000 } }), loops: {} }, 1],
-      ["it plays on, though it is over by this page's clock", { music: run({ ...last, now: { soundId: "m1", at: -10_001 } }), loops: {} }, { music: run({ ...last, now: { soundId: "m1", at: -10_001 } }), loops: {} }, 1],
-      ["it ended", { music: run({ ...last, now: { soundId: "m1", at: -20_000 } }), loops: {} }, { music: null, loops: {} }, 1],
-      ["other music", { music: run(), loops: {} }, { music: run({ run: "r2" }), loops: {} }, 0],
-      ["the first music", null, { music: run(), loops: {} }, 0],
-      ["music stopped", { music: run(), loops: {} }, { music: null, loops: {} }, 0],
-      ["music stopped before its end", { music: run(last), loops: {} }, { music: null, loops: {} }, 0],
-      ["paused music stopped, past where it would have ended", { music: run({ ...last, now: { soundId: "m1", at: -20_000 }, paused: 5 }), loops: {} }, { music: null, loops: {} }, 0],
-      ["music paused", { music: run(), loops: {} }, { music: run({ paused: 5 }), loops: {} }, 0],
-      ["the queue changed", { music: run(), loops: {} }, { music: run({ order: ["m1"] }), loops: {} }, 0],
-      ["a background sound begun", { music: null, loops: {} }, { music: null, loops: { l2: wind } }, 0],
-      ["a background sound stopped", { music: null, loops: { l1: wind } }, { music: null, loops: {} }, 0],
-      ["a background sound turned down", { music: null, loops: { l1: wind } }, { music: null, loops: { l1: { ...wind, volume: 10 } } }, 0],
-    ] as const) {
+  test("goes without a sound only once the server said that its sound switch is off", () => {
+    for (const [serverSound, goes] of [["on", true], ["unknown", true], ["failed", true], ["off", false]] as const) {
       const actions = fakeActions();
-      let playing: ConfirmedRoom["playing"] = before;
-      const step = movePlayers(actions, withSound, { ...room, serverNow: () => 50_000, confirmed: () => ({ ...held("crypt", { crypt: "Crypt" }), playing }) });
-      if (step.t !== "sent") return assert.fail("sent");
-      playing = after;
-      actions.sent[0]!.onAnswer!("unknown", undefined, "snapshot");
-      assert.deepEqual(await step.answer, { t: "taken" }, what);
-      assert.equal(actions.sent.length - 1, sounds, what);
+      movePlayers(actions, fogged, { ...room, serverSound });
+      assert.deepEqual(unseeded(actions.sent), [{ t: "room.setPlayerScene", sceneId: "crypt", ...(goes ? SOUND : {}) }], serverSound);
     }
   });
 
-  test("that lands after another DM's pick plays the scene's sound, as the later of the two", () => {
-    const actions = fakeActions();
-    let playing: ConfirmedRoom["playing"] = null;
-    movePlayers(actions, withSound, { ...room, confirmed: () => ({ ...held("crypt", { crypt: "Crypt" }), playing }) });
-    playing = { music: { run: "r2", repeat: "all", fade: 5, now: { soundId: "m1", at: 0 } }, loops: {} };
-    actions.sent[0]!.onAnswer!("taken");
-    assert.deepEqual(actions.sent.map((s) => s.op.t), ["room.setPlayerScene", "sound.scene"]);
-  });
-
-  test("a move the store would not queue is refused at once, with no sound", async () => {
+  test("a move the store would not queue is refused at once", async () => {
     const actions = fakeActions([1]);
-    const step = movePlayers(actions, withSound, room);
+    const step = movePlayers(actions, fogged, room);
     assert.equal(step.t, "sent");
     if (step.t !== "sent") return;
     assert.deepEqual(await step.answer, { t: "refused", refusal: undefined });
@@ -160,12 +109,10 @@ describe("a move of the players", () => {
 });
 
 describe("a reveal (Show players <scene>)", () => {
-  test("is one op that moves the players and lifts the blackout, and the sound after it", () => {
+  test("is one op that moves the players, lifts the blackout and brings the scene's sound", () => {
     const actions = fakeActions();
-    movePlayers(actions, withSound, { ...room, pressedOn: () => ({ expect: "drawn" }) }, { reveal: true });
-    assert.deepEqual(actions.sent.map((s) => s.op), [{ t: "room.setPlayerScene", sceneId: "crypt", lift: true, expect: "drawn" }]);
-    actions.sent[0]!.onAnswer!("taken");
-    assert.deepEqual(actions.sent.slice(1).map((s) => s.op.t), ["sound.scene"]);
+    movePlayers(actions, fogged, { ...room, pressedOn: () => ({ expect: "drawn" }) }, { reveal: true });
+    assert.deepEqual(unseeded(actions.sent), [{ t: "room.setPlayerScene", sceneId: "crypt", lift: true, expect: "drawn", ...SOUND }]);
   });
 
   test("asks first as a move does, and is quiet when the caller says the refusal in place", () => {
@@ -177,15 +124,14 @@ describe("a reveal (Show players <scene>)", () => {
   });
 
   test("with its answer lost is done only where the players are there and see it", async () => {
-    for (const [blackout, expected, sounds] of [[false, { t: "taken" }, 1], [true, { t: "notShown" }, 0]] as const) {
+    for (const [blackout, expected] of [[false, { t: "taken" }], [true, { t: "notShown" }]] as const) {
       for (const reveal of [true, false]) {
         const actions = fakeActions();
         const snapshot: ConfirmedRoom = { meta: { playerSceneId: "crypt", view: { blackout } }, scenes: { crypt: { name: "Crypt" } } };
-        const step = movePlayers(actions, withSound, { ...room, confirmed: () => snapshot }, { reveal });
+        const step = movePlayers(actions, fogged, { ...room, confirmed: () => snapshot }, { reveal });
         if (step.t !== "sent") return assert.fail("sent");
         actions.sent[0]!.onAnswer!("unknown", undefined, "snapshot");
         assert.deepEqual(await step.answer, reveal ? expected : { t: "taken" }, "a plain move leaves the blackout to whoever set it");
-        assert.equal(actions.sent.length - 1, reveal ? sounds : 1);
       }
     }
   });
@@ -332,7 +278,7 @@ describe("a move the server refuses while it resyncs the DM's socket", () => {
       outbox.sent = [];
       return ops;
     };
-    const dmRoom: MoveRoom = { viewingId: "doomed", sight: undefined, serverSound: "off", playlists: {}, sounds: {}, confirmed: () => store.store.getState().confirmed, serverNow: () => 0, pressedOn: (sceneId) => ({ expect: pressValue(store.store.getState().view!, { t: "room.setPlayerScene", sceneId })! }) };
+    const dmRoom: MoveRoom = { viewingId: "doomed", sight: undefined, serverSound: "off", confirmed: () => store.store.getState().confirmed, pressedOn: (sceneId) => ({ expect: pressValue(store.store.getState().view!, { t: "room.setPlayerScene", sceneId })! }) };
     const actions = { dispatch: store.dispatch, newId: () => "g1" };
     // The co-DM's delete: its frames to the DM's page wait behind the press.
     const deleteEv = order.deleted ? server.external({ t: "scene.delete", sceneId: "doomed" }, DM) : null;
@@ -382,6 +328,63 @@ describe("a move the server refuses while it resyncs the DM's socket", () => {
               assert.equal(meta?.playerSceneId, "doomed");
             }
           }
+  });
+});
+
+describe("the scene's sound beside another DM's music", () => {
+  const play = (sound: string): ClientOp => ({ t: "music.play", soundId: sound, order: [sound], run: `run-${sound}`, repeat: "one", fade: 0 });
+  const stop: ClientOp = { t: "music.stop" };
+
+  /** A, whose page has the Tavern with a shuffled playlist of its own and the players elsewhere. */
+  function table() {
+    const server = new Server();
+    const tavern = sceneOf("tavern", { name: "Tavern", fogEnabled: true, sound: { music: { playlistId: "night", repeat: "all", fade: 5, shuffle: true }, loops: [] } });
+    server.state = { ...server.state, scenes: { s1: sceneOf("s1"), tavern }, meta: { ...server.state.meta, playerSceneId: "s1" } };
+    const w = new Window(server);
+    const plays = () => server.state.playing?.music;
+    const go = () => {
+      const pressedOn = (sceneId: string) => ({ expect: pressValue(w.room.getState().view!, { t: "room.setPlayerScene", sceneId })! });
+      const step = movePlayers(w.actions, tavern, { ...room, confirmed: () => w.room.getState().confirmed, pressedOn });
+      if (step.t !== "sent") throw new Error("not sent");
+      return step.answer;
+    };
+    return { server, w, plays, go };
+  }
+
+  test("a track picked once the players are there stays, however late the first DM hears that they moved", () => {
+    const { server, w, plays, go } = table();
+    void go();
+    w.lands();
+    assert.equal(plays()?.playlistId, "night", "the scene's sound plays as the move lands");
+    server.change(play("tavern"));
+    w.hear();
+    assert.deepEqual([w.waiting, w.sent.length, plays()?.run], [[], 1, "run-tavern"]);
+  });
+
+  test("music that stopped since a move whose answer was lost stays stopped", async () => {
+    const { server, w, plays, go } = table();
+    const answer = go();
+    w.lands();
+    w.drop();
+    server.change(stop);
+    w.connect();
+    assert.deepEqual(await answer, { t: "taken" });
+    w.answerAll();
+    assert.deepEqual([plays() ?? null, server.state.meta.playerSceneId], [null, "tavern"]);
+  });
+
+  test("a move pressed with no connection brings its sound with it, and none where another DM brought the players there since", async () => {
+    for (const moved of [false, true]) {
+      const { server, w, plays, go } = table();
+      w.away(60 * 60_000);
+      const answer = go();
+      if (moved) server.change({ t: "room.setPlayerScene", sceneId: "tavern" });
+      server.change(play("storm"));
+      w.connect();
+      w.answerAll();
+      assert.equal((await answer).t, "taken", "they are there, whoever moved them");
+      assert.deepEqual([plays()?.playlistId, plays()?.run === "run-storm"], moved ? [undefined, true] : ["night", false]);
+    }
   });
 });
 

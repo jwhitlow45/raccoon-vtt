@@ -8,7 +8,8 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { framesFor, silentFrames } from "#shared/audio/mp3Testutil.ts";
 import { editHash } from "#shared/edits.ts";
 import { seekBoundMs, type MusicRun } from "#shared/sound.ts";
-import { ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { ConsoleWatch, movePlayersLine, openSideTab, OpSocket, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { HeldOps } from "./helpers/heldOps.ts";
 import { soundView, viewShows } from "./soundRoom.ts";
 import { PAST } from "./helpers/panelSweep.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
@@ -1071,6 +1072,40 @@ describe("the music player in the Sound panel", { concurrency: false }, () => {
     // The turn drew Library afresh twice, so the button that opened the maker is gone: focus goes to the one drawn now, found by its mark (MakerDialog.tsx).
     const opener = panel.getByRole("button", { name: "New playlist", exact: true });
     await waitFor("focus back on New playlist", () => opener.evaluate((el) => (el === el.ownerDocument.activeElement ? true : null)), 5_000);
+  });
+
+  test("two-5. a track another DM picks once the players are there stays, though the DM who moved them hears of the move after it", async () => {
+    const [hall, tavern] = [uuidv7(), uuidv7()];
+    await ops.send({ t: "scene.create", scene: { id: hall, name: "Hall", bounds: { w: 20, h: 14 }, fogEnabled: true } });
+    await ops.send({ t: "scene.create", scene: { id: tavern, name: "Tavern", bounds: { w: 20, h: 14 }, fogEnabled: true } });
+    await playTavern();
+    const { playlistId } = music()!;
+    const pickable = run.tavern[7]!;
+    await ops.send({ t: "scene.update", sceneId: tavern, patch: { sound: { music: { playlistId: playlistId!, repeat: "all", fade: 0, shuffle: true }, loops: [] } } });
+    await ops.send({ t: "room.setPlayerScene", sceneId: hall });
+    await ops.send({ t: "music.stop" });
+    await waitFor("silence", () => (music() === null ? true : null));
+    const late = await HeldOps.open(desk, `${server.origin}/r/${run.roomId}`, dmConsole);
+    try {
+      await openSideTab(late.page, "Scenes");
+      // The move goes out, and the page hears nothing of the room until the other DM has picked.
+      late.hold("sound.scene", true);
+      await (await movePlayersLine(late.page, "Tavern")).click();
+      const run1 = await waitFor("the Tavern's own music", () => music() ?? null);
+      assert.equal(run1.playlistId, playlistId);
+      const sound = late.ops("room.setPlayerScene")[0]!.sound as { run: string; seed: string };
+      assert.equal(run1.run, sound.run);
+      const pick = uuidv7();
+      await ops.send({ t: "music.play", run: pick, soundId: pickable, order: [pickable], repeat: "one", fade: 0 });
+      await waitFor("the other DM's track", () => (music()?.run === pick ? true : null));
+      late.letGo();
+      await late.page.waitForTimeout(1_000);
+      assert.equal(music()?.run, pick, "the track they picked plays on");
+      assert.equal(late.ops("sound.scene").length, 0);
+      assert.ok(![...dmSocket.received].some((frame) => frame.includes(sound.seed)), "no frame holds what the order was mixed with");
+    } finally {
+      await late.page.close();
+    }
   });
 
   test("mu-9. the player, Up next with Played, Library, the menus, the maker and its tabs at four sizes, 100% and 130%, dark and light: nothing over 1 px out of line", async () => {

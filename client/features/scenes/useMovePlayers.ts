@@ -4,10 +4,8 @@ import { sightOf } from "#shared/keys.ts";
 import { useDelayed } from "../../components/Loading.tsx";
 import { useRoomScope } from "../../state/scope.ts";
 import { useMoveExpect } from "../../state/press.ts";
-import { serverNow } from "../../state/timing.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { useServerRoomSoundState } from "../sound/engine/store.ts";
-import { playlistsOf, soundsOf } from "../sound/panel/state.ts";
 import { movePressed } from "./arrival.ts";
 import { moveQuestion, movePlayers, movingPlayersTo, type MoveOptions, type MoveRoom, type MoveStep } from "./movePlayers.ts";
 
@@ -30,15 +28,13 @@ export function useMovePlayers(): {
   const scope = useRoomScope();
   const viewingId = useRoomView((s) => s.sceneId);
   const sight = useRoomView((s) => (s.view ? sightOf(s.view) : undefined));
-  const sounds = useRoomView((s) => soundsOf(s.view));
-  const playlists = useRoomView((s) => playlistsOf(s.view));
   const serverSound = useServerRoomSoundState();
   const movingTo = useRoomView((s) => movingPlayersTo(s.pending));
   const pressedOn = useMoveExpect();
   const shownMovingTo = useDelayed(movingTo !== null) ? movingTo : null;
   const room = useMemo<MoveRoom>(
-    () => ({ viewingId, sight, serverSound, playlists, sounds, confirmed: () => store.getState().confirmed, serverNow: () => serverNow(store.getState()), pressedOn, pressed: (sceneId) => movePressed(scope, sceneId) }),
-    [viewingId, sight, serverSound, playlists, sounds, store, scope, pressedOn],
+    () => ({ viewingId, sight, serverSound, confirmed: () => store.getState().confirmed, pressedOn, pressed: (sceneId) => movePressed(scope, sceneId) }),
+    [viewingId, sight, serverSound, store, scope, pressedOn],
   );
   const question = useCallback((scene: Scene) => moveQuestion(scene, room), [room]);
   const move = useCallback((scene: Scene, opts?: MoveOptions) => movePlayers(actions, scene, room, opts), [actions, room]);

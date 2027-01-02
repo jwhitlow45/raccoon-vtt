@@ -560,11 +560,12 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
     await waitFor("the Barn gone", () => (sceneAt(barn) === undefined && sceneAt(loft) === undefined ? true : null));
   });
 
-  test("np-8. a scene's own sound goes out once the room took the move, and not after a move that was refused or that found the players there", async () => {
+  test("np-8. a move that another DM was faster than says so or finds the players there, and brings the scene's sound in itself", async () => {
     const { page } = late;
     await ops.send({ t: "scene.update", sceneId: run.cave, patch: { sound: { music: null, loops: [] } } });
     await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
-    const sounds = () => late.ops("sound.scene").map((op) => op.sceneId);
+    /** Each move this page sent, and whether the scene's sound went in it. Nothing of a sound goes beside it. */
+    const sounds = () => [late.ops("room.setPlayerScene").map((op) => op.sound !== undefined), late.ops("sound.scene").length];
     const moves = async () => {
       await page.waitForTimeout(PAST);
       await (await movePlayersLine(page, "Cave")).click();
@@ -579,7 +580,7 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
     await says(PRESS_CHANGED["room.setPlayerScene"]).waitFor();
     await shots.take(page, "np-8-move-too-late");
     await ops.send({ t: "view.blackout", blackout: false });
-    assert.deepEqual([playersAt(), sounds()], [run.keep, []], "refused");
+    assert.deepEqual([playersAt(), sounds()], [run.keep, [[true], 0]], "refused");
 
     late.hold("room.setPlayerScene", true);
     await moves();
@@ -587,12 +588,12 @@ describe("fe-scenes: the list of scenes and its pages", { timeout: 900_000 }, ()
     await ops.send({ t: "room.setPlayerScene", sceneId: run.cave });
     late.letGo();
     await page.waitForTimeout(500);
-    assert.deepEqual([playersAt(), sounds()], [run.cave, []], "the other DM's move was first");
+    assert.deepEqual([playersAt(), sounds()], [run.cave, [[true, true], 0]], "the other DM's move was first");
 
     await ops.send({ t: "room.setPlayerScene", sceneId: run.keep });
     await moves();
-    await waitFor("the Cave's sound", () => (sounds().length > 0 ? true : null));
-    assert.deepEqual([playersAt(), sounds()], [run.cave, [run.cave]], "taken");
+    await waitFor("the players in the Cave", () => (playersAt() === run.cave ? true : null));
+    assert.deepEqual(sounds(), [[true, true, true], 0], "taken");
   });
 
   test("np-9. End the fight for one that another DM has ended and replaced leaves the new fight on and says so", async () => {
