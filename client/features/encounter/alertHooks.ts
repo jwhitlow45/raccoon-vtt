@@ -89,11 +89,13 @@ export function useLogAlerts() {
    * somebody else, since its creature may change hands.
    */
   const [checks, setChecks] = useState<string[]>([]);
-  // Ten cards take longer to lay out than the room does, so those that stand as the page opens come once it has drawn the map.
+  // Ten cards take longer to lay out than the room does, so those that stand as the page opens come once it has drawn the map. One asked since comes at once.
   const [drawn, setDrawn] = useState(false);
   const loaded = log !== undefined;
+  const openedAt = useRef<number | null>(null);
+  if (loaded) openedAt.current ??= confirmedSeq;
   useEffect(() => (loaded ? idle(() => setDrawn(true), OPENING_MS) : undefined), [loaded]);
-  const asked = useMemo(() => JSON.stringify(drawn ? openChecks(checks, facts.view, log ?? [], you, confirmedSeq) : []), [drawn, checks, facts.view, log, you, confirmedSeq]);
+  const asked = useMemo(() => JSON.stringify(openChecks(checks, facts.view, log ?? [], you, confirmedSeq).filter((check) => drawn || lineNumber(check.logId) > openedAt.current!)), [drawn, checks, facts.view, log, you, confirmedSeq]);
   // Keyed on what they ask, not the view, for the column's alerts (FightAlerts).
   const prompts = useMemo(() => JSON.parse(asked) as ConcentrationPrompt[], [asked]);
   const [notices, setNotices] = useState<Notice[]>([]);
