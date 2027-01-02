@@ -57,6 +57,8 @@ const run = {
   roomName: `E2E reload keeps the map ${new Date().toISOString().slice(0, 19)}`,
   ground: uuidv7(),
   upper: uuidv7(),
+  /** A small floor over the other two, which are of one size. */
+  attic: uuidv7(),
   thorn: uuidv7(),
   /** On the ground floor, where no player sees it. */
   lurker: uuidv7(),
@@ -177,11 +179,18 @@ async function letGo(page = dm): Promise<void> {
   if ((await close.count()) > 0) await close.first().click();
 }
 
-/** Taps Thorn on the DM's map, which opens his window. */
-async function tapThorn(m: Map): Promise<void> {
+/** Taps a creature on the DM's map, which opens its window. */
+async function tapOn(m: Map, at: { x: number; y: number }): Promise<void> {
   const box = await mapCanvasBox(dm);
-  await dm.mouse.click(box.x + m.x + (THORN.x + 0.5) * m.scale, box.y + m.y + (THORN.y + 0.5) * m.scale);
+  await dm.mouse.click(box.x + m.x + (at.x + 0.5) * m.scale, box.y + m.y + (at.y + 0.5) * m.scale);
   await dm.locator('[role="dialog"][data-bar-mode]').waitFor();
+}
+const tapThorn = (m: Map) => tapOn(m, THORN);
+
+/** Steps the DM's page to another floor by its key. */
+async function step(key: "]" | "[", floor: string): Promise<void> {
+  await dm.keyboard.press(key);
+  await waitFor(floor, async () => (await shownFloor(dm)) === floor || null);
 }
 
 /** The DM's page as a new tab opens the room, in Top-down. */
@@ -215,6 +224,9 @@ describe("where the map is on a page that reloads", { timeout: 600_000 }, () => 
     await ops.send({ t: "scene.create", scene: { id: run.ground, name: "Keep", bounds } });
     await ops.send({ t: "scene.create", scene: { id: run.upper, name: "Keep", bounds }, floor: { beside: run.ground, side: "above", besideName: "Hall" } });
     await ops.send({ t: "scene.update", sceneId: run.upper, patch: { floor: { name: "Loft" } } });
+    await ops.send({ t: "scene.create", scene: { id: run.attic, name: "Keep", bounds }, floor: { beside: run.upper, side: "above" } });
+    await ops.send({ t: "scene.update", sceneId: run.attic, patch: { floor: { name: "Attic" }, bounds: { w: 20, h: 15 } } });
+    await waitFor("the small Attic", () => dmSocket.state?.scenes[run.attic]?.bounds.w === 20 || null);
     await ops.send({ t: "room.setPlayerScene", sceneId: run.ground });
     const token = (id: string, name: string, at: { x: number; y: number }, extra: object) => ops.send({ t: "token.create", token: { id, name, size: "medium", ...at, actor: { inline: creature(12) }, ...extra } as never });
     await token(run.thorn, "Thorn", THORN, { sceneId: run.ground, kind: "pc", visibility: "all", disposition: "ally", ownerIds: [patId] });
@@ -309,6 +321,37 @@ describe("where the map is on a page that reloads", { timeout: 600_000 }, () => 
     const small = await resting(dm);
     await pressFit(dm);
     alike(await resting(dm), small, "in a new window it is the fit that a press gives");
+  });
+
+  test("rk-4c2. a Fit pressed beside a token's window comes back beside it, one lent to a window comes back lent and is whole again as that closes, and one carried to a smaller floor comes back around the squares it showed", async () => {
+    const opened = await dmAnew();
+    await tapThorn(opened);
+    await pressFit(dm);
+    const beside = await resting(dm);
+    alike(await again(), beside, "pressed beside Thorn's window");
+    alike(await again(), beside, "a second time");
+    await letGo();
+    alike(await resting(dm), beside, "and it stays there as the window closes");
+    await pressFit(dm);
+    const whole = await resting(dm);
+    assert.ok(whole.scale > beside.scale + 1, "without the window it is larger");
+    // The Lurker stands where its window opens, so the map makes way.
+    await tapOn(whole, LURKER);
+    const lent = await resting(dm);
+    assert.ok(whole.x - lent.x > 20, `the map was lent: ${whole.x} to ${lent.x}`);
+    const shown = await resting(tv);
+    alike(await again(), lent, "lent to the Lurker's window");
+    alike(await resting(tv), shown, "the display");
+    await letGo();
+    alike(await resting(dm), whole, "whole again as the window closes");
+    await step("]", "Loft");
+    await step("]", "Attic");
+    alike(await resting(dm), whole, "carried to the Attic");
+    alike(await again(), whole, "on the Attic");
+    await step("[", "Loft");
+    await step("[", "Hall");
+    alike(await resting(dm), whole, "and down again");
+    alike(await resting(tv), shown, "which is still all of the floor for the display");
   });
 
   test("rk-4d. a page that was taken up or down to a creature for the DM alone comes back on that floor, and the display is sent nothing", async () => {
@@ -423,6 +466,23 @@ describe("where the map is on a page that reloads", { timeout: 600_000 }, () => 
     alike(await again(pat), own, "a place the app brought Pat to, with Follow me off");
   });
 
+  test("rk-4f2. with Follow me on, a zoom that went to a display alone is still its zoom after the DM's page reloads", async () => {
+    await ops.send({ t: "view.follow", follow: true });
+    try {
+      const opened = await dmAnew();
+      const box = await mapCanvasBox(dm);
+      await dm.mouse.move(box.x + 540, box.y + 450);
+      await dm.mouse.wheel(0, -200);
+      const zoomed = await resting(dm);
+      assert.ok(zoomed.scale > opened.scale + 5, "the DM zoomed");
+      const shown = await tvAgain();
+      alike(await again(), zoomed, "the DM's map");
+      alike(await resting(tv), shown, "the display");
+    } finally {
+      await ops.send({ t: "view.follow", follow: false });
+    }
+  });
+
   test("rk-4g. a map nobody has moved opens on its first view, and neither a token's window nor a phone's sheet that comes back moves it, and a zoom alone comes back and tells nobody", async () => {
     const opened = await dmAnew();
     const shown = await resting(tv);
@@ -449,13 +509,22 @@ describe("where the map is on a page that reloads", { timeout: 600_000 }, () => 
     assert.ok(Math.abs(Math.log(scale / shownNow.scale)) < 0.6, "the display did not leave the party");
 
     const phone = await dmAnew(PHONE);
+    const onTv = await resting(tv);
     await dm.locator('nav[aria-label="Tools"] button[title="Panels"]').click();
     await dm.getByRole("region", { name: "Panels" }).getByRole("button", { name: "Journal", exact: true }).click();
     await dm.locator("dialog[data-rvtt-sheet][open]").waitFor();
     alike(await again(), phone, "under the sheet");
     await dm.locator("dialog[data-rvtt-sheet][open]").waitFor();
     await shots.take(dm, "rk-4g-sheet-back-390");
+    alike(await resting(tv), onTv, "the display, which hears nothing of the sheet");
     await pressFit(dm);
+    const above = await resting(dm);
+    alike(await again(), above, "Fit the map pressed above the sheet");
+    await shots.take(dm, "rk-4g-fit-above-sheet-390");
+    await dm.getByRole("button", { name: /^Close Journal/ }).first().click();
+    await pressFit(dm);
+    const under = await resting(dm);
+    assert.ok(under.y > above.y + 50, `without the sheet it stands lower: ${under.y}, not ${above.y}`);
   });
 
   test("rk-4h. in a window of another size the same ground is in the middle at the same zoom, in Isometric too", async () => {
