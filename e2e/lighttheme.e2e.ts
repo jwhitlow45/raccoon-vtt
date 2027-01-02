@@ -11,6 +11,7 @@ import { PALETTES } from "../client/lib/theme.ts";
 import { lightOnly, normal, parseColor, partColors, ratio, sweepContrast, sweepRing, type Sweep } from "./helpers/contrast.ts";
 import { versionChar } from "../client/features/dungeon/seed.ts";
 import { foldLine, openGroup, previewAs, SHUT, openStatBlock } from "./helpers/groups.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, PREVIEW_SOCKET, pagePoint, pickOption, pickTool, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, waitFor, openNewScene, type Server, barControl } from "./harness.ts";
 import { cookieOf, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
@@ -799,6 +800,7 @@ describe("the light theme", { concurrency: false }, () => {
           localStorage.setItem("rvtt.theme", "light");
           localStorage.setItem("rvtt.uiScale", sc);
         }, String(scale));
+        await opensAnew(player);
         await player.reload();
         await band(player, `home ${at}`, true);
         await openAt(player, scale, "light");

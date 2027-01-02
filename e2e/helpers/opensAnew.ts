@@ -1,4 +1,4 @@
-import type { Page } from "playwright-core";
+import type { BrowserContext, Page } from "playwright-core";
 
 const MARK = "e2e.opensAnew";
 const marked = new WeakSet<Page>();
@@ -23,4 +23,21 @@ export async function opensAnew(page: Page): Promise<void> {
     }, MARK);
   }
   await page.evaluate((mark) => sessionStorage.setItem(mark, "1"), MARK);
+}
+
+/**
+ * Has every address a test goes to open its room as a new tab does, as most
+ * files open one room again and again in one tab and start each step from
+ * there. A reload and a step back still come back to where the page was.
+ */
+export async function addressOpensAnew(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    const [load] = performance.getEntriesByType("navigation") as unknown as { type: string }[];
+    if (load?.type !== "navigate") return;
+    try {
+      for (const key of Object.keys(sessionStorage)) if (key.startsWith("rvtt.place.")) sessionStorage.removeItem(key);
+    } catch {
+      // A blank page or a frame of its own has no storage.
+    }
+  });
 }

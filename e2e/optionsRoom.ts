@@ -1,3 +1,4 @@
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -226,6 +227,7 @@ export const DESK: Size = { width: 1280, height: 800, insets: {} };
 /** Loads the room again at an interface size, on the whole map, which a small screen does not open on. */
 export async function reloadAt(page: Page, scale: number): Promise<void> {
   await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+  await opensAnew(page);
   await page.reload();
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.locator(".konvajs-content").first().waitFor();

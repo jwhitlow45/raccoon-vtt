@@ -8,6 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import sharp from "sharp";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldPart, openGroup, previewAs } from "./helpers/groups.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { ConsoleWatch, OpSocket, openSideTab, pagePoint, pickTool, pressFit, ROOT, Shots, sideTabName, sleep, SocketWatch, startServer, Touches, waitFor, type Server } from "./harness.ts";
 import { lookOf } from "../client/features/weather/looks.ts";
 import { particleCount, WRAP_MARGIN } from "../client/features/weather/sim.ts";
@@ -133,6 +134,7 @@ async function moving(page: Page, key = "rain heavy strong"): Promise<void> {
   if (was.level === "full") return;
   // Said in the log, so a step-down on a machine with a GPU, which this reload would hide, shows there (CIFIX-F3). fu49perfc-1 holds the step-down itself to a cost the test sets.
   run.measured.push(`moving: ${page === dm ? "the DM's" : page === pat ? "Pat's" : "a"} page had stepped down to ${was.level}, opened again`);
+  await opensAnew(page);
   await page.reload();
   // The visible stage: in Isometric the first in the page is the hidden Top-down tree's.
   await page.locator(".konvajs-content:visible").first().waitFor();

@@ -10,6 +10,7 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Loca
 import { mapCanvasBox, ConsoleWatch, openSceneGroup, openSideTab, OpSocket, pagePoint, pickTool, readCamera, sceneGroup, sceneGroupFold, Shots, showCells, sideTabName, SocketWatch, startServer, Touches, waitFor, wholeInReach, type Server, barControl } from "./harness.ts";
 import { theme } from "../client/lib/theme.ts";
 import { foldLine, foldPart, foldValue, openGroup } from "./helpers/groups.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { SCENE_GROUP_NAMES } from "./helpers/sceneGroups.ts";
 import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
@@ -88,6 +89,7 @@ async function reloadAt(page: Page, scale: number): Promise<void> {
   const now = await page.evaluate(() => localStorage.getItem("rvtt.uiScale"));
   if (now !== String(scale)) await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
   await ops.passChecks();
+  await opensAnew(page);
   await page.reload();
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.locator(".konvajs-content").first().waitFor();

@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import { barControl, ConsoleWatch, expandBar, OpSocket, openSideTab, pagePoint, Shots, sideTabName, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { openGroup } from "./helpers/groups.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
@@ -90,6 +91,7 @@ async function clearOfWords(term: Locator, box: Box, what: string): Promise<void
 async function phoneAt(size: { width: number; height: number }, scale: number): Promise<void> {
   await pat.setViewportSize(size);
   await pat.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+  await opensAnew(pat);
   await pat.reload();
   await pat.getByRole("status", { name: "Connected" }).first().waitFor();
   await pat.locator(".konvajs-content").first().waitFor();

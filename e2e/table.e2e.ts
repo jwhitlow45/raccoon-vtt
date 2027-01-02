@@ -261,7 +261,7 @@ describe("raccoon-vtt table basics", { timeout: 120_000 }, () => {
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
   });
 
-  test("5. after a reload with a sheet open, Back leaves the room at once", async () => {
+  test("5. a sheet open over a reload is there again, and Back closes it and then leaves the room, with no step left over from before", async () => {
     if (!new URL(dm.url()).pathname.startsWith("/r/")) {
       await dm.goto(`${server.origin}/r/${run.roomId}`);
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
@@ -271,8 +271,13 @@ describe("raccoon-vtt table basics", { timeout: 120_000 }, () => {
     await dm.reload();
     await waitFor("the snapshot after the reload", () => dmSocket.snapshotBytes.length > snapshots || null);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
+    const chat = dm.locator('dialog[data-rvtt-sheet][aria-label="Chat"]');
+    await chat.waitFor();
+    await dm.goBack();
+    await chat.waitFor({ state: "detached" });
+    assert.ok(new URL(dm.url()).pathname.startsWith("/r/"), "the first Back closed the sheet alone");
     await dm.goBack();
     await dm.getByRole("heading", { name: "RaccoonVTT" }).waitFor();
-    assert.equal(new URL(dm.url()).pathname, "/", "the first Back went to Home");
+    assert.equal(new URL(dm.url()).pathname, "/", "the second Back went to Home");
   });
 });

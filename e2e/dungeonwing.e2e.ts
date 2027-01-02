@@ -9,6 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { cornerAt, hexCenter, hexCorners, hexNeighbors, type Hex, type HexGrid } from "../shared/rules/hex.ts";
 import type { RoomState } from "../shared/model.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { mapCanvasBox, ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressFit, Shots, sideTabName, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
 import { pressScene } from "./helpers/pressAgain.ts";
 import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
@@ -521,6 +522,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
           await page.setViewportSize(size);
           await page.goto(`${server.origin}/r/${run.roomId}`);
           await page.evaluate((v) => localStorage.setItem("rvtt.uiScale", v), scale);
+          await opensAnew(page);
           await page.reload();
           await page.locator(".konvajs-content").first().waitFor();
           await pressFit(page);
@@ -742,6 +744,7 @@ describe("raccoon-vtt Add a wing: the DM's mode, pane and ghost", { timeout: 900
         await page.setViewportSize(size);
         await page.goto(`${server.origin}/r/${run.roomId}`);
         await page.evaluate((v) => localStorage.setItem("rvtt.uiScale", v), scale);
+        await opensAnew(page);
         await page.reload();
         await page.locator(".konvajs-content").first().waitFor();
         await pressFit(page);

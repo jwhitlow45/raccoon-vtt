@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { barControl, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { endTurnInBar } from "./helpers/endTurn.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { cookieOf, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
@@ -134,6 +135,7 @@ export async function view(page: Page, cdp: CDPSession, size: Size): Promise<voi
 
 export async function reloadAt(page: Page, scale: number): Promise<void> {
   await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+  await opensAnew(page);
   await page.reload();
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.locator(".konvajs-content").first().waitFor();

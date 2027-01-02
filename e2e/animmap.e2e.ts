@@ -11,6 +11,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { ConsoleWatch, OpSocket, openSceneGroup, openSideTab, pagePoint, pickTool, pressFit, ROOT, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, openNewScene, type Server } from "./harness.ts";
 import { openGroup, previewAs } from "./helpers/groups.ts";
 import { dismissNextStep } from "./helpers/nextStep.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { cookieOf, createRoom as makeRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
@@ -199,6 +200,7 @@ const GROUND = { r: 0x16, g: 0x16, b: 0x1a };
 /** Pat's page in `scheme`, as This device's Theme keeps it, after a reload that also fits the scene again. */
 async function setScheme(page: Page, scheme: "dark" | "light"): Promise<void> {
   await page.evaluate((s) => localStorage.setItem("rvtt.theme", s), scheme);
+  await opensAnew(page);
   await page.reload();
   await page.locator(".konvajs-content").first().waitFor();
   await waitFor(`the page turns ${scheme}`, async () => ((await page.evaluate(() => document.documentElement.getAttribute("data-rvtt-scheme"))) === scheme ? true : null), 5_000);
@@ -900,6 +902,7 @@ describe("animated maps", { concurrency: false }, () => {
     await sleep(500);
     assert.deepEqual(await srcClashes(pat), []);
     // Pat's map as it opens, for the steps after: a reload fits the scene again.
+    await opensAnew(pat);
     await pat.reload();
     await pat.locator(".konvajs-content").first().waitFor();
     await boardSays(pat, "playing");
@@ -1192,6 +1195,7 @@ describe("animated maps", { concurrency: false }, () => {
         for (const scale of ["1", "1.3"]) {
           await page.evaluate((v) => localStorage.setItem("rvtt.uiScale", v), scale);
           await page.setViewportSize(size);
+          await opensAnew(page);
           await page.reload();
           await page.locator(".konvajs-content").first().waitFor();
           const m = await openThisDevice(page);

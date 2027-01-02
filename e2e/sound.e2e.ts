@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldPart, openGroup } from "./helpers/groups.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { namedId, ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { addSound, errors, inStep, IPHONE_AUDIO, musicVoice, readTap, roomSoundScript, SOUND_TAP, SOUND_TEST_FLAG, soundProbe, soundSays, tapGlitches, toneSound, uploadSound, type SoundProbe } from "./soundRoom.ts";
 import { cookieOf, createRoom as makeRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
@@ -722,6 +723,7 @@ describe("synced music and sound", { concurrency: false }, () => {
     const sized = async (page: Page, size: (typeof SIZES)[number], key: string, scale: number) => {
       await page.setViewportSize({ width: size.width, height: size.height });
       await page.evaluate(([k, s]) => localStorage.setItem(k as string, String(s)), [key, scale] as const);
+      await opensAnew(page);
       await page.reload();
     };
 

@@ -6,6 +6,7 @@ import type { BrowserContext, Page } from "playwright-core";
 import { screenToView } from "../client/lib/camera.ts";
 import { flatHeights, isometric, pickWalk, toView, toWorld } from "../client/lib/view.ts";
 import { mapCanvasBox, openSideTab, pickTool, pressOption, readCamera, restingCamera, Touches, waitFor } from "./harness.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { actor, assertNoConsoleErrors, browser, chrome, closeAll, createRoom, dm, dmCdp, dmContext, dmSocket, openBrowsers, ops, player, playerCdp, playerSocket, run, server, setUp, shots, sidePanelChoice, type Rect } from "./bardockRoom.ts";
 import { openView, shownFloor } from "./helpers/viewMenu.ts";
@@ -110,6 +111,7 @@ async function viewChoice(page: Page, pick: "topDown" | "isometric" | null): Pro
     },
     [`rvtt.view.${run.roomId}`, pick && JSON.stringify({ v: 1, pick, turns: [] })] as const,
   );
+  await opensAnew(page);
   await page.reload();
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
 }

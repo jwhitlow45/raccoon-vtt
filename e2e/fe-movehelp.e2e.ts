@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { assertCanvasAt, ConsoleWatch, dragCells, OpSocket, pagePoint, Shots, SocketWatch, sleep, startServer, tapCell, waitFor, type Server } from "./harness.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
@@ -165,6 +166,7 @@ async function dragReading(page: Page, from: Cell, to: Cell): Promise<string | n
 /** The page with its Say token moves switch (client/features/device/settings.ts) set so, loaded afresh. */
 async function sayMoves(page: Page, on: boolean): Promise<void> {
   await page.evaluate((value) => localStorage.setItem("rvtt.sayMoves", value), on ? "on" : "off");
+  await opensAnew(page);
   await page.reload();
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await page.locator(".konvajs-content").first().waitFor();

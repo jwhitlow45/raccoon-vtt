@@ -8,6 +8,7 @@ import sharp from "sharp";
 import { uuidv7 } from "#shared/ids.ts";
 import { previewAs } from "./helpers/groups.ts";
 import { ratio } from "./helpers/contrast.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { removeTwice } from "./helpers/pressAgain.ts";
 import { assertCanvasAt, ConsoleWatch, openPage, openSideTab, OpSocket, pickOption, pickTool, Shots, SocketWatch, sideTabName, sleep, startServer, waitFor, type Server } from "./harness.ts";
 import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
@@ -456,6 +457,7 @@ describe("raccoon-vtt: the DM's fog, striped and in words", { timeout: 420_000 }
           await phone.setViewportSize({ width, height: 844 });
           await openPage(phone, `${server.origin}/r/${run.roomId}`);
           await phone.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+          await opensAnew(phone);
           await phone.reload();
           await boardReady(phone);
           await pickTool(phone, "Fog");

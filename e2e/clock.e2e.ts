@@ -10,6 +10,7 @@ import type { Calendar, LogEntry } from "#shared/model.ts";
 import { PRESS_CHANGED } from "#shared/presses.ts";
 import { ConsoleWatch, openSideTab, OpSocket, Shots, sideTabName, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { HeldOps } from "./helpers/heldOps.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { panelIn, sweep, SWEEP } from "./helpers/panelSweep.ts";
 import { playControl, undoSetup } from "./helpers/undoScope.ts";
 import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
@@ -676,6 +677,7 @@ describe("the room clock's Time panel", () => {
     await ops.send({ t: "view.blackout", blackout: true });
     await dm.setViewportSize({ width: 1024, height: 768 });
     const row = async () => {
+      await opensAnew(dm);
       await dm.reload();
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await dm.waitForTimeout(300);

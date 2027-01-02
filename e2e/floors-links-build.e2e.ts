@@ -9,6 +9,7 @@ import type { FloorLink, RoomState, Scene } from "#shared/model.ts";
 import { LINK_WORDS } from "#shared/rules/floorLinks.ts";
 import { floorRoot, LINK_PANE_ATTR } from "../client/features/floors/ids.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { dismissToasts } from "./helpers/toasts.ts";
 import { ConsoleWatch, dragCells, OpSocket, goToFloor, openSceneGroup, openSideTab, pagePoint, pickOption, pickTool, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, type Server } from "./harness.ts";
@@ -554,6 +555,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
           const label = `${size.width}x${size.height}${scale === 1 ? "" : "-130"}`;
           await dm.setViewportSize(size);
           await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+          await opensAnew(dm);
           await dm.reload();
           await dm.getByRole("status", { name: "Connected" }).first().waitFor();
           await backOnGround();
@@ -570,6 +572,7 @@ describe("raccoon-vtt stairs and ladders: the DM's building side", { timeout: 90
     } finally {
       await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
       await dm.setViewportSize(WIDE);
+      await opensAnew(dm);
       await dm.reload();
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     }

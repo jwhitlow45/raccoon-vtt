@@ -1,5 +1,6 @@
 import { previewAs } from "./helpers/groups.ts";
 import { HeldOps } from "./helpers/heldOps.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
@@ -233,6 +234,7 @@ function stopNote(text: string) {
 async function playerAt(size: { width: number; height: number }, scale: string): Promise<void> {
   await player.evaluate((s) => localStorage.setItem("rvtt.uiScale", s), scale);
   await player.setViewportSize(size);
+  await opensAnew(player);
   await player.reload();
   await player.getByRole("status", { name: "Connected" }).first().waitFor();
   await player.locator(".konvajs-content").first().waitFor();

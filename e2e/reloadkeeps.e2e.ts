@@ -19,11 +19,11 @@ import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/
  * new tab. pageupdate.e2e.ts has the same over an update, and the map's
  * place and the tool in hand are reloadkeeps-map's and reloadkeeps-tools'.
  *
- * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and nine. The
+ * It runs with `pnpm test:e2e` on E2E_PORT plus one hundred and twelve. The
  * other environment variables are the smoke run's (smoke.e2e.ts).
  */
 
-const PORT = Number(process.env.E2E_PORT ?? 3100) + 109;
+const PORT = Number(process.env.E2E_PORT ?? 3100) + 112;
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://raccoon:raccoon@localhost:5434/raccoon";
 const SHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? "test-results/e2e-screenshots";
 

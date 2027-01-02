@@ -12,6 +12,7 @@ import { trapPreset } from "#shared/srd/traps.ts";
 import { ConsoleWatch, dragCells, expandBar, OpSocket, openSideTab, pagePoint, pickOption, pickTool, pressFit, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { foldLine } from "./helpers/groups.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pressScene } from "./helpers/pressAgain.ts";
 import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
@@ -300,6 +301,7 @@ async function deselect(page: Page): Promise<void> {
 async function sizeTo(page: Page, size: { width: number; height: number }, scale: number): Promise<void> {
   await page.setViewportSize(size);
   await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+  await opensAnew(page);
   await page.reload();
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
   await sleep(800);
@@ -310,6 +312,7 @@ async function sizeTo(page: Page, size: { width: number; height: number }, scale
 async function deskAgain(page: Page): Promise<void> {
   await page.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
   await page.setViewportSize(DESK);
+  await opensAnew(page);
   await page.reload();
   await page.getByRole("status", { name: "Connected" }).first().waitFor();
 }

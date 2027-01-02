@@ -10,6 +10,7 @@ import { barControl, ConsoleWatch, OpSocket, openSideTab, pagePoint, pickOption,
 import { pressFast } from "./helpers/pace.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, openGroup } from "./helpers/groups.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
@@ -214,6 +215,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await foldLine(menu, "Rolls").click();
     await menu.locator("[data-dice-set]").first().waitFor();
     assert.deepEqual(alignmentLines(await measureAlignment(foldLine(menu, "Rolls").locator("xpath=ancestor::h3[1]")), "This device's Rolls header open"), []);
+    await opensAnew(player);
     await player.reload();
     await player.getByRole("status", { name: "Connected" }).first().waitFor();
     menu = await openThisDevice();
@@ -1273,6 +1275,7 @@ describe("raccoon-vtt shortcut sheet on a desktop and an Android phone", { timeo
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
 
     // A touch phone that has shown no keyboard names no key. The reload forgets the keys pressed on it before.
+    await opensAnew(player);
     await player.reload();
     await player.getByRole("status", { name: "Connected" }).first().waitFor();
     const phoneView = player.getByRole("button", { name: /^View: / });

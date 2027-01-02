@@ -9,6 +9,7 @@ import type { RoomState } from "#shared/model.ts";
 import { theme } from "../client/lib/theme.ts";
 import { ConsoleWatch, openPage, openSideTab, OpSocket, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { foldLine, openGroup } from "./helpers/groups.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
@@ -450,6 +451,7 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
     const page = await context.newPage();
     await page.goto(`${server.origin}/r/${run.shownId}`);
     await page.evaluate(() => localStorage.setItem("rvtt.uiScale", "1.3"));
+    await opensAnew(page);
     await page.reload();
     await page.getByLabel("Player password").fill(run.password);
     let asked = 0;
@@ -483,6 +485,7 @@ describe("the room's screens in the new controls", { timeout: 900_000 }, () => {
     const page = await context.newPage();
     await page.goto(`${server.origin}/r/${run.roomId}`);
     await page.evaluate(() => (localStorage.setItem("rvtt.uiScale", "1"), localStorage.setItem("rvtt.keys", JSON.stringify({ v: 1, keys: { "tool:fog": "j", "tool:draw": "k", "tool:ruler": "y" } }))));
+    await opensAnew(page);
     await page.reload();
     await page.getByRole("status", { name: "Connected" }).first().waitFor();
     await page.keyboard.press("?");

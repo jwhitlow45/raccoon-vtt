@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, expandBar, OpSocket, pagePoint, Shots, SocketWatch, sleep, startServer, tapCell, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, disabledLookLines, measureAlignment } from "./helpers/alignment.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
@@ -309,6 +310,7 @@ describe("Go up and Go down, and the stairs on the board", { concurrency: false 
     const lines: string[] = [];
     for (const scale of [1, 1.3]) {
       await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+      await opensAnew(dm);
       await dm.reload();
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await sleep(600);
@@ -318,6 +320,7 @@ describe("Go up and Go down, and the stairs on the board", { concurrency: false 
       await shots.take(dm, `flrl-2-dm-bar-go-up-${scale * 100}`);
     }
     await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
+    await opensAnew(dm);
     await dm.reload();
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     assert.deepEqual(lines, [], "the DM's passing row out of line");
@@ -476,6 +479,7 @@ describe("Go up and Go down, and the stairs on the board", { concurrency: false 
           const at = `${size.width}x${size.height}${scale === 1 ? "" : "-130"}`;
           await ana.setViewportSize(size);
           await ana.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+          await opensAnew(ana);
           await ana.reload();
           await ana.getByRole("status", { name: "Connected" }).first().waitFor();
           await sleep(800);
@@ -503,6 +507,7 @@ describe("Go up and Go down, and the stairs on the board", { concurrency: false 
     } finally {
       await ana.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
       await ana.setViewportSize(PHONE);
+      await opensAnew(ana);
       await ana.reload();
       await ana.getByRole("status", { name: "Connected" }).first().waitFor();
     }

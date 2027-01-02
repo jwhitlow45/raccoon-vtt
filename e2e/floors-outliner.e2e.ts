@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, Shots, SocketWatch, openSideTab, sleep, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
 import { cookieOf, createRoom, creature, deleteRoom } from "./helpers/room.ts";
 
@@ -197,6 +198,7 @@ describe("The outliner's Other floors", { concurrency: false }, () => {
           const at = `${size.width}x${size.height}${scale === 1 ? "" : "-130"}`;
           await dm.setViewportSize(size);
           await setScale(scale);
+          await opensAnew(dm);
           await dm.reload();
           await dm.getByRole("status", { name: "Connected" }).first().waitFor();
           await sleep(800);
@@ -222,6 +224,7 @@ describe("The outliner's Other floors", { concurrency: false }, () => {
     } finally {
       await setScale(1);
       await dm.setViewportSize(DESK);
+      await opensAnew(dm);
       await dm.reload();
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     }
@@ -235,6 +238,7 @@ describe("The outliner's Other floors", { concurrency: false }, () => {
     const load = async (size: { width: number; height: number }, scale: number) => {
       await dm.setViewportSize(size);
       await setScale(scale);
+      await opensAnew(dm);
       await dm.reload();
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       const panel = await openOutliner(dm);
@@ -269,6 +273,7 @@ describe("The outliner's Other floors", { concurrency: false }, () => {
       for (const id of ids) await ops.send({ t: "token.delete", tokenId: id }).catch(() => {});
       await setScale(1);
       await dm.setViewportSize(DESK);
+      await opensAnew(dm);
       await dm.reload();
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     }

@@ -7,6 +7,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { openGroup } from "./helpers/groups.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { mapCanvasBox, restingCamera, applyHp, barControl, ConsoleWatch, hpApply, OpSocket, openSceneGroup, pagePoint, pickOption, pickTool, reopenRoom, Shots, showCells, SocketWatch, startServer, tapCell, Touches, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { outlinerRow } from "./helpers/outliner.ts";
@@ -198,6 +199,7 @@ async function setUp(view: { width: number; height: number; scale: number; top?:
   await dm.setViewportSize({ width: view.width, height: view.height });
   await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), view.scale);
   // A page that loads asks the concentration saves that still wait, which each test but kc-1 starts without.
+  await opensAnew(dm);
   if (view.keepChecks) await dm.reload();
   else {
     await ops?.passChecks();

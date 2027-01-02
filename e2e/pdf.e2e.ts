@@ -11,6 +11,7 @@ import { ConsoleWatch, openSideTab, OpSocket, reopenRoom, Shots, sideTabName, So
 import type { Handout } from "#shared/model.ts";
 import { A5, BANDS, LETTER, LETTER_WIDE, bandProblem, fontBoxDistance, pdfOf, shapeProblem, type PdfPage } from "./pdfFixture.ts";
 import { previewAs } from "./helpers/groups.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pressSettled, removeTwice } from "./helpers/pressAgain.ts";
 import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
@@ -1594,6 +1595,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
       // As much room as at 100%, so the side panel stays.
       await dm.setViewportSize({ width: Math.round(window.width * scale), height: Math.round(window.height * scale) });
       await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+      await opensAnew(dm);
       await dm.reload();
       await openSideTab(dm, "Library");
       await cleanUp.scrollIntoViewIfNeeded();
@@ -1742,6 +1744,7 @@ describe("raccoon-vtt pdf handouts run", { timeout: 900_000 }, () => {
     consoles.dm.allow = [/Failed to load resource: net::ERR_INTERNET_DISCONNECTED/];
     try {
       // A fresh page: a list loaded by an earlier step would stay shown over a failed refresh, as it should.
+      await opensAnew(dm);
       await dm.reload();
       await openSideTab(dm, "Library");
       const library = dm.getByRole("tabpanel", { name: "Library" });

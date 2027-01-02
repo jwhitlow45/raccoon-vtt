@@ -21,6 +21,7 @@ import { coverBrowser, coverContext } from "./coverage.ts";
 import { foldLine } from "./helpers/groups.ts";
 import { LOCALHOST_IN_CHROME, LOOPBACK } from "./helpers/localhost.ts";
 import { RUN_ENV, RUN_HEADER } from "./helpers/namesItsRun.ts";
+import { addressOpensAnew } from "./helpers/opensAnew.ts";
 import { paceBrowser, paceContext, pacePresses } from "./helpers/pace.ts";
 
 /**
@@ -333,11 +334,10 @@ export async function reopenRoom(page: Page): Promise<void> {
  * aborts one navigation and has landed by the time the abort is reported,
  * and a test closes at most a sheet and a bar together, hence three tries.
  *
- * A room opens as in a new tab, without where the page before was in it
- * (client/lib/place.ts). A reload brings that back, as it does for a person.
+ * A room opens as in a new tab, as with every address a test goes to
+ * (helpers/opensAnew.ts addressOpensAnew).
  */
 export async function openPage(page: Page, url: string): Promise<void> {
-  await forgetPlaces(page);
   for (let attempt = 1; ; attempt++) {
     try {
       await page.goto(url);
@@ -348,21 +348,6 @@ export async function openPage(page: Page, url: string): Promise<void> {
       console.log(`openPage: the page's own history step aborted opening ${url}, try ${attempt + 1}`);
     }
   }
-}
-
-/** Ends the records of where the page was in its rooms as it goes, right after the page itself has written them. */
-async function forgetPlaces(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const forget = () => {
-      try {
-        for (const key of Object.keys(sessionStorage)) if (key.startsWith("rvtt.place.")) sessionStorage.removeItem(key);
-      } catch {
-        // A blank page has no storage.
-      }
-    };
-    addEventListener("pagehide", forget);
-    document.addEventListener("visibilitychange", forget);
-  });
 }
 
 /**
@@ -436,6 +421,12 @@ chromium.launch = async (options?: Parameters<typeof chromium.launch>[0]) => {
   const browser = await launch(launchOptions(options));
   tellBrowser(browser.version());
   paceBrowser(browser);
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...options) => {
+    const context = await newContext(...options);
+    await addressOpensAnew(context);
+    return context;
+  };
   if (COVERAGE_DIR) coverBrowser(browser, COVERAGE_DIR);
   return browser;
 };
@@ -447,6 +438,7 @@ chromium.launchPersistentContext = async (...args: Parameters<typeof chromium.la
   const version = context.browser()?.version();
   if (version) tellBrowser(version);
   await paceContext(context);
+  await addressOpensAnew(context);
   if (COVERAGE_DIR) await coverContext(context, COVERAGE_DIR);
   return context;
 };

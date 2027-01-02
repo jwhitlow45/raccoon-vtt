@@ -9,6 +9,7 @@ import sharp from "sharp";
 import { mapCanvasBox, ConsoleWatch, openSceneGroup, openSideTab, OpSocket, pagePoint, pickOption, pickTool, readCamera, reopenRoom, Shots, sideTabName, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
 import { alignmentLines, LIMIT_PX, measureAlignment } from "./helpers/alignment.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pressScene, pressSettled } from "./helpers/pressAgain.ts";
 import { openView, shownView } from "./helpers/viewMenu.ts";
 import { boardSizes } from "../client/lib/boardScale.ts";
@@ -1174,6 +1175,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
       for (const scale of [1, 1.3]) {
         await tv.setViewportSize(size);
         await tv.evaluate((s) => localStorage.setItem("rvtt.displayUiScale", String(s)), scale);
+        await opensAnew(tv);
         await tv.reload();
         await tv.locator(".konvajs-content").filter({ visible: true }).first().waitFor();
         menu = await openTvMenu();
@@ -1953,6 +1955,7 @@ describe("raccoon-vtt isometric view: the choice", { timeout: 600_000 }, () => {
           for (const scale of [1, 1.3]) {
             await page.setViewportSize({ width, height });
             await page.evaluate((k) => localStorage.setItem("rvtt.uiScale", String(k)), scale);
+            await opensAnew(page);
             await page.reload();
             await page.getByRole("status", { name: "Connected" }).first().waitFor();
             await waitFor("the test hook", () => page.evaluate(() => ("__rvttIsoHook" in globalThis ? true : null)));

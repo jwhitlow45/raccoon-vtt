@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { uuidv7 } from "#shared/ids.ts";
 import { ConsoleWatch, OpSocket, openPage, openSideTab, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, type Server, TURN_BOX, trackerFold } from "./harness.ts";
 import { previewAs, openGroup } from "./helpers/groups.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
@@ -250,6 +251,7 @@ describe("fe-turns: End the fight, New fight and a turn that is over", { concurr
       await shots.take(dm, "fe-turns-4-tag-1280");
 
       await dm.setViewportSize(PHONE);
+      await opensAnew(dm);
       await dm.reload();
       await dm.getByRole("status", { name: "Connected" }).first().waitFor();
       await dm.getByRole("button", { name: /^Initiative, round/ }).first().click();

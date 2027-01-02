@@ -1,4 +1,5 @@
 import { previewAs } from "./helpers/groups.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pointerText } from "./helpers/pointerText.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import assert from "node:assert/strict";
@@ -958,6 +959,7 @@ describe("raccoon-vtt: two panels in the side panel", { timeout: 1_200_000 }, ()
     await list("Party");
 
     // A panel that replaces another in an open sheet has a body of its own (GR-P-2): after a reload, so nothing is remembered, the Log opens at its newest line, far down, then the turn strip's Initiative opens at its top.
+    await opensAnew(dm);
     await dm.reload();
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     await dm.locator(".konvajs-content").first().waitFor();

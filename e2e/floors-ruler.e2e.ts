@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, pagePoint, pickOption, pickTool, Shots, showCells, SocketWatch, sleep, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
@@ -363,6 +364,7 @@ describe("the walking ruler over stairs", { concurrency: false }, () => {
       await page.setViewportSize(size);
       for (const scale of [1, 1.3]) {
         await page.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+        await opensAnew(page);
         await page.reload();
         await page.getByRole("status", { name: "Connected" }).first().waitFor();
         await sleep(600);

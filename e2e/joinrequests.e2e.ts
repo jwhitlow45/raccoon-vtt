@@ -8,6 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page, t
 import { ConsoleWatch, openSideTab, sideTabName, Shots, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { foldLine, foldPart, openGroup } from "./helpers/groups.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { createRoom as makeRoom } from "./helpers/room.ts";
 
@@ -1042,6 +1043,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
       for (const scale of ["1", "1.3"]) {
         await dm.evaluate((s) => localStorage.setItem("rvtt.uiScale", s), scale);
         await dm.setViewportSize(size);
+        await opensAnew(dm);
         await dm.reload();
         await dm.getByRole("status", { name: "Connected" }).first().waitFor();
         await dm.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: /^Panels/ }).click();
@@ -1056,6 +1058,7 @@ describe("raccoon-vtt join requests", { timeout: 600_000 }, () => {
     }
     await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
     await dm.setViewportSize(DESKTOP.viewport);
+    await opensAnew(dm);
     await dm.reload();
     await members(dm);
     await a.reason.waitFor();

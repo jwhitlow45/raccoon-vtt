@@ -7,6 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { PALETTES, boardTheme, theme, type Scheme } from "../client/lib/theme.ts";
 import { hex, parseColor, ratio } from "./helpers/contrast.ts";
 import { foldLine, openGroup, previewAs } from "./helpers/groups.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { ConsoleWatch, openSideTab, OpSocket, Shots, SocketWatch, sideTabName, startServer, sleep, waitFor, type Server } from "./harness.ts";
 import { cookieOf, createRoom, deleteRoom, joinRoom } from "./helpers/room.ts";
 
@@ -116,6 +117,7 @@ describe("raccoon-vtt: the focus ring on accent fills and edges", { timeout: 300
       await dm.setViewportSize(COMPUTER);
       await dm.goto(`${server.origin}/`);
       await dm.evaluate((s) => localStorage.setItem("rvtt.theme", s), scheme);
+      await opensAnew(dm);
       await dm.reload();
       const create = dm.getByRole("button", { name: "Create room" });
       await create.waitFor();

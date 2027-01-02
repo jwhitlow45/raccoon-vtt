@@ -8,6 +8,7 @@ import { uuidv7 } from "#shared/ids.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
 import { ConsoleWatch, OpSocket, openSideTab, Shots, sideTabName, SocketWatch, sleep, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
 import { previewAs } from "./helpers/groups.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
@@ -200,6 +201,7 @@ async function patAt(size: { width: number; height: number }, scale: number): Pr
   await pat.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
   await ops?.passChecks();
   await underSnapshotBudget();
+  await opensAnew(pat);
   await pat.reload();
   await pat.getByRole("status", { name: "Connected" }).first().waitFor();
   await pat.locator(".konvajs-content").first().waitFor();
