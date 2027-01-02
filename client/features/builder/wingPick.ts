@@ -708,7 +708,8 @@ export function withWingMode(handlers: ToolPointerHandlers): ToolPointerHandlers
 function wingCancel(ctx: ToolContext): void {
   const { store, gesture } = ctx.scope.get(builderSlot);
   gesture.wing = null;
-  if (store.getState().wingDraft !== null) store.setState({ wingDraft: null });
+  // The note said what was wrong with the area dropped here.
+  if (store.getState().wingDraft !== null) store.setState({ wingDraft: null, note: null });
 }
 
 function wingDown(p: ToolPointer, ctx: ToolContext): void {

@@ -352,7 +352,8 @@ function sendGrab(ctx: ToolContext, view: RoomState, start: { world: Point; grab
 function cancel(ctx: ToolContext): void {
   const { store, gesture } = ctx.scope.get(builderSlot);
   gesture.link = null;
-  if (store.getState().linkDraft !== null) store.setState({ linkDraft: null });
+  // The note said what was wrong with the place dropped here.
+  if (store.getState().linkDraft !== null) store.setState({ linkDraft: null, note: null });
 }
 
 /** The end `linkId` names, as the shown floor's copy holds it. */

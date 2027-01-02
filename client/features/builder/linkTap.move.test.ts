@@ -205,6 +205,13 @@ describe("the gestures", () => {
     assert.equal(store().getState().note, LINK_WORDS.pastEdge("Ground floor"));
   });
 
+  test("a drag cancelled by escape or a second finger leaves neither its squares nor its reason", () => {
+    drag(mid(3, 3), mid(19, 3));
+    assert.equal(store().getState().note, LINK_WORDS.pastEdge("Ground floor"));
+    pointer.cancel?.(ctx);
+    assert.deepEqual([store().getState().linkDraft, store().getState().note, sent], [null, null, []]);
+  });
+
   test("a tap on an end opens its pane and moves nothing, and a drag back to its own squares sends nothing", () => {
     pointer.down?.(at(3.5, 3.5), ctx);
     pointer.up?.(at(3.5, 3.5), ctx);

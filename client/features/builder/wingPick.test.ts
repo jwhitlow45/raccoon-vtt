@@ -245,8 +245,27 @@ describe("a press in Add a wing", () => {
       pointer.up?.(p(...to), ctx);
       return drafted;
     };
-    return { store, gesture, drag, tap: (x: number, y: number) => drag([x, y], [x, y]) };
+    /** A drag that escape or a second finger ends, and what it had said. */
+    const dropped = (from: [number, number], to: [number, number]) => {
+      pointer.down?.(p(...from), ctx);
+      pointer.move?.(p(...to), ctx);
+      const { wingDraft, note } = store.getState();
+      pointer.cancel?.(ctx);
+      return { wingDraft, note };
+    };
+    return { store, gesture, drag, dropped, tap: (x: number, y: number) => drag([x, y], [x, y]) };
   }
+
+  test("dropped in the middle leaves the area that stood before it, and nothing of its own", () => {
+    const t = table(hexScene(ROWS, hexRoom(ROWS, 4, 4, 3, 3)));
+    t.drag([24, 18], [36, 30]);
+    const { wing } = t.store.getState();
+    assert.ok(wing);
+    const was = t.dropped([2, 2], [16, 16]);
+    assert.ok(was.wingDraft && was.note !== null, "an area over the room says so, or this case tests nothing");
+    const s = t.store.getState();
+    assert.deepEqual([s.wing, s.wingDraft, s.note, t.gesture.wing], [wing, null, null, null]);
+  });
 
   test("draws no area on a scene with nothing built or with automatic walls off, and leaves no note, so none stands once walls are back", () => {
     const hexStair = hexScene(ROWS, []);
