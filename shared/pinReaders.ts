@@ -3,6 +3,7 @@ import type { JournalAccess, Pin, RoomState } from "./model.ts";
 import type { OpOf } from "./protocol.ts";
 import { pinReaders } from "./project.ts";
 import { ownEntry, withFields } from "./records.ts";
+import { deletedWords } from "./reducer/tx.ts";
 
 /**
  * Who reads a map pin, and what the pane that saves one showed of that
@@ -49,12 +50,15 @@ export function pinDone(shown: PinRoom, pin: PinSave["pin"], only: NonNullable<P
 export const PIN_CHANGED = "Another change to this pin came first.";
 
 /**
- * Whether a save of a pin may land: one that leaves it to DMs always does,
- * so hiding a pin works whatever came first, and any other while the pin is
- * as its pane showed it, or players could read words that were not meant
- * for them. A pin that is gone is the reducer's to refuse.
+ * Why a save made from a pin may not land, or null. One that leaves it to
+ * DMs does, so hiding a pin works whatever came first, and any other while
+ * the pin is as its pane showed it, or players could read words that were
+ * not meant for them. A pin deleted meanwhile stays deleted, though the save
+ * holds all of it: without `expect` a whole pin is a new one.
  */
-export function pinSaveFits(room: PinRoom, op: OpOf<"pin.put">): boolean {
+export function pinSaveRefusal(room: PinRoom, op: OpOf<"pin.put">): string | null {
+  if (op.expect === undefined) return null;
   const pin = ownEntry(room.pins, op.pin.id);
-  return op.expect === undefined || !pin || savedReaders(room, pin, op) === "dm" || pinExpect(room, op) === op.expect;
+  if (!pin) return deletedWords("pin");
+  return savedReaders(room, pin, op) === "dm" || pinExpect(room, op) === op.expect ? null : PIN_CHANGED;
 }

@@ -78,6 +78,9 @@ export function invalid(message: string): Refuse {
   return new Refuse("invalid", message);
 }
 
+/** The refusal of a change to a thing that was deleted meanwhile. */
+export const deletedWords = (what: "light" | "stamp" | "label" | "pin"): string => `That ${what} was deleted.`;
+
 /**
  * What a put of a light, a stamp, a label or a pin stores: the thing as
  * sent, or from change format 80 the one that stands with the fields the
@@ -86,9 +89,9 @@ export function invalid(message: string): Refuse {
  * deleted, refused in words, since a page says nothing of a thing that is
  * gone.
  */
-export function putOver<T extends object>(what: "light" | "stamp" | "label" | "pin", there: T | undefined, sent: T, only: readonly (keyof T)[] | undefined): T {
+export function putOver<T extends object>(what: Parameters<typeof deletedWords>[0], there: T | undefined, sent: T, only: readonly (keyof T)[] | undefined): T {
   if (only === undefined) return sent;
-  if (!there) throw invalid(`That ${what} was deleted.`);
+  if (!there) throw invalid(deletedWords(what));
   return withFields(there, sent, only);
 }
 

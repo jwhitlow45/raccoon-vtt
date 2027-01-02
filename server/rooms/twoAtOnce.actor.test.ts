@@ -83,6 +83,17 @@ describe("two DMs at one pin", () => {
   });
 });
 
+test("a whole pin saved from its pane after another DM deleted it stays deleted, and reaches no player", async (t) => {
+  const { a, b, player, state, pin } = await table(t);
+  const { only: _only, ...op } = pin({ label: "The baron's vault" }, ["label"]);
+  const late = { ...op, expect: pinExpect(state(), op)! };
+  await b.apply({ t: "pin.remove", pinId: "pin1" });
+  assert.deepEqual((await a.send(late)).rejects?.map((r) => [r.code, r.message]), [["invalid", "That pin was deleted."]]);
+  await b.apply({ t: "log.chat", text: "done" });
+  assert.deepEqual(state().pins, {});
+  assert.ok(!heard(player).includes("The baron's vault"));
+});
+
 test("a stamp hidden by one DM and turned by another is both, and no player is sent it in between", async (t) => {
   const { a, b, player, state, turn } = await table(t);
   const late = turn({ rotation: 90 });

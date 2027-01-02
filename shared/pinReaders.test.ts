@@ -164,9 +164,17 @@ describe("two saves of one pin that cross", () => {
     }
   });
 
-  test("a pin deleted meanwhile says so, and so does a page", () => {
+  test("a pin deleted meanwhile says so and stays deleted, whether the save holds the whole pin or some fields, and so does a page", () => {
     const start = table({ pageId: "open" });
-    assert.equal(send(take(start, { t: "pin.remove", pinId: "pin1" }), done(start, { label: "Gate" })), "invalid: That pin was deleted.");
+    const deleted = take(start, { t: "pin.remove", pinId: "pin1" });
+    for (const draft of [{ label: "Gate" }, { visibility: "dm" }] as Draft[]) {
+      const { only, ...whole } = done(start, draft);
+      for (const op of [{ ...whole, only }, { ...whole, expect: pinExpect(start, whole)! }]) assert.equal(send(deleted, op), "invalid: That pin was deleted.", JSON.stringify(op));
+      const { expect: _expect, ...fresh } = whole;
+      assert.ok(take(deleted, fresh).pins.pin1, "a pin put back as a new one names no pane");
+    }
+    const stored = applyOp(deleted, { ...done(start, { label: "Gate" }), only: undefined } as Op, DM, env(1));
+    assert.ok(stored.ok && stored.state.pins.pin1, "and a stored one lands on replay");
     assert.equal(send(take(start, { t: "journal.delete", pageId: "hers" }), done(start, { pageId: "hers" })), "gone: page is not here");
   });
 
