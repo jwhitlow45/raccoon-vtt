@@ -52,32 +52,33 @@ export const stampPointer = {
     const selected = stamps.find((s) => s.id === store.getState().selectedId);
     const handle = selected ? handleAt(selected, p.world, scale) : null;
     if (selected && handle) {
-      slot.gesture = { kind: handle, stamp: selected, sceneId, start: poseOf(selected), grab: toLocal(selected, p.world), downAt: p.screen };
+      slot.gesture = { kind: handle, stamp: selected, grab: toLocal(selected, p.world), downAt: p.screen };
       return;
     }
     const hit = stampAt(stamps, p.world, STAMP_SLOP_PX / scale);
     if (hit) {
       store.setState({ selectedId: hit.id });
-      slot.gesture = { kind: "move", stamp: hit, sceneId, start: poseOf(hit), grab: { x: p.world.x - hit.x, y: p.world.y - hit.y }, downAt: p.screen };
+      slot.gesture = { kind: "move", stamp: hit, grab: { x: p.world.x - hit.x, y: p.world.y - hit.y }, downAt: p.screen };
       return;
     }
-    slot.gesture = { kind: "place", stamp: null, sceneId, start: null, grab: p.world, downAt: p.screen };
+    slot.gesture = { kind: "place", sceneId, downAt: p.screen };
   },
 
   move(p: ToolPointer, ctx: ToolContext): void {
     const { store, gesture: g } = ctx.scope.get(stampSlot);
-    if (!g || !g.start || !g.stamp) return;
+    if (!g || g.kind === "place") return;
     const { snap, preview } = store.getState();
     // A press on a stamp that has not moved past a tap's slop is still a tap that selects it.
     if (g.kind === "move" && !preview && distance(g.downAt, p.screen) <= TAP_SLOP_PX) return;
+    const start = poseOf(g.stamp);
     let pose: StampPose;
     if (g.kind === "move") {
       const raw = { x: p.world.x - g.grab.x, y: p.world.y - g.grab.y };
-      pose = { ...g.start, ...onScene(snap ? { x: snapHalf(raw.x), y: snapHalf(raw.y) } : raw, ctx.scene.bounds) };
+      pose = { ...start, ...onScene(snap ? { x: snapHalf(raw.x), y: snapHalf(raw.y) } : raw, ctx.scene.bounds) };
     } else if (g.kind === "rotate") {
-      pose = { ...g.start, rotation: rotationFrom(g.start, p.world, snap) };
+      pose = { ...start, rotation: rotationFrom(start, p.world, snap) };
     } else {
-      pose = { ...g.start, ...resizeFrom(g.start, g.grab, toLocal(g.start, p.world)) };
+      pose = { ...start, ...resizeFrom(start, g.grab, toLocal(start, p.world)) };
     }
     store.setState({ preview: { id: g.stamp.id, pose } });
   },
@@ -118,7 +119,7 @@ export const stampPointer = {
       return;
     }
     store.setState({ preview: null });
-    if (!preview || !g.stamp || preview.id !== g.stamp.id) return;
+    if (!preview || preview.id !== g.stamp.id) return;
     const stamps = ctx.getState().floorView?.stamps;
     const stamp = draggedThing(ctx, stamps, g.stamp);
     if (!stamp) return;

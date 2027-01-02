@@ -21,15 +21,12 @@ export type StampState = {
   pickerOpen: boolean;
 };
 
-/** A gesture's bookkeeping that nothing draws. `stamp` is the one pressed, as it stood then, and `grab` is where on it the press landed. */
-export type StampGesture = {
-  kind: "place" | "move" | "rotate" | "resize";
-  stamp: Stamp | null;
-  sceneId: string;
-  start: StampPose | null;
-  grab: Point;
-  downAt: Point;
-};
+/** A gesture's bookkeeping that nothing draws. */
+export type StampGesture =
+  /** A press on a stamp, as it stood then, or on one of its handles. `grab` is where on the stamp the press landed. */
+  | { kind: "move" | "rotate" | "resize"; stamp: Stamp; grab: Point; downAt: Point }
+  /** A press on empty map: a tap places a stamp. */
+  | { kind: "place"; sceneId: string; downAt: Point };
 
 /**
  * One Room page's Stamp mode (client/state/scope.ts). `openingPicker` calls
