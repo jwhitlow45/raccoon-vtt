@@ -3,7 +3,7 @@ import { describe, test, type TestContext } from "node:test";
 import { uuidv7 } from "#shared/ids.ts";
 import { DM_LINE_BASE, inLiveLog, lineAudience, PARTY_LINE_BASE, withCheck } from "#shared/logRings.ts";
 import type { LogEntry, LogEvent, RoomState, Viewer } from "#shared/model.ts";
-import { CHECK_ENDED, CHECK_PASSED, DAMAGE_UNDONE } from "#shared/permissions.ts";
+import { CHECK_ENDED, CHECK_LEFT_LOG, CHECK_PASSED, DAMAGE_UNDONE } from "#shared/permissions.ts";
 import { SNAPSHOT_VERSION } from "#shared/migrate.ts";
 import { projectArchivedLog, projectState } from "#shared/project.ts";
 import { DM, effect } from "#shared/testutil.ts";
@@ -351,8 +351,8 @@ describe("a concentration check's answer once its damage was undone", () => {
       const hidden = h.h.actor.committed.state.log.findLast((line) => line.data?.type === "concentration" && lineAudience(line) === audience)!;
       assert.equal(hidden.parts?.check?.undone, true);
       await h.dm.apply({ t: "token.update", tokenId: h.goblin, patch: { visibility: "all" } });
-      await h.hers.apply(failed({ characterId: h.bree }, "conc", hidden.id));
-      assert.deepEqual(bree(h), [], audience);
+      for (const line of [hidden.id, "1:0"]) assert.deepEqual(await refused(h.hers, failed({ characterId: h.bree }, "conc", line)), [{ code: "invalid", message: CHECK_LEFT_LOG }], `${audience}, and a line that never was`);
+      assert.deepEqual(bree(h), ["conc"], audience);
     }
   });
 });
@@ -466,7 +466,7 @@ describe("a concentration check is settled once, for everybody who can answer it
     });
     await s.dm.apply(hit(s.pc));
     await s.dm.apply(hit(s.goblin, 1));
-    const gone = [{ code: "gone", message: "that is not here" }];
+    const gone = [{ code: "invalid", message: CHECK_LEFT_LOG }];
     assert.deepEqual(await refused(s.pat, passed(checkOf(s, s.bree))), [{ code: "forbidden", message: "that is not yours" }]);
     for (const id of [checkOf(s, s.goblin), "9999:0", s.hits()[0]!.id]) for (const client of [s.hers, s.pat]) assert.deepEqual(await refused(client, passed(id)), gone, id);
     assert.ok(!JSON.stringify(s.h.actor.committed.state.log).includes('"passed"'));

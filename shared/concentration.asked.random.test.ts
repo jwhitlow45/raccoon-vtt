@@ -62,7 +62,8 @@ test("two rooms that read alike to a player without `yours` read alike with it, 
           count.apart++;
           continue;
         }
-        assert.deepEqual(mine(one), mine(two), `seed ${seed}, ${who.memberId}: ${a.ops.join(" ")}`);
+        const say = `seed ${seed}, ${who.memberId}: ${a.ops.join(" ")}`;
+        assert.deepEqual(mine(one), mine(two), say);
         count.alike++;
         if (mine(one).length > 0) count.asked++;
       }

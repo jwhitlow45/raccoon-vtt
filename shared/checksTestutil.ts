@@ -1,5 +1,4 @@
 import type { EntityKey } from "./keys.ts";
-import { lineAudience } from "./logRings.ts";
 import type { LogEntry, RoomState, Viewer } from "./model.ts";
 import { projectState } from "./project.ts";
 import type { Op } from "./protocol.ts";
@@ -19,7 +18,7 @@ export type Done = Applying & { before: RoomState; after: RoomState; touched: En
 
 const CREATURES = ["wolf", "bree", "thistle", "shade"] as const;
 /** The concentration each creature starts with. */
-const EFFECT: Record<string, string> = { wolf: "cw", bree: "cb", thistle: "ct", shade: "cs" };
+export const EFFECT: Record<string, string> = { wolf: "cw", bree: "cb", thistle: "ct", shade: "cs" };
 const targetOf = (id: string) => ({ tokenId: id });
 const concentrating = (id: string) => effect(id, { key: "concentrating", spell: "Bless" });
 
@@ -180,5 +179,3 @@ const dataOf = (line: LogEntry | undefined) => (line?.data?.type === "concentrat
 
 /** Every copy of a check's line in the room: the DM's or the shared one, and its readers' own. */
 export const copiesOf = (state: RoomState, check: LogEntry): LogEntry[] => state.log.filter((l) => l.id === check.id || l.copyOf === check.id);
-
-export const sharedCheck = (line: LogEntry): boolean => lineAudience(line) === "shared";

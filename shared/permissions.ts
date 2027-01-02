@@ -938,19 +938,20 @@ function mapVideosUsable(c: Check, places: readonly { widthPx: number; heightPx:
  * Whether a concentration check still takes this answer: Passed, Legendary
  * Resistance, or a Failed, which ends one effect. The first answer settles
  * it, and a later one hears how. It goes by the line as its own reader has
- * it (project.ts readsGone), so an answer that names any other line tells
- * them nothing. A line their live log starts past counts too, for as long as
- * the room holds it, since their older pages show it. A page sends every
- * concentration the creature has, since a player's line doesn't say which
- * ones the check asks about, so one begun since the damage is refused here,
- * without a word on the page. `there` is false for a Failed whose
- * concentration the sender's copy lacks.
+ * it (project.ts readsGone), so an answer that names any other line, or one
+ * that left the log, tells them nothing but that (CHECK_LEFT_LOG). A line
+ * their live log starts past counts too, for as long as the room holds it,
+ * since their older pages show it. A page sends every concentration the
+ * creature has, since a player's line doesn't say which ones the check asks
+ * about, so one begun since the damage is refused here, without a word on
+ * the page. `there` is false for a Failed whose concentration the sender's
+ * copy lacks.
  */
 function answersCheck(state: RoomState, actor: Viewer, op: OpOf<"actor.effect.remove" | "actor.outcome" | "actor.checkPass">, there: boolean): Decision {
   const passes = op.t === "actor.checkPass";
   const stored = state.log.find((line) => line.id === op.check);
   const read = stored && projectLogEntry(state, stored, actor, { sceneId: null })?.data;
-  if (stored?.data?.type !== "concentration" || read?.type !== "concentration" || read.ended) return passes ? GONE : OK;
+  if (stored?.data?.type !== "concentration" || read?.type !== "concentration" || read.ended) return refuse("invalid", CHECK_LEFT_LOG);
   if (passes && actor.role !== "dm" && !creaturePlayers(state, stored.data).includes(actor.memberId)) return NOT_YOURS;
   const marks = stored.parts?.check;
   if (read.gone) {
@@ -2002,6 +2003,8 @@ export const DAMAGE_UNDONE = "The damage was undone.";
 /** The refusals of an answer to a concentration check already settled: passed, or its concentration ended, by a failed answer or otherwise. */
 export const CHECK_PASSED = "That save already passed.";
 export const CHECK_ENDED = "That concentration already ended.";
+/** The refusal of an answer to a check that the room's log no longer holds, as from a phone that was offline long, and of one to a line its sender can't read, in one sentence, so it tells neither from the other. */
+export const CHECK_LEFT_LOG = "Not saved. That save is no longer in your Log.";
 /** The refusal of an ask naming a damage roll that another open ask names. */
 export const ROLL_ASKED_ALREADY = "That roll already went with another ask.";
 /** The refusal of a fourth waiting ask, in the block's own words. */

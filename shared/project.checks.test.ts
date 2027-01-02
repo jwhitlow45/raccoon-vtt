@@ -5,6 +5,7 @@ import type { LogEntry, LogEvent, RoomState, Viewer } from "./model.ts";
 import { projectArchivedLog, projectState } from "./project.ts";
 import { PREVIEW_IDS, type Op } from "./protocol.ts";
 import { applyOp } from "./reducer.ts";
+import { canApply, CHECK_LEFT_LOG, type PermissionDeps } from "./permissions.ts";
 import { DM, env, P1, P2 } from "./testutil.ts";
 
 /** What each page is told of a Concentration save that waits. */
@@ -97,5 +98,31 @@ describe("a concentration save that waits", () => {
     assert.deepEqual(page(P1).map((l) => l.data), [{ type: "concentration", dc: 10, characterId: "bree-c" }]);
     for (const who of [P1, P2]) assert.equal(JSON.stringify(projectState(t.state, who, { sceneId: null })).includes("marked"), false, "a player is not told of the mark");
     for (const id of Object.values(PREVIEW_IDS)) assert.deepEqual(projectState(t.state, { memberId: id, role: "player" }, { sceneId: null }).log, []);
+  });
+});
+
+describe("an answer that comes after its save has left the log", () => {
+  const deps = { canUseAsset: () => true } as unknown as PermissionDeps;
+  /** Every answer to the check of `id`'s line, each with what the room says of it. */
+  const answers = (state: RoomState, who: Viewer, check: string, id = "bree") =>
+    ([{ t: "actor.checkPass", check }, { t: "actor.effect.remove", target: { tokenId: id }, effectId: id === "bree" ? "cb" : "cw", check }, { t: "actor.outcome", plan: "p", check, targets: [{ target: { tokenId: id }, resist: true }] }] as Op[]).map((op) => {
+      const d = canApply(op, who, state, deps);
+      return d.ok ? "taken" : `${d.code}: ${d.message}`;
+    });
+  const LEFT = `invalid: ${CHECK_LEFT_LOG}`;
+
+  test("is refused whichever it is, where each would be taken while the line is there", () => {
+    const { t, check } = hit("bree");
+    assert.deepEqual(answers(t.state, DM, check.id), ["taken", "taken", "taken"]);
+    assert.deepEqual(answers(t.state, P1, check.id).slice(0, 2), ["taken", "taken"]);
+    for (let i = 0; i < 200; i++) t.do({ t: "log.chat", text: "hm" } as Op);
+    assert.equal(t.checks().length, 0);
+    assert.deepEqual(answers(t.state, DM, check.id), [LEFT, LEFT, LEFT]);
+    assert.deepEqual(answers(t.state, P1, check.id).slice(0, 2), [LEFT, LEFT]);
+  });
+
+  test("and so is one to a line its sender can't read, in the same words", () => {
+    const { t, check } = hit("shade");
+    for (const line of [check.id, "9:9"]) assert.deepEqual(answers(t.state, P1, line).slice(0, 2), [LEFT, LEFT]);
   });
 });

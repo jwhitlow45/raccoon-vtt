@@ -5306,9 +5306,10 @@ const dmChecks = new WeakMap<LogEntry, Partial<Record<"gone" | "pc" | "dm", LogE
  * tokens of other scenes and can't tell. That is a player only while their
  * Log holds the check and it stands by what they may know of, so one
  * written before the creature was theirs, which they never got, stays with
- * the DM, and one whose concentration the DM hid since goes to them. A write of the creature projects its
- * lines again (dependents), and a change of an owner, a member, the players'
- * scene or a pause every line (reducer/tx.ts isGlobalChange).
+ * the DM, and one whose concentration the DM hid since goes to them. A
+ * write of the creature projects its lines again (dependents), and a change
+ * of an owner, a member, the players' scene or a pause every line
+ * (reducer/tx.ts isGlobalChange).
  */
 function dmLine(ctx: Ctx, entry: LogEntry): LogEntry {
   const { data, parts } = entry;
