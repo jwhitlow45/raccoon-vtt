@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { applyOp } from "#shared/reducer.ts";
+import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import type { ClientOp, Op, ServerMessage } from "#shared/protocol.ts";
 import { DM, entry, pick, rng, room, token } from "#shared/testutil.ts";
 import { LocalServer } from "../../dev/localServer.ts";
@@ -22,7 +23,8 @@ const start = (over: object = {}) =>
 
 function table(state = start()) {
   const server = new LocalServer(state, DM, "s1");
-  const store = createRoomStore({ roomId: "R1", you: DM, clock: new FakeClock(), random: () => 0.5, clientId: "c1" });
+  const clock = new FakeClock();
+  const store = createRoomStore({ roomId: "R1", you: DM, clock, random: () => 0.5, clientId: "c1" });
   let wire: { n: number; op: unknown }[] = [];
   store.setOutbox({ send: (m) => (m.t === "op" ? (wire.push({ n: m.n, op: m.op }), true) : true) });
   const hello = () => {
@@ -61,6 +63,15 @@ function table(state = start()) {
       for (const op of then) server.external(op as Op, DM);
       store.applySnapshot(server.hello({ resumeFrom: store.prepareHello().resumeFrom, sceneId: "s1" }));
       applyTestHistory(store, store.store.getState().pending.at(-1)?.n ?? 0);
+    },
+    /** The page had no connection for longer than an op may wait, and what it had sent never reached the room. */
+    expire: () => {
+      wire = [];
+      store.suspend();
+      store.setConnection("reconnecting");
+      clock.advance(MAX_OP_AGE_MS + 1);
+      store.applySnapshot(server.hello({ resumeFrom: hello(), sceneId: "s1" }));
+      applyTestHistory(store, 0);
     },
     press: () => store.store.getState().toasts.at(-1)!.action!.run(),
   };
@@ -180,6 +191,16 @@ describe("several values that cross another DM's change", () => {
       if (now === 17) rolled.other(set("a", 17));
       rolled.answer();
       assert.deepEqual([rolled.value("a"), rolled.told()], [now === 17 ? 17 : 9, left]);
+    }
+    // An op too old to send never reached the room, so the row stands as the notice says.
+    for (const op of [set("a", 9), remove("a"), { t: "encounter.end" }] as ClientOp[]) {
+      const late = table(start({ entries }));
+      late.save({ a: 12 }, names);
+      late.other(set("a", 18));
+      late.answer();
+      late.store.dispatch(op);
+      late.expire();
+      assert.deepEqual([late.value("a"), late.told().filter((text) => /typed/.test(text))], [18, ["A is at 18 now. You typed 12."]], op.t);
     }
     const gone = table(start({ entries }));
     gone.save({ a: 12 }, names);

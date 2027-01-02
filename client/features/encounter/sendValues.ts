@@ -15,6 +15,9 @@ function rowsOf(op: ClientOp): readonly string[] | "all" {
   return op.t === "encounter.end" ? "all" : [];
 }
 
+/** The numbers an op sets. */
+const numbersOf = (op: ClientOp): readonly { entryId: string; value: number | null }[] => (op.t === "encounter.setValue" ? [op] : op.t === "encounter.setValues" ? op.values : []);
+
 const NOTHING: ValuesStand = { off: [], left: [] };
 
 /**
@@ -128,21 +131,17 @@ function tell(room: Room, actions: Pick<RoomActions, "dispatch" | "newId">, ui: 
   const action = { label: notice.button, of: JSON.stringify(again), run: () => saveValues(room, actions, ui, again, names) };
   offers.set(action, { off, names });
   ui.notify(notice.text, "info", undefined, action);
-  /** This page's ops on the fight that wait for their answer, by the number each went out under first. */
-  let waiting = new Map<number, { n: number; op: ClientOp }>();
+  /** What this page's ops that wait for their answer set, by the number each went out under first. */
+  let waiting = new Map<number, ReturnType<typeof numbersOf>>();
   /** The rows this page has given another number since. */
   const mine = new Set<string>();
   const look = (s: RoomView) => {
     const toast = s.toasts.find((t) => t.action === action);
     if (!toast) return stop();
     const now = new Map(s.confirmed?.encounter?.entries.map((e) => [e.id, e.value]));
-    const waits = new Map(s.pending.flatMap(({ n, first, op }) => (rowsOf(op).length > 0 ? [[first ?? n, { n, op }] as const] : [])));
-    for (const [first, { n, op }] of waiting) {
-      if (waits.has(first) || s.refused?.includes(n)) continue;
-      // Of several values the room passes over those set meanwhile, and its answer does not say which.
-      const landed = op.t === "encounter.setValues" ? op.values.filter((v) => now.get(v.entryId) === v.value).map((v) => v.entryId) : rowsOf(op);
-      if (landed !== "all") for (const id of landed) mine.add(id);
-    }
+    const waits = new Map(s.pending.map(({ n, first, op }) => [first ?? n, numbersOf(op)] as const));
+    // An op that waits no more may have been refused, have expired unsent, or have passed over a row set meanwhile. So the number in the room says whether it landed.
+    for (const [first, values] of waiting) if (!waits.has(first)) for (const v of values) if (now.get(v.entryId) === v.value) mine.add(v.entryId);
     waiting = waits;
     const rest = asNow(off.filter((v) => !mine.has(v.entryId)), now);
     if (rest.length === off.length && rest.every((v, i) => v.now === off[i]!.now)) return;
