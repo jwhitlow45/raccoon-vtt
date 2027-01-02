@@ -1770,8 +1770,8 @@ Every roll happens on the server, with a secure random source, so everyone sees 
     - For a half the line reads "Roll it whole, then enter half." For any other number it repeats the division, so "8d6 / 4" reads "Not understood: / 4" and "8d6 / 2.5" reads "Not understood: / 2.5".
     - A division is clear behind the dice, their number, their type or the roll's name, in any part of the roll: "10d6 / 2", "2d6+3 fire / 2", "8d6 fireball / 2" and "10d6 fire / 2 + 1d4 cold". So is one in words, as in "8d6 fire divided by 2", "8d6 halved" and "half of 8d6".
     - In any other place the dice roll whole, and the roll's name shows the words as typed.
-      - What a save does to the damage: "8d6 fire, halved on a DC 15 Dex save" and "8d6 fire / 2, Dex 15".
-      - A half for one target: "8d6 fire, halved for the rogue", "8d6 fire / 2 (for the rogue)" and "8d6 fire, goblin 2 halved". After a slash the target needs "for", "to", "on" or "vs".
+      - What a save does to the damage: "8d6 fire, halved on a DC 15 Dex save" and "8d6 fire / 2, Dex 15". With "no save" or "without a save" the division counts.
+      - A half for one target: "8d6 fire, halved for the rogue", "8d6 fire / 2 (for the rogue)" and "8d6 fire, goblin 2 halved". After a slash the target needs "for", "to", "on", "vs", "versus" or "against". A resistance or a rounding behind them names no target, so "8d6 fire / 2 for the rogue's resistance" and "8d6 / 2 to a whole number" still refuse the roll, and "8d6 fire / 2 for the resistant rogue" rolls.
       - Something that is not rolled: "2d8 cold, speed halved", "1d20+4 concentration DC 10 or damage / 2" and "1d20+4 save vs 8d6 / 2".
       - A note in brackets: "1d20+5 Stealth [speed halved]".
       - A number of the name's own, "1d20 CR 1/2", or one that counts things, "3d6 fire / 1 round", "1d6 / 10 min" and "1d8 / 2 dire wolves".
