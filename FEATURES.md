@@ -1766,12 +1766,15 @@ Every roll happens on the server, with a secure random source, so everyone sees 
     - Parentheses are a note that adds nothing, as in "1d20+5 (+4 bless)" and "1d20 (+3)", unless more is added behind them.
     - A number with no sign adds nothing: "1d20+9 [4 DEX, 3 PB, 2 archery]" rolls 1d20+9.
   - A minus right at its number, before "exhaustion", "exhausted", "penalty" or "Bane", is taken off a d20: "1d20+5 Stealth -2 exhaustion" rolls 1d20+5-2. That holds at the end of the text too, for one such minus, with only names of rolls in front. Where the sum takes the same number off, the words may be for that one, so "1d20+5-2 Stealth -2 exhaustion" rolls 1d20+5-2. A "-2 Bane" or "-2 penalty" may also be what a die in the sum came to, so "1d20+5-1d4 Stealth -2 Bane" rolls 1d20+5-1d4. Any other word, or a name in quotes, may say that the penalty is for something else or in the number by now, so "1d20+5 attack, -2 penalty to AC", "1d20+5 Stealth incl. -2 exhaustion" and "1d20+5 goblin -2 exhaustion" keep it in the name. So does a minus before any other word: "1d8+3 warhammer, push -10 ft" and "1d20+5 longsword, -2 cover". With no word behind it a minus counts, "1d20+5 Stealth -2", unless it is glued to the word in front, "1d20+5 Stealth-2".
-  - Divided dice roll nothing, and the line reads "Roll it whole, then enter half."
-    - A division counts behind the dice, their number, their type or the roll's name, in any part of the roll: "10d6 / 2", "2d6+3 fire / 2", "8d6 fireball / 2" and "10d6 fire / 2 + 1d4 cold".
-    - It may be said in words: "8d6 fire divided by 2", "8d6 halved" and "half of 8d6".
-    - Another divisor is named: "8d6 / 4" reads "Not understood: / 4", and so do -2 and 2.5.
-    - A division of something that does not roll is part of the name, and the roll is whole. That holds for what a save is rolled against, "1d20+4 save vs 8d6 / 2", a remark in parentheses, "2d6 fire (8d6 / 2)", and a number of the name's own, "1d20 CR 1/2".
-    - What a save does is part of the name too, so "8d6 fire halved on a save" rolls 8d6. A slash before things that are counted divides nothing, as in "1d8 / 2 goblins".
+  - Dice that are clearly divided roll nothing.
+    - For a half the line reads "Roll it whole, then enter half." For any other number it repeats the division, so "8d6 / 4" reads "Not understood: / 4" and "8d6 / 2.5" reads "Not understood: / 2.5".
+    - A division is clear behind the dice, their number, their type or the roll's name, in any part of the roll: "10d6 / 2", "2d6+3 fire / 2", "8d6 fireball / 2" and "10d6 fire / 2 + 1d4 cold". So is one in words, as in "8d6 fire divided by 2", "8d6 halved" and "half of 8d6".
+    - In any other place the dice roll whole, and the roll's name shows the words as typed.
+      - What a save does to the damage: "8d6 fire, halved on a DC 15 Dex save".
+      - A half for one target: "8d6 fire, halved for the rogue" and "8d6 fire, goblin 2 halved". Right behind the dice and their type a slash still refuses the roll, as in "8d6 / 2 for the rogue".
+      - Something that is not rolled: "2d8 cold, speed halved", "1d20+4 concentration DC 10 or damage / 2" and "1d20+4 save vs 8d6 / 2".
+      - A note in brackets: "1d20+5 Stealth [speed halved]".
+      - A number of the name's own, "1d20 CR 1/2", or one that counts things, "3d6 fire / 1 round" and "1d8 / 2 dire wolves".
   - An attack and its damage typed together, "1d20+5 to hit, 2d6+3 slashing", roll nothing and read "Two rolls. Roll the d20 first." Rolls in a list, "1d6 goblins, 1d4 wolves", read "Roll these one at a time."
   - A name that looks like a slip of a damage type is asked about under the field before the roll: "2d6 frie" reads "Did you mean fire?" beside its reading. Roll still rolls it under the name as typed. Beside another part, "2d6 frie + 1d8 cold", it rolls nothing until the type is put right.
   - A slip of "lowest", "highest", "advantage" or "disadvantage" is asked about in the same way, where it would change the dice: "4d6 drop lowst" reads "Did you mean lowest?"
