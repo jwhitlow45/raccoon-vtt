@@ -110,6 +110,71 @@ describe("several values that cross another DM's change", () => {
     assert.deepEqual(two.told(), ["B is at 18 now. You typed 12."], "A has the number typed last");
   });
 
+  test("what a later save takes over from the notice before it is no number the row has left since, and a save the room refused takes over nothing", () => {
+    const entries = ["a", "b"].map((id) => entry(id, { label: id.toUpperCase() }));
+    const names = new Map(entries.map((e) => [e.id, e.label!]));
+    const crossed = () => {
+      const t = table(start({ entries }));
+      t.save({ a: 12, b: 12 }, names);
+      t.other(set("a", 17));
+      t.other(set("b", 18));
+      t.answer();
+      return t;
+    };
+    const own = crossed();
+    own.store.dispatch(set("b", 14));
+    own.answer();
+    own.save({ a: 5 }, names);
+    own.other(set("a", 20));
+    own.answer();
+    assert.deepEqual(own.told(), ["A is at 20 now. You typed 5."], "B's 14 is this page's own");
+    own.press();
+    own.answer();
+    assert.deepEqual([own.value("a"), own.value("b")], [5, 14]);
+
+    const refused = crossed();
+    refused.server.refuses = "no";
+    refused.save({ a: 5 }, names);
+    refused.answer();
+    refused.server.refuses = null;
+    assert.equal(refused.told()[0], "A is at 17 and B at 18 now, not at what you typed.");
+    refused.store.store.getState().toasts[0]!.action!.run();
+    refused.answer();
+    assert.deepEqual([refused.value("a"), refused.value("b")], [12, 12]);
+  });
+
+  test("a row this page sets by itself or takes out leaves the notice that stands, once the room has it, and another DM's change leaves it there", () => {
+    const entries = ["a", "b"].map((id) => entry(id, { label: id.toUpperCase() }));
+    const names = new Map(entries.map((e) => [e.id, e.label!]));
+    const t = table(start({ entries }));
+    t.save({ a: 12, b: 12 }, names);
+    t.other(set("a", 17));
+    t.other(set("b", 18));
+    t.answer();
+    const both = ["A is at 17 and B at 18 now, not at what you typed."];
+    t.other(set("a", 20));
+    t.store.dispatch(set("b", 14));
+    t.server.refuses = "no";
+    t.answer();
+    t.server.refuses = null;
+    assert.equal(t.told()[0], both[0], "refused, so B is at 18 still");
+    t.store.dispatch(set("b", 14));
+    assert.equal(t.told()[0], both[0]);
+    t.answer();
+    assert.deepEqual([t.told().at(-1), t.told().filter((text) => /typed/.test(text)).length], ["A is at 20 now. You typed 12.", 1]);
+    t.store.dispatch(remove("a"));
+    t.answer();
+    assert.deepEqual(t.told().filter((text) => /typed/.test(text)), []);
+
+    const over = table();
+    over.save({ b: 12 });
+    over.other(set("b", 17));
+    over.answer();
+    over.store.dispatch({ t: "encounter.end" });
+    over.answer();
+    assert.deepEqual(over.told(), []);
+  });
+
   test("two rows of one name each have their own notice and button", () => {
     const entries = ["x", "y"].map((id) => entry(id, { label: "Lair action" }));
     const t = table(start({ entries }));
