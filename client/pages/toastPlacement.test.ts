@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import * as React from "react";
-import { cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, dismissAllFits, placeRoomToasts, putToastHosts, rowFootOf, sheetToastFloor, sheetToastsToDismiss, showsWhole, sidesTriedFor, toastStartTop } from "./toastPlacement.ts";
+import { cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, dismissAllFits, placeRoomToasts, putToastHosts, rowFootOf, sheetToastFloor, sheetToastsToDismiss, showsWhole, sidesTriedFor, toastsByPane, toastStartTop } from "./toastPlacement.ts";
 import { columnFacts, columnTop, EDGE, nextToastPlaces, NO_TOAST_PLACES, raisedRow, SHADOW_ROOM, SUMMARY_ROW, TOAST_MIN, toastTop, type ColumnFacts, type ToastPlace } from "../canvas/barDock.ts";
 import { pageHeightOf } from "../components/sheetCap.ts";
 import { theme } from "../lib/theme.ts";
@@ -89,6 +89,27 @@ test("ALERTS-FIRSTCARD: a 359 px desk measures its first trap card, not the whol
       else Reflect.deleteProperty(globalThis, name);
     }
   }
+});
+
+test("beside a map pane drawn as a card the toasts leave its header free: at the top as ever where it stands clear, else beside it, and with no room there under its header", () => {
+  const across = { left: 12, right: 12 };
+  const by = (pane: { left: number; top: number }, a: Partial<Parameters<typeof toastsByPane>[0]> = {}) => toastsByPane({ pane: { ...pane, width: 296 }, top: 61, low: null, across, cards: null, mapWidth: 844, ...a });
+  const all = { top: 61, edges: across };
+  assert.deepEqual(by({ left: 300, top: 200 }), all, "far enough down");
+  assert.deepEqual(by({ left: 690, top: 61 }, { mapWidth: 1000 }), { top: 61, edges: { left: 12, right: 1000 - 682 } }, "a centered toast would reach into it");
+  assert.deepEqual(by({ left: 790, top: 61 }, { mapWidth: 1100 }), { top: 61, edges: { left: 12, right: 1100 - 782 } }, "at 290 to 810 too");
+  assert.deepEqual(by({ left: 838, top: 61 }, { mapWidth: 1140 }), { top: 61, edges: across }, "and not once it ends short of it");
+  assert.deepEqual(by({ left: 230, top: 61 }), { top: 61, edges: { left: 534, right: 12 } }, "on the wider side");
+  const under = { top: 61 + 4 + 44 + EDGE, edges: { left: 160, right: 620 - 456 } };
+  assert.deepEqual(by({ left: 160, top: 61 }, { mapWidth: 620 }), under);
+  // The alerts share the map's right, so nothing stands there.
+  const cards = { left: 532, right: 8 };
+  assert.deepEqual(by({ left: 8, top: 61 }, { cards }), { top: 61, edges: { left: 312, right: 844 - 524 } });
+  const below = (pane: { left: number; top: number }, low: number) => by(pane, { cards, low });
+  assert.deepEqual(below({ left: 200, top: 61 }, 160), { top: 160, edges: cards }, "under the cards, which the pane keeps left of");
+  assert.deepEqual(below({ left: 400, top: 171 }, 512), { top: 512, edges: cards }, "under a card shown over the pane");
+  assert.deepEqual(below({ left: 400, top: 171 }, 160), { top: 61, edges: { left: 12, right: 844 - 524 } }, "under the row, where the pane's own header stands");
+  assert.deepEqual(by({ left: 160, top: 61 }, { cards }), { top: 117, edges: { left: 160, right: 844 - 456 } });
 });
 
 /** A portal host move blurs its descendant, as insertBefore does in the browser. */

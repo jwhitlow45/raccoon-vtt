@@ -557,6 +557,42 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await pickTool(dm, "Select");
   });
 
+  test("7e. the toast of a placed pin leaves the pane's title and its Close free, in a fight and out of one", async () => {
+    await ops.send({ t: "encounter.end" }).catch(() => undefined);
+    const card = dm.locator('[data-alert="turn"]').first();
+    const pane = dm.getByRole("dialog", { name: "Edit pin" });
+    for (const fights of [false, true]) {
+      if (fights) await fight([goblins[0]!.id]);
+      for (const [width, height] of [[844, 390], [620, 700], [1280, 800]] as const) {
+        await setUp(dm, { width, height, scale: 1 });
+        if (fights) await card.waitFor();
+        await fit(dm);
+        await pickTool(dm, "Pin");
+        for (const cell of [{ x: 8, y: 2 }, { x: 15, y: 9 }, { x: 22, y: 3 }, { x: 15, y: 17 }]) {
+          const what = `${width} x ${height}, ${fights ? "a fight, " : ""}a pin at ${cell.x}, ${cell.y}`;
+          const p = await spot(dm, cell);
+          await dm.mouse.click(p.x, p.y);
+          await pane.waitFor();
+          const toast = dm.locator("[data-toast]").filter({ hasText: "Saved." }).filter({ visible: true }).last();
+          await toast.waitFor();
+          await dm.waitForTimeout(300);
+          const [t, on] = [await rectOf(toast), await rectOf(pane)];
+          const close = await rectOf(pane.getByRole("button", { name: /^Close/ }));
+          const meets = (r: Rect) => t.left < r.right && r.left < t.right && t.top < r.bottom && r.top < t.bottom;
+          assert.ok(!meets({ ...on, bottom: close.bottom }), `${what}: ${JSON.stringify({ t, on, close })}`);
+          if (fights && (await card.isVisible())) assert.ok(!meets(await rectOf(card)), `${what}: nor does it cover the turn card: ${JSON.stringify({ t, card: await rectOf(card) })}`);
+          if (cell.x === 15 && cell.y === 9) await shots.take(dm, `framing-toast-by-pane-${width}${fights ? "-fight" : ""}`);
+          await pane.getByRole("button", { name: /^Close/ }).click();
+          await pane.waitFor({ state: "detached" });
+          // The next tap at this place opens no old pin, and its toast is read from its own place as it comes.
+          for (const id of Object.keys(dmSocket.state?.pins ?? {})) await ops.send({ t: "pin.remove", pinId: id });
+          await waitFor("the toasts to go", async () => ((await dm.locator("[data-toast]").count()) === 0 ? true : null), 12_000);
+        }
+      }
+    }
+    await pickTool(dm, "Select");
+  });
+
   test("8. Fit keeps clear of the cards, a card that goes moves nothing, and a turned screen with a sheet open fits again", async () => {
     await setUp(dm, { width: 1180, height: 820, scale: 1 });
     await fight([goblins[0]!.id]);

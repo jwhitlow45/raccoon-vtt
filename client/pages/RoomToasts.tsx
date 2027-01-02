@@ -14,7 +14,8 @@ import {
 } from "../canvas/barDock.ts";
 import { refusesPress } from "../components/rowsInPlace.ts";
 import { DISMISS_ALL, dismissAllBox, dismissAllTakes, ToastNote, toastPortals, toastRow, toastStacks, useToastStack, type ToastPress } from "./ToastParts.tsx";
-import { besideTop, measureMapToasts, placeRoomToasts, settleToastHosts, lowerFloor, dismissAllFits, sheetToastsToDismiss, showsWhole, sidesTriedFor, toastHostOf, toastLists, type ToastRowPlace } from "./toastPlacement.ts";
+import { besideTop, measureMapToasts, placeRoomToasts, settleToastHosts, lowerFloor, dismissAllFits, sheetToastsToDismiss, showsWhole, sidesTriedFor, toastHostOf, toastLists, toastsByPane, type ToastRowPlace } from "./toastPlacement.ts";
+import { dockSlot } from "./fold.ts";
 import { useLayoutSize } from "../features/device/layout.ts";
 import { useUiScale } from "../features/device/settings.ts";
 import { movedPlaces, PressGuard, type Place } from "../lib/pressAgain.ts";
@@ -48,7 +49,9 @@ import { useModalSlot } from "./modalSlot.tsx";
  * edge, which a trap going off brings in the same moment as its toast, and
  * a toast left where it showed would then cover the header and Close.
  * Once the pane goes away, the stack stays where the header last stood,
- * until another pane stands (barDock.ts nextToastPlaces).
+ * until another pane stands (barDock.ts nextToastPlaces). A pane drawn as a
+ * card takes the toasts into the layer the same way, to a place clear of its
+ * header (toastPlacement.ts toastsByPane).
  *
  * What a phone has open at the foot comes first: the toasts' room ends
  * above the token bar, a sheet, a roll request and the keyboard
@@ -97,6 +100,9 @@ export function Toasts(props: {
   /** That row stands for a roll request the screen is too short for. */
   requestRow: boolean;
   edges: ToastEdges;
+  /** The notices' own room across the map. */
+  across: ToastEdges;
+  mapWidth: number;
   pane: number | null;
   paneStands: boolean;
   layer: HTMLElement | null;
@@ -135,6 +141,7 @@ export function Toasts(props: {
    */
   // The lower of the strip's floor and that of all else open: what is left above both is the toasts' room.
   const floor = lowerFloor(props.restFloor, props.openFloor);
+  const dockStore = useScoped(barDockSlot);
   // The places from the render before, the same again when a render repeats, so this stays pure.
   const placed = useRef<ToastPlaces>(NO_TOAST_PLACES);
   // A card that comes with its toast is measured a render after it, so the toast counts as new for a moment (review LP18-TO-5).
@@ -145,6 +152,10 @@ export function Toasts(props: {
   // Whether the one row stood in place of the stack as last drawn.
   const rowStood = useRef(false);
   const overBars = props.top !== null && slot === null && !props.paneStands && props.layer !== null && toastsOverBars({ floor, top: props.top, cards: props.spanning && props.cardsFoot !== null, low: props.low });
+  const cardsWait = useStore(dockStore, (s) => s.columnWaits);
+  const paneCard = useStore(useScoped(dockSlot), (s) => (showing.length > 0 ? s.paneCard : null));
+  const byPane = paneCard && props.top !== null && !overBars ? toastsByPane({ pane: paneCard, top: props.top, low: props.low, across: props.across, cards: props.spanning && cardsWait ? props.edges : null, mapWidth: props.mapWidth }) : null;
+  const paneStands = props.paneStands || byPane !== null;
   const overBar = props.row?.right ?? null;
   const [whole, setWhole] = useState<number | null>(null);
   const wholeToast = overBars && overBar !== null && whole !== null ? showing.find((t) => t.id === whole) : undefined;
@@ -187,7 +198,6 @@ export function Toasts(props: {
     [ui],
   );
   // The box of the toast over the bars, as the row or whole, so the alerts' summary row stands clear of it, or in the strip's header (D-261024-23).
-  const dockStore = useScoped(barDockSlot);
   const rowBox = useRef<HTMLDivElement>(null);
   const rowStack = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => () => dockStore.setState({ toastRow: null }), [dockStore]);
@@ -203,7 +213,6 @@ export function Toasts(props: {
   // The foot of kept map toasts, excluding those still waiting for their card, so only a toast staying above can block the move below (reviews LP18-TO-4 and FU23B-F2).
   const mapFoot = useRef<number | null>(null);
   const mapMeasured = useRef<{ boxes: { id: number; top: number; bottom: number }[]; clip: { top: number; bottom: number } } | null>(null);
-  const cardsWait = useStore(dockStore, (s) => s.columnWaits);
   // A lasting notice that comes or grows pushes the cards down, which the column measures a render or two after it.
   const notice = useRef({ foot: props.lasting, at: -Infinity });
   if (notice.current.foot !== props.lasting) notice.current = { foot: props.lasting, at: (props.lasting ?? 0) > (notice.current.foot ?? 0) ? Date.now() : -Infinity };
@@ -220,7 +229,7 @@ export function Toasts(props: {
   const layerFoot = useRef<number | null>(null);
   placed.current = placeRoomToasts({
     was: placed.current, ids, recent, spanning: props.spanning, restFloor: floor, floorWas: floorWas.current, layerFoot: layerFoot.current, pushed, measured: mapMeasured.current, zoom,
-    pane: props.pane, paneStands: props.paneStands, low: props.low, columnTop: props.columnTop, layer: props.layer !== null, slot: slot !== null, turned, mapFoot: mapFoot.current, fromRow: rowStood.current && !overBars, buttons, cardsFoot: props.cardsFoot, requestRow: props.requestRow, cardsWait, shown: shownIds,
+    pane: props.pane ?? byPane?.top ?? null, paneStands, low: props.low, columnTop: props.columnTop, layer: props.layer !== null, slot: slot !== null, turned, mapFoot: mapFoot.current, fromRow: rowStood.current && !overBars, buttons, cardsFoot: props.cardsFoot, requestRow: props.requestRow, cardsWait, shown: shownIds,
   });
   floorWas.current = floor;
   const { places } = placed.current;
@@ -247,7 +256,8 @@ export function Toasts(props: {
   const again = (id: number, press: ToastPress) => refusesPress(moved, id, press);
   const stood = useRef<ReadonlyMap<number, Place>>(new Map());
   const { overMap, inSheet, low, drawn } = toastLists({ overBars, showing, places, inSlot: slot !== null, rowToast });
-  const lowAt = toastLayerPlace(placed.current, ids, props.edges);
+  const layerAt = toastLayerPlace(placed.current, ids, props.edges);
+  const lowAt = layerAt && { ...layerAt, edges: layerAt.edges ?? byPane?.edges ?? props.across };
   // The toasts drawn now, in the very short sheet and the one row too, start their time as they first draw (review BC-OPUS-35).
   /*
    * The very short sheet's place holds one toast too, the newest in the one
@@ -314,7 +324,7 @@ export function Toasts(props: {
     const feet = [allMapFoot, layerFoot.current].filter((f): f is number => f !== null);
     footSlot.foot = feet.length > 0 ? Math.max(...feet) : null;
     const room = lowerFloor(props.foot, props.openFloor);
-    const all = props.paneStands
+    const all = paneStands
       ? null
       : dismissAllFits({ count: overMap.length, foot: allMapFoot, limit: lowerFloor(room, props.below === null || room === null ? null : props.below - EDGE) })
         ? ("notices" as const)

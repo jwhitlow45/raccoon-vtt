@@ -1445,6 +1445,8 @@ function RoomPage() {
             cardsFoot={cardsShow && columnNow?.cover ? columnNow.top + columnNow.cover : rowFoot}
             requestRow={requestFolds}
             edges={toastEdges}
+            across={noticeBox ? { left: noticeBox.left, right: mapWidth - noticeBox.left - noticeBox.width } : { left: theme.space(3), right: theme.space(3) }}
+            mapWidth={mapWidth}
             pane={toastUnderPane}
             paneStands={underPane}
             layer={toastLayer}
