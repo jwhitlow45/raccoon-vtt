@@ -16,7 +16,7 @@ import { BRACKETS, corrected, termsOf } from "./amounts.ts";
 import { keepWords, NUMBER_WORD } from "./keepWords.ts";
 import { DAMAGE_WORD } from "./options.ts";
 import { modesAhead, modesApart, modesSaid, signsRead, splitTyped } from "./modePlaces.ts";
-import { AGAINST, DICE_AMONG, holdsThreat, spacedDice, TABLE_AHEAD } from "./spacedDice.ts";
+import { AGAINST, DICE_AMONG, holdsThreat, onlySaid, spacedDice, TABLE_AHEAD } from "./spacedDice.ts";
 import type { PanelRoll } from "./useDicePanel.ts";
 
 /**
@@ -808,16 +808,16 @@ function rollSlip(typed: string, read: TypedRolls): string | undefined {
 
 /** What adds or takes off the number after it, as a sign or as its word. "plus2" counts, as it does where the sum is read. */
 const PLUS_MINUS = "(?:[+\\-\\u2212]|\\b(?:plus|minus))";
-/** Dice and what is added to them, with their damage type, divided: "10d6 / 2", "(2d6+3)/2 fire". A divisor with a sign or a point is read whole, or what is left of it would be added, but the comma of "/ 2,1d4 cold" stands before the next dice. "1d8 / 2 goblins" and "2d6 1/2 cover" are names. */
-const DIVIDED = new RegExp(`\\d*d(?:\\d+|%)(?:[kd][hl]\\d*)?(?:\\s*${PLUS_MINUS}\\s*(?:(?:an?|the|my)\\s+)?(?:\\d*d)?\\d+)*\\s*\\)?(?:\\s+(?:${TYPES})\\b)?(?:\\s+(?:damage|dmg)\\b)?\\s*\\)?\\s*([/\\u00f7]\\s*(${PLUS_MINUS}?\\s*(?:\\d+(?:[.,]\\d+)?|\\.\\d+)))(?!\\d|[.,]\\d+(?!\\d*d[\\d%]))(?=\\s*(?:$|[),.;]|(?:${TYPES}|damage|dmg)\\b))`, "i");
+/** Dice and what is added to them, with their damage type, divided: "10d6 / 2", "(2d6+3)/2 fire". A divisor with a sign or a point is read whole, or what is left of it would be added, but the comma of "/ 2,1d4 cold" stands before the next dice. "1d8 / 2 goblins" and "2d6 1/2 cover" are names, and so is all that "1d20+4 save vs 8d6 / 2" says behind its d20. */
+const DIVIDED = new RegExp(`(\\d*d(?:\\d+|%))(?:[kd][hl]\\d*)?(?:\\s*${PLUS_MINUS}\\s*(?:(?:an?|the|my)\\s+)?(?:\\d*d)?\\d+)*\\s*\\)?(?:\\s+(?:${TYPES})\\b)?(?:\\s+(?:damage|dmg)\\b)?\\s*\\)?\\s*([/\\u00f7]\\s*(${PLUS_MINUS}?\\s*(?:\\d+(?:[.,]\\d+)?|\\.\\d+)))(?!\\.?\\d|,\\d+(?!\\d*d[\\d%]))(?=\\s*(?:$|[),.;]|(?:${TYPES}|damage|dmg)\\b))`, "gi");
 const HALVED = { ok: false, error: "Roll it whole, then enter half." } as const;
 
 /** What typedRolls reads, before it looks for slips. */
 function rollsAsTyped(typed: string): TypedRolls {
   const masked = maskedText(typed);
   // As words after the dice it would be a name, and the dice would count whole.
-  const divided = DIVIDED.exec(masked.text);
-  if (divided) return divided[2] === "2" ? HALVED : unread(divided[1]!);
+  const divided = [...masked.text.matchAll(DIVIDED)].find((at) => !onlySaid(masked.text.slice(0, at.index) + at[1]!));
+  if (divided) return divided[3] === "2" ? HALVED : unread(divided[2]!);
   const read = rollsAsRead(masked.noted(masked.text), masked.shown);
   return rollsCorrected(masked, read) ?? read;
 }

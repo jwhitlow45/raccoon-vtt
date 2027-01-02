@@ -31,6 +31,9 @@ export function holdsThreat(words: string): boolean {
   return [...said.matchAll(DICE_AMONG)].some((die) => AGAINST.test(said.slice(0, die.index)));
 }
 
+/** Whether the last dice of these words are not rolled, but say what a d20 in front of them is rolled against, or follow such dice. */
+export const onlySaid = (words: string): boolean => ANY_D20.test(words) && holdsThreat(words);
+
 /**
  * Whether dice behind these words are the ones a save is rolled against.
  * Whoever reads the text finds them only without their spaces. A d20 behind
