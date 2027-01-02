@@ -37,7 +37,7 @@ export function turnFitBy(a: { top: number; alone: boolean; open: number; bar: P
   return row || !a.alone ? "folded" : "hidden";
 }
 
-/** How the turn card makes way for one map pane, `of` that pane, that turn, and the window and bars they stand in. */
+/** How the turn card makes way for one map pane, `of` that pane, that turn, and the map and bars it was placed in (pages/fold.ts PaneCard `stand`). */
 export type PaneFit = { of: string; fit: TurnFit };
 
 const LESS: readonly TurnFit[] = ["open", "folded", "hidden"];
@@ -49,7 +49,7 @@ const LESS: readonly TurnFit[] = ["open", "folded", "hidden"];
  * the map. So a card that folds can move the map, and the pane with it out of
  * its way, and a card that opened again for that would bring the pane back,
  * for ever. The next pane or turn starts anew, and so does a change of the
- * window or the bars, which no card makes.
+ * map's size or the bars, which no card makes.
  */
 export function madeWay(was: PaneFit | null, of: string | null, now: TurnFit): PaneFit | null {
   if (of === null) return null;

@@ -267,12 +267,13 @@ function FightAlerts() {
   const pane = useStore(alertsDock, (s) => s.paneCard?.of ?? null);
   const overPane = combat.turn !== null && pane !== null ? `${combat.turn.id} ${pane}` : null;
   if (shownOver !== null && shownOver !== overPane) setShownOver(null);
-  /** Which pane the card makes way for, in which turn, window and bars. The tool's hint changes as a pane opens, and the pane stands by it only then. None of them moves with the card. */
-  const wayFor = (of: string | undefined) => (combat.turn !== null && of !== undefined ? [combat.turn.id, of, width, height, zoom, chrome?.top, chrome?.bottom, chrome?.sheet].join(" ") : null);
-  const besidePane = paneFit !== null && paneFit.of === wayFor(pane ?? undefined) ? paneFit.fit : "open";
+  const stand = useStore(alertsDock, (s) => s.paneCard?.stand);
+  /** Which pane the card makes way for, in which turn, map and bars, as the pane itself was placed in them. None of them moves with the card. */
+  const wayFor = (of: string | null | undefined, at: string | undefined) => (combat.turn !== null && of != null ? `${combat.turn.id} ${of} ${at}` : null);
+  const besidePane = paneFit !== null && paneFit.of === wayFor(pane, stand) ? paneFit.fit : "open";
   const paneMeets = besidePane !== "open";
   const turnFolded = asking ? !shownBesideAsk : paneMeets ? shownOver === null : !turnShown && (narrow || foldedForMap || turnFit !== "open");
-  const turnHidden = turnFit === "hidden" || besidePane === "hidden";
+  const turnHidden = turnFit === "hidden" || (besidePane === "hidden" && shownOver === null);
   // A roll card folded at the screen's foot, for a compact bar or a screen too short for it, needs the row to stand for it, room or not (PlayerRolls.tsx).
   const forFootCard = !folded && footYields && barSummary !== null;
   // The first card's height as last drawn, which the row standing in for the cards keeps: measured afresh whenever what waits changes.
@@ -594,8 +595,9 @@ function FightAlerts() {
     };
     setTurnFit(against(bar?.box));
     const { paneCard } = alertsDock.getState();
-    setPaneFit((was) => madeWay(was, wayFor(paneCard?.of), against(paneCard)));
     const map = boxRef.current?.offsetParent?.getBoundingClientRect();
+    // As the window or the side panel changes, the column stands by the map's new edge before the pane does, and the two are judged once both do.
+    if (!map || paneCard?.mapWidth == null || Math.abs(paneCard.mapWidth - map.width / zoom) < 1) setPaneFit((was) => madeWay(was, wayFor(paneCard?.of, paneCard?.stand), against(paneCard)));
     if (at && !turnFolded && !narrow && chrome && colTop !== null && map && !combat.turn.loading && mapFold?.id !== combat.turn.id) {
       const card = { left: all.left / zoom, top: colTop, width: all.width / zoom, height: at.height / zoom };
       setMapFold({ id: combat.turn.id, folds: openCardHidesMap({ map: { width: map.width / zoom, height }, chrome, window: bar, card }) });

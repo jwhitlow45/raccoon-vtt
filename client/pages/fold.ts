@@ -150,8 +150,12 @@ export function usePublishPaneLane(lane: PaneLane | null, close: () => void): vo
   }, [store, lane]);
 }
 
-/** A map pane drawn as a card: which one it is, and its box. */
-export type PaneCard = Box & { of: string };
+/**
+ * A map pane drawn as a card: which one it is, its box, the width of the map
+ * it was placed in, and that map and the bars over it as `stand`, which tells
+ * one placing from the next (features/encounter/turnFold.ts madeWay).
+ */
+export type PaneCard = Box & { of: string; stand: string; mapWidth: number | null };
 
 /**
  * Publishes the box of a map pane drawn as a card while it is mounted and
@@ -159,12 +163,14 @@ export type PaneCard = Box & { of: string };
  * no pane, so it reads this and makes way, as it does for the token window
  * (features/encounter/FightAlerts.tsx). `of` tells the pane from the next
  * one, and `height` is its whole content's, which the card scrolls where it
- * has less. A pane that moves replaces its box in one step, so it never seems
- * gone in between.
+ * has less. `map` is the map it is placed in and the bars over it, or null for
+ * a frame that stands for moments. A pane that moves replaces its box in one step, so it never seems gone in between.
  */
-export function usePublishPaneBox(of: string, place: { kind: "sheet" } | { kind: "card"; left: number; top: number; width: number; maxHeight: number } | null, height: number): void {
+export function usePublishPaneBox(of: string, map: { viewport: Size; insets: Insets } | null, place: { kind: "sheet" } | { kind: "card"; left: number; top: number; width: number; maxHeight: number } | null, height: number): void {
   const store = useScoped(dockSlot);
   const mine = useRef<PaneCard | null>(null);
+  const mapWidth = map?.viewport.width ?? null;
+  const stand = map ? [map.viewport.width, map.viewport.height, map.insets.top, map.insets.right, map.insets.bottom, map.insets.left].join(" ") : "";
   const card = place?.kind === "card" ? place : null;
   const [left, top, width, tall] = card ? [card.left, card.top, card.width, Math.min(height, card.maxHeight)] : [null, 0, 0, 0];
   const clear = useCallback(() => {
@@ -173,9 +179,9 @@ export function usePublishPaneBox(of: string, place: { kind: "sheet" } | { kind:
   }, [store]);
   useLayoutEffect(() => {
     if (left === null) return clear();
-    mine.current = { of, left, top, width, height: tall };
+    mine.current = { of, stand, mapWidth, left, top, width, height: tall };
     store.setState({ paneCard: mine.current });
-  }, [store, clear, of, left, top, width, tall]);
+  }, [store, clear, of, stand, mapWidth, left, top, width, tall]);
   useLayoutEffect(() => clear, [clear]);
 }
 
@@ -187,7 +193,7 @@ export function usePublishPaneBox(of: string, place: { kind: "sheet" } | { kind:
  */
 export function useFrameLane(place: PanePlacement, height: number, close: () => void): void {
   usePublishPaneLane(place.kind === "card" ? (place.lane ?? null) : null, close);
-  usePublishPaneBox("frame", place, height);
+  usePublishPaneBox("frame", null, place, height);
 }
 
 /**

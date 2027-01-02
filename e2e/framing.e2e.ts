@@ -439,9 +439,18 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
         await dm.waitForTimeout(400);
         assert.ok((await rectOf(card)).bottom <= (await rectOf(pane)).top, "the next turn's row over the pane");
         await card.getByRole("button", { name: /^Show / }).click();
+        // Shown, it stays in sight where a pan brings the pane up to the card's own place.
+        await dm.mouse.move(610, 615);
+        await dm.mouse.down({ button: "middle" });
+        await dm.mouse.move(610, 555, { steps: 10 });
+        await dm.mouse.up({ button: "middle" });
+        await dm.waitForTimeout(300);
+        assert.ok((await rectOf(pane)).top < open.top + 52, "the pane stands where the card's row would");
+        near((await rectOf(card)).bottom, open.bottom, 1, "shown all the same");
         await dm.keyboard.press("Escape");
         await pane.waitFor({ state: "detached" });
         near((await rectOf(card)).bottom, open.bottom, 1, "still open");
+        await fit(dm);
         await pin({ x: 15, y: 17 });
         assert.ok((await rectOf(card)).bottom <= (await rectOf(pane)).top, "the next pane finds the row again");
         await dm.keyboard.press("Escape");
@@ -502,6 +511,50 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
       await ops.send({ t: "encounter.end" }).catch(() => undefined);
       await ops.send({ t: "token.delete", tokenId: dragon });
     }
+  });
+
+  test("7d. a turn card that made way for a pane comes back open where the side panel closes and the map has room for both, and makes way again as it opens", async () => {
+    await fight([goblins[0]!.id]);
+    await setUp(dm, { width: 1440, height: 900, scale: 1 });
+    const card = dm.locator('[data-alert="turn"]').first();
+    const pane = dm.locator("[data-map-pane]");
+    await card.waitFor();
+    await dm.waitForTimeout(600);
+    await fit(dm);
+    const open = await rectOf(card);
+    // Moved by hand, the map keeps its middle as the panel goes, which takes the card 360 px on and the pane 180.
+    await dm.mouse.move(300, 600);
+    await dm.mouse.down({ button: "middle" });
+    await dm.mouse.move(280, 590, { steps: 4 });
+    await dm.mouse.up({ button: "middle" });
+    await pickTool(dm, "Pin");
+    await dm.mouse.click(700, 320);
+    await pane.waitFor();
+    await dm.waitForTimeout(500);
+    const full = open.bottom - open.top;
+    /** How tall the card stands, 0 out of sight, and whether the open one would meet the pane. */
+    const stands = async () => {
+      const p = await rectOf(pane);
+      const c = (await card.isVisible()) ? await rectOf(card) : null;
+      const right = await dm.evaluate(() => document.querySelector("aside")?.getBoundingClientRect().left || innerWidth);
+      return { p, c, right, tall: c ? c.bottom - c.top : 0, room: p.right <= right - 308 || p.top >= open.top + full + 8 };
+    };
+    const beside = await stands();
+    assert.ok(beside.tall < 60 && !beside.room, `it made way: ${JSON.stringify(beside)}`);
+    for (const shown of [false, true, false]) {
+      // The edge of a field takes no letter for a key.
+      await dm.evaluate(() => (document.activeElement as { blur?(): void } | null)?.blur?.());
+      await dm.keyboard.press("s");
+      await dm.waitForTimeout(700);
+      const now = await stands();
+      assert.equal(now.room, !shown, `the panel ${shown ? "open" : "closed"}: the pane leaves the card its room or not: ${JSON.stringify(now)}`);
+      if (shown) assert.ok(now.tall < 60, `it made way again: ${JSON.stringify(now)}`);
+      else near(now.tall, full, 1, "the card is open again, the pane beside it");
+      await shots.take(dm, `framing-pane-side-panel-${shown ? "open" : "closed"}`);
+    }
+    await dm.keyboard.press("s");
+    await dm.keyboard.press("Escape");
+    await pickTool(dm, "Select");
   });
 
   test("8. Fit keeps clear of the cards, a card that goes moves nothing, and a turned screen with a sheet open fits again", async () => {

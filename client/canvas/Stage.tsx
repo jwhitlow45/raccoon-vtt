@@ -681,6 +681,15 @@ export function MapStage(props: {
     if (refitSceneRef.current === scene.id) refitRef.current();
     refitSceneRef.current = scene.id;
   }, [size, scene.id, w, h, top, right, bottom, left]);
+  /*
+   * The map the panes are placed in, which goes with the camera: a pane drawn
+   * in a map that has just changed by the camera of before would stand for a
+   * moment where it never does, and the turn card would make way for it there
+   * (features/encounter/FightAlerts.tsx). So both reach it in one render, after
+   * the fit right above.
+   */
+  const [paneMap, setPaneMap] = useState({ size, insets: paneInsets });
+  useLayoutEffect(() => setPaneMap({ size, insets: paneInsets }), [size, paneInsets]);
   // The first press anywhere ends the opening's moment, or the options of a tool picked within it would move the map under the hand that picked it.
   useEffect(() => {
     const onPress = () => {
@@ -2685,10 +2694,10 @@ export function MapStage(props: {
               }}
             </AtDrawnCamera>
           ) : null}
-          {role === "dm" && chrome ? <LabelPaneHost scene={scene} tool={tool.id} chrome={chrome} viewport={sizeInZoomed(size, zoom)} insets={insetsInZoomed(paneInsets, zoom)} /> : null}
-          {role === "dm" && chrome ? <LightPaneHost scene={scene} chrome={chrome} viewport={sizeInZoomed(size, zoom)} insets={insetsInZoomed(paneInsets, zoom)} /> : null}
-          {role === "dm" && chrome ? <PinPaneHost scene={scene} tool={tool.id} chrome={chrome} viewport={sizeInZoomed(size, zoom)} insets={insetsInZoomed(paneInsets, zoom)} {...(pick ? { shown: viewGround(pick) } : {})} /> : null}
-          {role === "dm" && chrome ? <TrapPaneHost scene={scene} tool={tool.id} chrome={chrome} viewport={sizeInZoomed(size, zoom)} insets={insetsInZoomed(paneInsets, zoom)} /> : null}
+          {role === "dm" && chrome && paneMap.size ? <LabelPaneHost scene={scene} tool={tool.id} chrome={chrome} viewport={sizeInZoomed(paneMap.size, zoom)} insets={insetsInZoomed(paneMap.insets, zoom)} /> : null}
+          {role === "dm" && chrome && paneMap.size ? <LightPaneHost scene={scene} chrome={chrome} viewport={sizeInZoomed(paneMap.size, zoom)} insets={insetsInZoomed(paneMap.insets, zoom)} /> : null}
+          {role === "dm" && chrome && paneMap.size ? <PinPaneHost scene={scene} tool={tool.id} chrome={chrome} viewport={sizeInZoomed(paneMap.size, zoom)} insets={insetsInZoomed(paneMap.insets, zoom)} {...(pick ? { shown: viewGround(pick) } : {})} /> : null}
+          {role === "dm" && chrome && paneMap.size ? <TrapPaneHost scene={scene} tool={tool.id} chrome={chrome} viewport={sizeInZoomed(paneMap.size, zoom)} insets={insetsInZoomed(paneMap.insets, zoom)} /> : null}
           {role === "dm" && chrome ? <PlaceMarkerHost ctx={toolContext} tool={tool.id} scene={scene} view={shown} chrome={chrome} zoom={zoom} viewportKey={`${size.width}x${size.height}:${top},${right},${bottom},${left}`} /> : null}
           {chrome ? <DoorPillHost scene={scene} tool={tool.id} chrome={chrome} viewport={sizeInZoomed(size, zoom)} insets={insetsInZoomed(insets, zoom)} /> : null}
           {chrome ? <ReadoutHost scene={scene} tool={tool.id} chrome={chrome} viewport={sizeInZoomed(size, zoom)} insets={insetsInZoomed(insets, zoom)} /> : null}
