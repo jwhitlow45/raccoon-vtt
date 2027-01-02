@@ -21,7 +21,7 @@ const bree = token("bree", { kind: "pc", name: "Bree", actor: { inline: actor() 
 const gob = monster("gob", "Goblin", 1);
 const gob2 = monster("gob2", "Goblin", 2);
 const orc = monster("orc", "Orc");
-const goblin = (id: string, tokenId: string, value: number | null = null) => entry(id, { tokenId, groupKey: "goblin", value });
+const goblin = (id: string, tokenId: string, value: number | null = null) => entry(id, { tokenId, groupKey: "Goblin", value });
 const B = entry("b", { tokenId: "bree", value: null });
 const O = entry("o", { tokenId: "orc", value: null });
 const fight = (entries: InitEntry[], over: Partial<RoomState> = {}) => room({ tokens: { bree, gob, gob2, orc }, encounter: { rev: 0, round: 1, startSeq: 1, activeEntryId: null, entries } as never, ...over });
@@ -59,6 +59,49 @@ describe("type several values while another DM sets one", () => {
     await save();
     await r.answer();
     assert.deepEqual([value("b"), value("g1"), value("g2"), r.told()], [12, 9, 9, []]);
+  });
+});
+
+describe("a number typed for a creature that another DM regroups", () => {
+  const ungroup = (entryId: string): ClientOp => ({ t: "encounter.update", entryId, patch: { groupKey: null } });
+  const box = (name: string) => r.field(`${name} Initiative`)?.value;
+
+  test("goes along into its own box with the focus, and the group's box is empty for one that joins", async () => {
+    r = await panelsPage(fight([goblin("g1", "gob"), B]), "tracker");
+    await r.tap("Type several values");
+    await r.type("Goblin (1) Initiative", "9");
+    await r.other(ungroup("g1"));
+    await r.other({ t: "encounter.add", entries: [{ id: "g2", tokenId: "gob2" }] });
+    assert.deepEqual([box("Goblin (1)"), box("Goblin (2)")], ["9", ""]);
+    assert.ok(page.focused === r.field("Goblin (1) Initiative"));
+    await save();
+    await r.answer();
+    assert.deepEqual([value("g1"), value("g2")], [9, null]);
+  });
+
+  test("the box says how many of its group its number goes to", async () => {
+    r = await panelsPage(fight([goblin("g1", "gob")]), "tracker");
+    await r.tap("Type several values");
+    await r.type("Goblin (1) Initiative", "9");
+    await r.other({ t: "encounter.add", entries: [{ id: "g2", tokenId: "gob2" }] });
+    assert.match(r.text(), /\(2 share one roll\)/);
+    await r.other(set("g2", 4));
+    assert.match(r.text(), /\(goes to 1 of 2\)/);
+  });
+
+  test("a mistake's words stay with the creature, and go as it leaves", async () => {
+    r = await panelsPage(fight([goblin("g1", "gob"), B]), "tracker");
+    await r.tap("Type several values");
+    await r.type("Goblin (1) Initiative", "x");
+    await save();
+    assert.match(r.text(), /Type a whole number, like 14\./);
+    await r.other(ungroup("g1"));
+    assert.match(r.text(), /Type a whole number/);
+    await r.other({ t: "encounter.remove", entryIds: ["g1"] });
+    await r.other({ t: "encounter.add", entries: [{ id: "g2", tokenId: "gob2" }] });
+    assert.doesNotMatch(r.text(), /Type a whole number/);
+    await r.type("Goblin (2) Initiative", "x");
+    assert.doesNotMatch(r.text(), /Type a whole number/);
   });
 });
 

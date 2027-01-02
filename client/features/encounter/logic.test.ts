@@ -52,6 +52,9 @@ import {
   upcoming,
   typedChanges,
   valueChanges,
+  typeFor,
+  valueBoxes,
+  type TypedValues,
   changedWords,
   keptWords,
   valuesNotice,
@@ -119,14 +122,11 @@ describe("typing initiative values", () => {
 
   test("several at once: the form holds something as long as Save would send or refuse it, a mixed group typed in and emptied again included", () => {
     const current: Record<string, number | null> = { a: 12, g1: 4, g2: 7, n1: null, n2: null };
-    const typed = (texts: Record<string, string>) => {
-      const fields = [
-        { key: "a", entryIds: ["a"], text: texts.a ?? "12" },
-        { key: "group:goblin", entryIds: ["g1", "g2"], text: texts["group:goblin"] ?? "" },
-        { key: "group:new", entryIds: ["n1", "n2"], text: texts["group:new"] ?? "" },
-      ];
-      return typedChanges(fields, texts, (id) => current[id] ?? null);
-    };
+    const typed = (texts: Record<string, string>) =>
+      typedChanges(
+        [["a"], ["g1", "g2"], ["n1", "n2"]].map((entryIds, i) => ({ key: ["a", "group:goblin", "group:new"][i]!, group: entryIds, entryIds, typed: texts[["a", "group:goblin", "group:new"][i]!] ?? null })),
+        (id) => current[id] ?? null,
+      );
     assert.deepEqual(typed({}), { values: [], errors: {}, unsent: false }, "the empty box of a mixed group nobody typed in clears nothing");
     assert.equal(typed({ "group:goblin": "9" }).unsent, true);
     const emptied = typed({ "group:goblin": "" });
@@ -134,6 +134,30 @@ describe("typing initiative values", () => {
     assert.equal(typed({ "group:new": "" }).unsent, false, "a group with no rolls has none to clear");
     assert.equal(typed({ a: "12" }).unsent, false);
     assert.equal(typed({ a: "x" }).unsent, true, "Save refuses it, and it stays typed");
+  });
+});
+
+describe("what was typed stays with its creature", () => {
+  const goblin = (id: string, value: number | null = null, group = "goblin") => entry(id, { value, groupKey: group || undefined });
+  const typing = (...list: [ids: string[], text: string][]) => list.reduce<TypedValues>((typed, [ids, text]) => typeFor(typed, ids, text, () => null), {});
+  const shown = (entries: InitEntry[], typed: TypedValues, split: string[] = []) => valueBoxes(entries, new Set(split), typed).map((b) => [b.group.join(), b.entryIds.join(), b.typed]);
+
+  test("through a group taken apart, put together, split, and another that joins", () => {
+    const both = typing([["g1", "g2"], "9"]);
+    assert.deepEqual(shown([goblin("g1"), goblin("g2")], both), [["g1,g2", "g1,g2", "9"]]);
+    assert.deepEqual(shown([goblin("g1", null, ""), goblin("g2"), goblin("g3", 4)], both), [["g1", "g1", "9"], ["g2,g3", "g2", "9"]], "one taken out of the group");
+    assert.deepEqual(shown([goblin("g1", null, ""), goblin("g3")], both), [["g1", "g1", "9"], ["g3", "g3", null]], "the group's box is empty for one that joins later");
+    assert.deepEqual(shown([goblin("g3")], both), [["g3", "g3", null]], "nor where they left the fight");
+    assert.deepEqual(shown([goblin("g1"), goblin("g3")], both), [["g1,g3", "g1,g3", "9"]], "one without a number shares the one still typed there");
+    assert.deepEqual(shown([goblin("g1"), goblin("g2")], both, ["group:goblin"]), [["g1", "g1", "9"], ["g2", "g2", "9"]]);
+    assert.deepEqual(shown([goblin("g1"), goblin("g2")], typing([["g1"], "9"], [["g2"], "11"])), [["g1", "g1", "9"], ["g2", "g2", "11"]], "two typed apart and grouped since");
+    assert.deepEqual(shown([goblin("g1"), goblin("g2", 5)], typing([["g1"], "9"])), [["g1,g2", "g1", "9"]]);
+  });
+
+  test("the initiative a creature had is the one from before the first key, and a mistake's words go with its text", () => {
+    const first = typeFor({}, ["b"], "1", () => 14);
+    assert.deepEqual(typeFor({ b: { ...first.b!, error: "no" } }, ["b"], "12", () => 17), { b: { text: "12", was: 14 } });
+    assert.deepEqual(typeFor(typeFor({}, ["b"], "1", () => null), ["b"], "12", () => 17), { b: { text: "12", was: null } });
   });
 });
 

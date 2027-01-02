@@ -85,6 +85,41 @@ export function groupEntries(entries: readonly InitEntry[]): EntryGroup[] {
 /** One input of the "enter several values" form: a single row, or a whole group sharing one value. */
 export type ValueField = { key: string; entryIds: string[]; text: string };
 
+/**
+ * What was typed for one creature and not saved: the text, the initiative it
+ * had as the first of it was typed, and what Save could not read in it. Kept
+ * by creature and not by box, so it goes along when another DM takes the
+ * creature out of its group or puts it into one, and none that joins later
+ * inherits it.
+ */
+export type TypedValue = { text: string; was: number | null; error?: string };
+export type TypedValues = Readonly<Record<string, TypedValue>>;
+
+/** `text` typed in a box that stands for `entryIds`. What was wrong with the text before says nothing of this one. */
+export function typeFor(typed: TypedValues, entryIds: readonly string[], text: string, current: (entryId: string) => number | null): TypedValues {
+  return { ...typed, ...Object.fromEntries(entryIds.map((id) => [id, { text, was: typed[id] ? typed[id].was : current(id) }])) };
+}
+
+/** A box of the form: every creature it stands for, those its number goes to, and the text typed in it, null for one nobody typed in. */
+export type ValueBox = { key: string; group: string[]; entryIds: string[]; typed: string | null };
+
+/**
+ * The form's boxes: one for each group, and one for each creature of a group
+ * that was split, or that holds two different texts, as when another DM put
+ * two creatures typed for apart into one group. A box's number goes to the
+ * creatures it was typed for, and to one that joined since unless it has a
+ * number of its own.
+ */
+export function valueBoxes(entries: readonly InitEntry[], split: ReadonlySet<string>, typed: TypedValues): ValueBox[] {
+  const value = new Map(entries.map((e) => [e.id, e.value]));
+  return groupEntries(entries).flatMap(({ key, entryIds }) => {
+    const texts = new Set(entryIds.flatMap((id) => typed[id]?.text ?? []));
+    if (split.has(key) || texts.size > 1) return entryIds.map((id) => ({ key: `entry:${id}`, group: [id], entryIds: [id], typed: typed[id]?.text ?? null }));
+    const [text = null] = texts;
+    return [{ key, group: entryIds, entryIds: text === null ? entryIds : entryIds.filter((id) => typed[id] !== undefined || value.get(id) === null), typed: text }];
+  });
+}
+
 /** One value of an `encounter.setValues`, with the initiative its row shows as it is sent: the room leaves a row alone that has another by then. */
 export type SentValue = { entryId: string; value: number | null; was: number | null };
 
@@ -123,14 +158,14 @@ export function valueChanges(fields: readonly ValueField[], current: (entryId: s
 }
 
 /**
- * What the form's Save would do now, only the boxes typed in counting, by
- * the texts typed so far. `unsent` is whether closing the form instead
- * would lose something: a change, or a text Save refuses. A group whose
- * rows hold different values shows an empty box, so one typed in and
- * emptied again looks untouched and still clears every row.
+ * What the form's Save would do now, only the boxes typed in counting.
+ * `unsent` is whether closing the form instead would lose something: a
+ * change, or a text Save refuses. A group whose rows hold different values
+ * shows an empty box, so one typed in and emptied again looks untouched and
+ * still clears every row.
  */
-export function typedChanges(fields: readonly ValueField[], texts: Readonly<Record<string, string>>, current: (entryId: string) => number | null): ValueChanges & { unsent: boolean } {
-  const changes = valueChanges(fields.filter((f) => texts[f.key] !== undefined), current);
+export function typedChanges(boxes: readonly ValueBox[], current: (entryId: string) => number | null): ValueChanges & { unsent: boolean } {
+  const changes = valueChanges(boxes.flatMap((box) => (box.typed === null ? [] : [{ ...box, text: box.typed }])), current);
   return { ...changes, unsent: changes.values.length > 0 || Object.keys(changes.errors).length > 0 };
 }
 
