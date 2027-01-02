@@ -93,7 +93,8 @@ export function useLogAlerts() {
   const [drawn, setDrawn] = useState(false);
   const loaded = log !== undefined;
   const openedAt = useRef<number | null>(null);
-  if (loaded) openedAt.current ??= confirmedSeq;
+  // The newest line too, since a preview as a player knows no confirmed sequence.
+  if (loaded) openedAt.current ??= Math.min(confirmedSeq, lineNumber(log.at(-1)?.id ?? "") || 0);
   useEffect(() => (loaded ? idle(() => setDrawn(true), OPENING_MS) : undefined), [loaded]);
   const asked = useMemo(() => JSON.stringify(openChecks(checks, facts.view, log ?? [], you, confirmedSeq).filter((check) => drawn || lineNumber(check.logId) > openedAt.current!)), [drawn, checks, facts.view, log, you, confirmedSeq]);
   // Keyed on what they ask, not the view, for the column's alerts (FightAlerts).
