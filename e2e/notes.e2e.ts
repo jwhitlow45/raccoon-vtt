@@ -7,8 +7,8 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import type { PinInput } from "#shared/protocol.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
-import { ConsoleWatch, deletePage, LoadWatch, openSideTab, OpSocket, pagePoint, pickTool, pressFit, reopenRoom, Shots, SocketWatch, startServer, tapCell, waitFor, type Server } from "./harness.ts";
-import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { ConsoleWatch, deletePage, LoadWatch, openSideTab, OpSocket, pagePoint, pickTool, pressFit, reopenRoom, Shots, SocketWatch, startServer, tapCell, touchSwipe, waitFor, type Server } from "./harness.ts";
+import { alignmentLines, LIMIT_PX, measureAlignment } from "./helpers/alignment.ts";
 import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
@@ -317,11 +317,11 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     await waitFor("the label for the player", () => playerSocket.state?.pins[run.pinId]?.label === "The miller did it" || null);
   });
 
-  test("pin125-3. what the pane asks stands in line and in view on a phone, at both text sizes", async () => {
+  test("pin125-3. what the pane asks stands in line and in view on a computer and a phone, at both text sizes", async () => {
     const lines: string[] = [];
     const mill = uuidv7();
     await sam!.send({ t: "journal.create", page: { id: mill, title: "Mill", access: { member: run.patId }, blocks: [] } });
-    for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+    for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
       for (const scale of ["1", "1.3"]) {
         const at = `${size.width}x${size.height}-${scale}`;
         await dm.setViewportSize(size);
@@ -344,10 +344,16 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
           if (box!.y < frame!.y || box!.y + box!.height > button!.y) lines.push(`${at}: "${words}" stands at ${box!.y} to ${box!.y + box!.height}, in a pane from ${frame!.y} with Done at ${button!.y}`);
         };
         await samChanges({ label: "The miller's gate" });
-        await asked("This pin's label has changed. Every player will see it. Click Done again to save it.");
+        await asked("This pin has changed. Every player will see it. Click Done again to save it.");
         lines.push(...alignmentLines(await measureAlignment(pane), `the pin pane at ${at}`));
         await samChanges({ label: "The miller's cellar", pageId: mill });
-        await asked("This pin's label and who can see it have changed. Pat will see it. Click Done again to save it.");
+        await asked("This pin and who can see it have changed. Pat will see it. Click Done again to save it.");
+        // Open page stands on the list's own line, and the list's name over it, so its middle is the list's and not the field's, which the sweep reads as one.
+        const ownLine = / row [\d.]+ px, div "Linked page [^:]*: div "Linked page .*button "Open page"/;
+        lines.push(...alignmentLines(await measureAlignment(pane), `the linked pin's pane at ${at}`).filter((line) => !ownLine.test(line)));
+        const [list, go] = [await pane.getByLabel("Linked page").boundingBox(), await pane.getByRole("button", { name: "Open page" }).boundingBox()];
+        const off = Math.abs(list!.y + list!.height / 2 - go!.y - go!.height / 2);
+        if (go!.y < list!.y + list!.height && off > LIMIT_PX) lines.push(`${at}: Open page stands ${off} px off the list beside it`);
         await dm.keyboard.press("Escape");
         await pane.waitFor({ state: "detached" });
         await samChanges({ pageId: undefined });
@@ -359,6 +365,21 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     await reopenRoom(dm);
     await dm.getByRole("status", { name: "Connected" }).first().waitFor();
     assert.deepEqual(lines, []);
+  });
+
+  test("pin125-4. a label that Sam changes under the DM's cursor holds no swipe, and the pane closes", async () => {
+    await dm.setViewportSize({ width: 390, height: 844 });
+    await pressFit(dm);
+    await pickTool(dm, "Pin");
+    const pane = await openPinPane();
+    await pane.getByLabel("Pin label").focus();
+    await samChanges({ label: "Ferry" });
+    await waitFor("the label in the pane", async () => (await pane.getByLabel("Pin label").inputValue()) === "Ferry" || null);
+    const box = (await pane.locator("[data-sheet-grabber]").boundingBox())!;
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await touchSwipe(await dmContext.newCDPSession(dm), from, { x: from.x, y: from.y + 400 });
+    await pane.waitFor({ state: "detached" });
+    await dm.setViewportSize({ width: 1280, height: 800 });
   });
 
   test("5. Back from a page the player had not read returns focus to its row, which no longer says New (DATA-01)", async () => {

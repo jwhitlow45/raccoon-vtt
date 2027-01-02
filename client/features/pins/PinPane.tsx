@@ -8,7 +8,7 @@ import { Help, Note } from "../../components/Panel.tsx";
 import { PaneHeader } from "../../components/SheetHeader.tsx";
 import { Swatches } from "../../components/Swatches.tsx";
 import { useAnswersOnceRead } from "../../components/useAnswers.ts";
-import { useUnsavedInput, type SheetControls } from "../../lib/sheetSwipe.ts";
+import { SAVED_VALUE_ATTR, useUnsavedInput, type SheetControls } from "../../lib/sheetSwipe.ts";
 import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { MEMBER_COLORS, theme } from "../../lib/theme.ts";
@@ -178,6 +178,7 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
               placeholder="Label (optional)"
               maxLength={MAX_NAME}
               value={draft.label}
+              {...{ [SAVED_VALUE_ATTR]: pin.label ?? "" }}
               onChange={(e) => {
                 const label = e.target.value;
                 setDraft((d) => ({ ...d, label }));

@@ -13,6 +13,7 @@ const { createRoot } = await import("react-dom/client");
 const { RoomProvider, useRoomView } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
 const { PinEditor } = await import("./PinPane.tsx");
+const { TypedValues } = await import("../../lib/sheetSwipe.ts");
 
 // The test page has no layout.
 Object.assign(PageInput.prototype, { select() {} });
@@ -47,6 +48,7 @@ async function opened(stored: Partial<Pin>) {
   return {
     sent,
     holds,
+    field: label,
     label: () => label().value,
     dmOnly: () => inputs().find((i) => i.type === "checkbox")!.checked,
     says: () => on.root.querySelectorAll('[role="alert"]')[0]?.textContent ?? null,
@@ -100,6 +102,18 @@ test("only what the DM changed keeps the pane from a swipe and the page from its
   assert.equal(pane.holds.size, 1);
   await pane.room({ label: "Gates" });
   assert.equal(pane.holds.size, 0, "the room holds the same by now");
+});
+
+test("a label that changes in the room under the cursor is not read as typed by a swipe", async () => {
+  const pane = await opened({ label: "Door" });
+  const typedIn = new TypedValues();
+  const reads = () => typedIn.changed(pane.field() as never);
+  pane.field().focus();
+  typedIn.remember(pane.field() as never);
+  await pane.room({ label: "Gate" });
+  assert.deepEqual([pane.label(), reads()], ["Gate", false]);
+  await pane.types("s");
+  assert.equal(reads(), true);
 });
 
 test("a page the DM picked that another DM deletes leaves DM only on", async () => {

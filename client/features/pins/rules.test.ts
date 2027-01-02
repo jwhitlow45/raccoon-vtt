@@ -121,6 +121,8 @@ describe("map pins", () => {
     assert.deepEqual(commit, { kind: "put", pin: { id: "p1", sceneId: "s1", x: 4.5, y: 3.25, color: "#f7df00", visibility: "all", label: "Secret door" } });
     assert.ok(commit.kind === "put" && clientOpSchema.safeParse({ t: "pin.put", pin: commit.pin }).success);
     assert.deepEqual(pinCommit(stored, { ...pinDraftOf(stored), label: "x".repeat(81) }), { kind: "tooLong" });
+    const spaced = pin({ label: " Door " });
+    assert.deepEqual(pinCommit(spaced, pinDraftOf(spaced)), { kind: "unchanged" }, "a label not touched is not trimmed");
   });
 
   test("the DM's map fades a pin no player can receive", () => {
@@ -250,7 +252,8 @@ class Pane {
     return this.#change((d) => ({ ...d, color }));
   }
   links(pageId: string | null): this {
-    return this.#change((d) => withPage(this.pin, d, pageId, this.pages));
+    // The list tells of no pick of the page it shows.
+    return pageId === this.draft.pageId ? this : this.#change((d) => withPage(this.pin, d, pageId, this.pages));
   }
   dmOnly(on: boolean): this {
     return this.#change((d) => withDmOnly(d, on));
@@ -352,6 +355,50 @@ describe("a pin's pane while another DM changes the pin", () => {
     assert.equal(back({ pageId: "thorn" }, { pageId: "all" }).saved().pageId, "thorn");
   });
 
+  test("another DM's new page on a pin that the DM is about to show is asked about as a label is", () => {
+    const pages = { ...PAGES, inn: page("inn", "Inn", "all") };
+    const shows = () => new Pane({ visibility: "dm", pageId: "all" }, pages).dmOnly(false).room({ pageId: "inn" });
+    const pane = shows();
+    assert.equal(pane.done(), "asks");
+    assert.equal(pane.says, question("This pin has changed."));
+    assert.equal(pane.room({ pageId: "all" }).says, null);
+    assert.equal(pane.done(), "asks");
+    assert.equal(pane.saved().pageId, "all");
+    assert.equal(shows().room({ pageId: "all" }).saved().pageId, "all", "taken back");
+    assert.equal(shows().types("Mine").done(), "asks", "a label of the DM's own says nothing of the page");
+    assert.equal(new Pane({ visibility: "dm", pageId: "all" }, pages).room({ pageId: "inn" }).dmOnly(false).saved().pageId, "inn", "a page that stood there as the DM showed the pin");
+    assert.equal(shows().links("all").saved().pageId, "all", "the DM's own pick");
+    assert.equal(new Pane({ pageId: "all" }, pages).paints("#ef4444").room({ pageId: "inn" }).saved().pageId, "inn", "players have it from the room");
+  });
+
+  test("picking a page agrees to it and its readers, and not to what another DM changed meanwhile", () => {
+    const shown = () => new Pane({ visibility: "dm" }).types("Secret").room({ visibility: "all" });
+    for (const id of ["all", "mira"]) assert.equal(shown().links(id).done(), "asks", id);
+    assert.equal(new Pane({ visibility: "dm", pageId: "all" }).room({ visibility: "all" }).links(null).room({ pageId: "dm" }).done(), "asks", "a pin that the room hides");
+    const behind = (pane: Pane) => pane.links("dm").room({ visibility: "all" }).links(null);
+    assert.equal(behind(new Pane({ visibility: "dm" }).types("Secret")).done(), "asks", "shown behind a page for the DM alone");
+    assert.equal(behind(new Pane().links("dm").room({ visibility: "dm" }).types("Secret")).done(), "asks", "and hidden only while the DM wrote");
+    assert.equal(new Pane({ visibility: "dm" }).links("dm").room({ visibility: "all" }).types("Secret").links(null).done(), "asks", "and shown as the DM wrote");
+    assert.equal(shown().links("mira").dmOnly(true).dmOnly(false).links("all").saved().pageId, "all", "DM only set by the DM");
+    const asked = shown().links("mira");
+    asked.done();
+    assert.equal(asked.links("all").saved().pageId, "all", "a pick once Done has asked");
+
+    const label = new Pane({ label: "Door", pageId: "all" }).room({ label: "Vault" }).links("mira").access("all", "dm");
+    assert.equal(label.done(), "asks");
+    assert.equal(label.says, question("This pin has changed.", "Mira"));
+    assert.equal(new Pane({ label: "Door", visibility: "dm" }).dmOnly(false).room({ label: "Vault" }).links("all").done(), "asks");
+  });
+
+  test("a page picked away and back, which turns DM only on and off by itself, agrees to no more than before", () => {
+    const thorns = (visibility: Pin["visibility"]) => new Pane({ visibility, pageId: "thorn" }).types("Secret");
+    const back = thorns("dm").room({ visibility: "all" }).links(null);
+    assert.equal(back.draft.autoDmOnly, "restricted");
+    assert.equal(back.links("mira").links("thorn").draft.dmOnly, false);
+    assert.equal(back.done(), "asks");
+    assert.equal(thorns("all").links(null).dmOnly(false).links("mira").links("thorn").saved().pageId, "thorn", "nobody else changed anything");
+  });
+
   test("the question goes once its answer would be another, and a later change asks anew", () => {
     const pane = new Pane({ visibility: "dm" }).types("Mine").room({ visibility: "all" });
     pane.done();
@@ -362,13 +409,17 @@ describe("a pin's pane while another DM changes the pin", () => {
     assert.equal(pane.done(), "asks");
     assert.equal(pane.links(null).says, null, "the DM picked who sees it");
     assert.equal(pane.room({ visibility: "dm" }).saved().visibility, "dm");
+
+    const hides = new Pane({ visibility: "dm" }).types("Mine").room({ visibility: "all" });
+    hides.done();
+    assert.equal(hides.dmOnly(true).says, null, "the DM hid it");
   });
 
   test("another DM's new label on a pin that the DM is about to show is asked about too", () => {
     const shows = () => new Pane({ label: "Door", visibility: "dm" }).dmOnly(false).room({ label: "The mayor's vault" });
     const pane = shows();
     assert.equal(pane.done(), "asks");
-    assert.equal(pane.says, question("This pin's label has changed."));
+    assert.equal(pane.says, question("This pin has changed."));
     assert.equal(pane.room({ label: "The vault" }).says, null);
     assert.equal(pane.done(), "asks");
     assert.equal(pane.saved().label, "The vault");
@@ -378,7 +429,7 @@ describe("a pin's pane while another DM changes the pin", () => {
 
     const both = new Pane({ label: "Door", pageId: "all", visibility: "dm" }).dmOnly(false).room({ label: "Hers", pageId: "mira" });
     both.done();
-    assert.equal(both.says, question("This pin's label and who can see it have changed.", "Mira"));
+    assert.equal(both.says, question("This pin and who can see it have changed.", "Mira"));
     const had = [new Pane({ label: "Door" }).paints("#ef4444"), new Pane({ label: "Door", pageId: "thorn" }).paints("#ef4444"), new Pane({ label: "Door" }).links("thorn")];
     for (const pane of had) assert.equal(pane.room({ label: "Gate" }).saved().label, "Gate", "its players read that label already");
   });
@@ -429,11 +480,16 @@ describe("a pin's pane while another DM changes the pin", () => {
           return access === "dm" ? [] : access === "all" ? ["m1", "m2", "m3"] : [access.member];
         };
         const inDraft = () => readers({ visibility: pane.draft.dmOnly ? "dm" : "all", pageId: pane.draft.pageId });
-        /** What this DM knows that players will get: at opening, by their own hand, and as Done told them. */
-        let told = { readers: inDraft(), label: "Door" };
+        const says = () => ({ label: pane.draft.label, pageId: pane.draft.pageId });
+        /** What this DM knows that players will get: at opening, by their own hand, and as Done told them. `news` is another DM's change of who that is, which a picked page does not answer. */
+        let told = { readers: inDraft(), ...says(), dmOnly: pane.draft.dmOnly, news: false };
+        /** The pin was DM only at opening, and this DM has neither set that nor been asked. */
+        let knownHidden = visibility === "dm";
         const own = new Set<string>();
+        let alone = true;
         for (const s of [...steps, { t: "done" as const }]) {
-          const before = pane.draft;
+          const before = { ...pane.draft, readers: inDraft() };
+          alone &&= s.t !== "room" && s.t !== "access" && s.t !== "deletes";
           if (s.t === "room") {
             const change = { label: s.label, pageId: s.pageId !== undefined && pane.pages[s.pageId] ? s.pageId : undefined, color: s.color, visibility: s.visibility };
             pane.room(s.only === "all" ? change : { [s.only]: change[s.only] });
@@ -450,17 +506,27 @@ describe("a pin's pane while another DM changes the pin", () => {
             if (typeof put === "object") {
               const now = readers(put);
               const had = readers(pane.pin);
+              assert.ok(!knownHidden || now.length === 0, "players get a pin this DM only knew as hidden");
               if (now.length > 0) assert.deepEqual(now, told.readers, "players the DM was not told of");
-              if ((put.label ?? "") !== told.label) assert.ok(now.every((p) => had.includes(p)), "another DM's label for players who did not have it");
+              if ((put.label ?? "") !== told.label || (put.pageId ?? null) !== told.pageId) assert.ok(now.every((p) => had.includes(p)), "another DM's label or page for players who did not have it");
             } else if (put === "asks") {
+              assert.ok(!alone, "a question with no other DM's change");
               assert.match(pane.says ?? "", /Done again to save it\.$/);
-              told = { readers: inDraft(), label: pane.draft.label };
+              told = { readers: inDraft(), ...says(), dmOnly: pane.draft.dmOnly, news: false };
+              knownHidden = false;
               assert.equal(typeof pane.done(), "object", "one question, then the save");
             }
           }
-          const aimed = pane.draft.dmOnly !== before.dmOnly || pane.draft.pageId !== before.pageId;
-          if ((s.t === "dmOnly" || s.t === "links") && aimed) told = { readers: inDraft(), label: pane.draft.label };
-          if (s.t === "types" && pane.draft.label !== before.label) told = { readers: told.readers.filter((p) => inDraft().includes(p)), label: pane.draft.label };
+          const both = () => told.readers.filter((p) => inDraft().includes(p));
+          if (s.t === "dmOnly" && pane.draft.dmOnly !== before.dmOnly) {
+            told = { readers: inDraft(), ...says(), dmOnly: pane.draft.dmOnly, news: false };
+            knownHidden = false;
+          }
+          if (s.t === "links" && pane.draft.pageId !== before.pageId) {
+            const news = told.news || told.dmOnly !== before.dmOnly || told.readers.join() !== before.readers.join();
+            told = { ...told, readers: news ? both() : inDraft(), pageId: pane.draft.pageId, dmOnly: pane.draft.dmOnly, news };
+          }
+          if (s.t === "types" && pane.draft.label !== before.label) told = { ...told, readers: both(), label: pane.draft.label, dmOnly: told.dmOnly || pane.draft.dmOnly };
           const now = pinDraftOf(pane.pin);
           if (!own.has("label")) assert.equal(pane.draft.label, now.label);
           if (!own.has("color")) assert.equal(pane.draft.color, now.color);
