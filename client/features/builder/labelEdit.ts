@@ -107,9 +107,9 @@ export type LabelCommit =
   | { kind: "empty" }
   | { kind: "tooLong" };
 
-/** What Done sends for a draft. */
+/** What Done sends for a draft. A text its DM has not touched stays as it is, such as one with spaces at its ends from an import. */
 export function commitDraft(label: LabelDraft, draft: LabelDraft): LabelCommit {
-  const text = cleanLabelText(draft.text);
+  const text = draft.text === label.text ? draft.text : cleanLabelText(draft.text);
   if (!text) return { kind: "empty" };
   if (text.length > MAX_NAME) return { kind: "tooLong" };
   const patch = { ...(text === label.text ? {} : { text }), ...(sameSize(draft.size, label.size) ? {} : { size: draft.size }) };

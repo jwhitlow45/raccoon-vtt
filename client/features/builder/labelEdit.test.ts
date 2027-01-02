@@ -101,6 +101,13 @@ describe("commitDraft", () => {
     assert.deepEqual(commitDraft(label, { text: "Crypt  ", size: 0.7 }), { kind: "unchanged" });
   });
 
+  test("a text not touched is sent by nobody and stays untrimmed, as an import can bring one", () => {
+    const spaced = { text: " Crypt ", size: 0.7 };
+    assert.deepEqual(commitDraft(spaced, spaced), { kind: "unchanged" });
+    assert.deepEqual(commitDraft(spaced, { ...spaced, size: 1.1 }), { kind: "update", patch: { size: 1.1 } });
+    assert.deepEqual(commitDraft(spaced, { ...spaced, text: " Crypts " }), { kind: "update", patch: { text: "Crypts" } });
+  });
+
   test("a field put back to what the label has is the DM's no more", () => {
     const typed = editLabel(label, editLabel(label, {}, { text: "Crypts" }), { size: 1.1 });
     assert.deepEqual(typed, { text: "Crypts", size: 1.1 });
