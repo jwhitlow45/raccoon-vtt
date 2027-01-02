@@ -332,8 +332,12 @@ export async function reopenRoom(page: Page): Promise<void> {
  * closes or resizes and then navigates at once does under load. Each step
  * aborts one navigation and has landed by the time the abort is reported,
  * and a test closes at most a sheet and a bar together, hence three tries.
+ *
+ * A room opens as in a new tab, without where the page before was in it
+ * (client/lib/place.ts). A reload brings that back, as it does for a person.
  */
 export async function openPage(page: Page, url: string): Promise<void> {
+  await forgetPlaces(page);
   for (let attempt = 1; ; attempt++) {
     try {
       await page.goto(url);
@@ -344,6 +348,21 @@ export async function openPage(page: Page, url: string): Promise<void> {
       console.log(`openPage: the page's own history step aborted opening ${url}, try ${attempt + 1}`);
     }
   }
+}
+
+/** Ends the records of where the page was in its rooms as it goes, right after the page itself has written them. */
+async function forgetPlaces(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const forget = () => {
+      try {
+        for (const key of Object.keys(sessionStorage)) if (key.startsWith("rvtt.place.")) sessionStorage.removeItem(key);
+      } catch {
+        // A blank page has no storage.
+      }
+    };
+    addEventListener("pagehide", forget);
+    document.addEventListener("visibilitychange", forget);
+  });
 }
 
 /**

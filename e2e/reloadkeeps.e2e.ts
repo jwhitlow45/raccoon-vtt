@@ -198,8 +198,7 @@ describe("raccoon-vtt a page that reloads comes back as it was", { timeout: 600_
     await key(dana, "[");
     await tapCell(dana.page, { x: 10, y: 6 });
     await openSideTab(dana.page, "Token");
-    await dana.page.getByRole("tabpanel", { name: sideTabName("Token") }).waitFor();
-    await dana.page.getByRole("tabpanel", { name: sideTabName("Token") }).hover();
+    await dana.page.getByRole("tabpanel", { name: sideTabName("Token") }).getByText("Uses and rest").hover();
     await dana.page.mouse.wheel(0, 260);
     await waitFor("the Token panel scrolled", async () => (await scrolled(dana)) >= 200 || null);
     await sleep(300);
@@ -228,6 +227,42 @@ describe("raccoon-vtt a page that reloads comes back as it was", { timeout: 600_
     for (let i = 0; i < 5; i++) await dana.reload();
     await waitFor("the Token panel where it was after seven reloads", async () => (await scrolled(dana)) === was.scroll || null);
     assert.deepEqual(await standing(dana), { floor: was.floor, tab: was.tab, bar: was.bar });
+  });
+
+  test("rk-1. over a line so slow that the room comes long after the page, the panel still comes back where it was scrolled", async () => {
+    const page = await dana.context.newPage();
+    const slow = { ms: 0 };
+    await page.routeWebSocket(/\/ws\?room=/, (ws) => {
+      const up = ws.connectToServer();
+      ws.onMessage((m) => up.send(m));
+      up.onMessage((m) => void setTimeout(() => ws.send(m), slow.ms));
+    });
+    const s = new Seat("the slow page", dana.context, page, dana.asked);
+    const opens = async (how: () => Promise<unknown>) => {
+      await s.paced();
+      await how();
+      await page.locator(".konvajs-content").first().waitFor();
+      await twoFrames(page);
+    };
+    await opens(() => page.goto(roomUrl()));
+    await tapCell(page, { x: 10, y: 6 });
+    await openSideTab(page, "Token");
+    await page.getByRole("tabpanel", { name: sideTabName("Token") }).getByText("Uses and rest").hover();
+    await page.mouse.wheel(0, 260);
+    await waitFor("the Token panel scrolled", async () => (await scrolled(s)) >= 200 || null);
+    await sleep(300);
+    const at = await scrolled(s);
+    slow.ms = 2_500;
+    await opens(async () => {
+      await page.reload();
+      // The room is not there yet, and the panel does not say that nothing is selected.
+      const panel = page.getByRole("tabpanel", { name: sideTabName("Token") });
+      await panel.getByText("Loading…").waitFor();
+      assert.equal(await panel.getByText("Click a token to see it here").filter({ visible: true }).count(), 0);
+    });
+    await waitFor("the Token panel where it was", async () => (await scrolled(s)) === at || null, 5_000);
+    assert.deepEqual(s.console.errors, []);
+    await page.close();
   });
 
   test("rk-2. a page whose process dies comes back to the place of at most five seconds before, and one that died there twice opens as it always did", async () => {
@@ -483,9 +518,18 @@ describe("raccoon-vtt a page that reloads comes back as it was", { timeout: 600_
     const kicked = await dana.context.request.delete(`${server.origin}/api/rooms/${run.roomId}/members/${run.patId}/grants`, { headers: { Origin: server.origin } });
     assert.equal(kicked.status(), 204);
     await waitFor("the record gone with the seat", async () => (await pat.record()) === null || null);
-    await joinRoom(pat.context, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#4ea1ff" });
+    const again = await joinRoom(pat.context, { origin: server.origin, roomId: run.roomId, password: run.password, name: "Pat", color: "#4ea1ff" });
     await pat.reload();
     assert.equal((await standing(pat)).tab, "Initiative", "a new seat starts as one");
+
+    // And while the page is away.
+    await openSideTab(pat.page, "Journal");
+    await waitFor("a record of the Journal", async () => ((await pat.record()) ?? "").includes('"tab":"journal"') || null, 8_000);
+    await pat.page.goto("about:blank");
+    assert.equal((await dana.context.request.delete(`${server.origin}/api/rooms/${run.roomId}/members/${again}/grants`, { headers: { Origin: server.origin } })).status(), 204);
+    await pat.page.goBack();
+    await pat.page.getByLabel("Player password").waitFor();
+    assert.equal(await pat.record(), null);
   });
 
   test("rk-7. a phone's sheet comes back open at its normal height, and Back closes it and then leaves the room", async () => {

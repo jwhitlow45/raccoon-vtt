@@ -196,6 +196,7 @@ describe("the page's own state from a record", () => {
     const local = openingLocal(dms(), offered);
     assert.deepEqual(standingLocal(local, MAP, null), { ...INITIAL_LOCAL, tab: "token", panel: "token" });
     assert.equal(standingLocal({ ...local, tool: "grid" }, MAP, null).tool, "grid");
+    assert.equal(standingLocal({ ...local, multi: true }, { ...MAP, multi: true }, null).multi, false);
     assert.deepEqual(standingLocal(local, MAP, MAP), local);
     assert.equal(standingLocal(INITIAL_LOCAL, null, null), INITIAL_LOCAL);
   });

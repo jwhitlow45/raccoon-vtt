@@ -133,6 +133,13 @@ describe("a player's page that reloaded", () => {
     assert.deepEqual([s.state().sceneId, s.state().local.selectedIds, s.state().local.tool], [UPPER, [], "select"]);
   });
 
+  test("a creature of theirs that was selected and went to another floor meanwhile takes the page nowhere", () => {
+    const now = state();
+    now.tokens.owl = token("owl", { sceneId: ATTIC, kind: "npc", name: "Owl", ownerIds: ["p1"] });
+    const s = shown(placeOf(P1, { map: { ...MAP, selected: ["owl"] } }), now);
+    assert.deepEqual([s.state().sceneId, s.state().floorFollow, s.state().local.selectedIds], [TOWER, { sceneId: TOWER, tokenId: "thorn" }, []]);
+  });
+
   test("a blackout leaves the panel alone, and nothing of the map comes back after it", () => {
     const s = open(P1, placeOf(P1, { map: { ...MAP, floor: TOWER, selected: ["thorn"] } }));
     const dark = state();

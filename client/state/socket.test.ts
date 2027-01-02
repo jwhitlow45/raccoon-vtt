@@ -195,6 +195,20 @@ describe("the scene a DM's page showed before it reloaded", () => {
     assert.deepEqual(asks(s), ["s1"]);
   });
 
+  test("once it came, a switch back to it that got no answer in time shows as under way again on the next socket", () => {
+    const s = setup({ startScene: "s2", state: scenes() });
+    s.socket.start();
+    s.connect("s2");
+    s.socket.switchScene("s1");
+    s.last().emit(s.snapshot("s1"));
+    s.socket.switchScene("s2");
+    const sockets = s.sockets.length;
+    while (s.sockets.length === sockets) s.clock.advance(250);
+    assert.equal(s.room.store.getState().sceneLoad.requested, null, "the switch failed");
+    s.last().open();
+    assert.equal(s.room.store.getState().sceneLoad.requested, "s2");
+  });
+
   test("a player's page asks for none", () => {
     const s = setup({ startScene: "s2", viewer: P1, state: scenes() });
     s.socket.start();
