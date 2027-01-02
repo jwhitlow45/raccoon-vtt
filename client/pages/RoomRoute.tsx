@@ -10,6 +10,7 @@ import { forgetKeptEdits } from "../features/edits/device.ts";
 import { api, ApiError, type JoinMode, type Me } from "../lib/api.ts";
 import { rememberRoom } from "../lib/knownRooms.ts";
 import { navigate, replaceUrl } from "../lib/navigation.ts";
+import { dropPlace } from "../lib/place.ts";
 import { dropLinkPassword, type LinkPassword } from "../lib/playerLink.ts";
 import { retryableLazy } from "../lib/retryableLazy.ts";
 import { formatRoomId, roomPath } from "../lib/roomId.ts";
@@ -84,6 +85,8 @@ export function RoomRoute(props: { roomId: string; link: LinkPassword | null }) 
         if (!(err instanceof ApiError) || ![401, 403, 404].includes(err.status)) throw err;
         // Signed out while the page was closed: what was written from that seat goes with it.
         forgetKeptEdits(roomId);
+        // And where that seat was, since whoever joins anew here can be the same member.
+        dropPlace(roomId);
         // So does a DM link this tab still keeps for it, which has no page here to be saved on.
         lookAtDmLinks();
         try {

@@ -38,6 +38,7 @@ import { GridHold } from "../features/grid/hold.ts";
 import { HandoutHold } from "../features/handouts/hold.ts";
 import { LostForms } from "../components/heldForms.ts";
 import { CharacterFormHold } from "../features/tokens/characterFormHold.ts";
+import { MapWorkHold } from "../features/mapWork/hold.tsx";
 import { PlaylistHold } from "../features/sound/music/makerDraft.ts";
 import { LastWords, UnsavedHost } from "../features/edits/Unsaved.tsx";
 import { DrawTextHold } from "../features/drawings/hold.ts";
@@ -95,6 +96,7 @@ import { ShowFocus } from "../features/modules/ShowFocus.tsx";
 import { useFocusedFieldInView, useKeyboardView } from "../lib/keyboardInset.ts";
 import { sheetStepping } from "../lib/modalDialog.ts";
 import { roomPath } from "../lib/roomId.ts";
+import type { Opening } from "../lib/place.ts";
 import { sceneGate, settleSelection, type SelectionOn } from "../lib/scene.ts";
 import { theme } from "../lib/theme.ts";
 import { useMenuPageResetOnClose } from "../panels/menuPage.ts";
@@ -148,6 +150,8 @@ import { MAP_FOCUS_ATTRS, MAP_FOCUS_STYLE, MAP_GROUND, SCENE_GATE_STYLE } from "
 import { TopBar } from "./RoomTopBar.tsx";
 import { Toasts } from "./RoomToasts.tsx";
 import { ToolOptions, ToolbarBackdrop, Toolbar, hiddenToolCounts } from "./RoomToolbar.tsx";
+import { KeepPlace } from "./KeepPlace.tsx";
+import { putPlaceBack } from "./placeKeeper.ts";
 import { SidePanel } from "./RoomSidePanel.tsx";
 
 const { topBar: TOP_BAR, toolbar: TOOLBAR } = theme.layout;
@@ -344,13 +348,22 @@ function useOptionsBox(scale: number, toolbar: RefObject<HTMLElement | null>, li
  * it, so the page's own hooks read the same per-page state as everything
  * under it, such as where the turn strip goes.
  */
-export function Room() {
+export function Room(props: {
+  /** Where this tab's last page was in the room, for a real room, which keeps where it is in turn. A preview, a table display and the fixture keep nothing. */
+  opening?: Opening;
+}) {
+  const { opening } = props;
   // This page's tool state and camera channels (client/state/scope.ts).
-  const [scope] = useState(() => new RoomScope());
+  const [scope] = useState(() => {
+    const made = new RoomScope();
+    if (opening?.place) putPlaceBack(made, opening.place);
+    return made;
+  });
   useEffect(() => () => scope.dispose(), [scope]);
   return (
     <RoomScopeProvider scope={scope}>
       <RoomPage />
+      {opening ? <KeepPlace opening={opening} /> : null}
       {/* Beside the page rather than in it, so an open stat block editor keeps its draft through whatever the page shows. */}
       <EditorHost />
       <PcStatsHost />
@@ -365,6 +378,7 @@ export function Room() {
       <HandoutHold />
       <CharacterFormHold />
       <PlaylistHold />
+      <MapWorkHold />
       {/* And what any of these held that can no longer be saved is told here, as its panel may be closed or gone. */}
       <LostForms />
       {/* And what is being written in Chat, which counts with the panel closed, and which a blackout keeps. */}
@@ -458,7 +472,10 @@ function RoomPage() {
   const projectedScene = useRoomView((s) => s.projectedSceneId);
   const gateKey = gate.kind === "ready" ? `ready:${projectedScene}:${gate.scene.id}` : gate.kind;
   useEffect(() => {
-    selectionOn.current = settleSelection(selectionOn.current, gate, store.getState(), ui);
+    const now = store.getState();
+    // Selected with no scene before this one: what the page came back with (lib/place.ts), which stands on the floor shown.
+    if (selectionOn.current === null && gate.kind === "ready" && now.local.selectedId !== null) selectionOn.current = { scene: now.projectedSceneId ?? gate.scene.id, floor: gate.scene.id };
+    selectionOn.current = settleSelection(selectionOn.current, gate, now, ui);
     // The gate is read through gateKey, which changes exactly when its kind, the scene projected or the floor shown does.
   }, [gateKey, ui, store]);
   // A change of scene closes whatever popover is open (docs/design/design-v1-tool-options.md 13.3): a tool popover's choices and actions belong to the scene it opened on.

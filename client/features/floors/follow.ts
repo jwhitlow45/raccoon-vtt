@@ -3,7 +3,9 @@ import { linkDir, linksOn, spaceOn } from "#shared/rules/floorLinks.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { footprintGround } from "#shared/rules/heights.ts";
 import { ownEntry } from "#shared/records.ts";
+import { turnMovedOn } from "#shared/rules/initiative.ts";
 import { compareById } from "#shared/order.ts";
+import type { RanTurn } from "../../lib/place.ts";
 import type { FloorFollow } from "../../state/types.ts";
 import { ownsEntry } from "../encounter/logic.ts";
 import { characterOf, ownsToken } from "../tokens/access.ts";
@@ -22,9 +24,11 @@ type View = Pick<RoomState, "scenes" | "tokens" | "characters" | "encounter"> & 
 /**
  * A player's pick in Floors, or a DM's Look here that took them elsewhere:
  * the floor picked, and the floor their followed creature stood on then,
- * so the pick lasts until that creature changes floor (7.3).
+ * so the pick lasts until that creature changes floor (7.3). One that the
+ * page before a reload made (lib/place.ts) brings the turn that ran then,
+ * since the first snapshot has no change before it to tell a start by.
  */
-export type FloorPick = { sceneId: SceneId; followed: SceneId | null };
+export type FloorPick = { sceneId: SceneId; followed: SceneId | null; turn?: RanTurn | null };
 
 export type { FloorFollow };
 
@@ -71,10 +75,11 @@ export function followedOf(input: { view: View; memberId: string; held: readonly
   return pick ? { tokenId: pick.id, sceneId: pick.sceneId } : null;
 }
 
-/** Whether the turn that runs now is the player's own and started with this change. */
-function turnStarted(before: View | null, view: View, memberId: string): boolean {
+/** Whether the turn that runs now is the player's own and started with this change, or since `ran` on the first view of a page. */
+function turnStarted(before: View | null, view: View, memberId: string, ran: RanTurn | null): boolean {
   const now = view.encounter?.activeEntryId ?? null;
-  if (now === null || now === (before?.encounter?.activeEntryId ?? null)) return false;
+  if (now === null) return false;
+  if (before !== null ? now === (before.encounter?.activeEntryId ?? null) : ran !== null && !turnMovedOn(view.encounter, { from: { entry: ran.row, round: ran.round } })) return false;
   const entry = view.encounter?.entries.find((e) => e.id === now);
   return entry !== undefined && ownsEntry(view, memberId, entry);
 }
@@ -159,7 +164,7 @@ function playerFloor(input: FloorInput, view: View, held: readonly Scene[], ids:
   const follow: FloorFollow = { sceneId: followed?.sceneId ?? anchor, tokenId: followed?.tokenId ?? null };
   let pick = input.pick;
   // A pick holds until the followed creature changes floor, the player's turn starts, or the floor is no longer held (7.3).
-  if (pick !== null && (!ids.has(pick.sceneId) || pick.followed !== follow.sceneId || turnStarted(input.before, view, input.memberId))) pick = null;
+  if (pick !== null && (!ids.has(pick.sceneId) || pick.followed !== follow.sceneId || turnStarted(input.before, view, input.memberId, pick.turn ?? null))) pick = null;
   if (pick !== null && pick.sceneId === follow.sceneId) pick = null;
   const sceneId = pick?.sceneId ?? follow.sceneId;
   let movedBy: string | null = null;

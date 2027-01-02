@@ -79,6 +79,14 @@ export function useRoomRoleIfAny(): { role: "dm" | "player"; display: boolean } 
   return ctx && role ? { role, display: ctx.display } : null;
 }
 
+/** Whether the room itself is there yet, and true outside a room, for a shared component that also draws without one. */
+export function useRoomHereIfAny(): boolean {
+  const store = useContext(RoomContext)?.store ?? null;
+  const subscribe = useCallback((listener: () => void) => (store ? store.subscribe(listener) : () => {}), [store]);
+  const read = () => store === null || store.getState().view !== null;
+  return useSyncExternalStore(subscribe, read, read);
+}
+
 /**
  * The room's id and the viewer's role, null until the room says who you
  * are, and whether the room is a table display's, or null outside a room,

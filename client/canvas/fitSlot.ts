@@ -1,5 +1,6 @@
 import type { RoomState } from "#shared/model.ts";
 import type { Camera, Insets, Point, Rect, Size } from "../lib/camera.ts";
+import type { CanvasPlace } from "../lib/place.ts";
 import type { ViewToken } from "../lib/scene.ts";
 import type { Live } from "../lib/view.ts";
 import type { BoardPick } from "./boardPick.ts";
@@ -59,6 +60,10 @@ export type MapNow = { viewport: Size; bars: Insets; clear: Insets; clearFor(sho
  *   canvas takes it when it next opens a scene, whichever scene that is
  *   (`openingFrame`). It lives only here, never in the scene, so other
  *   devices and players learn nothing from it.
+ * - `placeOnOpen` is where the page that reloaded had its map
+ *   (lib/place.ts), for the first scene the canvas opens, as `frameOnOpen`
+ *   is taken, and `place` says where the map is now, for the next page.
+ *   Null until the canvas has a camera.
  */
 export const fitSlot = scopeSlot(() => ({
   fit: null as (() => void) | null,
@@ -70,6 +75,8 @@ export const fitSlot = scopeSlot(() => ({
   looks: null as ((to: { x: number; y: number; zoom: number }) => void) | null,
   brings: null as (() => { live: Live; whole: boolean } | null) | null,
   frameOnOpen: null as FrameRequest | null,
+  placeOnOpen: null as CanvasPlace | null,
+  place: null as (() => CanvasPlace | null) | null,
 }));
 
 type FrameHolder = { frameOnOpen: FrameRequest | null };

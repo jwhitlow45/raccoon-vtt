@@ -42,9 +42,10 @@ import { followsTurn } from "../features/encounter/followTurn.ts";
 import { heldHere, nextFloor, pickOf, type FloorPick } from "../features/floors/follow.ts";
 import { hpLeftAsItWas } from "./hpAnswer.ts";
 import { shareRecord, shareState } from "./share.ts";
+import { mapOnFloor, openingLocal, standing, standingLocal, type Place, type RoomNow } from "../lib/place.ts";
 import { backoffDelay, realClock, Timer, type Clock } from "./timing.ts";
 import { addToSelection, bringToken, doneSelecting, keepSelected, selectToken, setMultiSelect, showActions, tapToken } from "./selection.ts";
-import { canonicalPanelId, panelById } from "../features/panels.ts";
+import { canonicalPanelId, panelById, panelOffered } from "../features/panels.ts";
 import { claimShown, toolShown } from "../features/modules/gate.ts";
 import { changesIn } from "../lib/chunkLoad.ts";
 import { EMPTY_EPHEMERAL, MAX_REFUSED, type Ended, type FloorAim, type OnAnswer, type OnRemint, type OpAnswer, type OpRefusal, type PendingOp, type ReloadHeld, type ReloadHold, type RoomView, type TakenHow, type Toast, type ToastAction, type ToastDie, type ToastSends, type UnknownCause, type You, hasButtons, holdsPlace } from "./types.ts";
@@ -580,6 +581,11 @@ export type RoomStoreOptions = {
    */
   display?: true;
   /**
+   * Where the page before this one was (lib/place.ts). The store starts on
+   * it, and the first snapshot drops what of it is gone.
+   */
+  place?: Place | null;
+  /**
    * Tests only: told of each op that brings an id `newId` made for the
    * first time in a field that holds no new thing's id (newIdsIn), a roll
    * tag's, a group save's plan or page, or a fog op's. Later ops may name
@@ -880,6 +886,12 @@ export function replayPending(input: {
 
 const EMPTY_BUSY: Readonly<Record<string, true>> = Object.freeze({});
 
+/** The panel a page that reloaded had open, by its id of today, or null where this role is not offered it. A player's Time and Sound had their reason as they opened. */
+function panelKept(asked: string, role: "dm" | "player"): string | null {
+  const panel = panelById(canonicalPanelId(asked));
+  return panel && panelOffered(panel, role, false, { clock: true, sound: true }) ? panel.id : null;
+}
+
 export function createRoomStore(options: RoomStoreOptions): RoomStore {
   const clock = options.clock ?? realClock;
   const random = options.random ?? Math.random;
@@ -897,7 +909,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
     return Number.isFinite(stamped) ? Math.max(offset ?? -Infinity, stamped - clock.elapsed()) : offset;
   };
 
-  const initialLocal: LocalUi = INITIAL_LOCAL;
+  const initialLocal: LocalUi = options.place ? openingLocal(options.place, (id) => panelKept(id, options.you?.role ?? "player")) : INITIAL_LOCAL;
   const store = createStore<RoomStoreState>()(() => ({
     roomId: options.roomId,
     you: options.you,
@@ -1082,7 +1094,7 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
   }
 
   /** A player's pick of floor, or a Look here's (follow.ts FloorPick). A DM's pick is the floor shown itself. */
-  let pick: FloorPick | null = null;
+  let pick: FloorPick | null = options.place?.pick ?? null;
   /** A table display's store: its snapshot's `you.role`, or the `display` option. Its rules are a player's, and it follows the party's floors. */
   let display = options.display === true;
   /** A display in Follow the DM (followDm), and the floor of the DM's latest view. */
@@ -1090,6 +1102,10 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
   let dmViewFloor: SceneId | null = null;
   /** A DM's switch to another scene, whose floor shows once that scene's snapshot lands (wantFloor). */
   let wanted: Wanted | null = null;
+  /** Where the page before was, until the first snapshot has said what of it stands. */
+  let opening = options.place ?? null;
+  // The floor by its name also where it is the main one: without it `to` is lost, and a display would follow a DM whom the app took down to a hidden creature.
+  if (opening?.scene) wanted = { floor: opening.map?.floor ?? opening.scene, ...(opening.map?.alone ? {} : { to: "floor" }) };
 
   /**
    * The floor shown after a change and everything that reads it
@@ -1252,9 +1268,10 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
    * One store update with a fresh view, and the floor shown after it. A
    * patch's `sceneId` is the floor it asks to show, which the role's rule
    * may overrule (follow.ts), and its `ephemeralFloors` replace every
-   * floor's events. `press` is what a press asked for that floor for.
+   * floor's events. `press` is what a press asked for that floor for, and
+   * `settle` what the floor shown decides, in the same change.
    */
-  function commit(patch: Partial<RoomStoreState>, press?: Press): void {
+  function commit(patch: Partial<RoomStoreState>, press?: Press, settle?: (now: RoomNow) => Partial<RoomStoreState>): void {
     const s = get();
     const next = {
       confirmed: patch.confirmed !== undefined ? patch.confirmed : s.confirmed,
@@ -1274,7 +1291,8 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       selected: (patch.local ?? s.local).selectedIds,
       floors: patch.ephemeralFloors ?? s.ephemeralFloors,
     });
-    store.setState({ ...patch, projectedSceneId: next.projectedSceneId, ...derived, ...floor });
+    const settled = settle?.({ you: next.you, view: derived.view, sceneId: floor.sceneId, projectedSceneId: next.projectedSceneId });
+    store.setState({ ...patch, projectedSceneId: next.projectedSceneId, ...derived, ...floor, ...settled });
     history.refresh();
   }
 
@@ -2019,6 +2037,10 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
       const accessVersion = s.accessVersion + 1;
       const joinRequestsVersion = s.joinRequestsVersion + 1;
       const settledAsk = askSettled(settled, pending);
+      // Of what the page before had selected, only what stands on its floor counts for the floor a player's page follows.
+      const back = opening;
+      opening = null;
+      const local = back?.map ? { local: standingLocal(s.local, back.map, mapOnFloor(back.map, view.tokens)) } : {};
       let answered: Pick<RoomStoreState, "toasts" | "refused"> & Partial<Pick<RoomStoreState, "forgetAsk">> | Record<string, never> = {};
       if (refusedNow.length > 0) {
         // Read after askSettled, whose closing toast the store holds by then.
@@ -2044,9 +2066,10 @@ export function createRoomStore(options: RoomStoreOptions): RoomStore {
         joinRequestsVersion,
         snapshots: (s.snapshots ?? 0) + 1,
         serverVersion,
+        ...local,
         ...settledAsk,
         ...answered,
-      }, press ?? undefined);
+      }, press ?? undefined, back ? (now) => ({ local: standingLocal(s.local, back.map, standing(back, now).map) }) : undefined);
       // Told after the commit, so a sender that looks at the view finds this snapshot in it, and the refused first,
       // as an answer that came settles its op before the snapshot settles the rest with none.
       tell(refusedNow, () => "refused", (p) => {

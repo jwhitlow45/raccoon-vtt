@@ -228,6 +228,12 @@ export type RoomSocketOptions = {
    * preview, a development room).
    */
   buildReload?: BuildReload;
+  /**
+   * The scene a DM's page showed before it reloaded (lib/place.ts), asked
+   * for with the first message, so the players' scene never shows first.
+   * The server answers one that is gone with the players' scene.
+   */
+  startScene?: string | null;
 };
 
 /** How long the update note shows before the reload, so a person sees why the page went blank. */
@@ -557,7 +563,9 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
   let unansweredK: number | null = null;
 
   /** The scene a DM picked last. Null until the DM picks, so the server's default stands. */
-  let wantedScene: string | null = null;
+  let wantedScene: string | null = options.startScene ?? null;
+  /** The same scene until the first snapshot. Nobody pressed for it, so one that is gone is no failed switch to tell. */
+  let startScene = wantedScene;
   /** The scene the in-flight `scene` or `hello` asked for. */
   let requestedScene: string | null = null;
   let sceneInFlight = false;
@@ -972,7 +980,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     const sceneId = role() === "dm" ? (wanted ?? current ?? undefined) : undefined;
     sceneHeld = false;
     requestedScene = sceneId ?? null;
-    if (sceneId && sceneId !== current) room.trackScene({ t: "request", sceneId });
+    if (sceneId && sceneId !== current && sceneId !== startScene) room.trackScene({ t: "request", sceneId });
     // Every page of this build asks for its member's id key (store.ts newId), so the room reads it as keyed.
     const msg: ClientMessage = { t: "hello", clientId, resumeFrom, ackDetails: true, sealIds: true, opVersion: OP_VERSION, ...(sceneId ? { sceneId } : {}) };
     if (!sendRaw(msg)) return;
@@ -1117,6 +1125,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocket {
     sceneInFlight = false;
     setConnection("open");
     room.applySnapshot(msg, serverBuild?.op);
+    startScene = null;
     if (msg.you.role !== "dm") {
       wantedScene = null;
     } else if (wantedScene !== null && wantedScene !== requestedScene && wantedScene !== msg.you.sceneId) {

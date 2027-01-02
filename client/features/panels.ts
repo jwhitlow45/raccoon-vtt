@@ -20,6 +20,7 @@ import { useLeaveFirst } from "../lib/sheetSwipe.ts";
 import { claimShown } from "./modules/gate.ts";
 import type { FeatureChoices } from "./modules/store.ts";
 import { scopeSlot, useScopedIfAny } from "../state/scope.ts";
+import { useRoomHereIfAny } from "../state/view.ts";
 // The starter catalog's background load joins the panels' (features/starter/catalog.ts). Its pickers live in lazy panels, too late to register it.
 import "./starter/catalog.ts";
 
@@ -787,12 +788,15 @@ export class PanelScrollKeeper {
    * Whether to try again on the next frame: only while pending with the
    * scroller drawn. A scroller not drawn yet keeps the restore pending for
    * the commit that draws it, with no frames meanwhile, so a hidden pane
-   * runs no loop.
+   * runs no loop. So does a place from the page before a reload
+   * (lib/place.ts) until the room is there (`here`): the panel has nothing
+   * to hold the offset before, and the wait would run out on a slow line.
    */
-  attempt(page: string | null, subject: string | null = null): boolean {
+  attempt(page: string | null, subject: string | null = null, here = true): boolean {
     const ask = this.pending;
     const el = this.box();
     if (!ask || !el || !this.kept || el.getClientRects().length === 0) return false;
+    if (!here && this.kept.has(ask.id)) return false;
     const now = this.now();
     ask.since ??= now;
     if (now - ask.since >= RESTORE_WAIT_MS) {
@@ -856,18 +860,19 @@ export function usePanelScroll(id: string | null, subpage: PanelHeader | null, b
   // A sheet outside any Room, as on the dev kit page, renders without keeping scroll.
   const kept = useScopedIfAny(panelScrollSlot);
   const views = useScopedIfAny(panelViewSlot);
-  const now = useRef({ id, subpage: subpage ? subpageKey(subpage) : null, subject });
-  now.current = { id, subpage: subpage ? subpageKey(subpage) : null, subject };
+  const here = useRoomHereIfAny();
+  const now = useRef({ id, subpage: subpage ? subpageKey(subpage) : null, subject, here });
+  now.current = { id, subpage: subpage ? subpageKey(subpage) : null, subject, here };
   // Read at each use, not at this render: a panel that switches views draws again alone, without the sheet or pane around it.
   const pageNow = () => now.current.subpage ?? (now.current.id === null ? null : (views?.get(now.current.id) ?? null));
   const [keeper] = useState(() => new PanelScrollKeeper(kept, () => body.current, () => performance.now()));
   const framing = useRef(false);
   const tryRestore = useRef(() => {});
   tryRestore.current = () => {
-    if (!keeper.attempt(pageNow(), now.current.subject) || framing.current) return;
+    if (!keeper.attempt(pageNow(), now.current.subject, now.current.here) || framing.current) return;
     framing.current = true;
     const frame = () => {
-      if (keeper.attempt(pageNow(), now.current.subject)) requestAnimationFrame(frame);
+      if (keeper.attempt(pageNow(), now.current.subject, now.current.here)) requestAnimationFrame(frame);
       else framing.current = false;
     };
     requestAnimationFrame(frame);

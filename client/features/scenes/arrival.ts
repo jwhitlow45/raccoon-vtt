@@ -370,6 +370,13 @@ export function arrivalShown(record: ArrivalRecord, view: RoomState, confirmed: 
   return missing.length === 0 ? null : { t: "arrived", scene, missing, left: leftSentence(view, record.moved), blackout };
 }
 
+/** What a DM hears whose page came back on a scene the players are not on (pages/placeKeeper.ts): the same words with no notice, or null once the players are there. */
+export function aloneLine(view: RoomState, confirmed: ConfirmedRoom | null, shownId: string | null): string | null {
+  const sceneId = shownScene(view, shownId);
+  const shown = sceneId === null ? null : arrivalShown({ ...NO_ARRIVAL, made: { gen: 0, sceneId, left: null } }, view, confirmed, shownId);
+  return shown === null ? null : arrivalLine(shown);
+}
+
 /**
  * Whether a scene made here stands with its notice, or is still on its way
  * to the screen, for the page's own reload to wait for (ArrivalNotice.tsx

@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { ephRate, lowPower } from "../features/device/settings.ts";
 import { api, ApiError, type Me } from "../lib/api.ts";
 import { browserBuildReload } from "../lib/buildReload.ts";
+import { readPlace, type Opening } from "../lib/place.ts";
 import { theme } from "../lib/theme.ts";
 import { createRoomActions } from "../state/actions.ts";
 import { browserEnv, createRoomSocket, roomSocketUrl } from "../state/socket.ts";
 import { createRoomStore, type RoomStore } from "../state/store.ts";
 import type { RoomActions, You } from "../state/types.ts";
+import { readTool } from "../features/toolKeeps.ts";
 import { XCardHost } from "../features/xcard/XCardHost.tsx";
 import { ForgetQuestion } from "../features/builder/ForgetQuestion.tsx";
 import { Room } from "./Room.tsx";
@@ -28,7 +30,15 @@ async function recheck(roomId: string): Promise<You | null> {
   }
 }
 
-type Live = { room: RoomStore; actions: RoomActions };
+type Live = { room: RoomStore; actions: RoomActions; opening: Opening };
+
+/** Where this tab's last page was in the room, with no tool in hand where this build cannot read its choices. */
+function openingOf(roomId: string, you: You): Opening {
+  const opening = readPlace(roomId, you);
+  const map = opening.place?.map;
+  if (map?.tool) map.tool = readTool(map.tool, you.role);
+  return opening;
+}
 
 /**
  * A real room: one store and one socket for as long as the page shows it
@@ -49,7 +59,8 @@ export default function LiveRoom(props: { roomId: string; me: Me; onOtherMember(
   const [live, setLive] = useState<Live | null>(null);
 
   useEffect(() => {
-    const room = createRoomStore({ roomId, you: { memberId, role } });
+    const opening = openingOf(roomId, { memberId, role });
+    const room = createRoomStore({ roomId, you: { memberId, role }, place: opening.place });
     const socket = createRoomSocket({
       url: roomSocketUrl(roomId),
       room,
@@ -57,11 +68,12 @@ export default function LiveRoom(props: { roomId: string; me: Me; onOtherMember(
       recheck: () => recheck(roomId),
       onOtherMember,
       buildReload: browserBuildReload(),
+      startScene: opening.place?.scene ?? null,
       // Low power sends fewer drag and ruler frames (docs/design/design-v1-dm-tools.md 3.15).
       ephPerSecond: () => ephRate(lowPower()),
     });
     socket.start();
-    setLive({ room, actions: createRoomActions(room, socket) });
+    setLive({ room, actions: createRoomActions(room, socket), opening });
     return () => {
       socket.dispose();
       room.dispose();
@@ -73,7 +85,7 @@ export default function LiveRoom(props: { roomId: string; me: Me; onOtherMember(
   if (!live) return <div style={{ position: "fixed", inset: 0, background: theme.color.bg }} />;
   return (
     <RoomTree room={live.room} actions={live.actions}>
-      <Room />
+      <Room opening={live.opening} />
       <XCardHost />
       <ForgetQuestion />
     </RoomTree>
