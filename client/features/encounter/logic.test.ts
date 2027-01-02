@@ -51,7 +51,6 @@ import {
   turnStatus,
   upcoming,
   typedChanges,
-  valueChanges,
   rowNames,
   typeFor,
   valueBoxes,
@@ -94,11 +93,11 @@ describe("typing initiative values", () => {
 
   test("several at once: only changed rows go out, and a group shares one value", () => {
     const current: Record<string, number | null> = { a: 12, g1: null, g2: 7, b: 3 };
-    const result = valueChanges(
+    const result = typedChanges(
       [
-        { key: "a", entryIds: ["a"], text: "12" },
-        { key: "group:goblin", entryIds: ["g1", "g2"], text: "7" },
-        { key: "b", entryIds: ["b"], text: "" },
+        { key: "a", group: ["a"], entryIds: ["a"], typed: "12" },
+        { key: "group:goblin", group: ["g1", "g2"], entryIds: ["g1", "g2"], typed: "7" },
+        { key: "b", group: ["b"], entryIds: ["b"], typed: "" },
       ],
       (id) => current[id] ?? null,
     );
@@ -110,10 +109,10 @@ describe("typing initiative values", () => {
   });
 
   test("several at once: a bad field is reported and the good ones still go out", () => {
-    const result = valueChanges(
+    const result = typedChanges(
       [
-        { key: "a", entryIds: ["a"], text: "x" },
-        { key: "b", entryIds: ["b"], text: "9" },
+        { key: "a", group: ["a"], entryIds: ["a"], typed: "x" },
+        { key: "b", group: ["b"], entryIds: ["b"], typed: "9" },
       ],
       () => null,
     );

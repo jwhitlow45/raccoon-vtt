@@ -82,9 +82,6 @@ export function groupEntries(entries: readonly InitEntry[]): EntryGroup[] {
   return out;
 }
 
-/** One input of the "enter several values" form: a single row, or a whole group sharing one value. */
-export type ValueField = { key: string; entryIds: string[]; text: string };
-
 /**
  * What was typed for one creature and not saved: the text, the initiative it
  * had as the first of it was typed, the box it was typed in, by its
@@ -134,41 +131,31 @@ export function valuesOps(values: readonly SentValue[]): ValuesOp[] {
   return ops;
 }
 
-export type ValueChanges = { values: SentValue[]; errors: Record<string, string> };
-
 /**
- * What one `encounter.setValues` should carry for the form: every row whose
- * value the form changes, and an error per field that does not parse. Rows
- * that already hold the typed value are left out, so saving an untouched
- * form sends nothing.
+ * What the form's Save would do now, only the boxes typed in counting: every
+ * row whose value the form changes, and an error per box that does not
+ * parse. Rows that already hold the typed value are left out, so saving an
+ * untouched form sends nothing. `unsent` is whether closing the form instead
+ * would lose something: a change, or a text Save refuses. A group whose rows
+ * hold different values shows an empty box, so one typed in and emptied
+ * again looks untouched and still clears every row.
  */
-export function valueChanges(fields: readonly ValueField[], current: (entryId: string) => number | null): ValueChanges {
-  const values: ValueChanges["values"] = [];
+export function typedChanges(boxes: readonly ValueBox[], current: (entryId: string) => number | null): { values: SentValue[]; errors: Record<string, string>; unsent: boolean } {
+  const values: SentValue[] = [];
   const errors: Record<string, string> = {};
-  for (const field of fields) {
-    const parsed = parseInitiative(field.text);
+  for (const box of boxes) {
+    if (box.typed === null) continue;
+    const parsed = parseInitiative(box.typed);
     if (!parsed.ok) {
-      errors[field.key] = parsed.error;
+      errors[box.key] = parsed.error;
       continue;
     }
-    for (const entryId of field.entryIds) {
+    for (const entryId of box.entryIds) {
       const was = current(entryId);
       if (was !== parsed.value) values.push({ entryId, value: parsed.value, was });
     }
   }
-  return { values, errors };
-}
-
-/**
- * What the form's Save would do now, only the boxes typed in counting.
- * `unsent` is whether closing the form instead would lose something: a
- * change, or a text Save refuses. A group whose rows hold different values
- * shows an empty box, so one typed in and emptied again looks untouched and
- * still clears every row.
- */
-export function typedChanges(boxes: readonly ValueBox[], current: (entryId: string) => number | null): ValueChanges & { unsent: boolean } {
-  const changes = valueChanges(boxes.flatMap((box) => (box.typed === null ? [] : [{ ...box, text: box.typed }])), current);
-  return { ...changes, unsent: changes.values.length > 0 || Object.keys(changes.errors).length > 0 };
+  return { values, errors, unsent: values.length > 0 || Object.keys(errors).length > 0 };
 }
 
 // ---------------------------------------------------------------- a number set meanwhile
