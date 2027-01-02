@@ -9,7 +9,7 @@ import { editDraft, saveAnswered, saveSent, saveState } from "../journal/pending
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { isometric, toView } from "../../lib/view.ts";
 import { viewToScreen } from "../../lib/camera.ts";
-import { askPin, changePin, dmOnlyPin, followPin, PIN_HEIGHT_PX, pinAskedText, pinAt, pinTip, pinAudience, pinCommit, pinDraftOf, pinEditOf, pinOutline, pinQuestion, pinReaders, pinSaveAnswer, pinTapCounts, pinToolTap, pinUnder, withDmOnly, withPage, withPageGone, playersAwayFrom, type PinDraft, type PinEdit } from "./rules.ts";
+import { askPin, changePin, dmOnlyPin, followPin, PIN_HEIGHT_PX, pinAsked, pinAt, pinTip, pinAudience, pinCommit, pinDraftOf, pinEditOf, pinOutline, pinQuestion, pinReaders, pinSaveAnswer, pinTapCounts, pinToolTap, pinUnder, withDmOnly, withPage, withPageGone, playersAwayFrom, type PinAsked, type PinDraft, type PinEdit } from "./rules.ts";
 
 const page = (id: string, title: string, access: JournalPage["access"]): JournalPage => ({ id, rev: 0, title, access, blocks: [] });
 const PAGES = { all: page("all", "Tavern", "all"), dm: page("dm", "Villain plans", "dm"), thorn: page("thorn", "Old Map", { member: "m1" }), mira: page("mira", "Letter", { member: "m2" }) };
@@ -118,11 +118,13 @@ describe("map pins", () => {
     const stored = pin({ label: "Door", pageId: "all" });
     assert.deepEqual(pinCommit(stored, pinDraftOf(stored)), { kind: "unchanged" });
     const commit = pinCommit(stored, { ...pinDraftOf(stored), label: "  Secret\tdoor " , pageId: null });
-    assert.deepEqual(commit, { kind: "put", pin: { id: "p1", sceneId: "s1", x: 4.5, y: 3.25, color: "#f7df00", visibility: "all", label: "Secret door" } });
+    assert.deepEqual(commit, { kind: "put", pin: { id: "p1", sceneId: "s1", x: 4.5, y: 3.25, color: "#f7df00", visibility: "all", label: "Secret door" }, only: ["label", "pageId"] });
     assert.ok(commit.kind === "put" && clientOpSchema.safeParse({ t: "pin.put", pin: commit.pin }).success);
     assert.deepEqual(pinCommit(stored, { ...pinDraftOf(stored), label: "x".repeat(81) }), { kind: "tooLong" });
     const spaced = pin({ label: " Door " });
     assert.deepEqual(pinCommit(spaced, pinDraftOf(spaced)), { kind: "unchanged" }, "a label not touched is not trimmed");
+    const empty = pin({ label: "" });
+    assert.deepEqual(pinCommit(empty, pinDraftOf(empty)), { kind: "unchanged" }, "nor an empty one from an import taken away");
   });
 
   test("the DM's map fades a pin no player can receive", () => {
@@ -208,11 +210,15 @@ describe("map pins", () => {
   });
 });
 
+const words = (asked: PinAsked | null): string | null => asked && asked.before + asked.label + asked.after;
+
 /** One DM's open pane over a pin that another DM changes meanwhile, as PinPane.tsx drives it. */
 class Pane {
   pin: Pin;
   pages: Record<string, JournalPage>;
   edit: PinEdit;
+  /** The fields the last Done that sent something changed. */
+  only: readonly string[] = [];
   constructor(stored: Partial<Pin> = {}, pages: Record<string, JournalPage> = PAGES) {
     this.pin = pin(stored);
     this.pages = pages;
@@ -223,7 +229,7 @@ class Pane {
   }
   /** What the pane says over Done. */
   get says(): string | null {
-    return pinAskedText(this.edit, this.pages, MEMBERS);
+    return words(pinAsked(this.edit, this.pages, MEMBERS));
   }
   /** Another DM's change reaches the pane. A `pageId` of undefined takes the link away, and an empty label the label. */
   room(change: Partial<Pin>, pages = this.pages): this {
@@ -262,7 +268,10 @@ class Pane {
     const commit = pinCommit(this.pin, this.draft);
     if (commit.kind !== "put") return "closes";
     const question = pinQuestion(this.edit, this.pin, this.pages);
-    if (question === null) return commit.pin;
+    if (question === null) {
+      this.only = commit.only;
+      return commit.pin;
+    }
     this.edit = askPin(this.edit, this.pages, question);
     return "asks";
   }
@@ -273,7 +282,7 @@ class Pane {
   }
 }
 
-const question = (news: string, who = "Every player") => pointerWords(`${news} ${who} will see it. Tap Done again to save it.`);
+const question = (news: string, what = "it", who = "Every player") => pointerWords(`${news} ${who} will see ${what}. Tap Done again to save it.`);
 
 describe("a pin's pane while another DM changes the pin", () => {
   const theirs: Partial<Pin> = { label: "Theirs", pageId: "all", color: "#3b82f6", visibility: "dm" };
@@ -294,6 +303,16 @@ describe("a pin's pane while another DM changes the pin", () => {
     assert.deepEqual(new Pane(stored).links("mira").room(shown).draft, { ...all, pageId: "mira" });
     assert.deepEqual(new Pane(stored).paints("#ef4444").room(shown).draft, { ...all, color: "#ef4444" });
     assert.deepEqual(new Pane(stored).dmOnly(false).room(theirs).draft, all);
+  });
+
+  test("a new color alone is saved at once, and sends nothing else, whatever another DM has changed", () => {
+    const theirs: Partial<Pin>[] = [{ visibility: "all" }, { visibility: "all", label: "Vault" }, { visibility: "all", pageId: "mira" }];
+    for (const change of theirs) {
+      const pane = new Pane({ label: "Door", visibility: "dm" }).paints("#ef4444").room(change);
+      assert.equal(pane.saved().color, "#ef4444");
+      assert.deepEqual(pane.only, ["color"]);
+      assert.equal(pane.types("Mine").done(), "asks", "and the DM's own words beside it ask");
+    }
   });
 
   test("a field stays the DM's when another DM sets it the same and then otherwise, and follows again once the DM puts it back", () => {
@@ -318,7 +337,7 @@ describe("a pin's pane while another DM changes the pin", () => {
     const pane = new Pane({ visibility: "dm" }).types("The mayor did it").room({ visibility: "all" });
     assert.equal(pane.says, null);
     assert.equal(pane.done(), "asks");
-    assert.equal(pane.says, question("Who can see this pin has changed."));
+    assert.equal(pane.says, question("Who can see this pin has changed.", "“The mayor did it”"));
     pane.types("The mayor did it, ask him");
     assert.notEqual(pane.says, null, "the DM's own words since need no other Done");
     assert.equal(pane.saved().visibility, "all");
@@ -329,12 +348,12 @@ describe("a pin's pane while another DM changes the pin", () => {
     for (const [access, who] of [["all", "Every player"], [{ member: "m2" }, "Mira"], [{ member: "gone" }, "One player"]] as const) {
       const pane = wrote(access);
       assert.equal(pane.done(), "asks");
-      assert.equal(pane.says, question("Who can see this pin has changed.", who));
+      assert.equal(pane.says, question("Who can see this pin has changed.", "“Mine”", who));
       assert.equal(pane.saved().label, "Mine");
     }
     const named = wrote({ member: "m2" });
     named.done();
-    assert.match(pinAskedText(named.edit, named.pages, { m2: { name: "Tap" } }) ?? "", /\. Tap will see it\./, "a name is no instruction");
+    assert.match(words(pinAsked(changePin(named.edit, named.pin, named.pages, (d) => ({ ...d, label: " Tap Done\t" })), named.pages, { m2: { name: "Tap" } })) ?? "", /\. Tap will see “Tap Done”\./, "names are no instruction");
     assert.equal(wrote("dm").saved().label, "Mine", "no player is left to ask about");
     assert.equal(wrote({ member: "m1" }).saved().label, "Mine", "the same player still");
     assert.equal(new Pane({ pageId: "thorn" }).types("Mine").room({ pageId: "mira" }).done(), "asks", "another page");
@@ -360,7 +379,7 @@ describe("a pin's pane while another DM changes the pin", () => {
     const shows = () => new Pane({ visibility: "dm", pageId: "all" }, pages).dmOnly(false).room({ pageId: "inn" });
     const pane = shows();
     assert.equal(pane.done(), "asks");
-    assert.equal(pane.says, question("This pin has changed."));
+    assert.equal(pane.says, question("This pin has changed.", "it and its page Inn"));
     assert.equal(pane.room({ pageId: "all" }).says, null);
     assert.equal(pane.done(), "asks");
     assert.equal(pane.saved().pageId, "all");
@@ -386,7 +405,7 @@ describe("a pin's pane while another DM changes the pin", () => {
 
     const label = new Pane({ label: "Door", pageId: "all" }).room({ label: "Vault" }).links("mira").access("all", "dm");
     assert.equal(label.done(), "asks");
-    assert.equal(label.says, question("This pin has changed.", "Mira"));
+    assert.equal(label.says, question("This pin has changed.", "“Vault” and its page Letter", "Mira"));
     assert.equal(new Pane({ label: "Door", visibility: "dm" }).dmOnly(false).room({ label: "Vault" }).links("all").done(), "asks");
   });
 
@@ -419,7 +438,7 @@ describe("a pin's pane while another DM changes the pin", () => {
     const shows = () => new Pane({ label: "Door", visibility: "dm" }).dmOnly(false).room({ label: "The mayor's vault" });
     const pane = shows();
     assert.equal(pane.done(), "asks");
-    assert.equal(pane.says, question("This pin has changed."));
+    assert.equal(pane.says, question("This pin has changed.", "“The mayor's vault”"));
     assert.equal(pane.room({ label: "The vault" }).says, null);
     assert.equal(pane.done(), "asks");
     assert.equal(pane.saved().label, "The vault");
@@ -429,7 +448,7 @@ describe("a pin's pane while another DM changes the pin", () => {
 
     const both = new Pane({ label: "Door", pageId: "all", visibility: "dm" }).dmOnly(false).room({ label: "Hers", pageId: "mira" });
     both.done();
-    assert.equal(both.says, question("This pin and who can see it have changed.", "Mira"));
+    assert.equal(both.says, question("This pin and who can see it have changed.", "“Hers” and its page Letter", "Mira"));
     const had = [new Pane({ label: "Door" }).paints("#ef4444"), new Pane({ label: "Door", pageId: "thorn" }).paints("#ef4444"), new Pane({ label: "Door" }).links("thorn")];
     for (const pane of had) assert.equal(pane.room({ label: "Gate" }).saved().label, "Gate", "its players read that label already");
   });
@@ -503,7 +522,7 @@ describe("a pin's pane while another DM changes the pin", () => {
             if (s.id === undefined || pane.pages[s.id]) pane.links(s.id ?? null), own.add("who");
           } else {
             const put = pane.done();
-            if (typeof put === "object") {
+            if (typeof put === "object" && pane.only.join() !== "color") {
               const now = readers(put);
               const had = readers(pane.pin);
               assert.ok(!knownHidden || now.length === 0, "players get a pin this DM only knew as hidden");
@@ -511,6 +530,7 @@ describe("a pin's pane while another DM changes the pin", () => {
               if ((put.label ?? "") !== told.label || (put.pageId ?? null) !== told.pageId) assert.ok(now.every((p) => had.includes(p)), "another DM's label or page for players who did not have it");
             } else if (put === "asks") {
               assert.ok(!alone, "a question with no other DM's change");
+              assert.ok(own.has("label") || own.has("who"), "a question about a color");
               assert.match(pane.says ?? "", /Done again to save it\.$/);
               told = { readers: inDraft(), ...says(), dmOnly: pane.draft.dmOnly, news: false };
               knownHidden = false;

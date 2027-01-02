@@ -31,8 +31,8 @@ async function opened(stored: Partial<Pin>) {
   const mill: JournalPage = { id: "mill", rev: 0, title: "Mill", access: "all", blocks: [] };
   const base = { ...room(), journal: { mill } as Record<string, JournalPage> };
   const store = createStore<{ view: typeof base }>(() => ({ view: { ...base, pins: { p1: pin } }, connection: "open", you: { role: "dm" }, local: { selectedIds: [], multi: false } }) as never);
-  const sent: { pin: PinInput; answer: OnAnswer }[] = [];
-  const actions = { dispatch: (op: { pin: PinInput }, { onAnswer }: { onAnswer: OnAnswer }) => sent.push({ pin: op.pin, answer: onAnswer }) };
+  const sent: { pin: PinInput; only?: string[]; answer: OnAnswer }[] = [];
+  const actions = { dispatch: (op: { pin: PinInput; only?: string[] }, { onAnswer }: { onAnswer: OnAnswer }) => sent.push({ ...op, answer: onAnswer }) };
   const holds = new Set<symbol>();
   const ui = { holdReload: (key: symbol, what: unknown) => void (what === null ? holds.delete(key) : holds.add(key)) };
   const Pane = () => createElement(PinEditor, { pin: useRoomView((s) => s.view!.pins.p1!), onClose() {}, dismissRef: { current() {} }, sheet: false });
@@ -51,6 +51,7 @@ async function opened(stored: Partial<Pin>) {
     field: label,
     label: () => label().value,
     dmOnly: () => inputs().find((i) => i.type === "checkbox")!.checked,
+    alert: () => on.root.querySelectorAll('[role="alert"]')[0],
     says: () => on.root.querySelectorAll('[role="alert"]')[0]?.textContent ?? null,
     room: async (change: Partial<Pin>) => {
       store.setState(({ view }) => ({ view: { ...view, pins: { p1: { ...view.pins.p1!, ...change } } } }));
@@ -69,6 +70,10 @@ async function opened(stored: Partial<Pin>) {
     types: async (text: string) => {
       label().focus();
       await typed(text);
+    },
+    paints: async () => {
+      await pointer(inputs().find((i) => i.type === "radio" && !i.checked)!);
+      await settled();
     },
     done: (at = performance.now()) => pointer(on.root.querySelectorAll("button").find((b) => b.textContent.includes("Done"))!, { at }),
   };
@@ -102,6 +107,43 @@ test("only what the DM changed keeps the pane from a swipe and the page from its
   assert.equal(pane.holds.size, 1);
   await pane.room({ label: "Gates" });
   assert.equal(pane.holds.size, 0, "the room holds the same by now");
+});
+
+test("a new color alone names only itself", async () => {
+  const pane = await opened({ label: "Door", visibility: "dm" });
+  await pane.paints();
+  await pane.room({ visibility: "all" });
+  await pane.done();
+  assert.deepEqual(pane.sent.map(({ only }) => only), [["color"]]);
+});
+
+test("typing on under a question neither scrolls back to it, nor says it again, nor starts its half second anew", async () => {
+  const scrolled: PageElement[] = [];
+  Object.assign(PageElement.prototype, { scrollIntoView(this: PageElement) { scrolled.push(this); } });
+  const pane = await opened({ label: "Door", visibility: "dm" });
+  await pane.types("s");
+  await pane.room({ visibility: "all" });
+  await pane.done();
+  const asked = performance.now();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await pane.types("x");
+  assert.match(pane.says() ?? "", /will see “Doorsx”\./);
+  const label = pane.alert()!.querySelectorAll("span")[0]!;
+  assert.deepEqual([label.textContent, label.getAttribute("aria-live"), scrolled.length], ["“Doorsx”", "off", 1]);
+  await pane.done(asked + PRESS_AGAIN_MS);
+  assert.deepEqual(pane.sent.map(({ pin }) => pin.label), ["Doorsx"]);
+});
+
+test("a refusal comes into view once, as a question does", async () => {
+  const scrolled: PageElement[] = [];
+  Object.assign(PageElement.prototype, { scrollIntoView(this: PageElement) { scrolled.push(this); } });
+  const pane = await opened({ label: "Door" });
+  await pane.types("s");
+  await pane.done();
+  pane.sent[0]!.answer("refused", { code: "quota", message: "x", text: "Not saved. Too many." });
+  await settled();
+  await pane.types("y");
+  assert.equal(scrolled.length, 1);
 });
 
 test("a label that changes in the room under the cursor is not read as typed by a swipe", async () => {

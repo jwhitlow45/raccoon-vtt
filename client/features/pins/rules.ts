@@ -1,7 +1,7 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
 import type { JournalAccess, JournalPage, Member, Pin, RoomState } from "#shared/model.ts";
 import { playersSee } from "#shared/rules/floors.ts";
-import { MAX_NAME, type PinInput } from "#shared/protocol.ts";
+import { MAX_NAME, type OpOf, type PinInput } from "#shared/protocol.ts";
 import { viewToScreen, type Camera, type Point } from "../../lib/camera.ts";
 import { TOP_DOWN, toView, type View, type ViewPoint } from "../../lib/view.ts";
 import { TAP_SLOP_PX } from "../../lib/gestures.ts";
@@ -282,14 +282,16 @@ export function followPin(edit: PinEdit, pin: Pin, pages: Pages): PinEdit {
 }
 
 /**
- * What Done must ask about before it sends this edit, or null. Who sees the
- * pin counts once it is not who the DM agreed to and a player is among them.
+ * What Done must ask about before it sends this edit, or null. A new color
+ * alone shows nobody anything new. Who sees the pin counts once it is not
+ * who the DM agreed to and a player is among them.
  * The label and the page count once another DM has changed one and this save
  * would show it to players who don't get it from the room already.
  */
 export function pinQuestion(edit: PinEdit, pin: Pin, pages: Pages): PinQuestion | null {
   const readers = draftReaders(edit.draft, pages);
-  if (readers === "dm") return null;
+  const commit = pinCommit(pin, edit.draft);
+  if (readers === "dm" || commit.kind !== "put" || !tellsPlayers(commit.only)) return null;
   const shown = pinReaders({ visibility: pin.visibility, pageId: pin.pageId ?? null }, pages);
   const says = !sameSays(edit.draft, edit.agreed) && shown !== "all" && !sameReaders(shown, readers);
   if (sameReaders(readers, edit.agreed.readers)) return says ? "pin" : null;
@@ -307,15 +309,34 @@ const QUESTIONS: Readonly<Record<PinQuestion, string>> = {
   both: "This pin and who can see it have changed.",
 };
 
-/** What the pane says after a Done that asked, or null once what it asked about has changed again. */
-export function pinAskedText({ draft, agreed, asked }: PinEdit, pages: Pages, members: Members): string | null {
+/** What the pane says after a Done that asked, in three parts, since the label in the middle changes as the DM types it. */
+export type PinAsked = { before: string; label: string; after: string };
+
+/**
+ * The words after a Done that asked, or null once what it asked about has
+ * changed again. They name what players will see, since the label and the
+ * linked page may be scrolled out of view above them.
+ */
+export function pinAsked({ draft, agreed, asked }: PinEdit, pages: Pages, members: Members): PinAsked | null {
   const { readers } = agreed;
   if (asked === null || !sameSays(draft, agreed) || !sameReaders(readers, draftReaders(draft, pages))) return null;
   const who = typeof readers === "object" ? (members[readers.member]?.name ?? "One player") : "Every player";
-  return pointerWords(`${QUESTIONS[asked]} {who} will see it. Tap Done again to save it.`, { who });
+  const label = cleanLabelText(draft.label);
+  const page = asked !== "readers" && draft.pageId !== null ? pages[draft.pageId]?.title : undefined;
+  return {
+    before: `${QUESTIONS[asked]} ${who} will see `,
+    label: label === "" ? "it" : `“${label}”`,
+    after: pointerWords(`${page === undefined ? "" : " and its page {page}"}. Tap Done again to save it.`, { page: page ?? "" }),
+  };
 }
 
-export type PinCommit = { kind: "put"; pin: PinInput } | { kind: "unchanged" } | { kind: "tooLong" };
+/** `only` is the fields that the save changes. */
+export type PinCommit = { kind: "put"; pin: PinInput; only: PinFields } | { kind: "unchanged" } | { kind: "tooLong" };
+
+type PinFields = NonNullable<OpOf<"pin.put">["only"]>;
+
+/** Whether a save of these fields can show players something new: the pin's words and who reads it can, and its color can't. */
+export const tellsPlayers = (only: PinFields): boolean => only.some((field) => field !== "color");
 
 /** What Done sends: the pin as it stands now (a drag may have moved it since the pane opened) with the draft's fields. */
 export function pinCommit(stored: Pin, draft: PinDraft): PinCommit {
@@ -324,8 +345,9 @@ export function pinCommit(stored: Pin, draft: PinDraft): PinCommit {
   const pin: PinInput = { id: stored.id, sceneId: stored.sceneId, x: stored.x, y: stored.y, color: draft.color, visibility: draft.dmOnly ? "dm" : "all" };
   if (label !== "") pin.label = label;
   if (draft.pageId !== null) pin.pageId = draft.pageId;
-  const same = pin.label === stored.label && pin.pageId === stored.pageId && pin.color === stored.color && pin.visibility === stored.visibility;
-  return same ? { kind: "unchanged" } : { kind: "put", pin };
+  // An empty label, as an import can bring one, is none.
+  const only = (["label", "pageId", "color", "visibility"] as const).filter((field) => pin[field] !== (stored[field] || undefined));
+  return only.length === 0 ? { kind: "unchanged" } : { kind: "put", pin, only };
 }
 
 /** What the pane does once the server has answered its Done. */

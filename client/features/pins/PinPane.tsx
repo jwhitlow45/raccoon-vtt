@@ -22,7 +22,7 @@ import { accessText, groupPages } from "../journal/draft.ts";
 import { journalSlot } from "../journal/store.ts";
 import { pendingCloseText } from "../edits/news.ts";
 import { closedAnswerText, editDraft, saveAnswered, saveNotSent, saveSent, saveState } from "../journal/pendingSave.ts";
-import { askPin, changePin, followPin, pinAskedText, pinAudience, pinCommit, pinEditOf, pinQuestion, pinSaveAnswer, pinScreenBox, withDmOnly, withPage, playersAwayFrom, type PinDraft, type PinEdit, type PinView } from "./rules.ts";
+import { askPin, changePin, followPin, pinAsked, pinAudience, pinCommit, pinEditOf, pinQuestion, pinSaveAnswer, pinScreenBox, tellsPlayers, withDmOnly, withPage, playersAwayFrom, type PinAsked, type PinDraft, type PinEdit, type PinView } from "./rules.ts";
 
 const EMPTY_PAGES: Record<string, JournalPage> = {};
 const EMPTY_MEMBERS: Record<string, Member> = {};
@@ -71,14 +71,15 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
   useLayoutEffect(() => {
     if (!saving) setState((s) => editDraft(s, (e) => followPin(e, pin, pages)));
   }, [pin, pages, saving]);
-  const asked = pinAskedText(edit, pages, members);
-  const answers = useAnswersOnceRead(asked ?? "");
-  const problem = failure ?? (saving ? null : asked);
+  const asked = saving ? null : pinAsked(edit, pages, members);
+  // By what it asks about and not by its words, which follow the label as the DM types on.
+  const question = asked && edit.asked;
+  const answers = useAnswersOnceRead(question ?? "");
   const problemRef = useRef<HTMLParagraphElement>(null);
   // On a small phone the line may stand under the foot, and a Done that saved nothing would seem to do nothing.
   useEffect(() => {
-    if (problem !== null) void problemRef.current?.scrollIntoView({ block: "nearest" });
-  }, [problem]);
+    void problemRef.current?.scrollIntoView({ block: "nearest" });
+  }, [failure, question]);
   const connected = useRoomView((s) => s.connection === "open");
   const mounted = useRef(true);
   useEffect(() => {
@@ -111,15 +112,15 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
       props.onClose();
       return;
     }
-    const question = pinQuestion(edit, pin, pages);
-    if (question !== null) {
-      setState((s) => saveState(askPin(s.draft, pages, question)));
+    const asks = pinQuestion(edit, pin, pages);
+    if (asks !== null) {
+      setState((s) => saveState(askPin(s.draft, pages, asks)));
       return;
     }
     // The second half of a double tap on the Done that asked is no answer.
     if (asked !== null && !answers(pressedAt)) return;
     const n = actions.dispatch(
-      { t: "pin.put", pin: commit.pin },
+      { t: "pin.put", pin: commit.pin, ...(tellsPlayers(commit.only) ? {} : { only: commit.only }) },
       {
         quiet: true,
         onAnswer: (answer, refusal) => {
@@ -219,7 +220,7 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
           <TickBox checked={draft.dmOnly} onChange={(on) => setDraft((d) => withDmOnly(d, on))} label="DM only" />
         </div>
       </Held>
-      <div role="status" style={{ fontSize: theme.font.body14 }}>
+      <div role="status" style={{ fontSize: theme.font.body14, overflowWrap: "anywhere" }}>
         <span style={{ color: theme.color.textMuted }}>Who will see it: </span>
         {audience}
       </div>
@@ -228,9 +229,9 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
       {!draft.dmOnly && audience !== "Only the DM" && playersAway !== null ? <Help>Players are on another {playersAway}, so they see it once they come here.</Help> : null}
       {fog && !draft.dmOnly && audience !== "Only the DM" ? <Help>The fog still hides it while it covers the pin.</Help> : null}
       {commit.kind === "tooLong" ? <Note>A label is at most {MAX_NAME} characters.</Note> : null}
-      {problem !== null ? (
-        <p ref={problemRef} role="alert" style={{ margin: 0, fontSize: theme.font.small, color: theme.color.dangerText }}>
-          {problem}
+      {failure !== null || asked !== null ? (
+        <p ref={problemRef} role="alert" style={{ margin: 0, fontSize: theme.font.small, color: theme.color.dangerText, overflowWrap: "anywhere" }}>
+          {failure ?? (asked && <Asked {...asked} />)}
         </p>
       ) : null}
       {saving ? <Loading text={connected ? "Saving the pin…" : "Waiting for the connection to save…"} /> : null}
@@ -249,5 +250,16 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
         />
       </Foot>
     </div>
+  );
+}
+
+/** The question, whose label a screen reader hears as the question comes up and not again at each letter typed into it. */
+function Asked({ before, label, after }: PinAsked) {
+  return (
+    <>
+      {before}
+      <span aria-live="off">{label}</span>
+      {after}
+    </>
   );
 }

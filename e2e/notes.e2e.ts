@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
-import type { PinInput } from "#shared/protocol.ts";
+import { MAX_NAME, type PinInput } from "#shared/protocol.ts";
 import { PRESS_AGAIN_MS } from "../client/lib/pressAgain.ts";
 import { assertCanvasAt, ConsoleWatch, deletePage, dragWorld, LoadWatch, openSideTab, OpSocket, pagePoint, pickOption, pickTool, pressFit, reopenRoom, restingCamera, Shots, SocketWatch, startServer, tapCell, touchSwipe, untilReady, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, LIMIT_PX, measureAlignment } from "./helpers/alignment.ts";
@@ -300,7 +300,7 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     const done = pane.getByRole("button", { name: "Done" });
     // The second half of a double click is no answer to the question its first half put.
     await done.dblclick();
-    await pane.getByRole("alert").getByText("Who can see this pin has changed. Every player will see it. Click Done again to save it.", { exact: true }).waitFor();
+    await pane.getByRole("alert").getByText("Who can see this pin has changed. Every player will see “The miller did it”. Click Done again to save it.", { exact: true }).waitFor();
     await shots.take(dm, "notes-pin-shown-meanwhile");
     assert.deepEqual(alignmentLines(await measureAlignment(pane), "the pin pane that asks"), []);
     await playerHasAll();
@@ -344,13 +344,31 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
           if (box!.y < frame!.y || box!.y + box!.height > button!.y) lines.push(`${at}: "${words}" stands at ${box!.y} to ${box!.y + box!.height}, in a pane from ${frame!.y} with Done at ${button!.y}`);
         };
         await samChanges({ label: "The miller's gate" });
-        await asked("This pin has changed. Every player will see it. Click Done again to save it.");
+        await asked("This pin has changed. Every player will see “The miller's gate”. Click Done again to save it.");
         lines.push(...alignmentLines(await measureAlignment(pane), `the pin pane at ${at}`));
-        await samChanges({ label: "The miller's cellar", pageId: mill });
-        await asked("This pin and who can see it have changed. Pat will see it. Click Done again to save it.");
+        // Typing on in the label leaves it in view, though the question quotes each letter.
+        const label = pane.getByLabel("Pin label");
+        await label.focus();
+        await label.evaluate((el: HTMLInputElement) => el.setSelectionRange(el.value.length, el.value.length));
+        await dm.keyboard.press("s");
+        await pane.getByRole("alert").getByText("“The miller's gates”").waitFor();
+        const [field, over] = [await label.boundingBox(), await pane.boundingBox()];
+        if (field!.y < over!.y - 1) lines.push(`${at}: the label stands at ${field!.y}, over its pane's top at ${over!.y}`);
+        await dm.keyboard.press("Backspace");
+        // The longest label there is, so the words that may be scrolled out of view above stand whole in the question.
+        const longest = "The miller's cellar under the flooded mill on the old road, where the Count hid.";
+        assert.equal(longest.length, MAX_NAME);
+        await samChanges({ label: longest, pageId: mill });
+        await asked(`This pin and who can see it have changed. Pat will see “${longest}” and its page Mill. Click Done again to save it.`);
         // Open page stands on the list's own line, and the list's name over it, so its middle is the list's and not the field's, which the sweep reads as one.
         const ownLine = / row [\d.]+ px, div "Linked page [^:]*: div "Linked page .*button "Open page"/;
         lines.push(...alignmentLines(await measureAlignment(pane), `the linked pin's pane at ${at}`).filter((line) => !ownLine.test(line)));
+        // A name with nowhere to break wraps inside the pane all the same.
+        const unbroken = "Rathlgrim".repeat(9).slice(0, MAX_NAME);
+        await samChanges({ label: unbroken });
+        await asked(`This pin has changed. Pat will see “${unbroken}” and its page Mill. Click Done again to save it.`);
+        const wide = await pane.evaluate((el) => el.scrollWidth - el.clientWidth);
+        if (wide > 0) lines.push(`${at}: an unbroken name makes the pane ${wide} px wider than it shows`);
         const [list, go] = [await pane.getByLabel("Linked page").boundingBox(), await pane.getByRole("button", { name: "Open page" }).boundingBox()];
         const off = Math.abs(list!.y + list!.height / 2 - go!.y - go!.height / 2);
         if (go!.y < list!.y + list!.height && off > LIMIT_PX) lines.push(`${at}: Open page stands ${off} px off the list beside it`);
@@ -380,6 +398,19 @@ describe("raccoon-vtt notes and pins on a wave 5 build", { timeout: 180_000 }, (
     await touchSwipe(await dmContext.newCDPSession(dm), from, { x: from.x, y: from.y + 400 });
     await pane.waitFor({ state: "detached" });
     await dm.setViewportSize({ width: 1280, height: 800 });
+  });
+
+  test("two-at-once-d3. a new color is saved by one Done, though Sam has shown the pin and renamed it meanwhile", async () => {
+    await pressFit(dm);
+    await samChanges({ visibility: "dm", label: "Ferry", color: "#8e4ec6" });
+    const pane = await openPinPane();
+    await pane.getByRole("radiogroup", { name: "Pin color" }).getByRole("radio").first().check({ force: true });
+    await samChanges({ visibility: "all", label: "Old ferry" });
+    await pane.getByText("Who will see it: Every player").waitFor();
+    await pane.getByRole("button", { name: "Done" }).click();
+    await pane.waitFor({ state: "detached" });
+    const saved = await waitFor("the new color", () => (dmSocket.state!.pins[run.pinId]!.color === "#8e4ec6" ? null : dmSocket.state!.pins[run.pinId]));
+    assert.deepEqual([saved.visibility, saved.label], ["all", "Old ferry"]);
   });
 
   test("two-at-once-d1. a light, a stamp, a label and a pin dragged without a connection keep what Sam changed of them meanwhile, and Undo takes back the drag alone", async () => {
