@@ -3627,18 +3627,20 @@ export class RoomActor {
   /**
    * The byte lines an op meets (sizeGuard.ts): none for a deletion or the
    * server's own op. A move of the players' scene that leaves the room's
-   * reserves no larger is never refused, so cleanup never needs new room,
-   * but one that starts the scene's sound adds a run and is judged by it. A
-   * player's op meets only the far line, with per-player vision's reserves
-   * at their widest. The DM's meets the near lines over their part and the
-   * far line, at the widest when the op raises them, so a lone DM cannot
-   * build what later joins would carry past it. An exempt kind (a move, a
-   * turn, HP, a roll, a chat line), whoever sends it, meets the far line
-   * alone and reads it whole, past the reserve other ops stop short of.
+   * reserves no larger is never refused, so cleanup never needs new room.
+   * One that starts the scene's sound adds a run, which meets the far line
+   * alone, as the scene's sound sent by itself does. A player's op meets
+   * only the far line, with per-player vision's reserves at their widest.
+   * The DM's meets the near lines over their part and the far line, at the
+   * widest when the op raises them, so a lone DM cannot build what later
+   * joins would carry past it. An exempt kind (a move, a turn, HP, a roll, a
+   * chat line), whoever sends it, meets the far line alone and reads it
+   * whole, past the reserve other ops stop short of.
    */
   #bytesMeet(op: Op, kind: LimitKind, viewer: Viewer, next: RoomState, grown: readonly string[], growth: number): LimitCheck {
     const before = this.#staged.state;
-    if (kind.far === "deletion" || FAR_TREATMENT[op.t] === "server" || (op.t === "room.setPlayerScene" && op.sound === undefined && roomReserves(next) <= roomReserves(before))) {
+    const move = op.t === "room.setPlayerScene" && roomReserves(next) <= roomReserves(before) ? op : undefined;
+    if (kind.far === "deletion" || FAR_TREATMENT[op.t] === "server" || (move && move.sound === undefined)) {
       this.#sizes.counted(next, grown, growth, before);
       return { ok: true };
     }
@@ -3649,8 +3651,9 @@ export class RoomActor {
     // what the room held before, so it reads the players' line at the widest, the players' scene's and a Per player
     // scene's alike (D-261116-027).
     const restore = FAR_TREATMENT[op.t] === "restore" && kind.far !== "exempt";
+    const exempt = kind.far === "exempt" || move !== undefined;
     const far: FarJudge = viewer.role === "player" || restore ? "widest" : widestPerPlayerReserve(next) > widestPerPlayerReserve(before) ? "widestDm" : kind.far === "exempt" || FAR_TREATMENT[op.t] === "own" ? "today" : "dmAdd";
-    const answer = this.#sizes.check(next, grown, growth, before, viewer.role, far, kind.far === "exempt", viewer.role === "player" ? viewer.memberId : undefined);
+    const answer = this.#sizes.check(next, grown, growth, before, viewer.role, far, exempt, viewer.role === "player" ? viewer.memberId : undefined);
     return answer.ok ? answer : { ...answer, message: sizeRemedy(answer.message, viewer.role) };
   }
 
