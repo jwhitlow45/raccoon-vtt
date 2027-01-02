@@ -6,6 +6,7 @@ import { gridOfScene, gridOfToken, projectEntity, type ProjectedToken } from "#s
 import { isResizeOp, type ActorTarget, type ClientOp, type OpOf, type RestoreEntry, type TokenPatch } from "#shared/protocol.ts";
 import { ownEntry } from "#shared/records.ts";
 import { guardMatches } from "#shared/reducer/misc.ts";
+import { patchedVision } from "#shared/reducer/sceneVision.ts";
 import { labelParts, labelText, numberScope, previewNumbers, type NumberToken } from "#shared/numbering.ts";
 import { testText } from "#shared/rules/skills.ts";
 import { LINK_LABELS, climbLabel, linkDir } from "#shared/rules/floorLinks.ts";
@@ -83,8 +84,7 @@ export function describeOp(op: ClientOp, before: RoomState, viewer?: Viewer, aft
         // Fog and vision's settings and Light send one of the four at a time: Players see, party vision on or off, the light level, or the Sight row.
         const was = before.scenes[op.sceneId]?.vision;
         const { perPlayer } = op.patch.vision;
-        const on = op.patch.vision.on ?? was?.on === true;
-        const light = op.patch.vision.light ?? was?.light ?? "bright";
+        const { on, light } = patchedVision(was, op.patch.vision);
         // Players see sends fog and party vision together and names no Sight (docs/design/design-v1-map-discovery.md 8.1).
         const shown = before.scenes[op.sceneId];
         if (op.patch.fogEnabled !== undefined && perPlayer === undefined && shown) {
