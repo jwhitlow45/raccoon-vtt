@@ -179,17 +179,26 @@ export function keysAside(scope: RoomScope, tool: string): boolean {
  * the placing where focus was on the marker or on a control that went with
  * it. It is false when another action stops the placing, which then places
  * focus itself. With nothing being placed it does nothing.
+ *
+ * With no map, as while no scene is open, no tool is in use there and the
+ * canvas lets go of nothing, so what waits is found and let go of here.
  */
 export function stopPlacing(scope: RoomScope, ui: RoomUi, opts: { restore: boolean }): void {
   const slot = scope.get(placementSlot);
-  const tool = slot.tool;
+  const pin = scope.get(pinSlot).store;
+  const waiting = slot.store.getState().pending.kind !== "blank" ? PLACE_TOOL_ID : pin.getState().placing !== null ? PIN_TOOL_ID : null;
+  const tool = slot.tool ?? waiting;
   if (tool === null || !placingNow(scope, tool)) return;
   const { marker, opener } = slot.store.getState();
-  const plainPin = tool === PIN_TOOL_ID && scope.get(pinSlot).store.getState().placing === null;
+  const plainPin = tool === PIN_TOOL_ID && pin.getState().placing === null;
   if (plainPin && marker === null) return;
   slot.store.setState({ marker: null, opener: null });
   slot.asked = null;
-  if (!plainPin) ui.setTool("select");
+  if (!plainPin) {
+    resetPending(scope);
+    pin.setState({ placing: null });
+    ui.setTool("select");
+  }
   if (!opts.restore) return;
   sayTool(scope, "Stopped placing.");
   focusOnceDrawn(() => returnTarget(opener));

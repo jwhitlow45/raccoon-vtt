@@ -462,6 +462,23 @@ describe("stopping", () => {
     assert.deepEqual([local.tool, marker(), said()], ["select", null, "Stopped placing."]);
   });
 
+  test("with no map, where no canvas takes the tool up or lets go of anything, Cancel lets go of what waits and gives Select", () => {
+    const { scope, ctx, local, slot } = setUp();
+    Object.assign(slot, { tool: null, host: null });
+    const pins = scope.get(pinSlot).store;
+    local.tool = "add-token";
+    setPending(scope, { kind: "character", characterId: "c1", name: "Bree" });
+    stopPlacing(scope, ctx.ui, { restore: true });
+    assert.deepEqual([local.tool, slot.store.getState().pending.kind], ["select", "blank"]);
+    local.tool = "pin";
+    pins.setState({ placing: { pageId: "g1", title: "Shrine" } });
+    stopPlacing(scope, ctx.ui, { restore: true });
+    assert.deepEqual([local.tool, pins.getState().placing], ["select", null]);
+    local.tool = "ruler";
+    stopPlacing(scope, ctx.ui, { restore: true });
+    assert.equal(local.tool, "ruler", "nothing waits");
+  });
+
   test("the plain Pin tool stays in use and only its marker goes, and with none it does nothing", () => {
     const { scope, ctx, local, slot, host, marker, said } = setUp();
     local.tool = "pin";

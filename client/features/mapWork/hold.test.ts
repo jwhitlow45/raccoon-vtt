@@ -17,7 +17,7 @@ let effects: (() => void | (() => void))[] = [];
 registerHooks({
   load(url, context, next) {
     const result = next(url, context);
-    if (!url.endsWith("/state/reloadHold.ts")) return result;
+    if (!url.endsWith("/state/reloadHold.ts") && !url.endsWith("/mapWork/hold.tsx")) return result;
     const source = Buffer.from(result.source as Uint8Array).toString();
     const replaced = source.replaceAll("useEffect(", 'globalThis[Symbol.for("map-work-effect")](');
     assert.notEqual(source, replaced, "the hold is an effect to catch");
@@ -41,6 +41,7 @@ const { updateWaits } = await import("../../pages/UpdateNotice.tsx");
 const { createRoomStore } = await import("../../state/store.ts");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScope, RoomScopeProvider } = await import("../../state/scope.ts");
+const { toolbarSlot } = await import("../../state/toolbar.ts");
 const { FakeClock } = await import("../../state/testing.ts");
 
 type Slot = { create(): { store: { setState(s: never): void; getState(): unknown; getInitialState(): unknown } } };
@@ -66,10 +67,10 @@ const ROWS: readonly { work: keyof typeof MAP_WORK; notice: string; tool: string
 ];
 
 /** What holds the page with this tool in hand, and the unmount. */
-function mount(scope: Scope, tool: string, scene: object = SQUARES) {
+function mount(scope: Scope, tool: string, scene: object = SQUARES, more: { view?: object; updateWaiting?: boolean; role?: "dm" | "player" } = {}) {
   const room = createRoomStore({ roomId: "R1", you: { memberId: "dm1", role: "dm" }, clock: new FakeClock(), random: () => 0.5, clientId: "c1" });
-  const view = { scenes: { s1: scene } } as unknown as RoomState;
-  room.store.setState({ sceneId: "s1", floorView: view, local: { ...room.store.getState().local, tool } });
+  const view = { scenes: { s1: scene }, meta: {}, ...more.view } as unknown as RoomState;
+  room.store.setState({ sceneId: "s1", view, floorView: view, updateWaiting: more.updateWaiting ?? false, you: { memberId: "m1", role: more.role ?? "dm" }, local: { ...room.store.getState().local, tool } });
   room.store.getInitialState = room.store.getState;
   for (const { slot } of ROWS) {
     const { store } = scope.get(slot);
@@ -109,6 +110,24 @@ describe("what is begun on the map holds the page's own reload (rk-9)", () => {
       for (const state of idle) assert.deepEqual(mount(begun(row, state), tool, scene).holds(), [], JSON.stringify(state));
       for (const other of not) assert.deepEqual(mount(begun(row), tool, other).holds(), [], "held where the row has no button that ends it");
       for (const other of TOOLS) if (other.id !== tool) assert.deepEqual(mount(begun(row), other.id, scene).holds(), [], `held with ${other.label} in hand`);
+    });
+
+    test(`${work}: held by nothing with no map to end it on, as with no scene open or in a player's blackout`, () => {
+      assert.deepEqual(mount(begun(row), tool, scene, { view: { scenes: {} } }).holds(), []);
+      const black = { meta: { view: { blackout: true } } };
+      assert.deepEqual(mount(begun(row), tool, scene, { view: black, role: "player" }).holds(), []);
+      assert.deepEqual(mount(begun(row), tool, scene, { view: black }).holds(), [MAP_WORK[work]], "a DM's map stays");
+    });
+
+    test(`${work}: a row tucked away is back as an update starts to wait for it`, () => {
+      const tucked = (scope: Scope, updateWaiting: boolean) => {
+        scope.get(toolbarSlot).setState({ tucked: tool });
+        mount(scope, tool, scene, { updateWaiting });
+        return scope.get(toolbarSlot).getState().tucked;
+      };
+      assert.equal(tucked(begun(row), true), null);
+      assert.equal(tucked(begun(row), false), tool, "with no update");
+      assert.equal(tucked(new RoomScope(), true), tool, "with nothing begun");
     });
 
     test(`${work}: gone as its tool is put down, so the tool opens on nothing that holds`, () => {
