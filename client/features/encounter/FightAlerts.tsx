@@ -16,7 +16,7 @@ import { focusMap, mapFocusSlot, panelFocusSlot } from "../../pages/mapFocus.ts"
 import { theme } from "../../lib/theme.ts";
 import type { Label } from "../../lib/labels.ts";
 import { isComposing } from "../../lib/composing.ts";
-import { madeWay, openCardHidesMap, turnFitBy, type PaneFit, type TurnFit } from "./turnFold.ts";
+import { drawnBeside, madeWay, openCardHidesMap, turnFitBy, type PaneFit, type TurnFit } from "./turnFold.ts";
 import { backAnswersQuestion, escapeIsTaken } from "../../lib/escapeFirst.ts";
 import { screenHeight } from "../device/layout.ts";
 import { usePreview } from "../dm/previewContext.ts";
@@ -267,10 +267,9 @@ function FightAlerts() {
   const pane = useStore(alertsDock, (s) => s.paneCard?.of ?? null);
   const overPane = combat.turn !== null && pane !== null ? `${combat.turn.id} ${pane}` : null;
   if (shownOver !== null && shownOver !== overPane) setShownOver(null);
-  const stand = useStore(alertsDock, (s) => s.paneCard?.stand);
   /** Which pane the card makes way for, in which turn, map and bars, as the pane itself was placed in them. None of them moves with the card. */
   const wayFor = (of: string | null | undefined, at: string | undefined) => (combat.turn !== null && of != null ? `${combat.turn.id} ${of} ${at}` : null);
-  const besidePane = paneFit !== null && paneFit.of === wayFor(pane, stand) ? paneFit.fit : "open";
+  const besidePane = drawnBeside(paneFit, overPane);
   const paneMeets = besidePane !== "open";
   const turnFolded = asking ? !shownBesideAsk : paneMeets ? shownOver === null : !turnShown && (narrow || foldedForMap || turnFit !== "open");
   const turnHidden = turnFit === "hidden" || (besidePane === "hidden" && shownOver === null);

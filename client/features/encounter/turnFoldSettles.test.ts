@@ -12,7 +12,7 @@ import { pinScreenBox } from "../pins/rules.ts";
 import { trapScreenBox } from "../traps/paneBox.ts";
 import { sceneGrid } from "#shared/rules/grid.ts";
 import type { LabelBox } from "#shared/rules/labels.ts";
-import { madeWay, turnFitBy, type PaneFit, type TurnFit } from "./turnFold.ts";
+import { drawnBeside, madeWay, turnFitBy, type PaneFit, type TurnFit } from "./turnFold.ts";
 
 /*
  * The turn card folds for a map pane, the camera fits the map beside the card
@@ -185,4 +185,11 @@ test("the card makes more way for a pane and never less, and starts anew with th
   assert.equal(madeWay(way, "a", "open"), way, "nothing new to draw");
   assert.deepEqual(madeWay(way, "b", "folded"), { of: "b", fit: "folded" });
   assert.equal(madeWay(way, null, "open"), null);
+});
+
+test("as the map changes its size, the card is drawn as it was for that pane until the two are judged on the new one", () => {
+  const way = madeWay(null, "turn1 pin1 1080 900", "folded");
+  assert.equal(drawnBeside(way, "turn1 pin1"), "folded", "whatever map the pane stands on by now");
+  assert.equal(drawnBeside(madeWay(way, "turn1 pin1 1000 900", "open"), "turn1 pin1"), "open", "judged anew, with room for both");
+  for (const over of ["turn2 pin1", "turn1 pin2", null]) assert.equal(drawnBeside(way, over), "open", `${over}`);
 });

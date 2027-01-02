@@ -56,3 +56,13 @@ export function madeWay(was: PaneFit | null, of: string | null, now: TurnFit): P
   const held = was?.of === of ? was : { of, fit: "open" as const };
   return LESS.indexOf(now) > LESS.indexOf(held.fit) ? { of, fit: now } : held;
 }
+
+/**
+ * How the card is drawn beside that pane in that turn (`over`, what an `of`
+ * begins with). As the side panel's edge is dragged, the card stays as it is
+ * until it and the pane are judged on the map's new size, or it would read
+ * open for as long as the two stand on different ones.
+ */
+export function drawnBeside(way: PaneFit | null, over: string | null): TurnFit {
+  return way !== null && over !== null && way.of.startsWith(`${over} `) ? way.fit : "open";
+}
