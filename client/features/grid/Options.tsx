@@ -13,7 +13,7 @@ import { useRoomActions, useRoomUi, useRoomView } from "../../state/view.ts";
 import { Act } from "../../components/kinds/index.ts";
 import { OptionsStrip, StripText, StripWait, ValueChip, type StripLine } from "../measure/controls.tsx";
 import { OptAct, OptMain, OptTurnOn } from "../measure/optionKinds.tsx";
-import { calibrationFromBox, fitBounds, nearestLines, renumberedBox, sameCalibration, standingBox, steppedBox, stoppedAtEdge, type CalBox } from "./calibrate.ts";
+import { calibrationFromBox, nearestLines, renumberedBox, sameCalibration, standingBox, steppedBox, stoppedAtEdge, type CalBox } from "./calibrate.ts";
 import { applyGrid, foundLine, putBack } from "./outcome.ts";
 import { boxToApply, endFinding, noteFor, ontoImage, useGridStore, type Fallback, type FoundNote } from "./store.ts";
 import { useFindGrid, useSwitchRefusal } from "./useFindGrid.ts";
@@ -201,9 +201,7 @@ export default function GridOptions() {
       on = standingBox(to, { ...box });
       gridState.setState({ box: on });
     }
-    const size = fitBounds({ ...map, ...to }, grid);
-    const grows = fitScene && (size.w !== scene.bounds.w || size.h !== scene.bounds.h);
-    applyGrid({ actions, store: gridState, sceneId, on: map, cal: sameCalibration(to, map) ? null : to, bounds: grows ? size : null });
+    applyGrid({ actions, store: gridState, scene: { ...scene, map }, cal: to, fit: fitScene });
     setApplied({ box: on, found });
   };
 

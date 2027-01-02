@@ -4,7 +4,7 @@ import type { ClientOp } from "#shared/protocol.ts";
 import type { StoreApi } from "zustand/vanilla";
 import { dispatchGesture } from "../../state/actions.ts";
 import type { RoomActions } from "../../state/types.ts";
-import { boxAt, boxAtCell, boxSides, canonicalToWorld, fitBounds, sameCalibration, sizeOf, standingBox, type CalBox, type Calibration, type KeptGrid, type MapSize, type Point } from "./calibrate.ts";
+import { boxAt, boxAtCell, boxSides, canonicalToWorld, fitBounds, sameCalibration, sizeOf, standingBox, type CalBox, type Calibration, type KeptGrid, type Point } from "./calibrate.ts";
 import type { MapShape } from "./detectHex.ts";
 import { beside, cameWithGrid, findFound, offeredOnly, pickedGrid, searchGrid, within, type FoundGrid, type GridSearch, type SearchWorker, type Timers } from "./findGrid.ts";
 import { endFinding, type Fallback, type FoundNote, type GridToolState } from "./store.ts";
@@ -24,25 +24,19 @@ export type GridScene = Pick<Scene, "id" | "bounds" | "gridFromFile" | "gridShap
 type Gesture = Pick<RoomActions, "dispatch" | "newId">;
 
 /**
- * The op that puts a grid on a scene, its size or both, and none for
- * neither. The grid names the size of the image it was lined up on, since
- * another DM can show another phase or replace the image before it lands,
- * and the two go in one op, so the size never lands without the grid
+ * The op that puts a calibration on a scene, and when `fit`, the scene's
+ * size to the squares the map covers, and none where nothing changes. The
+ * grid names the size of the image it was lined up on, since another DM can
+ * show another phase or replace the image before it lands, and the two go in
+ * one op, so the size never lands without the grid
  * (docs/design/design-v1-two-at-once.md 2.2).
  */
-function gridOp(sceneId: string, on: MapSize, cal: Calibration | null, bounds: { w: number; h: number } | null): ClientOp[] {
-  if (cal) return [{ t: "scene.setGrid", sceneId, cellPx: cal.cellPx, originPx: cal.originPx, of: sizeOf(on), ...(bounds ? { bounds } : {}) }];
-  return bounds ? [{ t: "scene.update", sceneId, patch: { bounds } }] : [];
-}
-
-/**
- * The op that puts a calibration on a scene, and when `fit`, the scene's
- * size to the squares the map covers, as Apply sends them.
- */
 export function gridOps(scene: GridScene, cal: Calibration, fit: boolean): ClientOp[] {
-  const bounds = fitBounds({ ...scene.map, ...cal }, sceneGrid(scene));
-  const fits = !fit || (bounds.w === scene.bounds.w && bounds.h === scene.bounds.h);
-  return gridOp(scene.id, scene.map, sameCalibration(cal, scene.map) ? null : cal, fits ? null : bounds);
+  const { cellPx, originPx } = cal;
+  const size = fitBounds({ ...scene.map, ...cal }, sceneGrid(scene));
+  const bounds = fit && (size.w !== scene.bounds.w || size.h !== scene.bounds.h) ? { bounds: size } : null;
+  if (!sameCalibration(cal, scene.map)) return [{ t: "scene.setGrid", sceneId: scene.id, cellPx, originPx, of: sizeOf(scene.map), ...bounds }];
+  return bounds ? [{ t: "scene.update", sceneId: scene.id, patch: bounds }] : [];
 }
 
 /**
@@ -50,20 +44,9 @@ export function gridOps(scene: GridScene, cal: Calibration, fit: boolean): Clien
  * size, as one undo step, since one press sent them. A Find the grid still
  * running for the scene ends first, so its answer cannot overwrite them.
  */
-export function applyGrid(input: {
-  actions: Gesture;
-  store: StoreApi<GridToolState>;
-  sceneId: string;
-  /** The image the grid was lined up on, as the DM sees it. */
-  on: MapSize;
-  /** Null when the grid is already this. */
-  cal: Calibration | null;
-  /** Null when the size stays. */
-  bounds: { w: number; h: number } | null;
-}): void {
-  const { actions, sceneId, cal, bounds } = input;
-  endFinding(input.store, sceneId);
-  dispatchGesture(actions, gridOp(sceneId, input.on, cal, bounds), { groupScope: "setup" });
+export function applyGrid(input: { actions: Gesture; store: StoreApi<GridToolState>; scene: GridScene; cal: Calibration; fit: boolean }): void {
+  endFinding(input.store, input.scene.id);
+  dispatchGesture(input.actions, gridOps(input.scene, input.cal, input.fit), { groupScope: "setup" });
 }
 
 /**

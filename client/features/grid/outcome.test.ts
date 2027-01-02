@@ -66,17 +66,18 @@ describe("what a search does to the scene", () => {
     const bounds = { w: 19, h: 13 };
     const grid = { t: "scene.setGrid", sceneId: "s1", ...FOUND, ...ON };
     const size = { t: "scene.update", sceneId: "s1", patch: { bounds } };
-    const apply = (cal: typeof FOUND | null, to: typeof bounds | null) => {
+    const lined = { ...SCENE, map: { ...MAP, ...FOUND } };
+    const apply = (scene: typeof SCENE, fit: boolean) => {
       sent.length = 0;
-      applyGrid({ actions, store, sceneId: "s1", on: MAP, cal, bounds: to });
+      applyGrid({ actions, store, scene, cal: FOUND, fit });
       return sent.map((s) => s.op);
     };
-    assert.deepEqual(apply(FOUND, bounds), [{ ...grid, bounds }], "one op, so a refused grid leaves no size behind");
+    assert.deepEqual(apply(SCENE, true), [{ ...grid, bounds }], "one op, so a refused grid leaves no size behind");
     const first = sent[0]!.group;
-    assert.deepEqual(apply(FOUND, null), [grid]);
+    assert.deepEqual(apply(SCENE, false), [grid]);
     assert.notEqual(sent[0]!.group, first, "the next press is its own step");
-    assert.deepEqual(apply(null, bounds), [size]);
-    assert.deepEqual(apply(null, null), []);
+    assert.deepEqual(apply(lined, true), [size]);
+    assert.deepEqual(apply(lined, false), []);
   });
 
   test("Use default puts back the grid and the size the scene had before the find, as one undo step", () => {
@@ -334,7 +335,7 @@ describe("a search the DM works around", () => {
     const running = findOnScene({ actions: live.actions, store: live.store, sceneId: "s1", scene: live.scene, urls: ["/m"], makeWorker: () => worker });
     const box = { x: 0, y: 0, size: 240 };
     live.store.setState({ box });
-    applyGrid({ actions: live.actions, store: live.store, sceneId: "s1", on: MAP, cal: { cellPx: 80, originPx: { x: 0, y: 0 } }, bounds: null });
+    applyGrid({ actions: live.actions, store: live.store, scene: live.scene(), cal: { cellPx: 80, originPx: { x: 0, y: 0 } }, fit: false });
     assert.equal(live.store.getState().finding, null, "Apply ended the search");
     assert.equal(worker.terminated, 1);
     worker.answer(SURE);
@@ -463,7 +464,7 @@ describe("a search the DM works around", () => {
         } else if (kind === "apply") {
           const cal = { cellPx: 80 + Math.floor(next() * 4), originPx: { x: 0, y: 0 } };
           const change = !sameCalibration(cal, live.scene().map);
-          applyGrid({ actions: live.actions, store: live.store, sceneId: "s1", on: live.scene().map, cal: change ? cal : null, bounds: null });
+          applyGrid({ actions: live.actions, store: live.store, scene: live.scene(), cal, fit: false });
           applied = change;
           end();
         } else if (kind === "drag") {
@@ -915,7 +916,7 @@ describe("an import's search, and the phone copy's that lands after the scene op
         } else if (kind === "apply") {
           const cal = { cellPx: 80 + Math.floor(next() * 4), originPx: { x: 0, y: 0 } };
           const change = !sameCalibration(cal, live.scene().map);
-          applyGrid({ actions: live.actions, store: live.store, sceneId: "s1", on: live.scene().map, cal: change ? cal : null, bounds: null });
+          applyGrid({ actions: live.actions, store: live.store, scene: live.scene(), cal, fit: false });
           applied = change;
           if (landingRuns) m.landing!.over = true;
         } else if (kind === "drag") {
