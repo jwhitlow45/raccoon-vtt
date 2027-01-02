@@ -115,6 +115,14 @@ test("beside a map pane drawn as a card the toasts leave its header free: at the
   assert.deepEqual([by({ left: 300, top: 178 }).edges, by({ left: 300, top: 178 }, { tall: 148 }).edges], [across, { left: 12, right: 844 - 292 }]);
 });
 
+test("a stack counts as tall as it ever stood, and is measured anew as its toasts, the screen or the map's own width change", () => {
+  const stack = { toasts: [1, 2], width: 1440, height: 900, zoom: 1, mapWidth: 700 };
+  const tall = tallestOf({ of: "", tall: 0 }, stack, 220);
+  assert.equal(tallestOf(tall, { ...stack }, 178), tall, "shorter, in a wider place");
+  assert.equal(tallestOf(tall, stack, 240).tall, 240);
+  for (const other of [{ mapWidth: 1080 }, { toasts: [2] }, { width: 1280 }, { height: 800 }, { zoom: 1.3 }]) assert.equal(tallestOf(tall, { ...stack, ...other }, 178).tall, 178, JSON.stringify(other));
+});
+
 test("whatever a stack of toasts holds and wherever a pane stands, the two come to rest, the pane's header free", () => {
   const r = rng(7);
   let [gave, most] = [0, 0];
@@ -130,7 +138,7 @@ test("whatever a stack of toasts holds and wherever a pane stands, the two come 
     for (let looks = 1; ; looks++) {
       const at = toastsByPane({ pane, top: 61, tall: tall.tall, low, across: { left: 12, right: 12 }, cards, mapWidth });
       const width = mapWidth - at.edges.left - at.edges.right;
-      const next = tallestOf(tall, "these", drawn(width));
+      const next = tallestOf(tall, { toasts: [1], width: mapWidth, height: 800, zoom: 1, mapWidth }, drawn(width));
       most = Math.max(most, looks);
       if (next === tall) {
         const half = Math.min(520, width) / 2;

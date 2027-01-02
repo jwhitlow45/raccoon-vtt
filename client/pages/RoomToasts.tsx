@@ -336,7 +336,7 @@ export function Toasts(props: {
     const layerBox = lowAt !== null ? stacks.layer.box.current : null;
     const layerRect = layerBox && low.length > 0 ? layerBox.getBoundingClientRect() : null;
     layerFoot.current = layerRect && layerRect.bottom / zoom;
-    if (layerRect) setLayerTall(tallestOf(layerTall, JSON.stringify([low.map((t) => t.id), width, height, zoom]), layerRect.height / zoom));
+    if (layerRect) setLayerTall(tallestOf(layerTall, { toasts: low.map((t) => t.id), width, height, zoom, mapWidth: props.mapWidth }, layerRect.height / zoom));
     const allMapFoot = overMap.length > 0 && notices ? notices.getBoundingClientRect().bottom / zoom : null;
     const feet = [allMapFoot, layerFoot.current].filter((f): f is number => f !== null);
     footSlot.foot = feet.length > 0 ? Math.max(...feet) : null;

@@ -290,7 +290,9 @@ export type StackTall = { of: string; tall: number };
  * only ever counts as taller: one that got shorter where it gave way would
  * go back, and to and fro without end, which React ends by stopping the room.
  */
-export function tallestOf(was: StackTall, of: string, drawn: number): StackTall {
+export function tallestOf(was: StackTall, stack: { toasts: readonly number[]; width: number; height: number; zoom: number; mapWidth: number }, drawn: number): StackTall {
+  // A wider map, as the side panel is dragged narrower, gives the same toasts other lines.
+  const of = JSON.stringify([stack.toasts, stack.width, stack.height, stack.zoom, stack.mapWidth]);
   if (was.of !== of) return { of, tall: drawn };
   return drawn > was.tall + 0.5 ? { of, tall: drawn } : was;
 }
