@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pick, rng, scene } from "#shared/testutil.ts";
-import { cameraForView, clampScale, holdStill, panBy, sameCamera, zoomAt, type Camera, type Insets, type Size } from "../lib/camera.ts";
+import { cameraForView, clampScale, holdStill, panBy, sameCamera, screenToView, zoomAt, type Camera, type Insets, type Size } from "../lib/camera.ts";
 import type { CanvasPlace } from "../lib/place.ts";
-import { groundAtMiddle, isometric, TOP_DOWN, toView, viewBox, type View } from "../lib/view.ts";
+import { groundAtMiddle, isometric, TOP_DOWN, toView, toWorld, type View } from "../lib/view.ts";
 import { RoomScope } from "../state/scope.ts";
 import type { FloorAim } from "../state/types.ts";
 import { fitSlot, openFramed, openingPlace } from "./fitSlot.ts";
 import { OwnView, type Place, type Worked } from "./ownView.ts";
-import { keptCamera } from "./sceneCamera.ts";
+import { groundShows, keptCamera } from "./sceneCamera.ts";
 
 /*
  * Where a map is, said by one page (ownView.ts keeps) and opened by the next
@@ -55,7 +55,7 @@ class Page {
       groundKnown: () => 0,
       fit: () => ({ cam: first(this.view), out: first(this.view), first: {} }),
       fitMap: () => ({ cam: whole(this.view), out: whole(this.view), whole: true }),
-      at: (spot) => keptCamera(this.size, this.view, spot, TOWER.bounds),
+      at: (spot) => keptCamera(this.size, BARS, this.view, spot, TOWER.bounds),
       setCam: (c, chosen) => this.set(c, chosen ? "hand" : "opens", alone),
       shows: (c) => this.set(c),
     });
@@ -183,17 +183,49 @@ test("a place is the same ground in the middle at the same zoom in a window of a
   }
 });
 
-test("a kept spot stays as it is off the scene's edge while some of the scene shows, and comes back to where some does", () => {
-  for (const view of [TOP_DOWN, isometric(0), isometric(2)]) {
-    for (const spot of [{ x: 30, y: -5.5, zoom: 33 }, { x: 64, y: 20, zoom: 40 }]) assertSame(keptCamera(SIZE, view, spot, TOWER.bounds), at(spot.x, spot.y, spot.zoom, view), `${view.kind} ${spot.x},${spot.y}`);
-    for (const spot of [{ x: 9_000, y: 9_000, zoom: 40 }, { x: -9_000, y: 20, zoom: 400 }]) {
-      const c = keptCamera(SIZE, view, spot, TOWER.bounds);
-      const box = viewBox(view, { x: 0, y: 0, width: 60, height: 40 });
-      const [left, top] = [c.x + box.x * c.scale, c.y + box.y * c.scale];
-      assert.ok(left <= SIZE.width - 63 && top <= SIZE.height - 63 && left + box.width * c.scale >= 63 && top + box.height * c.scale >= 63, JSON.stringify(c));
-      assert.equal(c.scale, spot.zoom);
+/** The ground of a scene that stands between the bars, looked for at every tenth pixel. */
+const showing = (c: Camera, size: Size, view: View, { w, h }: { w: number; h: number }) => {
+  let found = 0;
+  for (let x = 0; x <= size.width; x += 10) {
+    for (let y = BARS.top; y <= size.height - BARS.bottom; y += 10) {
+      const at = toWorld(view, screenToView(c, { x, y }));
+      if (at.x >= 0 && at.y >= 0 && at.x <= w && at.y <= h) found++;
     }
   }
+  return found;
+};
+
+test("a kept spot stays as it is while ground of the scene shows, and where none does, as on a scene made smaller, the map comes onto it at the same zoom", () => {
+  const rows = [
+    // A phone's map of a scene that is 20 x 20 now: every ground point in sight had y from 23.49 on.
+    { size: { width: 390, height: 844 }, was: null, now: { w: 20, h: 20 }, zoom: 160, spots: [{ x: 5, y: 30 }] },
+    { size: SIZE, was: { w: 200, h: 200 }, now: { w: 40, h: 40 }, zoom: 25, spots: [] },
+    { size: SIZE, was: { w: 60, h: 40 }, now: { w: 30, h: 20 }, zoom: 50, spots: [] },
+  ];
+  for (const view of [TOP_DOWN, isometric(0), isometric(1), isometric(2), isometric(3)]) {
+    for (const { size, was, now, zoom, spots } of rows) {
+      const all: { x: number; y: number }[] = [...spots];
+      if (was) for (let x = 0; x < 20; x++) for (let y = 0; y < 20; y++) all.push({ x: ((x + 0.5) * was.w) / 20, y: ((y + 0.5) * was.h) / 20 });
+      let moved = 0;
+      for (const spot of all) {
+        const plain = cameraForView(size, toView(view, spot), zoom);
+        const kept = keptCamera(size, BARS, view, { ...spot, zoom }, now);
+        const what = `${JSON.stringify(view)} ${now.w} x ${now.h} at ${spot.x},${spot.y}`;
+        assert.ok(showing(kept, size, view, now) > 0, `${what}: nothing of the scene shows`);
+        assert.equal(kept.scale, zoom);
+        if (!sameCamera(kept, plain)) {
+          moved++;
+          assert.ok(!groundShows(plain, size, BARS, view, now), `${what}: moved though ground showed`);
+          // What is less than 32 px of it counts as nothing.
+          assert.ok(showing(plain, size, view, now) * 100 <= 32 * 2 * (size.width + size.height), `${what}: ${showing(plain, size, view, now)}`);
+        }
+      }
+      assert.ok(moved > 0 || was === null, `${JSON.stringify(view)} ${now.w} x ${now.h}: no row was out of sight`);
+    }
+  }
+  assert.notDeepEqual(keptCamera({ width: 390, height: 844 }, BARS, isometric(0), { x: 5, y: 30, zoom: 160 }, { w: 20, h: 20 }), cameraForView({ width: 390, height: 844 }, toView(isometric(0), { x: 5, y: 30 }), 160));
+  // Beside a token's window a map stands with its middle off the scene.
+  for (const view of [TOP_DOWN, isometric(0), isometric(2)]) assertSame(keptCamera(SIZE, BARS, view, { x: 30, y: -5.5, zoom: 33 }, TOWER.bounds), at(30, -5.5, 33, view), view.kind);
 });
 
 test("a turn of the view around a creature or a hill is not kept while it holds the others off, so the next drags tell them of no height", () => {

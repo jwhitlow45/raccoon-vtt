@@ -511,7 +511,7 @@ export function MapStage(props: {
         settleRef.current = { until: performance.now() + SETTLE_MS, shows: false, lineUntil: -Infinity, back: true };
         return wholeFitRef.current(size!, coversRef.current(size!, "fresh", false, false));
       },
-      at: (spot) => keptCamera(size!, shownRef.current, spot, scene.bounds),
+      at: (spot) => keptCamera(size!, insetsRef.current, shownRef.current, spot, scene.bounds),
       setCam: (c, chosen) => setCam(c, chosen ? "hand" : "opens", alone),
       shows: (c) => setCam(c),
     });

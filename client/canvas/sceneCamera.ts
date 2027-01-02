@@ -1,8 +1,8 @@
 import type { Scene } from "#shared/model.ts";
 import { cameraAt, cameraForView, holdStill, keepInView, rectClear, sameCamera, screenToView, type Camera, type Insets, type Rect, type Size } from "../lib/camera.ts";
-import { toView, viewBox, type View, type ViewBox } from "../lib/view.ts";
+import { toView, toWorld, viewBox, type View, type ViewBox } from "../lib/view.ts";
 import { grownBy, tokenRect } from "../features/find/findToken.ts";
-import { heldPoint, ringShows, tokenBase, type BoardPick } from "./boardPick.ts";
+import { groundMapOf, heldPoint, ringShows, tokenBase, type BoardPick } from "./boardPick.ts";
 import { clearMap, clearMiddle, type Cover } from "./clearMap.ts";
 import type { Worked } from "./ownView.ts";
 import { around, firstCamera, fitCamera, focusBox, middleOf, type Body, type First, type FirstFocus } from "./firstView.ts";
@@ -92,18 +92,41 @@ export function openSceneCamera<Fit extends Worked>(a: {
   a.setCam({ cam, out: cam }, true);
 }
 
+/** How much of the scene has to show between the bars, in screen px, to count: less is a sliver nobody finds. */
+const SHOWS_PX = 32;
+
+/**
+ * Whether a camera shows some of the scene's ground between the bars. In
+ * Isometric the scene is a diamond, and the corners of the box around it
+ * hold none, so the clear map and the scene have to meet on the screen and
+ * on the ground both.
+ */
+export function groundShows(cam: Camera, size: Size, clear: Insets, view: View, bounds: { w: number; h: number }): boolean {
+  const side = (from: number, to: number) => {
+    const by = Math.min(SHOWS_PX, Math.max(0, to - from) / 2);
+    return [from + by, to - by] as const;
+  };
+  const [left, right] = side(clear.left, size.width - clear.right);
+  const [top, bottom] = side(clear.top, size.height - clear.bottom);
+  const corners = [[left, top], [right, top], [left, bottom], [right, bottom]].map(([x, y]) => screenToView(cam, { x: x!, y: y! }));
+  const meets = (points: readonly { x: number; y: number }[], box: Rect) => {
+    const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
+    return Math.min(...xs) <= box.x + box.width && Math.max(...xs) >= box.x && Math.min(...ys) <= box.y + box.height && Math.max(...ys) >= box.y;
+  };
+  const scene = { x: 0, y: 0, width: bounds.w, height: bounds.h };
+  return meets(corners, viewBox(view, scene)) && meets(corners.map((v) => toWorld(view, v)), scene);
+}
+
 /**
  * The camera of a spot that the page before this one kept (lib/place.ts),
- * held where some of the scene shows, as on a scene made smaller meanwhile.
- * No closer than that: beside a token's window, or brought to a creature at
- * the map's edge, a map can stand with its own middle well off the scene.
+ * moved onto the scene at the same zoom where none of it would show, as on a
+ * scene made smaller meanwhile. It is left alone otherwise: beside a token's
+ * window, or brought to a creature at the map's edge, a map can stand with
+ * its own middle well off the scene.
  */
-export function keptCamera(size: Size, view: View, spot: { x: number; y: number; zoom: number }, bounds: { w: number; h: number }): Camera {
+export function keptCamera(size: Size, clear: Insets, view: View, spot: { x: number; y: number; zoom: number }, bounds: { w: number; h: number }): Camera {
   const cam = cameraForView(size, toView(view, spot), spot.zoom);
-  const box = viewBox(view, { x: 0, y: 0, width: bounds.w, height: bounds.h });
-  const [x, y] = [box.x * cam.scale, box.y * cam.scale];
-  const held = keepInView({ ...cam, x: cam.x + x, y: cam.y + y }, size, { w: box.width, h: box.height });
-  return { ...held, x: held.x - x, y: held.y - y };
+  return groundShows(cam, size, clear, view, bounds) ? cam : keepInView(cam, size, bounds, clear, 64, undefined, groundMapOf(view));
 }
 
 /**
