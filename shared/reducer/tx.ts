@@ -97,7 +97,7 @@ export function withFields<T extends object>(there: T, sent: T, only: readonly (
  */
 export function putOver<T extends object>(what: "light" | "stamp" | "label" | "pin", there: T | undefined, sent: T, only: readonly (keyof T)[] | undefined): T {
   if (only === undefined) return sent;
-  if (!there) throw invalid(`Not saved. That ${what} was deleted.`);
+  if (!there) throw invalid(`That ${what} was deleted.`);
   return withFields(there, sent, only);
 }
 

@@ -45,6 +45,6 @@ test("a thing deleted by one DM stays deleted under another's change, who is tol
   const [turned, named] = [turn({ rotation: 90 }), pin({ label: "Gate" })];
   await b.apply({ t: "build.stamps", sceneId: state().stamps.st1!.sceneId, remove: ["st1"] });
   await b.apply({ t: "pin.remove", pinId: "pin1" });
-  for (const [op, what] of [[turned, "stamp"], [named, "pin"]] as const) assert.deepEqual((await a.send(op)).rejects?.map((r) => [r.code, r.message]), [["invalid", `Not saved. That ${what} was deleted.`]]);
+  for (const [op, what] of [[turned, "stamp"], [named, "pin"]] as const) assert.deepEqual((await a.send(op)).rejects?.map((r) => [r.code, r.message]), [["invalid", `That ${what} was deleted.`]]);
   assert.deepEqual([state().stamps, state().pins], [{}, {}]);
 });

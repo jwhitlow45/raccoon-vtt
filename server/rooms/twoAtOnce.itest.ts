@@ -195,7 +195,7 @@ describe("two DMs on one map", () => {
     await b.ok({ t: "log.chat", text: "done" });
     assert.deepEqual(state().phases!.map((p) => [p.id, p.name, p.assetId, p.widthPx, p.light ?? null]), [[sceneId, "Noon", small.assetId, 200, null], [nightId, "Night", night.assetId, 400, "dark"]]);
     assert.deepEqual([state().phaseId, state().map!.assetId, state().map!.widthPx / state().map!.cellPx], [nightId, night.assetId, 20]);
-    assert.equal(await b.told({ t: "scene.setGrid", sceneId, cellPx: 15, originPx: { x: 0, y: 0 }, of: { widthPx: square.widthPx, heightPx: square.heightPx }, bounds: { w: 20, h: 20 } }), "invalid: Not saved. The map has an image of another shape now.");
+    assert.equal(await b.told({ t: "scene.setGrid", sceneId, cellPx: 15, originPx: { x: 0, y: 0 }, of: { widthPx: square.widthPx, heightPx: square.heightPx }, bounds: { w: 20, h: 20 } }), "invalid: The map has an image of another shape now.");
     await replays(roomId, from);
 
     const copy = await exported(dm, roomId);

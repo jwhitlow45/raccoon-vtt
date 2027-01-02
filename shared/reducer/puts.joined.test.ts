@@ -77,7 +77,7 @@ for (const kind of KINDS) {
     test("one that is not there is refused in words, and stays so", () => {
       const gone = apply(start, kind.remove);
       const r = refused(gone, change(shown, kind.others[0]!));
-      assert.deepEqual([r.code, r.message], ["invalid", `Not saved. That ${kind.name} was deleted.`]);
+      assert.deepEqual([r.code, r.message], ["invalid", `That ${kind.name} was deleted.`]);
       assert.ok(kind.held(apply(gone, kind.put(kind.made))), "a put that names no field makes it, as it always did");
     });
 

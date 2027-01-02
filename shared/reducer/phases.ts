@@ -22,14 +22,14 @@ export const GRID_DOES_NOT_FIT = "That grid would not fit every phase of this ma
 
 /** The refusals of a change made on a map that changed meanwhile. */
 export const PHASE_WORDS = {
-  gone: "Not saved. That phase was removed.",
-  last: "Not saved. A map keeps its last phase.",
-  moved: "Not saved. The order changed as you pressed.",
-  switches: "Not saved. The map would switch to another phase now.",
-  noImage: "Not saved. That map image was removed.",
+  gone: "That phase was removed.",
+  last: "A map keeps its last phase.",
+  moved: "The order changed as you pressed.",
+  switches: "The map would switch to another phase now.",
+  noImage: "That map image was removed.",
   full: `A map can have at most ${LIMITS.phasesPerScene} phases.`,
-  otherShape: "Not saved. The map has an image of another shape now.",
-  gridMisfit: "Not saved. That grid does not fit the map's image now.",
+  otherShape: "The map has an image of another shape now.",
+  gridMisfit: "That grid does not fit the map's image now.",
 } as const;
 
 /** What a map's image is called as the first phase of its list. */

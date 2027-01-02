@@ -2004,7 +2004,7 @@ export const DAMAGE_UNDONE = "The damage was undone.";
 export const CHECK_PASSED = "That save already passed.";
 export const CHECK_ENDED = "That concentration already ended.";
 /** The refusal of an answer to a check that the room's log no longer holds, as from a phone that was offline long, and of one to a line its sender can't read, in one sentence, so it tells neither from the other. */
-export const CHECK_LEFT_LOG = "Not saved. That save is no longer in your Log.";
+export const CHECK_LEFT_LOG = "That save is no longer in your Log.";
 /** The refusal of an ask naming a damage roll that another open ask names. */
 export const ROLL_ASKED_ALREADY = "That roll already went with another ask.";
 /** The refusal of a fourth waiting ask, in the block's own words. */
