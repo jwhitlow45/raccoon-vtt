@@ -80,8 +80,30 @@ test("a check that a player's newer whispers moved out of their live log goes to
       assert.deepEqual([asked(t.state, check), saves(pages[0]!.held.log)], [["p1"], []]);
       whisper(P2, "p1");
       assert.deepEqual([asked(t.state, check), saves(pages[0]!.held.log)], [["dm"], [check.id]], `lent ${lent}, open ${open}`);
+      // A log's start comes back too, as when its rings grow. Here the last whisper goes again.
+      const last = t.state.log.at(-1)!;
+      publish(pages, { before: t.state, after: { ...t.state, log: t.state.log.slice(0, -1) }, touched: [`log:${last.id}`], global: false });
+      assert.deepEqual(saves(pages[0]!.held.log), [], `lent ${lent}, open ${open}, back with the player`);
     }
   }
+});
+
+test("two checks of one change, of which the first alone leaves its player's log: the dm is asked for that one, on a page open all along too", () => {
+  const t = new ChecksTable();
+  for (const id of ["wolf", "shade", "mira"]) t.do({ t: "token.update", tokenId: id, patch: { ownerIds: ["p1"], visibility: "dm" } } as Op);
+  const pages = [DM, P1].map((who) => new ServerPage(t.state, who));
+  const step = (done: Done | null) => {
+    assert.ok(done);
+    publish(pages, batchOf([done]));
+    for (const page of pages) same(page.held, t.state, page.who, `${done.op.t} ${t.seq}`);
+  };
+  step(t.do({ t: "actor.outcome", plan: "fire", targets: ["wolf", "shade"].map((tokenId) => ({ target: { tokenId }, amount: 1 })) } as Op));
+  const [wolf, shade] = t.checks();
+  assert.ok(wolf && shade);
+  const both = () => [asked(t.state, wolf), asked(t.state, shade)];
+  assert.deepEqual(both(), [["p1"], ["p1"]]);
+  for (let n = 0; asked(t.state, wolf)[0] === "p1" && n < 400; n++) step(t.hit("mira"));
+  assert.deepEqual(both(), [["dm"], ["p1"]], "the second still stands in the player's log");
 });
 
 test("a player's own line of a check that newer ones pushed out of the log gives the save to the DM, on a page open all along too", () => {

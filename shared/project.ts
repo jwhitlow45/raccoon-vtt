@@ -6451,7 +6451,9 @@ export function dependents(state: RoomState, touched: EntityKey[], other?: RoomS
 function checksPassedBy(before: RoomState, after: RoomState): EntityKey[] {
   const players = Object.values(after.members).flatMap((m): Viewer[] => (m.kind === "player" ? [{ memberId: m.id, role: "player" }] : []));
   const passed = new Set(linesPastStart(before, after, players));
-  return passed.size === 0 ? [] : after.log.flatMap((e) => (e.data?.type === "concentration" && passed.has(e.id) ? [keys.log(e.copyOf ?? e.id)] : []));
+  if (passed.size === 0) return [];
+  // A copy the change dropped names its line in the log before alone.
+  return [...before.log, ...after.log].flatMap((e) => (e.data?.type === "concentration" && passed.has(e.id) ? [keys.log(e.copyOf ?? e.id)] : []));
 }
 
 /**
