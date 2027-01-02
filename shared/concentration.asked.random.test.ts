@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asked, ChecksTable, waits } from "./checksTestutil.ts";
+import { asked, canAnswer, ChecksTable, waits } from "./checksTestutil.ts";
 import { hashValue, projectState, type ProjectedState } from "./project.ts";
 import type { Op } from "./protocol.ts";
-import { int, P1, P2, rng } from "./testutil.ts";
+import { chance, int, P1, P2, rng } from "./testutil.ts";
 
 /**
  * Every Concentration save that stands is asked of exactly one side, and no
- * other of anybody, by what each
- * page is sent: the creature's players, or the DM where none answers.
+ * other of anybody, by what each page is sent: the players who can answer it
+ * from the page they have, or the DM where none can.
  */
 test("a save is asked of its creature's players or of the DM, never of both and never of nobody, whatever became of the creature", () => {
   const count: Record<string, number> = {};
@@ -17,20 +17,15 @@ test("a save is asked of its creature's players or of the DM, never of both and 
   for (let seed = 1; seed <= seeds; seed++) {
     const r = rng(seed);
     const t = new ChecksTable();
+    if (chance(r, 0.5)) t.split();
     for (let i = 0; i < 24; i++) {
       if (!t.step(r)) continue;
       for (const check of t.checks()) {
         const who = asked(t.state, check);
         const say = `seed ${seed}: ${t.ops.join(" ")}: ${JSON.stringify(check)} asks ${who.join(" ") || "nobody"}`;
-        if (!waits(t.state, check)) assert.deepEqual(who, [], say);
-        else assert.ok(who.length > 0 && (who[0] !== "dm" || who.length === 1), say);
-        // Whoever is asked has the creature on their screen, or its page.
-        for (const memberId of who.filter((id) => id !== "dm")) {
-          const { tokenId, characterId } = check.data as { tokenId?: string; characterId?: string };
-          const owns = (ids: readonly string[] | undefined) => ids?.includes(memberId) === true;
-          const view = projectState(t.state, { memberId, role: "player" }, { sceneId: null });
-          assert.ok(owns(t.state.characters[characterId ?? ""]?.ownerIds) || (owns(t.state.tokens[tokenId ?? ""]?.ownerIds) && view.tokens[tokenId!] !== undefined), say);
-        }
+        // Every player who can answer it from their page, and the DM alone where there is none.
+        const players = canAnswer(t.state, check);
+        assert.deepEqual(who, !waits(t.state, check) ? [] : players.length > 0 ? players : ["dm"], say);
         add(!waits(t.state, check) ? "closed" : who[0] === "dm" ? "the DM" : "a player");
       }
     }

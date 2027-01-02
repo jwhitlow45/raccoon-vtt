@@ -1,28 +1,31 @@
 import type { EntityKey } from "./keys.ts";
 import type { LogEntry, RoomState, Viewer } from "./model.ts";
+import { canApply } from "./permissions.ts";
 import { projectState } from "./project.ts";
 import type { Op } from "./protocol.ts";
 import { applyOp, type Applied } from "./reducer.ts";
 import { actor, character, DM, effect, env, member, P1, P2, pick, reveal, room, scene, token } from "./testutil.ts";
 
 /**
- * Random tables for who is asked for a Concentration save: hits, answers of every kind,
- * Undo and Redo, creatures lent and taken back, creatures, concentrations
- * and names hidden, the game blacked out, the players moved, fog, sight per
- * player, a player made a DM, and whispers that push a player's own lines
- * out of the log.
+ * Random tables for who is asked for a Concentration save: hits, answers of
+ * every kind, Undo and Redo, creatures and characters lent, taken back and
+ * given to a third player, creatures, concentrations and names hidden, the
+ * game blacked out, the players moved, fog, sight per player with a wall
+ * between the creatures, and a player made a DM.
  */
 export type Applying = { op: Op; who: Viewer };
 /** One op on a table, as a room's fan-out reads it. */
 export type Done = Applying & { before: RoomState; after: RoomState; touched: EntityKey[]; global: boolean };
 
-const CREATURES = ["wolf", "bree", "thistle", "shade"] as const;
+const CREATURES = ["wolf", "bree", "thistle", "shade", "mira"] as const;
 /** The concentration each creature starts with. */
-export const EFFECT: Record<string, string> = { wolf: "cw", bree: "cb", thistle: "ct", shade: "cs" };
+export const EFFECT: Record<string, string> = { wolf: "cw", bree: "cb", thistle: "ct", shade: "cs", mira: "cm" };
+/** The token that plays each character. */
+const TOKEN_OF: Record<string, string> = { "bree-c": "bree", "thistle-c": "thistle", "mira-c": "mira" };
 const targetOf = (id: string) => ({ tokenId: id });
 const concentrating = (id: string) => effect(id, { key: "concentrating", spell: "Bless" });
 
-/** A wolf and a shade of the DM's, Bree of p1's, and Thistle of p2's, whose token hides whose it is. */
+/** A wolf and a shade of the DM's, Bree of p1's, Thistle of p2's, whose token hides whose it is, and Mira, a character of the DM's own. */
 export function checksRoom(): RoomState {
   const monster = (id: string) => actor({ hp: { cur: 900, max: 900, temp: 0 }, effects: [concentrating(EFFECT[id]!)], legendary: { actionsMax: 0, actionsUsed: 0, resistMax: 10, resistUsed: 0 } });
   const played = (id: string) => ({ ...monster(id), legendary: undefined });
@@ -34,10 +37,12 @@ export function checksRoom(): RoomState {
       shade: token("shade", { name: "Shade", x: 6, y: 6, visibility: "dm", hpVisibility: "hidden", actor: { inline: monster("shade") } }),
       bree: token("bree", { kind: "pc", name: "Bree", x: 5, y: 5, ownerIds: ["p1"], actor: { ref: "bree-c" } }),
       thistle: token("thistle", { kind: "pc", name: "Cloaked figure", nameHidden: true, x: 7, y: 5, ownerIds: ["p2"], actor: { ref: "thistle-c" } }),
+      mira: token("mira", { kind: "npc", name: "Mira", x: 6, y: 4, ownerIds: [], actor: { ref: "mira-c" } }),
     },
     characters: {
       "bree-c": character("bree-c", { name: "Bree", ownerIds: ["p1"], actor: played("bree") }),
       "thistle-c": character("thistle-c", { name: "Thistle", ownerIds: ["p2"], actor: played("thistle") }),
+      "mira-c": character("mira-c", { name: "Mira", ownerIds: [], actor: played("mira") }),
     },
   });
   reveal(state, "s1", { x: 0, y: 0, w: 12, h: 12 });
@@ -95,6 +100,17 @@ export class ChecksTable {
     return step ? this.do(step.op, DM, step.seq) : null;
   }
 
+  /** A wall down the middle of the map, with Bree and Mira on one side and Thistle on the other, and p1 and p2 each seeing for themselves. */
+  split(): void {
+    for (const op of [
+      { t: "build.edge", sceneId: "s1", edges: Array.from({ length: 30 }, (_, y) => ({ key: `12,${y},w`, feature: { kind: "wall" } })) },
+      { t: "token.move", tokenId: "thistle", x: 20, y: 5 },
+      { t: "scene.update", sceneId: "s1", patch: { fogEnabled: false, vision: { on: true, light: "bright", perPlayer: true } } },
+      { t: "vision.holders", sceneId: "s1", on: ["p1", "p2"] },
+    ] as Op[])
+      if (!this.do(op)) throw new Error(`${op.t} was refused`);
+  }
+
   checks(): LogEntry[] {
     return this.state.log.filter(isCheck);
   }
@@ -103,19 +119,26 @@ export class ChecksTable {
   step(r: () => number): Done | null {
     const id = pick(r, CREATURES);
     const on = targetOf(id);
-    const owners = () => pick(r, [[], ["p1"], ["p2"], ["p1", "p2"], ["dm1"]]);
+    const owners = () => pick(r, [[], ["p1"], ["p2"], ["p3"], ["p1", "p2"], ["dm1"]]);
     const check = this.checks().length > 0 ? pick(r, this.checks()) : undefined;
     const about = check?.data?.type === "concentration" ? check.data : undefined;
-    const holder = about?.tokenId ?? (about?.characterId === "bree-c" ? "bree" : "thistle");
-    switch (pick(r, ["hit", "hit", "hit", "parts", "lend", "lend", "character", "show", "name", "effect", "anew", "pass", "pass", "resist", "fail", "undo", "undo", "redo", "blackout", "move", "fog", "sight", "kind", "chat"])) {
+    const holder = about?.tokenId ?? TOKEN_OF[about?.characterId ?? ""]!;
+    switch (pick(r, ["hit", "hit", "hit", "page", "delete", "parts", "lend", "lend", "character", "character", "cross", "show", "name", "effect", "anew", "pass", "pass", "resist", "fail", "undo", "undo", "redo", "blackout", "move", "fog", "sight", "kind", "chat"])) {
       case "hit":
         return this.hit(id);
+      // On the character's page, from wherever its token is.
+      case "page":
+        return this.do({ t: "actor.hp", target: { characterId: pick(r, Object.keys(TOKEN_OF)) }, change: { kind: "damage", amount: 1 } } as Op);
+      case "delete":
+        return r() < 0.3 ? this.do({ t: "token.delete", tokenId: id }) : null;
       case "parts":
         return this.hit(id, { parts: [{ amount: 1, type: "fire" }] });
       case "lend":
         return this.do({ t: "token.update", tokenId: id, patch: { ownerIds: owners() } } as Op);
       case "character":
-        return this.do({ t: "character.update", characterId: pick(r, ["bree-c", "thistle-c"]), patch: { ownerIds: owners() } } as Op);
+        return this.do({ t: "character.update", characterId: pick(r, Object.keys(TOKEN_OF)), patch: { ownerIds: owners() } } as Op);
+      case "cross":
+        return this.do({ t: "token.move", tokenId: id, x: pick(r, [3, 8, 16, 22]), y: 5 });
       case "show":
         return this.do({ t: "token.update", tokenId: id, patch: { visibility: pick(r, ["dm", "all"]) } } as Op);
       case "name":
@@ -166,13 +189,41 @@ export function waits(state: RoomState, check: LogEntry): boolean {
   return held?.effects.some((e) => e.key === "concentrating" && marks?.on?.includes(e.id)) === true;
 }
 
+const playersOf = (state: RoomState): Viewer[] => Object.values(state.members).flatMap((m) => (m.kind === "player" ? [{ memberId: m.id, role: "player" as const }] : []));
+
+/** A page opened now, and the copy of a check's line on it. */
+function pageOf(state: RoomState, who: Viewer, check: LogEntry) {
+  const view = projectState(state, who, { sceneId: who.role === "dm" ? "s1" : state.meta.playerSceneId });
+  return { view, line: view.log.find((l) => l.id === check.id || state.log.find((e) => e.id === l.id)?.copyOf === check.id) };
+}
+
 /** Whom a check asks, by the copies each page holds: "dm", or the players whose line says that it is theirs. */
 export function asked(state: RoomState, check: LogEntry): string[] {
-  const line = (who: Viewer) => projectState(state, who, { sceneId: who.role === "dm" ? "s1" : state.meta.playerSceneId }).log.find((l) => l.id === check.id || state.log.find((e) => e.id === l.id)?.copyOf === check.id);
-  const players = Object.values(state.members).filter((m) => m.kind === "player");
-  const out = players.filter((m) => dataOf(line({ memberId: m.id, role: "player" }))?.yours).map((m) => m.id);
-  const dm = dataOf(line(DM));
+  const out = playersOf(state).filter((who) => dataOf(pageOf(state, who, check).line)?.yours).map((who) => who.memberId);
+  const dm = dataOf(pageOf(state, DM, check).line);
   return dm && !dm.gone && dm.asks !== "pc" ? ["dm", ...out] : out;
+}
+
+/**
+ * The players who can answer a check from the page they have now, worked out
+ * from that page and the room's answers alone: their log has it standing,
+ * the creature is on their screen or its page is among theirs, and the room
+ * takes their Passed, and their Failed on the creature as the page aims it.
+ */
+export function canAnswer(state: RoomState, check: LogEntry): string[] {
+  return playersOf(state)
+    .filter((who) => {
+      const { view, line } = pageOf(state, who, check);
+      const data = dataOf(line);
+      if (!line || !data || data.gone) return false;
+      const { tokenId, characterId } = data;
+      const shown = tokenId !== undefined && view.tokens[tokenId] !== undefined;
+      if (!shown && (characterId === undefined || view.characters[characterId] === undefined)) return false;
+      const takes = (op: object) => canApply(op as Op, who, state, { canUseAsset: () => true }).ok;
+      const target = shown ? { tokenId } : { characterId };
+      return takes({ t: "actor.checkPass", check: line.id }) && (check.parts?.check?.on ?? []).some((effectId) => takes({ t: "actor.effect.remove", target, effectId, check: line.id }));
+    })
+    .map((who) => who.memberId);
 }
 
 const dataOf = (line: LogEntry | undefined) => (line?.data?.type === "concentration" ? line.data : undefined);

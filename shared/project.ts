@@ -4010,13 +4010,13 @@ export function activeRowShownTo(state: RoomState, viewer: Viewer, env: Pick<Env
  * character, whose page they hold on every scene, or who owns its token
  * while their copy holds that. The DM answers for the rest. It takes the
  * op's envelope, as the line that keeps the answer does (LogEvent `asks`).
- * `holdsLine` says which players' Logs hold that line, for one written before.
+ * Once written, its readers' own copies say who is asked (asksReader).
  */
-export function playerAnswers(state: RoomState, about: { tokenId?: string; characterId?: string }, env: Pick<Env, "opVersion">, holdsLine: (memberId: string) => boolean = () => true): boolean {
-  if (about.characterId !== undefined && anyPlayer(state, ownEntry(state.characters, about.characterId)?.ownerIds.filter(holdsLine))) return true;
+export function playerAnswers(state: RoomState, about: { tokenId?: string; characterId?: string }, env: Pick<Env, "opVersion">): boolean {
+  if (about.characterId !== undefined && anyPlayer(state, ownEntry(state.characters, about.characterId)?.ownerIds)) return true;
   const token = about.tokenId === undefined ? undefined : ownEntry(state.tokens, about.tokenId);
   // A player's copy of someone else's token names no owners.
-  return (token?.ownerIds ?? []).some((id) => holdsLine(id) && ownEntry(state.members, id)?.kind === "player" && projectEntityForOp(keys.token(token!.id), state, { memberId: id, role: "player" }, { sceneId: state.meta.playerSceneId }, env) !== null);
+  return (token?.ownerIds ?? []).some((id) => ownEntry(state.members, id)?.kind === "player" && projectEntityForOp(keys.token(token!.id), state, { memberId: id, role: "player" }, { sceneId: state.meta.playerSceneId }, env) !== null);
 }
 
 function projectEncounterCtx(ctx: Ctx): ProjectedEncounter | null {
@@ -5247,7 +5247,7 @@ function projectLogEntryCtx(ctx: Ctx, entry: LogEntry): LogEntry | null {
   if (!data) return null;
   if (data.type === "concentration" && entry.data.type === "concentration") {
     if (readsGone(ctx, data, parts?.check)) return { ...line, data: { ...data, gone: true } };
-    if (parts?.check?.marked && asksPlayers(ctx.state, entry.data, parts.check, (id) => id === me)) return { ...line, data: { ...data, yours: true } };
+    if (parts?.check?.marked && asksReader(ctx, data, parts.check)) return { ...line, data: { ...data, yours: true } };
   }
   return data === entry.data && whole ? entry : { ...line, data };
 }
@@ -5270,14 +5270,35 @@ function checkStands(state: RoomState, data: CheckLine, check: CheckMarks | unde
 }
 
 /**
- * Whether a check that nobody passed is asked of a player, of those whose
- * Log `holdsLine` says holds it: one who answers for its creature, while
- * what players may know of says that it stands. Where there is none the DM
- * is asked. The DM's `asks` and each player's `yours` both go by this, so
- * one side is asked and never two, or none.
+ * Whether a check that nobody passed is asked of the player who reads it:
+ * `data` is their own copy as it reads to them now, which may name less of
+ * the creature than the DM's. It stands by what they may know of, and they
+ * own the character it names, whose page they hold on every scene, or the
+ * creature on their screen that it names, by its token or by the character
+ * that token plays, so one given to them after the damage counts.
+ *
+ * The DM's `asks` and each player's `yours` both go by this, and whoever it
+ * picks can answer, so one side is asked and never two, or none.
  */
-function asksPlayers(state: RoomState, data: CheckLine, check: CheckMarks | undefined, holdsLine: (memberId: string) => boolean): boolean {
-  return checkStands(state, data, check, false) && playerAnswers(state, data, {}, holdsLine);
+function asksReader(ctx: Ctx, data: CheckLine, check: CheckMarks | undefined): boolean {
+  if (!checkStands(ctx.state, data, check, false)) return false;
+  const character = data.characterId === undefined ? undefined : ownEntry(ctx.state.characters, data.characterId);
+  if (character && ownsCharacter(ctx.viewer, character)) return true;
+  const token = data.tokenId === undefined ? undefined : ownEntry(ctx.state.tokens, data.tokenId);
+  return token !== undefined && ownsToken(ctx.state, ctx.viewer, token) && tokenVisibleTo(ctx, token);
+}
+
+/** Whether a check is asked of any player: of those who play its creature, one whose own copy of the line asks them (asksReader). */
+function asksPlayer(state: RoomState, entry: LogEntry, data: CheckLine): boolean {
+  const shared = lineAudience(entry) === "shared";
+  return creaturePlayers(state, data).some((memberId) => {
+    if (ownEntry(state.members, memberId)?.kind !== "player") return false;
+    const copy = shared ? entry : state.log.find((e) => e.copyOf === entry.id && e.to?.[0] === memberId);
+    if (!copy) return false;
+    const ctx = ctxOf(state, { memberId, role: "player" }, { sceneId: state.meta.playerSceneId });
+    const read = projectLogEntryCtx(ctx, copy)?.data;
+    return read?.type === "concentration" && asksReader(ctx, read, entry.parts?.check);
+  });
 }
 
 /**
@@ -5304,9 +5325,9 @@ const dmChecks = new WeakMap<LogEntry, Partial<Record<"gone" | "pc" | "dm", LogE
  * passed or no longer stands says so (LogEvent `gone`), and one still to
  * answer says who is asked now (`asks`), since the DM's copy lacks the
  * tokens of other scenes and can't tell. That is a player only while their
- * Log holds the check and it stands by what they may know of, so one
- * written before the creature was theirs, which they never got, stays with
- * the DM, and one whose concentration the DM hid since goes to them. A
+ * own copy asks them (asksPlayer), so a check written before the creature
+ * was theirs, which they never got, stays with the DM, and so does one
+ * whose concentration the DM hid since or whose creature left their screen. A
  * write of the creature projects its lines again (dependents), and a change
  * of an owner, a member, the players' scene or a pause every line
  * (reducer/tx.ts isGlobalChange).
@@ -5318,9 +5339,7 @@ function dmLine(ctx: Ctx, entry: LogEntry): LogEntry {
   let says: "gone" | "pc" | "dm";
   if (checkPassed(parts?.check) || !checkStands(state, data, parts?.check, true)) says = "gone";
   else {
-    const shared = lineAudience(entry) === "shared";
-    const holdsLine = (memberId: string) => shared || state.log.some((copy) => copy.copyOf === entry.id && copy.to?.[0] === memberId);
-    says = asksPlayers(state, data, parts?.check, holdsLine) ? "pc" : "dm";
+    says = asksPlayer(state, entry, data) ? "pc" : "dm";
     if (data.asks === undefined || data.asks === says) return entry;
   }
   let kept = dmChecks.get(entry);

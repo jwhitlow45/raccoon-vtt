@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { asked, checksRoom, ChecksTable, copiesOf } from "./checksTestutil.ts";
+import { asked, canAnswer, checksRoom, ChecksTable, copiesOf } from "./checksTestutil.ts";
 import type { LogEntry, LogEvent, RoomState, Viewer } from "./model.ts";
 import { projectArchivedLog, projectState } from "./project.ts";
 import { PREVIEW_IDS, type Op } from "./protocol.ts";
@@ -81,6 +81,32 @@ describe("a concentration save that waits", () => {
     t.do({ t: "room.setPlayerScene", sceneId: "s2" });
     assert.ok(seen(t.state, P2));
     assert.deepEqual(who(), ["dm"]);
+  });
+
+  test("follows a character given to a player who read of the damage as that of a creature, and falls to the DM where its new player did not", () => {
+    const t = new ChecksTable();
+    t.split();
+    t.hit("mira");
+    const check = t.checks()[0]!;
+    const give = (...ownerIds: string[]) => t.do({ t: "character.update", characterId: "mira-c", patch: { ownerIds } } as Op);
+    const copy = (id: string) => copiesOf(t.state, check).find((l) => l.to?.[0] === id)?.data;
+    const who = () => [asked(t.state, check), canAnswer(t.state, check)];
+    assert.deepEqual([copy("p1"), copy("p2")], [{ type: "concentration", tokenId: "mira", seen: true }, undefined], "p1 alone saw her, and is not told whose she is");
+    assert.deepEqual(who(), [["dm"], []]);
+    give("p1");
+    assert.deepEqual(who(), [["p1"], ["p1"]]);
+    assert.deepEqual([seen(t.state, DM)!.asks, seen(t.state, P1)!.yours], ["pc", true]);
+    give("p2");
+    assert.deepEqual(who(), [["dm"], []], "p2 has no line of it");
+    give("p1", "p2");
+    assert.deepEqual(who(), [["p1"], ["p1"]]);
+    // Away from her, p1's line says nothing of a creature on their screen.
+    t.do({ t: "room.setPlayerScene", sceneId: "s2" });
+    assert.deepEqual(who(), [["dm"], []]);
+    t.do({ t: "room.setPlayerScene", sceneId: "s1" });
+    assert.deepEqual(who(), [["p1"], ["p1"]]);
+    give();
+    assert.deepEqual(who(), [["dm"], []]);
   });
 
   test("is not asked on a fresh page where it was asked before change format 80, since an answer may be missing there", () => {

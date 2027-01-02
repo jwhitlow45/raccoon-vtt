@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ChecksTable, copiesOf, type Done } from "#shared/checksTestutil.ts";
-import type { LogEntry, Viewer } from "#shared/model.ts";
+import type { LogEntry, RoomState, Viewer } from "#shared/model.ts";
 import type { Batch } from "#shared/oneRollTestutil.ts";
+import type { ProjectedState } from "#shared/project.ts";
 import { PREVIEW_IDS, type Op } from "#shared/protocol.ts";
 import { DM, P1, P2, rng } from "#shared/testutil.ts";
-import { LocalPage, LocalView, publish, same, ServerPage } from "./fanoutPages.testutil.ts";
+import { fresh, LocalPage, LocalView, publish, same, ServerPage } from "./fanoutPages.testutil.ts";
 
 /**
  * An open page asks the Concentration saves that a page opened now would: after every batch of the
@@ -14,6 +15,8 @@ import { LocalPage, LocalView, publish, same, ServerPage } from "./fanoutPages.t
  */
 const P3: Viewer = { memberId: "p3", role: "player" };
 const PREVIEWS: Viewer[] = [P1.memberId, ...Object.values(PREVIEW_IDS)].map((memberId) => ({ memberId, role: "player" }));
+/** The lines that ask a page's reader for a save. */
+const saves = (log: readonly LogEntry[]) => log.filter((l) => l.data?.type === "concentration" && !l.data.gone && (l.data.yours || l.data.asks === "dm")).map((l) => l.id);
 const mine = (log: readonly LogEntry[]) => log.filter((l) => l.data?.type === "concentration" && l.data.yours).length;
 
 /** Several ops as one batch. */
@@ -26,6 +29,10 @@ test("random hits, answers, loans and hides, batch by batch and op by op", () =>
   for (let seed = 1; seed <= Number(process.env.MODEL_SEEDS ?? 60); seed++) {
     const r = rng(seed * 11);
     const t = new ChecksTable();
+    const split = seed % 2 === 0;
+    if (split) t.split();
+    /** The development server sends no change of sight, so in a room where players see for themselves its pages are held to the saves each is asked alone. */
+    const local = (page: { held: ProjectedState }, state: RoomState, who: Viewer, at: string) => (split ? assert.deepEqual(saves(page.held.log), saves(fresh(state, who).log), `${who.memberId} ${at}`) : same(page.held, state, who, at));
     const views = PREVIEWS.map((who) => new ServerPage(t.state, who, DM.memberId));
     const pages = [...[DM, P1, P2, P3].map((who) => new ServerPage(t.state, who)), ...views];
     const locals = [DM, P1, P2].map((who) => new LocalPage(t.state, who));
@@ -40,9 +47,9 @@ test("random hits, answers, loans and hides, batch by batch and op by op", () =>
       for (const step of steps) {
         for (const page of locals) {
           page.hear(step);
-          same(page.held, page.server.state, page.server.viewer, `${at}, op by op`);
+          local(page, page.server.state, page.server.viewer, `${at}, op by op`);
         }
-        for (const view of previews) same(view.held, locals[0]!.server.state, view.who, `${at}, previewed`);
+        for (const view of previews) local(view, locals[0]!.server.state, view.who, `${at}, previewed`);
       }
       asked += mine(pages[1]!.held.log) + mine(pages[2]!.held.log);
     }
