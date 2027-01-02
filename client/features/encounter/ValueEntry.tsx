@@ -195,8 +195,8 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
                 {typedChanges([field], now).unsent ? <TypedValue entryIds={field.group.filter((id) => typed[id])} name={field.label} /> : null}
                 {/* The sign and the box go together and keep the row's right end, so the boxes make one column to type down. Split gives way first, to under the name. The two go under the name only where they would leave it less than its longest word. */}
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: theme.space(2) }}>
-                  {/* As tall as the controls beside it, the face centered in it, so the row's boxes agree in height (TYPE-SEVERAL-ALIGN). */}
-                  <span style={{ flex: "none", display: "grid", placeItems: "center", width: PORTRAIT_PX, height: theme.touch }}>
+                  {/* As tall as its line, the face centered in it, so the row's boxes agree in height: the controls', or the name's where the controls go under it. */}
+                  <span style={{ flex: "none", alignSelf: "stretch", display: "grid", placeItems: "center", width: PORTRAIT_PX }}>
                     <Portrait entry={field.first} size={PORTRAIT_PX} />
                   </span>
                   <div style={{ flex: "1 1 0", minWidth: "min-content" }}>
