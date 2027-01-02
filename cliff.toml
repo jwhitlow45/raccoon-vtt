@@ -63,6 +63,10 @@ commit_preprocessors = [
   { pattern = 'a room.s load drops records with no id before it numbers creatures, and mends the players. scene and scene orders they leave', replace = 'a room with broken records from an old version opens without them' },
   { pattern = ' or once withdrawn, and the silent urgent voice is no alert', replace = ' or once withdrawn' },
   { pattern = '^perf\(fanout\): a viewer.s log lines are projected together, so many hits read their roll.s dice once', replace = 'perf(log): a hit on many creatures is less work for the server' },
+  # v0.7.1's lines, in words for whoever runs the server or plays on it.
+  { pattern = '^fix\(deps\): ws 8.23.4 for four advisories in reading websocket frames', replace = 'fix(security): ws 8.23.4 closes four advisories by which somebody in a room could stall or crash the server (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w)' },
+  { pattern = 'a page picked in a pin.s pane agrees to that page alone, and done also asks', replace = "done in a pin's pane also asks" },
+  { pattern = 'the damage it is against is divided, and only a comma stands between a half and the next dice', replace = 'the damage it is against is divided, as in 1d20+4 save vs 8d6 / 2' },
 ]
 commit_parsers = [
   # These two describe server AVIF decoding that no release ships: the server refuses every AVIF.
@@ -290,6 +294,15 @@ commit_parsers = [
   { message = '^fix\(tokens\): picking a token no longer scrolls its panel down where the hp modes stand two ', skip = true },
   { message = '^fix\(ui\): on a narrow row the Ruler.s What these do no longer pushes Measure, Keep or ', skip = true },
   { message = '^feat\(map\): every player.s map shows the whole scene on its own screen after Fit the map$', skip = true },
+  # These mend what came new in v0.7.1 itself: escape in a drag, what is told of as another dm deletes it, divided dice
+  # and the turn card beside a map pane.
+  { message = '^fix\(ui\): an escape held down that took back a drag closes nothing under it$', skip = true },
+  { message = '^fix\(ui\): another key pressed while escape stays down gives none of its repeats to the room$', skip = true },
+  { message = '^fix\(builder\): a label only looked at, or cleared by this dm.s own clear build, is not told of as unsaved$', skip = true },
+  { message = '^fix\(scenes\): clear the build in the scene settings tells this dm of no label of their own as unsaved$', skip = true },
+  { message = '^fix\(dice\): a division passes only inside the words its reader made the roll.s name, so no divided die rolls whole$', skip = true },
+  { message = '^fix\(combat\): show opens a turn card over a map pane for that turn and that pane, also through a pan$', skip = true },
+  { message = '^fix\(combat\): the turn card, the fitted map and a pane on the map come to rest, where a resize could send them round until the room crashed$', skip = true },
   # Three fixes were committed twice under one subject. The first of each is left out.
   { sha = 'dc16a8572d085437a7e65cc3a72b94fe4fac98e5', skip = true },
   { sha = '4ad388b10ca34fffc94f7fde1d21b448ee5582b5', skip = true },

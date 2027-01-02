@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.7.1 (2027-01-02)
+
+### Features
+
+- **map**: escape puts a dragged token back while the button or the finger is still down
+
+### Fixes
+
+- **security**: ws 8.23.4 closes four advisories by which somebody in a room could stall or crash the server (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w)
+- **dice**: a save rolls though the damage it is against is divided, as in 1d20+4 save vs 8d6 / 2
+- **ui**: in chrome the tap after a quick drag of a track's handle or of the split bar counts
+- **scenes**: changes to a label or a pin not saved yet are told of as another dm deletes it or its scene
+- **dice**: a sum with plus or minus as words, divided, rolls nothing, and so does a half right before the next dice
+- **map**: a ruler carried over stairs and cleared is off the floor it left on the measurer's own screen too
+- **combat**: a box of several initiative values counts those its number goes to, and a mistake's words go as it is typed over
+- **combat**: an initiative typed in its row's own box is told of as its creature leaves the fight or the fight ends
+- **combat**: a lone turn card makes way for a map pane drawn as a card, so the pane's close takes a tap
+- **pins**: done in a pin's pane also asks about a page another dm has linked
+- **pins**: an open pin pane follows what another dm changes on the pin, and done asks before players see anything its dm has not agreed to
+
 ## v0.7.0 (2027-01-01)
 
 ### Features
