@@ -58,7 +58,7 @@ function scaledGrid(grid: PhaseGrid, widthPx: number): Grid {
 }
 
 /** Whether two images show the same picture at two sizes. Each is rounded to whole pixels, so the smaller one's height may be a pixel off. */
-function sameShape(a: ImageSize, b: ImageSize): boolean {
+export function sameShape(a: ImageSize, b: ImageSize): boolean {
   const [small, large] = a.widthPx <= b.widthPx ? [a, b] : [b, a];
   return Math.abs((small.widthPx * large.heightPx) / large.widthPx - small.heightPx) <= 1;
 }

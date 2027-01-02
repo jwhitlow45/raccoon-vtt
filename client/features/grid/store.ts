@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
-import type { GridShape, Scene } from "#shared/model.ts";
+import type { GridShape, PhaseGrid, Scene } from "#shared/model.ts";
+import { NOT_SAME_SHAPE, phaseProblem, sameShape } from "#shared/reducer/phases.ts";
 import { gridOfShape, sceneGrid, shapeOfGrid, type Grid } from "#shared/rules/grid.ts";
 import type { MapShape } from "./detectHex.ts";
 import { boxAt, boxSides, calibrationFromBox, canonicalToWorld, fitBounds, nudgeBox, sameCalibration, scaledBox, scaledCalibration, sizeOf, standingBox, type CalBox, type Calibration, type Corner, type MapSize, type Point } from "./calibrate.ts";
@@ -117,10 +118,15 @@ export function boxToApply(s: Pick<GridToolState, "box" | "found" | "fitScene">,
   return { cal, resize, waiting: resize !== null || !sameCalibration(cal, map) };
 }
 
-/** How many times as wide an image is as the one of this size, or null for another picture: one of another shape, to the 1% a new image may differ by (scenes/create.ts sameImageShape). */
-function widthsOf(was: MapSize, now: MapSize): number | null {
-  const k = now.widthPx / was.widthPx;
-  return Math.abs(now.heightPx / was.heightPx - k) < 0.01 ? k : null;
+/**
+ * How many times as wide an image is as the one of this size, or null for
+ * another picture, as the room tells them apart: a scene's phases each by
+ * the grid they share, so two that are a pixel off it either way are one,
+ * and an image in place of another by the two of them.
+ */
+function widthsOf(was: MapSize, now: MapSize, grid: PhaseGrid | undefined): number | null {
+  const one = grid ? [was, now].every((size) => phaseProblem(grid, size) !== NOT_SAME_SHAPE) : sameShape(was, now);
+  return one ? now.widthPx / was.widthPx : null;
 }
 
 /** What a search left, on the same picture `k` times as wide. */
@@ -146,14 +152,14 @@ function scaledNote(note: FoundNote, k: number, of: MapSize): FoundNote {
  * (docs/design/design-v1-two-at-once.md 2.1). On a picture of another shape
  * the box stands where it does, and what a search measured goes.
  */
-export function ontoImage(store: StoreApi<GridToolState>, scene: Pick<Scene, "id" | "gridShape"> & { map: MapSize }): void {
+export function ontoImage(store: StoreApi<GridToolState>, scene: Pick<Scene, "id" | "gridShape" | "phaseGrid"> & { map: MapSize }): void {
   const s = store.getState();
   const now = sizeOf(scene.map);
   const open = s.sceneId === scene.id;
   const note = s.found?.sceneId === scene.id ? s.found : null;
   const measuredOn = note?.of ?? (open ? s.of : null);
-  const byNote = measuredOn ? widthsOf(measuredOn, now) : 1;
-  const byBox = open && s.of ? widthsOf(s.of, now) : 1;
+  const byNote = measuredOn ? widthsOf(measuredOn, now, scene.phaseGrid) : 1;
+  const byBox = open && s.of ? widthsOf(s.of, now, scene.phaseGrid) : 1;
   const found = !note || byNote === 1 ? s.found : byNote === null ? null : scaledNote(note, byNote, now);
   const moved = (box: CalBox): CalBox => (note && box === note.box ? (found?.box ?? box) : byBox === null || byBox === 1 ? box : scaledBox(box, byBox, sceneGrid(scene)));
   const box = s.box && open ? moved(s.box) : s.box;
@@ -191,7 +197,7 @@ export function shapeChanged(store: StoreApi<GridToolState>, sceneId: string, sh
   const other = found?.sceneId === sceneId && shape ? found.other : undefined;
   if (other && shape && (shapeOfGrid(shape.to) ?? "squares") === other.shape) {
     const to = shapeOfGrid(shape.to);
-    store.setState({ found: { sceneId, outcome: "offered", cellPx: other.cal.cellPx, box: other.box, cal: other.cal, ...(to ? { shape: to } : {}) }, ...(open === sceneId ? { box: other.box, drag: null } : {}) });
+    store.setState({ found: { sceneId, outcome: "offered", cellPx: other.cal.cellPx, box: other.box, cal: other.cal, ...(found?.of ? { of: found.of } : {}), ...(to ? { shape: to } : {}) }, ...(open === sceneId ? { box: other.box, drag: null } : {}) });
     return;
   }
   let next: CalBox | null = null;

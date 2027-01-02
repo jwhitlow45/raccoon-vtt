@@ -15,7 +15,7 @@ const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { RoomProvider } = await import("../../state/view.ts");
 const { RoomScopeProvider } = await import("../../state/scope.ts");
-const { boxCalibration, gridSlot, ontoImage } = await import("./store.ts");
+const { boxCalibration, gridSlot, ontoImage, shapeChanged } = await import("./store.ts");
 const { boxAround, showOutcome } = await import("./outcome.ts");
 const { gridTool } = await import("./tool.tsx");
 const { default: GridOptions } = await import("./Options.tsx");
@@ -210,6 +210,47 @@ describe("what the tool measured on one image", () => {
       const now = store.getState().found!;
       assert.deepEqual([now.cellPx, now.of, now.box!.size], [20, { widthPx: 500, heightPx: 250 }, note.box!.size / 2], `${find.tier} ${JSON.stringify(find)}`);
     }
+  });
+
+  test("counts a small phase and a large one as one picture as the room does, rounded to whole pixels", () => {
+    for (const [small, large] of [[{ widthPx: 400, heightPx: 267 }, { widthPx: 4096, heightPx: 2731 }], [{ widthPx: 200, heightPx: 133 }, { widthPx: 3000, heightPx: 2000 }]] as const) {
+      const store = new Window(new Server()).scope.get(gridSlot);
+      store.setState({ sceneId: "s1", of: small, box: { x: 0, y: 0, size: 60 } });
+      ontoImage(store, { id: "s1", map: large });
+      assert.ok(Math.abs(store.getState().box!.size - (60 * large.widthPx) / small.widthPx) < 1e-9);
+    }
+  });
+
+  test("stays as a phase a pixel off the shared grid gives way to one a pixel off the other way, and goes with a picture the room would refuse its grid on", () => {
+    const grid = { refWidthPx: 200, refHeightPx: 100, cellPx: 10, originPx: { x: 0, y: 0 } };
+    for (const [was, now, phaseGrid, stays] of [
+      [{ widthPx: 200, heightPx: 99 }, { widthPx: 200, heightPx: 101 }, grid, true],
+      [{ widthPx: 200, heightPx: 99 }, { widthPx: 200, heightPx: 101 }, undefined, false],
+      [{ widthPx: 200, heightPx: 100 }, { widthPx: 200, heightPx: 101 }, undefined, true],
+      [{ widthPx: 4096, heightPx: 2304 }, { widthPx: 200, heightPx: 130 }, undefined, false],
+    ] as const) {
+      const store = new Window(new Server()).scope.get(gridSlot);
+      store.setState({ found: { box: { x: 0, y: 0, size: 30 }, outcome: "applied", sceneId: "s1", cellPx: 10, of: was } });
+      ontoImage(store, { id: "s1", map: now, ...(phaseGrid ? { phaseGrid } : {}) });
+      assert.equal(store.getState().found !== null, stays, JSON.stringify([was, now, phaseGrid]));
+    }
+    // Twice as wide, so that the box tells.
+    for (const [phaseGrid, size] of [[grid, 60], [undefined, 30]] as const) {
+      const store = new Window(new Server()).scope.get(gridSlot);
+      store.setState({ sceneId: "s1", of: { widthPx: 200, heightPx: 99 }, box: { x: 0, y: 0, size: 30 } });
+      ontoImage(store, { id: "s1", map: { widthPx: 400, heightPx: 201 }, ...(phaseGrid ? { phaseGrid } : {}) });
+      assert.equal(store.getState().box!.size, size);
+    }
+  });
+
+  test("of another shape, offered once Grid shape changed to it, still goes along to the phase that shows by now", () => {
+    const store = new Window(new Server()).scope.get(gridSlot);
+    const map = PHASES.map!;
+    showOutcome({ actions: { dispatch: () => 1, newId: () => "g" }, store, scene: { id: "s1", bounds: PHASES.bounds!, map }, found: { ...found, tier: "medium", shape: "hexRows" }, fit: true, at: { x: 500, y: 250 } });
+    shapeChanged(store, "s1", { map, from: SQUARES, to: gridOfShape("hexRows") });
+    assert.equal(store.getState().found?.cellPx, 40);
+    ontoImage(store, { id: "s1", gridShape: "hexRows", map: { widthPx: 500, heightPx: 250 } });
+    assert.equal(store.getState().found?.cellPx, 20);
   });
 
   test("starts anew with the tool, whatever the map showed when it was last open", async () => {
