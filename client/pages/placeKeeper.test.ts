@@ -164,10 +164,23 @@ describe("writing the record", () => {
     const fight = state({ encounter: { rev: 0, entries: [entry("e1", { tokenId: "bree" })], activeEntryId: "e1", round: 3 } });
     s.snapshot(playerCopy(fight, [TOWER, UPPER]), TOWER);
     s.page.goes();
-    assert.deepEqual([s.stored()?.scene, s.stored()?.pick], [null, null]);
+    assert.deepEqual([(JSON.parse(items.get(KEY)!) as Place).scene, s.stored()?.pick], [null, null]);
     s.room.showFloor(UPPER);
     s.page.goes();
     assert.deepEqual([s.stored()?.scene, s.stored()?.pick, s.stored()?.map?.floor], [null, { sceneId: UPPER, followed: TOWER, turn: { row: "e1", round: 3 } }, UPPER]);
+  });
+
+  test("a page that goes before its room came leaves what it was to open on, as of when it was written, and its timer writes nothing", () => {
+    const kept = dms({ at: 1_800_000_000_000 - 1000, reads: 1 });
+    const s = open(DM, { place: kept, reads: 2 });
+    s.page.tick();
+    assert.equal(items.size, 0);
+    s.page.goes();
+    assert.deepEqual(JSON.parse(items.get(KEY)!), { ...kept, reads: 0 });
+    items.clear();
+    s.room.setEnded({ kind: "revoked", code: 4001 });
+    s.page.goes();
+    assert.equal(items.size, 0, "but not once the seat is lost");
   });
 
   test("the timer keeps the count of readings, and one write in order ends it for good", () => {
@@ -175,6 +188,7 @@ describe("writing the record", () => {
     s.snapshot(state(), CAVE);
     const reads = () => (JSON.parse(items.get(KEY)!) as Place).reads;
     s.page.tick();
+    s.page.show(true);
     assert.equal(reads(), 2);
     s.page.show(false);
     s.page.show(true);
@@ -276,6 +290,17 @@ describe("a DM back on a scene of their own", () => {
     there.snapshot(state(), CAVE);
     there.page.show(true);
     assert.deepEqual(there.toasts(), [], "asked once, and the players were there");
+  });
+
+  test("and nothing once they have gone to another scene before they look", () => {
+    const now = state();
+    now.scenes.road = scene("road", { name: "Road" });
+    const s = back(now);
+    s.page.shows = false;
+    s.come();
+    s.snapshot(now, "road");
+    s.page.show(true);
+    assert.deepEqual(s.toasts(), []);
   });
 
   test("and nothing on the players' scene, where the scene is gone, or on another floor of the players'", () => {

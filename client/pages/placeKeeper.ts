@@ -1,5 +1,4 @@
 import type { RoomState } from "#shared/model.ts";
-import { ownEntry } from "#shared/records.ts";
 import { fitSlot } from "../canvas/fitSlot.ts";
 import { journalSlot } from "../features/journal/store.ts";
 import { panelScrollSlot } from "../features/panels.ts";
@@ -96,8 +95,8 @@ function canvasNow(s: RoomView, scope: RoomScope, floor: string): CanvasPlace {
 }
 
 /** Where the person is now, as the record has it. */
-export function placeNow(s: RoomView & { view: RoomState; you: NonNullable<RoomView["you"]> }, scope: RoomScope, at: number, reads: number): Place {
-  const { local, you, view, sceneId } = s;
+export function placeNow(s: RoomView & { you: NonNullable<RoomView["you"]> }, scope: RoomScope, at: number, reads: number): Place {
+  const { local, you, sceneId } = s;
   const { characterId } = scope.get(characterPageSlot).getState();
   const pages = renamed({ journal: scope.get(journalSlot).getState().pageId, ...(characterId === undefined ? {} : { character: characterId }) }, s.renamedIds ?? new Map());
   const scrolls = scope.get(panelScrollSlot);
@@ -121,7 +120,7 @@ export function placeNow(s: RoomView & { view: RoomState; you: NonNullable<RoomV
         ? null
         : {
             ...canvasNow(s, scope, sceneId),
-            selected: local.selectedIds.filter((id) => ownEntry(view.tokens, id)?.sceneId === sceneId),
+            selected: [...local.selectedIds],
             bar: local.actionBar,
             multi: local.multi,
             tool: keepTool(scope, local),
@@ -147,9 +146,11 @@ export function keepPlace(a: { store: RoomViewStore; scope: RoomScope; ui: Pick<
   const write = (inOrder: boolean) => {
     const s = store.getState();
     const { view, you } = s;
+    // Reloaded again before its room came, a page that goes in order leaves what it was to open on, and counts as no death.
+    if (!view && place && inOrder && !s.ended) writePlace(s.roomId, { ...place, reads: 0 });
     if (!view || !you || s.viewingAs || s.ended) return;
     if (inOrder) reads = 0;
-    writePlace(s.roomId, placeNow({ ...s, view, you }, scope, page.now(), reads));
+    writePlace(s.roomId, placeNow({ ...s, you }, scope, page.now(), reads));
   };
   ends.push(page.onGoing(() => write(true)));
   ends.push(page.onVisibility(() => !page.visible() && write(true)));
