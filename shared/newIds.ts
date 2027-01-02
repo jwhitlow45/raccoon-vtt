@@ -1,4 +1,4 @@
-import type { Op, OpOf, OpType } from "./protocol.ts";
+import { phasesSent, type Op, type OpOf, type OpType } from "./protocol.ts";
 
 /**
  * Where each op type carries ids (docs/design/design-v1-player-limits.md
@@ -268,7 +268,7 @@ export const NEW_ID_PATHS: { readonly [T in OpType]: NewIdRule<T> } = {
   "member.update": "none",
   "scene.create": "none",
   // A map phase is new in a scene that lacks it, as is the id an older phase stored without one takes when the list is next written.
-  "scene.update": { nested: (op) => (op.patch.phase && "add" in op.patch.phase ? [op.patch.phase.add] : (op.patch.phases ?? [])).map((p) => ({ key: `scene:${op.sceneId}`, id: p.id })) },
+  "scene.update": { nested: (op) => phasesSent(op.patch).map((p) => ({ key: `scene:${op.sceneId}`, id: p.id })) },
   "vision.holders": "none",
   "scene.delete": "none",
   "scene.reorder": "none",

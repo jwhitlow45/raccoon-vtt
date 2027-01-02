@@ -5700,18 +5700,19 @@ function withAssetSizes(op: Op, facts: Map<string, AssetFact>): Op {
   // A handout's page sizes lay out the viewer before any image loads (docs/design/design-v1-pdf-handouts.md 3.1).
   if (op.t === "handout.show" && "pages" in op.handout) return { ...op, handout: { ...op.handout, pages: pagesWithSizes(op.handout.pages, facts) } };
   if (op.t === "handoutDoc.create") return { ...op, doc: { ...op.doc, pages: pagesWithSizes(op.doc.pages, facts) } };
+  const sized = <T extends { assetId: string; widthPx: number; heightPx: number; video?: MapVideo | undefined }>(place: T): T => withVideoFacts(withMapSize(place, facts), facts);
   // A phase's size decides its grid, so it comes from the asset row too (docs/design/design-v1-maps-vision.md 3.4).
   if (op.t === "scene.update" && op.patch.phases) {
-    const phases = op.patch.phases.map((phase) => withVideoFacts(withMapSize(phase, facts), facts));
+    const phases = op.patch.phases.map(sized);
     return { ...op, patch: { ...op.patch, phases } };
   }
   if (op.t === "scene.update" && op.patch.phase && "add" in op.patch.phase) {
-    return { ...op, patch: { ...op.patch, phase: { add: withVideoFacts(withMapSize(op.patch.phase.add, facts), facts) } } };
+    return { ...op, patch: { ...op.patch, phase: { add: sized(op.patch.phase.add) } } };
   }
-  if (op.t === "scene.setMap" && op.map) return { ...op, map: withVideoFacts(withMapSize(op.map, facts), facts) };
-  if (op.t === "scene.create" && op.scene.map) return { ...op, scene: { ...op.scene, map: withVideoFacts(withMapSize(op.scene.map, facts), facts) } };
+  if (op.t === "scene.setMap" && op.map) return { ...op, map: sized(op.map) };
+  if (op.t === "scene.create" && op.scene.map) return { ...op, scene: { ...op.scene, map: sized(op.scene.map) } };
   // A floor from a file brings its map in `floor.own`, as a new scene does in `scene` (docs/design/design-v1-floors.md phase 3, 3.4).
-  if (op.t === "scene.create" && op.floor?.own?.map) return { ...op, floor: { ...op.floor, own: { ...op.floor.own, map: withVideoFacts(withMapSize(op.floor.own.map, facts), facts) } } };
+  if (op.t === "scene.create" && op.floor?.own?.map) return { ...op, floor: { ...op.floor, own: { ...op.floor.own, map: sized(op.floor.own.map) } } };
   return op;
 }
 

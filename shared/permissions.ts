@@ -5,7 +5,7 @@ import { ATTACK_TOO_OLD, CRITICAL_SPENT, criticalAttack } from "./criticals.ts";
 import { ALREADY_APPLIED, creatureSeen, hpHolder, linesOfRoll, newLandings, ROLL_TOO_OLD, rollBatch } from "./landings.ts";
 import { checkPassed, ownLines } from "./logRings.ts";
 import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, DurationAnchor, Effect, FallRecord, FloorLink, ImageRef, InitEntry, JournalAccess, LogEntry, MapVideo, PromptKey, RollRequest, RollTarget, RoomSettings, RoomState, Scene, ShownEnds, Token, Viewer } from "./model.ts";
-import { EXPECT_PARTS, MAX_ROUTE_REACH, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
+import { EXPECT_PARTS, MAX_ROUTE_REACH, phasesSent, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
 import { editFits, editValue, revealFits, savesEdit } from "./edits.ts";
 import { isPress, PRESS_CHANGED, pressFits } from "./presses.ts";
 import { creaturePlayers, gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, projectLogEntry, rollView, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
@@ -861,7 +861,7 @@ function forDm(op: Op, c: Check): Decision {
     case "scene.update": {
       // A thumbnail is a `thumb` asset and every phase a `map` asset, each of this room (docs/design/design-v1-maps-vision.md 3.3, 3.4).
       if (op.patch.thumb && !c.asset(op.patch.thumb, "thumb")) return GONE;
-      const phases = op.patch.phase && "add" in op.patch.phase ? [op.patch.phase.add] : (op.patch.phases ?? []);
+      const phases = phasesSent(op.patch);
       if (!phases.every((phase) => c.asset(phase.assetId, "map"))) return GONE;
       return mapVideosUsable(c, phases);
     }

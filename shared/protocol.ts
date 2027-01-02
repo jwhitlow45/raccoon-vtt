@@ -623,6 +623,10 @@ const phaseChange = z.union([
   z.strictObject({ swap: z.tuple([id, id]).refine(([upper, lower]) => upper !== lower, { message: "a phase is swapped with another" }) }),
   z.strictObject({ id, remove: z.literal(true), to: id.nullable() }),
 ]);
+/** The phases a patch of a scene carries, whichever way it names them, so their ids and images are checked alike: the whole list's, or the one a change adds. */
+export function phasesSent(patch: { phases?: MapPhaseInput[] | undefined; phase?: PhaseChange | undefined }): MapPhaseInput[] {
+  return patch.phase && "add" in patch.phase ? [patch.phase.add] : (patch.phases ?? []);
+}
 /** An image's size in pixels, which a grid lined up on it goes by. */
 const imageSize = z.strictObject({ widthPx: pixelSize, heightPx: pixelSize });
 /**
