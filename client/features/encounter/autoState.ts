@@ -2,13 +2,13 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { readKey, writeKey } from "../../lib/deviceStorage.ts";
-import { dispatchGesture } from "../../state/actions.ts";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { OpAnswer } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { useReceipts } from "../dice/useReceipt.ts";
 import { DEFAULT_ROLL_MODE, decodePrefs, encodePrefs, prefsKey, rollStillShown, settleRoll, type RollMode, type RollPress } from "./autoRoll.ts";
 import { useAnyPending } from "./hooks.ts";
+import { sendValues } from "./sendValues.ts";
 
 /**
  * The DM's auto initiative state on this device: the remembered mode and
@@ -17,7 +17,7 @@ import { useAnyPending } from "./hooks.ts";
  * land and clear a stale roll without loading the tracker's code.
  */
 
-/** A roll the card shows, with the numbers of the ops that set its totals. */
+/** A roll the card shows, with the numbers of the ops that set its totals, until the card knows how the rows stand after them. */
 export type ShownRoll = RollPress & { sent: readonly number[] };
 
 export type AutoState = {
@@ -187,8 +187,7 @@ export function useShownRoll(): { store: StoreApi<AutoState>; roll: ShownRoll | 
   // Until the first snapshot there is no fight to compare with, so nothing is judged.
   const loaded = useRoomView((s) => s.view !== null);
   const encounter = useRoomView((s) => s.view?.encounter ?? null);
-  const pending = useAnyPending(last?.sent ?? NO_OPS);
-  const waiting = last !== null && (!last.done || pending);
+  const waiting = last !== null && (!last.done || last.sent.length > 0);
   const shown = last !== null && (!loaded || rollStillShown(last, encounter, waiting));
   useEffect(() => {
     // Only the roll judged here: a newer one may have replaced it since this render.
@@ -219,8 +218,15 @@ function useLanding(): void {
     const settled = settleRoll(last, last.tag === null ? null : tracker.state(last.tag), entries);
     // A newer roll or a dismissal since this render owns the slot now.
     if (!settled || store.getState().last !== last) return;
-    const sent = settled.ops.length > 0 ? dispatchGesture(actions, settled.ops) : NO_OPS;
-    store.setState({ last: { ...settled.press, sent } });
+    const { press } = settled;
+    const sent = sendValues(room, actions, settled.ops, {
+      oneStep: true,
+      told: (stand) => {
+        const { last: now } = store.getState();
+        if (now?.groups === press.groups) store.setState({ last: { ...now, changed: [...now.changed, ...(stand?.off ?? []).map((v) => v.entryId)], sent: NO_OPS } });
+      },
+    });
+    store.setState({ last: { ...press, sent } });
   }, [store, last, tracker, version, room, actions, fight]);
 }
 

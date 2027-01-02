@@ -8,6 +8,7 @@ import { orderShown } from "#shared/project.ts";
 import { hpLess, isConcentrating } from "#shared/rules/hp.ts";
 import { actsOnCharacterTurn } from "#shared/reducer/companions.ts";
 import { advantageHint, compareEntries, creatureKey, rowCharacter, rowGroup } from "#shared/rules/initiative.ts";
+import { listWords } from "#shared/text.ts";
 import { displayName } from "../../lib/scene.ts";
 import { withheldFromEveryPlayer } from "../vision/union.ts";
 import { labelOf, labelText, type Label, type Labels } from "../../lib/labels.ts";
@@ -84,7 +85,19 @@ export function groupEntries(entries: readonly InitEntry[]): EntryGroup[] {
 /** One input of the "enter several values" form: a single row, or a whole group sharing one value. */
 export type ValueField = { key: string; entryIds: string[]; text: string };
 
-export type ValueChanges = { values: { entryId: string; value: number | null }[]; errors: Record<string, string> };
+/** One value of an `encounter.setValues`, with the initiative its row shows as it is sent: the room leaves a row alone that has another by then. */
+export type SentValue = { entryId: string; value: number | null; was: number | null };
+
+export type ValuesOp = { t: "encounter.setValues"; values: SentValue[] };
+
+/** The ops that carry these values, in steps the op schema accepts. */
+export function valuesOps(values: readonly SentValue[]): ValuesOp[] {
+  const ops: ValuesOp[] = [];
+  for (let i = 0; i < values.length; i += MAX_ENTRIES_PER_OP) ops.push({ t: "encounter.setValues", values: values.slice(i, i + MAX_ENTRIES_PER_OP) });
+  return ops;
+}
+
+export type ValueChanges = { values: SentValue[]; errors: Record<string, string> };
 
 /**
  * What one `encounter.setValues` should carry for the form: every row whose
@@ -102,7 +115,8 @@ export function valueChanges(fields: readonly ValueField[], current: (entryId: s
       continue;
     }
     for (const entryId of field.entryIds) {
-      if (current(entryId) !== parsed.value) values.push({ entryId, value: parsed.value });
+      const was = current(entryId);
+      if (was !== parsed.value) values.push({ entryId, value: parsed.value, was });
     }
   }
   return { values, errors };
@@ -118,6 +132,99 @@ export function valueChanges(fields: readonly ValueField[], current: (entryId: s
 export function typedChanges(fields: readonly ValueField[], texts: Readonly<Record<string, string>>, current: (entryId: string) => number | null): ValueChanges & { unsent: boolean } {
   const changes = valueChanges(fields.filter((f) => texts[f.key] !== undefined), current);
   return { ...changes, unsent: changes.values.length > 0 || Object.keys(changes.errors).length > 0 };
+}
+
+// ---------------------------------------------------------------- a number set meanwhile
+
+/** A row and the initiative it has now. */
+export type Standing = { name: string; now: number | null };
+
+/** How many rows a sentence names before "and 2 more". */
+const NAMED = 3;
+
+/** "Bree", "Bree and Goblin 2", and of many "Bree, Goblin 2, Wolf and 2 more". */
+function someNames(names: readonly string[]): string {
+  return names.length <= NAMED ? listWords(names) : `${names.slice(0, NAMED).join(", ")} and ${names.length - NAMED} more`;
+}
+
+/** Up to three rows that all have an initiative, each with its own, in the words `each` gives it. Null for more, or where one has none. */
+function eachStands(rows: readonly Standing[], each: (row: Standing, leads: boolean) => string): string | null {
+  return rows.length <= NAMED && rows.every((row) => row.now !== null) ? listWords(rows.map((row, i) => each(row, i === 0))) : null;
+}
+
+/**
+ * What an open box says of its creatures whose initiative another device set
+ * or cleared since this one typed there, and what Save values does about it
+ * (docs/design/design-v1-two-at-once.md 1.1). `rows` are those its number
+ * goes to, each with the initiative it had then (`was`, absent for one
+ * nobody typed for). Null where nothing changed, or Save can't read the text.
+ */
+export function changedWords(text: string, rows: readonly (Standing & { was?: number | null })[]): string | null {
+  const typed = parseInitiative(text);
+  if (!typed.ok) return null;
+  const changed = rows.filter((row) => row.was !== undefined && row.now !== row.was && row.now !== typed.value);
+  const [first] = changed;
+  if (!first) return null;
+  const puts = (place: string) => (typed.value === null ? `Save values clears ${place === "its place" ? "it" : "them"}.` : `Save values puts your ${typed.value} in ${place}.`);
+  // The box as a whole: its one creature, or all of them at one number.
+  const alike = changed.length === rows.length && changed.every((row) => row.now === first.now);
+  if (alike || changed.length === 1) {
+    if (first.now === null) return `${alike ? "Now empty" : `${first.name} is empty now`}. Save values puts in your ${typed.value}.`;
+    return `${alike ? `Now ${first.now}` : `${first.name} is ${first.now} now`}. ${puts("its place")}`;
+  }
+  const stand = eachStands(changed, (row) => `${row.name} is ${row.now}`);
+  return `${stand !== null ? `${stand} now` : `${someNames(changed.map((row) => row.name))} changed meanwhile`}. ${puts("their place")}`;
+}
+
+/** How the rows of a Save stand once the room has answered: those at another number than the one sent, and those that left the fight. */
+export type ValuesStand = { off: (SentValue & { now: number | null })[]; left: string[] };
+
+/**
+ * What a Save of several initiative values comes to, read from the room as
+ * it stands after the answer and not from the answer, which says nothing of
+ * the rows it passed over. So it tells how things are, which is true whether
+ * the number never landed or was replaced in the same message. Null where the
+ * fight the values were typed in, by its `startSeq`, is over. `later` are the
+ * rows this page has changed again since.
+ */
+export function valuesStand(sent: readonly SentValue[], startSeq: number | undefined, encounter: Pick<Encounter, "entries" | "startSeq"> | null, later: ReadonlySet<string>): ValuesStand | null {
+  if (!encounter || encounter.startSeq !== startSeq) return null;
+  const now = new Map(encounter.entries.map((e) => [e.id, e.value]));
+  const ours = sent.filter((v) => !later.has(v.entryId));
+  return {
+    off: ours.flatMap((v) => (now.has(v.entryId) && now.get(v.entryId) !== v.value ? [{ ...v, now: now.get(v.entryId)! }] : [])),
+    left: ours.flatMap((v) => (now.has(v.entryId) ? [] : [v.entryId])),
+  };
+}
+
+/** "Bree is at 17" or "Bree is at 17 and Goblin 2 at 15", for up to three rows that all have an initiative, or "Bree has no initiative". Null for others. */
+function standWords(rows: readonly Standing[]): string | null {
+  const [first] = rows;
+  if (rows.length === 1 && first!.now === null) return `${first!.name} has no initiative`;
+  return eachStands(rows, (row, leads) => `${row.name} ${leads ? "is " : ""}at ${row.now}`);
+}
+
+/**
+ * The notice after Save values where it did not all land, and its button,
+ * which sends the same numbers again. Null where every row is as it was typed.
+ */
+export function valuesNotice({ off, left }: ValuesStand, name: (entryId: string) => string): { text: string; button?: string } | null {
+  const gone = left.length > 0 ? [`${someNames(left.map(name))} ${left.length === 1 ? "is" : "are"} no longer in the fight.`] : [];
+  const [one] = off;
+  if (!one) return gone.length > 0 ? { text: gone[0]! } : null;
+  const rows = off.map((v) => ({ name: name(v.entryId), now: v.now }));
+  const words = standWords(rows);
+  if (off.length === 1) {
+    const typed = one.value === null ? "You cleared the box." : `You typed ${one.value}.`;
+    return { text: [...gone, `${words} now.`, typed].join(" "), button: one.value === null ? "Clear value" : `Use ${one.value}` };
+  }
+  return { text: [...gone, words !== null ? `${words} now, not at what you typed.` : `${someNames(rows.map((row) => row.name))} are not at what you typed.`].join(" "), button: "Use mine" };
+}
+
+/** What Auto Initiative's card says of the rows that changed after the press and so kept what they had. */
+export function keptWords(rows: readonly Standing[]): string {
+  const words = standWords(rows);
+  return `${words !== null ? `${words} now` : `${someNames(rows.map((row) => row.name))} are not at these totals`}: ${rows.length === 1 ? "it" : "they"} changed after you pressed.`;
 }
 
 // ---------------------------------------------------------------- tie order
@@ -725,12 +832,12 @@ export function rowScore(view: AnswerView, entry: Pick<InitEntry, "tokenId" | "c
  * rule `encounter.add` applies (shared/rules/initiative.ts scoredValue), for
  * rows added before the setting was turned on.
  */
-export function scoreFills(view: AnswerView, entries: readonly InitEntry[]): { entryId: string; value: number }[] {
-  const out: { entryId: string; value: number }[] = [];
+export function scoreFills(view: AnswerView, entries: readonly InitEntry[]): SentValue[] {
+  const out: SentValue[] = [];
   for (const entry of entries) {
     if (entry.value !== null) continue;
     const score = rowScore(view, entry, "");
-    if (score !== null) out.push({ entryId: entry.id, value: Math.min(MAX_VALUE, Math.max(MIN_VALUE, score)) });
+    if (score !== null) out.push({ entryId: entry.id, value: Math.min(MAX_VALUE, Math.max(MIN_VALUE, score)), was: null });
   }
   return out;
 }

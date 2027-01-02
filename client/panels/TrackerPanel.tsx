@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import type { Token } from "#shared/model.ts";
-import { MAX_ENTRIES_PER_OP, type EntryInput } from "#shared/protocol.ts";
+import type { EntryInput } from "#shared/protocol.ts";
 import { floorsOf } from "#shared/rules/floors.ts";
 import { creatureKey, orderRevealOf } from "#shared/rules/initiative.ts";
 import { CutName } from "../components/CutName.tsx";
@@ -38,6 +38,7 @@ import {
   type AddMode,
   type RoundHeaderForm,
   trackerRowKeys,
+  valuesOps,
 } from "../features/encounter/logic.ts";
 import { sendJoin } from "../features/encounter/joinAway.ts";
 import { requestPan } from "../features/encounter/pan.ts";
@@ -1098,10 +1099,9 @@ function Values(props: { editing: boolean; reroll: Reroll; onEdit(): void }) {
           </Act>
           {fills.length > 0 ? (
             <Act
+              // A monster that got a number meanwhile keeps it, and there is nothing to say: it waits for none.
               onClick={() => {
-                for (let i = 0; i < fills.length; i += MAX_ENTRIES_PER_OP) {
-                  actions.dispatch({ t: "encounter.setValues", values: fills.slice(i, i + MAX_ENTRIES_PER_OP) });
-                }
+                for (const op of valuesOps(fills)) actions.dispatch(op);
               }}
             >
               {`Fill monster scores (${fills.length})`}

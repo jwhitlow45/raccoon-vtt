@@ -214,7 +214,7 @@ describe("initiative", () => {
     state.tokens.guard = token("guard", { kind: "pc", name: "Dock guard", actor: { ref: "korvath" } });
     const row = { ...entry("e-guard", { tokenId: "guard" }), value: null };
     state.encounter!.entries.push(row);
-    assert.deepEqual(scoreFills(state, [row]), [{ entryId: "e-guard", value: 13 }]);
+    assert.deepEqual(scoreFills(state, [row]), [{ entryId: "e-guard", value: 13, was: null }]);
     assert.equal(scoreOf(state, row, "dm1"), 13);
     assert.equal(initiativeRow(state, THE_DM, { characterId: "korvath" }), row, "its page finds the same row");
     state.characters.korvath.party = true;

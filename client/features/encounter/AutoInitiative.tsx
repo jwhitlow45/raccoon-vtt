@@ -6,6 +6,7 @@ import type { ActorTarget, ClientOp, EntryInput } from "#shared/protocol.ts";
 import { groupKeyFor, orderRevealOf, rowGroup } from "#shared/rules/initiative.ts";
 import { Act, ChooseOne, Leave, Line, TickBox, Together } from "../../components/kinds/index.ts";
 import { Help } from "../../components/Panel.tsx";
+import { VISUALLY_HIDDEN } from "../../lib/a11y.ts";
 import { useUnsavedSince } from "../../lib/sheetSwipe.ts";
 import { theme } from "../../lib/theme.ts";
 import { fightAhead } from "../../state/store.ts";
@@ -22,7 +23,7 @@ import { describeRoll, initiativeRolls, MAY_HAVE_HAPPENED, noBonusSet, planPress
 import type { OpAnswer } from "../../state/types.ts";
 import { modeIn, startStep, useAuto, useAutoStore, useRollBusy, useShownRoll, useStartRoll, type StartEvent, type StartFrom } from "./autoState.ts";
 import { useRowFacts, useSendAll, useSortedEntries } from "./hooks.ts";
-import { entryActor, entryName, sortedEntries } from "./logic.ts";
+import { entryActor, entryName, keptWords, sortedEntries } from "./logic.ts";
 import { OptionLine, RollBadge } from "./parts.tsx";
 import type { Labels } from "../../lib/labels.ts";
 import { labelsOf, useLabels } from "../../state/labels.ts";
@@ -277,6 +278,8 @@ export function AutoInitiativeResult() {
   // Watched from the tap, so a result this card shows is never told again in a toast.
   useReceipt(last?.tag ?? null);
   const reveal = useRoomView((s) => (s.view ? orderRevealOf(s.view.meta.settings) : "all"));
+  const entries = useRoomView((s) => s.view?.encounter?.entries);
+  const values = useMemo(() => new Map(entries?.map((e) => [e.id, e.value])), [entries]);
   // While the dice are on their way, the button shows it.
   if (!last || !last.done) return null;
   const dismiss = (
@@ -300,8 +303,8 @@ export function AutoInitiativeResult() {
     ...last.joined.map((joined) => ({ rows: joined.rows, total: joined.total, group: null })),
   ].sort((a, b) => b.total - a.total);
   const count = lines.reduce((n, line) => n + line.rows.length, 0);
-  const changed = new Set(last.changed);
-  const kept = lines.flatMap((line) => line.rows.filter((r) => changed.has(r.entryId)).map((r) => r.name));
+  // As they stand now, so one that took the total since, or left the fight, is named no more.
+  const kept = lines.flatMap((line) => line.rows.flatMap(({ entryId, name }) => (last.changed.includes(entryId) && values.has(entryId) && values.get(entryId) !== line.total ? [{ name, now: values.get(entryId)! }] : [])));
   const note = { color: theme.color.textMuted, fontSize: theme.font.small } as const;
   return (
     <section aria-label="Auto Initiative results" style={CARD}>
@@ -338,11 +341,7 @@ export function AutoInitiativeResult() {
           </li>
         ))}
       </ul>
-      {kept.length > 0 ? (
-        <Help>
-          Not set for {kept.join(", ")}: {kept.length === 1 ? "its value" : "their values"} changed after you pressed.
-        </Help>
-      ) : null}
+      <div role="status" style={kept.length > 0 ? undefined : VISUALLY_HIDDEN}>{kept.length > 0 ? <Help>{keptWords(kept)}</Help> : null}</div>
     </section>
   );
 }

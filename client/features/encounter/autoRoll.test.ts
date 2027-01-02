@@ -488,7 +488,7 @@ describe("what lands sends", () => {
     const rows = [row("a", { value: 14 }), row("b", { value: 9 }), row("c", { value: 5 })];
     // d20 12 + 2 = 14 for a (unchanged), 3 + 2 = 5 for b, 3 + 2 = 5 for c (unchanged).
     const { ops, press } = landed(rows, "each", [12, 3, 3]);
-    assert.deepEqual(ops, [{ t: "encounter.setValues", values: [{ entryId: "b", value: 5 }] }]);
+    assert.deepEqual(ops, [{ t: "encounter.setValues", values: [{ entryId: "b", value: 5, was: 9 }] }]);
     assert.deepEqual(
       press.rolled?.map((g) => [g.rows[0]!.entryId, g.total]),
       [
@@ -512,7 +512,7 @@ describe("what lands sends", () => {
       { id: "c", value: null },
     ]);
     assert.ok(settled);
-    assert.deepEqual(settled.ops, [{ t: "encounter.setValues", values: [{ entryId: "c", value: 14 }] }]);
+    assert.deepEqual(settled.ops, [{ t: "encounter.setValues", values: [{ entryId: "c", value: 14, was: null }] }]);
     assert.deepEqual(settled.press.changed, ["a"]);
   });
 
@@ -538,9 +538,9 @@ describe("settling a press", () => {
     const settled = settleRoll(press, committed(landedRolls(initiativeRolls(press.groups), [9, 4])), atTap);
     assert.ok(settled);
     assert.deepEqual(setValues(settled.ops), [
-      { entryId: "g1", value: 11 },
-      { entryId: "g2", value: 11 },
-      { entryId: "ogre", value: 6 },
+      { entryId: "g1", value: 11, was: null },
+      { entryId: "g2", value: 11, was: null },
+      { entryId: "ogre", value: 6, was: null },
     ]);
     assert.equal(settled.press.done, true);
     assert.equal(settled.press.error, null);
@@ -585,7 +585,7 @@ describe("settling a press", () => {
     assert.equal(joinOnly.tag, null);
     assert.deepEqual(initiativeRolls(joinOnly.groups), []);
     const settled = settleRoll(joinOnly, null, entriesOf([row("g3", { groupKey: "goblin" }), ...kept]));
-    assert.deepEqual(settled?.ops, [{ t: "encounter.setValues", values: [{ entryId: "g3", value: 14 }] }]);
+    assert.deepEqual(settled?.ops, [{ t: "encounter.setValues", values: [{ entryId: "g3", value: 14, was: null }] }]);
     assert.deepEqual(settled?.press.rolled, []);
   });
 });
@@ -602,8 +602,8 @@ describe("a monster added mid-fight", () => {
       {
         t: "encounter.setValues",
         values: [
-          { entryId: "ogre", value: 11 },
-          { entryId: "g3", value: 14 },
+          { entryId: "ogre", value: 11, was: null },
+          { entryId: "g3", value: 14, was: null },
         ],
       },
     ]);

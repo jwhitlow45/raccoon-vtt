@@ -1,7 +1,6 @@
 import { advantageFields, d20Formula, type AdvantageSource } from "#shared/dice/formula.ts";
 import { rolledTerms } from "#shared/dice/roll.ts";
 import type { DiceResult, DiceRoll, InitEntry, OrderReveal, RoomState, TokenId } from "#shared/model.ts";
-import { MAX_ENTRIES_PER_OP, type ClientOp } from "#shared/protocol.ts";
 import { rowGroup } from "#shared/rules/initiative.ts";
 import type { RollPreset } from "#shared/rules/rollReminders.ts";
 import { signed } from "#shared/statBlock.ts";
@@ -10,7 +9,7 @@ import { rollModeSources, type RollModeOverride } from "../dice/rollMode.ts";
 import { withExtra } from "../dice/options.ts";
 import type { PanelRoll } from "../dice/useDicePanel.ts";
 import type { ReceiptState } from "../dice/useReceipt.ts";
-import { MAX_VALUE, MIN_VALUE, entryActor } from "./logic.ts";
+import { MAX_VALUE, MIN_VALUE, entryActor, valuesOps, type SentValue, type ValuesOp } from "./logic.ts";
 
 /**
  * Auto initiative: the DM rolls monster initiative in one press (features
@@ -372,27 +371,27 @@ export function valuesFrom(groups: readonly RollGroup[], results: readonly DiceR
  * meanwhile is newer: those rows are `changed`. A row that left the fight is
  * left out. A total equal to the row's value is left out too, so a re-roll
  * that lands on the same number does not disturb a tie the DM already
- * settled.
+ * settled. Each names the value it replaces, so one that changes while the
+ * op is on its way keeps what it has too, and the answer says so
+ * (autoState.ts useLanding).
  */
 export function rollOps(
   values: readonly RowValue[],
   rows: readonly Pick<RollRow, "entryId" | "value">[],
   entries: readonly Pick<InitEntry, "id" | "value">[],
-): { ops: ClientOp[]; changed: string[] } {
+): { ops: ValuesOp[]; changed: string[] } {
   const before = new Map(rows.map((r) => [r.entryId, r.value]));
   const now = new Map(entries.map((e) => [e.id, e.value]));
-  const set: RowValue[] = [];
+  const set: SentValue[] = [];
   const changed: string[] = [];
   for (const v of values) {
     if (!now.has(v.entryId)) continue;
-    const current = now.get(v.entryId);
+    const current = now.get(v.entryId)!;
     if (current === v.value) continue;
     if (current !== before.get(v.entryId)) changed.push(v.entryId);
-    else set.push(v);
+    else set.push({ ...v, was: current });
   }
-  const ops: ClientOp[] = [];
-  for (let i = 0; i < set.length; i += MAX_ENTRIES_PER_OP) ops.push({ t: "encounter.setValues", values: set.slice(i, i + MAX_ENTRIES_PER_OP) });
-  return { ops, changed };
+  return { ops: valuesOps(set), changed };
 }
 
 /** One press of a roll button as the DM's device keeps it, from the tap until its totals are set or it settles without them. */
@@ -406,7 +405,7 @@ export type RollPress = {
   rolled: RolledGroup[] | null;
   /** Why nothing was set, in the card's words. */
   error: string | null;
-  /** Rows left as they were: their value changed after the tap. */
+  /** Rows left as they were: their value changed after the tap, before the totals went or on their way. */
   changed: string[];
   /** Settled: its totals were sent, or it ended without them. It never acts again. */
   done: boolean;
@@ -446,7 +445,7 @@ export function settleRoll(
   press: RollPress,
   receipt: ReceiptState | null,
   entries: readonly Pick<InitEntry, "id" | "value">[],
-): { press: RollPress; ops: ClientOp[] } | null {
+): { press: RollPress; ops: ValuesOp[] } | null {
   if (press.done) return null;
   const stop = (error: string) => ({ press: { ...press, error, done: true }, ops: [] });
   const joined = press.joined.flatMap((g) => g.rows.map((r) => ({ entryId: r.entryId, value: g.total })));
@@ -476,12 +475,17 @@ export function settleRoll(
  * never will be, it holds while any of its rows is still in the encounter:
  * `waiting` is true while the dice or the ops they set are unanswered, and
  * a DM's view that holds only one scene cannot predict them (design 7.4).
+ * One whose rows all changed after the press gave none its total. It says
+ * so as long as the fight goes on, and else no roll of it could be seen.
  */
-export function rollStillShown(press: Pick<RollPress, "groups" | "joined" | "rolled">, encounter: { entries: readonly Pick<InitEntry, "id" | "value">[] } | null, waiting: boolean): boolean {
+export function rollStillShown(press: Pick<RollPress, "groups" | "joined" | "rolled"> & Partial<Pick<RollPress, "changed">>, encounter: { entries: readonly Pick<InitEntry, "id" | "value">[] } | null, waiting: boolean): boolean {
   if (!encounter) return false;
   const values = new Map(encounter.entries.map((e) => [e.id, e.value]));
   if (waiting || press.rolled === null) return [...press.groups, ...press.joined].some((g) => g.rows.some((r) => values.has(r.entryId)));
-  return [...press.rolled, ...press.joined].some((g) => g.rows.some((r) => values.has(r.entryId) && values.get(r.entryId) === g.total));
+  const rows = [...press.rolled, ...press.joined].flatMap((g) => g.rows.map((r) => ({ id: r.entryId, total: g.total })));
+  const kept = rows.filter((r) => press.changed?.includes(r.id));
+  if (kept.length === rows.length) return kept.some((r) => values.has(r.id));
+  return rows.some((r) => values.has(r.id) && values.get(r.id) === r.total);
 }
 
 // ---------------------------------------------------------------- what the DM reads

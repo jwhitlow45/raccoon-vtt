@@ -2,7 +2,7 @@ import { fakeWindow, page, PageElement, PageEvent, type PageInput, type PageNode
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import type { RoomState, Viewer } from "#shared/model.ts";
-import type { ClientOp } from "#shared/protocol.ts";
+import type { ClientOp, Op } from "#shared/protocol.ts";
 import { DM } from "#shared/testutil.ts";
 import { LocalServer } from "../dev/localServer.ts";
 import { leaveFieldFirst } from "../lib/fieldFirst.ts";
@@ -24,6 +24,7 @@ const { PanelBody } = await import("../panels/Panels.tsx");
 const { useBackAnswers, useEscape } = await import("./RoomChrome.tsx");
 const { usePanelAsks } = await import("./panelAsks.ts");
 const { LostForms } = await import("../components/heldForms.ts");
+const { AutoRollWatch } = await import("../features/encounter/autoState.ts");
 const { CharacterFormHold } = await import("../features/tokens/characterFormHold.ts");
 
 // The test page lays nothing out, and a phone's sheet watches its own size.
@@ -112,9 +113,13 @@ export async function panelsPage(state: RoomState, panel: string, options: { wid
   const server = new LocalServer(state, you, "s1");
   const store = createRoomStore({ roomId: "R1", you, clock: new FakeClock(), random: () => 0.5, clientId: "c1" });
   const sent: ClientOp[] = [];
+  let wire: { n: number; op: unknown }[] = [];
   store.setOutbox({
     send: (m) => {
-      if (m.t === "op") sent.push(m.op as ClientOp);
+      if (m.t === "op") {
+        sent.push(m.op as ClientOp);
+        wire.push({ n: m.n, op: m.op });
+      }
       return true;
     },
   });
@@ -136,7 +141,7 @@ export async function panelsPage(state: RoomState, panel: string, options: { wid
       actions: store as never,
       ui: store.ui,
       assets: { url: () => "" } as never,
-      children: createElement(RoomScopeProvider, { scope, children: [createElement(Panels, { key: "panels", wide, full: options.full ?? false, note }), createElement(CharacterFormHold, { key: "form" }), createElement(LostForms, { key: "lost" })] }),
+      children: createElement(RoomScopeProvider, { scope, children: [createElement(Panels, { key: "panels", wide, full: options.full ?? false, note }), createElement(CharacterFormHold, { key: "form" }), createElement(LostForms, { key: "lost" }), you.role === "dm" ? createElement(AutoRollWatch, { key: "rolls" }) : null] }),
     }),
   );
   await settled();
@@ -186,6 +191,20 @@ export async function panelsPage(state: RoomState, panel: string, options: { wid
       press?.();
       await settled();
     },
+    /** Another DM's change, as it reaches this page. */
+    other: async (op: ClientOp) => {
+      const ev = server.external(op as Op, DM);
+      if (ev) store.applyEv(ev);
+      await settled();
+    },
+    /** The room takes what this page sent and answers it. */
+    answer: async () => {
+      const ops = wire;
+      wire = [];
+      for (const m of server.batch(ops)) if (m.t === "ev") store.applyEv(m);
+      await settled();
+    },
+    room: () => server.state,
     /** What the page has told, in a notice each. */
     told: () => store.store.getState().toasts.map((t) => t.text),
     text: () => all("[data-pane-body],[data-pane]").map((el) => el.textContent).join("\n"),

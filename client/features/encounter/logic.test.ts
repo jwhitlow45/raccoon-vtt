@@ -52,6 +52,9 @@ import {
   upcoming,
   typedChanges,
   valueChanges,
+  changedWords,
+  keptWords,
+  valuesNotice,
   trackerWords,
   whoseTurn,
   trackerRowKeys,
@@ -96,8 +99,8 @@ describe("typing initiative values", () => {
       (id) => current[id] ?? null,
     );
     assert.deepEqual(result.values, [
-      { entryId: "g1", value: 7 },
-      { entryId: "b", value: null },
+      { entryId: "g1", value: 7, was: null },
+      { entryId: "b", value: null, was: 3 },
     ]);
     assert.deepEqual(result.errors, {});
   });
@@ -110,7 +113,7 @@ describe("typing initiative values", () => {
       ],
       () => null,
     );
-    assert.deepEqual(result.values, [{ entryId: "b", value: 9 }]);
+    assert.deepEqual(result.values, [{ entryId: "b", value: 9, was: null }]);
     assert.deepEqual(Object.keys(result.errors), ["a"]);
   });
 
@@ -127,10 +130,63 @@ describe("typing initiative values", () => {
     assert.deepEqual(typed({}), { values: [], errors: {}, unsent: false }, "the empty box of a mixed group nobody typed in clears nothing");
     assert.equal(typed({ "group:goblin": "9" }).unsent, true);
     const emptied = typed({ "group:goblin": "" });
-    assert.deepEqual([emptied.values, emptied.unsent], [[{ entryId: "g1", value: null }, { entryId: "g2", value: null }], true]);
+    assert.deepEqual([emptied.values, emptied.unsent], [[{ entryId: "g1", value: null, was: 4 }, { entryId: "g2", value: null, was: 7 }], true]);
     assert.equal(typed({ "group:new": "" }).unsent, false, "a group with no rolls has none to clear");
     assert.equal(typed({ a: "12" }).unsent, false);
     assert.equal(typed({ a: "x" }).unsent, true, "Save refuses it, and it stays typed");
+  });
+});
+
+describe("a number set meanwhile", () => {
+  const rows = (...list: [name: string, now: number | null, was?: number | null][]) => list.map(([name, now, was]) => ({ name, now, ...(was !== undefined ? { was } : {}) }));
+
+  test("an open box says what another device did to its creatures, and what Save values does about it", () => {
+    const cases: [text: string, rows: ReturnType<typeof rows>, says: string | null][] = [
+      ["12", rows(["Bree", 17, null]), "Now 17. Save values puts your 12 in its place."],
+      ["12", rows(["Bree", 0, 14]), "Now 0. Save values puts your 12 in its place."],
+      ["12", rows(["Bree", null, 14]), "Now empty. Save values puts in your 12."],
+      ["", rows(["Bree", 17, 14]), "Now 17. Save values clears it."],
+      ["12", rows(["Bree", 14, 14]), null],
+      ["12", rows(["Bree", 12, 14]), null],
+      ["", rows(["Bree", null, 14]), null],
+      ["x", rows(["Bree", 17, 14]), null],
+      ["9", rows(["Goblin 1", null, null], ["Goblin 2", 17, null]), "Goblin 2 is 17 now. Save values puts your 9 in its place."],
+      ["9", rows(["Goblin 1", 4, 4], ["Goblin 2", null, 4]), "Goblin 2 is empty now. Save values puts in your 9."],
+      ["", rows(["Goblin 1", 4, 4], ["Goblin 2", 17, 4]), "Goblin 2 is 17 now. Save values clears it."],
+      ["9", rows(["Goblin 1", 17, null], ["Goblin 2", 17, null]), "Now 17. Save values puts your 9 in its place."],
+      ["9", rows(["Goblin 1", 17, null], ["Goblin 2", 15, null]), "Goblin 1 is 17 and Goblin 2 is 15 now. Save values puts your 9 in their place."],
+      ["", rows(["Goblin 1", 17, 2], ["Goblin 2", 15, 2]), "Goblin 1 is 17 and Goblin 2 is 15 now. Save values clears them."],
+      ["9", rows(["Goblin 1", 17, 2], ["Goblin 2", null, 2]), "Goblin 1 and Goblin 2 changed meanwhile. Save values puts your 9 in their place."],
+      ["9", rows(["A", 1, 0], ["B", 2, 0], ["C", 3, 0], ["D", 4, 0], ["E", 5, 0]), "A, B, C and 2 more changed meanwhile. Save values puts your 9 in their place."],
+      // Nobody typed for one that joined.
+      ["9", rows(["Goblin 1", null, null], ["Goblin 2", 17]), null],
+    ];
+    for (const [text, list, says] of cases) assert.equal(changedWords(text, list), says, JSON.stringify([text, list]));
+  });
+
+  const v = (entryId: string, value: number | null, now: number | null) => ({ entryId, value, was: null, now });
+  const NAMES: Record<string, string> = { b: "Bree", g: "Goblin 2", w: "Wolf", o: "Orc", e: "Elf" };
+  const notice = (off: ReturnType<typeof v>[], left: string[] = []) => valuesNotice({ off, left }, (id) => NAMES[id]!);
+
+  test("the notice after Save values says how each row stands, and offers the same numbers again", () => {
+    assert.equal(notice([]), null);
+    assert.deepEqual(notice([v("b", 12, 17)]), { text: "Bree is at 17 now. You typed 12.", button: "Use 12" });
+    assert.deepEqual(notice([v("b", 12, null)]), { text: "Bree has no initiative now. You typed 12.", button: "Use 12" });
+    assert.deepEqual(notice([v("b", null, 17)]), { text: "Bree is at 17 now. You cleared the box.", button: "Clear value" });
+    assert.deepEqual(notice([v("b", 12, 17), v("g", 9, 15)]), { text: "Bree is at 17 and Goblin 2 at 15 now, not at what you typed.", button: "Use mine" });
+    assert.deepEqual(notice([v("b", 12, 17), v("g", 9, 15), v("w", 9, 0)]), { text: "Bree is at 17, Goblin 2 at 15 and Wolf at 0 now, not at what you typed.", button: "Use mine" });
+    assert.deepEqual(notice([v("b", 12, 17), v("g", 9, null)]), { text: "Bree and Goblin 2 are not at what you typed.", button: "Use mine" });
+    assert.deepEqual(notice([v("b", 1, 2), v("g", 1, 2), v("w", 1, 2), v("o", 1, 2), v("e", 1, 2)]), { text: "Bree, Goblin 2, Wolf and 2 more are not at what you typed.", button: "Use mine" });
+    assert.deepEqual(notice([], ["g"]), { text: "Goblin 2 is no longer in the fight." });
+    assert.deepEqual(notice([], ["g", "w"]), { text: "Goblin 2 and Wolf are no longer in the fight." });
+    assert.deepEqual(notice([v("b", 12, 17)], ["g"]), { text: "Goblin 2 is no longer in the fight. Bree is at 17 now. You typed 12.", button: "Use 12" });
+  });
+
+  test("auto initiative's card says it of rows that changed after the press", () => {
+    assert.equal(keptWords(rows(["Bree", 17])), "Bree is at 17 now: it changed after you pressed.");
+    assert.equal(keptWords(rows(["Bree", null])), "Bree has no initiative now: it changed after you pressed.");
+    assert.equal(keptWords(rows(["Bree", 17], ["Wolf", 3])), "Bree is at 17 and Wolf at 3 now: they changed after you pressed.");
+    assert.equal(keptWords(rows(["A", 1], ["B", 2], ["C", 3], ["D", 4])), "A, B, C and 1 more are not at these totals: they changed after you pressed.");
   });
 });
 
@@ -466,7 +522,7 @@ describe("adding tokens", () => {
       entry("emask", { tokenId: "mask", value: null }),
       entry("ehidden", { tokenId: "hidden", value: null }),
     ];
-    assert.deepEqual(scoreFills(s, entries), [{ entryId: "ea", value: 12 }, { entryId: "eharbor", value: 14 }, { entryId: "ehood", value: 16 }], "a character of the DM's own as any NPC, one nobody plays under a hidden name, and never one a player rolls for");
+    assert.deepEqual(scoreFills(s, entries), [{ entryId: "ea", value: 12, was: null }, { entryId: "eharbor", value: 14, was: null }, { entryId: "ehood", value: 16, was: null }], "a character of the DM's own as any NPC, one nobody plays under a hidden name, and never one a player rolls for");
   });
 });
 
