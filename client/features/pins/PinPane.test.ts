@@ -63,6 +63,10 @@ async function opened(stored: Partial<Pin>) {
       store.setState(({ view }) => ({ view: { ...view, pins: { p1: { ...view.pins.p1!, ...change } } } }));
       await settled();
     },
+    renamesMill: async (title: string) => {
+      store.setState(({ view }) => ({ view: { ...view, journal: { mill: { ...view.journal.mill!, title } } } }));
+      await settled();
+    },
     deletesMill: async () => {
       store.setState(({ view }) => ({ view: { ...view, journal: {} } }));
       await settled();
@@ -141,6 +145,21 @@ test("typing on under a question neither scrolls back to it, nor says it again, 
   assert.deepEqual([label.textContent, label.getAttribute("aria-live"), scrolled.length], ["“Doorsx”", "off", 1]);
   await pane.done(asked + PRESS_AGAIN_MS);
   assert.deepEqual(pane.sent.map(({ pin }) => pin.label), ["Doorsx"]);
+});
+
+test("a linked page renamed under the question starts its half second anew, as it changes the words", async () => {
+  const pane = await opened({ label: "Door", visibility: "dm" });
+  await pane.untick();
+  await pane.room({ pageId: "mill" });
+  await pane.done();
+  const asked = performance.now();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await pane.renamesMill("The mill burns");
+  assert.match(pane.says() ?? "", /and its page The mill burns\./);
+  await pane.done(asked + PRESS_AGAIN_MS);
+  assert.equal(pane.sent.length, 0, "a press on words nobody has read");
+  await pane.done(performance.now() + PRESS_AGAIN_MS);
+  assert.equal(pane.sent.length, 1);
 });
 
 test("a refusal comes into view once, as a question does", async () => {

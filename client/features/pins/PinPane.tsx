@@ -77,8 +77,8 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
     if (!saving) setState((s) => editDraft(s, (e) => followPin(e, pin, pages)));
   }, [pin, pages, saving]);
   const asked = pinAsked(edit, pages, members);
-  // By what it asks about and not by its words, which follow the label as the DM types on.
-  const question = asked && edit.asked;
+  // By its words but for the label, which follows what the DM types on. The linked page may be renamed meanwhile.
+  const question = asked && asked.before + asked.after;
   const answers = useAnswersOnceRead(question ?? "");
   const problemRef = useRef<HTMLParagraphElement>(null);
   // On a small phone the line may stand under the foot, and a Done that saved nothing would seem to do nothing.
