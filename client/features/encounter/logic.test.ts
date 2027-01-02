@@ -151,13 +151,17 @@ describe("what was typed stays with its creature", () => {
     assert.deepEqual(shown([goblin("g1"), goblin("g3")], both), [["g1,g3", "g1,g3", "9"]], "one without a number shares the one still typed there");
     assert.deepEqual(shown([goblin("g1"), goblin("g2")], both, ["group:goblin"]), [["g1", "g1", "9"], ["g2", "g2", "9"]]);
     assert.deepEqual(shown([goblin("g1"), goblin("g2")], typing([["g1"], "9"], [["g2"], "11"])), [["g1", "g1", "9"], ["g2", "g2", "11"]], "two typed apart and grouped since");
+    const apart = typing([["g1"], "1"], [["g2"], "9"]);
+    const equal = typeFor(apart, ["g2"], "1", () => null);
+    assert.deepEqual(shown([goblin("g1"), goblin("g2")], equal), [["g1", "g1", "1"], ["g2", "g2", "1"]], "and while their texts read alike, or the next key goes to both");
+    assert.deepEqual(shown([goblin("g1"), goblin("g2")], typing([["g2", "g1"], "9"], [["g1", "g2"], "12"])), [["g1,g2", "g1,g2", "12"]], "in whatever order they stood as they were typed for");
     assert.deepEqual(shown([goblin("g1"), goblin("g2", 5)], typing([["g1"], "9"])), [["g1,g2", "g1", "9"]]);
   });
 
   test("the initiative a creature had is the one from before the first key, and a mistake's words go with its text", () => {
     const first = typeFor({}, ["b"], "1", () => 14);
-    assert.deepEqual(typeFor({ b: { ...first.b!, error: "no" } }, ["b"], "12", () => 17), { b: { text: "12", was: 14 } });
-    assert.deepEqual(typeFor(typeFor({}, ["b"], "1", () => null), ["b"], "12", () => 17), { b: { text: "12", was: null } });
+    assert.deepEqual(typeFor({ b: { ...first.b!, error: "no" } }, ["b"], "12", () => 17), { b: { text: "12", was: 14, box: "b" } });
+    assert.deepEqual(typeFor(typeFor({}, ["b"], "1", () => null), ["b"], "12", () => 17), { b: { text: "12", was: null, box: "b" } });
   });
 });
 

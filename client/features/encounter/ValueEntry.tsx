@@ -155,7 +155,7 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(1) }}>
           {fields.map((field) => {
             const { error, changed } = field;
-            const type = (text: string) => setTyped(typeFor(typed, field.group, text, now));
+            const type = (text: string) => setTyped(typeFor(typed, field.entryIds, text, now));
             return (
               <li key={field.key}>
                 {typedChanges([field], now).unsent ? <TypedValue entryIds={field.group.filter((id) => typed[id])} name={field.label} /> : null}

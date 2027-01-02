@@ -87,6 +87,11 @@ describe("a number typed for a creature that another DM regroups", () => {
     assert.match(r.text(), /\(2 share one roll\)/);
     await r.other(set("g2", 4));
     assert.match(r.text(), /\(goes to 1 of 2\)/);
+    await r.type("Goblin Initiative", "12");
+    assert.match(r.text(), /\(goes to 1 of 2\)/, "with the next digit too");
+    await save();
+    await r.answer();
+    assert.deepEqual([value("g1"), value("g2")], [12, 4]);
   });
 
   test("a mistake's words stay with the creature, and go as it leaves", async () => {
