@@ -10,6 +10,7 @@ import { boardSizes, holdBoardScale, setBoardInterfaceScale } from "../lib/board
 import { holds, labelStyle, overlaps, placeLabels, type Box, type LabelInput } from "../lib/boardText.ts";
 import { labelsFor, labelText } from "../lib/labels.ts";
 import { displayName, type ViewToken } from "../lib/scene.ts";
+import type { PillSpec } from "./boardView.ts";
 import { plateBounds } from "./textBoxes.ts";
 import type { BoardTextInput, TokenText } from "./useBoardText.ts";
 
@@ -371,6 +372,35 @@ describe("words at the edge of the clear board", () => {
     } finally {
       setBoardInterfaceScale(1);
     }
+  });
+
+  test("another floor lays its names out as a board opened on it does, creatures that stand on both included", () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const r = rng(seed);
+      const floor = (sceneId: string) => Array.from({ length: 10 }, (_, i) => goblin(`t${i}`, int(r, 0, 24) / 4, int(r, 0, 24) / 4, { sceneId }));
+      const [ground, upper] = [floor("ground"), floor("upper")];
+      const b = board(ground, { sceneId: "ground" });
+      const opened = b.text;
+      assert.deepEqual(b.set({ tokens: upper, sceneId: "upper" }), board(upper).text, `seed ${seed}`);
+      assert.deepEqual(b.set({ tokens: ground, sceneId: "ground" }), opened, `seed ${seed}, back again`);
+    }
+  });
+
+  test("back on a floor, the names do not hold what the other floor's pills left them, which are there until this one's come", () => {
+    const at = (id: string, x: number, name: string) => goblin(id, x, 10, { name, kind: "pc", actor: { inline: actor({ hp: { cur: 44, max: 44, temp: 0 } }) } });
+    const ground = [at("b", 5, "Brakka"), at("s", 6, "Sylvie")];
+    // The stairs stand at one place on both.
+    const [up, down] = ["Up to Upper floor", "Down to Ground floor"].map((name) => [{ ...trap, x: 2.5, y: 12, name }]) as [PillSpec[], PillSpec[]];
+    const opened = board(ground, { sceneId: "ground", pills: up }).text;
+    const b = board(ground, { sceneId: "ground", pills: up });
+    b.set({ tokens: [], sceneId: "upper", pills: up });
+    b.set({ pills: down });
+    const crossed = b.set({ tokens: ground, sceneId: "ground" });
+    assert.deepEqual([opened, crossed].map((text) => text.get("s")!.label !== null), [true, false], "the other floor's pill takes a name's room, or this case tests nothing");
+    assert.deepEqual(b.set({ pills: up }), opened);
+    // From then on a name holds its side.
+    b.set({ pills: down });
+    assert.equal(b.set({ pills: up }).get("s")!.label, null);
   });
 
   /** The crowd as each board lays it out: at Top-down's own places, at Isometric's, and with a bar across it. */

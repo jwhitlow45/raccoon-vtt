@@ -89,6 +89,8 @@ export type BoardTextInput = {
   mapLabels: readonly Box[];
   /** Whether a token's padlock shows (Stage.tsx), which shares the bottom left corner with the AC shield. */
   lockShown: (t: ViewToken) => boolean;
+  /** The floor or scene shown. Names hold their shapes only while it stays the same. */
+  sceneId?: string;
   /** Moves on when the interface font arrives (boardFont.ts), so labels measured in the fallback are placed again. */
   fontEpoch: number;
   /** Every token's label (state/labels.ts). The hook reads the room's own, and a token missing from it is named from its own fields. */
@@ -134,9 +136,9 @@ export const useBoardScale = (): number => useSyncExternalStore(subscribeBoardSc
 
 export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
   // The last layout and the sizes and font it was measured in, read and written inside the layout on purpose: its shapes steer the next one, never trigger one.
-  const previous = useRef<{ measured: string; placed: Map<string, PlacedLabel> }>({ measured: "", placed: new Map() });
+  const previous = useRef<{ measured: string; placed: Map<string, PlacedLabel>; first: readonly PillSpec[] | null }>({ measured: "", placed: new Map(), first: null });
   const roomLabels = useLabels();
-  const { tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardPx, boardHeightPx, mapLabels, lockShown, fontEpoch, place, within } = input;
+  const { tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardPx, boardHeightPx, mapLabels, lockShown, sceneId, fontEpoch, place, within } = input;
   const plated = selectedId !== null && plateIds.has(selectedId);
   const labels = input.labels ?? roomLabels;
   // Nothing passes the size in, so the layout lists it: a token that moves under another size would else keep that size's letters here.
@@ -146,13 +148,18 @@ export function useBoardText(input: BoardTextInput): Map<string, TokenText> {
   const edgeText = useRef<Map<string, TokenText>>(new Map());
   const layout = useMemo(() => {
     // A new font or text size is a new measure, so labels are laid out afresh, not held to shapes measured in the old one.
-    const measured = `${fontEpoch}:${size}`;
-    const kept = previous.current.measured === measured ? previous.current.placed : undefined;
+    // Another floor too, whose creatures stand elsewhere.
+    const measured = `${fontEpoch}:${size}:${sceneId}`;
+    // The layers of a floor publish their pills once it is drawn, so its first layout still keeps off the pills of the floor before. A name that gave way to those
+    // would hold its place, and with it the room of its neighbor's name, until a reload. So the first pills to come lay the names out afresh as well.
+    const first = previous.current.measured !== measured ? pills : previous.current.first;
+    const came = sceneId !== undefined && first !== null && first !== pills;
+    const kept = previous.current.measured === measured && !came ? previous.current.placed : undefined;
     if (!kept) edge.current = null;
     const laid = layoutBoardText({ tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plated, pills, boardPx, boardHeightPx, mapLabels, lockShown, fontEpoch, place, labels }, kept);
-    previous.current = { measured, placed: laid.placed };
+    previous.current = { measured, placed: laid.placed, first: came ? null : first };
     return laid;
-  }, [tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plated, pills, boardPx, boardHeightPx, mapLabels, lockShown, fontEpoch, size, place, labels]);
+  }, [tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plated, pills, boardPx, boardHeightPx, mapLabels, lockShown, sceneId, fontEpoch, size, place, labels]);
 
   /*
    * A pan moves the clear board over the labels, so it must not lay them

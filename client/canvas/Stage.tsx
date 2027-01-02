@@ -1145,9 +1145,9 @@ export function MapStage(props: {
     [cam?.x, cam?.y, size, insets],
   );
   const boardHeightPx = size ? Math.max(0, size.height - insets.top - insets.bottom) : null;
-  const boardText = useBoardText({ tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardPx: size ? boardPxOf(size, insets) : null, boardHeightPx, mapLabels, lockShown, fontEpoch, ...(within && !isoShown ? { within } : {}) });
+  const boardText = useBoardText({ tokens, scale, characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardPx: size ? boardPxOf(size, insets) : null, boardHeightPx, mapLabels, lockShown, sceneId: scene.id, fontEpoch, ...(within && !isoShown ? { within } : {}) });
   // The isometric board lays the same labels out again in view space (5.4, relief/IsoBoard.tsx), and the chrome under a token reads those there.
-  const isoTextInput = useMemo(() => ({ characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardHeightPx, lockShown, fontEpoch }), [characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardHeightPx, lockShown, fontEpoch]);
+  const isoTextInput = useMemo(() => ({ characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardHeightPx, lockShown, sceneId: scene.id, fontEpoch }), [characters, role, ownsToken, activeTokenId, selectedId, plateIds, pills, boardHeightPx, lockShown, scene.id, fontEpoch]);
   const [isoText, setIsoText] = useState<ReadonlyMap<string, TokenText>>(NO_TEXT);
   /*
    * The attach rules' parts of a drag (docs/design/design-v1-attach.md 4.2 and 6),
