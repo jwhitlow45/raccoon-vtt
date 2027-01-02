@@ -819,10 +819,11 @@ newest first.
 
 - **Security fix: the WebSocket library**: no format step. **Every
   self-hoster should update to this release.** Somebody in a room, or with a
-  link into one, could stall or crash the server for every group on it, and
-  anyone who reaches the site can make a room of their own. v0.7.0 and every
-  release before it have this flaw, the desktop app too. ws 8.23.4 closes the
-  four advisories behind it, all rated high:
+  link that lets them in, could stall or crash the server for every group on
+  it. On a server, anyone who reaches the site can make a room of their own. In
+  the desktop app only the host's computer can. v0.7.0 and every release before
+  it have this flaw. ws 8.23.4 closes the four advisories behind it, all rated
+  high:
   [GHSA-rx28-c24h-x234](https://github.com/advisories/GHSA-rx28-c24h-x234),
   [GHSA-w7p6-25gg-jppr](https://github.com/advisories/GHSA-w7p6-25gg-jppr),
   [GHSA-25qv-j4h4-x525](https://github.com/advisories/GHSA-25qv-j4h4-x525) and

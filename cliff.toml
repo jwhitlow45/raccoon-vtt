@@ -64,7 +64,7 @@ commit_preprocessors = [
   { pattern = ' or once withdrawn, and the silent urgent voice is no alert', replace = ' or once withdrawn' },
   { pattern = '^perf\(fanout\): a viewer.s log lines are projected together, so many hits read their roll.s dice once', replace = 'perf(log): a hit on many creatures is less work for the server' },
   # v0.7.1's lines, in words for whoever runs the server or plays on it.
-  { pattern = '^fix\(deps\): ws 8.23.4 for four advisories in reading websocket frames', replace = 'fix(security): ws 8.23.4 closes four advisories by which somebody in a room could stall or crash the server (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w)' },
+  { pattern = '^fix\(deps\): ws 8.23.4 for four advisories in reading websocket frames', replace = 'fix(security): ws 8.23.4 closes four advisories by which somebody in a room could stall or crash the server, where anyone who reaches the site can make a room (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w)' },
   { pattern = 'a page picked in a pin.s pane agrees to that page alone, and done also asks', replace = "done in a pin's pane also asks" },
   { pattern = 'the damage it is against is divided, and only a comma stands between a half and the next dice', replace = 'the damage it is against is divided, as in 1d20+4 save vs 8d6 / 2' },
 ]
