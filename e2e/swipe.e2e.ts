@@ -1458,7 +1458,7 @@ describe("raccoon-vtt: swipe a phone's bottom sheet", { timeout: 1_500_000 }, ()
       await pressFit(dm);
       await touchTap(dmCdp, dm, await cellPoint(dm, cell));
       await dm.getByRole("dialog", { name: `${name} actions` }).waitFor();
-      // Damage to a creature holding a spell asks for its Concentration save, the alert the sheet folds into the dock's second button. A card comes only for what arrives while the page is open.
+      // Damage to a creature holding a spell asks for its Concentration save, the alert the sheet folds into the dock's second button. `setUp` passes the saves that still wait, so each view needs a hit of its own.
       if (alert) {
         await ops.send({ t: "actor.hp", target: { tokenId: run.goblins[1] }, change: { kind: "damage", amount: 1 } });
         hurt++;
