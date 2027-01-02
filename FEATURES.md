@@ -548,7 +548,10 @@ All of this is the DM's.
 - The server resizes and re-encodes uploaded maps and makes a smaller copy for phones.
   - A scene's map image is added, replaced or removed at the top of its Map image settings, with Cancel on a line of its own under the ways to bring an image. Cancel stops an upload at any point, of an image, a video or a phase.
   - A map image or a phase goes on uploading with the panel closed, on another scene and as a tablet is turned. Where its row can't be read, as with the panel closed or with only its edge in view, a toast says that a video needs a still image or why the upload failed. A toast also says that the image or the phase is in, unless the DM is still at the row, and **Line up grid** opens by itself only for a DM who is. New scene's upload goes on through a turn, and stops when its panel is closed. An upload ends with its scene, and a toast says so: "Crypt was deleted, so its map image was not added." An update's reload waits for the upload, and while a still image is asked for it names that.
-  - A new image goes on the scene as it stands once the upload is done, on the grid another DM has lined up meanwhile. When the phase it was picked for does not show any more by then, also where a video waited for its still image in between, or when two phases have the image it was to replace and the same video or none, no image is replaced, the row says so, and the new one is in the Library.
+  - A new image goes on the scene as it stands once the upload is done, on the grid another DM has lined up meanwhile.
+  - On a map with phases it goes to the phase it was picked for, also where a video waited for its still image in between. Where another phase shows by then, a toast says so: "Night has its new image. The map still shows Day." Where the phase was removed, no image is replaced, the row says so, and the new one is in the Library.
+  - Squares in the image's file name never resize a scene with phases, which all share one grid.
+  - **Use the still only** takes the video of the phase on the DM's screen, whichever shows as the press arrives.
   - Changing the map image of the scene the players are on asks first, since they see it at once: the sentence that says so comes first, then the first map's fog choice, then the ways to bring an image.
   - Layout: Use the still only stands last on the line of ways to bring an image, and Remove map image takes the last line, the full width, so its second tap's longer words never move another button.
 - "Line up the grid" fits the grid to a map that has one drawn on it: drag a box over 3 by 3 squares and fine-tune it by its corners, or type how many squares the image has across and down. Snapping, rulers and areas then match the drawn squares.
@@ -556,6 +559,8 @@ All of this is the DM's.
   - The Nudge arrows move the grid a pixel at a time and stop at the image's top-left edge, saying so. Drag the box to start the grid elsewhere. Making the cells larger or smaller grows them from the box's middle. With anything already on the scene it keeps every cell's number, stopping at the edge where it must, and on an empty scene it takes the same lines from the first cell of the image. A map that came with its own grid may start before the image.
   - A new map scene shows the app's own grid lines over the art, and "Grid lines" in the Line up grid tool or the Scenes panel turns them off for art that has its own.
   - While Line up grid is open, the DM's board hides the app's own grid lines, squares or hexes and their copy over built floors, so only the art's lines and the proposed grid show. They come back when the tool closes. Nothing is sent, the Grid lines setting stays as it was, and players' boards are unchanged.
+  - The map gets the squares as the DM saw them, also where another DM shows another phase or replaces the image with the same picture at another size before Apply arrives. The grid and the scene's size go in one change, so a picture of another shape takes neither: "Not saved. The map has an image of another shape now."
+  - The box and a grid that was found stay on the same squares as another phase comes to show.
 - Switching Grid shape while Line up grid is open keeps the box size you measured. A find already offered for the new shape still brings its own measured box.
 - A map image whose file name gives no size that fits the scene's grid, for a new scene or in place of a scene's image, is searched for a drawn grid while it uploads, on the DM's device.
   - Every search looks for squares, hex rows and hex columns at once, so the DM never has to say which the map has. Hexes drawn with lines too thick for the first look are looked for again at half and at a quarter of the size, so a large map with heavy lines is found too.
@@ -607,6 +612,9 @@ All of this is the DM's.
   - Where the DM's own move of the players onto that scene is still in their Play history, Undo setup names that step instead: "Undo the play step first: moving players to the scene Tavern." Otherwise it says to move the players.
   - Players never see folders or thumbnails.
 - Map phases: up to 7 other images of the same map (8 in all), such as day and night or on fire, that keep tokens and fog in place. Their names under **Map phases** in the scene's settings, or the Phase menu on a wide screen, switch with one tap. A phase can bring its own light level, so Night can make the scene dark. Players get only the phase showing, never the others or their names.
+  - Two DMs can work on one map's phases at once: adding, renaming, lighting, moving and removing a phase each change that alone. Of two names or two lights for one phase the newest stays.
+  - A change that no longer fits the list after another DM's is not saved, and a toast says why: "That phase was removed.", "The order changed as you pressed." or "A map keeps its last phase."
+  - Removing the phase that shows switches the map to the phase its question named, or nothing is removed: "Not saved. The map would switch to another phase now."
 - **Animated maps** ([design](docs/design/design-v1-animated-maps.md)), while the server's owner has turned them on: a WebM (VP8, VP9 or AV1), MP4 (H.264 or AV1) or MOV (H.264) of up to 64 MB, 1 second to 10 minutes, 60 frames a second and 3840 × 2160 (8.3 megapixels, no side over 4096), wherever a map image comes in: New scene's Map image, a scene's Map image, and Add a phase.
   - The DM's device reads the video's first frame as the map's still, then uploads the video and the still, each with its percent ("Uploading the video… 42%"), and the grid is looked for on the still.
   - A name like `crypt_30x20.webm` sets the scale as for an image.
@@ -1321,6 +1329,7 @@ A picture can carry a 3D model, which its creature stands as in Isometric.
   - **Explore**: players see what their characters see, ground they have not seen stays dark, walls and all, and what they explored stays as they last saw it (party vision with fog).
   - **Reveal by hand**: players see what the DM reveals with the fog tool.
   - **Everything**: the whole scene.
+  - The light, party vision, fog and Sight are each saved alone, so another DM's change to one of them stays.
   - The light and Sight keep their own settings. The Fog and Party vision switches sit in the Switches fold under them, and party vision with fog off reads Custom, with the fold open: players see the whole map, dimmed outside what their characters see.
 - Leaving Explore on a scene players explored, from Players see or the fold's switches, asks first, since players then see the build as it is now on everything they explored, and undo does not bring back what they remembered. Per player back to Whole party asks too where players hold maps of their own, since those join the party's for good.
 - **Players see only black.** On the players' scene, once the map of every connected player has been all black for 3 seconds, a notice tells the DM so and why.
@@ -2466,7 +2475,8 @@ Music, background sounds and effects the DM plays for the room, starting within 
   - Use what's playing saves the playlist, never the changes made in Up next.
   - Use silence saves silence, Clear forgets it, and Play it plays it now.
   - Sound keeps Use what's playing, and nothing in Sound only opens another panel: Play it, Use silence and Clear stay in Scenes.
-  - Move players there plays it while the players are still there, so another DM's later move wins. A playlist or track already playing keeps playing, at the scene's volumes.
+  - Move players here and Show players start it as the players arrive, and a track another DM picks after that stays. A playlist or track already playing keeps playing, at the scene's volumes.
+  - A move that finds the players there already starts no sound, and undoing a move leaves the music as it is.
   - Duplicate copies a scene's sound.
 - **Players see what is playing**, off at first: players see the names of the music and background sounds playing now. Off, a player's Now playing card shows its tile in one fixed tint and says "Music is playing", over "2 background sounds are playing." Named, the card shows the track's name in a tint from it. Background sounds alone show only their line, with no card.
 - **Only DM devices play**, off at first, is for a table that hears the sound from one speaker: players' devices and table displays play nothing of the room's sound and never ask, and each DM device still plays unless it is muted.
