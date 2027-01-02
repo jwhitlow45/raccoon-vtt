@@ -1,27 +1,45 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { RoomState } from "#shared/model.ts";
-import { token } from "#shared/testutil.ts";
-import { carriedLightsNote, fogNote, LIGHT_LEVELS, lightChoiceOf, lightChoices, lightHelp, lightOf, lightPatch, lightWords, SIGHT_CHOICES, sightOf, sightPatch, sightShown, sightWorkingText, timeOfDayPatch, visionOnHelp, visionPatch, visionPending } from "./settings.ts";
+import type { RoomState, SceneVision } from "#shared/model.ts";
+import type { ClientOp, OpOf } from "#shared/protocol.ts";
+import { apply, room, scene, token } from "#shared/testutil.ts";
+import { carriedLightsNote, fogNote, LIGHT_LEVELS, lightChoiceOf, lightChoices, lightHelp, lightOf, lightPatch, lightWords, SIGHT_CHOICES, sightOf, sightPatch, sightShown, sightWorkingText, visionOnHelp, visionPatch, visionPending } from "./settings.ts";
+import { presetPatch } from "./playersSeeRules.ts";
 
 describe("a scene's Fog and vision and Light settings", () => {
-  test("turning vision on or off keeps the light level, which starts Bright", () => {
+  test("each control sends the part it is about and no other, and the light starts Bright", () => {
     assert.equal(lightOf({}), "bright");
-    assert.deepEqual(visionPatch({}, true), { on: true, light: "bright" });
-    assert.deepEqual(visionPatch({ vision: { on: true, light: "dark" } }, false), { on: false, light: "dark" });
+    assert.deepEqual([visionPatch(true), visionPatch(false)], [{ on: true }, { on: false }]);
+    assert.deepEqual([lightPatch("dim"), lightPatch("clock")], [{ light: "dim", byClock: false }, { byClock: true }], "a level picked by hand turns Time of day off");
+    assert.deepEqual([sightPatch(true), sightPatch(false)], [{ perPlayer: true }, { perPlayer: false }]);
   });
 
-  test("the light level changes without turning vision on", () => {
-    assert.deepEqual(lightPatch({}, "dim"), { on: false, light: "dim", byClock: false });
-    assert.deepEqual(lightPatch({ vision: { on: true, light: "bright" } }, "dark"), { on: true, light: "dark", byClock: false });
+  test("two DMs who each change a part keep both, whichever is first", () => {
+    const start = scene("s1", { fogEnabled: true, vision: { on: true, light: "bright" } });
+    const state = room({ scenes: { s1: start } });
+    const op = (patch: OpOf<"scene.update">["patch"]): ClientOp => ({ t: "scene.update", sceneId: "s1", patch });
+    const night = op({ vision: lightPatch("dark") });
+    for (const [what, a, vision, fogEnabled] of [
+      ["Sight", op({ vision: sightPatch(true) }), { on: true, light: "dark", perPlayer: true }, true],
+      ["Reveal by hand", op(presetPatch("reveal")), { on: false, light: "dark" }, true],
+      ["Everything", op(presetPatch("all")), { on: false, light: "dark" }, false],
+      ["Party vision off", op({ vision: visionPatch(false) }), { on: false, light: "dark" }, true],
+    ] as const) {
+      for (const order of [[a, night], [night, a]]) {
+        const after = order.reduce((s, o) => apply(s, o), state).scenes.s1!;
+        assert.deepEqual([after.vision, after.fogEnabled], [vision, fogEnabled], what);
+      }
+    }
+    // Explore for a scene that was not on it, with Night picked in between.
+    const open = room({ scenes: { s1: { ...start, fogEnabled: false, vision: { on: false, light: "bright" } } } });
+    const after = [night, op(presetPatch("explore"))].reduce((s, o) => apply(s, o), open).scenes.s1!;
+    assert.deepEqual([after.vision, after.fogEnabled], [{ on: true, light: "dark" }, true]);
   });
 
-  test("a hand pick names byClock false and Time of day names true, so Bright, Dim and Dark turn it off", () => {
-    const following = { vision: { on: true, light: "dim", byClock: true } } as const;
-    assert.equal(lightPatch(following, "bright").byClock, false);
-    assert.deepEqual(timeOfDayPatch(following), { on: true, light: "dim", byClock: true });
-    assert.equal("byClock" in visionPatch(following, false), false, "the party vision switch names none, so the flag stays");
-    assert.equal("byClock" in sightPatch(following, true), false, "Sight names none either");
+  test("Dark picked on a scene that follows the time of day is dark, and no longer by the clock", () => {
+    const following = room({ scenes: { s1: scene("s1", { vision: { on: true, light: "dim", byClock: true } }) } });
+    assert.deepEqual(apply(following, { t: "scene.update", sceneId: "s1", patch: { vision: lightPatch("dark") } }).scenes.s1!.vision, { on: true, light: "dark" });
+    assert.deepEqual(apply(following, { t: "scene.update", sceneId: "s1", patch: { vision: sightPatch(true) } }).scenes.s1!.vision, { on: true, light: "dim", perPlayer: true, byClock: true });
   });
 
   test("Time of day is offered while a clock runs or the scene already follows it", () => {
@@ -87,12 +105,8 @@ describe("a scene's Fog and vision and Light settings", () => {
     assert.equal(carriedLightsNote(tokens, "s1", "bright"), null);
   });
 
-  test("the Sight row's patch keeps party vision and the light, and the other two name no perPlayer, so the scene keeps it (docs/design/design-v1-per-player-vision.md 6.7)", () => {
+  test("the Sight row reads Per player while the scene is, with party vision off too (docs/design/design-v1-per-player-vision.md 6.7)", () => {
     const perPlayer = { vision: { on: false, light: "dark" as const, perPlayer: true as const } };
-    assert.deepEqual(sightPatch({ vision: { on: true, light: "dim" } }, true), { on: true, light: "dim", perPlayer: true });
-    assert.deepEqual(sightPatch(perPlayer, false), { on: false, light: "dark", perPlayer: false });
-    assert.equal("perPlayer" in visionPatch(perPlayer, true), false);
-    assert.equal("perPlayer" in lightPatch(perPlayer, "dim"), false);
     assert.equal(sightOf(perPlayer), "player");
     assert.equal(sightOf({ vision: { on: true, light: "bright" } }), "party");
     assert.equal(sightOf({}), "party");
@@ -117,7 +131,7 @@ describe("a scene's Fog and vision and Light settings", () => {
   });
 
   test("the switch waits only on its own and the Light's changes, the row and the list on theirs, and the last says which way (7.1)", () => {
-    const op = (vision: Parameters<typeof sightPatch>[0]["vision"] & object, perPlayer?: boolean) => ({ op: { t: "scene.update" as const, sceneId: "s1", patch: { vision: perPlayer === undefined ? vision : { ...vision, perPlayer } } } });
+    const op = (vision: SceneVision, perPlayer?: boolean) => ({ op: { t: "scene.update" as const, sceneId: "s1", patch: { vision: perPlayer === undefined ? vision : { ...vision, perPlayer } } } });
     const dark = { on: true, light: "dark" as const };
     assert.deepEqual(visionPending([], "s1"), { vision: false, sight: null });
     assert.deepEqual(visionPending([op(dark)], "s1"), { vision: true, sight: null });

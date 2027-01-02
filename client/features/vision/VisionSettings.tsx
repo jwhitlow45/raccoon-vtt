@@ -38,7 +38,6 @@ import {
   sightPatch,
   sightShown,
   sightWorkingText,
-  timeOfDayPatch,
   visionOnHelp,
   visionPending,
   type LightChoice,
@@ -90,7 +89,7 @@ export function LightSettings(props: { scene: Scene }) {
             describedBy={ids.helpId}
             value={lightChoiceOf(scene)}
             choices={lightChoices(scene, hasClock)}
-            onChange={(choice) => update({ vision: choice === "clock" ? timeOfDayPatch(scene) : lightPatch(scene, choice) })}
+            onChange={(choice) => update({ vision: lightPatch(choice) })}
           />
         )}
       </SettingRow>
@@ -159,8 +158,7 @@ export function useWallless(scene: Scene): boolean {
  *
  * A change that leaves Explore where players explored, from the preset or
  * the switches, asks first, since players' remembered map goes with it.
- * The question holds what the DM chose, and its patch is built from the
- * scene in the store as the DM answers, so the light can change meanwhile.
+ * The question holds what the DM chose, which is sent as the DM answers.
  * Turning vision on makes the server work out what the party sees, which
  * can take a moment on a large scene, so Players see shows it is busy and
  * says so while the op is on its way.
@@ -309,13 +307,8 @@ function SightRow(props: { scene: Scene; working: SightChoice | null }) {
   const help = SIGHT_CHOICES.find((c) => c.value === choice)?.help;
   const helpId = useId();
   const holdersExplored = useRoomView((s) => (s.floorView ? holdersExploredHere(s.floorView, scene.id) : false));
-  const store = useRoomStore();
   const ask = useAsk<boolean>(aboutOf(scene.id, choice, holdersExplored));
-  // The patch carries party vision and the light as the store has them as it goes, which an open question may have outlived.
-  const send = (perPlayer: boolean) => {
-    const now = store.getState().floorView?.scenes[scene.id] ?? scene;
-    actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { vision: sightPatch(now, perPlayer) } });
-  };
+  const send = (perPlayer: boolean) => actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { vision: sightPatch(perPlayer) } });
   return (
     // The row's box, which the alignment sweep measures (e2e/alignmentRoom.ts).
     <div data-vision-sight onKeyDown={ask.asking ? ask.onKeyDown : undefined}>

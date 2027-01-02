@@ -1,5 +1,5 @@
 import { viewMapsOf } from "#shared/keys.ts";
-import type { LightLevel, RoomState, Scene, ScenePreset } from "#shared/model.ts";
+import type { RoomState, Scene, ScenePreset } from "#shared/model.ts";
 import { PLAYERS_SEE_WORDS, playersSeeOf, type PlayersSee } from "#shared/playersSee.ts";
 import { followsClock, LIGHT_LEVELS, lightOf, SIGHT_CHOICES, sightOf, TIME_OF_DAY_LABEL, visionPatch } from "./settings.ts";
 
@@ -68,29 +68,21 @@ export function playersSeeLabel(choice: PlayersSee): string {
   return PLAYERS_SEE_WORDS[choice];
 }
 
-export type PresetPatch = { fogEnabled: boolean; vision: { on: boolean; light: LightLevel } };
+export type PresetPatch = { fogEnabled: boolean; vision: { on: boolean } };
 
-/**
- * The one `scene.update` patch a preset sends (8.1). It names no
- * `perPlayer`, so Sight keeps what it has, and it carries the scene's own
- * light, so Light does too.
- */
-export function presetPatch(scene: Pick<Scene, "vision">, preset: ScenePreset): PresetPatch {
-  const light = lightOf(scene);
-  if (preset === "explore") return { fogEnabled: true, vision: { on: true, light } };
-  if (preset === "reveal") return { fogEnabled: true, vision: { on: false, light } };
-  return { fogEnabled: false, vision: { on: false, light } };
+/** The one `scene.update` patch a preset sends (8.1): fog and party vision. It names neither Sight nor a light, so the room keeps both. */
+export function presetPatch(preset: ScenePreset): PresetPatch {
+  return { fogEnabled: preset !== "all", vision: visionPatch(preset === "explore") };
 }
 
 /**
  * A change of Players see or of one of its switches, as the DM asked for
- * it. A question holds this, not a patch, and the patch is built only as
- * the change goes (`intentPatch`), from the scene as it is then, so a light
- * changed while the question was open stays.
+ * it. A question holds this, not a patch, and only as the change goes is it
+ * asked whether the scene is there already (`intentPatch`).
  */
 export type PlayersSeeIntent = { preset: ScenePreset } | { fog: boolean } | { partyVision: boolean };
 
-export type SwitchPatch = { fogEnabled?: boolean; vision?: { on: boolean; light: LightLevel } };
+export type SwitchPatch = { fogEnabled?: boolean; vision?: { on: boolean } };
 
 /** Where a change leaves a scene. Party vision turns fog on with it, as the reducer does unless a patch says otherwise. */
 export function intentTo(scene: Pick<Scene, "fogEnabled" | "vision">, intent: PlayersSeeIntent): PlayersSee {
@@ -102,9 +94,9 @@ export function intentTo(scene: Pick<Scene, "fogEnabled" | "vision">, intent: Pl
 /** The patch a change sends from the scene as it is now, or null when the scene is there already. */
 export function intentPatch(scene: Pick<Scene, "fogEnabled" | "vision">, intent: PlayersSeeIntent): SwitchPatch | null {
   if (intentTo(scene, intent) === playersSeeOf(scene)) return null;
-  if ("preset" in intent) return presetPatch(scene, intent.preset);
+  if ("preset" in intent) return presetPatch(intent.preset);
   if ("fog" in intent) return { fogEnabled: intent.fog };
-  return { vision: visionPatch(scene, intent.partyVision) };
+  return { vision: visionPatch(intent.partyVision) };
 }
 
 /**

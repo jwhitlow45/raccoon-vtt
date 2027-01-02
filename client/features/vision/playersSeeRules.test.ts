@@ -48,9 +48,9 @@ describe("Players see's presets", () => {
   test("a preset is one scene.update of fog and party vision that keeps the light and Sight, and the scene then reads as it", () => {
     const dark: Scene = scene("s1", { fogEnabled: false, vision: { on: false, light: "dark", perPlayer: true } });
     for (const preset of ["explore", "reveal", "all"] as const) {
-      const patch = presetPatch(dark, preset);
+      const patch = presetPatch(preset);
       assert.equal("perPlayer" in patch.vision, false, "Sight is not the preset's");
-      assert.equal(patch.vision.light, "dark");
+      assert.equal("light" in patch.vision, false, "nor is the light, which another DM may have just picked");
       const op = { t: "scene.update" as const, sceneId: "s1", patch };
       assert.ok(clientOpSchema.safeParse(op).success, preset);
       const after = apply(room({ scenes: { s1: dark } }), op).scenes.s1!;
@@ -58,8 +58,8 @@ describe("Players see's presets", () => {
       assert.equal(after.vision?.perPlayer, true, "the scene stays per player");
       assert.equal(after.vision?.light, "dark");
     }
-    assert.deepEqual(presetPatch(scene("s1"), "explore"), { fogEnabled: true, vision: { on: true, light: "bright" } });
-    assert.deepEqual(presetPatch(scene("s1"), "all"), { fogEnabled: false, vision: { on: false, light: "bright" } });
+    assert.deepEqual(presetPatch("explore"), { fogEnabled: true, vision: { on: true } });
+    assert.deepEqual(presetPatch("all"), { fogEnabled: false, vision: { on: false } });
   });
 });
 
@@ -68,23 +68,23 @@ describe("a change built as it goes, from the scene as it is then (MS1-ASTRA-01)
 
   test("a preset asked on Explore and Dark keeps a light changed while its question was open, by Light or a phase's light", () => {
     assert.equal(intentTo(asked, { preset: "reveal" }), "reveal");
-    assert.deepEqual(intentPatch(asked, { preset: "reveal" }), { fogEnabled: true, vision: { on: false, light: "dark" } });
-    const bright: Scene = { ...asked, vision: { on: true, light: "bright" } };
-    assert.deepEqual(intentPatch(bright, { preset: "reveal" }), { fogEnabled: true, vision: { on: false, light: "bright" } });
     // Switching to a phase with a light, or setting the showing phase's, sets the scene's light.
-    const dim = withPhaseLight(asked, { light: "dim" });
-    assert.deepEqual(intentPatch(dim, { preset: "all" }), { fogEnabled: false, vision: { on: false, light: "dim" } });
+    for (const now of [asked, { ...asked, vision: { on: true, light: "bright" } } satisfies Scene, withPhaseLight(asked, { light: "dim" })]) {
+      const patch = intentPatch(now, { preset: "reveal" })!;
+      assert.deepEqual(patch, { fogEnabled: true, vision: { on: false } });
+      assert.deepEqual(apply(room({ scenes: { s1: now } }), { t: "scene.update", sceneId: "s1", patch }).scenes.s1!.vision, { ...now.vision!, on: false });
+    }
   });
 
   test("the switches keep the light too, and party vision on turns fog on with it", () => {
     const bright: Scene = { ...asked, vision: { on: true, light: "bright" } };
     assert.equal(intentTo(asked, { partyVision: false }), "reveal");
-    assert.deepEqual(intentPatch(bright, { partyVision: false }), { vision: { on: false, light: "bright" } });
+    assert.deepEqual(intentPatch(bright, { partyVision: false }), { vision: { on: false } });
     assert.equal(intentTo(asked, { fog: false }), "custom");
     assert.deepEqual(intentPatch(bright, { fog: false }), { fogEnabled: false });
     const everything = scene("s1", { fogEnabled: false, vision: { on: false, light: "dim" } });
     assert.equal(intentTo(everything, { partyVision: true }), "explore", "the reducer turns fog on with party vision");
-    assert.deepEqual(intentPatch(everything, { partyVision: true }), { vision: { on: true, light: "dim" } });
+    assert.deepEqual(intentPatch(everything, { partyVision: true }), { vision: { on: true } });
   });
 
   test("a change the scene already made, here or on another device, sends nothing", () => {

@@ -1310,6 +1310,29 @@ describe("raccoon-vtt vision run", { timeout: 300_000 }, () => {
     await page.close();
   });
 
+  test("two-4. Sight set as another DM switches to a dark night leaves the map dark for the players", async () => {
+    await ops.send({ t: "scene.update", sceneId: cellar, patch: { fogEnabled: true, vision: { on: true, light: "bright" } } });
+    late = await HeldOps.open(dmContext, `${server.origin}/r/${run.roomId}`, dmConsole);
+    const { page } = late;
+    await openSideTab(page, "Scenes");
+    await page.getByRole("button", { name: /^Cellar/ }).first().click();
+    const panel = page.getByRole("tabpanel", { name: sideTabName("Scenes") });
+    const sight = (await openSceneGroup(panel, "Fog and vision")).getByRole("radiogroup", { name: "Sight" });
+    late.hold("scene.update", true);
+    const from = playerSocket.received.length;
+    await sight.getByRole("radio", { name: "Per player" }).check();
+    await late.waits();
+    await ops.send({ t: "scene.update", sceneId: cellar, patch: { vision: { light: "dark", byClock: false } } });
+    late.letGo();
+    await waitFor("each player's own sight", () => dmSocket.state?.scenes[cellar]?.vision?.perPlayer === true || null);
+    assert.deepEqual(dmSocket.state?.scenes[cellar]?.vision, { on: true, light: "dark", perPlayer: true });
+    await waitFor("the player's map per player", () => playerSocket.state?.scenes[cellar]?.vision?.perPlayer === true || null);
+    assert.equal(playerSocket.state?.scenes[cellar]?.vision?.light, "dark");
+    assert.ok(!playerSocket.received.slice(from).some((frame) => frame.includes('"light":"bright"')), "no frame lit the map again");
+    await shots.take(page, "two-4-dark-and-per-player");
+    await page.close();
+  });
+
   test("12. no page logged an error or a warning", () => {
     for (const c of [dmConsole, playerConsole]) {
       assert.deepEqual(c.errors, [], `${c.label} logged errors`);

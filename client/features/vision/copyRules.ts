@@ -16,7 +16,9 @@ import { followsClock, lightOf } from "./settings.ts";
  * so a per-player copy makes the scene per player and a whole-party one
  * folds it back. `byClock` is named the same way: a Time of day scene makes
  * its copies follow the clock (the reducer reads their level from it), and
- * any other turns it off there. Movement and automatic walls stay as they are.
+ * any other turns it off there. Unlike one control of the settings, which
+ * sends its own part alone (settings.ts), a copy is of all four on purpose.
+ * Movement and automatic walls stay as they are.
  */
 export type CopyPatch = { fogEnabled: boolean; vision: { on: boolean; light: LightLevel; perPlayer: boolean; byClock: boolean } };
 

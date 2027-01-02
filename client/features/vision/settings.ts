@@ -1,5 +1,5 @@
 import { LIMITS, litTokenLights } from "#shared/limits.ts";
-import type { LightLevel, RoomState, Scene, SceneVision } from "#shared/model.ts";
+import type { LightLevel, RoomState, Scene } from "#shared/model.ts";
 import type { ClientOp, OpOf } from "#shared/protocol.ts";
 
 /**
@@ -26,9 +26,15 @@ export function lightOf(scene: Pick<Scene, "vision">): LightLevel {
   return light === "dim" || light === "dark" ? light : "bright";
 }
 
-/** The `vision` patch that turns party vision on or off, keeping the light level. The reducer turns fog on with it. */
-export function visionPatch(scene: Pick<Scene, "vision">, on: boolean): SceneVision {
-  return { on, light: lightOf(scene) };
+/*
+ * Each control sends the part of a scene's vision it is about, and the room
+ * keeps the others as it has them, so two DMs who change two parts keep both
+ * (docs/design/design-v1-two-at-once.md 6.3).
+ */
+
+/** The `vision` patch that turns party vision on or off. The reducer turns fog on with it. */
+export function visionPatch(on: boolean): { on: boolean } {
+  return { on };
 }
 
 /** Whether the scene's level follows the clock (Time of day). */
@@ -70,27 +76,17 @@ export function lightHelp(scene: Pick<Scene, "vision">, clock: { shown: boolean 
   return `${TIME_OF_DAY_NOTE} It is ${level} now.${clock.shown ? "" : ` ${HIDDEN_CLOCK_LIGHT_NOTE}`}`;
 }
 
-/** The `vision` patch that sets the light level by hand, leaving party vision as it is. It names `byClock: false`, since a hand pick turns Time of day off. */
-export function lightPatch(scene: Pick<Scene, "vision">, light: LightLevel): VisionPatch {
-  return { on: scene.vision?.on === true, light, byClock: false };
-}
-
-/** The `vision` patch of Time of day. The level it names is the one held now, which the reducer rewrites from the clock. */
-export function timeOfDayPatch(scene: Pick<Scene, "vision">): VisionPatch {
-  return { on: scene.vision?.on === true, light: lightOf(scene), byClock: true };
+/** The `vision` patch of a pick under Light. A level picked by hand turns Time of day off, and Time of day names no level, which the reducer writes from the clock. */
+export function lightPatch(choice: LightChoice): VisionPatch {
+  return choice === "clock" ? { byClock: true } : { light: choice, byClock: false };
 }
 
 /** A `vision` patch as the protocol takes it, which may name `perPlayer` (docs/design/design-v1-per-player-vision.md 6.7). */
 export type VisionPatch = NonNullable<OpOf<"scene.update">["patch"]["vision"]>;
 
-/**
- * The `vision` patch of the Sight row (docs/design/design-v1-per-player-vision.md
- * 7.1): Per player or Whole party, leaving party vision and the light as
- * they are. The other two patches name no `perPlayer`, so the scene keeps
- * what it has (the merge rule of 6.7).
- */
-export function sightPatch(scene: Pick<Scene, "vision">, perPlayer: boolean): VisionPatch {
-  return { on: scene.vision?.on === true, light: lightOf(scene), perPlayer };
+/** The `vision` patch of the Sight row (docs/design/design-v1-per-player-vision.md 7.1): Per player or Whole party. */
+export function sightPatch(perPlayer: boolean): VisionPatch {
+  return { perPlayer };
 }
 
 export type SightChoice = "party" | "player";
