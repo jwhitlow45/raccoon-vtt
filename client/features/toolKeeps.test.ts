@@ -158,6 +158,7 @@ describe("the tool in hand over a reload (rk-8)", () => {
     assert.deepEqual(answer(row), [{ chosen: image, unseen: null }, []]);
     assert.deepEqual(answer(null), [{ chosen: null, unseen: null }, ["select"]], "deleted meanwhile");
     assert.deepEqual(answer(null, (page) => storeOf(page, builderSlot).setState({ mode: "paint" })), [{ chosen: null, unseen: null }, []], "the brush in use needs no stamp");
+    assert.deepEqual(answer(null, (page) => storeOf(page, stampSlot).setState({ pickerOpen: true })), [{ chosen: null, unseen: null }, []], "the picker stays open to choose another");
     for (const late of [row, null]) {
       assert.deepEqual(answer(late, (page) => storeOf(page, stampSlot).setState({ chosen: CHEST })), [{ chosen: CHEST, unseen: null }, []], "another was picked meanwhile");
       assert.deepEqual(answer(late, (page) => storeOf(page, stampSlot).setState({ unseen: null })), [{ chosen: null, unseen: null }, []], "the tool was put down meanwhile");

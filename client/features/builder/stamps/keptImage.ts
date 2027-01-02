@@ -16,7 +16,7 @@ import { stampSlot } from "./store.ts";
  * again only once the room's list of images has it.
  */
 
-/** The list's answer. An image that is gone gives Select in Stamp mode, as a tool comes back with its choices or not at all. In another mode only the stamp goes, since the mode in use needs none. */
+/** The list's answer. An image that is gone gives Select in Stamp mode, as a tool comes back with its choices or not at all. In another mode only the stamp goes, since the mode in use needs none, and so it does under the open picker, where the DM is choosing another already. */
 export function imageAnswered(scope: RoomScope, ui: { setTool(id: string): void }, unseen: ChosenArt, row: Pick<AssetRow, "id" | "width" | "height"> | null): void {
   const { store } = scope.get(stampSlot);
   const now = store.getState();
@@ -25,7 +25,7 @@ export function imageAnswered(scope: RoomScope, ui: { setTool(id: string): void 
   // Another stamp was picked while the list was on its way.
   if (now.chosen !== null) return;
   if (row) store.setState({ chosen: { art: { assetId: row.id }, ...libraryFootprint(row.width, row.height), name: ROOM_IMAGE } });
-  else if (scope.get(builderSlot).store.getState().mode === "stamp") ui.setTool("select");
+  else if (!now.pickerOpen && scope.get(builderSlot).store.getState().mode === "stamp") ui.setTool("select");
 }
 
 /** Asks the list while the builder's row is drawn. An image not yet seen goes with the tool, or the tool would be put down the next time it is taken up. */
