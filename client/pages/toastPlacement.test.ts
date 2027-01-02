@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import * as React from "react";
-import { cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, dismissAllFits, placeRoomToasts, putToastHosts, rowFootOf, sheetToastFloor, sheetToastsToDismiss, showsWhole, sidesTriedFor, tallestOf, toastsByPane, toastStartTop, type StackTall } from "./toastPlacement.ts";
+import { boxAround, sameNoticeBox, cardsOver, dockedBarEdge, keptMapFoot, mapToastBox, measureMapToasts, lowerFloor, noticePushed, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, dismissAllFits, placeRoomToasts, putToastHosts, rowFootOf, sheetToastFloor, sheetToastsToDismiss, showsWhole, sidesTriedFor, tallestOf, toastsByPane, toastStartTop, type StackTall } from "./toastPlacement.ts";
 import { columnFacts, columnTop, EDGE, nextToastPlaces, NO_TOAST_PLACES, raisedRow, SHADOW_ROOM, SUMMARY_ROW, TOAST_MIN, toastTop, type ColumnFacts, type ToastPlace } from "../canvas/barDock.ts";
 import { int, rng } from "#shared/testutil.ts";
 import { pageHeightOf } from "../components/sheetCap.ts";
@@ -997,4 +997,13 @@ test("a toast that showed whole beside no window tries the sides again as the wi
   assert.equal(at(null, 12), at(null, 12));
   assert.equal(at(0, 12), at(0, 40), "it stands as the row, and would go to and fro with the alerts");
   assert.notEqual(at(0, 12), at(0, 12, { id: 7, text: "Needle Plate went off: Goblin 2.", action: { label: "Save and damage" } } as never));
+});
+
+test("the box around the lasting notices holds each of them, and a place that changed across the map alone is another box", () => {
+  assert.equal(boxAround([]), null);
+  const box = boxAround([{ left: 280, right: 800, bottom: 90 }, { left: 340, right: 860, bottom: 140 }]);
+  assert.deepEqual(box, { left: 280, right: 860, bottom: 140 });
+  assert.equal(sameNoticeBox(box, { left: 280, right: 860, bottom: 140 }), true);
+  for (const other of [null, { ...box!, left: 0 }, { ...box!, right: 0 }, { ...box!, bottom: 0 }]) assert.equal(sameNoticeBox(box, other), false);
+  assert.equal(sameNoticeBox(null, null), true);
 });

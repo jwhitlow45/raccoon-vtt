@@ -8,6 +8,7 @@ import {
   EDGE,
   freeArea,
   noticePlace,
+  type NoticeBox,
   paneToastTop,
   restFloor,
   SUMMARY_ROW,
@@ -26,7 +27,7 @@ import { NextStepNotice } from "../features/nextStep/NextStepNotice.tsx";
 import { QuietLoadNotice } from "./QuietLoadNotice.tsx";
 import { useTypedHold } from "./typedHold.ts";
 import { UpdateNotice } from "./UpdateNotice.tsx";
-import { dockedBarEdge, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, lowerFloor, rowFootOf, toastStartTop } from "./toastPlacement.ts";
+import { boxAround, dockedBarEdge, noticesBesideBar, noticesBesideSheet, noticesDock, phoneToastRoom, lowerFloor, rowFootOf, sameNoticeBox, toastStartTop } from "./toastPlacement.ts";
 import { Loading } from "../components/Loading.tsx";
 import { Sheet, type SheetMode } from "../components/Sheet.tsx";
 import { headerStacks, SHEET_HEADER, SHEET_HEADER_STACKED, pageHeightOf, sheetKeyboard, sheetMode, sheetNoticesCap, sheetRest, sheetWidth, sideSheetWidth } from "../components/sheetCap.ts";
@@ -1074,20 +1075,25 @@ function RoomPage() {
   useLayoutEffect(() => {
     const lasting = lastingRef.current;
     if (!lasting) {
-      barDock.setState({ notices: null, lasting: null, noticesSpanning: !besideLane });
+      barDock.setState({ notices: null, lasting: null, lastingBox: null, noticesSpanning: !besideLane });
       return;
     }
     const measure = () => {
       const area = lasting.parentElement?.parentElement?.getBoundingClientRect();
       let bottom: number | null = previewBottom;
+      const boxes: NoticeBox[] = [];
       for (const notice of settleNotices(lasting, { px: noticesPx, row: noticesOverRow, waits: noticesWait }, zoom)) {
         const r = notice.getBoundingClientRect();
-        if (area && r.height > 0) bottom = Math.max(bottom ?? -Infinity, (r.bottom - area.top) / zoom);
+        if (!area || r.height <= 0) continue;
+        bottom = Math.max(bottom ?? -Infinity, (r.bottom - area.top) / zoom);
+        boxes.push({ left: (r.left - area.left) / zoom, right: (r.right - area.left) / zoom, bottom: (r.bottom - area.top) / zoom });
       }
       // Spanning the map, they push the alerts column down. Beside its lane they leave the column be, but the token bar and the tool's options keep clear of them either way.
       const next = noticesDock(besideLane, bottom);
       const state = barDock.getState();
       if (state.notices !== next.notices || state.lasting !== next.lasting || state.noticesSpanning !== next.noticesSpanning) barDock.setState(next);
+      const box = boxAround(boxes);
+      if (!sameNoticeBox(state.lastingBox, box)) barDock.setState({ lastingBox: box });
     };
     const observer = new ResizeObserver(measure);
     observer.observe(lasting);

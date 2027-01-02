@@ -1346,6 +1346,9 @@ export function forgetLarger(storage?: Pick<Storage, "removeItem">): void {
 
 // ------------------------------------------------------------ notices
 
+/** Where notices stand across the map, and their foot. */
+export type NoticeBox = { left: number; right: number; bottom: number };
+
 /**
  * Where the notice stack goes (design 1.3): centered left of the lane
  * when 320 px or more are left there, column or not, so nothing moves when
@@ -1805,6 +1808,8 @@ type BarDockState = {
   mapToasts: { top: number; bottom: number; keptBottom: number | null } | null;
   /** The bottom of the lasting notices wherever they stand, which the token bar and the tool's options keep clear of. */
   lasting: number | null;
+  /** The box around those notices in chrome px, for a map pane that stands under them where they meet. Null with none. */
+  lastingBox: NoticeBox | null;
   /**
    * The foot of the DM clock chip's open steps in chrome px, which stand over the lane. The alerts column
    * starts below it, so the notice a step brings never stands under them (docs/design/design-v1-calendar-c2c3.md 9).
@@ -1901,7 +1906,7 @@ type BarDockState = {
 export const barDockSlot = scopeSlot(() =>
   createStore<BarDockState>(() => {
     forgetLarger();
-    return { chrome: null, typing: null, bar: null, column: null, notices: null, noticesSpanning: true, mapToasts: null, lasting: null, popoverFoot: null, columnRollAsked: false, spot: readSpot(), defaultWidth: BAR_WIDTH, size: readSize(), finePointer: isFinePointer(), lastHeight: 200, stripWays: false, focusFrame: false, expanded: false, expandedHeight: null, expandedFor: null, clearRequest: null, foot: 0, footTop: null, footYields: false, columnCramped: false, columnWaits: false, columnPaneRow: false, alertsOverlay: false, alertsClose: 0, alertsClosePanel: null, toolPopover: false, heldMode: null, cardAt: null, headerSummary: null, barOpen: false, toastRow: null };
+    return { chrome: null, typing: null, bar: null, column: null, notices: null, noticesSpanning: true, mapToasts: null, lasting: null, lastingBox: null, popoverFoot: null, columnRollAsked: false, spot: readSpot(), defaultWidth: BAR_WIDTH, size: readSize(), finePointer: isFinePointer(), lastHeight: 200, stripWays: false, focusFrame: false, expanded: false, expandedHeight: null, expandedFor: null, clearRequest: null, foot: 0, footTop: null, footYields: false, columnCramped: false, columnWaits: false, columnPaneRow: false, alertsOverlay: false, alertsClose: 0, alertsClosePanel: null, toolPopover: false, heldMode: null, cardAt: null, headerSummary: null, barOpen: false, toastRow: null };
   }),
 );
 

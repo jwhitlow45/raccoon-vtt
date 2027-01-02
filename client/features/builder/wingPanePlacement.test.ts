@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { ViewBox } from "../../lib/view.ts";
-import { insetsBeside, insetsUnderNotices, WING_SHEET_SHARE, wingFit, wingPanePlacement } from "./wingPanePlacement.ts";
+import { insetsBeside, underNotices, WING_SHEET_SHARE, wingFit, wingPanePlacement } from "./wingPanePlacement.ts";
 
 /*
  * The wing pane's place (docs/design: dungeon generator phase 3, 3.3,
@@ -33,17 +33,26 @@ describe("the wing pane's place", () => {
     assert.equal(placed.kind === "card" && placed.left + placed.width, 1000 - 360 - 8, "docked against the panel, not under it");
   });
 
-  test("a card starts under the notices that last, where that leaves it room, and a sheet stays as it is", () => {
-    const under = (viewport: { width: number; height: number }, lasting: number | null) => insetsUnderNotices({ viewport, insets: BARS, lasting });
+  test("a card starts under the lasting notices only where they would stand over it, and where that leaves it room", () => {
     const desk = { width: 1440, height: 900 };
-    assert.deepEqual(under(desk, 122), { ...BARS, top: 122 });
-    assert.equal((wingPanePlacement({ viewport: desk, insets: under(desk, 122), areaX: 1100, lane: null }) as { top: number }).top, 130);
-    assert.equal(under(desk, null), BARS);
-    assert.equal(under(desk, 40), BARS, "a foot over the bar's");
-    assert.equal(under({ width: 390, height: 844 }, 122), BARS, "a phone's sheet");
+    const placed = (areaX: number, viewport = desk) => wingPanePlacement({ viewport, insets: BARS, areaX, lane: null });
+    const notice = { left: 280, right: 800, bottom: 122 };
+    const left = placed(1100);
+    const foot = 900 - 64 - 8;
+    assert.deepEqual(underNotices(left, notice), { ...left, top: 130, height: foot - 130, maxHeight: foot - 130 });
+    const right = placed(100);
+    assert.equal(underNotices(right, notice), right, "a card at the other edge moves for a notice beside it");
+    assert.notEqual(underNotices(right, { ...notice, right: 1140 }), right);
+    assert.equal(underNotices(left, { ...notice, left: 304 }), left, "edge to edge they don't meet");
+    assert.equal(underNotices(left, { ...notice, bottom: 60 }), left, "a foot over the card");
+    assert.equal(underNotices(left, null), left);
+    const sheet = placed(100, { width: 390, height: 844 });
+    assert.equal(underNotices(sheet, notice), sheet, "a phone's sheet");
     // 120 px of card between two margins of 8, over the 64 px bar.
-    assert.deepEqual(under({ width: 800, height: 122 + 8 + 120 + 8 + 64 }, 122), { ...BARS, top: 122 });
-    assert.equal(under({ width: 800, height: 122 + 8 + 119 + 8 + 64 }, 122), BARS, "a phone held sideways");
+    const short = placed(700, { width: 800, height: 122 + 8 + 120 + 8 + 64 });
+    assert.equal((underNotices(short, notice) as { top: number }).top, 130);
+    const shorter = placed(700, { width: 800, height: 122 + 8 + 119 + 8 + 64 });
+    assert.equal(underNotices(shorter, notice), shorter, "a phone held sideways");
   });
 
   test("docked on the right it stops at the fight's alerts", () => {

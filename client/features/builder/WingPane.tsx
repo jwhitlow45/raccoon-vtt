@@ -12,10 +12,11 @@ import type { Camera, Insets, Size } from "../../lib/camera.ts";
 import { isCoarsePointer } from "../../lib/device.ts";
 import { theme } from "../../lib/theme.ts";
 import type { ViewBox } from "../../lib/view.ts";
+import { barDockSlot } from "../../canvas/barDock.ts";
 import { useAlertsLane, usePublishPaneBox } from "../../pages/fold.ts";
 import { LIMITS } from "#shared/limits.ts";
 import type { RoomActions } from "../../state/types.ts";
-import { useRoomScope } from "../../state/scope.ts";
+import { useRoomScope, useScoped } from "../../state/scope.ts";
 import { useRoomActions, useRoomStore, useRoomUi, useRoomView } from "../../state/view.ts";
 import { postWingBase, previewWing, type Preview, type Summary } from "../dungeon/client.ts";
 import { highestWingPin, type KeyInput } from "../dungeon/keyPage.ts";
@@ -42,7 +43,7 @@ import { useReturnOnClose } from "../../lib/opener.ts";
 import { labelPaneFrame } from "./labelPaneFrame.ts";
 import { NO_WING, useBuilderStore, type WingPicks } from "./store.ts";
 import { ghostOf, ghostRooms, type WingGhost } from "./wingGhost.ts";
-import { wingBox, wingFit, wingPanePlacement, wingPlace } from "./wingPanePlacement.ts";
+import { underNotices, wingBox, wingFit, wingPanePlacement, wingPlace } from "./wingPanePlacement.ts";
 import { areaLine, fnv, JOIN_WORDS, judgeJoin, tokenCellsOf, wingBaseOf, wingWarnings, type WingJoin } from "./wingPick.ts";
 import { JOIN_CHANGED, WING_MOVED } from "#shared/rules/wingClear.ts";
 import { pointerWords } from "../../lib/pointerWords.ts";
@@ -307,11 +308,12 @@ export default function WingPane(props: {
   const feetPerCell = useRoomView((s) => s.floorView?.meta.settings.feetPerCell ?? 5);
   const grid = sceneGrid(scene);
   const lane = useAlertsLane(props.viewport);
+  const notices = useStore(useScoped(barDockSlot), (s) => s.lastingBox);
 
   // The side is kept from the pane's opening: a pan while it is open must not swing it to the other edge. A resize places it again on that side.
   const [opened] = useState(() => wingPlace({ scene, area: picks.area, camera: props.camera, viewport: props.viewport, insets: props.insets, lane }));
   const side = opened.kind === "card" ? opened.side : "right";
-  const place = wingPanePlacement({ viewport: props.viewport, insets: props.insets, areaX: side === "left" ? props.viewport.width : 0, lane });
+  const place = underNotices(wingPanePlacement({ viewport: props.viewport, insets: props.insets, areaX: side === "left" ? props.viewport.width : 0, lane }), notices);
   usePublishPaneBox("wing", props, place, place.height);
 
   usePaneEscape(paneRef, () => {

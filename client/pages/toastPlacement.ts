@@ -1,4 +1,4 @@
-import { columnTop, EDGE, inToastLayer, nextToastPlaces, restFloor, SUMMARY_ROW, TOAST_MIN, toastTop, type BarFacts, type ColumnFacts, type ToastEdges, type ToastPlace, type ToastPlaces } from "../canvas/barDock.ts";
+import { columnTop, EDGE, inToastLayer, nextToastPlaces, restFloor, SUMMARY_ROW, TOAST_MIN, toastTop, type BarFacts, type ColumnFacts, type ToastEdges, type ToastPlace, type ToastPlaces, type NoticeBox } from "../canvas/barDock.ts";
 import { theme } from "../lib/theme.ts";
 import type { Toast } from "../state/types.ts";
 
@@ -116,6 +116,16 @@ export function settleToastHosts<T extends { id: number }>(hosts: Map<number, HT
       }),
     );
   }
+}
+
+/** The box around the lasting notices in chrome px, or null with none. */
+export function boxAround(boxes: readonly NoticeBox[]): NoticeBox | null {
+  if (boxes.length === 0) return null;
+  return { left: Math.min(...boxes.map((b) => b.left)), right: Math.max(...boxes.map((b) => b.right)), bottom: Math.max(...boxes.map((b) => b.bottom)) };
+}
+
+export function sameNoticeBox(a: NoticeBox | null, b: NoticeBox | null): boolean {
+  return a?.left === b?.left && a?.right === b?.right && a?.bottom === b?.bottom;
 }
 
 /** What the lasting notices tell the bar dock. Spanning the map they push the alerts column down, and beside its lane they leave it be, but the bar and the tool's options keep clear either way. */

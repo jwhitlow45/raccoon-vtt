@@ -1,7 +1,7 @@
 import type { CellRect, Scene } from "#shared/model.ts";
 import { isHex, sceneGrid, type Grid } from "#shared/rules/grid.ts";
 import { hexCenter } from "#shared/rules/hex.ts";
-import type { PaneLaneBox } from "../../canvas/barDock.ts";
+import type { NoticeBox, PaneLaneBox } from "../../canvas/barDock.ts";
 import { fitRect, viewToScreen, type Camera, type Insets, type Size } from "../../lib/camera.ts";
 import { TOP_DOWN, toView, type ViewBox, type ViewPoint } from "../../lib/view.ts";
 import { PANE_MIN_HEIGHT, PANE_WIDTH, sheetPaneRoom, SHEET_BELOW_PX } from "./labelEdit.ts";
@@ -51,15 +51,17 @@ export function wingPanePlacement(input: { viewport: Size; insets: Insets; areaX
 }
 
 /**
- * The bars' insets with a card's top under the foot of the notices that
- * last (`lasting`), where that leaves it its least height. They stand in
- * the map's upper left as the card does, and over its header they would
- * cover the Close that an update's notice asks for.
+ * A card that the page's lasting notices would stand over starts under them
+ * instead, where that leaves it its least height: over its header they
+ * cover the Close that an update's notice asks for. One they stand beside
+ * stays as it is.
  */
-export function insetsUnderNotices(input: { viewport: Size; insets: Insets; lasting: number | null }): Insets {
-  const { viewport, insets, lasting } = input;
-  if (lasting === null || lasting <= insets.top || viewport.width < SHEET_BELOW_PX) return insets;
-  return viewport.height - insets.bottom - lasting - 2 * MARGIN >= PANE_MIN_HEIGHT ? { ...insets, top: lasting } : insets;
+export function underNotices(place: WingPlacement, notices: NoticeBox | null): WingPlacement {
+  if (place.kind === "sheet" || notices === null) return place;
+  const meet = notices.bottom > place.top && notices.left < place.left + place.width && notices.right > place.left;
+  const lower = notices.bottom + MARGIN - place.top;
+  const height = place.height - lower;
+  return meet && height >= PANE_MIN_HEIGHT ? { ...place, top: place.top + lower, maxHeight: height, height } : place;
 }
 
 /** The canvas the pane leaves: the bars' insets, grown by the docked card on its side or the sheet below. */
