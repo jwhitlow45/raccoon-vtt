@@ -36,3 +36,23 @@ export function turnFitBy(a: { top: number; alone: boolean; open: number; bar: P
   if (row && (a.open === 0 || fits(a.open))) return "open";
   return row || !a.alone ? "folded" : "hidden";
 }
+
+/** How the turn card makes way for one map pane, `of` that pane, that turn, and the window and bars they stand in. */
+export type PaneFit = { of: string; fit: TurnFit };
+
+const LESS: readonly TurnFit[] = ["open", "folded", "hidden"];
+
+/**
+ * How far the turn card has made way for the pane that stands, given how it
+ * stands against it `now`. It only ever makes more way. The camera fits the
+ * map beside the cards as they are drawn, and a pane stands by its thing on
+ * the map. So a card that folds can move the map, and the pane with it out of
+ * its way, and a card that opened again for that would bring the pane back,
+ * for ever. The next pane or turn starts anew, and so does a change of the
+ * window or the bars, which no card makes.
+ */
+export function madeWay(was: PaneFit | null, of: string | null, now: TurnFit): PaneFit | null {
+  if (of === null) return null;
+  const held = was?.of === of ? was : { of, fit: "open" as const };
+  return LESS.indexOf(now) > LESS.indexOf(held.fit) ? { of, fit: now } : held;
+}

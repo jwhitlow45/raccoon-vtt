@@ -451,6 +451,59 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     }
   });
 
+  test("7c. lp126: the turn card, the fitted map and a pane on the map come to rest as the window changes, at 40 sizes, and the room stays", async () => {
+    const dragon = uuidv7();
+    await ops.send({ t: "token.create", token: { id: dragon, sceneId: run.sceneId, kind: "monster", name: "Adult Red Dragon", x: 2, y: 12, size: "huge", visibility: "all", disposition: "hostile", actor: { inline: srdActor("adult-red-dragon") } } });
+    const errors: string[] = [];
+    const heard = (e: Error) => void errors.push(e.message);
+    dm.on("pageerror", heard);
+    const pane = dm.locator("[data-map-pane]");
+    const card = dm.locator('[data-alert="turn"]').first();
+    /** The window at a size, and what stands in it once it has come to rest. */
+    const at = async (width: number, height: number, what: string) => {
+      await dm.setViewportSize({ width, height });
+      await dm.waitForTimeout(250);
+      assert.equal(await dm.getByText("Something went wrong in the room.").count(), 0, `${what}: the room is gone: ${errors[0]}`);
+      assert.deepEqual(errors, [], what);
+      assert.equal(await pane.count(), 1, `${what}: the pane stands`);
+      if (width < 600 || !(await card.isVisible())) return;
+      const [p, c] = [await rectOf(pane), await rectOf(card)];
+      assert.ok(c.right <= p.left || p.right <= c.left || c.bottom <= p.top || p.bottom <= c.top, `${what}: the card clears the pane: ${JSON.stringify({ p, c })}`);
+    };
+    try {
+      await fight([dragon]);
+      // As it was found: 1440 x 900, a pin at (720, 220), then the window at 1000 x 700, and 1280 x 800 made lower.
+      for (const [from, to, x, y] of [[[1440, 900], [1000, 700], 720, 220], [[1280, 800], [1280, 720], 500, 300]] as const) {
+        await setUp(dm, { width: from[0], height: from[1], scale: 1 });
+        await card.waitFor();
+        await dm.waitForTimeout(600);
+        await fit(dm);
+        await pickTool(dm, "Pin");
+        await dm.mouse.click(x, y);
+        await pane.waitFor();
+        await dm.waitForTimeout(600);
+        await at(to[0], to[1], `${from.join(" x ")} to ${to.join(" x ")}`);
+      }
+      const sizes = [1000, 1440, 980, 1280, 1100, 1600, 920, 1200, 760, 1360].flatMap((width, i) => [700, 900, 560, 800].map((height) => [width, i % 2 ? height : 1460 - height] as const));
+      for (const [tool, scale, place] of [["Pin", 1, { x: 500, y: 300 }], ["Trap", 1.3, { x: 420, y: 330 }]] as const) {
+        await setUp(dm, { width: 1440, height: 900, scale });
+        await card.waitFor();
+        await dm.waitForTimeout(600);
+        await fit(dm);
+        await pickTool(dm, tool);
+        await dm.mouse.click(place.x, place.y);
+        await pane.waitFor();
+        await dm.waitForTimeout(400);
+        for (const [width, height] of sizes) await at(width, height, `${tool} at ${scale}, ${width} x ${height}`);
+      }
+      await shots.take(dm, "framing-pane-after-40-sizes");
+    } finally {
+      dm.off("pageerror", heard);
+      await ops.send({ t: "encounter.end" }).catch(() => undefined);
+      await ops.send({ t: "token.delete", tokenId: dragon });
+    }
+  });
+
   test("8. Fit keeps clear of the cards, a card that goes moves nothing, and a turned screen with a sheet open fits again", async () => {
     await setUp(dm, { width: 1180, height: 820, scale: 1 });
     await fight([goblins[0]!.id]);

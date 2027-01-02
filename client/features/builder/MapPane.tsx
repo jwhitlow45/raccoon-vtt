@@ -60,7 +60,8 @@ export function MapPane(props: {
   const lane = useAlertsLane(viewport);
   const place = panePlacement({ viewport, insets, box, height: height ?? PANE_HEIGHT_UNMEASURED, lane });
   usePublishPaneLane(place.kind === "card" && !hidden ? (place.lane ?? null) : null, onClose);
-  usePublishPaneBox(thing.id, hidden ? null : place, height ?? PANE_HEIGHT_UNMEASURED);
+  // Once it is measured, before it is painted: the turn card keeps what it gave way for, and that is where the pane stands.
+  usePublishPaneBox(thing.id, hidden || height === null ? null : place, height ?? PANE_HEIGHT_UNMEASURED);
 
   // A bottom sheet brings its thing into view above it, once for each, so a later pan away is the DM's to keep.
   const scope = useRoomScope();
