@@ -348,6 +348,13 @@ describe("twodms: two DMs change one fight at the same moment", { concurrency: f
           const said = notice("Wolf, Goblin 1, Goblin 2 and 1 more are not at what you typed.").or(notice(/and 1 more are not at what you typed\./)).first();
           await said.waitFor();
           const use = said.getByRole("button", { name: "Use mine", exact: true });
+          // Whole as it comes, or the one row whose tap shows all of it.
+          const cut = await said.evaluate((el) => {
+            const box = el.parentElement!.parentElement!.parentElement!.parentElement!;
+            const [own, room] = [el.getBoundingClientRect(), box.getBoundingClientRect()];
+            return getComputedStyle(box).overflowY === "auto" ? Math.max(room.top - own.top, own.bottom - room.bottom) : 0;
+          });
+          if (cut > 1) off.push(`notice ${where}: ${cut} px cut`);
           await waitFor(`Use mine in reach at ${where}`, async () => ((await wholeInReach(use)) ? true : null));
           off.push(...alignmentLines(await measureAlignment(said), `notice ${where}`));
           await shots.take(dm, `twob-8-notice-${where}`);
@@ -367,6 +374,28 @@ describe("twodms: two DMs change one fight at the same moment", { concurrency: f
         }
       }
     } finally {
+      await at(dm, DESK, 1);
+    }
+    assert.deepEqual(off, []);
+  });
+
+  test("twob-8b. a creature whose name takes two lines stands in line with its boxes under it and the line that another DM's number brings", async () => {
+    const long = "Ancient Shadow Dragon of the Flooded Mill";
+    await ops.send({ t: "token.update", tokenId: run.wolf, patch: { name: long } });
+    const off: string[] = [];
+    try {
+      for (const [size, scale] of [[LEAST, 1.3], [LEAST, 1], [PHONE, 1.3], [DESK, 1]] as const) {
+        await fight();
+        await at(dm, size, scale);
+        const form = await typeSeveral(dm);
+        await box(dm, long).fill("9");
+        await set(run.rows.wolf, 5);
+        await form.getByText("Now 5. Save values puts your 9 in its place.", { exact: true }).waitFor();
+        off.push(...alignmentLines(await measureAlignment(form), `${size.width} at ${scale}`));
+        await shots.take(dm, `twob-8b-${size.width}-${Math.round(scale * 100)}`);
+      }
+    } finally {
+      await ops.send({ t: "token.update", tokenId: run.wolf, patch: { name: "Wolf" } });
       await at(dm, DESK, 1);
     }
     assert.deepEqual(off, []);

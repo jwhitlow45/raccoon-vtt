@@ -151,7 +151,18 @@ export function Toasts(props: {
   const buttons: ReadonlySet<number> = new Set(showing.filter(hasButtons).map((t) => t.id));
   // Whether the one row stood in place of the stack as last drawn.
   const rowStood = useRef(false);
-  const overBars = props.top !== null && slot === null && !props.paneStands && props.layer !== null && toastsOverBars({ floor, top: props.top, cards: props.spanning && props.cardsFoot !== null, low: props.low });
+  /*
+   * So does a newest toast that its room cuts, as one of three lines and a
+   * button does over a sheet at a large interface size (LP129-TOAST-1). How
+   * tall it is, only its stack tells, before the page paints. It stays in the
+   * row at this size of screen, since what the row moves would give it its
+   * room back, and it would go to and fro.
+   */
+  const newest = showing[showing.length - 1];
+  const cut = JSON.stringify([newest?.id, newest?.text, width, height, zoom]);
+  const [cutAs, setCutAs] = useState("");
+  const rowTakes = floor !== null && props.row?.right != null && !props.paneStands;
+  const overBars = props.top !== null && slot === null && !props.paneStands && props.layer !== null && ((rowTakes && cutAs === cut) || toastsOverBars({ floor, top: props.top, cards: props.spanning && props.cardsFoot !== null, low: props.low }));
   const cardsWait = useStore(dockStore, (s) => s.columnWaits);
   const paneCard = useStore(useScoped(dockSlot), (s) => (showing.length > 0 ? s.paneCard : null));
   const byPane = paneCard && props.top !== null && !overBars ? toastsByPane({ pane: paneCard, top: props.top, low: props.low, across: props.across, cards: props.spanning && cardsWait ? props.edges : null, mapWidth: props.mapWidth }) : null;
@@ -167,7 +178,6 @@ export function Toasts(props: {
    * toast stays there: the alerts make way for a row, which would give a
    * side its room back, and the toast would go to and fro with them.
    */
-  const newest = showing[showing.length - 1];
   const besides = overBars && wholeToast === undefined ? (props.row?.besides ?? []) : [];
   const holds = sidesTriedFor({ toast: newest, screen: [width, height, zoom], overBar, besides });
   const [tried, setTried] = useState({ holds: "", sides: 0 });
@@ -298,6 +308,9 @@ export function Toasts(props: {
     const wasRow = dockStore.getState().toastRow;
     if (nextRow === null ? wasRow !== null : wasRow === null || Math.abs(wasRow.top - nextRow.top) > 0.5 || Math.abs(wasRow.bottom - nextRow.bottom) > 0.5) dockStore.setState({ toastRow: nextRow });
     const tall = (t: Toast) => hosts.current.get(t.id)?.firstElementChild?.getBoundingClientRect().height ?? 0;
+    const stack = (newest && low.includes(newest) ? stacks.layer : stacks.notices).box.current;
+    const ends = lowerFloor(props.foot, props.openFloor);
+    if (newest && stack && ends !== null && rowTakes && !overBars && slot === null && tall(newest) > ends * zoom - stack.getBoundingClientRect().top + 0.5) setCutAs(cut);
     for (const [stack, list] of [
       [stacks.notices, overMap],
       [stacks.layer, low],
