@@ -75,7 +75,7 @@ export function LabelEditor(props: { label: Label; onClose(): void; sheet: boole
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
       <PaneHeader
-        sticky
+        sticky="pane"
         title="Label"
         closeLabel="Close without saving"
         onClose={props.onClose}

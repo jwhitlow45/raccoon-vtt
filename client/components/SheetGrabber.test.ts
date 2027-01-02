@@ -82,7 +82,7 @@ describe("the sheet grabber", () => {
     assert.equal(grabbers(markup).length, 1);
     // A sticky header already reaches over the frame's 4 px and keeps a pane row's 2 px under its buttons, so it grows 4 px, as a pane's own does.
     const row = styleOf(/^<div[^>]*>/.exec(markup)?.[0] ?? "");
-    assert.match(row, /padding:10px var\(--pane-pad-x, 12px\) 2px/);
+    assert.match(row, /padding:10px 12px 2px/);
     assert.match(row, /min-height:56px/);
     assert.match(styleOf(grabbers(markup)[0] ?? ""), /top:5px/);
   });
@@ -132,7 +132,7 @@ describe("the sheet grabber", () => {
         assert.match(paneRow, new RegExp(`padding-top:${room - 2}px(;|$)`), d.id);
         assert.match(paneRow, new RegExp(`min-height:${48 + room - 2}px`), d.id);
         const sticky = styleOf(/^<div[^>]*>/.exec(renderToStaticMarkup(createElement(PaneHeader, { title: "Label", onClose() {}, grab: true, sticky: true })))?.[0] ?? "");
-        assert.match(sticky, new RegExp(`padding:${room}px var\\(--pane-pad-x, 12px\\) 2px`), d.id);
+        assert.match(sticky, new RegExp(`padding:${room}px 12px 2px`), d.id);
         assert.match(sticky, new RegExp(`min-height:${48 + room - 2}px`), d.id);
       }
     } finally {
@@ -214,7 +214,7 @@ describe("PS-B. the step arrows", () => {
     assert.match(row, /padding-top:42px/);
     assert.match(row, /min-height:90px/);
     const sticky = withMedia(["(any-pointer: fine)"], () => renderToStaticMarkup(createElement(PaneHeader, { title: "Label", onClose() {}, grab: true, sticky: true, controls: controls("normal", false) })));
-    assert.match(styleOf(/^<div[^>]*>/.exec(sticky)?.[0] ?? ""), /padding:44px var\(--pane-pad-x, 12px\) 2px/);
+    assert.match(styleOf(/^<div[^>]*>/.exec(sticky)?.[0] ?? ""), /padding:44px 12px 2px/);
     const roll = withMedia(["(any-pointer: fine)"], () => renderToStaticMarkup(createElement(SheetGrabber, { controls: controls("normal", false), putAway: "Put away roll" })));
     assert.deepEqual(steps(roll).map((b) => b.name), ["Put away roll"]);
   });

@@ -105,7 +105,7 @@ function LinkEditor(props: { link: FloorLink; sheet: boolean; onClose(): void; c
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
       {/* Two lines, so a long title such as "Opening down to Ground floor" reads whole in the card's width. */}
-      <PaneHeader title={<span role="heading" aria-level={2}>{paneTitle(dir, link.kind, farName)}</span>} sticky lines={2} closeLabel="Close" onClose={props.onClose} grab={props.sheet} controls={props.controls} />
+      <PaneHeader title={<span role="heading" aria-level={2}>{paneTitle(dir, link.kind, farName)}</span>} sticky="pane" lines={2} closeLabel="Close" onClose={props.onClose} grab={props.sheet} controls={props.controls} />
       <Line>
         <Go ref={goRef} onClick={goTo}>
           {goToFloor(farName)}

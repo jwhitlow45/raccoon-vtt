@@ -13,6 +13,8 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { actionsSqueezed, HideButton, PaneHeader, SheetHeader, titleRoom } = await import("./SheetHeader.tsx");
 const { Icon } = await import("./Icon.tsx");
+const { stickyPaneFoot } = await import("./Sheet.tsx");
+const { theme } = await import("../lib/theme.ts");
 
 const svg = (markup: string) => /<svg[\s\S]*?<\/svg>/.exec(markup)?.[0] ?? "";
 const icon = (name: "collapsePanel" | "chevronRight" | "chevronUp" | "chevronDown" | "back") => renderToStaticMarkup(createElement(Icon, { name }));
@@ -200,17 +202,27 @@ describe("a header whose title wraps", () => {
  * It gives that back with a 48 px row's 2 px above and below its buttons,
  * so its Close and title stand where a map pane's header puts them, 6 px
  * under the frame's top edge inside its border, not 4
- * (docs/design/design-v1-polish.md R7). In a frame that says its padding, as
- * a map pane does (Sheet.tsx paneBodyPadding), it goes by that.
+ * (docs/design/design-v1-polish.md R7).
  */
 describe("a sticky pane header", () => {
   const row = (markup: string) => /^<div[^>]*style="([^"]*)"/.exec(markup)?.[1] ?? "";
 
   test("pads 6 px above its buttons and 2 below, 52 px in all, over the frame's 4 px it takes back", () => {
     const style = row(renderToStaticMarkup(createElement(PaneHeader, { title: "Goblin", onClose() {}, sticky: true })));
-    assert.match(style, /top:calc\(-1 \* var\(--pane-pad-top, 0px\)\);.*margin:-4px calc\(-1 \* var\(--pane-pad-x, 12px\)\) 0/);
-    assert.match(style, /padding:6px var\(--pane-pad-x, 12px\) 2px/);
+    assert.match(style, /margin:-4px -12px 0/);
+    assert.match(style, /padding:6px 12px 2px/);
     assert.match(style, /min-height:52px/);
+  });
+
+  test("in a map pane keeps its edges where the foot's are, its fill over the sides by shadows alone, and stops at the pane's top", () => {
+    for (const grab of [false, true]) {
+      const style = row(renderToStaticMarkup(createElement(PaneHeader, { title: "Pin", onClose() {}, sticky: "pane", grab })));
+      const foot = stickyPaneFoot(8, theme.color.surface);
+      assert.match(style, /margin:-4px 0 0/);
+      assert.match(style, grab ? /padding:10px 0 2px/ : /padding:6px 0 2px/);
+      assert.ok(style.includes(`box-shadow:${foot.boxShadow}`), style);
+      assert.ok(style.includes("top:calc(-1 * var(--pane-pad-top, 0px))"));
+    }
   });
 
   test("stands its buttons where a pane's own header does: 2 px under the frame's padding, as a 48 px row centers 44 px buttons", () => {
@@ -218,7 +230,7 @@ describe("a sticky pane header", () => {
     assert.match(own, /min-height:48px/);
     assert.match(own, /align-items:center/);
     const sticky = row(renderToStaticMarkup(createElement(PaneHeader, { title: "Goblin", onClose() {}, sticky: true })));
-    const [top, , bottom] = (/padding:(\d+)px var\(--pane-pad-x, (\d+)px\) (\d+)px/.exec(sticky) ?? []).slice(1).map(Number);
+    const [top, , bottom] = (/padding:(\d+)px (\d+)px (\d+)px/.exec(sticky) ?? []).slice(1).map(Number);
     const reach = Number(/margin:-(\d+)px/.exec(sticky)?.[1]);
     assert.equal(top! - reach, (48 - 44) / 2, "the sticky header's buttons stand higher or lower than a pane's");
     assert.equal(bottom, (48 - 44) / 2);

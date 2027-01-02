@@ -435,8 +435,6 @@ function IconAlone(props: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" |
 export const GRIP_ATTR = "data-pane-grip";
 /** Marks a sticky header, so the frame that scrolls under it can keep a control it scrolls into view clear of it. */
 export const STICKY_HEADER_ATTR = "data-sticky-header";
-/** The side padding of the frame a sticky header stands in. */
-const PANE_SIDE = `var(--pane-pad-x, ${theme.space(3)}px)`;
 
 /**
  * The header of a pane over the map (docs/design/design-v1-visual.md 2.3): the
@@ -450,8 +448,10 @@ const PANE_SIDE = `var(--pane-pad-x, ${theme.space(3)}px)`;
  * docs/design/design-v1-token-window.md 4): `handle` makes the row the pane's
  * handle, with its grip button at the start and no scrolling or zooming
  * under a finger on it. `sticky` keeps the row at the top of the pane's
- * scrolling frame on an opaque fill that reaches across the frame's side
- * padding (12 px, or what Sheet.tsx paneBodyPadding says), so the handle and the close never scroll away. `lines`
+ * scrolling frame on an opaque fill that reaches across the frame's 12 px
+ * side padding, so the handle and the close never scroll away. In a frame
+ * that says its own padding (Sheet.tsx paneBodyPadding), as a map pane does,
+ * `sticky` is "pane", and the fill goes over the sides as its foot's does. `lines`
  * lets the title wrap to that many lines before it is cut short. Its lines
  * break only between words, and a word longer than its line ends in an
  * ellipsis (TITLE_STYLE), so a narrow window shows "Gob…" over "1" rather
@@ -468,7 +468,7 @@ export function PaneHeader(props: {
   actions?: ReactNode;
   beforeClose?: ReactNode;
   handle?: PaneHandle;
-  sticky?: boolean;
+  sticky?: boolean | "pane";
   lines?: number;
   /** The grab area of a pane standing as a bottom sheet, which swipes (lib/sheetSwipe.ts). */
   grab?: boolean;
@@ -552,8 +552,7 @@ export function PaneHeader(props: {
         ...(sticky
           ? {
               position: "sticky",
-              // A sticky box keeps inside its scroller's padding, where what scrolls would show over it.
-              top: "calc(-1 * var(--pane-pad-top, 0px))",
+              top: 0,
               zIndex: 1,
               /*
                * The frame's 4 px top padding and 12 px side padding, taken
@@ -562,10 +561,20 @@ export function PaneHeader(props: {
                * its buttons, so its Close and title stand where a pane's own
                * header puts them.
                */
-              margin: `-${PANE_FRAME_TOP}px calc(-1 * ${PANE_SIDE}) 0`,
-              padding: `${PANE_TOP_SPACE + lift}px ${PANE_SIDE} ${PANE_ROW_SPACE}px`,
+              margin: `-${PANE_FRAME_TOP}px -${theme.space(3)}px 0`,
+              padding: `${PANE_TOP_SPACE + lift}px ${theme.space(3)}px ${PANE_ROW_SPACE}px`,
               minHeight: 48 + PANE_FRAME_TOP + lift,
               background: theme.color.surface,
+            }
+          : null),
+        ...(sticky === "pane"
+          ? {
+              // A sticky box keeps inside its scroller's padding, where what scrolls would show over it.
+              top: "calc(-1 * var(--pane-pad-top, 0px))",
+              // Its own edges stay where the foot's are (Sheet.tsx stickyPaneFoot), and shadows of its fill cover the sides.
+              margin: `-${PANE_FRAME_TOP}px 0 0`,
+              padding: `${PANE_TOP_SPACE + lift}px 0 ${PANE_ROW_SPACE}px`,
+              boxShadow: theme.shadow.paneSides(theme.color.surface),
             }
           : null),
       }}
