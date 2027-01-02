@@ -36,7 +36,8 @@ function inlineEffectIds(actor: { effects: readonly { id: string }[] } | { ref: 
 
 export const ID_RULES: { readonly [T in OpType]: IdRule<T> } = {
   "room.update": "none",
-  "room.setPlayerScene": "none",
+  // The run its sound starts, as a play's below.
+  "room.setPlayerScene": "natural",
   "view.follow": "none",
   "view.blackout": "none",
   "member.update": "none",
@@ -261,7 +262,7 @@ const PLAYING = "playing";
 
 export const NEW_ID_PATHS: { readonly [T in OpType]: NewIdRule<T> } = {
   "room.update": "none",
-  "room.setPlayerScene": "none",
+  "room.setPlayerScene": { nested: (op) => (op.sound ? [{ key: PLAYING, id: op.sound.run }] : []) },
   "view.follow": "none",
   "view.blackout": "none",
   "member.update": "none",

@@ -4,7 +4,7 @@ import { keys } from "../keys.ts";
 import type { RoomState, Viewer } from "../model.ts";
 import type { Op } from "../protocol.ts";
 import { applyOp, type Applied, type Env } from "../reducer.ts";
-import { soundDue, soundStep, type FiredEffect, type MusicRun, type Playing, type Playlist, type SceneSound, type Sound, type SoundUse } from "../sound.ts";
+import { seededShuffle, soundDue, soundStep, type FiredEffect, type MusicRun, type Playing, type Playlist, type SceneSound, type Sound, type SoundUse } from "../sound.ts";
 import { AT, DM, member, room } from "../testutil.ts";
 import { undoScope } from "../undoScope.ts";
 import { SOUND_WORDS } from "./sound.ts";
@@ -695,6 +695,81 @@ describe("a scene's Shuffle on the run it starts (docs/design/design-v1-music-pl
     const r = step(played, scene, 1_000);
     assert.equal(r.state.playing!.music, played.playing!.music);
     assert.equal(r.state.playing!.music?.shuffle, undefined);
+  });
+});
+
+describe("a move of the players that starts the scene's sound", () => {
+  const TAVERN_SOUND: SceneSound = { music: { playlistId: "tavern", repeat: "all", fade: 5 }, loops: [{ soundId: "crowd", volume: 30 }, { soundId: "rain", volume: 20 }] };
+  const there = (sound: SceneSound = TAVERN_SOUND) => withSceneSounds(soundRoom(), { s2: sound });
+  const shuffled: SceneSound = { ...TAVERN_SOUND, music: { ...TAVERN_SOUND.music!, shuffle: true } };
+  const move = (more: object = {}): Op => ({ t: "room.setPlayerScene", sceneId: "s2", sound: { run: "r1", seed: "k1" }, ...more }) as Op;
+  const music = (state: RoomState) => state.playing?.music ?? null;
+
+  test("plays what the scene's own op would, in the one step", () => {
+    const moved = step(there(), move()).state;
+    const apart = step(step(there(), { t: "room.setPlayerScene", sceneId: "s2" }).state, { t: "sound.scene", sceneId: "s2", run: "r1", order: ["m1", "m2", "m3"], onMove: true }).state;
+    assert.deepEqual(moved.playing, apart.playing);
+    assert.deepEqual(music(moved), tavernRun);
+    const song = { music: { soundId: "m2", repeat: "one", fade: 0 }, loops: [] } as const;
+    assert.deepEqual(music(step(there(song as never), move()).state), { run: "r1", order: ["m2"], index: 0, repeat: "one", fade: 0, now: { soundId: "m2", at: S0 } });
+  });
+
+  test("a move without it, one to a scene with no sound, and one that finds the players there leave what plays", () => {
+    const playing = step(there(), { t: "music.play", run: "theirs", soundId: "m3", order: ["m3"], repeat: "all", fade: 0 }).state;
+    for (const [state, op] of [[playing, { t: "room.setPlayerScene", sceneId: "s2" }], [{ ...playing, scenes: { ...playing.scenes, s2: { ...playing.scenes.s2!, sound: undefined } } } as RoomState, move()], [step(playing, { t: "room.setPlayerScene", sceneId: "s2" }).state, move({ lift: true })]] as [RoomState, Op][]) {
+      const r = step(state, op, 1_000);
+      assert.equal(r.state.playing, state.playing);
+      assert.equal(r.touched.includes(keys.playing), false);
+    }
+  });
+
+  test("ending the blackout for players who are there already starts it", () => {
+    const dark = step(step(there(), { t: "room.setPlayerScene", sceneId: "s2" }).state, { t: "view.blackout", blackout: true }).state;
+    assert.equal(music(step(dark, move()).state), null, "still dark, as a Move players here leaves it");
+    assert.equal(music(step(dark, move({ lift: true })).state)?.run, "r1");
+  });
+
+  test("the same playlist and the same background sounds play on", () => {
+    const before = step(step(there(), playTavern).state, { t: "loop.start", id: "l1", soundId: "rain", volume: 70 }).state;
+    const after = step(before, move({ sound: { run: "r2", seed: "k2" } }), 5_000).state;
+    assert.equal(music(after)?.run, "r1");
+    assert.deepEqual(after.playing!.loops, { l1: { soundId: "rain", at: S0, volume: 20 }, "r2-0": { soundId: "crowd", at: startAt(5_000), volume: 30 } });
+  });
+
+  test("the order is the playlist's tracks as they are now, mixed by the seed and never by the run", () => {
+    const order = (run: string, seed: string, state = there(shuffled)) => music(step(state, move({ sound: { run, seed } })).state)!.order!;
+    assert.deepEqual(order("r1", "k1"), seededShuffle(["m1", "m2", "m3"], "k1"));
+    assert.equal(music(step(there(shuffled), move()).state)!.shuffle, true);
+    const seeds = Array.from({ length: 20 }, (_, i) => `k${i}`);
+    assert.ok(new Set(seeds.map((seed) => order("r1", seed).join())).size > 1, "one run's id goes with several orders");
+    assert.equal(new Set(seeds.map((run) => order(run, "k1").join())).size, 1, "and the run's id changes none");
+    const less = step(there(shuffled), { t: "playlist.update", id: "tavern", sounds: ["m3", "m1"] }).state;
+    assert.deepEqual(order("r1", "k1", less), seededShuffle(["m3", "m1"], "k1"));
+  });
+
+  test("it never refuses the move: with the playlist deleted or empty, or a track gone, it plays what is left", () => {
+    const loud = step(there(), { t: "music.play", run: "theirs", soundId: "m3", order: ["m3"], repeat: "all", fade: 0 }).state;
+    const empty = step(loud, { t: "playlist.update", id: "tavern", sounds: [] }).state;
+    const deleted = step(loud, { t: "playlist.delete", id: "tavern" }).state;
+    // Named by a scene that no op would leave so, as a hand-made backup could.
+    const dangling = { ...loud, playlists: {} } as RoomState;
+    for (const state of [empty, deleted, dangling]) {
+      const r = step(state, move());
+      assert.equal(music(r.state), null, "the music stops");
+      assert.equal(Object.keys(r.state.playing!.loops).length, 2);
+    }
+    const { m1: _gone, ...left } = LIBRARY;
+    assert.deepEqual(music(step({ ...there(), sounds: left } as RoomState, move()).state)!.order, ["m2", "m3"]);
+  });
+
+  test("its Undo and its Redo move the players and leave the music, whatever anybody played since", () => {
+    const moved = step(there(), move());
+    assert.deepEqual(moved.inverse!.map((e) => e.key), [keys.meta]);
+    const song = step(moved.state, { t: "music.play", run: "theirs", soundId: "m3", order: ["m3"], repeat: "all", fade: 0 }, 1_000).state;
+    const undone = step(song, { t: "sys.restore", entries: moved.inverse!, from: "undo" } as Op, 2_000);
+    assert.deepEqual([undone.state.meta.playerSceneId, undone.state.playing], ["s1", song.playing]);
+    const redone = step(undone.state, { t: "sys.restore", entries: undone.inverse!, from: "redo" } as Op, 3_000);
+    assert.deepEqual([redone.state.meta.playerSceneId, redone.state.playing], ["s2", song.playing]);
   });
 });
 

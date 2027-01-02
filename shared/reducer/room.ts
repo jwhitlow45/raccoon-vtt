@@ -13,7 +13,7 @@ import { invalid, gone, type Tx } from "./tx.ts";
 import { deleteToken } from "./tokens.ts";
 import { ownEntry } from "../records.ts";
 import { normalWeather } from "../weather.ts";
-import { checkedSceneSound } from "./sound.ts";
+import { checkedSceneSound, sceneSoundOnMove } from "./sound.ts";
 import { afterRemoval, floorAdd, ONE_FLOOR } from "./floors.ts";
 import { patchedVision } from "./sceneVision.ts";
 import { deleteSet, FLOOR_WORDS, floorsOf } from "../rules/floors.ts";
@@ -53,7 +53,10 @@ function storedShape(choice: "squares" | GridShape): GridShape | undefined {
 export function roomSetPlayerScene(tx: Tx, op: OpOf<"room.setPlayerScene">): void {
   tx.scene(op.sceneId);
   const { meta } = tx.state;
+  const arrive = meta.playerSceneId !== op.sceneId || (op.lift === true && meta.view?.blackout === true);
   tx.write(keys.meta, { ...meta, playerSceneId: op.sceneId, ...(op.lift ? { view: { ...meta.view, blackout: false } } : {}) });
+  // Players who are there already and see the scene keep what plays, such as the track another DM picked since.
+  if (op.sound && arrive) sceneSoundOnMove(tx, op.sceneId, op.sound);
 }
 
 /**

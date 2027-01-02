@@ -104,6 +104,12 @@ function runReads(state: RoomState): Read[] {
   return [...playingRead(state), ...(music?.order ?? []).map((id) => ({ key: keys.sound(id) }))];
 }
 
+/** What a scene's sound reads beside the scene: what plays, and the playlist its music names, whose tracks the op or the room puts in order. */
+function sceneMusicReads(state: RoomState, sceneId: string): Read[] {
+  const playlistId = ownEntry(state.scenes, sceneId)?.sound?.music?.playlistId;
+  return [...runReads(state), ...(playlistId !== undefined ? [{ key: keys.playlist(playlistId) }] : [])];
+}
+
 /**
  * The sounds a queue edit names, which it checks are music, and for
  * Shuffle off the run's playlist, whose order it puts back
@@ -225,7 +231,7 @@ export function opReads(op: Op, state: RoomState): Reads {
     case "view.blackout":
       return of([{ key: keys.meta }]);
     case "room.setPlayerScene":
-      return of([{ key: keys.meta }, { key: keys.scene(op.sceneId) }]);
+      return of([{ key: keys.meta }, { key: keys.scene(op.sceneId) }, ...(op.sound ? sceneMusicReads(state, op.sceneId) : [])]);
     case "member.update":
       return of([{ key: keys.member(op.memberId) }]);
 
@@ -516,16 +522,8 @@ export function opReads(op: Op, state: RoomState): Reads {
       return of(playingRead(state));
     case "effect.fire":
       return of([...playingRead(state), { key: keys.meta }, ...(op.soundId !== undefined ? [{ key: keys.sound(op.soundId) }] : [])]);
-    case "sound.scene": {
-      const music = ownEntry(state.scenes, op.sceneId)?.sound?.music;
-      return of([
-        { key: keys.scene(op.sceneId) },
-        { key: keys.meta },
-        ...runReads(state),
-        ...(music?.playlistId !== undefined ? [{ key: keys.playlist(music.playlistId) }] : []),
-        ...op.order.map((id) => ({ key: keys.sound(id) })),
-      ]);
-    }
+    case "sound.scene":
+      return of([{ key: keys.scene(op.sceneId) }, { key: keys.meta }, ...sceneMusicReads(state, op.sceneId), ...op.order.map((id) => ({ key: keys.sound(id) }))]);
     case "clock.stop":
     case "clock.update":
     case "clock.set":

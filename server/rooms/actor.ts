@@ -2926,6 +2926,8 @@ export class RoomActor {
       return;
     }
     op = withAssetSizes(op, facts);
+    // A server whose sound is off starts none, and a room at its storage limit takes a move for adding nothing.
+    if (this.#opts.roomSound === false || this.readOnly) op = withoutMoveSound(op);
     // A player's copy may lack the ground their creatures land on (docs/design/design-v1-map-discovery.md 6), so the real build sets their heights.
     if (viewer.role === "player") op = landedOp(op, this.#staged.state);
     else if (olderPage(conn)) op = olderPagePlaces(op, this.#staged.state);
@@ -3051,6 +3053,12 @@ export class RoomActor {
         }
         return true;
       });
+    }
+    // A move that the room has no space for with its sound goes without it, rather than be refused over its music.
+    const still = reduced.ok ? op : withoutMoveSound(op);
+    if (still !== op) {
+      op = still;
+      reduced = this.#reduce(op, viewer, asks, at, mintedTimes, restoresBookkeeping, recorded, fresh, judge);
     }
     if (!reduced.ok && reduced.code === "forget" && cmd.group !== undefined) this.#askRefused.set(key, cmd.group);
     if (!reduced.ok) {
@@ -3619,7 +3627,8 @@ export class RoomActor {
   /**
    * The byte lines an op meets (sizeGuard.ts): none for a deletion or the
    * server's own op. A move of the players' scene that leaves the room's
-   * reserves no larger is never refused, so cleanup never needs new room. A
+   * reserves no larger is never refused, so cleanup never needs new room,
+   * but one that starts the scene's sound adds a run and is judged by it. A
    * player's op meets only the far line, with per-player vision's reserves
    * at their widest. The DM's meets the near lines over their part and the
    * far line, at the widest when the op raises them, so a lone DM cannot
@@ -3629,7 +3638,7 @@ export class RoomActor {
    */
   #bytesMeet(op: Op, kind: LimitKind, viewer: Viewer, next: RoomState, grown: readonly string[], growth: number): LimitCheck {
     const before = this.#staged.state;
-    if (kind.far === "deletion" || FAR_TREATMENT[op.t] === "server" || (op.t === "room.setPlayerScene" && roomReserves(next) <= roomReserves(before))) {
+    if (kind.far === "deletion" || FAR_TREATMENT[op.t] === "server" || (op.t === "room.setPlayerScene" && op.sound === undefined && roomReserves(next) <= roomReserves(before))) {
       this.#sizes.counted(next, grown, growth, before);
       return { ok: true };
     }
@@ -5704,6 +5713,13 @@ function withAssetSizes(op: Op, facts: Map<string, AssetFact>): Op {
   // A floor from a file brings its map in `floor.own`, as a new scene does in `scene` (docs/design/design-v1-floors.md phase 3, 3.4).
   if (op.t === "scene.create" && op.floor?.own?.map) return { ...op, floor: { ...op.floor, own: { ...op.floor.own, map: withVideoFacts(withMapSize(op.floor.own.map, facts), facts) } } };
   return op;
+}
+
+/** A move of the players without the scene's sound, or any other op as it is. */
+function withoutMoveSound(op: Op): Op {
+  if (op.t !== "room.setPlayerScene" || op.sound === undefined) return op;
+  const { sound: _sound, ...move } = op;
+  return move;
 }
 
 /** A map's or a phase's still at its row's size, where the row is a map image. */

@@ -2361,8 +2361,12 @@ const stateClientOps = [
    * step (docs/design/design-v1-one-roll-once.md 2.2). `expect`, here and on four more presses, is what the button was
    * pressed on (shared/presses.ts), and the room refuses the press where something else stands there. It is checked where
    * ops arrive, never on replay, and an op without it is taken as it is.
+   *
+   * `sound`, from change format 80, starts the scene's own sound in the same write:
+   * `run` is the new run's id, and `seed` mixes the order of a playlist the scene shuffles. Players are sent the run's id,
+   * so the seed is an id of its own that no copy and no answer holds.
    */
-  op("room.setPlayerScene", { sceneId: id, lift: z.literal(true).optional(), expect: syncHash.optional() }),
+  op("room.setPlayerScene", { sceneId: id, lift: z.literal(true).optional(), expect: syncHash.optional(), sound: z.strictObject({ run: runId, seed: runId }).optional() }),
   op("view.follow", { follow: z.boolean() }),
   op("view.blackout", {
     blackout: z.boolean(),

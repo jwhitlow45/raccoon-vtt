@@ -107,6 +107,11 @@ describe("the new-id fields an op carries (NEW_ID_PATHS)", () => {
     assert.deepEqual(v7({ t: "effect.fire", id: fresh, builtin: "click" } as Op, DM, null, behind), [], "an effect fired behind a blackout is held too");
   });
 
+  test("a run that a move of the players starts: new where nothing plays under it", () => {
+    const move = (run?: string) => v7({ t: "room.setPlayerScene", sceneId: "s1", ...(run ? { sound: { run, seed: uuidv7(T) } } : {}) } as Op);
+    assert.deepEqual([move(fresh), move(old), move(sealed), move()], [[fresh], [], [], []], "the seed is no thing's id");
+  });
+
   test("a scene's map phases: new where the scene lacks them", () => {
     const update = (...ids: string[]) => ({ t: "scene.update", sceneId: "s1", patch: { phases: ids.map(phase) } }) as unknown as Op;
     assert.deepEqual(v7(update(old, fresh, sealed)), [fresh]);
@@ -138,7 +143,7 @@ describe("the new-id fields an op carries (NEW_ID_PATHS)", () => {
 
   test("ops that bring things back, the server's own and every other kind list no keys or nested fields", () => {
     const withPaths = (Object.keys(NEW_ID_PATHS) as OpType[]).filter((t) => NEW_ID_PATHS[t] !== "none").sort();
-    assert.deepEqual(withPaths, ["build.label", "build.lights", "build.stamps", "character.create", "character.update", "effect.fire", "journal.update", "loop.start", "music.jump", "music.play", "music.resume", "music.skip", "pin.put", "roll.change", "scene.update", "sound.scene"]);
+    assert.deepEqual(withPaths, ["build.label", "build.lights", "build.stamps", "character.create", "character.update", "effect.fire", "journal.update", "loop.start", "music.jump", "music.play", "music.resume", "music.skip", "pin.put", "roll.change", "room.setPlayerScene", "scene.update", "sound.scene"]);
     for (const t of ["undo", "redo", "sys.restore"] as const) assert.equal(NEW_ID_PATHS[t], "none");
     for (const t of Object.keys(NEW_ID_PATHS) as OpType[]) if (t.startsWith("sys.")) assert.equal(NEW_ID_PATHS[t], "none", t);
   });

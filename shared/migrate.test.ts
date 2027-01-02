@@ -2640,6 +2640,7 @@ describe("op version 80, a change says what it changes (TWO_AT_ONCE_OP_VERSION)"
     { t: "scene.update", sceneId: "s1", patch: { phase: { swap: ["day", "night"] } } },
     { t: "scene.setMap", sceneId: "s1", map: { assetId: "a1", widthPx: 10, heightPx: 10, cellPx: 1, originPx: { x: 0, y: 0 } }, phaseId: "day" },
     { t: "scene.setGrid", sceneId: "s1", cellPx: 5, originPx: { x: 0, y: 0 }, of: { widthPx: 10, heightPx: 10 } },
+    { t: "room.setPlayerScene", sceneId: "s1", sound: { run: "r1", seed: "k1" } },
   ];
 
   test("is an identity step at 80, and the room format stays", () => {

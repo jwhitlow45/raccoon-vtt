@@ -13,6 +13,7 @@ import {
   musicAt,
   musicChanged,
   queueEdited,
+  seededShuffle,
   seekBoundMs,
   type FiredEffect,
   type LoopPlaying,
@@ -21,6 +22,7 @@ import {
   type MusicRun,
   type Playing,
   type Playlist,
+  type SceneMusic,
   type SceneSound,
   type Sound,
   type SoundId,
@@ -326,6 +328,8 @@ function play(tx: Tx, before: Playing, next: Playing): void {
   tx.write(keys.playing, next);
 }
 
+type RunSettings = Pick<MusicRun, "repeat" | "fade" | "shuffle">;
+
 /**
  * The run a play or a scene starts: the order the DM's device fixed must
  * hold the playlist's tracks, each once, or the one track, each a music
@@ -334,7 +338,7 @@ function play(tx: Tx, before: Playing, next: Playing): void {
  * (docs/design/design-v1-music-player.md 6.1). `shuffle` says the DM's
  * device mixed the order, which Shuffle's button shows.
  */
-function startedRun(tx: Tx, from: { playlistId?: string; soundId?: SoundId }, order: readonly SoundId[], run: string, index: number, settings: Pick<MusicRun, "repeat" | "fade" | "shuffle">, t: number): MusicRun {
+function startedRun(tx: Tx, from: { playlistId?: string; soundId?: SoundId }, order: readonly SoundId[], run: string, index: number, settings: RunSettings, t: number): MusicRun {
   if (from.playlistId !== undefined) {
     const playlist = playlistOf(tx, from.playlistId);
     const listed = new Set(playlist.sounds);
@@ -344,6 +348,11 @@ function startedRun(tx: Tx, from: { playlistId?: string; soundId?: SoundId }, or
   }
   checkTracks(tx.state, order);
   if (index >= order.length) throw invalid("the first track lies in the order");
+  return runOf(from, order, run, index, settings, t);
+}
+
+/** A new run of these tracks, whose first, at `index`, starts at `t`. */
+function runOf(from: Pick<MusicRun, "playlistId">, order: readonly SoundId[], run: string, index: number, settings: RunSettings, t: number): MusicRun {
   return {
     run,
     ...(from.playlistId !== undefined ? { playlistId: from.playlistId } : {}),
@@ -528,20 +537,51 @@ export function soundMix(tx: Tx, op: OpOf<"sound.mix">): void {
 export function soundScene(tx: Tx, op: OpOf<"sound.scene">): void {
   const scene = tx.scene(op.sceneId);
   if (op.onMove === true && tx.state.meta.playerSceneId !== op.sceneId) return;
-  const wanted = scene.sound;
-  if (!wanted) return;
+  if (!scene.sound) return;
   const playing = playingOf(tx.state);
+  play(
+    tx,
+    playing,
+    withSceneSound(tx, playing, scene.sound, op.run, (music, settings, t) => {
+      const from = music.playlistId !== undefined ? { playlistId: music.playlistId } : { soundId: music.soundId! };
+      // A playlist left with no tracks is silence.
+      return op.order.length === 0 && from.playlistId !== undefined && playlistOf(tx, from.playlistId).sounds.length === 0 ? null : startedRun(tx, from, op.order, op.run, 0, settings, t);
+    }),
+  );
+}
+
+/**
+ * The scene's sound as a move puts the players there, in the move's own
+ * step, so nothing another DM
+ * plays since can fall between the two. It never refuses the move: the
+ * order is the scene's tracks as the room has them now, and with none left
+ * the music stops. Bookkeeping, so the move's Undo leaves the music.
+ *
+ * `seed` mixes a playlist the scene shuffles and stays in the op. Mixed by
+ * the run's id, which players are sent, the order would tell them which
+ * tracks come next.
+ */
+export function sceneSoundOnMove(tx: Tx, sceneId: string, { run, seed }: { run: string; seed: string }): void {
+  const wanted = tx.scene(sceneId).sound;
+  if (!wanted) return;
+  const next = withSceneSound(tx, playingOf(tx.state), wanted, run, (music, settings, t) => {
+    const listed = music.playlistId === undefined ? [music.soundId!] : (ownEntry(tx.state.playlists, music.playlistId)?.sounds ?? []);
+    const tracks = listed.filter((id) => lengthAs(soundsOf(tx.state), id, "music") !== undefined);
+    return tracks.length === 0 ? null : runOf(music, music.shuffle === true ? seededShuffle(tracks, seed) : tracks, run, 0, settings, t);
+  });
+  tx.writeBookkeeping(keys.playing, next);
+}
+
+/** What plays once a scene's sound takes over, its music started by `start` unless it plays already. */
+function withSceneSound(tx: Tx, playing: Playing, wanted: SceneSound, run: string, start: (music: SceneMusic, settings: RunSettings, t: number) => MusicRun | null): Playing {
   const sounds = soundsOf(tx.state);
   const t = startOf(tx);
   const current = musicAt(playing.music, sounds, t);
   let music: MusicRun | null = current;
   if (wanted.music === null) music = null;
   else if (!sameMusic(current, wanted.music)) {
-    const from = wanted.music.playlistId !== undefined ? { playlistId: wanted.music.playlistId } : { soundId: wanted.music.soundId! };
     // The scene's Shuffle marks the run only from version 48: a stored op from before started its run with no flag.
-    const settings = { repeat: wanted.music.repeat, fade: wanted.music.fade, ...(wanted.music.shuffle === true && musicQueues(tx.env.opVersion) ? { shuffle: true as const } : {}) };
-    // A playlist left with no tracks is silence.
-    music = op.order.length === 0 && from.playlistId !== undefined && playlistOf(tx, from.playlistId).sounds.length === 0 ? null : startedRun(tx, from, op.order, op.run, 0, settings, t);
+    music = start(wanted.music, { repeat: wanted.music.repeat, fade: wanted.music.fade, ...(wanted.music.shuffle === true && musicQueues(tx.env.opVersion) ? { shuffle: true as const } : {}) }, t);
   }
   const loops: Record<string, LoopPlaying> = {};
   for (const id of Object.keys(playing.loops).sort()) {
@@ -553,11 +593,11 @@ export function soundScene(tx: Tx, op: OpOf<"sound.scene">): void {
   for (const want of wanted.loops) {
     if (Object.values(loops).some((l) => l.soundId === want.soundId)) continue;
     if (lengthAs(sounds, want.soundId, "loop") === undefined) continue;
-    let id = `${op.run}-${n++}`;
-    while (Object.hasOwn(loops, id)) id = `${op.run}-${n++}`;
+    let id = `${run}-${n++}`;
+    while (Object.hasOwn(loops, id)) id = `${run}-${n++}`;
     loops[id] = { soundId: want.soundId, at: t, volume: want.volume };
   }
-  play(tx, playing, { ...playing, music, loops });
+  return { ...playing, music, loops };
 }
 
 /** Whether a run plays what a scene's music names: the same playlist, or the same one track alone. */

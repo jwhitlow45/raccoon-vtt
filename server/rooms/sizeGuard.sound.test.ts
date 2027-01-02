@@ -47,6 +47,10 @@ const SETUP: Op[] = [
   { t: "effect.fire", id: "f2", soundId: "e1" },
   { t: "scene.update", sceneId: "s1", patch: { sound: { music: { playlistId: "pl1", repeat: "all", fade: 2 }, loops: [{ soundId: "l1", volume: 40 }] } } },
   { t: "room.update", settings: { soundNames: true } },
+  // A run that a move of the players starts.
+  { t: "scene.update", sceneId: "s2", patch: { sound: { music: { playlistId: "pl1", repeat: "one", fade: 0, shuffle: true }, loops: [{ soundId: "l1", volume: 40 }] } } },
+  { t: "music.stop" },
+  { t: "room.setPlayerScene", sceneId: "s2", sound: { run: "r2", seed: "k2" } },
 ];
 
 /** A room from before sound, then every op above, each with its state and growth bound. */
