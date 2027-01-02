@@ -3,6 +3,7 @@ import { LIMITS } from "../limits.ts";
 import type { MapPhase, PhaseGrid, Scene, SceneMap } from "../model.ts";
 import type { ImageSize, MapPhaseInput, OpOf, PhaseChange } from "../protocol.ts";
 import { HEX_ORIGIN, hexOriginBefore } from "../rules/grid.ts";
+import { patchedVision } from "./sceneVision.ts";
 import { gone, invalid, type Tx } from "./tx.ts";
 
 /**
@@ -108,12 +109,13 @@ function activePhase(scene: Scene): MapPhase | undefined {
  * (docs/design/design-v1-maps-vision.md 4.3.8), and one without leaves the level
  * as it was. Every way the showing phase changes applies it the same way: a
  * switch, the list losing the showing phase, and an import whose showing
- * phase's image did not come through.
+ * phase's image did not come through. The level a phase gives turns Time of
+ * day off, or the clock would take it back.
  */
 export function withPhaseLight(scene: Scene, phase: Pick<MapPhase, "light">): Scene {
   if (phase.light === undefined) return scene;
   // A per-player scene stays one, whatever the phase does to its light (docs/design/design-v1-per-player-vision.md 6.7).
-  return { ...scene, vision: { on: scene.vision?.on ?? false, light: phase.light, ...(scene.vision?.perPlayer === true ? { perPlayer: true as const } : {}) } };
+  return { ...scene, vision: patchedVision(scene.vision, { light: phase.light, byClock: false }) };
 }
 
 /**
