@@ -87,13 +87,21 @@ export const roomLetGo = new WeakSet<Event>();
  */
 export function spendEscape(press: Event, keys: Pick<EventTarget, "addEventListener" | "removeEventListener"> = window): void {
   press.preventDefault();
+  // As an object: Node 24's EventTarget, which the tests run on, takes no listener off by `true` alone.
+  const capture = { capture: true };
   const rest = (e: Event) => {
     const { key, repeat } = e as KeyboardEvent;
-    if (key !== "Escape" || !repeat) return keys.removeEventListener("keydown", rest, true);
+    if (key !== "Escape") return;
+    if (e.type === "keyup" || !repeat) {
+      keys.removeEventListener("keydown", rest, capture);
+      keys.removeEventListener("keyup", rest, capture);
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
   };
-  keys.addEventListener("keydown", rest, true);
+  keys.addEventListener("keydown", rest, capture);
+  keys.addEventListener("keyup", rest, capture);
 }
 
 type EscapeKey = { key: string; defaultPrevented: boolean; nativeEvent: { isComposing: boolean; keyCode?: number } };

@@ -179,20 +179,20 @@ describe("the question Escape answers", () => {
   });
 });
 
-test("an Escape that took back a drag is used up with the repeats of the key held down, and the next press is the room's", () => {
-  for (const next of ["Escape", "Shift"]) {
+test("an Escape that took back a drag is used up with the repeats of the key held down, other keys meanwhile or not, until it is let go or pressed anew", () => {
+  for (const ends of ["keyup", "keydown"]) {
     const keys = new EventTarget();
     const heard: string[] = [];
-    const key = (name: string, repeat: boolean) => Object.assign(new Event("keydown", { cancelable: true }), { key: name, repeat });
+    const key = (name: string, repeat = false, type = "keydown") => Object.assign(new Event(type, { cancelable: true }), { key: name, repeat });
     const send = (e: Event) => void keys.dispatchEvent(e);
-    const press = key("Escape", false);
+    const press = key("Escape");
     spendEscape(press, keys);
-    keys.addEventListener("keydown", (e) => void (e.defaultPrevented || heard.push("room")));
+    keys.addEventListener("keydown", (e) => void (e.defaultPrevented || heard.push((e as KeyboardEvent).key)));
     assert.equal(press.defaultPrevented, true);
-    for (let i = 0; i < 3; i++) send(key("Escape", true));
-    assert.deepEqual(heard, []);
-    send(key(next, false));
+    for (const e of [key("Escape", true), key("Shift"), key("Shift", false, "keyup"), key("Escape", true)]) send(e);
+    assert.deepEqual(heard, ["Shift"]);
+    send(key("Escape", false, ends));
     send(key("Escape", true));
-    assert.deepEqual(heard, ["room", "room"], "after another press a held key is its own");
+    assert.deepEqual(heard.slice(1), ends === "keyup" ? ["Escape"] : ["Escape", "Escape"], `once its ${ends} is through, the key is the room's`);
   }
 });
