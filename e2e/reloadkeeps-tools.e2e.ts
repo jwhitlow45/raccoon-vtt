@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type WebSocketRoute } from "playwright-core";
 import { uuidv7 } from "#shared/ids.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
-import { ConsoleWatch, dragCells, dragWorld, openPage, openSideTab, OpSocket, pagePoint, pickOption, pickTool, pressOption, restingCamera, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
+import { ConsoleWatch, dragCells, dragWorld, mapCanvasBox, openPage, openSideTab, OpSocket, pagePoint, pickOption, pickTool, pressOption, restingCamera, Shots, sideTabName, SocketWatch, startServer, tapCell, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
@@ -15,8 +15,8 @@ import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/
  * comes (docs/design/design-v1-reload-keeps.md 3 and 5), on the real server
  * serving the production build. Dana prepares Crypt at a desk, and Pat
  * plays on a phone.
- * - rk-8: a tool comes back with its choices, on squares and on hexes. Live, Found, Share and Look here start off. Choices that cannot be read, and Pin and Add token, come back as Select.
- * - rk-9: each thing begun on the map holds the update's reload with a notice that says how to end it, and its end, or another tool, lets the page go. The notice with the longest of these endings is in line and its button in reach at three windows and two interface sizes.
+ * - rk-8: a tool comes back with its choices, on squares and on hexes. Live, Found, Share and Look here start off. Choices that cannot be read, and Pin and Add token, come back as Select, and so does a stamp whose image was deleted. A player whose drawing was turned off comes back with the eraser.
+ * - rk-9: each thing begun on the map holds the update's reload with a notice that says how to end it, and its end, or another tool, lets the page go. With no scene open nothing holds. The notice with the longest of these endings is in line and its button in reach at three windows and two interface sizes.
  *
  * It runs with `pnpm test:e2e` on E2E_PORT plus 114, one file after another.
  */
@@ -50,6 +50,8 @@ const run = { roomId: "", roomName: `E2E reload keeps tools ${new Date().toISOSt
 
 /** Dana's page told that the server serves another build of the client, under a name of its own each time. */
 const update = { builds: 0, script: null as string | null, wires: [] as WebSocketRoute[], loads: 0 };
+/** Whether Dana's page is told of a room with no scene, as a backup or an undone setup can leave one. */
+let noScene = false;
 
 const optionsOf = (page: Page, tool: string) => page.getByRole("toolbar", { name: `${tool} options` });
 const notice = () => dm.locator("[data-rvtt-lasting]").getByText(/^RaccoonVTT was updated\. This page reloads once/).first();
@@ -175,7 +177,13 @@ describe("reloadkeeps-tools: the tool in hand and the work on the map over a rel
       const up = ws.connectToServer();
       update.wires = [ws, up];
       ws.onMessage((m) => up.send(m));
-      up.onMessage((m) => ws.send(update.script !== null && String(m).startsWith('{"t":"page"') ? JSON.stringify({ t: "page", script: update.script }) : m));
+      up.onMessage((m) => {
+        const text = String(m);
+        if (update.script !== null && text.startsWith('{"t":"page"')) return ws.send(JSON.stringify({ t: "page", script: update.script }));
+        if (!noScene || !text.startsWith('{"t":"snapshot"')) return ws.send(m);
+        const told = JSON.parse(text) as { state: { scenes: object; meta: object }; you: object };
+        ws.send(JSON.stringify({ ...told, state: { ...told.state, scenes: {}, meta: { ...told.state.meta, playerSceneId: null } }, you: { ...told.you, sceneId: null } }));
+      });
     });
     // A record another build wrote, as the page that opens finds it.
     await dm.addInitScript(() => {
@@ -296,6 +304,66 @@ describe("reloadkeeps-tools: the tool in hand and the work on the map over a rel
     await inHand(pat, "Area");
     assert.match(await choiceIn(pat, "Area", "Shape"), /^Line/);
     await shots.take(pat, "rk-8-phone");
+    await pat.close();
+  });
+
+  test("rk-8. one of the room's images comes back as the stamp to place while the room has it, and gives Select once it is deleted", async () => {
+    await show("squares");
+    const headers = { Origin: server.origin };
+    const base = `${server.origin}/api/rooms/${run.roomId}/assets`;
+    const made = await dmContext.request.put(`${base}?kind=token`, { headers: { ...headers, "content-type": "image/webp" }, data: readFileSync(new URL("../public/stamps/chest.webp", import.meta.url)) });
+    assert.ok(made.ok(), await made.text());
+    const { id } = (await made.json()) as { id: string };
+    await pickTool(dm, "Map builder");
+    await pickOption(dm, "Map builder", "Builder mode", "Stamp");
+    await optionsOf(dm, "Map builder").getByRole("button", { name: /stamp to place$|Choose another stamp$/ }).first().click();
+    await dm.getByRole("dialog", { name: "Stamps" }).getByRole("button", { name: "Room image", exact: true }).click();
+    const chosen = optionsOf(dm, "Map builder").getByRole("button", { name: /^Placing Room image/ }).first();
+    await chosen.waitFor();
+    await reload(dm);
+    await inHand(dm, "Map builder");
+    await chosen.waitFor();
+
+    const gone = await dmContext.request.post(`${base}/delete`, { headers, data: { ids: [id] } });
+    assert.ok(gone.ok(), await gone.text());
+    await reload(dm);
+    await inHand(dm, "Select");
+    await pickTool(dm, "Map builder");
+    await optionsOf(dm, "Map builder").getByRole("button", { name: "Choose a stamp to place" }).first().waitFor();
+    await pickTool(dm, "Select");
+  });
+
+  test("rk-8. a player whose drawing was turned off comes back with the eraser for their own drawing, and nothing says that it was turned off now", async () => {
+    const pat = await patContext.newPage();
+    patConsole.attach(pat);
+    await ops.send({ t: "room.update", settings: { playersDraw: "all" } });
+    await openPage(pat, `${server.origin}/r/${run.roomId}`);
+    await here(pat);
+    await pickTool(pat, "Draw");
+    await pickOption(pat, "Draw", "Drawing tool", "Line");
+    const canvas = await mapCanvasBox(pat);
+    const [x, y] = [canvas.x + canvas.width / 2, canvas.y + canvas.height / 2];
+    await pat.mouse.move(x - 40, y);
+    await pat.mouse.down();
+    await pat.mouse.move(x + 40, y, { steps: 6 });
+    await pat.mouse.up();
+    await waitFor("Pat's line", () => Object.values(dmSocket.state?.drawings ?? {}).some((d) => d?.ownerId === run.patId) || null);
+    const turnedOff = pat.getByText("The DM turned off drawing for you.").first();
+    await ops.send({ t: "room.update", settings: { playersDraw: "none" } });
+    await turnedOff.waitFor();
+    // Taken away, Draw gives Select, and the eraser is there for what Pat drew.
+    await pickTool(pat, "Draw");
+    const eraser = optionsOf(pat, "Draw").getByRole("button", { name: "Clear mine" }).first();
+    await eraser.waitFor();
+    await turnedOff.waitFor({ state: "detached" });
+    await reload(pat);
+    await inHand(pat, "Draw");
+    await eraser.waitFor();
+    await pat.waitForTimeout(1_000);
+    await inHand(pat, "Draw");
+    assert.equal(await turnedOff.count(), 0, "the page says that it was turned off as it comes back");
+    await shots.take(pat, "rk-8-eraser");
+    await ops.send({ t: "room.update", settings: { playersDraw: "all" } });
     await pat.close();
   });
 
@@ -432,6 +500,38 @@ describe("reloadkeeps-tools: the tool in hand and the work on the map over a rel
     });
   }
 
+  test("rk-9. a row tucked away, and one under a phone's sheet, is there again to end the work", async () => {
+    await pickTool(dm, "Draw");
+    await pickOption(dm, "Draw", "Drawing tool", "Shape");
+    await corners();
+    const finish = optionsOf(dm, "Draw").getByRole("button", { name: "Finish", exact: true });
+    await dm.locator('nav[aria-label="Tools"]').getByRole("button", { name: "Draw", exact: true }).first().click();
+    await finish.waitFor({ state: "hidden" });
+    const { loads } = update;
+    await updated();
+    await notice().waitFor();
+    await finish.waitFor();
+
+    await dm.setViewportSize(PHONE);
+    await restingCamera(dm);
+    const sheet = dm.locator("dialog[data-rvtt-sheet][open]");
+    // The panel beside the map comes along as a sheet, or Panels brings it back, or Panels lists them all.
+    if (!(await sheet.isVisible())) {
+      await dm.locator('button[title="Panels"]').click();
+      const dice = dm.getByRole("list", { name: "Panels" }).getByRole("button", { name: /^Dice/ });
+      await sheet.or(dice).first().waitFor();
+      if (await dice.isVisible()) await dice.click();
+    }
+    await sheet.getByText(/^RaccoonVTT was updated\. This page reloads once you finish or cancel your shape\.$/).waitFor();
+    await finish.waitFor({ state: "hidden" });
+    await sheet.getByRole("button", { name: /^Close/ }).first().click();
+    await finish.click();
+    await waitFor("the page to reload", () => update.loads === loads + 1 || null, 20_000);
+    update.script = null;
+    await here(dm);
+    await dm.setViewportSize(DESK);
+  });
+
   test("rk-9. the notice with Fog's ending is in line, and Reload now in reach, at three windows and two interface sizes", async () => {
     const lines: string[] = [];
     for (const scale of [1, 1.3]) {
@@ -459,6 +559,35 @@ describe("reloadkeeps-tools: the tool in hand and the work on the map over a rel
       update.script = null;
     }
     assert.deepEqual(lines, []);
+  });
+
+  test("rk-9. with no scene open a character that waits for its tap holds nothing, and Cancel lets go of it", async () => {
+    await dm.setViewportSize(DESK);
+    await dm.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
+    await underSnapshotBudget(1);
+    noScene = true;
+    await dm.reload();
+    await dm.getByText("Create a scene to get started.", { exact: true }).waitFor();
+    const characters = await panel("Characters");
+    const place = characters.getByRole("button", { name: /^Place a token/ }).first();
+    // Thorn's page may have come back open from the step before.
+    const thorn = characters.getByRole("button", { name: /^Thorn/ }).first();
+    await place.or(thorn).first().waitFor();
+    if (!(await place.isVisible())) await thorn.click();
+    const wait = async () => {
+      await place.click();
+      await optionsOf(dm, "Add token").getByRole("button", { name: "Cancel", exact: true }).waitFor();
+    };
+    await wait();
+    await pressOption(dm, "Add token", "Cancel");
+    await inHand(dm, "Select");
+    await wait();
+    const { loads } = update;
+    await updated();
+    await waitFor("the page to reload", () => update.loads === loads + 1 || null, 20_000);
+    update.script = null;
+    await dm.getByText("Create a scene to get started.", { exact: true }).waitFor();
+    noScene = false;
   });
 
   test("no page logged an error", () => {
