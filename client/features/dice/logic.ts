@@ -13,6 +13,7 @@ import { cutText } from "#shared/storable.ts";
 import { writeKey } from "../../lib/deviceStorage.ts";
 import { distance } from "../search/match.ts";
 import { BRACKETS, corrected, termsOf } from "./amounts.ts";
+import { divisionOn, divisionSaid, DIVIDES, type Division } from "./divisions.ts";
 import { keepWords, NUMBER_WORD } from "./keepWords.ts";
 import { DAMAGE_WORD } from "./options.ts";
 import { modesAhead, modesApart, modesSaid, signsRead, splitTyped } from "./modePlaces.ts";
@@ -462,9 +463,9 @@ function readText(masked: string): ReadText & { either?: ReadText & { ask: strin
   return { ...read(text), ...(either ? { either: { ...read(either.text), ask: either.write } } : {}) };
 }
 
-/** The same for the words after a formula. A number after the dice a save is rolled against is part of what they say: "save vs 4d6 poison minus 3". */
+/** The same for the words after a formula. A number after the dice a save is rolled against is part of what they say: "save vs 4d6 poison minus 3". So is one behind a slash, "/ minus 2". */
 function signedWords(words: string): string {
-  return words.replace(SIGN_WORD, (typed, word: string, dice: string | undefined, at: number) => (dice === undefined && holdsThreat(words.slice(0, at)) ? typed : signOf(word)));
+  return words.replace(SIGN_WORD, (typed, word: string, dice: string | undefined, at: number) => (dice === undefined && (holdsThreat(words.slice(0, at)) || DIVIDES.test(words.slice(0, at))) ? typed : signOf(word)));
 }
 
 /** Parentheses that hold a part and no remark, right after an operator: "plus (1d4 cold)", "+ (3 bonus)". */
@@ -608,8 +609,8 @@ function takenAway(terms: Formula): boolean {
   return terms[0]!.sign === -1 && (terms.find((term) => term.kind === "dice") ?? terms[0]!).sign === -1;
 }
 
-/** The dice between two joins, with what stands after them. `added` is one joined by an operator, and `flat` one that opens with a number. */
-type TypedPart = { terms: Formula; type?: DamageType; said?: string; name?: string; added?: boolean; flat?: boolean };
+/** The dice between two joins, with what stands after them, their name and a division of them among it. `added` is one joined by an operator, and `flat` one that opens with a number. */
+type TypedPart = { terms: Formula; type?: DamageType; said?: string; name?: string; divided?: Division; added?: boolean; flat?: boolean };
 
 /** What a part's name says its dice are, where it says so. */
 function madeOf(part: TypedPart): "time" | "healing" | "damage" | undefined {
@@ -629,11 +630,16 @@ function nameType(words: string, part: TypedPart): DamageType | { near: DamageTy
   return near ? { near } : type;
 }
 
+/** A reading, and whether it is refused for a division found behind one of its parts. */
+type TypedRead = TypedRolls & { divided?: true };
+
 /** A refusal with the words it is about, cut to the one line under the field, which holds about 32 letters on the narrowest phone with its text at 130%. */
 function refused(why: string, from: string): TypedRolls & { ok: false } {
   return { ok: false, error: `${why}: ${from.trim().length > 16 ? `${cutText(from.trim(), 15)}…` : from.trim()}` };
 }
 const unread = (from: string) => refused("Not understood", from);
+/** The refusal of divided dice. Only a half is one that the amount can be entered by. */
+const undivided = ({ said, half }: Division): TypedRolls & { ok: false } => (half ? { ok: false, error: "Roll it whole, then enter half." } : unread(said));
 
 /** An attack and its damage in one text, "1d20+5 to hit, 2d6+3 slashing": they are two rolls, and a damage takes no d20. */
 const D20_FIRST = { ok: false, error: "Two rolls. Roll the d20 first." } as const;
@@ -660,7 +666,7 @@ function rollsApart(parts: readonly TypedPart[]): TypedRolls | null {
  * and the roll was short by it without a word. A d20 is a test and no part
  * of a damage.
  */
-function severalRolls(first: Formula, words: string, text: string): TypedRolls {
+function severalRolls(first: Formula, words: string): TypedRead {
   const parts: TypedPart[] = [{ terms: first }];
   const test = isTest(first);
   // The scan takes a comma glued to a term for a typo.
@@ -693,6 +699,7 @@ function severalRolls(first: Formula, words: string, text: string): TypedRolls {
       const left = signLeft(rest, name.length, false);
       if (left >= 0) return unread(rest.slice(left));
       if (type) part.type = type;
+      part.divided = divisionOn(rest, isTest(part.terms) || test, name.length);
       part.name = name.replace(/^[\s,;&+]+|[\s,;&]+$/g, "").trim().replace(/^\(([^()]*)\)$/, "$1");
       rest = rest.slice(name.length);
     }
@@ -709,7 +716,8 @@ function severalRolls(first: Formula, words: string, text: string): TypedRolls {
     parts.push({ terms: terms.slice(dice), added: operator !== undefined, flat: terms[0]!.kind === "number" });
     rest = read.rest.trimStart();
   }
-  if (dividesRolled(text, parts.flatMap((part) => part.name ?? []))) return HALVED;
+  const divided = parts.find((part) => part.divided)?.divided;
+  if (divided) return { ...undivided(divided), divided: true };
   let type = parts.find((part) => part.type)?.type;
   if (!type) return addedRolls(parts) ?? rollsApart(parts) ?? unread(words);
   if (parts.some((part) => isTest(part.terms))) return rollsApart(parts) ?? unread(words);
@@ -807,31 +815,17 @@ function rollSlip(typed: string, read: TypedRolls): string | undefined {
   return undefined;
 }
 
-/** What adds or takes off the number after it, as a sign or as its word. "plus2" counts, as it does where the sum is read. */
-const PLUS_MINUS = "(?:[+\\-\\u2212]|\\b(?:plus|minus))";
-/** Dice, what is added to them and their damage type, before a divisor, whatever follows it. */
-const OVER = `\\d*d(?:\\d+|%)(?:[kd][hl]\\d*)?(?:\\s*${PLUS_MINUS}\\s*(?:(?:an?|the|my)\\s+)?(?:\\d*d)?\\d+)*\\s*\\)?(?:\\s+(?:${TYPES})\\b)?(?:\\s+(?:damage|dmg)\\b)?\\s*\\)?\\s*([/\\u00f7]\\s*(${PLUS_MINUS}?\\s*(?:\\d+(?:[.,]\\d+)?|\\.\\d+)))(?!\\.?\\d|,\\d+(?!\\d*d[\\d%]))`;
-/** Dice and what is added to them, with their damage type, divided: "10d6 / 2", "(2d6+3)/2 fire". A divisor with a sign or a point is read whole, or what is left of it would be added, but the comma of "/ 2,1d4 cold" stands before the next dice. "1d8 / 2 goblins" and "2d6 1/2 cover" are names, and so is all that "1d20+4 save vs 8d6 / 2" says behind its d20. */
-const DIVIDED = new RegExp(`${OVER}(?=\\s*(?:$|[),.;]|(?:${TYPES}|damage|dmg)\\b))`, "gi");
-const HALVED = { ok: false, error: "Roll it whole, then enter half." } as const;
-const DIVISION = new RegExp(OVER, "gi");
-/** Whether a text divides dice, and holds more divisions than the names its reader gave the rolls, so a divided die rolls. */
-const dividesRolled = (text: string, names: readonly string[]): boolean => {
-  const count = (words: string) => [...words.matchAll(DIVISION)].length;
-  return text.search(DIVIDED) >= 0 && count(text) > names.reduce((sum, name) => sum + count(name), 0);
-};
-
 /** What typedRolls reads, before it looks for slips. */
 function rollsAsTyped(typed: string): TypedRolls {
   const masked = maskedText(typed);
   const read = rollsAsRead(masked.noted(masked.text), masked.shown);
-  const [divided] = masked.text.matchAll(DIVIDED);
-  const rolls = divided && !read.ok ? read : (rollsCorrected(masked, read) ?? read);
-  return !divided || rolls.ok ? rolls : divided[2] === "2" ? HALVED : unread(divided[1]!);
+  const { divided, ...rolls } = rollsCorrected(masked, read) ?? read;
+  const said = rolls.ok || divided ? undefined : divisionSaid(masked.text);
+  return said ? undivided(said) : rolls;
 }
 
 /** What a text rolls in which the reader has parts of a roll or a penalty wrong (amounts.ts), or undefined where it stands, also with its refusal. */
-function rollsCorrected({ text, noted, hide, shown }: ReturnType<typeof maskedText>, read: TypedRolls): TypedRolls | undefined {
+function rollsCorrected({ text, noted, hide, shown }: ReturnType<typeof maskedText>, read: TypedRolls): TypedRead | undefined {
   const asked = unclearModes(text);
   const meant = asked !== undefined ? { unclear: asked } : corrected(text, hide, (words) => {
     const rolls = words === text ? read : rollsAsRead(withRemarks(words, (said) => String.fromCharCode(REMARK_LETTER).repeat(said.length)), (said) => said);
@@ -846,7 +840,7 @@ function rollsCorrected({ text, noted, hide, shown }: ReturnType<typeof maskedTe
 }
 
 /** What the reader takes from a text without its names and remarks. */
-function rollsAsRead(masked: string, shown: (words: string) => string): TypedRolls {
+function rollsAsRead(masked: string, shown: (words: string) => string): TypedRead {
   const { either, ...text } = readText(masked);
   const read = rollsFrom(text, shown);
   // Only its writer knows which is meant, and either way the total looks right.
@@ -854,14 +848,14 @@ function rollsAsRead(masked: string, shown: (words: string) => string): TypedRol
 }
 
 /** A reading with the modes that were read apart from it: all of them count, and a refused one in front leads the label. */
-function withApart(read: TypedRolls, { sources, words }: NonNullable<ReadText["apart"]>): TypedRolls {
+function withApart(read: TypedRead, { sources, words }: NonNullable<ReadText["apart"]>): TypedRead {
   if (!read.ok) return read;
   if (sources.length > 0 && !read.rolls.every((roll) => acceptsRollMode(roll.formula))) return { ok: false, error: FORMULA_ERRORS.mode };
   const rolls = read.rolls.map((roll) => ({ ...roll, sources: [...sources, ...(roll.sources ?? [])], ...(words ? { label: roll.label === undefined ? words : `${words} ${roll.label}` } : {}) }));
   return rolls.some((roll) => (roll.label?.length ?? 0) > LIMITS.diceLabelChars) ? { ok: false, error: FORMULA_ERRORS.label } : { ...read, rolls };
 }
 
-function rollsFrom({ text, write, apart }: ReadText, shown: (words: string) => string): TypedRolls {
+function rollsFrom({ text, write, apart }: ReadText, shown: (words: string) => string): TypedRead {
   if (write !== undefined) return { ok: false, error: write };
   const alone = rollsIn(text, shown);
   const read = apart ? withApart(alone, apart) : alone;
@@ -870,22 +864,23 @@ function rollsFrom({ text, write, apart }: ReadText, shown: (words: string) => s
 }
 
 /** What typedRolls reads in a typed text, its quoted names still masked. */
-function rollsIn(text: string, shown: (words: string) => string): TypedRolls {
+function rollsIn(text: string, shown: (words: string) => string): TypedRead {
   const read = splitTyped(text);
   if (!read.ok) {
     // A comma glued to the first dice is a typo, but "1d20+5, 2d6 fire" says what it wants.
     const spaced = splitRollText(text.replace(/^([^,;]*)(?=[,;])/, "$1 "));
-    const several = spaced.ok && holdsMore(spaced.words, spaced.formula) ? severalRolls(spaced.formula, spaced.words, text) : read;
+    const several = spaced.ok && holdsMore(spaced.words, spaced.formula) ? severalRolls(spaced.formula, spaced.words) : read;
     return several === D20_FIRST || several === ONE_AT_A_TIME ? several : read;
   }
   if (holdsMore(read.words, read.formula)) {
-    const several = severalRolls(read.formula, read.words, text);
+    const several = severalRolls(read.formula, read.words);
     if (!several.ok || read.sources.length === 0) return several;
     const [sum] = several.rolls;
     return sum && acceptsRollMode(sum.formula) ? { ok: true, rolls: [{ ...sum, sources: read.sources }] } : { ok: false, error: FORMULA_ERRORS.mode };
   }
   // The dice would count whole, with the division as their name.
-  if (dividesRolled(text, [read.words])) return HALVED;
+  const divided = divisionOn(read.words, isTest(read.formula));
+  if (divided) return { ...undivided(divided), divided: true };
   const left = signLeft(read.words, read.words.length, true);
   if (left >= 0) return unread(read.words.slice(left));
   if (read.words.length > LIMITS.diceLabelChars) return { ok: false, error: FORMULA_ERRORS.label };

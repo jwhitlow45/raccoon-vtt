@@ -13,7 +13,7 @@ import { parseFormula } from "#shared/dice/formula.ts";
 const SPACED = /(?:([+\-\u2212]|(?<![\p{L}\p{N}])(?:plus|minus)(?=\s))(\s*))?(?<![\p{L}\p{N}.])(\d+)(\s*)d(\s*)(\d+|%)((?:[kd][hl]?\d*)?)(?![\p{L}\p{N}])/giu;
 const STARTS = /^\d+(?:\s+d|d\s)/i;
 const STARTS_D20 = /^\d*\s*d\s*20(?!\d)/i;
-const ANY_D20 = /d\s*20(?!\d)/i;
+export const ANY_D20 = /d\s*20(?!\d)/i;
 /** An amount: a number at the start or after a sign that counts no dice. */
 const AMOUNT = /(?:^|[+\-\u2212]\s*|(?<![\p{L}\p{N}])(?:plus|minus)\s+)\d+(?![\p{L}\p{N}]|\s*d\s*(?:\d|%))/giu;
 /** A number that belongs to a name, "AC 15", at the end. */

@@ -343,7 +343,7 @@ const BETWEEN_GAPS = "[^\\p{L}\\p{N}\\0()[\\]{}]*";
 /** Marks around one or more of them: "*adv*.", "adv/dis" and "(adv)". */
 const AROUND_GAPS = [/[-*_~<>|#=]*\0[*_~<>|#=.!?]*/g, new RegExp(`\\0(?:${BETWEEN_GAPS}(?:${JOINING}${BETWEEN_GAPS})*\\0)+`, "giu"), /[([{]\s*[+\u2212]?\s*\0\s*[,;:]?\s*[)\]}]/g];
 
-/** Words with the marks that only stood around a mode taken away: "Stealth (adv)", "Stealth, adv", "Stealth - adv, hurried". */
+/** Words with the marks that only stood around a mode taken away: "Stealth (adv)", "Stealth, adv", "Stealth - adv, hurried". The slash of "adv / 2" divides, so it stays. */
 function closeGaps(words: string): string {
   let text = words;
   for (let before = ""; before !== text; ) {
@@ -351,7 +351,7 @@ function closeGaps(words: string): string {
     for (const marks of AROUND_GAPS) text = text.replace(marks, GAP);
   }
   return text
-    .replace(/(^\s*|[([{]\s*)\0\s*(?:[,;:/]|and\b|[-\u2013\u2014](?=\s*\p{L})(?!\s*d\d))?\s*/giu, "$1")
+    .replace(/(^\s*|[([{]\s*)\0\s*(?:[,;:]|\/(?!\s*(?:[+\-\u2212.]?\s*\d+(?![\p{L}\d])|(?:two|three|four)\b))|and\b|[-\u2013\u2014](?=\s*\p{L})(?!\s*d\d))?\s*/giu, "$1")
     .replace(/(?:\s*(?:[,;:&/+\-\u2212\u2013\u2014]|\band\b))*\s*\0(?:[\s,;:]*(?=$|[)\]}])|(?=\s*[,;:]))/gi, "")
     .replaceAll(GAP, " ");
 }

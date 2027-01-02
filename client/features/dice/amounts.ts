@@ -43,7 +43,7 @@ const BETWEEN = all(`${A_MODE}|${word("and")}|[\\s,;&]`);
 export const BRACKETS = /\[[^[\]]*\]|\{[^{}]*\}|\([^()]*\)|(?<=\s)<(?!\s)[^<>]+>(?!\s*\d)/g;
 
 /** Dice with what is added to them. */
-const SUM = all("(?:(?<![\\p{L}\\p{N}.])(?:\\d+\\s*[+\\-\\u2212]\\s*)+|(?<![\\p{L}\\p{N}.]))\\d*\\s*d\\s*(?:\\d+|%)(?:[kd][hl]\\d*)?(?![\\p{L}\\d])(?:\\s*(?:[+\\-\\u2212]|plus|minus)\\s*(?:\\d*d(?:\\d+|%)(?:[kd][hl]\\d*)?|\\d+)(?![\\p{L}\\d'\\u2019]))*");
+export const SUM = all("(?:(?<![\\p{L}\\p{N}.])(?:\\d+\\s*[+\\-\\u2212]\\s*)+|(?<![\\p{L}\\p{N}.]))\\d*\\s*d\\s*(?:\\d+|%)(?:[kd][hl]\\d*)?(?![\\p{L}\\d])(?:\\s*(?:[+\\-\\u2212]|plus|minus)\\s*(?:\\d*d(?:\\d+|%)(?:[kd][hl]\\d*)?|\\d+)(?![\\p{L}\\d'\\u2019]))*");
 /** A penalty that every D20 Test takes. */
 const PENALTY = all("(?<=[\\s,;:])[-\\u2212](\\d+)\\s+(?:(?:exhaustion|exhausted|bane)(?:\\s+penalty)?|penalty)(?!\\p{L})");
 /** Stands for each letter of a correction, or for a name. No text holds one, as with GAP in formula.ts. */
