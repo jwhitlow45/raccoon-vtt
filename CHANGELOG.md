@@ -8,7 +8,7 @@
 
 ### Fixes
 
-- **security**: ws 8.23.4 closes four advisories by which somebody in a room could stall or crash the server (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w)
+- **security**: ws 8.23.4 closes four advisories by which somebody in a room could stall or crash the server, where anyone who reaches the site can make a room (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w)
 - **dice**: a save rolls though the damage it is against is divided, as in 1d20+4 save vs 8d6 / 2
 - **ui**: in chrome the tap after a quick drag of a track's handle or of the split bar counts
 - **scenes**: changes to a label or a pin not saved yet are told of as another dm deletes it or its scene
