@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useStore } from "zustand";
 import type { Scene } from "#shared/model.ts";
+import { barDockSlot } from "../../canvas/barDock.ts";
 import type { Insets, Size } from "../../lib/camera.ts";
 import { retryableLazy } from "../../lib/retryableLazy.ts";
 import { useAlertsLane } from "../../pages/fold.ts";
@@ -11,7 +12,7 @@ import { Choices } from "../dungeon/Choices.tsx";
 import { useModule } from "../modules/Gate.tsx";
 import { MapPaneHost } from "./MapPaneHost.tsx";
 import { builderSlot } from "./store.ts";
-import { wingPlace } from "./wingPanePlacement.ts";
+import { insetsUnderNotices, wingPlace } from "./wingPanePlacement.ts";
 
 const WingPane = retryableLazy(() => import("./WingPane.tsx"), { roles: ["dm"] });
 
@@ -34,13 +35,15 @@ export function WingPaneHost(props: { scene: Scene; tool: string; chrome: Chrome
   const join = picks?.sceneId === props.scene.id ? picks.join : null;
   const open = wingOpen && props.tool === "build" && mode === "wing" && role === "dm" && dungeonShown && area !== null && join !== null;
   const lane = useAlertsLane(props.viewport);
+  const lasting = useStore(useScoped(barDockSlot), (s) => s.lasting);
+  const insets = useMemo(() => insetsUnderNotices({ viewport: props.viewport, insets: props.insets, lasting }), [props.viewport, props.insets, lasting]);
   useEffect(() => {
     if (wingOpen && !open) store.setState({ wingOpen: false, wingGhost: null, wingEdit: false, wingRoom: null });
   }, [wingOpen, open, store]);
   const at = useChromeCamera(props.chrome, open);
   if (!open || !picks || !area || !join || !at) return null;
   const close = () => store.setState({ wingOpen: false, wingGhost: null, wingEdit: false, wingRoom: null });
-  const place = wingPlace({ scene: props.scene, area, camera: at.camera, viewport: props.viewport, insets: props.insets, lane });
+  const place = wingPlace({ scene: props.scene, area, camera: at.camera, viewport: props.viewport, insets, lane });
   return (
     <MapPaneHost what="wing pane" place={place} tool={props.tool} close={close}>
       <WingPane
@@ -48,7 +51,7 @@ export function WingPaneHost(props: { scene: Scene; tool: string; chrome: Chrome
         picks={{ ...picks, area, join }}
         camera={at.camera}
         viewport={props.viewport}
-        insets={props.insets}
+        insets={insets}
         onClose={close}
         choices={Choices}
       />

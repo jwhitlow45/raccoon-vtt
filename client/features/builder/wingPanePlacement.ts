@@ -50,6 +50,18 @@ export function wingPanePlacement(input: { viewport: Size; insets: Insets; areaX
   return { kind: "card", side, left: side === "left" ? leftEdge : rightEdge - width, top, width, maxHeight: height, height };
 }
 
+/**
+ * The bars' insets with a card's top under the foot of the notices that
+ * last (`lasting`), where that leaves it its least height. They stand in
+ * the map's upper left as the card does, and over its header they would
+ * cover the Close that an update's notice asks for.
+ */
+export function insetsUnderNotices(input: { viewport: Size; insets: Insets; lasting: number | null }): Insets {
+  const { viewport, insets, lasting } = input;
+  if (lasting === null || lasting <= insets.top || viewport.width < SHEET_BELOW_PX) return insets;
+  return viewport.height - insets.bottom - lasting - 2 * MARGIN >= PANE_MIN_HEIGHT ? { ...insets, top: lasting } : insets;
+}
+
 /** The canvas the pane leaves: the bars' insets, grown by the docked card on its side or the sheet below. */
 export function insetsBeside(place: WingPlacement, viewport: Size, insets: Insets): Insets {
   if (place.kind === "sheet") return { ...insets, bottom: place.bottom + place.height };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { ViewBox } from "../../lib/view.ts";
-import { insetsBeside, WING_SHEET_SHARE, wingFit, wingPanePlacement } from "./wingPanePlacement.ts";
+import { insetsBeside, insetsUnderNotices, WING_SHEET_SHARE, wingFit, wingPanePlacement } from "./wingPanePlacement.ts";
 
 /*
  * The wing pane's place (docs/design: dungeon generator phase 3, 3.3,
@@ -31,6 +31,19 @@ describe("the wing pane's place", () => {
     const panel = { ...BARS, right: 360 };
     const placed = wingPanePlacement({ viewport, insets: panel, areaX: 100, lane: null });
     assert.equal(placed.kind === "card" && placed.left + placed.width, 1000 - 360 - 8, "docked against the panel, not under it");
+  });
+
+  test("a card starts under the notices that last, where that leaves it room, and a sheet stays as it is", () => {
+    const under = (viewport: { width: number; height: number }, lasting: number | null) => insetsUnderNotices({ viewport, insets: BARS, lasting });
+    const desk = { width: 1440, height: 900 };
+    assert.deepEqual(under(desk, 122), { ...BARS, top: 122 });
+    assert.equal((wingPanePlacement({ viewport: desk, insets: under(desk, 122), areaX: 1100, lane: null }) as { top: number }).top, 130);
+    assert.equal(under(desk, null), BARS);
+    assert.equal(under(desk, 40), BARS, "a foot over the bar's");
+    assert.equal(under({ width: 390, height: 844 }, 122), BARS, "a phone's sheet");
+    // 120 px of card between two margins of 8, over the 64 px bar.
+    assert.deepEqual(under({ width: 800, height: 122 + 8 + 120 + 8 + 64 }, 122), { ...BARS, top: 122 });
+    assert.equal(under({ width: 800, height: 122 + 8 + 119 + 8 + 64 }, 122), BARS, "a phone held sideways");
   });
 
   test("docked on the right it stops at the fight's alerts", () => {
