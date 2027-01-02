@@ -567,17 +567,19 @@ const lightLevel = z.enum(["bright", "dim", "dark"]);
  */
 const sceneVision = z.strictObject({ on: z.boolean(), light: lightLevel, perPlayer: z.literal(true).optional(), byClock: z.literal(true).optional() });
 /**
- * A scene's vision as a patch names it (6.7): without `perPlayer` the
- * scene keeps what it has, and false makes it a whole-party scene again.
+ * The vision a new floor from a file names, `on` and `light` both, patched
+ * onto the one copied from the floor beside.
+ */
+const floorVision = z.strictObject({ on: z.boolean(), light: lightLevel, perPlayer: z.boolean().optional(), byClock: z.boolean().optional() });
+/**
+ * A change of vision on a scene that stands, from change format 80 each part
+ * by itself, so Sight set by one DM leaves the light another one picked.
+ * Without `perPlayer` the scene keeps what it has, and false makes it a
+ * whole-party scene again (docs/design/design-v1-per-player-vision.md 6.7).
  * `byClock` the same way: Time of day sends true, Bright, Dim and Dark
  * false, and Players see none (docs/design/design-v1-calendar-c2c3.md 6.2).
  */
-const sceneVisionPatch = z.strictObject({ on: z.boolean(), light: lightLevel, perPlayer: z.boolean().optional(), byClock: z.boolean().optional() });
-/**
- * The same on a scene that stands, from change format 80 each part by itself, so Sight set by one DM leaves
- * the light another one picked.
- */
-const sceneVisionChange = z.strictObject({ on: z.boolean().optional(), light: lightLevel.optional(), perPlayer: z.boolean().optional(), byClock: z.boolean().optional() }).refine((v) => Object.values(v).some((part) => part !== undefined), { message: "a change of vision changes something" });
+const sceneVisionChange = floorVision.partial().refine((v) => Object.values(v).some((part) => part !== undefined), { message: "a change of vision changes something" });
 const lightFields = {
   id,
   x: latticeCoord,
@@ -2450,7 +2452,7 @@ const stateClientOps = [
             map: sceneMap.optional(),
             gridFromFile: z.literal(true).optional(),
             fogEnabled: z.boolean().optional(),
-            vision: sceneVisionPatch.optional(),
+            vision: floorVision.optional(),
           })
           .refine((o) => o.gridFromFile === undefined || o.map !== undefined, { message: "a file's grid comes with its map" })
           .optional(),
