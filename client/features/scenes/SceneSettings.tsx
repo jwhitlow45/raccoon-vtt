@@ -530,12 +530,14 @@ function MapImageRow(props: { scene: Scene; close: PanelClose }) {
       { t: "scene.setMap", sceneId: scene.id, map, phaseId },
       {
         quiet: true,
-        onAnswer(answer, refusal) {
+        onAnswer(answer, refusal, unknown) {
           const now = sceneNow();
-          const named = (id: string | undefined) => now?.phases?.find((p) => p.id === id)?.name;
-          const [its, shown] = [named(phaseId), named(now?.phaseId)];
-          if (answer === "taken" && now?.phaseId === phaseId) landed();
-          else if (answer === "taken" && its !== undefined && shown !== undefined) ui.notify(hiddenPhaseLanded(its, shown));
+          const phase = (id: string | undefined) => now?.phases?.find((p) => p.id === id);
+          const [its, shown] = [phase(phaseId), phase(now?.phaseId)];
+          // With the connection lost before the answer, the next snapshot says whether it is in.
+          const taken = answer === "taken" || (unknown === "snapshot" && its?.assetId === map.assetId);
+          if (taken && now?.phaseId === phaseId) landed();
+          else if (taken && its && shown) ui.notify(hiddenPhaseLanded(its.name, shown.name));
           else if (refusal && refusal.code !== "gone") ui.notify(refusal.message === PHASE_WORDS.gone ? PICKED_PHASE_GONE : refusal.text, "error");
         },
       },

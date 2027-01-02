@@ -7,7 +7,7 @@ import { PHASE_WORDS } from "#shared/reducer/phases.ts";
 import type { OnAnswer } from "../../state/types.ts";
 import type { Scene } from "#shared/model.ts";
 import type { Op } from "#shared/protocol.ts";
-import { room, scene } from "#shared/testutil.ts";
+import { apply, room, scene } from "#shared/testutil.ts";
 import { api } from "../../lib/api.ts";
 import type { RunOutcome } from "../animmap/upload.ts";
 
@@ -332,6 +332,26 @@ describe("a map image's upload", () => {
         assert.equal(r.holds.size, 0);
         leave();
       }
+    }
+  });
+
+  test("of a phase whose answer was lost with the connection is said to be in where the snapshot holds it", async () => {
+    const base = room();
+    base.scenes.s1 = { ...scene("s1", { name: "Crypt" }), map: { assetId: "a", widthPx: 2000, heightPx: 2000, cellPx: 50, originPx: { x: 0, y: 0 } } } as unknown as Scene;
+    for (const landed of [true, false]) {
+      const waiting = uploads();
+      const r = await drawn(() => createElement(PhasesSection, { scene: base.scenes.s1! }), base);
+      const input = r.root.querySelectorAll("input").find((i) => i.getAttribute("type") === "file") as PageInput;
+      Object.assign(input, { files: [file()] });
+      input.dispatchEvent(new PageEvent("change"));
+      await settled();
+      await r.hide();
+      waiting[0]!();
+      await settled();
+      if (landed) r.store.setState({ view: apply(base, r.sent[0]!) });
+      r.answers("unknown", undefined, "snapshot");
+      assert.deepEqual(r.said, landed ? ["Crypt has a new map phase, Flooded."] : []);
+      leave();
     }
   });
 });

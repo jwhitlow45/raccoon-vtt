@@ -2,6 +2,7 @@ import { type PageElement, PageEvent, type PageInput, settled } from "../../comp
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import type { Scene } from "#shared/model.ts";
+import { MAX_OP_AGE_MS } from "#shared/pendingOps.ts";
 import type { ClientOp } from "#shared/protocol.ts";
 import { scene } from "#shared/testutil.ts";
 import { api } from "../../lib/api.ts";
@@ -128,6 +129,15 @@ async function picked(own: Partial<Scene>, hidden = false, video?: RunOutcome[])
     found: async (answer: SearchAnswer) => (searches.pop()!.onmessage!({ data: answer }), await settled()),
     map: () => w.room.getState().view!.scenes.s1!.map!,
     lands,
+    /** The connection goes before the answer comes, with the image in the room or lost on the way there. */
+    loses: async (landed: boolean) => {
+      if (landed) w.loseAnswer();
+      else {
+        w.away(MAX_OP_AGE_MS + 1);
+        w.connect();
+      }
+      await settled();
+    },
     room: () => server.state.scenes.s1!,
     refuses: (words: string) => void (server.refuses = words),
     toasts: () => w.says(),
@@ -199,6 +209,18 @@ describe("a new map image", () => {
     no.refuses("the room is full");
     await no.lands();
     assert.deepEqual(no.said, ["Not saved. The room is full."]);
+  });
+
+  test("is said to be in its phase also where the connection went before the answer came, and only where it is", async () => {
+    for (const [landed, shows, said] of [[true, "day", ["Crypt has its map image."]], [true, "night", ["Day has its new image. The map still shows Night."]], [false, "day", []]] as const) {
+      const r = await picked(PHASES, true);
+      await r.uploaded();
+      await r.found({ t: "error" });
+      await r.other({ t: "scene.setPhase", sceneId: "s1", phaseId: shows });
+      await r.loses(landed);
+      assert.deepEqual([r.room().phases![0]!.assetId, r.said], [landed ? "b" : "a", said]);
+      leave();
+    }
   });
 
   test("picked as a scene's first brings its fog only while the scene has no image, so none to another DM's map and none beside an image that is refused", async () => {

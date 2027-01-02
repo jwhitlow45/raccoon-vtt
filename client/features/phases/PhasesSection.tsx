@@ -79,8 +79,10 @@ export function PhasesSection(props: { scene: Scene }) {
         const edit = addPhase(latest, { assetId: asset.id, widthPx: asset.width, heightPx: asset.height, name: nameFromFile(file.name), ...(asset.video ? { video: asset.video } : null) }, actions.newId);
         if ("problem" in edit) return { kept: false, problem: edit.problem };
         // Another DM may take the last place in the list first, so it is in only once the room says so.
-        const onAnswer: OnAnswer = (answer) => {
-          if (answer === "taken" && !seen) ui.notify(`${latest.name} has a new map phase, ${edit.add.name}.`);
+        const onAnswer: OnAnswer = (answer, _refusal, unknown) => {
+          // With the connection lost before the answer, the next snapshot says whether it is in.
+          const landed = answer === "taken" || (unknown === "snapshot" && store.getState().view?.scenes[scene.id]?.phases?.some((p) => p.id === edit.add.id));
+          if (landed && !seen) ui.notify(`${latest.name} has a new map phase, ${edit.add.name}.`);
         };
         actions.dispatch({ t: "scene.update", sceneId: scene.id, patch: { phase: edit } }, { onAnswer });
         return { kept: true };
