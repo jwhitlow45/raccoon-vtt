@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asked, canAnswer, ChecksTable, waits } from "./checksTestutil.ts";
+import { asked, canAnswer, ChecksTable, EFFECT, waits } from "./checksTestutil.ts";
+import type { RoomState, Viewer } from "./model.ts";
+import { canApply } from "./permissions.ts";
 import { hashValue, projectState, type ProjectedState } from "./project.ts";
 import type { Op } from "./protocol.ts";
 import { chance, int, P1, P2, rng } from "./testutil.ts";
@@ -36,9 +38,17 @@ test("a save is asked of its creature's players or of the DM, never of both and 
 
 /** A player's page without `yours`, as one of a build before reads the room. */
 const without = (view: ProjectedState) => hashValue({ ...view, log: view.log.map((l) => (l.data?.type === "concentration" ? { ...l, data: { ...l.data, yours: undefined } } : l)) });
+/** What the room says to this player's answers to every check either room holds, which a page could name by guessing. */
+const answers = (state: RoomState, who: Viewer, ids: readonly string[]) =>
+  ids.flatMap((check) =>
+    [{ t: "actor.checkPass", check }, ...["bree", "thistle", "wolf"].map((id) => ({ t: "actor.effect.remove", target: { tokenId: id }, effectId: EFFECT[id], check }))].map((op) => {
+      const d = canApply(op as Op, who, state, { canUseAsset: () => true } as never);
+      return d.ok ? "taken" : `${d.code}: ${d.message}`;
+    }),
+  );
 const mine = (view: ProjectedState) => view.log.flatMap((l) => (l.data?.type === "concentration" && l.data.yours ? [l.id] : []));
 
-test("two rooms that read alike to a player without `yours` read alike with it, so it tells them nothing that `gone` does not", () => {
+test("two rooms that read alike to a player without `yours` read alike with it and answer them alike, so it tells them nothing that `gone` does not", () => {
   const count = { alike: 0, asked: 0, apart: 0 };
   for (let seed = 1; seed <= Number(process.env.MODEL_SEEDS ?? 250); seed++) {
     const r = rng(seed * 7);
@@ -59,6 +69,8 @@ test("two rooms that read alike to a player without `yours` read alike with it, 
         }
         const say = `seed ${seed}, ${who.memberId}: ${a.ops.join(" ")}`;
         assert.deepEqual(mine(one), mine(two), say);
+        const ids = [...new Set([a.state, b.state].flatMap((state) => state.log.filter((l) => l.data?.type === "concentration").map((l) => l.id)))];
+        assert.deepEqual(answers(a.state, who, ids), answers(b.state, who, ids), say);
         count.alike++;
         if (mine(one).length > 0) count.asked++;
       }

@@ -147,6 +147,23 @@ describe("an answer that comes after its save has left the log", () => {
     assert.deepEqual(answers(t.state, P1, check.id).slice(0, 2), [LEFT, LEFT]);
   });
 
+  test("hears how the save was settled as far as its sender may know", () => {
+    /** What Bree's player and the DM hear of a late Failed on her, and p2, who reads her HP, of one on their own creature that names her save. */
+    const late = (how: (t: ChecksTable, check: string) => void) => {
+      const { t, check } = hit("bree");
+      how(t, check.id);
+      const other = canApply({ t: "actor.effect.remove", target: { tokenId: "thistle" }, effectId: "ct", check: check.id }, P2, t.state, deps);
+      return [answers(t.state, P1, check.id)[1], answers(t.state, DM, check.id)[1], other.ok ? "taken" : other.message];
+    };
+    const hide = (t: ChecksTable) => t.do({ t: "actor.effect.update", target: { tokenId: "bree" }, effectId: "cb", patch: { hiddenFromPlayers: true } } as Op);
+    const pass = (t: ChecksTable, check: string) => t.do({ t: "actor.checkPass", check });
+    const [undone, passed, ended, other] = ["invalid: The damage was undone.", "invalid: That save already passed.", "invalid: That concentration already ended.", "that save was for another concentration"];
+    assert.deepEqual(late((t) => t.undo()), [undone, undone, other]);
+    assert.deepEqual(late(pass), [passed, passed, other]);
+    // To its player a concentration that the DM hid has ended, and the DM's answer since would say that it goes on.
+    assert.deepEqual([late(hide)[0], late((t, check) => [hide(t), pass(t, check)])], [ended, [ended, passed, other]]);
+  });
+
   test("and so is one to a line its sender can't read, in the same words", () => {
     const { t, check } = hit("shade");
     for (const line of [check.id, "9:9"]) assert.deepEqual(answers(t.state, P1, line).slice(0, 2), [LEFT, LEFT]);

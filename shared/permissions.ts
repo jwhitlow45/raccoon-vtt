@@ -8,7 +8,7 @@ import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, Dura
 import { EXPECT_PARTS, MAX_ROUTE_REACH, phasesSent, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
 import { editFits, editValue, revealFits, savesEdit } from "./edits.ts";
 import { isPress, PRESS_CHANGED, pressFits } from "./presses.ts";
-import { creaturePlayers, gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, projectLogEntry, rollView, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
+import { checkStands, creaturePlayers, gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, projectLogEntry, rollView, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
 import { CHARACTER_CHANGED, EDIT_CHANGED, HIDDEN_ROW_REFUSED, LIMITS, REVEAL_CHANGED, stillFitsVideo } from "./limits.ts";
 import { referencedVideoIds, restoreAddedAssets } from "./referencedAssets.ts";
 import { handoutPages } from "./handouts.ts";
@@ -952,11 +952,14 @@ function answersCheck(state: RoomState, actor: Viewer, op: OpOf<"actor.effect.re
   const stored = state.log.find((line) => line.id === op.check);
   const read = stored && projectLogEntry(state, stored, actor, { sceneId: null })?.data;
   if (stored?.data?.type !== "concentration" || read?.type !== "concentration" || read.ended) return refuse("invalid", CHECK_LEFT_LOG);
-  if (passes && actor.role !== "dm" && !creaturePlayers(state, stored.data).includes(actor.memberId)) return NOT_YOURS;
+  const theirs = actor.role === "dm" || creaturePlayers(state, stored.data).includes(actor.memberId);
+  if (passes && !theirs) return NOT_YOURS;
   const marks = stored.parts?.check;
   if (read.gone) {
-    if (marks?.undone) return refuse("invalid", DAMAGE_UNDONE);
-    if (checkPassed(marks)) return refuse("invalid", CHECK_PASSED);
+    // Another player's copy says no more than that it is settled, and neither does this.
+    if (theirs && marks?.undone) return refuse("invalid", DAMAGE_UNDONE);
+    // One that ended by what they may know of has ended, though the DM who hid it passed the save since.
+    if (checkPassed(marks) && checkStands(state, stored.data, marks, actor.role === "dm")) return refuse("invalid", CHECK_PASSED);
     if (op.t !== "actor.effect.remove" || !there) return refuse("invalid", CHECK_ENDED);
   }
   return op.t === "actor.effect.remove" && marks?.on !== undefined && !marks.on.includes(op.effectId) ? NOT_ASKED : OK;

@@ -5261,7 +5261,7 @@ type CheckLine = Extract<LogEvent, { type: "concentration" }>;
  * standing. A line from before change format 77 names no concentration, so
  * any the creature has counts. A player's stands by what they may know of.
  */
-function checkStands(state: RoomState, data: CheckLine, check: CheckMarks | undefined, dm: boolean): boolean {
+export function checkStands(state: RoomState, data: CheckLine, check: CheckMarks | undefined, dm: boolean): boolean {
   if (check?.undone) return false;
   const token = data.tokenId !== undefined ? ownEntry(state.tokens, data.tokenId) : undefined;
   const character = (token && playedCharacter(state, token)) ?? (data.characterId !== undefined ? ownEntry(state.characters, data.characterId) : undefined);
