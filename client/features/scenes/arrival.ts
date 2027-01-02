@@ -380,8 +380,9 @@ export function aloneLine(view: RoomState, confirmed: ConfirmedRoom | null, show
 /**
  * Whether a scene made here stands with its notice, or is still on its way
  * to the screen, for the page's own reload to wait for (ArrivalNotice.tsx
- * keepArrival): a reload opens the players' scene again. A scene the server
- * refused, or one left before it opened, shows no notice to answer.
+ * keepArrival): a reload takes the notice, with its Move players here. A
+ * scene the server refused, or one left before it opened, shows no notice to
+ * answer.
  */
 export function madeStands(record: ArrivalRecord, s: Pick<RoomView, "view" | "sceneId" | "sceneLoad">): boolean {
   const id = record.made?.sceneId;

@@ -46,7 +46,7 @@ function askedNow(scope: RoomScope, gen: number, floorId: string): string | null
   return moveQuestion(shown.floor, { viewingId: s.sceneId, sight: sightOf(s.view) });
 }
 
-/** What the page's own reload waits for while the notice of a scene made here stands, by its two buttons (pages/UpdateNotice.tsx). */
+/** What the page's own reload waits for while the notice of a scene made here stands, by its two buttons (pages/UpdateNotice.tsx). The scene comes back with the page, and the notice with its Move players here does not. */
 const MADE: ReloadHold = { until: "move the players to your new scene or press Not now", place: true };
 
 /**

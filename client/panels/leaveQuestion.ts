@@ -24,7 +24,8 @@ export type Leaving = {
  * null to leave at once. A chat message half typed asks nothing: it is
  * soon typed again, and asking over every word in the box would teach the
  * hand to press Leave anyway unread. Nor does a hold that leaving the room
- * loses nothing of, as where the DM is, whose scene is saved.
+ * loses nothing of, as where the DM is, whose scene is saved, or only an aim
+ * on the map that is soon made again.
  */
 export function leaveQuestion(on: Leaving): string | null {
   const waiting = toAsk(on.holds).filter((h) => typeof h === "object");
