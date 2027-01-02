@@ -19,18 +19,19 @@ const NOTHING: ValuesStand = { off: [], left: [] };
  * one snapshot may settle both: a number typed again, or gone with a row or
  * the fight this page ended, is no news to who did it. An Undo waits for the
  * answer (state/history.ts), so it is never among them. `told` hears once,
- * with no rows where there is nothing to say.
+ * with no rows where there is nothing to say. Returns whether any answer is
+ * still to come.
  */
-export function sendValues(room: Room, actions: Pick<RoomActions, "dispatch" | "newId">, ops: readonly ValuesOp[], opts: { oneStep?: boolean; told(stand: ValuesStand | null): void }): number[] {
+export function sendValues(room: Room, actions: Pick<RoomActions, "dispatch" | "newId">, ops: readonly ValuesOp[], opts: { oneStep?: boolean; told(stand: ValuesStand | null): void }): boolean {
   const startSeq = room.getState().view?.encounter?.startSeq;
   const group = opts.oneStep && ops.length > 1 ? { group: actions.newId() } : undefined;
-  const sent: number[] = [];
+  let newest = 0;
   const heard: SentValue[] = [];
   const later = new Set<string>();
   let ended = false;
   const note = () => {
     for (const { n, first, op } of room.getState().pending) {
-      if ((first ?? n) <= sent.at(-1)!) continue;
+      if ((first ?? n) <= newest) continue;
       if (op.t === "encounter.setValue") later.add(op.entryId);
       else if (op.t === "encounter.setValues") for (const v of op.values) later.add(v.entryId);
       else if (op.t === "encounter.remove") for (const id of op.entryIds) later.add(id);
@@ -55,10 +56,11 @@ export function sendValues(room: Room, actions: Pick<RoomActions, "dispatch" | "
       },
     });
     if (n === null) settled();
-    else sent.push(n);
+    else newest = n;
   }
-  if (waits > 0) stop = room.subscribe(note);
-  return sent;
+  if (waits === 0) return false;
+  stop = room.subscribe(note);
+  return true;
 }
 
 /** What each notice's button would send again, so that a later Save of the same rows takes its place. */

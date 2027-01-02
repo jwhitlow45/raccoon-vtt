@@ -7,7 +7,6 @@ import type { OpAnswer } from "../../state/types.ts";
 import { useRoomActions, useRoomStore, useRoomView } from "../../state/view.ts";
 import { useReceipts } from "../dice/useReceipt.ts";
 import { DEFAULT_ROLL_MODE, decodePrefs, encodePrefs, prefsKey, rollStillShown, settleRoll, type RollMode, type RollPress } from "./autoRoll.ts";
-import { useAnyPending } from "./hooks.ts";
 import { sendValues } from "./sendValues.ts";
 
 /**
@@ -17,8 +16,8 @@ import { sendValues } from "./sendValues.ts";
  * land and clear a stale roll without loading the tracker's code.
  */
 
-/** A roll the card shows, with the numbers of the ops that set its totals, until the card knows how the rows stand after them. */
-export type ShownRoll = RollPress & { sent: readonly number[] };
+/** A roll the card shows. `waits` from when its totals go until the card knows how the rows stand after them. */
+export type ShownRoll = RollPress & { waits: boolean };
 
 export type AutoState = {
   /** The storage key the mode below was read from, or null before the first read. */
@@ -161,8 +160,6 @@ export function useStartWaiting(): StartFrom | null {
   return useStore(useScoped(autoSlot), (s) => s.start?.from ?? null);
 }
 
-const NO_OPS: readonly number[] = [];
-
 /**
  * Whether the last roll is still on its way: its dice, or the ops that set
  * its totals, and from a start's press until its roll goes. Every roll
@@ -171,8 +168,7 @@ const NO_OPS: readonly number[] = [];
 export function useRollBusy(): boolean {
   const last = useStore(useScoped(autoSlot), (s) => s.last);
   const starting = useStore(useScoped(autoSlot), (s) => s.start !== null);
-  const pending = useAnyPending(last?.sent ?? NO_OPS);
-  return starting || (last !== null && (!last.done || pending));
+  return starting || (last !== null && (!last.done || last.waits));
 }
 
 /**
@@ -187,7 +183,7 @@ export function useShownRoll(): { store: StoreApi<AutoState>; roll: ShownRoll | 
   // Until the first snapshot there is no fight to compare with, so nothing is judged.
   const loaded = useRoomView((s) => s.view !== null);
   const encounter = useRoomView((s) => s.view?.encounter ?? null);
-  const waiting = last !== null && (!last.done || last.sent.length > 0);
+  const waiting = last !== null && (!last.done || last.waits);
   const shown = last !== null && (!loaded || rollStillShown(last, encounter, waiting));
   useEffect(() => {
     // Only the roll judged here: a newer one may have replaced it since this render.
@@ -219,14 +215,14 @@ function useLanding(): void {
     // A newer roll or a dismissal since this render owns the slot now.
     if (!settled || store.getState().last !== last) return;
     const { press } = settled;
-    const sent = sendValues(room, actions, settled.ops, {
+    const waits = sendValues(room, actions, settled.ops, {
       oneStep: true,
       told: (stand) => {
         const { last: now } = store.getState();
-        if (now?.groups === press.groups) store.setState({ last: { ...now, changed: [...now.changed, ...(stand?.off ?? []).map((v) => v.entryId)], left: [...now.left, ...(stand?.left ?? [])], sent: NO_OPS } });
+        if (now?.groups === press.groups) store.setState({ last: { ...now, changed: [...now.changed, ...(stand?.off ?? []).map((v) => v.entryId)], left: [...now.left, ...(stand?.left ?? [])], waits: false } });
       },
     });
-    store.setState({ last: { ...press, sent } });
+    store.setState({ last: { ...press, waits } });
   }, [store, last, tracker, version, room, actions, fight]);
 }
 

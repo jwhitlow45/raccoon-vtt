@@ -70,7 +70,7 @@ function drawResult(roll: import("#shared/model.ts").DiceRoll): string {
   const store = createStore(() => ({ view, roomId: "r1", connection: "open", you: DM, sceneId: "s1", local: { selectedIds: ["g"], multi: false } }));
   function Probe() {
     const auto = useAuto();
-    auto.store.setState({ last: { mode: "each", groups: [], joined: [], tag: null, rolled: [{ rows: [{ entryId: "e", tokenId: "g", name: "Goblin", modifier: 2, sources: [], extra: [], value: null }], modifier: 2, sources: [], extra: [], mixedAdvantage: false, mixedModifier: false, mixedExtra: false, total: 12, roll }], error: null, changed: [], left: [], done: true, sent: [] } });
+    auto.store.setState({ last: { mode: "each", groups: [], joined: [], tag: null, rolled: [{ rows: [{ entryId: "e", tokenId: "g", name: "Goblin", modifier: 2, sources: [], extra: [], value: null }], modifier: 2, sources: [], extra: [], mixedAdvantage: false, mixedModifier: false, mixedExtra: false, total: 12, roll }], error: null, changed: [], left: [], done: true, waits: false } });
     auto.store.getInitialState = auto.store.getState;
     return createElement(AutoInitiativeResult);
   }
