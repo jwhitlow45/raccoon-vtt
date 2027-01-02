@@ -194,7 +194,7 @@ describe("what each op a page sends goes by", () => {
       "build.label": [{ sceneId: "s1", labelId: "l1", label: { x: 1, y: 1, text: "Cellar", size: 1 }, only: ["x", "y"] }],
       "build.stamps": [{ sceneId: "s1", put: [], only: ["rotation"] }],
       "build.lights": [{ sceneId: "s1", put: [], only: ["on"] }],
-      "pin.put": [{ pin: { id: "p1", sceneId: "s1", x: 1, y: 1, color: "#ff0000", visibility: "all" }, only: ["visibility"] }],
+      "pin.put": [{ pin: { id: "p1", sceneId: "s1", x: 1, y: 1, color: "#ff0000", visibility: "all" }, only: ["visibility"], expect: "0123456789ab" }],
     };
     assert.deepEqual(ops("joins"), Object.keys(fields).sort());
     for (const [t, each] of Object.entries(fields)) for (const more of each) assert.ok(clientOpSchema.safeParse({ t, ...more }).success, `${t} ${JSON.stringify(more)}`);

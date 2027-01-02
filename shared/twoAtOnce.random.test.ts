@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { LightLevel, RoomState, SceneMap } from "./model.ts";
 import { canApply, type PermissionDeps } from "./permissions.ts";
+import { PIN_CHANGED, pinExpect } from "./pinReaders.ts";
 import { stableStringify } from "./project.ts";
 import type { Op, OpOf } from "./protocol.ts";
 import { applyOp } from "./reducer.ts";
@@ -133,7 +134,10 @@ function change(r: () => number, shown: RoomState, older: boolean): Made {
         return { t: "build.label", sceneId: "s1", labelId: "lb1", label, ...(older ? {} : { only }) } as Op;
       });
     case "pin":
-      return put("pin", shown.pins.pin1!, pick(r, [{ label: `n${n}` }, { visibility: pick(r, ["all", "dm"]) }, { color: pick(r, ["#00ff00", "#0000ff"]) }, { x: int(r, 0, 20) }]), (pin, only) => ({ t: "pin.put", pin, ...(older ? {} : { only }) }) as Op);
+      return put("pin", shown.pins.pin1!, pick(r, [{ label: `n${n}` }, { visibility: pick(r, ["all", "dm"]) }, { color: pick(r, ["#00ff00", "#0000ff"]) }, { x: int(r, 0, 20) }]), (pin, only) => {
+        const op = { t: "pin.put", pin, ...(older ? {} : { only }) } as OpOf<"pin.put">;
+        return !older && (only.includes("label") || only.includes("visibility")) ? { ...op, expect: pinExpect(shown, op)! } : op;
+      });
     case "vision": {
       const vision = older ? { on: s.vision!.on, light: level() } : pick(r, [{ on: chance(r, 0.5) }, { light: level(), byClock: false }, { perPlayer: chance(r, 0.5) }]);
       return {
@@ -156,7 +160,7 @@ const withoutScene = (whole: object) => {
   return rest;
 };
 
-const WORDS = new Set<string>(Object.values(PHASE_WORDS));
+const WORDS = new Set<string>([...Object.values(PHASE_WORDS), PIN_CHANGED]);
 
 test("every change stays, gives way to a newer one of the same part, or says why not", () => {
   const count = { landed: 0, behind: 0, told: 0, older: 0 };

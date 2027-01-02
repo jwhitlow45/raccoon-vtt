@@ -3153,8 +3153,12 @@ const stateClientOps = [
   op("journal.reveal", { pageId: id, blockId: journalBlockId, revealed: z.boolean(), expect: z.strictObject({ text: syncHash.optional(), access: syncHash.optional() }).optional() }),
   /** Deletes a page, and in the same op makes every pin linked to it DM only and unlinks it. */
   op("journal.delete", { pageId: id }),
-  /** A map pin (section 3.8): creates one, or replaces a pin of the same id on the same scene, or its `only` fields. */
-  op("pin.put", { pin: pinInput, only: onlyFields("x", "y", "label", "pageId", "color", "visibility") }),
+  /**
+   * A map pin (section 3.8): creates one, or replaces a pin of the same id on the same scene, or its `only` fields.
+   * `expect`, from change format 80, is what the pin's pane showed of its words and its readers (shared/pinReaders.ts),
+   * which the room compares where ops arrive, never on replay.
+   */
+  op("pin.put", { pin: pinInput, only: onlyFields("x", "y", "label", "pageId", "color", "visibility"), expect: syncHash.optional() }),
   op("pin.remove", { pinId: id }),
   /** Roll requests (section 3.3). Asking, reopening and closing are the DM's. */
   savePageAskFieldsSchema.safeExtend({ t: z.literal("roll.ask"), request: rollRequestInput }),

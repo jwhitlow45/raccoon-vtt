@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { test, type TestContext } from "node:test";
+import { describe, test, type TestContext } from "node:test";
 import type { RoomState } from "#shared/model.ts";
-import type { Op } from "#shared/protocol.ts";
-import { scopeActor, scopeFixture } from "./undoScopeTesting.ts";
+import { PIN_CHANGED, pinExpect } from "#shared/pinReaders.ts";
+import type { Op, OpOf } from "#shared/protocol.ts";
+import { scopeActor, scopeFixture, type ScopeClient } from "./undoScopeTesting.ts";
 
 /**
  * Two DMs who change one thing at once, over the real actor: what stands
@@ -18,9 +19,10 @@ async function table(t: TestContext) {
   const h = await scopeActor(t, f.state);
   const [a, b, player] = [await h.connect(f.dm), await h.connect(f.otherDm), await h.connect(f.player)];
   const state = (): RoomState => h.actor.committed.state;
-  const pin = (patch: object): Op => {
+  const pin = (patch: object, only: string[]): OpOf<"pin.put"> => {
     const { rev: _rev, ...shown } = { ...state().pins.pin1!, ...patch };
-    return { t: "pin.put", pin: shown, only: Object.keys(patch) } as Op;
+    const op = { t: "pin.put", pin: shown, only } as OpOf<"pin.put">;
+    return { ...op, expect: pinExpect(state(), op)! };
   };
   const turn = (patch: object): Op => {
     const { rev: _rev, sceneId, ...shown } = { ...state().stamps.st1!, ...patch };
@@ -28,6 +30,58 @@ async function table(t: TestContext) {
   };
   return { f, h, a, b, player, state, pin, turn };
 }
+const heard = (page: ScopeClient) => JSON.stringify(page.sent);
+
+describe("two DMs at one pin", () => {
+  test("a new name that lands on a pin hidden first reaches no player, and both changes stay", async (t) => {
+    const { a, b, player, state, pin } = await table(t);
+    const name = pin({ label: "The baron's vault" }, ["label"]);
+    await b.apply(pin({ visibility: "dm" }, ["visibility"]));
+    await a.apply(name);
+    assert.deepEqual([state().pins.pin1!.label, state().pins.pin1!.visibility], ["The baron's vault", "dm"]);
+    await b.apply({ t: "log.chat", text: "done" });
+    assert.ok(heard(b).includes("The baron's vault") && !heard(player).includes("The baron's vault"));
+  });
+
+  test("a new name for DMs' eyes that lands on a pin shown to players first is refused, reaches no player and leaves no step", async (t) => {
+    const { a, b, player, state, pin } = await table(t);
+    await b.apply(pin({ visibility: "dm" }, ["visibility"]));
+    const name = pin({ label: "The baron's vault" }, ["label"]);
+    await b.apply(pin({ visibility: "all" }, ["visibility"]));
+    const late = await a.send(name);
+    assert.deepEqual(late.rejects?.map((r) => [r.code, r.message]), [["invalid", PIN_CHANGED]]);
+    assert.equal(state().pins.pin1!.label, "Secret door");
+    assert.equal(a.history().setup?.undo.depth, 0);
+    await b.apply({ t: "log.chat", text: "done" });
+    assert.ok(!heard(player).includes("The baron's vault"));
+    // The next Done is made from what the pane shows by now.
+    await a.apply(pin({ label: "The baron's vault" }, ["label"]));
+    assert.ok(heard(player).includes("The baron's vault"));
+  });
+
+  test("a Done pressed offline after another DM hid the pin is refused and sends players nothing of it, and one pressed before is hidden with it", async (t) => {
+    const { a, b, player, state, pin } = await table(t);
+    /** The whole pin, as the pane puts it that names no field. */
+    const whole = (patch: object) => {
+      const { only: _only, ...op } = pin(patch, ["label"]);
+      return { ...op, expect: pinExpect(state(), op)! };
+    };
+    const [late, hide] = [whole({ label: "Gate" }), pin({ visibility: "dm" }, ["visibility"])];
+    await b.apply(hide);
+    const before = player.sent.length;
+    assert.deepEqual((await a.send(late)).rejects?.map((r) => r.message), [PIN_CHANGED]);
+    await b.apply({ t: "log.chat", text: "done" });
+    assert.ok(!JSON.stringify(player.sent.slice(before)).includes("pin:pin1"));
+    assert.deepEqual([state().pins.pin1!.label, state().pins.pin1!.visibility], ["Secret door", "dm"]);
+
+    await b.apply(pin({ visibility: "all" }, ["visibility"]));
+    const [first, second] = [whole({ label: "Gate" }), pin({ visibility: "dm" }, ["visibility"])];
+    await a.apply(first);
+    await b.apply(second);
+    assert.deepEqual([state().pins.pin1!.label, state().pins.pin1!.visibility], ["Gate", "dm"]);
+    assert.ok(player.sent.some((m) => m.t === "ev" && m.changes.some((c) => c.key === "pin:pin1" && "deleted" in c)), "and the player's page drops it");
+  });
+});
 
 test("a stamp hidden by one DM and turned by another is both, and no player is sent it in between", async (t) => {
   const { a, b, player, state, turn } = await table(t);
@@ -42,7 +96,7 @@ test("a stamp hidden by one DM and turned by another is both, and no player is s
 
 test("a thing deleted by one DM stays deleted under another's change, who is told, whatever page made its id", async (t) => {
   const { a, b, state, turn, pin } = await table(t);
-  const [turned, named] = [turn({ rotation: 90 }), pin({ label: "Gate" })];
+  const [turned, named] = [turn({ rotation: 90 }), pin({ label: "Gate" }, ["label"])];
   await b.apply({ t: "build.stamps", sceneId: state().stamps.st1!.sceneId, remove: ["st1"] });
   await b.apply({ t: "pin.remove", pinId: "pin1" });
   for (const [op, what] of [[turned, "stamp"], [named, "pin"]] as const) assert.deepEqual((await a.send(op)).rejects?.map((r) => [r.code, r.message]), [["invalid", `That ${what} was deleted.`]]);

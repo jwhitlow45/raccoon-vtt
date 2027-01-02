@@ -8,6 +8,7 @@ import type { Actor, AreaTemplate, BuildChunk, CastAsk, Character, Drawing, Dura
 import { EXPECT_PARTS, MAX_ROUTE_REACH, phasesSent, syncStampFits, type ActorTarget, type CharacterExpect, type DoorRef, type EntryInput, type ExpectPart, type Op, type OpOf, type RefusalCode, type TokenInput, type TokenPatch } from "./protocol.ts";
 import { editFits, editValue, revealFits, savesEdit } from "./edits.ts";
 import { isPress, PRESS_CHANGED, pressFits } from "./presses.ts";
+import { PIN_CHANGED, pinSaveFits } from "./pinReaders.ts";
 import { checkStands, creaturePlayers, gridOfToken, hash128, heldFreeDoor, holdsCharacter, inSightOfNonOwners, ownsCharacter, ownsEntry, ownsToken, projectEntity, projectLogEntry, rollView, shownFreeWall, stableStringify, type ProjectOpts, type ProjectedEncounter } from "./project.ts";
 import { CHARACTER_CHANGED, EDIT_CHANGED, HIDDEN_ROW_REFUSED, LIMITS, REVEAL_CHANGED, stillFitsVideo } from "./limits.ts";
 import { referencedVideoIds, restoreAddedAssets } from "./referencedAssets.ts";
@@ -351,6 +352,7 @@ function decide(op: Op, actor: Viewer, state: RoomState, deps: PermissionDeps, s
   if (op.t === "clock.update" && editValue(state, op, "calendar") === undefined) return CLOCK_GONE;
   if (savesEdit(op) && !editFits(state, op)) return refuse("invalid", EDIT_CHANGED);
   if (op.t === "journal.reveal" && !revealFits(state, op)) return refuse("invalid", REVEAL_CHANGED);
+  if (op.t === "pin.put" && !pinSaveFits(state, op)) return refuse("invalid", PIN_CHANGED);
   if (isPress(op) && !pressFits(state, op)) return refuse("invalid", PRESS_CHANGED[op.t]);
   return expectFits(op, check);
 }

@@ -2644,7 +2644,7 @@ describe("op version 80, a change says what it changes (TWO_AT_ONCE_OP_VERSION)"
     { t: "room.setPlayerScene", sceneId: "s1", sound: { run: "r1", seed: "k1" } },
     { t: "scene.update", sceneId: "s1", patch: { vision: { light: "dark" } } },
     { t: "build.lights", sceneId: "s1", put: [], only: ["on"] },
-    { t: "pin.put", pin: { id: "p1", sceneId: "s1", x: 1, y: 1, color: "#ff0000", visibility: "all" }, only: ["x"] },
+    { t: "pin.put", pin: { id: "p1", sceneId: "s1", x: 1, y: 1, color: "#ff0000", visibility: "all" }, expect: "0123456789ab" },
   ];
 
   test("is an identity step at 80, and the room format stays", () => {

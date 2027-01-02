@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { PREVIEW_IDS, type ServerMessage } from "#shared/protocol.ts";
+import { PIN_CHANGED, pinExpect } from "#shared/pinReaders.ts";
+import { PREVIEW_IDS, type ClientOp, type ServerMessage } from "#shared/protocol.ts";
 import { applyChanges, projectState, type ProjectedState } from "#shared/project.ts";
 import { DM, P1, P2, room } from "#shared/testutil.ts";
 import { previewSocketUrl } from "../state/socket.ts";
@@ -25,14 +26,24 @@ describe("the dev room's fan-out (client/dev/localServer.ts)", () => {
     assert.deepEqual(view.log, expected);
   });
 
-  test("joins two DMs' changes to one thing, as the room does", () => {
+  test("joins two DMs' changes to one thing, and refuses a pin's save that crossed another, as the room does", () => {
     const state = room();
     state.lights = { l1: { id: "l1", rev: 0, sceneId: "s1", x: 2, y: 2, bright: 20, dim: 20, on: true, walls: true } };
+    state.pins = { pin1: { id: "pin1", rev: 0, sceneId: "s1", x: 2, y: 2, label: "Vault", color: "#ff0000", visibility: "dm" } };
     const server = new LocalServer(state, DM, "s1");
     const { rev: _light, sceneId: _scene, ...light } = state.lights.l1!;
+    const { rev: _pin, ...pin } = state.pins.pin1!;
+    const name = { t: "pin.put", pin: { ...pin, label: "The baron's vault" }, only: ["label"] } satisfies ClientOp;
     server.external({ t: "build.lights", sceneId: "s1", put: [{ ...light, on: false }], only: ["on"] }, DM);
-    const ev = server.batch([{ n: 1, op: { t: "build.lights", sceneId: "s1", put: [{ ...light, x: 9 }], only: ["x"] } }]).find((m) => m.t === "ev")!;
-    assert.deepEqual([ev.acks, server.state.lights.l1!.x, server.state.lights.l1!.on], [[1], 9, false]);
+    server.external({ t: "pin.put", pin: { ...pin, visibility: "all" }, only: ["visibility"] }, DM);
+    const answers = server.batch([
+      { n: 1, op: { t: "build.lights", sceneId: "s1", put: [{ ...light, x: 9 }], only: ["x"] } },
+      { n: 2, op: { ...name, expect: pinExpect(state, name)! } },
+      { n: 3, op: { ...name, expect: pinExpect(server.state, name)! } },
+    ]);
+    const ev = answers.find((m) => m.t === "ev")!;
+    assert.deepEqual([ev.acks, ev.rejects?.map((r) => [r.n, r.message])], [[1, 3], [[2, PIN_CHANGED]]]);
+    assert.deepEqual([server.state.lights.l1!.x, server.state.lights.l1!.on, server.state.pins.pin1!.label, server.state.pins.pin1!.visibility], [9, false, "The baron's vault", "all"]);
   });
 });
 
