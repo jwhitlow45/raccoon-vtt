@@ -19,8 +19,9 @@ import { rulerSlot } from "./measure/rulerStore.ts";
 import { keepTool, putToolBack, readTool, settleTool } from "./toolKeeps.ts";
 
 const { TOOLS } = await import("./tools.ts");
+const { imageAnswered } = await import("./builder/stamps/keptImage.ts");
 
-const ROOM = { scenes: { crypt: {}, cellar: {} } } as unknown as RoomState;
+const ROOM = { scenes: { crypt: {}, cellar: {} }, tokens: {}, characters: {}, stamps: {} } as unknown as RoomState;
 
 type Any = StoreApi<Record<string, unknown>>;
 const storeOf = (scope: RoomScope, slot: { create(): { store: unknown } }) => scope.get(slot).store as Any;
@@ -42,7 +43,7 @@ const STORES: readonly { tool: string; part: string | null; slot: { create(): { 
   },
   { tool: "build", part: "heights", slot: heightSlot, chosen: { paint: "stairs", shape: "area", height: -15, stairs: "3", rough: "clear" }, over: ["unsent", "area"] },
   { tool: "build", part: "lights", slot: lightModeSlot, chosen: { preset: "Daylight" }, over: ["paneOpen"] },
-  { tool: "build", part: "stamps", slot: stampSlot, chosen: { chosen: CHEST, snap: false }, over: ["selectedId", "preview", "pickerOpen"] },
+  { tool: "build", part: "stamps", slot: stampSlot, chosen: { chosen: CHEST, snap: false }, over: ["unseen", "selectedId", "preview", "pickerOpen"] },
   { tool: "draw", part: null, slot: drawSlot, chosen: { mode: "arrow", color: "#e93d82", width: 8, opacity: 0.3, fill: true, dmOnly: true }, over: ["draft", "textAt", "text"] },
   { tool: "area", part: null, slot: areaSlot, chosen: { shape: "line", snap: "free" }, over: ["draft", "shared", "selectedId", "live", "moving", "pickCaster", "query", "saved", "forTrap"] },
 ];
@@ -123,11 +124,51 @@ describe("the tool in hand over a reload (rk-8)", () => {
     assert.deepEqual(pick({ art: { assetId: "a1" }, w: 1, h: 0.25, name: "Room image" }), { art: { assetId: "a1" }, w: 1, h: 0.25, name: "Room image" });
   });
 
+  test("a room image counts as chosen only once the room is seen to have it: on a creature, a character or a stamp, or in its list of images", () => {
+    const image = { art: { assetId: "a1" }, w: 1, h: 0.5, name: "Room image" };
+    const kept = (() => {
+      const scope = new RoomScope();
+      storeOf(scope, builderSlot).setState({ mode: "stamp" });
+      storeOf(scope, stampSlot).setState({ chosen: image });
+      return stored(scope, "build")!;
+    })();
+    const settled = (more: object) => {
+      const page = opened(kept);
+      settleTool(page, kept, true, { ...ROOM, ...more } as unknown as RoomState);
+      return page;
+    };
+    const stampNow = (page: RoomScope) => fieldsNow(page, stampSlot, ["chosen", "unseen"]);
+    const on = (assetId: string) => [{ tokens: { t: { image: { assetId } } } }, { characters: { c: { defaultImage: { assetId } } } }, { stamps: { s: { art: { assetId } } } }];
+    for (const room of on("a1")) assert.deepEqual(stampNow(settled(room)), { chosen: image, unseen: null });
+    for (const room of [{}, ...on("a2")]) {
+      const page = settled(room);
+      assert.deepEqual(stampNow(page), { chosen: null, unseen: image });
+      assert.deepEqual(stored(page, "build"), kept, "a second reload in a row loses it");
+    }
+
+    const answer = (row: object | null, before: (page: RoomScope, unseen: never) => void = () => {}) => {
+      const page = settled({});
+      const { unseen } = stampNow(page) as { unseen: never };
+      const tools: string[] = [];
+      before(page, unseen);
+      imageAnswered(page, { setTool: (id) => void tools.push(id) }, unseen, row as never);
+      return [stampNow(page), tools];
+    };
+    const row = { id: "a1", width: 400, height: 200 };
+    assert.deepEqual(answer(row), [{ chosen: image, unseen: null }, []]);
+    assert.deepEqual(answer(null), [{ chosen: null, unseen: null }, ["select"]], "deleted meanwhile");
+    assert.deepEqual(answer(null, (page) => storeOf(page, builderSlot).setState({ mode: "paint" })), [{ chosen: null, unseen: null }, []], "the brush in use needs no stamp");
+    for (const late of [row, null]) {
+      assert.deepEqual(answer(late, (page) => storeOf(page, stampSlot).setState({ chosen: CHEST })), [{ chosen: CHEST, unseen: null }, []], "another was picked meanwhile");
+      assert.deepEqual(answer(late, (page) => storeOf(page, stampSlot).setState({ unseen: null })), [{ chosen: null, unseen: null }, []], "the tool was put down meanwhile");
+    }
+  });
+
   test("a floor that Between floors led to and that is gone starts over, and one that stands stays", () => {
     const kept = stored(chosen(), "build")!;
     for (const [scenes, linkTo] of [[{ crypt: {} }, null], [{ crypt: {}, cellar: {} }, "cellar"]] as const) {
       const page = opened(kept);
-      settleTool(page, kept, true, { scenes } as unknown as RoomState);
+      settleTool(page, kept, true, { ...ROOM, scenes } as unknown as RoomState);
       assert.deepEqual(fieldsNow(page, builderSlot, ["mode", "linkTo"]), { mode: "edge", linkTo });
     }
   });
@@ -152,7 +193,7 @@ describe("the tool in hand over a reload (rk-8)", () => {
     shape: [4, "circle", "rough"],
     color: ["red", "#123456", 7],
     linkTo: ["", 4, "x".repeat(201)],
-    chosen: [{}, "chest", { key: "no-such-stamp" }, { assetId: "a1" }, { assetId: "a1", w: 0, h: 1 }, { assetId: "a1", w: 1, h: 21 }, { assetId: "", w: 1, h: 1 }],
+    chosen: [{}, "chest", { key: "no-such-stamp" }, { assetId: "a1" }, { assetId: "a1", w: 0, h: 1 }, { assetId: "a1", w: 0.1, h: 1 }, { assetId: "a1", w: 20, h: 20 }, { assetId: "a1", w: 0.5, h: 0.5 }, { assetId: "a1", w: 1, h: 0.33333 }, { assetId: "", w: 1, h: 1 }],
   };
   test("choices of which one cannot be read give Select", () => {
     for (const { tool, part, chosen: choices } of STORES) {

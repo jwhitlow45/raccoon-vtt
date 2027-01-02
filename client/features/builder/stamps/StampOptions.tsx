@@ -6,6 +6,7 @@ import { PopoverSwatches, ValueChip, type Slot } from "../../measure/controls.ts
 import { HIDES, OptAct, OptLeave, OptOpen, OptRemove, OptTurnOn } from "../../measure/optionKinds.tsx";
 import { stampUrl } from "./draw.ts";
 import { duplicateOf, sceneStamps, stampChange, TINTS, topZ, type ChosenArt, type StampPatch } from "./rules.ts";
+import { useKeptImage } from "./keptImage.ts";
 import { StampPicker } from "./StampPicker.tsx";
 import { useStampStore } from "./store.ts";
 
@@ -33,6 +34,7 @@ const TINT_OPTIONS = [{ color: NO_TINT, name: "None" }, ...TINTS.map((t) => ({ c
  */
 export function useStampSlots(input: { more(): HTMLElement | null }): { slots: Slot[]; picker: ReactNode; selected: boolean } {
   const store = useStampStore();
+  useKeptImage();
   // Not the gesture's preview, which changes on every frame of a drag.
   const { chosen, selectedId, snap, pickerOpen } = useStore(
     store,

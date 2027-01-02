@@ -62,6 +62,14 @@ export function refreshLibrary(roomId: string): Promise<void> {
   return entry.loading;
 }
 
+/** One of the room's token images as the server lists it now, or null for one that is gone or where the list does not load. */
+export async function tokenImageNow(roomId: string, assetId: string): Promise<AssetRow | null> {
+  await refreshLibrary(roomId);
+  const { rows, failed } = entryFor(roomId);
+  const row = failed ? undefined : rows?.get(assetId);
+  return row?.kind === "token" ? row : null;
+}
+
 function takeListing(entry: Entry, rows: readonly AssetRow[]): void {
   entry.rows = new Map(rows.map((a) => [a.id, a]));
   entry.failed = false;
