@@ -5,6 +5,7 @@ import { sceneGrid } from "#shared/rules/grid.ts";
 import { saidMs } from "../../lib/said.ts";
 import type { OnAnswer, RoomView } from "../../state/types.ts";
 import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
+import { keepsOf, oneOf, wordOf, type Keeps } from "../keeps.ts";
 import { visionOn } from "../vision/sightMode.ts";
 import type { FogMode, Point } from "./shapes.ts";
 
@@ -169,6 +170,13 @@ export const FOG_MODES: readonly { value: FogMode; label: string; short?: string
   { value: "reveal", label: "Remove fog", short: "Remove" },
   { value: "hide", label: "Add fog" },
 ];
+
+/** What the tool keeps over a reload. Live starts over as Draft, or the first tap of a phone out of a pocket would show players the map. */
+export const fogKeeps: Keeps = keepsOf((scope) => scope.get(fogSlot).store, {
+  mode: oneOf(FOG_MODES),
+  shape: wordOf<FogShapeKind>({ rect: true, poly: true, brush: true, room: true }),
+  width: oneOf(BRUSH_WIDTHS.map((value) => ({ value }))),
+});
 
 /** Whether the next shape removes fog or adds it. A polygon keeps its corners and a draft keeps waiting. */
 export function pickFogMode(scope: RoomScope, mode: FogMode): void {

@@ -193,6 +193,9 @@ export function libraryFootprint(width: number | undefined, height: number | und
 /** What the next tap places: the art and the size it takes. */
 export type ChosenArt = { art: StampArt; w: number; h: number; name: string };
 
+/** The name of every one of the room's own images, which have none of their own. */
+export const ROOM_IMAGE = "Room image";
+
 /** A shipped stamp as the picker hands it over, at its catalog footprint. */
 export function shippedChoice(stamp: ShippedStamp): ChosenArt {
   return { art: { key: stamp.key }, w: stamp.w, h: stamp.h, name: stamp.name };

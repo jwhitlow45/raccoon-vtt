@@ -1,11 +1,14 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { CellRect, FloorLink, Label, TerrainId } from "#shared/model.ts";
+import { ownEntry } from "#shared/records.ts";
 import type { IconName } from "../../components/Icon.tsx";
 import { LINK_MODE } from "../floors/linkWords.ts";
+import { isId, isOn, keepsOf, oneOf, orNull, steps, wordOf, type Keeps } from "../keeps.ts";
 import { scopeSlot, useScoped, type RoomScope } from "../../state/scope.ts";
 import { claimShown } from "../modules/gate.ts";
 import type { FeatureChoices } from "../modules/store.ts";
-import type { BrushSize, Point } from "./cells.ts";
+import { BRUSH_MAX, BRUSH_MIN, type BrushSize, type Point } from "./cells.ts";
+import { LABEL_SIZES } from "./labelEdit.ts";
 import type { WingGhost } from "./wingGhost.ts";
 import type { WingJoin, WingTap } from "./wingPick.ts";
 
@@ -208,6 +211,30 @@ export const builderSlot = scopeSlot(
     b.gesture.hex = null;
   },
 );
+
+/**
+ * What the builder keeps over a reload, beside its heights, lights and
+ * stamps. A secret door set to Found starts over as Hidden, since players
+ * see it as it is built. A label's words are typed, and Add a wing's picks
+ * are work under way, so neither is a choice to keep.
+ */
+export const builderKeeps: Keeps = {
+  ...keepsOf((scope) => scope.get(builderSlot).store, {
+    mode: oneOf(BUILD_MODES),
+    terrain: oneOf(TERRAINS),
+    brush: steps(BRUSH_MIN, BRUSH_MAX),
+    edge: wordOf<EdgeKind>({ wall: true, none: true, door: true, secret: true, window: true, clear: true }),
+    labelSize: oneOf(LABEL_SIZES),
+    snapCorners: isOn,
+    linkKind: wordOf<FloorLink["kind"]>({ stairs: true, ladder: true, opening: true }),
+    linkTo: orNull(isId),
+  }),
+  settle(scope, view) {
+    const { store } = scope.get(builderSlot);
+    const { linkTo } = store.getState();
+    if (linkTo !== null && !ownEntry(view.scenes, linkTo)) store.setState({ linkTo: null });
+  },
+};
 
 /**
  * The label whose edit pane is open (LabelPane.tsx), if any. A slot of its

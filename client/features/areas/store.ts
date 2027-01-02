@@ -14,6 +14,8 @@ import { areaCreatures, choiceOf, draftCaster, savedChoice, seeSelection, type A
 import { areaContext } from "./coverage.ts";
 import { aoeFrame, draftTemplate, newDraft, templateInput, withShape, type AreaDraft, type DraftTemplate, type SnapMode } from "./placement.ts";
 import type { Labels } from "../../lib/labels.ts";
+import { keepsOf, oneOf, wordOf, type Keeps } from "../keeps.ts";
+import { SHAPES } from "./labels.ts";
 
 /**
  * The area tool's state, which lives on this device only.
@@ -88,6 +90,12 @@ export const areaSlot = scopeSlot<AreaScope>(
     a.restTimer = null;
   },
 );
+
+/** What the tool keeps over a reload. Share preview and the creature the next area starts from start over, and an area being aimed holds the update's reload instead (mapWork/hold.tsx). */
+export const areaKeeps: Keeps = keepsOf((scope) => scope.get(areaSlot).store, {
+  shape: oneOf(SHAPES),
+  snap: wordOf<SnapMode>({ "15": true, "45": true, free: true }),
+});
 
 export function useAreaScope(): AreaScope {
   return useScoped(areaSlot);

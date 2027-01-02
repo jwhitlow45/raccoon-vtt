@@ -2,6 +2,8 @@ import { createStore } from "zustand/vanilla";
 import type { DrawingKind, RoomState } from "#shared/model.ts";
 import { scopeSlot, type RoomScope } from "../../state/scope.ts";
 import type { RoomView } from "../../state/types.ts";
+import { MEMBER_COLORS } from "../../lib/theme.ts";
+import { isOn, keepsOf, oneOf, orNull, type Keeps } from "../keeps.ts";
 import type { ToolContext } from "../tools.ts";
 import { drawAccess, type DrawAccess } from "./gate.ts";
 
@@ -83,6 +85,29 @@ export const DRAW_MODES: readonly { value: DrawMode; label: string }[] = [
   { value: "text", label: "Text" },
   { value: "erase", label: "Eraser" },
 ];
+
+/** A stroke's widths and opacities, in the row's order. */
+export const WIDTHS = [
+  { value: "2", label: "Thin" },
+  { value: "4", label: "Mid" },
+  { value: "8", label: "Thick" },
+] as const;
+
+export const OPACITIES = [
+  { value: "1", label: "Solid" },
+  { value: "0.6", label: "60%" },
+  { value: "0.3", label: "30%" },
+] as const;
+
+/** What the tool keeps over a reload. DM only is among them, as it keeps a drawing from the players. Words typed for the map are not. */
+export const drawKeeps: Keeps = keepsOf((scope) => scope.get(drawSlot).store, {
+  mode: oneOf(DRAW_MODES),
+  color: orNull(oneOf<string>(MEMBER_COLORS.map((value) => ({ value })))),
+  width: (x): x is number => WIDTHS.some((w) => Number(w.value) === x),
+  opacity: (x): x is number => OPACITIES.some((o) => Number(o.value) === x),
+  fill: isOn,
+  dmOnly: isOn,
+});
 
 /** A new drawing tool, which ends any shape in progress. */
 export function pickDrawMode(scope: RoomScope, mode: DrawMode): void {

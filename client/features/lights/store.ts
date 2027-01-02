@@ -2,6 +2,8 @@ import { createStore } from "zustand/vanilla";
 import type { Light } from "#shared/model.ts";
 import type { Point } from "../../lib/camera.ts";
 import { scopeSlot } from "../../state/scope.ts";
+import { keepsOf, type Keeps } from "../keeps.ts";
+import { PLACED_LIGHTS } from "../vision/presets.ts";
 
 /**
  * The builder's Light mode on this Room page (client/state/scope.ts): the
@@ -27,3 +29,8 @@ export const lightModeSlot = scopeSlot(() => ({
   store: createStore<LightModeState>(() => ({ preset: "Torch", paneOpen: false })),
   gesture: null as LightGesture | null,
 }));
+
+/** What Light mode keeps over a reload: the light a tap places. */
+export const lightKeeps: Keeps = keepsOf((scope) => scope.get(lightModeSlot).store, {
+  preset: (x): x is string => PLACED_LIGHTS.some((light) => light.name === x),
+});

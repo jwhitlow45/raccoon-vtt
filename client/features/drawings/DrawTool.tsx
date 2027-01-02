@@ -19,7 +19,7 @@ import { CANCEL, FINISH } from "../../pages/optionsLayout.ts";
 import { usePlayHistory } from "../../pages/playHistory.ts";
 import { DRAWING_TURNED_OFF } from "./gate.ts";
 import { eraseTarget, estimateEm, fillable, fillFor, simplifyStroke } from "./geometry.ts";
-import { accessOf, DRAW_MODES, drawingLeft, drawSlot, hasText, pickDrawMode, textSpot, type DrawMode } from "./store.ts";
+import { accessOf, DRAW_MODES, drawingLeft, drawSlot, hasText, OPACITIES, pickDrawMode, textSpot, WIDTHS, type DrawMode } from "./store.ts";
 import { drawCycle } from "../toolChoices.ts";
 import { TOOL_ORDER } from "../toolbarOrder.ts";
 import { cutText } from "#shared/storable.ts";
@@ -237,18 +237,6 @@ function addText(ctx: ToolContext): void {
 
 /** The tiles' glyphs where a plain one shows the thing itself (docs/design/design-v1-tool-options.md 17.2). Pen, Text and Eraser have none, so the chip keeps its words. */
 const MODE_GLYPHS: Partial<Record<DrawMode, IconName>> = { line: "shapeLine", arrow: "shapeArrow", rect: "shapeBox", ellipse: "shapeCircle", polygon: "shapePolygon" };
-
-const WIDTHS = [
-  { value: "2", label: "Thin" },
-  { value: "4", label: "Mid" },
-  { value: "8", label: "Thick" },
-] as const;
-
-const OPACITIES = [
-  { value: "1", label: "Solid" },
-  { value: "0.6", label: "60%" },
-  { value: "0.3", label: "30%" },
-] as const;
 
 const HINTS: Record<DrawMode, string> = {
   free: "Drag to draw.",

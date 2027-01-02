@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { StairDirection } from "#shared/model.ts";
 import { scopeSlot, useScoped } from "../../../state/scope.ts";
+import { keepsOf, steps, wordOf, type Keeps } from "../../keeps.ts";
 import type { Point } from "../cells.ts";
 
 /**
@@ -64,6 +65,15 @@ export const heightSlot = scopeSlot(
     slot.gesture.stroke = null;
   },
 );
+
+/** What Heights/stairs and Difficult ground keep over a reload. */
+export const heightKeeps: Keeps = keepsOf((scope) => scope.get(heightSlot).store, {
+  paint: wordOf<HeightPaint>({ height: true, stairs: true, rough: true }),
+  shape: (x): x is HeightShape => x === 1 || x === 2 || x === 3 || x === "area",
+  height: steps(HEIGHT_MIN_FT, HEIGHT_MAX_FT, HEIGHT_STEP_FT),
+  stairs: wordOf<StairChoice>({ a: true, n: true, e: true, s: true, w: true, "0": true, "1": true, "2": true, "3": true, "4": true, "5": true, remove: true }),
+  rough: wordOf<RoughChoice>({ mark: true, clear: true }),
+});
 
 export function useHeightStore(): StoreApi<HeightState> {
   return useScoped(heightSlot).store;

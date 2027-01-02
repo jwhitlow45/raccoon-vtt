@@ -11,7 +11,7 @@ import { SectionLabel } from "../../../components/Panel.tsx";
 import { theme } from "../../../lib/theme.ts";
 import { useAssets, useRoomView } from "../../../state/view.ts";
 import { STAMP_TILE_FLOOR } from "./draw.ts";
-import { libraryFootprint, matchStamps, shippedChoice, starterChoice, type ChosenArt } from "./rules.ts";
+import { libraryFootprint, matchStamps, ROOM_IMAGE, shippedChoice, starterChoice, type ChosenArt } from "./rules.ts";
 import { imageAssetId } from "#shared/imageRef.ts";
 import { imageErrorMessage } from "../../images/errors.ts";
 import { useLibrary } from "../../images/library.ts";
@@ -64,7 +64,7 @@ export function StampPicker(props: {
     try {
       const asset = await uploadTokenImage(roomId, file, { signal: abort.signal, onWaiting: (waiting) => setUpload((u) => ({ ...u, waiting })) });
       setUpload({ busy: false, waiting: false, error: null });
-      onPick({ art: { assetId: asset.id }, ...libraryFootprint(asset.width, asset.height), name: "Room image" });
+      onPick({ art: { assetId: asset.id }, ...libraryFootprint(asset.width, asset.height), name: ROOM_IMAGE });
     } catch (err) {
       if (!abort.signal.aborted) setUpload({ busy: false, waiting: false, error: err instanceof PickError ? err.message : imageErrorMessage(err) });
     } finally {
@@ -235,16 +235,16 @@ function RoomImages(props: { chosen: string | null; onPick(chosen: ChosenArt): v
   const pick = (assetId: string) => {
     const size = listed?.get(assetId);
     if (size) {
-      props.onPick({ art: { assetId }, ...libraryFootprint(size.width, size.height), name: "Room image" });
+      props.onPick({ art: { assetId }, ...libraryFootprint(size.width, size.height), name: ROOM_IMAGE });
       return;
     }
     // Not in the list: its shape comes from the picture, a moment later.
-    props.onPick({ art: { assetId }, w: 1, h: 1, name: "Room image" });
+    props.onPick({ art: { assetId }, w: 1, h: 1, name: ROOM_IMAGE });
     const img = new Image();
     img.src = assets.url(assetId, "thumb");
     const { onMeasured } = props;
     void img.decode().then(
-      () => onMeasured({ art: { assetId }, ...libraryFootprint(img.naturalWidth, img.naturalHeight), name: "Room image" }),
+      () => onMeasured({ art: { assetId }, ...libraryFootprint(img.naturalWidth, img.naturalHeight), name: ROOM_IMAGE }),
       () => undefined,
     );
   };
@@ -266,7 +266,7 @@ function RoomImages(props: { chosen: string | null; onPick(chosen: ChosenArt): v
       <ul style={gridStyle}>
         {ids.map((id) => (
           <li key={id}>
-            <Tile name="Room image" src={assets.url(id, "thumb")} chosen={props.chosen === id} onPick={() => pick(id)} />
+            <Tile name={ROOM_IMAGE} src={assets.url(id, "thumb")} chosen={props.chosen === id} onPick={() => pick(id)} />
           </li>
         ))}
       </ul>
