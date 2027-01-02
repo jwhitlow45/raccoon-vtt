@@ -1,7 +1,7 @@
 import { LIMITS } from "#shared/limits.ts";
 import type { MapPhase, MapVideo, PhaseGrid, Scene } from "#shared/model.ts";
 import { MAX_NAME, type PhaseChange } from "#shared/protocol.ts";
-import { NOT_SAME_SHAPE, PHASE_WORDS, phaseProblem, phasesOf, TOO_SMALL } from "#shared/reducer/phases.ts";
+import { gridOf, NOT_SAME_SHAPE, PHASE_WORDS, phaseProblem, phasesOf, TOO_SMALL } from "#shared/reducer/phases.ts";
 import { cutText } from "#shared/storable.ts";
 
 /**
@@ -54,10 +54,7 @@ export function hiddenPhaseLanded(phase: string, shows: string): string {
  * current map would start when the scene first gets phases.
  */
 export function referenceGrid(scene: Scene): PhaseGrid | null {
-  if (scene.phaseGrid) return scene.phaseGrid;
-  if (!scene.map) return null;
-  const { widthPx, heightPx, cellPx, originPx } = scene.map;
-  return { refWidthPx: widthPx, refHeightPx: heightPx, cellPx, originPx };
+  return scene.map ? gridOf({ ...scene, map: scene.map }) : (scene.phaseGrid ?? null);
 }
 
 export function canAddPhase(phases: readonly MapPhase[]): boolean {

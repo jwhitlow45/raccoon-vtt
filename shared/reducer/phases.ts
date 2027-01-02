@@ -48,7 +48,7 @@ export const MAX_ORIGIN_PX = 100_000;
 type Grid = Pick<SceneMap, "cellPx" | "originPx">;
 
 /** A grid in the pixels of an image `scale` times as wide: one multiplication. */
-function scaledBy({ cellPx, originPx }: Grid, scale: number): Grid {
+export function scaledBy({ cellPx, originPx }: Grid, scale: number): Grid {
   return { cellPx: cellPx * scale, originPx: { x: originPx.x * scale, y: originPx.y * scale } };
 }
 
@@ -93,7 +93,7 @@ export function phaseProblem(grid: PhaseGrid, size: Pick<MapPhase, "widthPx" | "
 }
 
 /** The scene's calibration, or the one its current map would start. */
-function gridOf(scene: Scene & { map: SceneMap }): PhaseGrid {
+export function gridOf(scene: Scene & { map: SceneMap }): PhaseGrid {
   if (scene.phaseGrid) return scene.phaseGrid;
   const { widthPx, heightPx, cellPx, originPx } = scene.map;
   return { refWidthPx: widthPx, refHeightPx: heightPx, cellPx, originPx };

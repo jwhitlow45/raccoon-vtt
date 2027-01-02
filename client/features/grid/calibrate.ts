@@ -1,4 +1,5 @@
 import type { SceneMap } from "#shared/model.ts";
+import { scaledBy } from "#shared/reducer/phases.ts";
 import { isHex, SQUARES, type Grid } from "#shared/rules/grid.ts";
 import { HEX_R, HEX_S, hexAt, hexCenter } from "#shared/rules/hex.ts";
 
@@ -97,14 +98,9 @@ export function renumberedBox(box: CalBox): boolean {
   return renumbered.has(box);
 }
 
-/** A calibration on the same picture `k` times as wide. */
-export function scaledCalibration({ cellPx, originPx }: Calibration, k: number): Calibration {
-  return { cellPx: cellPx * k, originPx: { x: originPx.x * k, y: originPx.y * k } };
-}
-
 /** A box on the same picture `k` times as wide, standing for the same grid of it. */
 export function scaledBox(box: CalBox, k: number, g: Grid): CalBox {
-  const next = standingBox(scaledCalibration(calibrationFromBox(box, g), k), { x: box.x * k, y: box.y * k, size: box.size * k });
+  const next = standingBox(scaledBy(calibrationFromBox(box, g), k), { x: box.x * k, y: box.y * k, size: box.size * k });
   if (renumbered.has(box)) renumbered.add(next);
   return next;
 }

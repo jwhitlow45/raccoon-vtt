@@ -1,10 +1,10 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { scopeSlot, useScoped } from "../../state/scope.ts";
 import type { GridShape, PhaseGrid, Scene } from "#shared/model.ts";
-import { NOT_SAME_SHAPE, phaseProblem, sameShape } from "#shared/reducer/phases.ts";
+import { NOT_SAME_SHAPE, phaseProblem, sameShape, scaledBy } from "#shared/reducer/phases.ts";
 import { gridOfShape, sceneGrid, shapeOfGrid, type Grid } from "#shared/rules/grid.ts";
 import type { MapShape } from "./detectHex.ts";
-import { boxAt, boxSides, calibrationFromBox, canonicalToWorld, fitBounds, nudgeBox, sameCalibration, scaledBox, scaledCalibration, sizeOf, standingBox, type CalBox, type Calibration, type Corner, type MapSize, type Point } from "./calibrate.ts";
+import { boxAt, boxSides, calibrationFromBox, canonicalToWorld, fitBounds, nudgeBox, sameCalibration, scaledBox, sizeOf, standingBox, type CalBox, type Calibration, type Corner, type MapSize, type Point } from "./calibrate.ts";
 
 /**
  * The alignment box while the grid tool is active. It lives outside the
@@ -137,10 +137,10 @@ function scaledNote(note: FoundNote, k: number, of: MapSize): FoundNote {
     of,
     cellPx: note.cellPx * k,
     box: box && scaledBox(box, k, gridOfShape(note.shape)),
-    ...(cal ? { cal: scaledCalibration(cal, k) } : {}),
-    ...(fallback ? { fallback: { ...fallback, ...scaledCalibration(fallback, k) } } : {}),
+    ...(cal ? { cal: scaledBy(cal, k) } : {}),
+    ...(fallback ? { fallback: { ...fallback, ...scaledBy(fallback, k) } } : {}),
     ...(contested ? { contested: { ...contested, cellPx: contested.cellPx * k } } : {}),
-    ...(other ? { other: { ...other, cal: scaledCalibration(other.cal, k), box: scaledBox(other.box, k, gridOfShape(other.shape === "squares" ? undefined : other.shape)) } } : {}),
+    ...(other ? { other: { ...other, cal: scaledBy(other.cal, k), box: scaledBox(other.box, k, gridOfShape(other.shape === "squares" ? undefined : other.shape)) } } : {}),
   };
 }
 
