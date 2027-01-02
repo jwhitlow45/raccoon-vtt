@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
-import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pauseClock, pickTool, resultLine, resultLines, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, TURN_BOX, trackerFold, type ResultLine, type Server, type TouchAt } from "./harness.ts";
+import { barControl, ConsoleWatch, diceFoldsOpen, OpSocket, openSideTab, pauseClock, pickTool, resultLine, resultLines, Shots, sideTabName, sleep, SocketWatch, startServer, tapCell, Touches, waitFor, TURN_BOX, trackerFold, untilTapsClick, type ResultLine, type Server, type TouchAt } from "./harness.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { nextRoll, nextRollOf, pressNextRoll } from "./helpers/nextRoll.ts";
 import { cookieOf, createRoom, creature as bareCreature, deleteRoom, joinRoom } from "./helpers/room.ts";
@@ -997,6 +997,7 @@ describe("raccoon-vtt one-roll mode menu", { timeout: 600_000 }, () => {
       await noRoll(patSent, from, `a ${how} scroll`);
       assert.equal(await rollMenu(pat, "Dice formula").count(), 0, "it opened no menu");
     }
+    await untilTapsClick(pat, sheet.getByRole("heading", { level: 2 }).first());
     await middle(roll);
     const from = patSent.ops.length;
     await roll.tap();
