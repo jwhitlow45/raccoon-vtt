@@ -179,8 +179,8 @@ export function usePaneDock(on: boolean, fits: boolean, pane: RefObject<HTMLElem
  * stands on the toolbar and grows upward, so the header moves as the pane
  * changes size or place: read after each of the pane's renders and as its
  * size changes. The pane's place is read from the layout, not the screen,
- * so a swipe that moves the pane does not move a toast, and the header is
- * read where it stands with the pane's body scrolled back to its top.
+ * so a swipe that moves the pane does not move a toast. The header stays at
+ * the pane's top as its body scrolls (PaneHeader `sticky`).
  */
 function usePaneHead(on: boolean, pane: RefObject<HTMLElement | null>): void {
   const store = useScoped(dockSlot);
@@ -190,7 +190,7 @@ function usePaneHead(on: boolean, pane: RefObject<HTMLElement | null>): void {
     if (!el || !head) return;
     const zoom = effectiveZoom(el);
     const parentTop = (el.offsetParent?.getBoundingClientRect().top ?? 0) / zoom;
-    const foot = parentTop + el.offsetTop + (head.getBoundingClientRect().bottom - el.getBoundingClientRect().top) / zoom + el.scrollTop;
+    const foot = parentTop + el.offsetTop + (head.getBoundingClientRect().bottom - el.getBoundingClientRect().top) / zoom;
     if (store.getState().paneHead !== foot) store.setState({ paneHead: foot });
   }, [pane, store]);
   useLayoutEffect(() => {

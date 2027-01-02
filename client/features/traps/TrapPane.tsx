@@ -199,7 +199,7 @@ function TrapEditor(props: { trap: Trap; sheet: boolean; onClose(): void; contro
   return (
     // One column that never grows past the card, whatever a line inside asks for (LabelPane.tsx, PinPane.tsx).
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
-      <PaneHeader title={trap.name} onClose={props.onClose} grab={props.sheet} controls={props.controls} />
+      <PaneHeader title={trap.name} sticky onClose={props.onClose} grab={props.sheet} controls={props.controls} />
       {from ? <Help>{from}</Help> : null}
       {doorGone ? <Note>Its door is gone, so it cannot go off. Delete it, or put a door back.</Note> : null}
 

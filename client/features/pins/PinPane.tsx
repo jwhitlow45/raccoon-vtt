@@ -179,6 +179,7 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: theme.space(2) }}>
       <PaneHeader
+        sticky
         title="Pin"
         closeLabel={saving ? "Close" : "Close without saving"}
         onClose={close}

@@ -96,15 +96,20 @@ export function MapPane(props: {
   );
 }
 
+/** What the header covers of a control that Tab brings into view. */
+const PANE_HEAD_PX = 56;
+
 /**
  * The pane's box (labelPaneFrame.ts), which scrolls as a whole. Marked
  * `data-pane-body`, its Foot (components/kinds/ActionRow.tsx, `card`) stays in view at its
- * lower edge, so what ends the pane is never out of sight under it. The Foot
+ * lower edge, so what ends the pane is never out of sight under it, and its
+ * header stays at the upper edge (PaneHeader `sticky`), also as a question
+ * over the foot makes it taller than the room over its thing. The Foot
  * brings all the air under its buttons, as much as over them, whether it
  * stays in view or stands at the card's end. So the pane has none of its own.
  */
 function scrollingPaneFrame(place: PanePlacement): CSSProperties {
   // Beside a phone's cutout the wider side counts for both. What the foot's fill covers past the pane is cut off there.
   const x = place.kind === "sheet" ? `calc(max(${theme.safe.left}, ${theme.safe.right}) + ${theme.space(4)}px)` : theme.space(3);
-  return { ...labelPaneFrame(place, 0), ...paneBodyPadding(theme.space(1), x, 0), overflowY: "auto", overscrollBehavior: "contain", color: theme.color.text };
+  return { ...labelPaneFrame(place, 0), ...paneBodyPadding(theme.space(1), x, 0), overflowY: "auto", scrollPaddingTop: PANE_HEAD_PX, overscrollBehavior: "contain", color: theme.color.text };
 }

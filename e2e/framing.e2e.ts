@@ -593,6 +593,32 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
     await pickTool(dm, "Select");
   });
 
+  test("7f. a pane on the map with less room than it needs keeps its title and its Close at its top as it scrolls, as a card and as a sheet", async () => {
+    await ops.send({ t: "encounter.end" }).catch(() => undefined);
+    const pane = dm.locator("[data-map-pane]");
+    for (const [width, height] of [[1000, 420], [390, 460]] as const) {
+      await setUp(dm, { width, height, scale: 1 });
+      await fit(dm);
+      await pickTool(dm, "Pin");
+      const p = await spot(dm, { x: 15, y: 9 });
+      await dm.mouse.click(p.x, p.y);
+      await pane.waitFor();
+      await dm.waitForTimeout(400);
+      const close = pane.getByRole("button", { name: /^Close/ });
+      const before = await rectOf(close);
+      const scrolled = await pane.evaluate((el) => ((el.scrollTop = 1e6), el.scrollTop));
+      assert.ok(scrolled > 20, `${width}: the pane scrolls: ${scrolled}`);
+      near((await rectOf(close)).top, before.top, 1, `${width}: Close stays`);
+      assert.equal(await close.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), true, `${width}: nothing lies over it`);
+      const gap = await pane.evaluate((el) => el.querySelector("[data-sticky-header]")!.getBoundingClientRect().top - el.getBoundingClientRect().top);
+      assert.ok(gap < 1.5, `${width}: nothing scrolls by over the title: ${gap}`);
+      await shots.take(dm, `framing-pane-scrolled-${width}`);
+      for (const id of Object.keys(dmSocket.state?.pins ?? {})) await ops.send({ t: "pin.remove", pinId: id });
+      await pane.waitFor({ state: "detached" });
+    }
+    await pickTool(dm, "Select");
+  });
+
   test("8. Fit keeps clear of the cards, a card that goes moves nothing, and a turned screen with a sheet open fits again", async () => {
     await setUp(dm, { width: 1180, height: 820, scale: 1 });
     await fight([goblins[0]!.id]);

@@ -77,7 +77,7 @@ export function LightEditor(props: { light: Light; onClose(): void; sheet: boole
 
   return (
     <div style={{ display: "grid", gap: theme.space(2) }}>
-      <PaneHeader title={light.label || "Light"} onClose={props.onClose} grab={props.sheet} controls={props.controls} />
+      <PaneHeader title={light.label || "Light"} sticky onClose={props.onClose} grab={props.sheet} controls={props.controls} />
       <Help>{lightCaption({ ...light, label: undefined }, feetPerCell)}</Help>
       <ChooseOne label="Light sources" value={placedSource(light, picked)?.name ?? null} choices={SOURCES} onChange={pick} />
       {/* The words and the two fields fill one line of the card's 270 px. */}
