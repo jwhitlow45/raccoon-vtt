@@ -2,6 +2,7 @@ import { distance, TAP_SLOP_PX } from "../../lib/gestures.ts";
 import { LIGHT_REACH_PX, lightAt, lightSlot } from "../builder/lightTap.ts";
 import { modeHandlers } from "../builder/modeHandlers.ts";
 import { builderSlot } from "../builder/store.ts";
+import { draggedThing } from "../draggedThing.ts";
 import type { ToolContext, ToolPointer, ToolPointerHandlers } from "../tools.ts";
 import { PLACED_LIGHTS } from "../vision/presets.ts";
 import { lightChange, lightSpot, lightsOn, placedLight, placeRefusal } from "./rules.ts";
@@ -71,16 +72,15 @@ export const lightPointer = {
     }
     const dragTo = selection.getState().dragTo;
     selection.setState({ dragTo: null });
-    const there = lights?.[g.light.id];
-    if ((there ?? g.light).sceneId !== ctx.scene.id) return;
+    const light = draggedThing(ctx, lights, g.light);
+    if (!light) return;
     if (!dragTo) {
       // Undone or erased by another DM while it was pressed: nothing left to open.
-      if (there) slot.store.setState({ paneOpen: true });
+      if (lights?.[light.id]) slot.store.setState({ paneOpen: true });
       return;
     }
-    if (dragTo.x === there?.x && dragTo.y === there.y) return;
-    // A light deleted under the finger is moved all the same: the room refuses that, which tells this DM why it is gone.
-    ctx.actions.dispatch(lightChange(there ?? g.light, { x: dragTo.x, y: dragTo.y }));
+    if (lights?.[light.id] && dragTo.x === light.x && dragTo.y === light.y) return;
+    ctx.actions.dispatch(lightChange(light, { x: dragTo.x, y: dragTo.y }));
   },
 
   /** A second finger landed or the tool changed: the gesture ends without sending anything. */

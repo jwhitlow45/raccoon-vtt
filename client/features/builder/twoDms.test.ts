@@ -134,7 +134,7 @@ describe("a drag of a thing that another DM changes meanwhile", () => {
 
     test(`moves none of the ${kind} once the DM has turned to another scene`, () => {
       const start = table();
-      assert.deepEqual(sentBy(kind, start, path(kind), { ...start, [kind]: {} }, "s2"), []);
+      for (const then of [start, { ...start, [kind]: {} }]) assert.deepEqual(sentBy(kind, start, path(kind), then, "s2"), []);
     });
   }
 

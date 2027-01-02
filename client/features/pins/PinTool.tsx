@@ -11,6 +11,7 @@ import { useRoomScope } from "../../state/scope.ts";
 import { useRoomUi, useRoomView } from "../../state/view.ts";
 import { OptionsStrip, PopoverSwatches, ValueChip, type StripLine } from "../measure/controls.tsx";
 import { HIDES, OptLeave, OptTurnOn } from "../measure/optionKinds.tsx";
+import { draggedThing } from "../draggedThing.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import { boardPickOf, pressAt, viewGround } from "../../canvas/boardPick.ts";
 import { viewToScreen, type Point } from "../../lib/camera.ts";
@@ -115,8 +116,7 @@ function onUp(p: ToolPointer, ctx: ToolContext): void {
   if (g.moved) {
     const drag = st.drag;
     slot.store.setState({ drag: null });
-    // A pin deleted under the finger is moved all the same: the room refuses that, which tells this DM why it is gone.
-    const pin = drag && (ctx.getState().view?.pins[drag.id] ?? (g.hit?.sceneId === ctx.scene.id ? g.hit : null));
+    const pin = drag && g.hit && draggedThing(ctx, ctx.getState().view?.pins, g.hit);
     // Only its place goes, so the room keeps what another DM has done to the rest.
     if (drag && pin) ctx.actions.dispatch({ t: "pin.put", pin: { ...withoutRev(pin), x: drag.x, y: drag.y }, only: ["x", "y"] });
     return;

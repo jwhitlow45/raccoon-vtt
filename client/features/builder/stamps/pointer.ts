@@ -1,5 +1,6 @@
 import { LIMITS } from "#shared/limits.ts";
 import { distance, TAP_SLOP_PX } from "../../../lib/gestures.ts";
+import { draggedThing } from "../../draggedThing.ts";
 import type { ToolContext, ToolPointer, ToolPointerHandlers } from "../../tools.ts";
 import { modeHandlers } from "../modeHandlers.ts";
 import { builderSlot } from "../store.ts";
@@ -118,12 +119,12 @@ export const stampPointer = {
     }
     store.setState({ preview: null });
     if (!preview || !g.stamp || preview.id !== g.stamp.id) return;
-    const there = ctx.getState().floorView?.stamps[g.stamp.id];
-    if ((there ?? g.stamp).sceneId !== ctx.scene.id) return;
+    const stamps = ctx.getState().floorView?.stamps;
+    const stamp = draggedThing(ctx, stamps, g.stamp);
+    if (!stamp) return;
     const patch: Partial<StampPose> = CHANGED[g.kind](preview.pose);
-    if (there && (Object.keys(patch) as (keyof StampPose)[]).every((field) => there[field] === patch[field])) return;
-    // A stamp deleted under the finger is changed all the same: the room refuses that, which tells this DM why it is gone.
-    ctx.actions.dispatch(stampChange(there ?? g.stamp, patch));
+    if (stamps?.[stamp.id] && (Object.keys(patch) as (keyof StampPose)[]).every((field) => stamp[field] === patch[field])) return;
+    ctx.actions.dispatch(stampChange(stamp, patch));
   },
 
   /** A second finger landed or the tool changed: the gesture ends without sending anything, and a picker about to open stays shut. */

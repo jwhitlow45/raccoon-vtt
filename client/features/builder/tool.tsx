@@ -10,6 +10,7 @@ import { afterTapClick } from "../../lib/afterClick.ts";
 import { retryableLazy } from "../../lib/retryableLazy.ts";
 import { dispatchGesture } from "../../state/actions.ts";
 import { buildContext, dispatchBuild, whileAsking } from "./ask.ts";
+import { draggedThing } from "../draggedThing.ts";
 import type { ToolContext, ToolDef, ToolPointer } from "../tools.ts";
 import {
   edgeOps,
@@ -287,9 +288,8 @@ export const builderTool: ToolDef = {
         const moved = s.labelMove;
         if (moved) {
           builderState.setState({ labelMove: null });
-          // A label deleted under the finger is moved all the same: the room refuses that, which tells this DM why it is gone.
-          const label = ctx.getState().floorView?.labels[moved.id] ?? gesture.labelGrab?.label;
-          if (label?.sceneId === ctx.scene.id) ctx.actions.dispatch(labelChange(label, { x: Math.round(moved.x * 100) / 100, y: Math.round(moved.y * 100) / 100 }));
+          const label = gesture.labelGrab && draggedThing(ctx, ctx.getState().floorView?.labels, gesture.labelGrab.label);
+          if (label) ctx.actions.dispatch(labelChange(label, { x: Math.round(moved.x * 100) / 100, y: Math.round(moved.y * 100) / 100 }));
         } else if (tap) tapLabel(p, ctx);
         gesture.labelGrab = null;
       }
