@@ -13,7 +13,7 @@ import { labelsOf } from "../../state/labels.ts";
 import type { ToolContext, ToolPointer } from "../tools.ts";
 import { areaContext } from "./coverage.ts";
 import { draftTemplate, handlePoint, newDraft, yawToward } from "./placement.ts";
-import { areaSlot, HANDLE_GAP_PX, openAreaWith, placeDraft, setShared, type AreaEnv } from "./store.ts";
+import { areaSlot, cancelDraft, HANDLE_GAP_PX, openAreaWith, placeDraft, setShared, type AreaEnv } from "./store.ts";
 
 const { aimTrapArea, areaTool } = await import("./AreaTool.tsx");
 const { endTrapAim } = await import("./AreaOptions.tsx");
@@ -218,6 +218,24 @@ test("a drag cancelled by escape or a second finger puts a player's draft back a
     const placed = t.ops.at(-1) as { t: string; template: { origin: object } };
     assert.equal(placed.t, "template.create");
     assert.deepEqual(placed.template.origin, draftTemplate(SQUARES, before.draft, t.env().view.tokens, 5)!.origin, `${what}: placed where it stood`);
+  }
+});
+
+test("an area placed or given up by a key while the press is held stays so, whatever ends the press, one the press itself began too", () => {
+  for (const begun of [true, false]) {
+    for (const key of [placeDraft, cancelDraft]) {
+      const t = flat();
+      t.area.store.setState({ shape: "sphere" });
+      if (begun) t.tap(4, 4);
+      t.drag([4, 4], [8, 8]);
+      key(t.env());
+      const after = t.area.store.getState();
+      assert.deepEqual([after.draft, after.selectedId !== null], [null, key === placeDraft]);
+      // Escape, then a second finger: the tool is told the same.
+      for (let i = 0; i < 2; i++) t.cancel();
+      assert.deepEqual(t.area.store.getState(), { ...after, moving: false }, `${key.name}, ${begun ? "a draft before the press" : "none"}`);
+      assert.equal(t.ops.length, key === placeDraft ? 1 : 0);
+    }
   }
 });
 

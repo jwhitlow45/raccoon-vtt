@@ -94,7 +94,7 @@ type Before = Pick<AreaToolState, "draft" | "selectedId" | "pickCaster" | "saved
 
 /** One Room page's gesture in progress, and a pick from the Areas panel waiting for the tool to open. */
 const gestureSlot = scopeSlot(() => ({
-  gesture: null as (Gesture & { screen: { x: number; y: number }; moved: boolean; before: Before }) | null,
+  gesture: null as (Gesture & { screen: { x: number; y: number }; moved: boolean; before: Before; drafted: boolean }) | null,
   /** A template the Areas panel asked to open the tool on. */
   pendingPick: null as string | null,
   /** A trap's area its pane asked to aim, applied once the tool's activation has cleared the last draft. */
@@ -182,7 +182,7 @@ function onDown(p: ToolPointer, ctx: ToolContext): void {
   const aimAt = (d: AreaDraft, pivot: { x: number; y: number }) => aimPoint(ctx, p, draftOrigin(env, d, pivot));
   const before: Before = { draft: st.draft, selectedId: st.selectedId, pickCaster: st.pickCaster, saved: st.saved, choiceAt: env.area.choiceAt };
   const begin = (g: Gesture) => {
-    local.gesture = { ...g, screen: p.screen, moved: false, before };
+    local.gesture = { ...g, screen: p.screen, moved: false, before, drafted: areaStore.getState().draft !== null };
   };
 
   if (st.pickCaster) {
@@ -351,7 +351,7 @@ function onUp(_p: ToolPointer, ctx: ToolContext): void {
   if (g.kind === "turnTemplate" && g.letGo && !g.moved) select(area, null);
 }
 
-/** Escape, or a second finger: the draft writes each move, so it goes back to how the press found it, on the others' screens too where it is shared. */
+/** Escape, or a second finger: the draft writes each move, so it goes back to how the press found it, on the others' screens too where it is shared. One that was placed or given up by a key meanwhile is over, and what the key did stands. */
 function onCancel(ctx: ToolContext): void {
   const area = ctx.scope.get(areaSlot);
   const local = ctx.scope.get(gestureSlot);
@@ -360,7 +360,7 @@ function onCancel(ctx: ToolContext): void {
   markRested(area);
   area.store.setState({ live: null });
   const env = g && envOf(ctx);
-  if (!env) return;
+  if (!env || (g.drafted && area.store.getState().draft === null)) return;
   const { draft, choiceAt, ...rest } = g.before;
   if (area.store.getState().draft !== draft) setDraft(env, draft);
   area.store.setState(rest);
