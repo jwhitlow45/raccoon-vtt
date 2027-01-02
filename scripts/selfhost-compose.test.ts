@@ -20,6 +20,10 @@ describe("the self-host compose file", () => {
     assert.ok(read(ENV_PATH) === out.env, `${ENV_PATH} ${hint}`);
   });
 
+  test("the env file's example of an exact release is this one, which has an image, and not the first of its minor, which may have none", () => {
+    assert.match(render({ ...readSources(), version: "12.34.5" }).env, /^# Pin an exact release, such as 12\.34\.5, to update only/m);
+  });
+
   test("pins the minor release of package.json's version", () => {
     const s = readSources();
     assert.equal(minorOf("12.34.5"), "12.34");

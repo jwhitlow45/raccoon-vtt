@@ -446,11 +446,12 @@ const ENV_HEADER = `# The settings and secrets of selfhost/compose.yml. Save thi
 # start while any of them is missing or empty.
 `;
 
-function envExtra(minor: string): string {
+function envExtra(version: string): string {
+  const minor = minorOf(version);
   return `
 # Optional. The release to run. Unset, the minor release this compose.yml
 # came with, ${minor}, which \`docker compose pull\` moves to its newest patch.
-# Pin an exact release, such as ${minor}.0, to update only when you change this
+# Pin an exact release, such as ${version}, to update only when you change this
 # line. A new minor release can come with a new compose.yml: download the
 # one at its tag before you move to it.
 # RACCOON_VERSION=${minor}
@@ -489,7 +490,7 @@ export function renderEnv(s: Sources): string {
   if (body.includes("docker-compose.server.yml")) {
     throw new Error("docker/server.env.example: a mention of docker-compose.server.yml this does not rewrite");
   }
-  return ENV_HEADER + body + envExtra(minorOf(s.version));
+  return ENV_HEADER + body + envExtra(s.version);
 }
 
 export function render(s: Sources): Output {
