@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import type { SrdMonster } from "#shared/srd/monsters.ts";
 import { RULES_TEXT } from "#shared/srd/rules-text.ts";
-import { parseMarkdown } from "./markdown.ts";
+import { parseMarkdown } from "#core/client/markdown.ts";
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");

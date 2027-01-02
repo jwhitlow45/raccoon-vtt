@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
+import type { Block } from "#core/client/markdown.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { GUIDE_HEADING, GUIDE_SCROLL_MARGIN, Inlines, MarkdownBlocks, type MarkdownImage } from "../../components/Markdown.tsx";
-import type { Block } from "../../components/markdown.ts";
 import { theme } from "../../lib/theme.ts";
 import { EYEBROW } from "./look.ts";
 import { CONTENTS_ID, type GuidePart, type GuideSection } from "./outline.ts";

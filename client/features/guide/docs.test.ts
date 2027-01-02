@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
+import { inlineText, type Inline } from "#core/client/markdown.ts";
 import { parseRoute } from "../../lib/router.ts";
-import { inlineText, type Inline } from "../../components/markdown.ts";
 import { DOCS, DOCS_PATH, STARTS } from "./docs.ts";
 import { GUIDE_PATH } from "./guide.ts";
 import { parseDoc } from "./parseDoc.ts";

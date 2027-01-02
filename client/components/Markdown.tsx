@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { keyChord, parseMarkdown, type Block, type GuideAlert, type Inline } from "#core/client/markdown.ts";
 import { theme } from "../lib/theme.ts";
 import { Loading } from "./Loading.tsx";
-import { keyChord, parseMarkdown, type Block, type GuideAlert, type Inline } from "./markdown.ts";
 
 /**
  * A bundled image for a guide's relative path, with its size, so the page

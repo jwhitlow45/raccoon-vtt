@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { createStore } from "zustand/vanilla";
 import { member, room } from "#shared/testutil.ts";
-import type { Block, Inline } from "../../components/markdown.ts";
+import type { Block, Inline } from "#core/client/markdown.ts";
 import { parseRoute } from "../../lib/router.ts";
 import { PANELS } from "../panels.ts";
 import { sniffImage } from "../uvtt/image.ts";

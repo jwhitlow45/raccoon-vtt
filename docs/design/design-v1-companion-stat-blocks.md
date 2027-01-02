@@ -233,7 +233,7 @@ The companion editor still waits for the server before it closes (6.2), so a ref
 
 ### 4.5 Security
 
-- **Text only.** A block renders as Markdown through `client/components/Markdown.tsx`, which builds React elements and never an HTML string, with links on only in the journal (`client/components/markdown.ts:123`). `statBlockMarkdown` escapes the emphasis marks in every line (`escapeMd`, `shared/statBlock.ts:117`). So a player's block can shape at most its own layout, such as a stray heading, never markup, a link or an image. The editor's preview uses the same renderer, and the parser runs on the sender's own device.
+- **Text only.** A block renders as Markdown through `client/components/Markdown.tsx`, which builds React elements and never an HTML string, with links on only in the journal (`core/client/markdown.ts:237`). `statBlockMarkdown` escapes the emphasis marks in every line (`escapeMd`, `shared/statBlock.ts:117`). So a player's block can shape at most its own layout, such as a stray heading, never markup, a link or an image. The editor's preview uses the same renderer, and the parser runs on the sender's own device.
 - **Bounds.** Every line and the whole block are bounded (3.3), a block op stays far under the 64 KiB frame, and the character's and the room's totals bound what rides in snapshots (3.4). Names refuse control and text direction characters, and other lines control characters, as the monsters' do.
 - **Rates.** The per-member bucket (3.5), beside the socket's op rate and frame budget.
 - **Images.** Only through the existing asset checks (4.3).

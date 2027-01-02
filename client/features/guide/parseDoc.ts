@@ -1,4 +1,4 @@
-import { parseMarkdown, type Block } from "../../components/markdown.ts";
+import { parseMarkdown, type Block } from "#core/client/markdown.ts";
 import { DOCS } from "./docs.ts";
 
 /** Each doc's page by its file, for the links between docs. */

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { inlineText, parseMarkdown, type Block } from "../../components/markdown.ts";
+import { inlineText, parseMarkdown, type Block } from "#core/client/markdown.ts";
 import { PANELS } from "../panels.ts";
 import { CONTENTS_ID, EXAMPLES_ID, firstSentence, guideOutline, outlineIds, partOf, stepped, type GuideOutline } from "./outline.ts";
 import { parseDoc } from "./parseDoc.ts";

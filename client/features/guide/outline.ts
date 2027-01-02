@@ -1,4 +1,4 @@
-import { inlineText, type Block, type Inline } from "../../components/markdown.ts";
+import { inlineText, type Block, type Inline } from "#core/client/markdown.ts";
 
 /**
  * The DM guide as a book: its opening, its contents, and its parts with

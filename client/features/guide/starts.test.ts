@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { inlineText, keyChord, type Block, type Inline } from "../../components/markdown.ts";
+import { inlineText, keyChord, type Block, type Inline } from "#core/client/markdown.ts";
 import { DEFAULT_KEYS, keyText } from "../../state/shortcuts.ts";
 import { typedRolls } from "../dice/logic.ts";
 import { nameGivesSize } from "../grid/findGrid.ts";

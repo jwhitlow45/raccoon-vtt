@@ -1,6 +1,6 @@
 # raccoon-vtt v1: the DM guide looks like a printed guide
 
-Status: decided and built, in review. The project owner approved the look as shown on 2026-10-18, with headings in the app's font (section 10). Section 12 lists the tests. This design builds on the DM guide's page (`client/pages/DmGuide.tsx`), the Docs page (`client/pages/Docs.tsx`) and the shared Markdown renderer (`client/components/markdown.ts`, `Markdown.tsx`), and keeps the visual design's tokens (docs/design/design-v1-visual.md).
+Status: decided and built, in review. The project owner approved the look as shown on 2026-10-18, with headings in the app's font (section 10). Section 12 lists the tests. This design builds on the DM guide's page (`client/pages/DmGuide.tsx`), the Docs page (`client/pages/Docs.tsx`) and the shared Markdown renderer (`core/client/markdown.ts`, `Markdown.tsx`), and keeps the visual design's tokens (docs/design/design-v1-visual.md).
 
 The project owner asked on 2026-10-18: "could the formatting of the dm guide be "spruced" up a little bit? I feel text hierarchies could be made a bit more clear and the TOC could be a bit more "official" looking/be a bit more bespoke instead of just being a basic list. open to ideas here i just want the guide to look more "professional"".
 
@@ -76,7 +76,7 @@ All of it sits behind `guide`. `MarkdownBlocks` renders blocks already parsed, f
 
 Tables, which the guide does not use, render as before.
 
-## 7. The parser's addition (components/markdown.ts)
+## 7. The parser's addition (core/client/markdown.ts)
 
 Behind `guide` only, at the top level only: a quote whose first line is `[!TIP]` or `[!NOTE]` alone (any case) becomes `{ kind: "quote", alert: "tip" | "note", blocks }` from its remaining lines. GitHub reads the same quote as an alert, so both renderings match. A marker with nothing after it, a marker inside another quote, GitHub's other three kinds, and any journal quote stay plain quotes that show the marker. An optional field on the quote block keeps every other consumer of the tree unchanged.
 
@@ -140,7 +140,7 @@ The DM guide's entry names the numbered parts and sections, the Start here cards
 
 | File | Change |
 |---|---|
-| client/components/markdown.ts | Alerts, `keyChord` |
+| core/client/markdown.ts | Alerts, `keyChord` |
 | client/components/Markdown.tsx | `MarkdownBlocks`, the guide look, `GUIDE_HEADING` |
 | client/features/guide/outline.ts | New: the outline |
 | client/features/guide/useCurrentSection.ts | New: where the reader is |
