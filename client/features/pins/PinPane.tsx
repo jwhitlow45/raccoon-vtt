@@ -92,7 +92,7 @@ export function PinEditor(props: { pin: Pin; onClose(): void; dismissRef: { curr
   const ordered = useMemo(() => groupPages(Object.values(pages)).flatMap((g) => g.pages), [pages]);
   // The pane goes with its pin, which another DM may delete meanwhile. Of a save under way its answer tells.
   const letGo = useHeldForm(saving || commit.kind === "unchanged" ? null : { of: `your changes to the pin${pin.label ? ` ${pin.label}` : ""}`, stops: mapThingStops("pin", pin) });
-  const audience = pinAudience({ visibility: draft.dmOnly ? "dm" : "all", pageId: draft.pageId }, pages, members);
+  const audience = pinAudience(draft, pages, members);
 
   useEffect(() => {
     // Placed at the marker by keys, the pin has its label typed next on a tablet too. Heard once, so a later tap on the pin raises no on-screen keyboard.

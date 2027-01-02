@@ -1,5 +1,6 @@
 import { pointerWords } from "../../lib/pointerWords.ts";
 import type { JournalAccess, JournalPage, Member, Pin, RoomState } from "#shared/model.ts";
+import { pinReaders } from "#shared/project.ts";
 import { playersSee } from "#shared/rules/floors.ts";
 import { MAX_NAME, type OpOf, type PinInput } from "#shared/protocol.ts";
 import { viewToScreen, type Camera, type Point } from "../../lib/camera.ts";
@@ -119,26 +120,18 @@ export function pinToolTap(input: { placing: { pageId: string } | null; hit: str
   return input.paneOpen ? { kind: "close" } : { kind: "place" };
 }
 
-type Pages = Readonly<Record<string, Pick<JournalPage, "title" | "access">>>;
+type Pages = RoomState["journal"];
 type Members = Readonly<Record<string, Pick<Member, "name">>>;
 
-/**
- * Who will see a pin, by the projection's rule (shared/project.ts): no one
- * but the DM when it is DM only or its page is, every player when it links
- * no page or a page for everyone, and otherwise the player its page is for.
- * The fog and the scene can still hide it, which the pane says apart.
- */
-export function pinReaders(pin: { visibility: Pin["visibility"]; pageId: string | null }, pages: Pages): JournalAccess {
-  if (pin.visibility === "dm") return "dm";
-  return pin.pageId === null ? "all" : (pages[pin.pageId]?.access ?? "dm");
-}
+/** Who will see the pin, once Done saves it. The fog and the scene can still hide it, which the pane says apart. */
+const draftReaders = ({ dmOnly, pageId }: Pick<PinDraft, "dmOnly" | "pageId">, pages: Pages): JournalAccess => pinReaders({ visibility: dmOnly ? "dm" : "all", pageId: pageId ?? undefined }, pages);
 
 /** The same in words. */
-export function pinAudience(pin: { visibility: Pin["visibility"]; pageId: string | null }, pages: Pages, members: Members): string {
-  const readers = pinReaders(pin, pages);
+export function pinAudience(draft: Pick<PinDraft, "dmOnly" | "pageId">, pages: Pages, members: Members): string {
+  const readers = draftReaders(draft, pages);
   if (readers === "dm") return "Only the DM";
   if (readers === "all") return "Every player";
-  return `Players who can read ${pages[pin.pageId!]!.title}: ${members[readers.member]?.name ?? "a player"}`;
+  return `Players who can read ${pages[draft.pageId!]!.title}: ${members[readers.member]?.name ?? "a player"}`;
 }
 
 const sameReaders = (a: JournalAccess, b: JournalAccess): boolean => (typeof a === "object" && typeof b === "object" ? a.member === b.member : a === b);
@@ -229,8 +222,6 @@ const sameSays = (a: PinSays, b: PinSays): boolean => a.label === b.label && a.p
 /** The readers that both hold. */
 const bothRead = (a: JournalAccess, b: JournalAccess): JournalAccess => (a === "all" ? b : b === "all" || sameReaders(a, b) ? a : "dm");
 
-const draftReaders = (draft: PinDraft, pages: Pages): JournalAccess => pinReaders({ visibility: draft.dmOnly ? "dm" : "all", pageId: draft.pageId }, pages);
-
 /** All that the draft would show, and to whom, agreed to. */
 const agreeing = (draft: PinDraft, pages: Pages): Pick<PinEdit, "agreed" | "unasked"> => ({ agreed: { readers: draftReaders(draft, pages), label: draft.label, pageId: draft.pageId, dmOnly: draft.dmOnly }, unasked: false });
 
@@ -292,7 +283,7 @@ export function pinQuestion(edit: PinEdit, pin: Pin, pages: Pages): PinQuestion 
   const readers = draftReaders(edit.draft, pages);
   const commit = pinCommit(pin, edit.draft);
   if (readers === "dm" || commit.kind !== "put" || !tellsPlayers(commit.only)) return null;
-  const shown = pinReaders({ visibility: pin.visibility, pageId: pin.pageId ?? null }, pages);
+  const shown = pinReaders(pin, pages);
   const says = !sameSays(edit.draft, edit.agreed) && shown !== "all" && !sameReaders(shown, readers);
   if (sameReaders(readers, edit.agreed.readers)) return says ? "pin" : null;
   return says ? "both" : "readers";

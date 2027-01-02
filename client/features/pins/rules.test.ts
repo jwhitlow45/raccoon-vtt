@@ -4,12 +4,13 @@ import fc from "fast-check";
 import type { JournalPage, Pin } from "#shared/model.ts";
 import { holds } from "#shared/propertyTestutil.ts";
 import { clientOpSchema, type PinInput } from "#shared/protocol.ts";
+import { pinReaders } from "#shared/project.ts";
 import { room, scene } from "#shared/testutil.ts";
 import { editDraft, saveAnswered, saveSent, saveState } from "../journal/pendingSave.ts";
 import { pointerWords } from "../../lib/pointerWords.ts";
 import { isometric, toView } from "../../lib/view.ts";
 import { viewToScreen } from "../../lib/camera.ts";
-import { askPin, changePin, dmOnlyPin, followPin, PIN_HEIGHT_PX, pinAsked, pinAt, pinTip, pinAudience, pinCommit, pinDraftOf, pinEditOf, pinOutline, pinQuestion, pinReaders, pinSaveAnswer, pinTapCounts, pinToolTap, pinUnder, withDmOnly, withPage, withPageGone, playersAwayFrom, type PinAsked, type PinDraft, type PinEdit } from "./rules.ts";
+import { askPin, changePin, dmOnlyPin, followPin, PIN_HEIGHT_PX, pinAsked, pinAt, pinTip, pinAudience, pinCommit, pinDraftOf, pinEditOf, pinOutline, pinQuestion, pinSaveAnswer, pinTapCounts, pinToolTap, pinUnder, withDmOnly, withPage, withPageGone, playersAwayFrom, type PinAsked, type PinDraft, type PinEdit } from "./rules.ts";
 
 const page = (id: string, title: string, access: JournalPage["access"]): JournalPage => ({ id, rev: 0, title, access, blocks: [] });
 const PAGES = { all: page("all", "Tavern", "all"), dm: page("dm", "Villain plans", "dm"), thorn: page("thorn", "Old Map", { member: "m1" }), mira: page("mira", "Letter", { member: "m2" }) };
@@ -72,11 +73,11 @@ describe("map pins", () => {
   });
 
   test("who will see a pin follows the projection's rule", () => {
-    assert.equal(pinAudience({ visibility: "dm", pageId: "all" }, PAGES, MEMBERS), "Only the DM");
-    assert.equal(pinAudience({ visibility: "all", pageId: null }, PAGES, MEMBERS), "Every player");
-    assert.equal(pinAudience({ visibility: "all", pageId: "all" }, PAGES, MEMBERS), "Every player");
-    assert.equal(pinAudience({ visibility: "all", pageId: "dm" }, PAGES, MEMBERS), "Only the DM");
-    assert.equal(pinAudience({ visibility: "all", pageId: "thorn" }, PAGES, MEMBERS), "Players who can read Old Map: Thorn");
+    assert.equal(pinAudience({ dmOnly: true, pageId: "all" }, PAGES, MEMBERS), "Only the DM");
+    assert.equal(pinAudience({ dmOnly: false, pageId: null }, PAGES, MEMBERS), "Every player");
+    assert.equal(pinAudience({ dmOnly: false, pageId: "all" }, PAGES, MEMBERS), "Every player");
+    assert.equal(pinAudience({ dmOnly: false, pageId: "dm" }, PAGES, MEMBERS), "Only the DM");
+    assert.equal(pinAudience({ dmOnly: false, pageId: "thorn" }, PAGES, MEMBERS), "Players who can read Old Map: Thorn");
   });
 
   test("dropping or changing the link of a pin on a restricted page turns DM only on in the same save", () => {
@@ -97,7 +98,7 @@ describe("map pins", () => {
     const moved = withPage(stored, pinDraftOf(stored), "mira", PAGES);
     const off = withDmOnly(moved, false);
     assert.equal(off.dmOnly, false);
-    assert.equal(pinAudience({ visibility: "all", pageId: off.pageId }, PAGES, MEMBERS), "Players who can read Letter: Mira");
+    assert.equal(pinAudience({ dmOnly: false, pageId: off.pageId }, PAGES, MEMBERS), "Players who can read Letter: Mira");
     const commit = pinCommit(stored, off);
     assert.ok(commit.kind === "put" && commit.pin.visibility === "all" && commit.pin.pageId === "mira");
   });
@@ -169,7 +170,7 @@ describe("map pins", () => {
     const { thorn: _deleted, ...left } = PAGES;
     const next = withPageGone(typed, left);
     assert.deepEqual(next, { label: "Older well", color: "#3b82f6", pageId: null, dmOnly: true, autoDmOnly: "deleted" });
-    assert.equal(pinAudience({ visibility: "dm", pageId: next.pageId }, left, MEMBERS), "Only the DM");
+    assert.equal(pinAudience({ dmOnly: true, pageId: next.pageId }, left, MEMBERS), "Only the DM");
 
     // The server unlinked the pin and made it DM only (shared/reducer/journal.ts), so nothing typed means nothing to send.
     const afterDelete = pin({ label: "Old well", visibility: "dm" });
@@ -495,7 +496,7 @@ describe("a pin's pane while another DM changes the pin", () => {
         const pane = new Pane({ label: "Door", visibility, ...(pageId === undefined ? {} : { pageId }) });
         /** The players who get a pin, where m3 stands for every other one. */
         const readers = (p: { visibility: Pin["visibility"]; pageId?: string | null }) => {
-          const access = pinReaders({ visibility: p.visibility, pageId: p.pageId ?? null }, pane.pages);
+          const access = pinReaders({ visibility: p.visibility, pageId: p.pageId ?? undefined }, pane.pages);
           return access === "dm" ? [] : access === "all" ? ["m1", "m2", "m3"] : [access.member];
         };
         const inDraft = () => readers({ visibility: pane.draft.dmOnly ? "dm" : "all", pageId: pane.draft.pageId });
