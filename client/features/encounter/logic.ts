@@ -94,7 +94,8 @@ export type TypedValues = Readonly<Record<string, TypedValue>>;
 
 /** `text` typed in a box that stands for `entryIds`. What was wrong with the text before says nothing of this one. */
 export function typeFor(typed: TypedValues, entryIds: readonly string[], text: string, current: (entryId: string) => number | null): TypedValues {
-  const box = entryIds.join();
+  // An import can bring an id with a comma in it.
+  const box = JSON.stringify(entryIds);
   return { ...typed, ...Object.fromEntries(entryIds.map((id) => [id, { text, box, was: typed[id] ? typed[id].was : current(id) }])) };
 }
 
@@ -359,13 +360,16 @@ export function entryName(view: TrackerView, entry: Pick<InitEntry, "tokenId" | 
  * first: an id made later sorts later, so a new order changes none.
  */
 export function rowNames(view: TrackerView, entries: readonly InitEntry[], labels: Labels): Map<string, string> {
-  const named = entries.map((e) => ({ id: e.id, name: entryName(view, e, labels) }));
-  return new Map(
-    named.map(({ id, name }) => {
-      const alike = named.filter((other) => other.name === name).map((other) => other.id);
-      return [id, alike.length > 1 ? `${name} ${alike.toSorted().indexOf(id) + 1}` : name];
-    }),
-  );
+  const names = new Map(entries.map((e) => [e.id, entryName(view, e, labels)]));
+  const alike = new Map<string, string[]>();
+  for (const id of [...names.keys()].sort()) {
+    const name = names.get(id)!;
+    const ids = alike.get(name);
+    if (ids) ids.push(id);
+    else alike.set(name, [id]);
+  }
+  for (const [name, ids] of alike) if (ids.length > 1) ids.forEach((id, i) => names.set(id, `${name} ${i + 1}`));
+  return names;
 }
 
 /** A row's name in parts, for a line that may cut it and keep its number (components/CutName.tsx). */

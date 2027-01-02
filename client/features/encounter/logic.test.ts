@@ -156,12 +156,13 @@ describe("what was typed stays with its creature", () => {
     assert.deepEqual(shown([goblin("g1"), goblin("g2")], equal), [["g1", "g1", "1"], ["g2", "g2", "1"]], "and while their texts read alike, or the next key goes to both");
     assert.deepEqual(shown([goblin("g1"), goblin("g2")], typing([["g2", "g1"], "9"], [["g1", "g2"], "12"])), [["g1,g2", "g1,g2", "12"]], "in whatever order they stood as they were typed for");
     assert.deepEqual(shown([goblin("g1"), goblin("g2", 5)], typing([["g1"], "9"])), [["g1,g2", "g1", "9"]]);
+    assert.deepEqual(shown([goblin("x,y"), goblin("z"), goblin("x"), goblin("y,z")], typing([["x,y", "z"], "9"], [["x", "y,z"], "9"])).length, 4, "two boxes whose ids hold commas");
   });
 
   test("the initiative a creature had is the one from before the first key, and a mistake's words go with its text", () => {
     const first = typeFor({}, ["b"], "1", () => 14);
-    assert.deepEqual(typeFor({ b: { ...first.b!, error: "no" } }, ["b"], "12", () => 17), { b: { text: "12", was: 14, box: "b" } });
-    assert.deepEqual(typeFor(typeFor({}, ["b"], "1", () => null), ["b"], "12", () => 17), { b: { text: "12", was: null, box: "b" } });
+    assert.deepEqual(typeFor({ b: { ...first.b!, error: "no" } }, ["b"], "12", () => 17), { b: { text: "12", was: 14, box: '["b"]' } });
+    assert.deepEqual(typeFor(typeFor({}, ["b"], "1", () => null), ["b"], "12", () => 17), { b: { text: "12", was: null, box: '["b"]' } });
   });
 });
 
@@ -195,6 +196,20 @@ describe("a number set meanwhile", () => {
   test("rows that read alike are told apart by a number, the first that joined first, whatever their order", () => {
     const entries = [entry("3", { label: "Lair action" }), entry("1", { label: "Lair action" }), entry("2", { label: "Trap" })];
     assert.deepEqual([...rowNames(room(), entries, new Map())], [["3", "Lair action 2"], ["1", "Lair action 1"], ["2", "Trap"]]);
+  });
+
+  test("the numbers of 2,000 rows of one name come without a sort for each row", () => {
+    let sorts = 0;
+    const { sort, toSorted } = Array.prototype;
+    const entries = Array.from({ length: 2000 }, (_, i) => entry(`e${1e4 + i}`, { label: "Lair action" }));
+    Array.prototype.sort = function (by) { sorts++; return sort.call(this, by); };
+    Array.prototype.toSorted = function (by) { sorts++; return toSorted.call(this, by); };
+    try {
+      assert.equal(rowNames(room(), entries, new Map()).get("e11999"), "Lair action 2000");
+    } finally {
+      Object.assign(Array.prototype, { sort, toSorted });
+    }
+    assert.ok(sorts < 10, `${sorts} sorts`);
   });
 
   const v = (entryId: string, value: number | null, now: number | null) => ({ entryId, value, was: null, now });
