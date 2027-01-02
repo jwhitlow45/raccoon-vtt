@@ -54,7 +54,7 @@ const NAMED = [named(`(?:${GAP}|${TYPE})`, false), named(GAP, true)];
 const NAMED_FIRST = named(GAP, false);
 const ROUNDED = word("round(?:ed|ing)?|up|down|again");
 /** A resistance, with its owner or without, as the noun: "for resistance", "for the rogue's fire resistance to cold". "The resistant rogue" and "the resistance fighter" are somebody. */
-const RESISTANCE = `(?:(?!(?:${NO_NAME})(?!\\p{L}))\\p{L}[\\p{L}'\\u2019-]*\\s+){0,4}?resist(?:ances?)?(?!\\p{L})(?:\\s+(?:to|against)\\s+${TYPE})?(?=\\s*(?:$|[^\\s\\p{L}]|${ROUNDED}|and\\b|then\\b))`;
+const RESISTANCE = `(?:(?!(?:${NO_NAME})(?!\\p{L}))\\p{L}[\\p{L}'\\u2019-]*\\s+){0,4}?resist(?:ances?)?(?!\\p{L})(?:\\s+(?:to|against)(?:\\s+${TYPE})+)?(?=\\s*(?:$|[^\\s\\p{L}]|${ROUNDED}|and\\b|then\\b))`;
 /** Rounding, "to a whole number", "to the nearest 5". The nearest goblin and the whole party are somebody. */
 const TO_WHOLE = "to\\s+(?:(?:an?|the)\\s+)?(?:(?:nearest\\s+)?(?:whole(?:\\s+(?:numbers?|points?))?|integers?)|nearest(?:\\s+\\d+)?)(?!\\s*[\\p{L}\\d])";
 /** Why or how a roll is halved, where the same words in front of somebody say who takes the half. */

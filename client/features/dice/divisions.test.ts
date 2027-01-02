@@ -109,6 +109,7 @@ describe("a division on dice that roll refuses the text", () => {
     ["8d6 / 2 fire for the rogue's resistance", "half", "somebody's"],
     ["8d6 / 2 for fire resistance", "half", "with its type"],
     ["8d6 / 2 for resistance to fire", "half", "the type behind it"],
+    ["8d6 fire / 2, for resistance to fire damage", "half", "and its damage"],
     ["8d6 fireball / 2 for Thorn's fire resistance", "half", "behind a name"],
     ["8d6 fire halved for the rogue's resistance", "half", "in a word"],
     ["8d6 / 2 for resistance, rounded down", "half", "with the rounding behind"],
