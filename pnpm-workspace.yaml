@@ -2,13 +2,15 @@
 # this file beside the lockfile, since a frozen install fails when the
 # overrides it records are missing.
 overrides:
-  # GHSA-3g3m-2fjr-6pw4 and GHSA-qxr8-q827-836c (glob) and
-  # GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75,
-  # GHSA-c859-jr93-m5j4 and GHSA-3924-r96c-gp9w (minimatch) are fixed only in
-  # these majors and patch levels.
-  # @fastify/static still asks for glob ^13. Drop both lines once it allows 14.
-  glob: 14.0.6
-  minimatch: 11.0.10
+  # glob 15 fixes GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c, GHSA-c2rc-mfgr-7g6v,
+  # GHSA-hp5p-9wvv-f553 and GHSA-ph72-6qx5-m2gq, and no glob 14 fixes the last.
+  # @fastify/static asks for glob ^14 and calls only glob(), which 15 keeps.
+  # Drop this once it allows 15.
+  glob: 15.0.8
+  # minimatch 11.0.18 fixes GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw,
+  # GHSA-hqmv-qgp3-jx75, GHSA-c859-jr93-m5j4, GHSA-3924-r96c-gp9w,
+  # GHSA-2mvf-44v5-7m6v, GHSA-49wm-jrhm-7jr8 and GHSA-x3pc-7mcg-p4r2.
+  minimatch: 11.0.18
   # Held at the newest release that is two weeks old, since the bumped
   # pdfjs-dist and file-type pulled in newer ones. Drop these lines once the
   # releases are old enough for the lockfile to take them unforced.
