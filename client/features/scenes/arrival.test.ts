@@ -14,6 +14,7 @@ import { routeSlot, type RouteRequest } from "../search/route.ts";
 import { describePending } from "../tokens/placement.ts";
 import type { ToolContext } from "../tools.ts";
 import {
+  aloneLine,
   arrivalLine,
   arrivalNow,
   arrivalRoomChanged,
@@ -839,4 +840,22 @@ test("whatever order scenes, moves, answers and deletes come in, the notice keep
   const seen = new Map<string, number>();
   for (let seed = 0; seed < 2000; seed++) session(seed, seen);
   for (const what of ["made", "made, busy", "arrived", "pressed in the notice", "Not now while busy", "answers lost", "renamed"]) assert.ok((seen.get(what) ?? 0) > 50, `${what}: ${seen.get(what) ?? 0} times`);
+});
+
+// docs/design/design-v1-reload-keeps.md 4.1
+describe("a DM whose page came back on a scene of their own", () => {
+  const line = (state: RoomState, shown: string | null) => aloneLine(state, { meta: state.meta, scenes: state.scenes } as never, shown);
+
+  test("hears who sees it and where the players are, in the notice's words", () => {
+    assert.equal(line(table(), "crypt"), "Only you see Crypt level 1. Players are on Battle mat.");
+    assert.equal(line(table((s) => (s.members.dm2 = member("dm2", "dm"))), "crypt"), "Only DMs see Crypt level 1. Players are on Battle mat.");
+    assert.equal(line(table((s) => (s.meta.playerSceneId = null)), "crypt"), "Only you see Crypt level 1. Players have no map now.");
+    assert.equal(line(table((s) => (s.meta = { ...s.meta, view: { ...s.meta.view, blackout: true } as never })), "crypt"), "Only you see Crypt level 1. Players are on Battle mat. Players see black until you end the blackout.");
+  });
+
+  test("and nothing on the players' scene, on no scene, or before the room is there", () => {
+    assert.equal(line(table(), "mat"), null);
+    assert.equal(line(table(), null), null);
+    assert.equal(aloneLine(table(), null, "crypt"), null);
+  });
 });

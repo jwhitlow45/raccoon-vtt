@@ -149,7 +149,7 @@ let browser: Browser;
 let dana: Seat;
 let pat: Seat;
 let tv: Seat;
-const run = { roomId: "", name: `E2E page update ${new Date().toISOString().slice(0, 19)}`, password: "owlbear-lantern", sceneId: "", goblin: uuidv7(), goblinEntry: uuidv7(), thornEntry: uuidv7(), thorn: uuidv7() };
+const run = { roomId: "", name: `E2E page update ${new Date().toISOString().slice(0, 19)}`, password: "owlbear-lantern", sceneId: "", crypt: uuidv7(), cellar: uuidv7(), goblin: uuidv7(), goblinEntry: uuidv7(), thornEntry: uuidv7(), thorn: uuidv7() };
 const headers = { Origin: ORIGIN, "content-type": "application/json" };
 
 async function seat(label: string, options: Parameters<Browser["newContext"]>[0]): Promise<Seat> {
@@ -187,11 +187,21 @@ async function restart(dist: string, seats: readonly Seat[]): Promise<void> {
   }
 }
 
-/** What a reload must not cost Dana: the scene, the turn, the open panel and the map's place. */
-async function standing(s: Seat): Promise<{ sceneId: string | null; turn: string | null; panel: string; camera: Awaited<ReturnType<typeof restingCamera>> }> {
+/** What a reload must not cost Dana: the scene, its floor, the turn, the open panel and the map's place. */
+async function standing(s: Seat): Promise<{ sceneId: string | null; floor: string | null; turn: string | null; panel: string; camera: Awaited<ReturnType<typeof restingCamera>> }> {
   const camera = await restingCamera(s.page);
   const panel = await s.page.getByRole("tablist", { name: "Panels" }).locator('[role="tab"][aria-selected="true"]').first().innerText();
-  return { sceneId: s.socket.you?.sceneId ?? null, turn: s.socket.state?.encounter?.activeEntryId ?? null, panel: panel.trim(), camera: { x: Math.round(camera.x), y: Math.round(camera.y), scale: Math.round(camera.scale * 100) / 100 } };
+  const floor = await s.page.locator('[data-floors="button"]').filter({ visible: true }).first().getAttribute("aria-label");
+  return { sceneId: s.socket.you?.sceneId ?? null, floor, turn: s.socket.state?.encounter?.activeEntryId ?? null, panel: panel.trim(), camera: { x: Math.round(camera.x), y: Math.round(camera.y), scale: Math.round(camera.scale * 100) / 100 } };
+}
+
+/** Dana goes to the lower floor of a scene of her own, the players' being another. */
+async function goBelow(): Promise<void> {
+  await openSideTab(dana.page, "Scenes");
+  await dana.page.getByRole("tabpanel").getByRole("button", { name: /^Crypt/ }).first().click();
+  await waitFor("Dana in the crypt", () => dana.socket.you?.sceneId === run.crypt || null);
+  await dana.page.mouse.move(450, 450);
+  await dana.page.keyboard.press("[");
 }
 
 /** Dana reads a creature's place close up, with the DM panel open. */
@@ -233,6 +243,8 @@ describe("raccoon-vtt a page of another build than the server's", { timeout: 300
       { t: "encounter.start", entries: [{ id: run.goblinEntry, tokenId: run.goblin, value: 20 }, { id: run.thornEntry, tokenId: run.thorn, value: 10 }] },
       // A fight starts on nobody's turn. The first Next begins the first one.
       { t: "encounter.next" },
+      { t: "scene.create", scene: { id: run.crypt, name: "Crypt", bounds: { w: 30, h: 20 } } },
+      { t: "scene.create", scene: { id: run.cellar, name: "Crypt", bounds: { w: 30, h: 20 } }, floor: { beside: run.crypt, side: "below", besideName: "Nave" } },
     );
     await waitFor("Goblin's turn", () => dana.socket.state?.encounter?.activeEntryId === run.goblinEntry || null);
   });
@@ -254,7 +266,8 @@ describe("raccoon-vtt a page of another build than the server's", { timeout: 300
     for (const s of seats) assert.equal(await s.noted(), 0, `${s.console.label} says it reloads`);
   });
 
-  test("pu-2. a restart on another build at the same op version reloads every page once into the same room, and Dana's stands as a reload by hand leaves it", async () => {
+  test("pu-2. a restart on another build at the same op version reloads every page once into the same room, and Dana's stands on the floor of her own scene with her panel, as a reload by hand leaves it", async () => {
+    await goBelow();
     await lookClose();
     const before = await standing(dana);
     await dana.page.reload();
@@ -275,13 +288,17 @@ describe("raccoon-vtt a page of another build than the server's", { timeout: 300
     }
     const after = await standing(dana);
     assert.deepEqual(after, byHand);
-    assert.deepEqual([after.sceneId, after.turn], [before.sceneId, before.turn]);
+    assert.deepEqual([after.sceneId, after.floor, after.turn, after.panel], [run.crypt, before.floor, before.turn, "DM"]);
+    assert.deepEqual(await dana.page.locator("[data-toast]").allInnerTexts(), ["Only you see Crypt. Players are on Battle mat."]);
     assert.deepEqual(new Set(seats.map((s) => new URL(s.page.url()).pathname.replaceAll("-", "").split("/").at(-1))), new Set([run.roomId]));
 
     // The new page and the server agree now, over another restart too.
     await restart(next.dist, seats);
     await dana.page.waitForTimeout(PAST_THE_NOTE_MS);
     assert.deepEqual(seats.map((s) => s.loads), loads.map((n) => n + 1));
+    await openSideTab(dana.page, "Scenes");
+    await dana.page.getByRole("tabpanel").getByRole("button", { name: /^Battle mat/ }).first().click();
+    await waitFor("Dana back on the players' scene", () => dana.socket.you?.sceneId === run.sceneId || null);
   });
 
   test("pu-3. a message half typed on Pat's phone holds the reload and says so, and sending it lets the page go, once", async () => {

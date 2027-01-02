@@ -314,6 +314,27 @@ describe("the panel scroll keeper", () => {
     assert.equal(kept.get("monsters")?.top, 20, "the viewer's place is kept from then on");
   });
 
+  // docs/design/design-v1-reload-keeps.md 7: a page that reloaded knows the place before the room comes with what the panel shows.
+  test("a place from the page before waits for the room with no frames, and its time runs from there", () => {
+    const kept = new Map<string, PanelScroll>([["token", { top: 800, left: 0, end: false, page: null, subject: "rat" }]]);
+    const el = fakeScroller();
+    let clock = 0;
+    const keeper = new PanelScrollKeeper(kept, () => el, () => clock);
+    el.setContent(100);
+    keeper.show("token");
+    assert.equal(keeper.attempt(null, "rat", false), false, "no frames before the room");
+    clock = RESTORE_WAIT_MS * 3;
+    keeper.note(null, "rat");
+    assert.deepEqual([keeper.waiting, kept.get("token")?.top], [true, 800]);
+    assert.equal(keeper.attempt(null, "rat", true), true, "the clock starts with the room");
+    el.setContent(4000);
+    clock += 200;
+    assert.equal(keeper.attempt(null, "rat", true), false);
+    assert.equal(el.scrollTop, 800);
+    keeper.show("dice");
+    assert.deepEqual([keeper.attempt(null, null, false), keeper.waiting], [false, false], "a panel with no such place waits for nothing");
+  });
+
   test("the wait ends after RESTORE_WAIT_MS from the first drawn try, and a scroller not drawn yet waits without frames", () => {
     const kept = new Map<string, PanelScroll>([["journal", { top: 800, left: 0, end: false, page: null, subject: null }]]);
     const el = fakeScroller();

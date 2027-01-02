@@ -115,7 +115,7 @@ function fakeBuild(own: number, kept: { tried: number | null | "unknown" } = { t
   return { build, reloads, kept, reads };
 }
 
-function setup(opts: { viewer?: Viewer; state?: RoomState; random?: number; recheck?: () => Promise<You | null>; ephPerSecond?: () => number; buildReload?: BuildReload; onOtherMember?: () => void } = {}) {
+function setup(opts: { viewer?: Viewer; state?: RoomState; random?: number; recheck?: () => Promise<You | null>; ephPerSecond?: () => number; buildReload?: BuildReload; onOtherMember?: () => void; startScene?: string } = {}) {
   const viewer = opts.viewer ?? DM;
   const state = opts.state ?? room({ tokens: { g1: token("g1") } });
   const clock = new FakeClock();
@@ -139,6 +139,7 @@ function setup(opts: { viewer?: Viewer; state?: RoomState; random?: number; rech
     ...(opts.ephPerSecond ? { ephPerSecond: opts.ephPerSecond } : {}),
     ...(opts.buildReload ? { buildReload: opts.buildReload } : {}),
     ...(opts.onOtherMember ? { onOtherMember: opts.onOtherMember } : {}),
+    ...(opts.startScene ? { startScene: opts.startScene } : {}),
   });
   const last = () => sockets.at(-1)!;
   const snapshot = (sceneId = "s1", watermark = 0): ServerMessage => ({
@@ -160,6 +161,47 @@ function setup(opts: { viewer?: Viewer; state?: RoomState; random?: number; rech
   };
   return { clock, env, sockets, last, socket, room: room_, snapshot, connect, runFrames, conn: () => room_.store.getState().connection };
 }
+
+// docs/design/design-v1-reload-keeps.md 7
+describe("the scene a DM's page showed before it reloaded", () => {
+  const scenes = () => room({ scenes: { s1: scene("s1"), s2: scene("s2") } });
+  const asks = (s: ReturnType<typeof setup>) => s.last().take("hello").map((m) => (m.t === "hello" ? (m.sceneId ?? null) : m.t));
+
+  test("is asked for with the first message, also by a socket that had to try again, and once", () => {
+    const s = setup({ startScene: "s2", state: scenes() });
+    s.socket.start();
+    s.last().open();
+    assert.deepEqual(asks(s), ["s2"]);
+    s.last().drop(1006);
+    s.clock.advance(10_000);
+    s.last().open();
+    assert.deepEqual(asks(s), ["s2"]);
+    s.last().emit(s.snapshot("s2"));
+    assert.deepEqual([s.room.store.getState().sceneId, s.room.store.getState().sceneLoad], ["s2", { requested: null, slow: false }]);
+    assert.deepEqual(s.last().take("scene"), [], "nothing is asked again");
+  });
+
+  test("one that is gone gives the players' scene with no failure told, and the next hello asks for that", () => {
+    const s = setup({ startScene: "gone", state: scenes() });
+    s.socket.start();
+    s.last().open();
+    assert.deepEqual(asks(s), ["gone"]);
+    s.last().emit(s.snapshot("s1"));
+    const { sceneId, toasts, sceneLoad } = s.room.store.getState();
+    assert.deepEqual([sceneId, toasts, sceneLoad], ["s1", [], { requested: null, slow: false }]);
+    s.last().drop(1006);
+    s.clock.advance(10_000);
+    s.last().open();
+    assert.deepEqual(asks(s), ["s1"]);
+  });
+
+  test("a player's page asks for none", () => {
+    const s = setup({ startScene: "s2", viewer: P1, state: scenes() });
+    s.socket.start();
+    s.last().open();
+    assert.deepEqual(asks(s), [null]);
+  });
+});
 
 describe("backoff", () => {
   test("250 ms doubling to a 5 s cap", () => {
