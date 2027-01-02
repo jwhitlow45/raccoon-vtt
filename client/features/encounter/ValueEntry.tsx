@@ -15,7 +15,7 @@ import { announcerSlot } from "../announce/service.ts";
 import { takeOverPanelScroll } from "../panels.ts";
 import { entryStops, FIGHT_OVER, seatStops } from "../tokens/formStops.ts";
 import { LeaveRow } from "../tokens/LeaveRow.tsx";
-import { changedWords, rowNames, typeFor, typedChanges, valueBoxes, valueText, type TypedValues } from "./logic.ts";
+import { changedRows, changedWords, rowNames, typeFor, typedChanges, valueBoxes, valueText, type TypedValues } from "./logic.ts";
 import { Portrait } from "./parts.tsx";
 import { rowName, wholeWords } from "./rowBuild.ts";
 import { saveValues } from "./sendValues.ts";
@@ -65,17 +65,17 @@ type Told = { line: { value: number | null; since: number } | null; known: numbe
  * offers this one's (sendValues.ts). The half second runs from when the line
  * comes up, which is after the number where the text could not be read yet.
  */
-function useKnownValues(fields: readonly { entryIds: readonly string[]; changed: string | null }[], typed: TypedValues, now: (entryId: string) => number | null): (entryId: string, pressedAt: number) => number | null {
+function useKnownValues(fields: readonly { entryIds: readonly string[]; told: ReadonlySet<string> }[], typed: TypedValues, now: (entryId: string) => number | null): (entryId: string, pressedAt: number) => number | null {
   const rows = useRef(new Map<string, Told>());
   const read = (line: Told["line"], at: number) => line !== null && at - line.since >= PRESS_AGAIN_MS;
   useLayoutEffect(() => {
     const at = performance.now();
-    for (const { entryIds, changed } of fields) {
+    for (const { entryIds, told } of fields) {
       for (const id of entryIds) {
         if (!typed[id]) continue;
         const row = rows.current.get(id) ?? { line: null, known: typed[id].was };
         const value = now(id);
-        const stands = changed !== null && value !== typed[id].was;
+        const stands = told.has(id);
         if (row.line && !(stands && row.line.value === value)) rows.current.set(id, { line: null, known: read(row.line, at) ? row.line.value : row.known });
         const { line, known } = rows.current.get(id) ?? row;
         rows.current.set(id, { line: line ?? (stands ? { value, since: at } : null), known });
@@ -136,6 +136,7 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
   const names = useMemo(() => rowNames(view, entries, labels), [view, entries, labels]);
   const fields = useMemo(() => {
     return valueBoxes(entries, split, typed).map((box) => {
+      const rows = box.entryIds.map((id) => ({ id, name: names.get(id)!, now: byId.get(id)!.value, was: typed[id]?.was }));
       const first = byId.get(box.group[0]!)!;
       const token = first.tokenId !== undefined ? view.tokens[first.tokenId] : undefined;
       const shared = box.group.every((id) => byId.get(id)!.value === first.value) ? valueText(first.value) : "";
@@ -145,7 +146,9 @@ export function ValueEntry(props: { entries: InitEntry[]; onDone(): void }) {
         label: (box.group.length > 1 ? token?.name : undefined) ?? names.get(first.id)!,
         text: box.typed ?? shared,
         error: box.group.map((id) => typed[id]?.error).find(Boolean),
-        changed: box.typed === null ? null : changedWords(box.typed, box.entryIds.map((id) => ({ name: names.get(id)!, now: byId.get(id)!.value, was: typed[id]?.was }))),
+        changed: box.typed === null ? null : changedWords(box.typed, rows),
+        /** The rows that line is about. */
+        told: new Set(box.typed === null ? [] : changedRows(box.typed, rows).map((row) => row.id)),
       };
     });
   }, [entries, byId, split, typed, view, names]);

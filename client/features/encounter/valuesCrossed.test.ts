@@ -113,6 +113,24 @@ test("a line that comes up with the last digit, long after the number it tells o
   }
 });
 
+test("a creature of a group that another DM gave the very number typed is in no line, so a new number typed for the group is no yes to replace it", async () => {
+  for (const soon of [true, false]) {
+    r = await panelsPage(fight([goblin("g1", "gob"), goblin("g2", "gob2")]), "tracker");
+    await r.tap("Type several values");
+    await r.type("Goblin Initiative", "18");
+    await r.other(set("g1", 18));
+    await r.other(set("g2", 5));
+    await r.act(() => {});
+    assert.match(r.text(), /Goblin \(2\) is 5 now\. Save values puts your 18 in its place\./);
+    await r.type("Goblin Initiative", "19");
+    assert.match(r.text(), /Goblin \(1\) is 18 and Goblin \(2\) is 5 now\./);
+    await save(soon);
+    await r.answer();
+    assert.deepEqual([value("g1"), value("g2"), r.told()], soon ? [18, 19, ["Goblin (1) is at 18 now. You typed 19."]] : [19, 19, []]);
+    await r.leave();
+  }
+});
+
 describe("a number typed for a creature that another DM regroups", () => {
   const ungroup = (entryId: string): ClientOp => ({ t: "encounter.update", entryId, patch: { groupKey: null } });
   const box = (name: string) => r.field(`${name} Initiative`)?.value;

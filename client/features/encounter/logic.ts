@@ -178,6 +178,17 @@ function eachStands(rows: readonly Standing[], each: (row: Standing, leads: bool
 }
 
 /**
+ * The rows of an open box whose initiative another device has set or cleared
+ * since this one typed there, which the line under the name tells of: not one
+ * at the number typed, and none where Save can't read the text. What counts a
+ * line as read goes by it too (ValueEntry.tsx).
+ */
+export function changedRows<T extends { now: number | null; was?: number | null }>(text: string, rows: readonly T[]): T[] {
+  const typed = parseInitiative(text);
+  return typed.ok ? rows.filter((row) => row.was !== undefined && row.now !== row.was && row.now !== typed.value) : [];
+}
+
+/**
  * What an open box says of its creatures whose initiative another device set
  * or cleared since this one typed there, and what Save values does about it
  * (docs/design/design-v1-two-at-once.md 1.1). `rows` are those its number
@@ -187,7 +198,7 @@ function eachStands(rows: readonly Standing[], each: (row: Standing, leads: bool
 export function changedWords(text: string, rows: readonly (Standing & { was?: number | null })[]): string | null {
   const typed = parseInitiative(text);
   if (!typed.ok) return null;
-  const changed = rows.filter((row) => row.was !== undefined && row.now !== row.was && row.now !== typed.value);
+  const changed = changedRows(text, rows);
   const [first] = changed;
   if (!first) return null;
   const puts = (place: string) => (typed.value === null ? `Save values clears ${place === "its place" ? "it" : "them"}.` : `Save values puts your ${typed.value} in ${place}.`);
