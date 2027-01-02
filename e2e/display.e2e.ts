@@ -11,6 +11,7 @@ import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
 import { openGroup } from "./helpers/groups.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { mapCanvasBox, ConsoleWatch, openSideTab, OpSocket, Shots, sleep, SocketWatch, startServer, waitFor, type Server } from "./harness.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { cookieOf, createRoom, deleteRoom } from "./helpers/room.ts";
 
 /**
@@ -776,6 +777,7 @@ describe("raccoon-vtt table display run", { timeout: 300_000 }, () => {
     await shows(true).click();
     await shows(false).waitFor();
     // The scene opens anew on this page, and nothing has gone out of it.
+    await opensAnew(dm);
     await dm.reload();
     const canvas = await waitFor("the DM's map", async () => ((await mapCamera(dm)) && (await mapCanvasBox(dm))) || null);
     const opened = (await mapCamera(dm))!.scale;

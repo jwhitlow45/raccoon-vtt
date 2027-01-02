@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, hpApply, OpSocket, pagePoint, Shots, SocketWatch, startServer, waitFor, wholeInReach, type Server } from "./harness.ts";
 import { DEFAULT_SNAPSHOT_BUDGET } from "../server/rooms/budgets.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { cookieOf, createRoom as makeRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
 /**
@@ -106,7 +107,7 @@ export async function underSnapshotBudget(page: Page): Promise<void> {
   }
 }
 
-/** Sets the window, the interface size, the spot and the window's size, then loads the room again. */
+/** Sets the window, the interface size, the spot and the window's size, then loads the room again as a new tab would. */
 export async function setUp(page: Page, view: { width: number; height: number; scale: number }, spot: string | null = null, size: string | null = null): Promise<void> {
   await page.setViewportSize({ width: view.width, height: view.height });
   await ops?.passChecks();
@@ -128,6 +129,7 @@ export async function setUp(page: Page, view: { width: number; height: number; s
    */
   for (let attempt = 1; ; attempt++) {
     if (page === dm) await underSnapshotBudget(page);
+    await opensAnew(page);
     try {
       await page.goto(`${server.origin}/r/${run.roomId}`);
       break;

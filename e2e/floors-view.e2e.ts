@@ -8,6 +8,7 @@ import sharp from "sharp";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { ConsoleWatch, OpSocket, ROOT, Shots, SocketWatch, sleep, startServer, waitFor, type Server } from "./harness.ts";
 import { alignmentLines, measureAlignment } from "./helpers/alignment.ts";
+import { opensAnew } from "./helpers/opensAnew.ts";
 import { pressSettled } from "./helpers/pressAgain.ts";
 import { cookieOf, createRoom, creature, deleteRoom, joinRoom } from "./helpers/room.ts";
 
@@ -367,6 +368,8 @@ describe("Which floor each device shows on a scene of several floors", { concurr
           const at = `${size.width}x${size.height}${scale === 1 ? "" : "-130"}`;
           await ana.setViewportSize(size);
           await ana.evaluate((s) => localStorage.setItem("rvtt.uiScale", String(s)), scale);
+          // The Menu that a narrow bar folds Floor into would come back open at the next size.
+          await opensAnew(ana);
           await ana.reload();
           await ana.getByRole("status", { name: "Connected" }).first().waitFor();
           // The bar settles its give-way after the first frames, Floor in it or folded into the Menu panel.
@@ -392,6 +395,7 @@ describe("Which floor each device shows on a scene of several floors", { concurr
     } finally {
       await ana.evaluate(() => localStorage.setItem("rvtt.uiScale", "1"));
       await ana.setViewportSize(PHONE);
+      await opensAnew(ana);
       await ana.reload();
       await ana.getByRole("status", { name: "Connected" }).first().waitFor();
     }

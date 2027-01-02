@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "playwright-core";
 import { waitFor, type ConsoleWatch } from "../harness.ts";
+import { opensAnew } from "./opensAnew.ts";
 
 type Op = Record<string, unknown> & { t: string };
 
@@ -48,7 +49,8 @@ export class HeldOps {
   }
 
   async load(url: string): Promise<void> {
-    this.#loads++;
+    // Each load is a page that had nothing open, whatever the one before left.
+    if (this.#loads++ > 0) await opensAnew(this.page);
     await this.page.goto(url);
     await this.page.getByRole("status", { name: "Connected" }).first().waitFor();
   }

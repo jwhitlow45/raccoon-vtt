@@ -1250,7 +1250,7 @@ describe("raccoon-vtt: the map lands where it shows", { timeout: 900_000 }, () =
         await dm.getByRole("status", { name: "Connected" }).first().waitFor();
         await dm.waitForTimeout(1000);
       });
-      assert.ok(Math.abs((await readCamera(dm))!.scale - scale) > 10, "the reload came back to a fit, which would show if it were sent");
+      near((await readCamera(dm))!.scale, scale, 0.01, "the DM's page came back to its own view, which would show if it were sent");
 
       const joins = await browser.newContext({ viewport: { width: 1000, height: 700 } });
       others.push(joins);
