@@ -5,7 +5,7 @@ import type { Op } from "../protocol.ts";
 import { applyOp } from "../reducer.ts";
 import { stableStringify } from "../project.ts";
 import { apply, chance, DM, env, pick, refused, rng, room, scene } from "../testutil.ts";
-import { withFields } from "./tx.ts";
+import { withFields } from "../records.ts";
 
 /** Lights, stamps, labels and pins put by the fields a change is about, and a scene's vision by its parts. */
 

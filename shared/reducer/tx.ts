@@ -27,7 +27,7 @@ import type { ActorEvent } from "../rules/hp.ts";
 import { markFinished, markWritable } from "../writable.ts";
 import { Book, type Reminder } from "./reminded.ts";
 import { characterPlaysAs } from "../players.ts";
-import { namesPrototypeMember, ownEntry, readsOwnKeys } from "../records.ts";
+import { namesPrototypeMember, ownEntry, readsOwnKeys, withFields } from "../records.ts";
 import { compareById } from "../order.ts";
 
 /**
@@ -76,16 +76,6 @@ export function gone(what: string): Refuse {
 
 export function invalid(message: string): Refuse {
   return new Refuse("invalid", message);
-}
-
-/** A thing with the named fields as sent, one that was not sent taken away, and every other field as it stands. */
-export function withFields<T extends object>(there: T, sent: T, only: readonly (keyof T)[]): T {
-  const next = { ...there };
-  for (const field of only) {
-    if (sent[field] === undefined) delete next[field];
-    else next[field] = sent[field];
-  }
-  return next;
 }
 
 /**

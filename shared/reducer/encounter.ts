@@ -12,7 +12,6 @@ import {
   type SavedWalk,
   type Token,
   type TokenPath,
-  type TurnFlag,
   type TurnStart,
   type TurnUses,
   type Viewer,
@@ -41,7 +40,7 @@ import { activeAfterRemoval, actorOfEntry, groupKeyFor, nextTurn, placeEntry, re
 import { gone, invalid, type Env, type ResolvedActor, type Tx } from "./tx.ts";
 import { restoreTurnUses, savedHolder, startTurnUses, withoutTurnScoped } from "./uses.ts";
 import { rollsInitiative } from "../players.ts";
-import { ownEntry } from "../records.ts";
+import { ownEntry, withFields } from "../records.ts";
 import { openFloor } from "../rules/floors.ts";
 import { turnUnderWay } from "../rules/path.ts";
 import { compareText } from "../order.ts";
@@ -899,16 +898,6 @@ function takenBack(encounter: Encounter, steps: readonly EncounterSnapshot[]): E
   const active = gone ? null : deepest.activeEntryId;
   const { turnStart: _now, ...rest } = encounter;
   return { ...rest, round: deepest.round, activeEntryId: active, entries, ...(active !== null && deepest.turnStart ? { turnStart: deepest.turnStart } : {}) };
-}
-
-/** The row with each named field as `was` held it, absent where it was absent. */
-function withFields(row: InitEntry, was: InitEntry, fields: readonly (TurnFlag | (typeof TURN_MARKS)[number])[]): InitEntry {
-  const next: Record<string, unknown> = { ...row };
-  for (const field of fields) {
-    if (was[field] === undefined) delete next[field];
-    else next[field] = was[field];
-  }
-  return next as InitEntry;
 }
 
 /** The whole effect lists a step saved, as Previous put them back before op version 21. */

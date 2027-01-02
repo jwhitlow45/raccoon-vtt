@@ -59,3 +59,13 @@ const PROTOTYPE_MEMBERS: ReadonlySet<string> = new Set(Object.getOwnPropertyName
 export function namesPrototypeMember(key: string): boolean {
   return PROTOTYPE_MEMBERS.has(key);
 }
+
+/** A thing with the named fields as sent, one that was not sent taken away, and every other field as it stands. */
+export function withFields<T extends object>(there: T, sent: T, only: readonly (keyof T)[]): T {
+  const next = { ...there };
+  for (const field of only) {
+    if (sent[field] === undefined) delete next[field];
+    else next[field] = sent[field];
+  }
+  return next;
+}
